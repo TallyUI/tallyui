@@ -69,9 +69,13 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
   const t = useT();
   const locale = useIntlLocale();
   const showRows = !unreachable && registers.length > 0;
+  const centreContent = !showRows;
   return (
     <View testID="register-picker" className={className}>
-        <ScrollView>
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName={centreContent ? 'flex-grow justify-center' : undefined}
+        >
           {unreachable ? (
             <EmptyState
               testID="register-picker-unreachable"

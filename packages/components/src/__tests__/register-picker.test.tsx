@@ -1,8 +1,10 @@
 import * as React from 'react';
+import { ScrollView } from 'react-native';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
 import { RegisterPicker, type RegisterPickerRegister } from '../register/register-picker';
+import { findFiber } from './fiber';
 
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
@@ -49,6 +51,33 @@ it('draws flush, with no card or title, and asks which register this is', () => 
 it('forwards className to its root View', () => {
   render(<RegisterPicker registers={[{ id: 'front', name: 'Front' }]} onPick={vi.fn()} className="flex-1" />);
   expect(screen.getByTestId('register-picker').getAttribute('data-class')?.split(' ')).toContain('flex-1');
+});
+
+it('centres the unreachable gate card in the picker', () => {
+  render(<RegisterPicker registers={[]} unreachable onPick={vi.fn()} />);
+  const node = screen.getByTestId('register-picker').firstElementChild!;
+  const scrollView = findFiber(node, (fiber) => fiber.type === ScrollView);
+  expect(scrollView).toBeDefined();
+  expect(scrollView?.memoizedProps?.className).toBe('flex-1');
+  expect(scrollView?.memoizedProps?.contentContainerClassName).toBe('flex-grow justify-center');
+});
+
+it('centres the no-registers empty state in the picker', () => {
+  render(<RegisterPicker registers={[]} onPick={vi.fn()} />);
+  const node = screen.getByTestId('register-picker').firstElementChild!;
+  const scrollView = findFiber(node, (fiber) => fiber.type === ScrollView);
+  expect(scrollView).toBeDefined();
+  expect(scrollView?.memoizedProps?.className).toBe('flex-1');
+  expect(scrollView?.memoizedProps?.contentContainerClassName).toBe('flex-grow justify-center');
+});
+
+it('keeps the register rows top-aligned', () => {
+  const registers = [{ id: 'front', name: 'Front' }, { id: 'back', name: 'Back office' }];
+  render(<RegisterPicker registers={registers} onPick={vi.fn()} />);
+  const node = screen.getByTestId('register-picker').firstElementChild!;
+  const scrollView = findFiber(node, (fiber) => fiber.type === ScrollView);
+  expect(scrollView).toBeDefined();
+  expect(scrollView?.memoizedProps?.contentContainerClassName).toBeUndefined();
 });
 
 it('shows the switch footnote under the rows only when asked', () => {
