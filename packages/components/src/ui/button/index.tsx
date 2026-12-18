@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Pressable, type PressableProps } from 'react-native';
+import { Pressable, type GestureResponderEvent, type MouseEvent as HoverEvent, type PressableProps } from 'react-native';
 import { TextClassContext, Slot } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { cva, type VariantProps } from 'class-variance-authority';
@@ -12,6 +12,7 @@ const buttonVariants = cva(
         default: 'bg-primary active:opacity-90',
         destructive: 'bg-destructive active:opacity-90',
         outline: 'border border-input bg-card active:bg-accent',
+        'outline-destructive': 'border border-destructive bg-card web:hover:bg-destructive active:bg-destructive',
         secondary: 'bg-secondary active:opacity-80',
         ghost: 'active:bg-accent',
         link: 'web:underline-offset-4 web:hover:underline',
@@ -38,6 +39,7 @@ const buttonTextVariants = cva(
         default: 'text-primary-foreground',
         destructive: 'text-destructive-foreground',
         outline: 'text-foreground',
+        'outline-destructive': 'text-foreground',
         secondary: 'text-secondary-foreground',
         ghost: 'text-foreground',
         link: 'text-primary',
@@ -48,10 +50,19 @@ const buttonTextVariants = cva(
         lg: 'text-base',
         icon: '',
       },
+      hovered: { true: '', false: '' },
+      pressed: { true: '', false: '' },
     },
+    compoundVariants: [
+      // v2: outline-destructive fills red on hover (web) or press, so its label turns the destructive foreground.
+      { variant: 'outline-destructive', hovered: true, class: 'text-destructive-foreground' },
+      { variant: 'outline-destructive', pressed: true, class: 'text-destructive-foreground' },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',
+      hovered: false,
+      pressed: false,
     },
   }
 );
@@ -61,12 +72,14 @@ type ButtonProps = PressableProps & VariantProps<typeof buttonVariants> & {
 };
 
 const Button = React.forwardRef<React.ComponentRef<typeof Pressable>, ButtonProps>(
-  function Button({ className, variant, size, asChild = false, disabled, ...props }, ref) {
+  function Button({ className, variant, size, asChild = false, disabled, onHoverIn, onHoverOut, onPressIn, onPressOut, ...props }, ref) {
     const Component = asChild ? Slot : Pressable;
+    const [hovered, setHovered] = React.useState(false);
+    const [pressed, setPressed] = React.useState(false);
 
     return (
       <TextClassContext.Provider
-        value={buttonTextVariants({ variant, size })}
+        value={buttonTextVariants({ variant, size, hovered: hovered && !disabled, pressed: pressed && !disabled })}
       >
         <Component
           ref={ref}
@@ -78,6 +91,10 @@ const Button = React.forwardRef<React.ComponentRef<typeof Pressable>, ButtonProp
             className,
           )}
           {...props}
+          onHoverIn={(event: HoverEvent) => { setHovered(true); onHoverIn?.(event); }}
+          onHoverOut={(event: HoverEvent) => { setHovered(false); onHoverOut?.(event); }}
+          onPressIn={(event: GestureResponderEvent) => { setPressed(true); onPressIn?.(event); }}
+          onPressOut={(event: GestureResponderEvent) => { setPressed(false); onPressOut?.(event); }}
         />
       </TextClassContext.Provider>
     );

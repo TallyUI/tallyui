@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { CashierSheet, type CashierSheetDrawer, type CashierSheetHandTo, type CashierSheetPlace, type CashierSheetProps } from '../register/cashier-sheet';
+import { Button } from '../ui/button';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { findFiber, renderedClasses, renderedClassName } from './fiber';
 
@@ -110,6 +111,7 @@ describe('CashierSheet', () => {
     expect(classes).toContain('border-destructive');
     expect(classes).toContain('sm:mr-auto');
     expect(classes).not.toContain('bg-destructive');
+    expect(findFiber(signOut, (fiber) => fiber.type === Button)?.memoizedProps?.variant).toBe('outline-destructive');
     const label = renderedClassName(screen.getByText('Sign out'))!.split(/\s+/);
     expect(label).toContain('text-foreground');
     expect(label).not.toContain('text-destructive');

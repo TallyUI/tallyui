@@ -326,7 +326,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
   }
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent side="right" showClose closeLabel={t('common.close')} testID={testID} className="flex-col px-0 pb-0">
+    <DialogContent side="right" showClose closeLabel={t('common.close')} testID={testID} className="max-w-160 flex-col px-0 pb-0">
       <DialogHeader className="flex-row items-center gap-2 px-6 pr-12">
         <DialogTitle className="flex-1">{t('product_edit.title', { name })}</DialogTitle>
         {phase === 'reading' || phase === 'saving' ? <ActivityIndicator size="small" testID={id('busy')} /> : null}

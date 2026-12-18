@@ -41,9 +41,9 @@ export function OrderDetailActions({
       {/* v2's pinned order footer (orders/edit/view.tsx): Delete, Refund and Sync on the left; Close, Receipt and Re-open on the right. */}
       <View testID="order-detail-actions" className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border p-4">
         <View className="min-w-0 shrink flex-row flex-wrap gap-2">
-          {onDelete && <Button variant="outline" className="h-11 border-destructive" testID="order-detail-delete" onPress={() => setDeleteOpen(true)}>
+          {onDelete && <Button variant="outline-destructive" className="h-11" testID="order-detail-delete" onPress={() => setDeleteOpen(true)}>
             <UIText>{t('order_detail_actions.delete')}</UIText></Button>}
-          {onRefund && <Button variant="outline" className="h-11 border-destructive" testID="order-detail-refund" onPress={onRefund}>
+          {onRefund && <Button variant="outline-destructive" className="h-11" testID="order-detail-refund" onPress={onRefund}>
             <UIText>{t('order_detail_actions.refund')}</UIText></Button>}
           {onSync && <Button variant="outline" className="h-11" testID="order-detail-sync" onPress={onSync} disabled={syncDisabled}
             accessibilityState={{ disabled: syncDisabled }}><UIText>{t('order_detail_actions.sync')}</UIText></Button>}

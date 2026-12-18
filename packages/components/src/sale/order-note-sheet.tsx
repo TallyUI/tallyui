@@ -79,7 +79,7 @@ function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children
   side: 'left' | 'right'; actions?: ReactNode; children: ReactNode }): JSX.Element {
   const t = useT();
   return (
-    <DialogContent side={side} testID="order-note-sheet" className="p-4" showClose closeLabel={t('common.close')}>
+    <DialogContent side={side} testID="order-note-sheet" className="max-w-160 p-4" showClose closeLabel={t('common.close')}>
       <DialogTitle>{t('pos_cart.order_details')}</DialogTitle>
       {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} inset={false} tabs={[{ value: 'form', label: t('common.form'),
         content: <ScrollView className="flex-1" contentContainerClassName="gap-4 pt-4">{children}</ScrollView> }]} />}

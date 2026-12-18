@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderDetailActions } from '../order/order-detail-actions';
-import { renderedClasses } from './fiber';
+import { Button } from '../ui/button';
+import { findFiber, renderedClasses } from './fiber';
 
 afterEach(cleanup);
 
@@ -43,6 +44,7 @@ describe('OrderDetailActions', () => {
       const button = renderedClasses(screen.getByTestId(`order-detail-${action}`));
       expect(button).toEqual(expect.arrayContaining(['h-11', 'border-destructive']));
       expect(button).not.toContain('bg-destructive');
+      expect(findFiber(screen.getByTestId(`order-detail-${action}`), (fiber) => fiber.type === Button)?.memoizedProps?.variant).toBe('outline-destructive');
       const text = renderedClasses(screen.getByText(label));
       expect(text).toContain('text-foreground');
       expect(text).not.toContain('text-destructive');
