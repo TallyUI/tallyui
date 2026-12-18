@@ -1,7 +1,10 @@
 import * as React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { TFunction } from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
+import { decimalRows } from '../input/decimal-entry';
 import { DIGIT_ROWS, Keypad } from '../input/keypad';
+import { BackspaceIcon } from '../ui/icon/backspace-icon';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -21,6 +24,24 @@ it('draws each key as a button by its label with its text, and a press reports i
   fireEvent.click(screen.getByRole('button', { name: '7' }));
   fireEvent.click(screen.getByTestId('pad-key-clear'));
   expect(onPress.mock.calls).toEqual([['7'], ['clear']]);
+});
+
+it('draws an 18 px backspace icon with the button label and reports its name on press', () => {
+  const onPress = vi.fn();
+  render(<Keypad rows={[[{ name: 'backspace', label: 'Delete last digit', icon: BackspaceIcon }]]} onPress={onPress} />);
+  const key = screen.getByRole('button', { name: 'Delete last digit' });
+  expect(key.querySelector('svg')?.getAttribute('width')).toBe('18');
+  expect(key.textContent).toBe('');
+  fireEvent.click(key);
+  expect(onPress.mock.calls).toEqual([['backspace']]);
+});
+
+it('draws the decimal keypad’s backspace cell as an svg', () => {
+  const t = ((key: string) => key) as unknown as TFunction;
+  render(<Keypad face="cell" rows={decimalRows(t, 2)} onPress={() => {}} />);
+  const key = screen.getByRole('button', { name: 'common.backspace' });
+  expect(key.querySelector('svg')).toBeTruthy();
+  expect(key.textContent).not.toContain('⌫');
 });
 
 it("a key is filled like v2's, not outlined", () => {

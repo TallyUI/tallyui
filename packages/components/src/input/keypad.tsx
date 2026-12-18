@@ -1,6 +1,8 @@
 // Port of WCPOS v2 `packages/components/src/keypad/index.tsx` (monorepo main), MIT, WCPOS.
+import type { ComponentType } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { cn } from '@tallyui/theme';
+import type { SvgIconProps } from '../ui/icon/svg-icon';
 
 // The panel's overflow-hidden clips an outset ring, so compact cells draw it inset.
 const insetFocus = 'web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-inset web:focus-visible:ring-ring';
@@ -10,8 +12,10 @@ export interface KeypadKey {
   name: string;
   /** The accessible name: the digit, or the caller's own ("Delete last digit"). */
   label: string;
-  /** The key's text when it is not its label (`⌫`, named "Delete last digit"). */
+  /** The key's text when it is not its label (`C`, named "Clear amount"). */
   text?: string;
+  /** Drawn in place of the text (v2's `icon` key, e.g. backspace); `label` stays its accessible name. */
+  icon?: ComponentType<SvgIconProps>;
   /** The cells the key takes in its row (default 1). */
   span?: number;
 }
@@ -34,13 +38,15 @@ export const DIGIT_ROWS: KeypadKey[][] = ['123', '456', '789'].map((row) => [...
 /** Rows of keys with no display or value, as v2's Keypad: the caller owns the entry. */
 export function Keypad({ rows, onPress, testID, className, face = 'key', flush }: KeypadProps) {
   const cell = face === 'cell';
+  const ink = cell ? 'text-popover-foreground' : 'text-foreground';
   return <View testID={testID} className={cn(flush ? 'gap-0' : 'gap-2', className)}>
     {rows.map((row, index) => <View key={index} className={flush ? 'flex-row' : 'flex-row gap-2'}>
-      {row.map(({ name, label, text, span }) => <Pressable key={name} testID={testID && `${testID}-key-${name}`} accessibilityRole="button"
+      {row.map(({ name, label, text, icon: Icon, span }) => <Pressable key={name} testID={testID && `${testID}-key-${name}`} accessibilityRole="button"
         accessibilityLabel={label} onPress={() => onPress(name)} style={{ flex: span ?? 1 }}
         className={cn(flush ? 'h-12 items-center justify-center' : 'min-h-11 items-center justify-center px-4 py-2',
           cell ? 'rounded-md web:hover:bg-accent active:bg-accent' : 'rounded-lg bg-muted active:opacity-70', flush && insetFocus)}>
-        <Text className={cell ? 'text-lg font-semibold text-popover-foreground' : 'text-xl font-semibold text-foreground'}>{text ?? label}</Text>
+        {Icon ? <Icon size={18} className={ink} />
+          : <Text className={cell ? 'text-lg font-semibold text-popover-foreground' : 'text-xl font-semibold text-foreground'}>{text ?? label}</Text>}
       </Pressable>)}
     </View>)}
   </View>;
