@@ -56,10 +56,10 @@ const orders: StoreOrder[] = [
     placedAt: '2026-12-02T15:10:00Z', payments: [card(3099)], totalMinor: 3099 }),
 ];
 
-const dateFormat = new Intl.DateTimeFormat('en-AU', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+// v2 use-store-day-label.ts pairs a relative or short day label with a 24-hour time.
+const timeFormat = new Intl.DateTimeFormat('en-AU', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
+const shortDayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const dayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-// The demo keys days in UTC; a host keys them in its own zone.
-const dayOf = (o: StoreOrder) => ({ key: o.placedAt.slice(0, 10), label: dayFormat.format(new Date(o.placedAt)) });
 
 // The demo's stand-in for a connector's `orderFilters`. It has no cashier, register or store filters.
 const FILTER_FIELDS: readonly OrderFilterField[] = ['status', 'paymentMethod', 'customerId', 'dateRange'];
@@ -71,8 +71,10 @@ const pillIcon = (pill: OrderFilterPill) => {
   if (pill === 'date') return <CalendarIcon size={16} />;
   return null;
 };
-// The demo's orders are 1-2 Dec 2026, so the date presets land on them.
+// The demo's orders are 1-2 Dec 2026, so the date presets and Today/Yesterday labels both land on them.
 const DEMO_NOW = new Date('2026-12-02T18:00:00Z');
+const TODAY = DEMO_NOW.toISOString().slice(0, 10);
+const YESTERDAY = new Date(DEMO_NOW.getTime() - 86_400_000).toISOString().slice(0, 10);
 // orderStatusLabel is not exported from @tallyui/components, so the demo copies its labels.
 const STATUS_LABELS: Record<string, string> = {
   pending: 'Pending',
@@ -110,10 +112,20 @@ export default function OrderTableScreen() {
   const [opened, setOpened] = useState<string>();
   const [filter, setFilter] = useState<OrderFilterValue>({});
   const [query, setQuery] = useState('');
+  const relativeDay = (iso: string) => {
+    const day = iso.slice(0, 10);
+    return day === TODAY ? t('common.today') : day === YESTERDAY ? t('common.yesterday') : undefined;
+  };
+  // The demo keys days in UTC; a host keys them in its own zone.
+  const dayOf = (o: StoreOrder) => ({
+    key: o.placedAt.slice(0, 10),
+    label: relativeDay(o.placedAt) ?? dayFormat.format(new Date(o.placedAt)),
+  });
   const columns = useStoreOrderColumns({
     visible: [...DEFAULT_STORE_ORDER_COLUMNS, 'cashier'],
     cashierLabel: (id) => CASHIERS[id],
-    formatDate: (iso) => dateFormat.format(new Date(iso)), onFilterStatus: (status) => setFilter((f) => ({ ...f, status })),
+    formatDate: (iso) => `${relativeDay(iso) ?? shortDayFormat.format(new Date(iso))} · ${timeFormat.format(new Date(iso))}`,
+    onFilterStatus: (status) => setFilter((f) => ({ ...f, status })),
     onFilterCustomer: (customer) => setFilter((f) => ({ ...f, customerId: customer.id })),
   });
   const items = orders.filter((o) => matches(o, filter) && matchesQuery(o, query));
