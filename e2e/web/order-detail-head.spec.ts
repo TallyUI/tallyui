@@ -32,12 +32,19 @@ test('(h1) the number is the title above the tabs, and the status sits alone und
   expect(metaBox.y).toBeGreaterThan(statusBox.y + statusBox.height - 1);
 });
 
-test('(h2) the store name is drawn in the foreground colour, as v2', async ({ page }) => {
+test('(h2) the store name is drawn one size larger in the foreground colour, as v2', async ({ page }) => {
   const store = page.getByTestId('order-detail-meta-emphasis');
+  const meta = page.getByTestId('order-detail-meta');
   await expect(store).toHaveText('US Store');
   const storeColor = await store.evaluate(el => getComputedStyle(el).color);
-  const metaColor = await page.getByTestId('order-detail-meta').evaluate(el => getComputedStyle(el).color);
+  const metaColor = await meta.evaluate(el => getComputedStyle(el).color);
   expect(storeColor).not.toBe(metaColor);
+  expect(await store.evaluate(el => getComputedStyle(el).fontSize)).toBe('14px');
+  expect(await meta.evaluate(el => getComputedStyle(el).fontSize)).toBe('12px');
+  const storeBox = (await store.boundingBox())!;
+  const metaBox = (await meta.boundingBox())!;
+  expect(storeBox.y).toBeGreaterThanOrEqual(metaBox.y - 1);
+  expect(storeBox.y + storeBox.height).toBeLessThanOrEqual(metaBox.y + metaBox.height + 1);
 });
 
 test('(h3) the meta names the cashier who rang it up, not the customer, as v2', async ({ page }) => {

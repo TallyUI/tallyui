@@ -25,8 +25,9 @@ export interface SettingsGroupProps extends Omit<ViewProps, 'children'> {
 export function SettingsGroup({ title, description, children, className, titleClassName, descriptionClassName, status, statusClassName, variant = 'card', ...viewProps }: SettingsGroupProps) {
   return (
     <View className={cn('gap-1', className)} {...viewProps}>
+      {/* v2's SectionHeading uses the section rank (14 px) for a flat page's title. */}
       <View className={variant === 'flat' ? 'py-2' : 'px-4 py-2'}>
-        <Text className={cn('text-sm font-semibold text-foreground', titleClassName)}>{title}</Text>
+        <Text className={cn(variant === 'flat' ? 'text-base' : 'text-sm', 'font-semibold text-foreground', titleClassName)}>{title}</Text>
         {description ? <Text className={cn('text-xs text-muted-foreground', descriptionClassName)}>{description}</Text> : null}
         {status ? <Text className={cn('mt-2 text-xs text-muted-foreground', statusClassName)}>{status}</Text> : null}
       </View>

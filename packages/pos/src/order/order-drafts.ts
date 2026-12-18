@@ -5,6 +5,7 @@ import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
 import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
+import { addressPersonName, saleAddresses } from './sale-addresses';
 import { isTakenAt } from './taken-at';
 import type { CashRounding, CashRoundingPart, Order, Payment } from './types';
 
@@ -29,6 +30,8 @@ export const orderDraftSchema: RxJsonSchema<{
 export interface ParkedOrderSummary {
   id: string;
   customerName?: string;
+  /** A guest draft's billing first and last name, read from its data (v2 tab-who.ts); absent when the draft has none. */
+  billingName?: string;
   itemCount: number;
   totalMinor: number;
   parkedAt: string;
@@ -136,12 +139,14 @@ function restorePartial({ method, status: legStatus, partial }: Payment): Pick<P
   return {};
 }
 
-function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'balanceDueMinor' | 'firstItem' | 'parkedBy' | 'unfinished'> {
+function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'balanceDueMinor' | 'firstItem' | 'billingName' | 'parkedBy' | 'unfinished'> {
   try {
     const saved = savedDraft(data);
+    const billingName = addressPersonName(saleAddresses({ customer: saved.customer ?? null, addresses: saved.addresses }).billing);
     const { parkedBy } = saved as { parkedBy?: unknown };
     const unfinished = unfinishedRecord(data);
     return { paidMinor: capturedMinor(saved.payments ?? []), balanceDueMinor: saved.balanceDueMinor, firstItem: saved.lineItems?.[0]?.name,
+      ...(billingName ? { billingName } : {}),
       ...(unfinished ? { unfinished } : {}),
       ...(typeof parkedBy === 'string' && parkedBy ? { parkedBy } : {}) };
   } catch {

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { Text } from 'react-native';
+import { SettingsFlatContext } from '../settings/flat-context';
 import { SettingsRow } from '../settings/settings-row';
 
 vi.mock('react-native', async (importOriginal) => {
@@ -60,9 +61,19 @@ describe('SettingsRow', () => {
     }
   });
 
-  it('(SR5) outside a flat group the row keeps its side padding', () => {
-    render(<SettingsRow label="Language" testID="row" />);
-    expect(screen.getByTestId('row').getAttribute('data-class')).toContain('px-4');
+  it('(SR5) flat rows use a 44 px minimum height and other rows keep their padding', () => {
+    const row = <SettingsRow label="Language" testID="row" />;
+    const { rerender } = render(<SettingsFlatContext.Provider value={true}>{row}</SettingsFlatContext.Provider>);
+    const flat = screen.getByTestId('row').getAttribute('data-class')?.split(' ');
+    expect(flat).toContain('min-h-11');
+    expect(flat).toContain('py-1');
+    expect(flat).not.toContain('py-3');
+    rerender(row);
+    const defaults = screen.getByTestId('row').getAttribute('data-class')?.split(' ');
+    expect(defaults).toContain('px-4');
+    expect(defaults).toContain('py-3');
+    expect(defaults).not.toContain('min-h-11');
+    expect(defaults).not.toContain('py-1');
   });
 
   it('(SR6) a host side padding wins over the default', () => {

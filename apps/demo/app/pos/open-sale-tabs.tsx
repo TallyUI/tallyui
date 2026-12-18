@@ -8,7 +8,7 @@ export default function OpenSaleTabsScreen() {
   const [sales, setSales] = useState<OpenSale[]>(() => {
     const now = Date.now();
     return [
-      { id: '1', itemCount: 2, totalMinor: 1683, paidMinor: 0, balanceDueMinor: 1683,
+      { id: '1', billingName: 'Priya Shah', itemCount: 2, totalMinor: 1683, paidMinor: 0, balanceDueMinor: 1683,
         parkedAt: new Date(now - 5 * 3_600_000).toISOString(), current: false },
       { id: '2', customerName: 'Alice Martin', itemCount: 1, firstItem: 'Beanie', totalMinor: 1800,
         paidMinor: 0, balanceDueMinor: 1800, parkedAt: new Date(now - 20 * 60_000).toISOString(), current: false },
@@ -32,7 +32,7 @@ export default function OpenSaleTabsScreen() {
           <View style={{ width: 480 }} className="border border-border">
             {showingAll ? (
               <View style={{ height: 120 }} className="gap-1 p-2">
-                {sales.map((sale) => <Text key={sale.id}>{sale.customerName ?? 'Guest'}</Text>)}
+                {sales.map((sale) => <Text key={sale.id}>{sale.customerName ?? sale.billingName ?? 'Guest'}</Text>)}
               </View>
             ) : <View style={{ height: 120 }} />}
             <OpenSaleTabs sales={sales} currency="USD"

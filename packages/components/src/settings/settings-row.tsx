@@ -22,8 +22,9 @@ export interface SettingsRowProps extends Omit<ViewProps, 'children'> {
 
 export function SettingsRow({ label, description, action, className, labelClassName, labelColumnClassName, actionClassName, descriptionClassName, ...viewProps }: SettingsRowProps) {
   const flat = useContext(SettingsFlatContext);
+  // v2's PropertyRow uses min-h-ctl py-1 for a 44 px line, 52 px with a 44 px field.
   return (
-    <View className={cn('flex-row items-center gap-3 py-3', flat ? undefined : 'px-4', className)} {...viewProps}>
+    <View className={cn('flex-row items-center gap-3', flat ? 'min-h-11 py-1' : 'py-3 px-4', className)} {...viewProps}>
       <View className={cn('flex-1 gap-0.5', labelColumnClassName)}>
         <Text className={cn('text-sm font-medium text-foreground', labelClassName)}>{label}</Text>
         {description ? <Text className={cn('text-xs text-muted-foreground', descriptionClassName)}>{description}</Text> : null}

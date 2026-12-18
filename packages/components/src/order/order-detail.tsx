@@ -101,10 +101,11 @@ export function OrderDetail({
   const showPrice = lineItems.some(item => item.unitPrice);
   const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
   const separator = t('common.detail_separator');
+  // As in WCPOS v2, the emphasized store name is 14 px (text-base) and in the foreground. It stays nested to share the meta line's baseline.
   const metaLine = parts?.length ? (
     <Text testID="order-detail-meta" className="text-xs text-muted-foreground">
       {parts.map((part, index) => [index ? separator : '', typeof part === 'string' ? part : part.emphasis
-        ? <Text key={index} testID="order-detail-meta-emphasis" className="text-foreground">{part.text}</Text> : part.text])}
+        ? <Text key={index} testID="order-detail-meta-emphasis" className="text-base text-foreground">{part.text}</Text> : part.text])}
     </Text>
   ) : null;
   const scroll = (

@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { View } from 'react-native';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '../ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '../ui/dropdown-menu';
 import { Text } from '../ui/text';
 import { fiberPath, renderedClassName } from './fiber';
 
@@ -153,5 +153,57 @@ describe('DropdownMenuContent keyboard (CUST-SYNC-MENU-A11Y)', () => {
   it('K6 an item lays out its icon and label with gap-2', () => {
     render(fixture(true));
     expect(renderedClassName(screen.getAllByRole('menuitem')[0])).toContain('gap-2');
+  });
+
+  const nested = (onContextMenu?: () => void) => (
+    <>
+      <DropdownMenu open>
+        <DropdownMenuContent {...{ onContextMenu }}>
+          <DropdownMenuItem><Text>Cut</Text></DropdownMenuItem>
+          <DropdownMenuItem><Text>Copy</Text></DropdownMenuItem>
+          <DropdownMenuSub open>
+            <DropdownMenuSubTrigger><Text>Share</Text></DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem><Text>Email</Text></DropdownMenuItem>
+              <DropdownMenuItem><Text>Slack</Text></DropdownMenuItem>
+              <DropdownMenuItem><Text>Link</Text></DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <PortalHost />
+    </>
+  );
+
+  it('K7 arrows, Home and End stay in the submenu without wrapping', () => {
+    render(nested());
+    const [, , , email, slack, link] = screen.getAllByRole('menuitem');
+    email.focus();
+    for (const [key, target] of [
+      ['ArrowDown', slack], ['ArrowDown', link], ['ArrowDown', link],
+      ['Home', email], ['End', link], ['ArrowUp', slack],
+    ] as const) {
+      expect(fireEvent.keyDown(document.activeElement!, { key })).toBe(false);
+      expect(document.activeElement).toBe(target);
+    }
+  });
+
+  it('K8 walking the root menu skips the open submenu items', () => {
+    render(nested());
+    const [cut, copy, share] = screen.getAllByRole('menuitem');
+    copy.focus();
+    for (const [key, target] of [
+      ['ArrowDown', share], ['ArrowDown', share], ['End', share], ['Home', cut],
+    ] as const) {
+      expect(fireEvent.keyDown(document.activeElement!, { key })).toBe(false);
+      expect(document.activeElement).toBe(target);
+    }
+  });
+
+  it('K9 menu content calls the consumer and prevents the browser context menu', () => {
+    const onContextMenu = vi.fn();
+    render(nested(onContextMenu));
+    expect(fireEvent.contextMenu(screen.getAllByRole('menu')[0])).toBe(false);
+    expect(onContextMenu).toHaveBeenCalledTimes(1);
   });
 });

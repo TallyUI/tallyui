@@ -12,8 +12,8 @@ const TOTAL = (DEMO.slice(DEMO.indexOf('const ROWS'), DEMO.indexOf('];', DEMO.in
 // At 1280 wide the list is v2's table. It starts 193 px down, inside the card; under the card is the 34 px count caption.
 // Its 38 px head and ten rows (93 px with a four-line address, 112 px with five) are 1039 px tall. The list loads its next
 // page at once while the rows come within a tenth of its height of filling it (#1881): from 1173 high (a 945 px list) page
-// 2 loads at once. Before its first layout the list draws 57 px rows (570 px for ten), which already ask for page 2 from 746 high (a 518 px list). At 640 the list is 412 px: the
-// first-paint rows overflow it by 158 px and the table by 627 px, both more than 41.2, so 10, 20, 25 come by scrolling.
+// 2 loads at once. Before its first layout the list goes by the window's width, so at 1280 the first frame is already the
+// table. At 640 the list is 412 px: the table overflows it by 627 px, more than 41.2, so 10, 20, 25 come by scrolling.
 // customers-fill.spec.ts covers the rows-fit case at 1300.
 test.use({ viewport: { width: 1280, height: 640 } });
 test.beforeEach(async ({ page }) => {
@@ -156,6 +156,19 @@ test('(E1) at 1280 wide the list is a table: a head, and the whole billing addre
   await expect(page.getByTestId('customers-list-head')).toBeVisible();
   const address = page.locator('[data-testid^="customers-list-address-"]').first();
   expect(await address.evaluate((el) => el.children.length)).toBeGreaterThanOrEqual(3);
+});
+
+test('(E1b) a cold load at 1280 draws the head with the first rows', async ({ page }) => {
+  await page.addInitScript((rowSelector) => {
+    const state = window as unknown as { __sawRowsWithoutHead?: boolean };
+    new MutationObserver(() => {
+      if (document.querySelector(rowSelector) && !document.querySelector('[role="columnheader"]')) state.__sawRowsWithoutHead = true;
+    }).observe(document, { subtree: true, childList: true });
+  }, ROWS);
+  await page.goto('/pos/customers');
+  await expect(page.locator(ROWS)).toHaveCount(10);
+  await expect(page.getByTestId('customers-list-head')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __sawRowsWithoutHead?: boolean }).__sawRowsWithoutHead)).toBeFalsy();
 });
 
 test.describe('narrow', () => {

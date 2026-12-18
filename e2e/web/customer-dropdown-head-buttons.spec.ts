@@ -22,3 +22,16 @@ for (const [testID, label] of [
     expect(glyph.height).toBeCloseTo(18, 0);
   });
 }
+
+// WCPOS v2's default IconButton uses web:hover:bg-accent.
+test("the cart-head IconButtons are v2's rounded-lg and wash on hover", async ({ page }) => {
+  await page.goto('/pos/customer-dropdown');
+  for (const label of ['Add customer', 'Cart settings']) {
+    const button = page.getByRole('button', { name: label });
+    await expect(button).toHaveCSS('border-top-left-radius', '8px');
+    await page.mouse.move(5, 5);
+    expect(await button.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    await button.hover();
+    await expect.poll(() => button.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  }
+});

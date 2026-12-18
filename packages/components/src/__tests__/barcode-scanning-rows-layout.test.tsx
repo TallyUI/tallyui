@@ -140,6 +140,30 @@ describe('BarcodeScanningSettings row layout', () => {
       expect(tokens).not.toContain('px-4');
     }
   });
+
+  it('(BR8) Scanning, Sound and Scanner rows use the flat spacing and Scanning uses the section size', () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()}
+      sound={{
+        values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
+        onChange: vi.fn(), onTest: vi.fn(),
+      }}
+      inputSources={{
+        profiles: [], controls: { hid: device, serial: device }, onRemove: vi.fn(),
+      }} />);
+    for (const label of [
+      'Barcode Average Time Input Threshold (ms)', 'Barcode Minimum Length', 'Barcode Scanner Prefix',
+      'Barcode Scanner Suffix', 'Play a sound on scan', 'Success sound', 'Failure sound', 'Failure vibration',
+      'Direct connection',
+    ]) {
+      const row = screen.getByText(label).parentElement?.parentElement?.getAttribute('data-class')?.split(' ');
+      expect(row).toContain('min-h-11');
+      expect(row).toContain('py-1');
+      expect(row).not.toContain('py-3');
+    }
+    const title = screen.getByText('Scanning').getAttribute('data-class')?.split(' ');
+    expect(title).toContain('text-base');
+    expect(title).not.toContain('text-sm');
+  });
 });
 
 describe('BarcodeScanningSettings flat sections', () => {
@@ -174,7 +198,8 @@ describe('BarcodeScanningSettings flat sections', () => {
     renderSections();
     for (const id of ['barcode-sound', 'barcode-input-sources', 'barcode-test']) {
       const tokens = screen.getByTestId(id).getAttribute('data-class')?.split(' ');
-      expect(tokens).toEqual(expect.arrayContaining(['border-t', 'border-border', 'pt-4']));
+      expect(tokens).toEqual(expect.arrayContaining(['mt-1', 'border-t', 'border-border', 'pt-2']));
+      expect(tokens).not.toContain('pt-4');
     }
     const scanning = screen.getByText('Scanning').closest('[data-class~="gap-1"]');
     expect(scanning).toBeTruthy();

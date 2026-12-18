@@ -28,9 +28,11 @@ IconButton is a streamlined alternative to `Button` when you only need to displa
 |---------|-------|
 | `default` | `bg-primary active:opacity-90` |
 | `destructive` | `bg-destructive active:opacity-90` |
-| `outline` | `border border-input bg-background active:bg-accent` |
+| `outline` | `border border-input bg-card web:hover:bg-accent active:bg-accent` |
 | `secondary` | `bg-secondary active:opacity-80` |
-| `ghost` | `active:bg-accent` |
+| `ghost` | `web:hover:bg-accent active:bg-accent` |
+
+All variants are `rounded-lg`; `ghost` and `outline` wash with the accent on web hover as well as on press.
 
 ## Sizes
 

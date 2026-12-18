@@ -6,8 +6,8 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import {
-  CameraScanButton, CategoryNav, Input, RegisterBar, ScaleProvider, Tabs, TabsList, TabsTrigger, Text, ViewToggle,
-  usePointer, useScale,
+  Button, CameraScanButton, CategoryNav, Dialog, DialogContent, Input, RecordTabs, RegisterBar, ScaleProvider, Tabs, TabsList,
+  TabsTrigger, Text, ViewToggle, usePointer, useScale,
 } from '@tallyui/components';
 import { openSession, type CatalogueView } from '@tallyui/pos';
 import { POINTER_FLOORS, type ScaleStep } from '@tallyui/theme';
@@ -43,6 +43,7 @@ export default function TapTargetsScreen() {
   const [view, setView] = useState<CatalogueView>('grid');
   const [category, setCategory] = useState('');
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
     <ScaleProvider scale={scale}>
@@ -71,6 +72,14 @@ export default function TapTargetsScreen() {
           </View>
           <CategoryNav categories={CATEGORIES} selectedId={category} onSelect={setCategory} />
         </View>
+        <View className="h-40">
+          <RecordTabs title="Order #1001" onClose={() => {}} tabs={[{ value: 'view', label: 'View', content: <Text>Order</Text> }]}
+            json={{ id: 1001 }} testID="tap-targets-record" />
+        </View>
+        <Button testID="tap-targets-dialog-open" onPress={() => setDialogOpen(true)}><Text>Open dialog</Text></Button>
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogContent showClose testID="tap-targets-dialog"><Text>Dialog</Text></DialogContent>
+        </Dialog>
         <View className="flex-1" />
       </View>
     </ScaleProvider>

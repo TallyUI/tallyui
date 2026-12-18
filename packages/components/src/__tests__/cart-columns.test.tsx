@@ -86,6 +86,20 @@ describe('CartColumnHeads columns', () => {
     }
   });
 
+  it('(h11) the head row itself is h-11, not h-9', () => {
+    render(<CartColumnHeads />);
+    const classes = screen.getByRole('row').getAttribute('data-class')!.split(/\s+/);
+    expect(classes).toContain('h-11');
+    expect(classes).not.toContain('h-9');
+  });
+
+  it('(h11) the picking head row is h-11 too', () => {
+    render(<CartColumnHeads picking />);
+    const classes = screen.getByRole('row').getAttribute('data-class')!.split(/\s+/);
+    expect(classes).toContain('h-11');
+    expect(classes).not.toContain('h-9');
+  });
+
   it('heads the quantity column "This payment" with picking, and leaves it alone without', () => {
     render(<CartColumnHeads picking />);
     expect(heads()).toEqual(['This payment', 'Item', 'Price', 'Total']);

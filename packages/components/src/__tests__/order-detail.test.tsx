@@ -184,12 +184,20 @@ describe('OrderDetail', () => {
   const storeMetaText = 'Today · 04:10 · AL 12345 Store · Demo Cashier';
   const badge = <Text testID="meta-badge">POS</Text>;
 
-  it('draws the emphasized store name in the foreground within the joined meta line', () => {
+  it('draws the emphasized store name at text-base in the foreground within the joined meta line', () => {
     render(<OrderDetail {...base} meta={storeMeta} />);
-    expect(screen.getByTestId('order-detail-meta').textContent).toBe(storeMetaText);
+    const meta = screen.getByTestId('order-detail-meta');
+    expect(meta.textContent).toBe(storeMetaText);
+    const metaClasses = meta.dataset.class?.split(' ');
+    expect(metaClasses).toContain('text-xs');
+    expect(metaClasses).toContain('text-muted-foreground');
     const emphasis = screen.getByTestId('order-detail-meta-emphasis');
     expect(emphasis.textContent).toBe('AL 12345 Store');
-    expect(emphasis.dataset.class?.split(' ')).toContain('text-foreground');
+    const emphasisClasses = emphasis.dataset.class?.split(' ');
+    expect(emphasisClasses).toContain('text-foreground');
+    expect(emphasisClasses).toContain('text-base');
+    expect(emphasisClasses).not.toContain('text-xs');
+    expect(emphasisClasses).not.toContain('text-sm');
   });
   it('renders plain object parts as text and drops empty emphasized parts', () => {
     render(<OrderDetail {...base} meta={['A', { text: 'B' }, { text: '', emphasis: true }, 'C']} />);
