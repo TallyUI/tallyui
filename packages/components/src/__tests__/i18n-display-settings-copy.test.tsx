@@ -86,7 +86,9 @@ it('translates font and icon choices but keeps family names literal', () => {
     ['settings-fonts-grotesk', 'Space Grotesk'], ['settings-fonts-instrument', 'DM Sans · Instrument Serif'],
     ['settings-icons-auto', 'Comme le thème'], ['settings-icons-tabler', 'Tabler 1.5'], ['settings-icons-phosphor', 'Phosphor'],
   ] as const) {
-    expect(screen.getByTestId(id).getAttribute('aria-label')).toBe(label);
+    const labelID = screen.getByTestId(id).getAttribute('aria-labelledby');
+    expect(labelID).not.toBeNull();
+    expect(document.getElementById(labelID!)?.textContent).toBe(label);
   }
   expect(screen.getAllByText('Comme le thème')).toHaveLength(2);
 });

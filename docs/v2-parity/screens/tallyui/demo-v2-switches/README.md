@@ -7,8 +7,9 @@ the `tallyui-note-sheet-json-*` pair, which `e2e/web/demo-v2-switches.spec.ts` S
 - `tallyui-note-sheet-light.jpg`, `tallyui-note-sheet-dark.jpg`: `/pos/sale-note` (the Cart's `noteSheet` with
   `customFields`, and `useSale` capabilities `taxExempt: true`). After Add Shirt, ⋮ › Order details: the Customer
   note, Tax exempt switched on (its `aria-checked` reads `true`) with "Removes all tax from this order, including
-  fees and shipping.", and Custom fields with one field added (`Table` = `12`, its Remove) above "Add custom field"
-  and Close. Behind the sheet the cart's tax row reads €0.00 and Checkout €12.50.
+  fees and shipping.", and Custom fields with one field added (`Table` = `12`, its Remove) above the custom-field add
+  button and Close (these two pictures predate #2587, where the button became v2's outline "+ Custom field",
+  accessible name "Custom field", and the sheet gained a header ✕). Behind the sheet the cart's tax row reads €0.00 and Checkout €12.50.
 - `tallyui-note-sheet-json-light.jpg`, `tallyui-note-sheet-json-dark.jpg`: `/pos/sale-note` with `noteSheet.json`, at 1280x720, taken by `e2e/web/demo-v2-switches.spec.ts` S5 after Add Shirt, ⋮ › Order details, JSON (the order with its Shirt line), then Form again: the Form and JSON tabs under the title, the note, Tax exempt and Custom fields in the Form tab, and Close below the tabs.
 - `tallyui-paid-in-keypad-light.jpg`, `tallyui-paid-in-keypad-dark.jpg`: `/pos/register/movement` (MovementSheet
   `keypad`). Paid in after pressing the keypad's 1, 2, ., 5, 0: the amount field reads `12.50` in the large keypad

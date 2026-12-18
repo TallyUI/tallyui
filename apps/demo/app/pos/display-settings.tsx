@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Stack, useRouter, type Href } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { DisplaySettings, SettingsLayout, Text, type DisplaySettingsProps } from '@tallyui/components';
 import { DEFAULT_APP_SETTINGS } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -19,6 +19,8 @@ const sections: { id: string; label: string; href?: Href }[] = [
 // The app passes `useAppSettings(db.app_settings)`; the demo keeps the values in state.
 export default function DisplaySettingsScreen() {
   const router = useRouter();
+  // `?variant=card` shows the default card variant (the e2e fit check covers both).
+  const { variant } = useLocalSearchParams<{ variant?: string }>();
   const [settings, setSettings] = useState<DisplaySettingsProps['settings']>(DEFAULT_APP_SETTINGS);
   const setSetting: DisplaySettingsProps['setSetting'] = (key, value) => {
     setSettings((current) => ({ ...current, [key]: value }));
@@ -62,7 +64,7 @@ export default function DisplaySettingsScreen() {
                 <Text role="heading" className="text-lg font-semibold text-foreground">Theme</Text>
               </View>
               <View className="p-4">
-                <DisplaySettings settings={settings} setSetting={setSetting} variant="flat" />
+                <DisplaySettings settings={settings} setSetting={setSetting} variant={variant === 'card' ? 'card' : 'flat'} />
               </View>
             </View>
           </ScrollView>

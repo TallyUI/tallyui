@@ -8,12 +8,14 @@ const PHONES = [
 ];
 const WIDE = { width: 1280, height: 800 };
 const SCALE_IDS = ['auto', 'compact', 'regular', 'spacious'] as const;
-// The flat variant's Scale wrapper has no side padding.
-const PADDING = 0;
+const VARIANTS = [
+  { name: 'flat', query: '', padding: 0 }, // The flat Scale wrapper has no side padding.
+  { name: 'card', query: '?variant=card', padding: 12 }, // The card wrapper's `p-3`.
+];
 const TOLERANCE = 0.5;
 
-async function open(page: Page) {
-  await page.goto('/pos/display-settings');
+async function open(page: Page, query: string) {
+  await page.goto(`/pos/display-settings${query}`);
   await expect(page.getByTestId('settings-scale-spacious')).toBeVisible();
 }
 
@@ -23,31 +25,33 @@ async function box(page: Page, locator: ReturnType<Page['locator']>) {
   return measured!;
 }
 
-for (const viewport of PHONES) {
-  test.describe(`at ${viewport.width}x${viewport.height}`, () => {
-    test.use({ viewport });
+for (const { name, query, padding } of VARIANTS) {
+  for (const viewport of PHONES) {
+    test.describe(`${name} at ${viewport.width}x${viewport.height}`, () => {
+      test.use({ viewport });
 
-    test('the Scale control fits its card on a phone', async ({ page }) => {
-      await open(page);
-      const group = page.getByRole('group', { name: 'Scale' });
-      const groupBox = await box(page, group);
-      const parentBox = await box(page, group.locator('xpath=..'));
-      const groupRight = groupBox.x + groupBox.width;
-      expect(groupRight).toBeLessThanOrEqual(parentBox.x + parentBox.width - PADDING + TOLERANCE);
-      for (const id of SCALE_IDS) {
-        const itemBox = await box(page, page.getByTestId(`settings-scale-${id}`));
-        expect(itemBox.x + itemBox.width, `settings-scale-${id} right edge`).toBeLessThanOrEqual(groupRight + TOLERANCE);
-      }
+      test(`${name} Scale control fits its card on a phone`, async ({ page }) => {
+        await open(page, query);
+        const group = page.getByRole('group', { name: 'Scale' });
+        const groupBox = await box(page, group);
+        const parentBox = await box(page, group.locator('xpath=..'));
+        const groupRight = groupBox.x + groupBox.width;
+        expect(groupRight).toBeLessThanOrEqual(parentBox.x + parentBox.width - padding + TOLERANCE);
+        for (const id of SCALE_IDS) {
+          const itemBox = await box(page, page.getByTestId(`settings-scale-${id}`));
+          expect(itemBox.x + itemBox.width, `settings-scale-${id} right edge`).toBeLessThanOrEqual(groupRight + TOLERANCE);
+        }
+      });
+    });
+  }
+
+  test.describe(`${name} at ${WIDE.width}x${WIDE.height}`, () => {
+    test.use({ viewport: WIDE });
+
+    test(`${name} Scale control stays content-sized on a wide screen`, async ({ page }) => {
+      await open(page, query);
+      const groupBox = await box(page, page.getByRole('group', { name: 'Scale' }));
+      expect(groupBox.width).toBeLessThan(420);
     });
   });
 }
-
-test.describe(`at ${WIDE.width}x${WIDE.height}`, () => {
-  test.use({ viewport: WIDE });
-
-  test('the Scale control stays content-sized on a wide screen', async ({ page }) => {
-    await open(page);
-    const groupBox = await box(page, page.getByRole('group', { name: 'Scale' }));
-    expect(groupBox.width).toBeLessThan(420);
-  });
-});
