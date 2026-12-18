@@ -102,7 +102,13 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
 
   return (
     <View className={cn('gap-6', className)}>
-      <SettingsGroup title={t('display_settings.theme')}>
+      <SettingsGroup
+        title={t('display_settings.theme')}
+        description={t('display_settings.theme_description')}
+        status={theme === 'system'
+          ? t('display_settings.following_system_theme')
+          : t('display_settings.current_theme', { theme: t(THEME_OPTIONS[theme].label) })}
+      >
         <RadioGroupPrimitive.Root value={theme} onValueChange={(value) => save('ui.theme', value as UiTheme)} aria-label={t('display_settings.theme')} className="flex-row gap-2 p-3">
           {UI_THEMES.map((id) => {
             const Glyph = THEME_GLYPHS[id];
@@ -125,7 +131,11 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
         </RadioGroupPrimitive.Root>
       </SettingsGroup>
 
-      <SettingsGroup title={t('display_settings.scale')} description={t('display_settings.scale_description')}>
+      <SettingsGroup
+        title={t('display_settings.scale')}
+        description={t('display_settings.scale_description')}
+        status={t('display_settings.current_scale', { scale: t(SCALE_LABELS[scale]) })}
+      >
         <View className="items-start p-3">
           <ToggleGroup
             type="single" attached value={scale} aria-label={t('display_settings.scale')} className="max-w-full"
@@ -143,6 +153,7 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
       <SettingsGroup
         title={t('display_settings.fonts')}
         description={t('display_settings.fonts_description')}
+        status={t('display_settings.current_fonts', { fonts: fontLabel(font, t) })}
       >
         <RadioGroup value={font} onValueChange={(value) => save('ui.font', value)} aria-label={t('display_settings.fonts')} className="gap-0">
           {FONT_SETTINGS.map((id) => (
@@ -162,6 +173,7 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
       <SettingsGroup
         title={t('display_settings.icons')}
         description={t('display_settings.icons_description')}
+        status={t('display_settings.current_icons', { icons: iconLabel(icons, t) })}
       >
         <RadioGroup value={icons} onValueChange={(value) => save('ui.icons', value)} aria-label={t('display_settings.icons')} className="gap-0">
           {ICON_SETTINGS.map((id) => (

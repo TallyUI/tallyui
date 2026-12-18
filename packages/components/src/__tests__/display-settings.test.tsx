@@ -35,6 +35,24 @@ describe('DisplaySettings', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(13);
   });
 
+  it('describes the theme and shows the default display values', () => {
+    setup();
+    expect(screen.getByText('Choose a theme for the app.')).toBeTruthy();
+    expect(screen.getByText('Following system theme')).toBeTruthy();
+    expect(screen.getByText('Current scale: Auto')).toBeTruthy();
+    expect(screen.getByText('Current fonts: Match theme')).toBeTruthy();
+    expect(screen.getByText('Current icons: Match theme')).toBeTruthy();
+  });
+
+  it('shows the current labels for explicit display choices', () => {
+    setup({ 'ui.theme': 'dark', 'ui.scale': 'compact', 'ui.font': 'grotesk', 'ui.icons': 'hugeicons' });
+    expect(screen.getByText('Current theme: Dark')).toBeTruthy();
+    expect(screen.getByText('Current scale: Compact')).toBeTruthy();
+    expect(screen.getByText('Current fonts: Space Grotesk')).toBeTruthy();
+    expect(screen.getByText('Current icons: Hugeicons')).toBeTruthy();
+    expect(screen.queryByText('Following system theme')).toBeNull();
+  });
+
   it('shows the current values as selected', () => {
     setup({ 'ui.theme': 'dark', 'ui.scale': 'compact', 'ui.font': 'grotesk', 'ui.icons': 'hugeicons' });
     expect(checked('settings-theme-dark')).toBe('true');
@@ -90,6 +108,7 @@ describe('DisplaySettings', () => {
   it('shows Match theme for an icon set that is not offered', () => {
     setup({ 'ui.icons': 'retired' });
     expect(checked('settings-icons-auto')).toBe('true');
+    expect(screen.getByText('Current icons: Match theme')).toBeTruthy();
   });
 
   it("draws each row's samples in its own family and Match theme as Tabler", () => {

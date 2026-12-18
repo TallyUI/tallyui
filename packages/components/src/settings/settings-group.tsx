@@ -14,16 +14,21 @@ export interface SettingsGroupProps extends Omit<ViewProps, 'children'> {
   titleClassName?: string;
   /** Classes merged after the default description text classes. */
   descriptionClassName?: string;
+  /** A muted line under the description naming the section's current value, as v2's settings sections do. */
+  status?: string;
+  /** Classes merged after the default status text classes. */
+  statusClassName?: string;
   /** `card` (default) boxes the children in a bordered card. `flat` draws no box: the header loses its side padding and `SettingsRow`s inside lose theirs, so title and rows line up as on v2's settings page. Other children, the dividers between sections and the page card are the host's. */
   variant?: 'card' | 'flat';
 }
 
-export function SettingsGroup({ title, description, children, className, titleClassName, descriptionClassName, variant = 'card', ...viewProps }: SettingsGroupProps) {
+export function SettingsGroup({ title, description, children, className, titleClassName, descriptionClassName, status, statusClassName, variant = 'card', ...viewProps }: SettingsGroupProps) {
   return (
     <View className={cn('gap-1', className)} {...viewProps}>
       <View className={variant === 'flat' ? 'py-2' : 'px-4 py-2'}>
         <Text className={cn('text-sm font-semibold text-foreground', titleClassName)}>{title}</Text>
         {description ? <Text className={cn('text-xs text-muted-foreground', descriptionClassName)}>{description}</Text> : null}
+        {status ? <Text className={cn('mt-2 text-xs text-muted-foreground', statusClassName)}>{status}</Text> : null}
       </View>
       {/* A group with nothing in it, such as Printers while loading, shows its header and no empty card, as v2's section does. */}
       {children != null && children !== false && (variant === 'flat'
