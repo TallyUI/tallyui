@@ -61,7 +61,7 @@ export default function TapTargetsScreen() {
         <View className="gap-2 border-b border-border bg-card px-4 pb-3 pt-3">
           <SearchRow>
             <View className="flex-1">
-              <Input><Input.Field placeholder="Search or scan barcode / SKU" /></Input>
+              <Input><Input.Field placeholder="Search products" /></Input>
             </View>
             <CameraScanButton open={scannerOpen} onPress={() => setScannerOpen((open) => !open)} />
           </SearchRow>
