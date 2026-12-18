@@ -112,6 +112,23 @@ describe('without refundedMinor (#2686)', () => {
     expect(cumulative).toBe(804);
   });
 
+  it('caps the running total at what was paid when the gross is higher', () => {
+    const x = { id: 'x', quantity: 2, totalMinor: 10, taxMinor: 0 };
+    const c0 = { ...c, quantity: 1, totalMinor: 0 };
+    const eur = {
+      currency: 'EUR', lines: [{ orderLineId: 'x', grossMajor: '0.12' }, { orderLineId: 'c', grossMajor: '0' }],
+    };
+    const twoX = { ...twoA, orderLineId: 'x' };
+    const oneC = { ...oneA, orderLineId: 'c' };
+    const refunds: EarlierRefund[] = [];
+    const totals = [[twoX], [oneC]].map((request) => {
+      const { totalMinor } = priceRefund([x, c0], refunds, request, eur);
+      refunds.push({ lines: request });
+      return totalMinor;
+    });
+    expect(totals).toStrictEqual([10, 0]);
+  });
+
   it('never passes the paid figure in any refund order', () => {
     for (let quantity = 1; quantity <= 5; quantity++) {
       for (let totalMinor = 0; totalMinor <= 3; totalMinor++) {
