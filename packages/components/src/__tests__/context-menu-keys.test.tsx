@@ -1,8 +1,9 @@
+import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import {
-  ContextMenu, ContextMenuContent, ContextMenuItem,
+  ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger,
   ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger,
 } from '../ui/context-menu';
 import { Text } from '../ui/text';
@@ -342,5 +343,65 @@ describe('ContextMenuSub Escape focus (CONTEXT-MENU-KEYS)', () => {
     other.focus();
     rerender(subMenu({ open: false }));
     expect(document.activeElement).toBe(other);
+  });
+});
+
+describe('ContextMenuTrigger keyboard open (CONTEXT-MENU-KEYBOARD-OPEN-NARROW)', () => {
+  type TriggerProps = React.ComponentProps<typeof ContextMenuTrigger>;
+  const keyFixture = (props: Partial<TriggerProps> = {}) => (
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger testID="t" {...props}><Text>Row</Text></ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem><Text>Edit</Text></ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+      <PortalHost />
+    </>
+  );
+
+  it('KO1 Shift+F10 opens the menu and prevents the default', () => {
+    render(keyFixture());
+    expect(fireEvent.keyDown(screen.getByTestId('t'), { key: 'F10', shiftKey: true })).toBe(false);
+    expect(screen.getByRole('menu')).toBeTruthy();
+  });
+
+  it('KO2 the Menu key opens the menu', () => {
+    render(keyFixture());
+    expect(fireEvent.keyDown(screen.getByTestId('t'), { key: 'ContextMenu' })).toBe(false);
+    expect(screen.getByRole('menu')).toBeTruthy();
+  });
+
+  it('KO3 plain F10 and Shift+Enter leave the menu closed', () => {
+    render(keyFixture());
+    const trigger = screen.getByTestId('t');
+    expect(fireEvent.keyDown(trigger, { key: 'F10' })).toBe(true);
+    expect(fireEvent.keyDown(trigger, { key: 'Enter', shiftKey: true })).toBe(true);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('KO4 a disabled trigger stays closed on Shift+F10', () => {
+    render(keyFixture({ disabled: true }));
+    fireEvent.keyDown(screen.getByTestId('t'), { key: 'F10', shiftKey: true });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('KO5 calls the caller onKeyDown and respects its preventDefault', () => {
+    const onKeyDown = vi.fn((event: React.KeyboardEvent) => event.preventDefault());
+    render(keyFixture({ onKeyDown }));
+    fireEvent.keyDown(screen.getByTestId('t'), { key: 'F10', shiftKey: true });
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    expect(onKeyDown.mock.calls[0][0].key).toBe('F10');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('KO6 an object ref and a function ref each receive the node with open()', () => {
+    const objectRef = React.createRef<React.ComponentRef<typeof ContextMenuTrigger>>();
+    render(keyFixture({ ref: objectRef }));
+    expect(typeof (objectRef.current as { open?: unknown } | null)?.open).toBe('function');
+    cleanup();
+    let node: unknown = null;
+    render(keyFixture({ ref: (value: unknown) => { node = value; } }));
+    expect(typeof (node as { open?: unknown } | null)?.open).toBe('function');
   });
 });

@@ -5,7 +5,29 @@ import { cn } from '@tallyui/theme';
 import { useShortcutBlock } from '../../shell/shortcuts';
 
 const ContextMenu = ContextMenuPrimitive.Root;
-const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
+// On the web, Shift+F10 and the Menu key open the menu from a focused trigger, anchored as a long press anchors it
+// (the trigger's ref open(), as customers-list's sync menu uses). ContextMenuContent returns focus here on close.
+const ContextMenuTrigger = React.forwardRef<
+  React.ComponentRef<typeof ContextMenuPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Trigger>
+>(function ContextMenuTrigger(props, ref) {
+  const triggerRef = React.useRef<React.ComponentRef<typeof ContextMenuPrimitive.Trigger> & { open?: () => void } | null>(null);
+  const setRef = React.useCallback((node: React.ComponentRef<typeof ContextMenuPrimitive.Trigger> | null) => {
+    triggerRef.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  }, [ref]);
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    props.onKeyDown?.(event);
+    if (event.defaultPrevented || props.disabled) return;
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault();
+      triggerRef.current?.open?.();
+    }
+  };
+  return <ContextMenuPrimitive.Trigger ref={setRef} {...props} {...(Platform.OS === 'web' && { onKeyDown })} />;
+});
+ContextMenuTrigger.displayName = 'ContextMenuTrigger';
 const ContextMenuGroup = ContextMenuPrimitive.Group;
 const ContextMenuPortal = ContextMenuPrimitive.Portal;
 const ContextMenuRadioGroup = ContextMenuPrimitive.RadioGroup;
