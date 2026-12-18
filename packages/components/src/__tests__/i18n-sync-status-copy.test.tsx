@@ -125,14 +125,14 @@ const fr = { fr: {
   'sync_status.retrying_in': 'Nouvel essai dans {seconds} s.',
 } };
 const LOCALES = [
-  { name: 'French reaches each site', wrap: (children: ReactNode) => <I18nProvider locale="fr" resources={fr}>{children}</I18nProvider>, copy: fr.fr as Record<string, string> },
-  { name: 'English is unchanged without a provider', wrap: (children: ReactNode) => <>{children}</>, copy: TABLE },
+  { name: 'French reaches each site', locale: 'fr', wrap: (children: ReactNode) => <I18nProvider locale="fr" resources={fr}>{children}</I18nProvider>, copy: fr.fr as Record<string, string> },
+  { name: 'English is unchanged without a provider', locale: 'en', wrap: (children: ReactNode) => <>{children}</>, copy: TABLE },
 ];
 const idle: OutboxState = { pending: 0, sending: false };
 const notice = (code: string, extra: Partial<SyncNotice> = {}): SyncNotice =>
   ({ code, since: Date.now(), fixedBy: code === 'unauthorized' ? 'till' : 'store', ...extra });
 
-describe.each(LOCALES)('$name', ({ wrap, copy }) => {
+describe.each(LOCALES)('$name', ({ locale, wrap, copy }) => {
   function text(key: string, values: Record<string, string | number> = {}) {
     return copy[`sync_status.${key}`].replace(/\{(\w+)\}/g, (_, field: string) => String(values[field]));
   }
@@ -193,7 +193,7 @@ describe.each(LOCALES)('$name', ({ wrap, copy }) => {
     const stuck = { commandIds: ['a'], since, firstFailedAt, reason: 'status_503', orders: [{ commandId: 'a', since, firstFailedAt, reason: 'status_503' }] };
     const busy = { ...idle, pending: 1, stuck };
     check({ state: kind === 'sales' ? busy : idle, registerState: kind === 'sales' ? undefined : busy },
-      joined(waiting(kind === 'sales' ? sales(1) : tills(1)), text(key, { time: shortTime(firstFailedAt ?? since) })));
+      joined(waiting(kind === 'sales' ? sales(1) : tills(1)), text(key, { time: shortTime(firstFailedAt ?? since, locale) })));
   });
   it.each([1, 2])('counts %i sales needing a manager', (count) => {
     const orders = Array.from({ length: count }, (_, index) => ({ commandId: `c${index}`, since: 1, reason: 'needs_admin:session_closed' }));

@@ -8,7 +8,7 @@ import { Pressable, Text, View } from 'react-native';
 import { defaultPaymentMethods, useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { canVoidLeg, countsTowardPaid, driverForMethod, HOLD_RELEASE_NOT_SAVED, legStatus, REGISTER_CLOSING, SALE_SAVING, type Payment, type PaymentDriver, type PaymentDriverRegistry, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
@@ -63,6 +63,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   afterVoid?: (leg: Payment, voided: boolean) => void }): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const t = useT();
+  const locale = useIntlLocale();
   /** The id of the leg the one question is about (confirmVoid). */
   const [asking, setAsking] = useState<string | null>(null);
   const [askingRefund, setAskingRefund] = useState<string | null>(null);
@@ -95,7 +96,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const settled = order.payments.some(countsTowardPaid);
   /** v2's paid_in_full_at: the time of the last settled leg (settled.at(-1)); plain Paid in full when it has none. */
   const paidAt = order.payments.filter(countsTowardPaid).at(-1)?.takenAt;
-  const paidInFull = paidAt ? t('pos_checkout.paid_in_full_at', { time: shortTime(paidAt) }) : t('pos_checkout.paid_in_full');
+  const paidInFull = paidAt ? t('pos_checkout.paid_in_full_at', { time: shortTime(paidAt, locale) }) : t('pos_checkout.paid_in_full');
   const firstPending = order.payments.find((leg) => legStatus(leg) === 'pending');
   const askedLeg = order.payments.find((leg) => leg.id === asking);
   const refund = order.payments.find((leg) => leg.id === askingRefund)?.partial;
@@ -239,12 +240,12 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         </View>
         {leg.reference ? <Text className="text-sm text-muted-foreground">{leg.reference}</Text> : null}
         {closing && leg.method === 'cash' && leg.tenderedMinor !== undefined && !voided ? <Text testID={`tender-leg-${leg.id}-tendered`} className="text-sm text-muted-foreground">{t('pos_checkout.tendered_change', { tendered: money(leg.tenderedMinor), change: money(leg.changeMinor ?? 0) })}</Text> : null}
-        {leg.takenAt ? <Text testID={`tender-leg-${leg.id}-time`} className="text-sm text-muted-foreground">{shortTime(leg.takenAt)}</Text> : null}
+        {leg.takenAt ? <Text testID={`tender-leg-${leg.id}-time`} className="text-sm text-muted-foreground">{shortTime(leg.takenAt, locale)}</Text> : null}
         {note ? <Text testID={`tender-leg-${leg.id}-note`} className="text-sm text-muted-foreground">{note}</Text> : null}
         {leg === firstPending ? <Text className="text-sm text-muted-foreground">{t('pos_checkout.next_leg')}</Text> : null}
         {partial ? <>
           <Text testID={`tender-leg-${leg.id}-partial`}>{partial.resolution
-            ? t(partial.resolution === 'voided' ? 'pos_checkout.partial_voided' : 'pos_checkout.partial_marked_refunded', { taken, time: shortTime(partial.resolvedAt!) })
+            ? t(partial.resolution === 'voided' ? 'pos_checkout.partial_voided' : 'pos_checkout.partial_marked_refunded', { taken, time: shortTime(partial.resolvedAt!, locale) })
             : t(partial.chargedMinor > leg.amountMinor ? 'pos_checkout.partial_taken_over' : 'pos_checkout.partial_taken', { taken, requested: money(leg.amountMinor) })}</Text>
           {partial.reference ? <Text testID={`tender-leg-${leg.id}-partial-ref`}>{t('pos_checkout.partial_ref', { reference: partial.reference })}</Text> : null}
           {!partial.resolution ? <>
@@ -331,7 +332,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       description={t('pos_checkout.release_payment_note', { intent: releaseLeg.paymentIntentId })} confirmLabel={t('pos_checkout.release_payment')}
       open={!taking && releasable(releaseLeg)} onOpenChange={(open) => { if (!open) setReleasing(null); }}
       onConfirm={() => { if (releasable(releaseLeg)) void (isReopenedHold(releaseLeg) ? releaseReopened(releaseLeg) : cancel(releaseLeg)); }} /> : null}
-    {restartLeg && dialogKind && dialogKind !== 'lookup_first' ? <RestartReleaseDialog key={dialogKind} kind={dialogKind} amount={money(restartLeg.amountMinor)} from={dialogChange ? money(dialogChange.tillMinor) : undefined} time={recordedAt ? shortTime(recordedAt) : undefined}
+    {restartLeg && dialogKind && dialogKind !== 'lookup_first' ? <RestartReleaseDialog key={dialogKind} kind={dialogKind} amount={money(restartLeg.amountMinor)} from={dialogChange ? money(dialogChange.tillMinor) : undefined} time={recordedAt ? shortTime(recordedAt, locale) : undefined}
       onCancel={() => setRestartReleasing(null)} onRelease={() => { setRestartReleasing(null); void releaseRestart(restartLeg, dialogKind === 'no_charge_found' ? { noChargeFound: true } : dialogKind === 'store_cannot_find' ? { storeCannotFind: true } : { serverAmountDiffers: true }); }} /> : null}
     {refund && askingRefund !== null ? <ConfirmDialog testID="tender-leg-partial-refund-dialog" tone="default" title={t('pos_checkout.partial_refund_question')}
       description={t('pos_checkout.partial_refund_note')} open={!taking} onOpenChange={(open) => { if (!open) setAskingRefund(null); }}

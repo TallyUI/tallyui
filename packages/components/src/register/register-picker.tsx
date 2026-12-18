@@ -109,7 +109,7 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
             let variant: 'ok' | 'warning' | 'muted' | undefined;
             if (status === 'open') {
               const when = validWhen(openedAt);
-              label = when === undefined ? t('register.status_open') : t('register.status_open_since', { time: shortTime(when) });
+              label = when === undefined ? t('register.status_open') : t('register.status_open_since', { time: shortTime(when, locale) });
               detail = actor;
               variant = 'ok';
             } else if (status === 'counting') {
@@ -124,7 +124,7 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
               if (n !== undefined) {
                 detail = when === undefined ? t('register.status_last_closure', { n }) : t('register.status_last_closure_on', {
                   n, date: new Date(when).toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
-                  time: shortTime(when),
+                  time: shortTime(when, locale),
                 });
               }
             } else {
