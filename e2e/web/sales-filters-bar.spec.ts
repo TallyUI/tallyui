@@ -1,4 +1,5 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import { pinReportsClock } from './reports-clock';
 
 // #2161: v2's ScopeRow regions. Wide: period, chips and actions on one line. Phone: actions on the period's line.
 const IDS = ['sales-filters', 'sales-filter-period', 'sales-filters-actions', 'sales-filter-status', 'sales-filter-cashier', 'sales-filter-register'];
@@ -6,6 +7,7 @@ type Box = { x: number; y: number; width: number; height: number };
 
 async function measure(page: Page, testInfo: TestInfo, width: number, height: number) {
   await page.setViewportSize({ width, height });
+  await pinReportsClock(page);
   await page.goto('/pos/reports/sales');
   await expect(page.getByTestId('sales-room')).toBeVisible();
   const boxes: Record<string, Box> = {};
