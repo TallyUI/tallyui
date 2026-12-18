@@ -163,7 +163,7 @@ export default function OrderDetailScreen() {
               <OrderDetail
                 orderNumber="Order #35895"
                 status={shownStatus(shown.status)}
-                meta={['Today · 14:30', 'US Store', shown.customer?.name ?? 'Guest']}
+                meta={['Today · 14:30', { text: 'US Store', emphasis: true }, shown.customer?.name ?? 'Guest']}
                 lineItems={[
                   { name: 'Dash Digital Watch', quantity: 1, sku: '24-MG02', unitPrice: '$92.00', total: '$92.00', imageUrl: watchThumb },
                   { name: 'Affirm Water Bottle', quantity: 2, sku: '24-UG06', unitPrice: '$7.00', total: '$14.00', imageUrl: bottleThumb },

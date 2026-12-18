@@ -106,9 +106,10 @@ export function OrderDetail({
   const scroll = (
     <ScrollView className={cn('flex-1', className)} {...viewProps}>
       <View className="gap-4 p-4">
-        <View className="flex-row items-center justify-between">
+        {/* As in WCPOS v2, the status sits alone on its own line at the left. */}
+        <View testID="order-detail-head" className="gap-2">
           <Text className="text-lg font-bold text-foreground">{orderNumber}</Text>
-          <OrderStatusBadge status={status} />
+          <OrderStatusBadge testID="order-detail-status" status={status} />
         </View>
         {draws(metaAccessory) ? (
           <View testID="order-detail-meta-row" className="flex-row items-center gap-2">{metaLine}{metaAccessory}</View>
