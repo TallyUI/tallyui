@@ -59,7 +59,7 @@ const TABLE: Record<string, string> = {
   'pos_products.search_brands': 'Search brands',
   'pos_products.search_categories': 'Search categories',
   'pos_products.search_group': 'Search {group}',
-  'pos_products.search_or_scan': 'Search or scan barcode / SKU',
+  'pos_products.search_or_scan': 'Search products',
   'pos_products.search_tags': 'Search tags',
   'pos_products.sku_value': 'SKU {sku}',
   'pos_products.variation_filter_all': 'All',
@@ -78,7 +78,7 @@ const FILES = [
 
 const PHRASES = [
   'All products', 'No variants to show.', 'No variants match.', 'Add to cart', 'No products match', 'No products in',
-  'Loading products', 'No products yet.', 'Search or scan barcode', ' matching', 'Choose options', 'Choose variant',
+  'Loading products', 'No products yet.', 'Search products', ' matching', 'Choose options', 'Choose variant',
   'Switch to grid view', 'Switch to table view', 'Search categories', 'Search tags', 'Search brands', 'In Stock', 'Featured',
 ];
 
@@ -132,7 +132,7 @@ const fr = {
     'pos_products.matching_count': '{matching} correspondant(s)',
     'pos_products.status_matching': '{matching} – {status}',
     'pos_products.no_products_match_query': 'Aucun produit ne correspond à « {query} ».',
-    'pos_products.search_or_scan': 'Rechercher ou scanner un code-barres / UGS',
+    'pos_products.search_or_scan': 'Rechercher des produits',
     'pos_products.root_tally': '{products} dans {terms}',
     'pos_products.n_categories_one': '{count} catégorie',
     'pos_products.n_categories_other': '{count} catégories',
@@ -219,7 +219,7 @@ describe('a French catalogue reaches each catalogue component', () => {
 
   it("Catalogue's search placeholder", () => {
     render(french(<Catalogue {...props} products={[]} lastSyncedAt={synced} />));
-    expect(searchbox().getAttribute('placeholder')).toBe('Rechercher ou scanner un code-barres / UGS');
+    expect(searchbox().getAttribute('placeholder')).toBe('Rechercher des produits');
   });
 
   it('CategoryTile counts in the singular and the plural', () => {

@@ -137,7 +137,7 @@ describe('Catalogue category browse', () => {
 
   it('searches every product from the root', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" />);
-    fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'hat' } });
+    fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value: 'hat' } });
     expect(screen.queryByTestId('category-browse')).toBeNull();
     expect(within(screen.getByTestId('grid')).getAllByTestId(/^product-tile-/).map((tile) => tile.getAttribute('data-testid')))
       .toEqual(['product-tile-Blue Hat', 'product-tile-Hat and Shirt']);
@@ -298,7 +298,7 @@ describe('Catalogue category browse', () => {
   });
 
   const tileIds = () => within(screen.getByTestId('grid')).getAllByTestId(/^product-tile-/).map((tile) => tile.getAttribute('data-testid'));
-  const search = (value: string) => fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value } });
+  const search = (value: string) => fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value } });
 
   it('L1: a level opens on its own category as a back poster, then its products', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" />);

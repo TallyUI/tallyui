@@ -144,7 +144,7 @@ it('D5: the parent tile goes back to the products', () => {
 it('D6: typing a search leaves the drill', () => {
   mount({ variationsStyle: 'drill' });
   press('product-tile-Tee');
-  fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'Te' } });
+  fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value: 'Te' } });
   expect(screen.queryByTestId('variations-parent-tile')).toBeNull();
   expect(screen.getByTestId('product-tile-Tee')).toBeTruthy();
 });

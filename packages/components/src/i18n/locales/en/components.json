@@ -1131,7 +1131,7 @@
 	"pos_products.search_brands": "Search brands",
 	"pos_products.search_categories": "Search categories",
 	"pos_products.search_group": "Search {group}",
-	"pos_products.search_or_scan": "Search or scan barcode / SKU",
+	"pos_products.search_or_scan": "Search products",
 	"pos_products.search_tags": "Search tags",
 	"pos_products.select_an_option": "Select an option",
 	"pos_products.show_variations": "Show variations",

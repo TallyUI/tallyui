@@ -144,7 +144,7 @@ describe('category deal', () => {
     tap('pcat_mugs');
     view.rerender(at('pcat_mugs'));
     const search = (value: string) => act(() => {
-      fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value } });
+      fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value } });
     });
     // The search leaves the dealt level at once (L5), then a restored view state opens a level under it.
     search('zzz');
