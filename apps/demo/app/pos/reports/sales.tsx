@@ -78,7 +78,9 @@ function summaryTable(figures: SalesFigures): ReportTable {
         row('discounts', 'Discounts', '', totals.discountMinor),
       ] },
       { key: 'payments', label: 'Payment methods', ...total('Taken', payments.takenMinor),
-        rows: payments.rows.map(({ method, label, orders, amountMinor }) => row(method, label, orders, amountMinor)) },
+        // Match the Payments card's fallback (components reports/cards.tsx paymentLabel).
+        rows: payments.rows.map(({ method, label, orders, amountMinor }) =>
+          row(method, label || (method === 'unpaid' ? 'Unpaid' : method === 'unknown' ? 'Unknown' : method), orders, amountMinor)) },
       ...(taxes.length ? [{ key: 'taxes', label: 'Taxes', ...total('Tax collected', taxes.reduce((sum, tax) => sum + tax.taxMinor, 0)),
         rows: taxes.map(({ key, label, taxMinor }) => row(key, label || 'Tax', '', taxMinor)) }] : []),
     ],
