@@ -45,6 +45,11 @@ it('draws flush, with no card or title, and asks which register this is', () => 
   expect(classes).not.toMatch(/(?:^|\s)(?:rounded|border|shadow)(?:-|\s|$)/);
 });
 
+it('forwards className to its root View', () => {
+  render(<RegisterPicker registers={[{ id: 'front', name: 'Front' }]} onPick={vi.fn()} className="flex-1" />);
+  expect(screen.getByTestId('register-picker').getAttribute('data-class')?.split(' ')).toContain('flex-1');
+});
+
 it('shows the switch footnote under the rows only when asked', () => {
   const registers = [{ id: 'front', name: 'Front' }, { id: 'back', name: 'Back office' }];
   const { rerender } = render(<RegisterPicker registers={registers} onPick={vi.fn()} />);

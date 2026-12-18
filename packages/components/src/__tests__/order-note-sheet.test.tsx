@@ -269,7 +269,10 @@ describe('OrderNoteSheet', () => {
   it('J3 with json, the tab row runs the full width of the fields', { timeout: 20_000 }, () => {
     render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} json={{ note: 'hello' }} /><PortalHost /></>);
     const row = ownClassName(screen.getByRole('tablist')).split(' ');
-    expect(row.some(name => name.startsWith('mx-'))).toBe(false);
+    const FLUSH_ROW = [
+      'inline-flex', 'items-center', 'justify-center', 'h-auto', 'flex-row', 'rounded-none', 'border-b', 'border-border', 'bg-transparent', 'p-0',
+    ];
+    expect([...row].sort()).toEqual([...FLUSH_ROW].sort());
   });
 
   it('P1 without onPrint the footer is Close only, as before', { timeout: 20_000 }, () => {

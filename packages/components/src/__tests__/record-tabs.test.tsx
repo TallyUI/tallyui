@@ -19,6 +19,11 @@ const isHidden = (el: HTMLElement) => {
 };
 
 describe('RecordTabs', () => {
+  const FLUSH_ROW = [
+    'inline-flex', 'items-center', 'justify-center', 'h-auto', 'flex-row', 'rounded-none', 'border-b', 'border-border', 'bg-transparent', 'p-0',
+  ];
+  const INSET_ROW = [...FLUSH_ROW, 'mx-4'];
+
   it('draws the footer under every tab, outside the panels', () => {
     render(<RecordTabs json={order} tabs={[{ value: 'view', label: 'View', content: <Text>view body</Text> }]} footer={<Text>pinned</Text>} />);
     const footer = screen.getByTestId('record-tabs-footer');
@@ -190,7 +195,8 @@ describe('RecordTabs', () => {
 
   it('(h) insets the tab row and the JSON tab by 16 px by default', () => {
     render(<RecordTabs json={order} tabs={[{ value: 'view', label: 'View', content: <Text>view body</Text> }]} />);
-    expect(ownClassName(screen.getByRole('tablist')).split(' ')).toContain('mx-4');
+    const row = ownClassName(screen.getByRole('tablist')).split(' ');
+    expect([...row].sort()).toEqual([...INSET_ROW].sort());
     const node = screen.getByTestId('record-tabs-json');
     const fiber = findFiber(node, (fiber) => typeof fiber.memoizedProps?.contentContainerClassName === 'string');
     expect(fiber?.memoizedProps?.contentContainerClassName).toBe('p-4');
@@ -199,7 +205,7 @@ describe('RecordTabs', () => {
   it('(i) inset={false} runs the tab row the full width and the JSON tab without side padding', () => {
     render(<RecordTabs json={order} inset={false} tabs={[{ value: 'view', label: 'View', content: <Text>view body</Text> }]} />);
     const row = ownClassName(screen.getByRole('tablist')).split(' ');
-    expect(row.some(name => name.startsWith('mx-'))).toBe(false);
+    expect([...row].sort()).toEqual([...FLUSH_ROW].sort());
     const node = screen.getByTestId('record-tabs-json');
     const fiber = findFiber(node, (fiber) => typeof fiber.memoizedProps?.contentContainerClassName === 'string');
     expect(fiber?.memoizedProps?.contentContainerClassName).toBe('py-4');

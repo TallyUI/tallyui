@@ -21,6 +21,18 @@ for (const size of SIZES) {
       await page.setViewportSize(size);
     });
 
+    test('the tab row keeps RecordTabs\' 16 px side inset', async ({ page }) => {
+      await page.goto('/pos/order-detail');
+      await expect(page.getByTestId('order-detail-page')).toBeVisible();
+      const tabs = page.getByTestId('record-tabs');
+      const root = await tabs.boundingBox();
+      const row = await tabs.getByRole('tablist').boundingBox();
+      expect(root).not.toBeNull();
+      expect(row).not.toBeNull();
+      expect(row!.x - root!.x).toBeCloseTo(16, 0);
+      expect((root!.x + root!.width) - (row!.x + row!.width)).toBeCloseTo(16, 0);
+    });
+
     test('View, then JSON with a closed nested object, then View again', async ({ page }) => {
       await page.goto('/pos/order-detail');
       await expect(page.getByTestId('order-detail-page')).toBeVisible();
