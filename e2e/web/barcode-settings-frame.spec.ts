@@ -109,6 +109,8 @@ test.describe('at 1280x800', () => {
     expect(Math.abs(noSetup!.y - (header!.y + header!.height) - 8)).toBeLessThanOrEqual(1);
     expect(Math.abs(guide!.y - (noSetup!.y + noSetup!.height) - 16)).toBeLessThanOrEqual(1);
     expect(Math.abs(direct!.y - (guide!.y + guide!.height) - 8)).toBeLessThanOrEqual(1);
+    // A fine pointer keeps v2's h-auto DocsLink, one 16 px text line, not the coarse pointer's 44 px box.
+    expect(guide!.height).toBeLessThanOrEqual(20);
 
     await page.goto(`${ROUTE}?sources=1`);
     const list = await page.getByTestId('scanner-device-list').boundingBox();
@@ -132,5 +134,32 @@ test.describe('at 375x667', () => {
     await page.getByTestId('settings-nav-barcode-scanning').click();
     await expect(threshold).toBeVisible();
     await expect(nav).toHaveCount(0);
+  });
+});
+
+function guideHitExtent() {
+  const el = document.querySelector('[data-testid="scanner-setup-guide-link"]')!;
+  el.scrollIntoView({ block: 'center' });
+  const box = el.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  let count = 0;
+  for (let y = box.top - 40; y <= box.bottom + 40; y += 0.5) {
+    const hit = document.elementFromPoint(x, y);
+    if (hit && el.contains(hit)) count += 1;
+  }
+  return count * 0.5;
+}
+
+test.describe('at 360x740 under a coarse pointer', () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+
+  test('F10: the Scanner setup guide link gives a finger 44 px', async ({ page }) => {
+    for (const url of [ROUTE, `${ROUTE}?sources=1`]) {
+      await page.goto(url);
+      await expect(page.getByTestId('scanner-setup-guide-link')).toBeVisible();
+      const extent = await page.evaluate(guideHitExtent);
+      // The tap-targets ruling's 44 px less one 0.5 px probe step, as in e2e/web/tap-targets.spec.ts's MIN_EXTENT.
+      expect(extent).toBeGreaterThanOrEqual(43.5);
+    }
   });
 });

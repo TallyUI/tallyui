@@ -4,6 +4,7 @@ import { Circle } from 'react-native-svg';
 import { isCanonicalUuid, normalizeUuid, scannerDeviceKey, type ScannerConnectionType } from '@tallyui/pos';
 import { useT } from '../i18n';
 import en from '../i18n/locales/en/components.json';
+import { usePointer } from '../scale/use-pointer';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
@@ -48,6 +49,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  const coarse = usePointer() === 'coarse';
   if (!hid.available && !serial.available) return null;
   const empty = profiles.length === 0;
   const trigger = t(empty ? 'barcode_sources.trigger_first' : 'barcode_sources.trigger_add');
@@ -123,7 +125,9 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
           {t('barcode_sources.registered_description')}
         </Text>}
         {onOpenGuide && (
-          <Button testID="scanner-setup-guide-link" variant="link" size="sm" role="link" className="h-auto self-start gap-1 px-0 py-0" onPress={onOpenGuide}>
+          // A coarse pointer keeps a 44 px tap target (tap-targets ruling 2026-11-16) and a fine pointer keeps v2's DocsLink spacing.
+          <Button testID="scanner-setup-guide-link" variant="link" size="sm" role="link"
+            className={coarse ? 'h-11 self-start gap-1 px-0' : 'h-auto self-start gap-1 px-0 py-0'} onPress={onOpenGuide}>
             <Text className="text-xs">{t('barcode_sources.guide')}</Text>
             <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
           </Button>

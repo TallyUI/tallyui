@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import type { TraceAnalysis } from '@tallyui/pos';
 import { BarcodeScanningSettings } from '../settings/barcode-scanning-settings';
 
@@ -13,6 +13,21 @@ vi.mock('react-native', async (importOriginal) => {
 
 const values = { threshold: 24, minChars: 8, prefix: '', suffix: '' };
 const device = { available: true, connected: false, connectedDeviceKey: null, connect: vi.fn(), disconnect: vi.fn() };
+
+const matchMedia = window.matchMedia;
+
+// jsdom has no matchMedia, which usePointer reads as a coarse pointer; this stub is a mouse.
+function finePointer() {
+  window.matchMedia = vi.fn((media: string) => ({
+    media, matches: media === '(pointer: fine)' || media === '(hover: hover)',
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+}
+
+afterEach(() => {
+  cleanup();
+  window.matchMedia = matchMedia;
+});
 
 describe('BarcodeScanningSettings row layout', () => {
   it('(BR1) each Scanning label is regular weight in a fixed lg column', () => {
@@ -187,7 +202,8 @@ describe('BarcodeScanningSettings row layout', () => {
     }
   });
 
-  it("(BR10) the Scanner lines sit in v2's gap-2 pt-1 stack, with no padding of their own", async () => {
+  it("(BR10) under a fine pointer the Scanner lines sit in v2's gap-2 pt-1 stack, with no padding of their own", async () => {
+    finePointer();
     await React.act(async () => {
       render(<BarcodeScanningSettings values={values} onChange={vi.fn()} inputSources={{
         profiles: [], controls: { hid: device, serial: device }, onRemove: vi.fn(), onOpenGuide: vi.fn(),
@@ -210,6 +226,20 @@ describe('BarcodeScanningSettings row layout', () => {
     const children = Array.from(stack.children);
     expect(children.indexOf(noSetup)).toBeLessThan(children.indexOf(list));
     expect(children.indexOf(list)).toBeLessThan(children.indexOf(guide));
+  });
+
+  it('(BR10c) under a coarse pointer the setup guide link keeps a 44 px h-11 box', async () => {
+    await React.act(async () => {
+      render(<BarcodeScanningSettings values={values} onChange={vi.fn()} inputSources={{
+        profiles: [], controls: { hid: device, serial: device }, onRemove: vi.fn(), onOpenGuide: vi.fn(),
+      }} />);
+    });
+    const guide = screen.getByTestId('scanner-setup-guide-link');
+    const tokens = guide.getAttribute('data-class')?.split(' ');
+    expect(tokens).toEqual(expect.arrayContaining(['h-11', 'self-start', 'px-0']));
+    expect(tokens).not.toContain('h-auto');
+    expect(tokens).not.toContain('py-0');
+    expect(guide.parentElement).toBe(screen.getByTestId('scanner-no-setup-needed').parentElement);
   });
 
   it('(BR11) saved scanners sit in the always-drawn list and the hint follows it in the stack', async () => {
