@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, type ProductTermFilter } from '../sale/product-filter-bar';
-import { renderedClassName, renderedProp } from './fiber';
+import { ComboboxTrigger } from '../ui/combobox';
+import { findFiber, renderedClassName, renderedProp } from './fiber';
 
 afterEach(() => cleanup());
 
@@ -674,19 +675,31 @@ describe('chip menu', () => {
 
   it('M9: chips and group pills offer one screen-reader action per menu item', () => {
     const featured = items();
-    const onChange = bar({ chipMenu: (chip) => chip === 'featured' ? featured : items(), groupMenu: items,
+    const brand = items();
+    const onChange = bar({ chipMenu: (chip) => chip === 'featured' ? featured : items(), groupMenu: () => brand,
       terms: { tag: { options: TAGS, onChange: vi.fn() } },
       termGroups: [{ id: 'brand', label: 'Brand', options: [], onChange: vi.fn() }] });
-    for (const id of ['filter-chip-featured', 'filter-chip-tag', 'filter-chip-group-brand']) {
-      const chip = screen.getByTestId(id);
-      expect(renderedProp(chip, 'accessibilityActions')).toEqual([
-        { name: 'menu:hide', label: 'Hide from bar' },
-        { name: 'menu:customise', label: 'Customise filter bar' },
-      ]);
-      expect(renderedProp(chip, 'onAccessibilityAction')).toBeTypeOf('function');
-    }
-    const action = renderedProp(screen.getByTestId('filter-chip-featured'), 'onAccessibilityAction') as
+    const actions = [
+      { name: 'menu:hide', label: 'Hide from bar' },
+      { name: 'menu:customise', label: 'Customise filter bar' },
+    ];
+    const toggle = screen.getByTestId('filter-chip-featured');
+    expect(renderedProp(toggle, 'accessibilityActions')).toEqual(actions);
+    const action = renderedProp(toggle, 'onAccessibilityAction') as
       (event: { nativeEvent: { actionName: string } }) => void;
+    expect(action).toBeTypeOf('function');
+    for (const id of ['filter-chip-tag', 'filter-chip-group-brand']) {
+      const chip = screen.getByTestId(id);
+      const trigger = findFiber(chip, (fiber) => fiber.type === ComboboxTrigger);
+      expect(trigger).toBeDefined();
+      expect(trigger?.memoizedProps?.accessibilityActions).toEqual(actions);
+      const triggerAction = trigger?.memoizedProps?.onAccessibilityAction as typeof action;
+      expect(triggerAction).toBeTypeOf('function');
+      if (id === 'filter-chip-group-brand') {
+        triggerAction({ nativeEvent: { actionName: 'menu:hide' } });
+        expect(brand[0].onSelect).toHaveBeenCalledTimes(1);
+      }
+    }
     action({ nativeEvent: { actionName: 'menu:customise' } });
     expect(featured[0].onSelect).not.toHaveBeenCalled();
     expect(featured[1].onSelect).toHaveBeenCalledTimes(1);
@@ -704,6 +717,12 @@ describe('chip menu', () => {
       expect(fireEvent.keyDown(chip, { key: 'F10', shiftKey: true })).toBe(true);
       expect(menuIds()).toEqual([]);
       expect(renderedProp(chip, 'accessibilityActions')).toBeUndefined();
+      if (id === 'filter-chip-tag') {
+        const trigger = findFiber(chip, (fiber) => fiber.type === ComboboxTrigger);
+        expect(trigger).toBeDefined();
+        expect(trigger?.memoizedProps?.accessibilityActions).toBeUndefined();
+        expect(trigger?.memoizedProps?.onKeyDown).toBeUndefined();
+      }
     }
   });
 });
