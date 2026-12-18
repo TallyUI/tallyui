@@ -148,6 +148,14 @@ describe('OrderFilterBar', () => {
     expect(screen.getByText('No payment methods found')).toBeTruthy();
   });
 
+  it('no checkbox on customer rows', () => {
+    setup();
+    press('order-filter-customer');
+    const menu = within(screen.getByTestId('order-filter-customer-menu'));
+    expect(menu.getByTestId('order-filter-customer-12')).toBeTruthy();
+    expect(menu.queryAllByTestId(/-box$/)).toHaveLength(0);
+  });
+
   it('hands customer search text to onCustomerSearch when given, keeping the list as passed', () => {
     const onCustomerSearch = vi.fn();
     setup({ onCustomerSearch });

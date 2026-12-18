@@ -158,7 +158,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
         if (term) {
           return (
             <ChipMenu key={chip} id={chip} items={chipMenu?.(chip)}>{(menu) => (
-            <ComboboxPill id={`filter-chip-${chip}`} offLabel={t(LABELS[chip])} placeholder={t(SEARCH[chip as TermChip])} {...menu}
+            <ComboboxPill checks id={`filter-chip-${chip}`} offLabel={t(LABELS[chip])} placeholder={t(SEARCH[chip as TermChip])} {...menu}
               icon={iconFor(chip, term.value !== undefined, chipIcon?.(chip))}
               value={term.value} options={[...term.options]} onSearch={term.onSearch} onPick={term.onChange} onClear={() => term.onChange(undefined)} />
             )}</ChipMenu>
@@ -181,7 +181,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
       {termGroups?.map((group) => level === 'variations' ? dimmedPill(`group-${group.id}`, group.value !== undefined, undefined,
         group.value !== undefined ? labelOf([...group.options], group.value) : group.label, groupIcon?.(group.id)) : (
         <ChipMenu key={`filter-chip-group-${group.id}`} id={`group-${group.id}`} items={groupMenu?.(group.id)}>{(menu) => (
-        <ComboboxPill id={`filter-chip-group-${group.id}`} offLabel={group.label} {...menu}
+        <ComboboxPill checks id={`filter-chip-group-${group.id}`} offLabel={group.label} {...menu}
           icon={iconFor(`group-${group.id}`, group.value !== undefined, groupIcon?.(group.id))}
           placeholder={group.searchPlaceholder ?? t('pos_products.search_group', { group: group.label })} value={group.value} options={[...group.options]}
           onSearch={group.onSearch} onPick={group.onChange} onClear={() => group.onChange(undefined)} />
