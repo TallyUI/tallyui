@@ -6,7 +6,7 @@ description: Keypad draws rows of keys with no display or value of its own; each
 ## Import
 
 ```tsx
-import { DIGIT_ROWS, Keypad } from '@tallyui/components';
+import { BackspaceIcon, DIGIT_ROWS, Keypad } from '@tallyui/components';
 ```
 
 ## Usage
@@ -17,7 +17,7 @@ import { DIGIT_ROWS, Keypad } from '@tallyui/components';
   rows={[...DIGIT_ROWS, [
     { name: 'clear', label: 'Clear', text: 'C' },
     { name: '0', label: '0' },
-    { name: 'backspace', label: 'Delete last digit', text: '⌫' },
+    { name: 'backspace', label: 'Delete last digit', icon: BackspaceIcon },
   ]]}
   onPress={(name) => dispatch({ type: 'key', key: name })}
 />
@@ -36,4 +36,4 @@ Ported from WCPOS v2's keypad. `DIGIT_ROWS` holds 1 to 9 in three rows; the call
 | `face` | `key` or `cell` | `'key'` | `key` is a filled key for a page or card surface; `cell` is v2's unfilled panel key, for a keypad inside a panel such as LinePopover |
 | `flush` | `boolean` | `false` | Keys sit edge to edge with no gaps, each 48 px tall, as in LinePopover's compact quantity keypad |
 
-A `KeypadKey` has a `name` (what a press reports), a `label` (its accessible name), an optional `text` (shown in place of the label, e.g. `⌫`) and an optional `span` (the cells it takes in its row, default 1).
+A `KeypadKey` has a `name` (what a press reports), a `label` (its accessible name), an optional `text` (shown in place of the label, e.g. `C`), an optional `icon` (an icon component such as `BackspaceIcon`, drawn at 18 px in place of the text) and an optional `span` (the cells it takes in its row, default 1).

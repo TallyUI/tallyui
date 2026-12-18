@@ -6,6 +6,7 @@ import { CartFoot } from '../cart';
 import { I18nProvider, useT } from '../i18n';
 import { decimalRows } from '../input/decimal-entry';
 import { LinePopover } from '../sale/line-popover';
+import { BackspaceIcon } from '../ui/icon/backspace-icon';
 
 const resources = { fr: {
   'common.decimal_point': 'Virgule décimale',
@@ -26,7 +27,7 @@ it('K2: pairs the wide zero with French backspace for whole numbers', () => {
   const { result } = renderHook(() => useT(), { wrapper });
   expect(decimalRows(result.current, 0).at(-1)).toEqual([
     { name: '0', label: '0', span: 2 },
-    { name: 'backspace', label: 'Effacer le dernier chiffre', text: '⌫' },
+    { name: 'backspace', label: 'Effacer le dernier chiffre', icon: BackspaceIcon },
   ]);
 });
 

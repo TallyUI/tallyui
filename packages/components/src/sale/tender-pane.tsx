@@ -33,6 +33,7 @@ import { TerminalLegView, type TerminalLegPhase } from './terminal-leg-view';
 import { useDriverStatus } from './use-driver-status';
 import { useVoidInFlight } from './void-in-flight';
 import { pickFigure } from './use-tender';
+import { BackspaceIcon } from '../ui/icon/backspace-icon';
 import { BanknoteIcon } from '../ui/icon/banknote-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { CreditCardIcon } from '../ui/icon/credit-card-icon';
@@ -108,7 +109,7 @@ export function tenderTileColumns(window: { width: number; height: number }, gri
 }
 /** v2 tender-pane.tsx keypadRows: 123 / 456 / 789, then C, 0, backspace. No decimal key: digits shift in from the right. */
 const keypadRows = (t: ReturnType<typeof useT>) => [...DIGIT_ROWS,
-  [{ name: 'clear', label: t('pos_checkout.clear_amount'), text: 'C' }, { name: '0', label: '0' }, { name: 'backspace', label: t('common.backspace'), text: '⌫' }]];
+  [{ name: 'clear', label: t('pos_checkout.clear_amount'), text: 'C' }, { name: '0', label: '0' }, { name: 'backspace', label: t('common.backspace'), icon: BackspaceIcon }]];
 const button = 'min-h-11 justify-center rounded-md border border-border bg-card px-4 py-2';
 /** v2 tender-pane.tsx "Split the rest" strip: 2 to 6 equal ways. */
 const SPLIT_WAYS = [2, 3, 4, 5, 6];

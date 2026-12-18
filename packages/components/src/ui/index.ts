@@ -47,6 +47,7 @@ export { FiltersIcon } from './icon/filters-icon';
 export { LockIcon } from './icon/lock-icon';
 export { UserPlusIcon } from './icon/user-plus-icon';
 export { StoreIcon } from './icon/store-icon';
+export { BackspaceIcon } from './icon/backspace-icon';
 export { Loader, loaderVariants, type LoaderProps } from './loader';
 export { Skeleton, skeletonCount, SKELETON_MAX_ROWS, type SkeletonProps } from './skeleton';
 export { Badge, badgeVariants, badgeTextVariants, type BadgeProps } from './badge';
