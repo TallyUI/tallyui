@@ -48,7 +48,7 @@ describe('SalesFiltersBar regions (#2161)', () => {
     expect(children[1]).toBe(get('sales-filters-chips'));
     expect(children[2]).toBe(get('sales-filters-actions'));
     expect(order('sales-filters-chips', ['sales-filter-status', 'sales-filter-cashier', 'sales-filter-register']))
-      .toEqual(['sales-filter-status', 'sales-filter-cashier', 'sales-filter-register']);
+      .toEqual(['sales-filter-cashier', 'sales-filter-status', 'sales-filter-register']);
     expect(classes(root)).toContain('flex-row');
   });
 
@@ -84,7 +84,13 @@ describe('SalesFiltersBar regions (#2161)', () => {
     expect(top.children[1]).toBe(get('sales-filters-actions'));
     expect(root.lastElementChild).toBe(get('sales-filters-chips'));
     expect(order('sales-filters-chips', ['sales-filter-status', 'kind-chip', 'sales-filter-cashier', 'sales-filter-register']))
-      .toEqual(['sales-filter-status', 'kind-chip', 'sales-filter-cashier', 'sales-filter-register']);
+      .toEqual(['sales-filter-cashier', 'sales-filter-status', 'kind-chip', 'sales-filter-register']);
+  });
+
+  it('places the accessory after the cashier when Status is hidden', () => {
+    setup({ hideStatus: true, accessory: withActions.accessory });
+    expect(order('sales-filters-chips', ['sales-filter-status', 'kind-chip', 'sales-filter-cashier', 'sales-filter-register']))
+      .toEqual(['sales-filter-cashier', 'kind-chip', 'sales-filter-register']);
   });
 
   it('narrow without actions: no actions wrapper, the period still above the chips', () => {

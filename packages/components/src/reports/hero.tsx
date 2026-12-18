@@ -9,7 +9,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import { daysOf, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
 import { Card } from '../ui/card';
 import { dayLabel, type SalesFilters } from './filters-bar';
@@ -39,23 +39,24 @@ function Difference({ testID, text, diff, suffix }: { testID: string; text?: str
 /** A custom range compares as pos `comparisonRange` does by day count: a day, a week (up to 7) or a month. */
 const customDays = (filters: SalesFilters) => (filters.preset === 'custom' ? daysOf(filters.range).length : 0);
 
-function compareLabel(filters: SalesFilters, t: ReturnType<typeof useT>): string {
+function compareLabel(filters: SalesFilters, t: ReturnType<typeof useT>, locale: string): string {
   const days = customDays(filters);
   if (filters.preset === 'thisWeek' || filters.preset === 'lastWeek' || (days > 1 && days <= 7)) return t('hero.vs_week_before');
   if (filters.preset === 'thisMonth' || filters.preset === 'lastMonth' || days > 7) return t('hero.vs_month_before');
   if (filters.compare === 'previous') return t('hero.vs_yesterday');
-  const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${filters.range.from}T00:00:00Z`));
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${filters.range.from}T00:00:00Z`));
   return t('hero.vs_last_weekday', { weekday });
 }
 
 export function SalesHero({ figures, filters, onFiltersChange, currency }: SalesHeroProps): JSX.Element {
   const t = useT();
+  const locale = useIntlLocale();
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals, hourly } = figures;
   const series = hourly ?? figures.series;
   const before = figures.comparison && figures.comparison.totals.orderCount > 0 ? figures.comparison.totals : undefined;
-  const label = compareLabel(filters, t);
+  const label = compareLabel(filters, t, locale);
   const grossDiff = before ? totals.grossMinor - before.grossMinor : 0;
   const pct = before && before.grossMinor !== 0 ? Math.round((grossDiff / before.grossMinor) * 1000) / 10 : undefined;
   const companions = [
@@ -64,7 +65,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency }: Sales
     { id: 'items', name: t('hero.items'), value: totals.items, prev: before?.items, format: String },
   ];
   const compareSeries = (hourly ? figures.comparison?.hourly : figures.comparison?.series) ?? [];
-  const axisLabel = (point: (typeof series)[number]) => 'hour' in point ? `${String(point.hour).padStart(2, '0')}:00` : dayLabel(point.day);
+  const axisLabel = (point: (typeof series)[number]) => 'hour' in point ? `${String(point.hour).padStart(2, '0')}:00` : dayLabel(point.day, locale);
   const max = Math.max(0, ...series.map((point) => point.grossMinor), ...compareSeries.map((point) => point.grossMinor));
   const height = (gross: number) => `${max > 0 ? (Math.max(0, gross) / max) * 100 : 0}%` as const;
   const oneDay = filters.preset === 'today' || filters.preset === 'yesterday' || customDays(filters) === 1;
@@ -84,7 +85,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency }: Sales
               accessibilityState={{ checked: filters.compare === compare }}
               onPress={choose} {...spacePressProps(choose)}
               className={cn('rounded-md border border-border px-3 py-1', filters.compare === compare && 'bg-muted')}>
-              <Text className="text-sm text-foreground">{compareLabel({ ...filters, compare }, t)}</Text>
+              <Text className="text-sm text-foreground">{compareLabel({ ...filters, compare }, t, locale)}</Text>
             </Pressable>;
           })}
         </View>

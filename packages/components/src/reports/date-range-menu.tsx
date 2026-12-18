@@ -7,7 +7,7 @@ import { useState, type JSX } from 'react';
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { DATE_PRESETS, presetRange, type DatePreset, type DayRange, type StoreDay } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { ChevronDownIcon } from '../ui';
 import { Calendar } from '../ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -34,22 +34,23 @@ export const WIDE_MIN_WIDTH = 768;
 // v2's phone sheet cap (SHEET_CAP, max-h-[92%]); a taller popover scrolls its body and keeps Done in view.
 export const POPOVER_HEIGHT_CAP = 0.92;
 
-const format = (day: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
-/** `10 Nov` for a store day. */
-export const dayLabel = (day: string): string => format(day, { day: 'numeric', month: 'short' });
-/** `10 Nov`, `3–10 Nov` or `28 Oct – 3 Nov`, as v2's `periodLabel`. */
-export function rangeLabel({ from, to }: DayRange): string {
-  if (from === to) return dayLabel(from);
-  if (from.slice(0, 7) === to.slice(0, 7)) return `${format(from, { day: 'numeric' })}–${dayLabel(to)}`;
-  return `${dayLabel(from)} – ${dayLabel(to)}`;
+const format = (day: string, locale: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+/** A store day in the app's language, in v2's fixed day-month order (`10 Nov`). */
+export const dayLabel = (day: string, locale: string): string =>
+  `${format(day, locale, { day: 'numeric' })} ${format(day, locale, { month: 'short' })}`;
+/** A range in the app's language, in v2's fixed order (`10 Nov`, `3–10 Nov` or `28 Oct – 3 Nov`). */
+export function rangeLabel({ from, to }: DayRange, locale: string): string {
+  if (from === to) return dayLabel(from, locale);
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${format(from, locale, { day: 'numeric' })}–${dayLabel(to, locale)}`;
+  return `${dayLabel(from, locale)} – ${dayLabel(to, locale)}`;
 }
 
-/** The trigger's dates, as v2's `periodLabel`: `November` for This Month or Last Month, `Wed 11 Nov` for one day, else `rangeLabel`. */
-function periodDates(preset: DatePreset | 'custom', range: DayRange): string {
-  if (preset === 'thisMonth' || preset === 'lastMonth') return format(range.from, { month: 'long' });
-  if (range.from === range.to) return format(range.from, { weekday: 'short', day: 'numeric', month: 'short' });
-  return rangeLabel(range);
+/** The trigger's dates in the app's language follow v2's patterns (`November`, `Wed 11 Nov` or `rangeLabel`). */
+function periodDates(preset: DatePreset | 'custom', range: DayRange, locale: string): string {
+  if (preset === 'thisMonth' || preset === 'lastMonth') return format(range.from, locale, { month: 'long' });
+  if (range.from === range.to) return `${format(range.from, locale, { weekday: 'short' })} ${dayLabel(range.from, locale)}`;
+  return rangeLabel(range, locale);
 }
 
 export function DatePresetList({ testID, selected, onChoose, className, layout = 'column' }: {
@@ -92,6 +93,7 @@ export function DateRangeMenu({
   value, onChange, timezone, now, earliestDay, testID = 'reports-period',
 }: DateRangeMenuProps): JSX.Element {
   const t = useT();
+  const locale = useIntlLocale();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DayRange>(value.range);
   const { width, height } = useWindowDimensions();
@@ -116,7 +118,7 @@ export function DateRangeMenu({
     onChange({ preset: preset ?? 'custom', range: draft });
   };
   const label = value.preset === 'custom' ? t('date_range.custom') : t(PRESET_KEYS[value.preset]);
-  const full = t('date_range.trigger', { preset: label, range: periodDates(value.preset, value.range) });
+  const full = t('date_range.trigger', { preset: label, range: periodDates(value.preset, value.range, locale) });
 
   return (
     <Popover open={open} onOpenChange={openChange}>
@@ -141,7 +143,7 @@ export function DateRangeMenu({
           </View>}
           <View className="flex-1 p-2">
             <Calendar testID={`${testID}-calendar`} mode="range" value={draft} onChange={setDraft}
-              today={today} max={today} min={earliestDay} />
+              today={today} max={today} min={earliestDay} locale={locale} />
           </View>
         </View>
         </ScrollView>
