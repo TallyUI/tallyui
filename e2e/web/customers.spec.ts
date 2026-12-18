@@ -79,10 +79,24 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   expect(countBox.y + countBox.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   const sync = page.getByTestId('customers-list-sync');
   await expect(sync).toBeVisible();
-  await expect(sync).toHaveAccessibleName('Sync');
+  await expect(sync).toHaveAccessibleName('Press to sync, long press for more options');
   const syncBox = (await sync.boundingBox())!;
   expect(syncBox.x).toBeGreaterThanOrEqual(countBox.x + countBox.width);
   expect(Math.abs(syncBox.y + syncBox.height / 2 - (countBox.y + countBox.height / 2))).toBeLessThanOrEqual(3);
+});
+
+test('(E-SYNC) a right-click on sync opens Sync and Clear and Refresh; Clear and Refresh empties the search', async ({ page }) => {
+  const search = page.getByTestId('customers-list-search');
+  await search.fill('zz');
+  await expect(page.getByTestId('customers-list-no-results')).toBeVisible();
+  await page.getByTestId('customers-list-sync').click({ button: 'right' });
+  const menu = page.getByTestId('customers-list-sync-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText('Sync');
+  await expect(menu).toContainText('Clear and Refresh');
+  await page.getByTestId('customers-list-sync-menu-clear').click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByTestId('customers-list-count')).toHaveText(`Showing 10 of ${TOTAL}`);
 });
 
 test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits at the row\'s right end', async ({ page }) => {

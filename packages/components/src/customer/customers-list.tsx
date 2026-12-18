@@ -1,6 +1,6 @@
 // Port of WCPOS v2 (monorepo main) screens/main/customers/index.tsx and row.tsx: the Customers screen's search and list; MIT, WCPOS.
-import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import type { Customer } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
@@ -8,9 +8,11 @@ import { SearchInput } from '../input/search-input';
 import { MinTargetBand } from '../scale/min-target';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { EmptyState } from '../ui/empty-state';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { RefreshIcon } from '../ui/icon/refresh-icon';
+import { TrashIcon } from '../ui/icon/trash-icon';
 import { IconButton } from '../ui/icon-button';
 import { ListRow } from '../ui/list-row';
 import { Loader } from '../ui/loader';
@@ -52,6 +54,11 @@ export interface CustomersListProps {
   total?: number;
   /** Draws v2's sync button at the caption's end; a press calls it. Absent: no button. */
   onSync?: () => void;
+  /** True while the app's sync of this list runs: the sync button's refresh glyph turns (v2's SyncButton `active`). Default false. */
+  syncing?: boolean;
+  /** v2's "Clear and Refresh": with it, a long press on the sync button (and a right-click on web) opens a menu of Sync and
+   *  Clear and Refresh, and the button's name reads "Press to sync, long press for more options". Needs `onSync`; ignored without it. */
+  onClearAndSync?: () => void;
   /** With no rows and a blank query, draws skeleton rows; otherwise a loading row under the rows. */
   loading?: boolean;
   /** A sentence the app wants shown above the rows (a failed search). */
@@ -70,7 +77,8 @@ export interface CustomersListProps {
 
 /** v2's Customers screen list: a search field, then one row per customer, drawn from props. The app owns the search,
  * paging, the route and the editor. */
-export function CustomersList({ customers, query, onQueryChange, onOpen, onEndReached, total, onSync, loading = false, error, actions, layout = 'auto',
+export function CustomersList({ customers, query, onQueryChange, onOpen, onEndReached, total, onSync, syncing = false, onClearAndSync,
+  loading = false, error, actions, layout = 'auto',
   formatCreated: formatCreatedProp, className, testID = 'customers-list' }: CustomersListProps) {
   const t = useT();
   const locale = useIntlLocale();
@@ -89,6 +97,15 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   const shown = customers.length.toLocaleString();
   const count = total !== undefined && Number.isFinite(total) && total >= customers.length
     ? t('common.showing_of', { shown, total: total.toLocaleString() }) : t('common.showing_n', { shown });
+
+  const syncLabel = onClearAndSync ? t('common.press_to_sync_long_press_for') : t('common.sync');
+  const syncTrigger = useRef<View & { open?: () => void }>(null);
+  const openSyncMenu = () => syncTrigger.current?.open?.();
+  const onContextMenu = Platform.OS === 'web' ? (event: MouseEvent) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    openSyncMenu();
+  } : undefined;
 
   const openLabel = (customer: Customer) => `${t('customers.open_customer')}: ${customer.name}`;
   const tableRow = (customer: Customer) => {
@@ -172,15 +189,32 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         (CaptionRowInset's pb-gutter), clear of the bottom edge. The sync button sits at its end (v2's SyncButton in the data-table footer). */}
     {customers.length > 0 || onSync !== undefined ? <View testID={`${testID}-caption`} className="flex-row items-center justify-end gap-1 px-5 pt-1 pb-3">
       {customers.length > 0 ? <Text testID={`${testID}-count`} className="text-right text-sm text-muted-foreground">{count}</Text> : null}
-      {onSync ? <Tooltip>
-        <TooltipTrigger asChild>
-          <IconButton variant="ghost" className="h-6 w-6" testID={`${testID}-sync`} accessibilityLabel={t('common.sync')} onPress={() => onSync()}>
-            <View className="text-muted-foreground"><RefreshIcon size={16} className="text-muted-foreground" /></View>
-            <MinTargetBand square />
-          </IconButton>
-        </TooltipTrigger>
-        <TooltipContent><Text>{t('common.sync')}</Text></TooltipContent>
-      </Tooltip> : null}
+      {onSync ? <View>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <IconButton variant="ghost" className="h-6 w-6" testID={`${testID}-sync`} accessibilityLabel={syncLabel} aria-busy={syncing}
+              onPress={() => onSync()} {...(onClearAndSync ? { onLongPress: openSyncMenu, onContextMenu } : {})}>
+              <View testID={`${testID}-sync-glyph`} className={cn('text-muted-foreground', syncing && 'animate-spin')}>
+                <RefreshIcon size={16} className="text-muted-foreground" />
+              </View>
+              <MinTargetBand square />
+            </IconButton>
+          </TooltipTrigger>
+          <TooltipContent><Text>{syncLabel}</Text></TooltipContent>
+        </Tooltip>
+        {onClearAndSync ? <DropdownMenu>
+          <DropdownMenuTrigger ref={syncTrigger} tabIndex={-1} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+          <DropdownMenuContent testID={`${testID}-sync-menu`} overlayTestID={`${testID}-sync-scrim`}>
+            <DropdownMenuItem testID={`${testID}-sync-menu-sync`} onPress={() => onSync()}>
+              <RefreshIcon size={16} /><Text>{t('common.sync')}</Text>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem testID={`${testID}-sync-menu-clear`} onPress={() => onClearAndSync()}>
+              <TrashIcon size={16} className="text-destructive" /><Text className="text-destructive">{t('common.clear_and_refresh')}</Text>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu> : null}
+      </View> : null}
     </View> : null}
   </View>;
 }

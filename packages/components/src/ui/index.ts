@@ -44,6 +44,7 @@ export { CalendarIcon } from './icon/calendar-icon';
 export { CreditCardIcon } from './icon/credit-card-icon';
 export { RefreshIcon } from './icon/refresh-icon';
 export { FiltersIcon } from './icon/filters-icon';
+export { UserPlusIcon } from './icon/user-plus-icon';
 export { Loader, loaderVariants, type LoaderProps } from './loader';
 export { Skeleton, skeletonCount, SKELETON_MAX_ROWS, type SkeletonProps } from './skeleton';
 export { Badge, badgeVariants, badgeTextVariants, type BadgeProps } from './badge';

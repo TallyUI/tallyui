@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Stack } from 'expo-router';
 import {
-  Button, CustomerEditor, CustomersList, Dialog, DialogContent, DialogHeader, DialogTitle, PlusIcon,
+  Button, CustomerEditor, CustomersList, Dialog, DialogContent, DialogHeader, DialogTitle, UserPlusIcon,
 } from '@tallyui/components';
 import type { Customer, CustomerAddress, CustomerInput, CustomerPatch, CustomerTaxId } from '@tallyui/core';
 
@@ -64,6 +64,7 @@ export default function CustomersScreen() {
   const [customers, setCustomers] = useState(CUSTOMERS);
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [syncing, setSyncing] = useState(false);
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<Customer | undefined>();
   const [taxIds, setTaxIds] = useState<CustomerTaxId[]>([]);
@@ -74,6 +75,11 @@ export default function CustomersScreen() {
   const needle = query.trim().toLowerCase();
   const matches = customers.filter((customer) => `${customer.name}\n${customer.email ?? ''}`.toLowerCase().includes(needle));
   const changeQuery = (next: string) => { setQuery(next); setShown(PAGE_SIZE); };
+  const sync = () => {
+    setSyncing(true);
+    void later(() => { setShown(PAGE_SIZE); setSyncing(false); });
+  };
+  const clearAndSync = () => { changeQuery(''); sync(); };
   const more = () => { if (shown < matches.length) setShown(shown + PAGE_SIZE); };
   const edit = (customer?: Customer) => { setTarget(customer); setTaxIds(customer?.taxIds ?? []); setOpen(true); };
 
@@ -102,10 +108,10 @@ export default function CustomersScreen() {
       <Stack.Screen options={{ title: 'Customers' }} />
       <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
         total={matches.length}
-        // The demo has no server, so a sync re-reads its fixtures from the first page.
-        onSync={() => setShown(PAGE_SIZE)}
+        // The demo has no server, so a sync waits the stub delay and re-reads its fixtures from the first page.
+        onSync={sync} syncing={syncing} onClearAndSync={clearAndSync}
         actions={<Button variant="ghost" size="icon" accessibilityLabel="Add customer" testID="customers-add" onPress={() => edit()}>
-          <View className="text-muted-foreground"><PlusIcon size={20} className="text-muted-foreground" /></View></Button>} />
+          <View className="text-muted-foreground"><UserPlusIcon size={20} className="text-muted-foreground" /></View></Button>} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent showClose testID="customers-editor-dialog" className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>
           <DialogHeader><DialogTitle>{target ? 'Edit customer' : 'Add customer'}</DialogTitle></DialogHeader>
