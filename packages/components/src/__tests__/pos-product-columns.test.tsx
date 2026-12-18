@@ -44,6 +44,25 @@ it('keeps the same columns for equivalent options literals', () => {
   expect(result.current).toBe(first);
 });
 
+it('the categories under the name stay on one line with an ellipsis, as v2', () => {
+  render(<Table />, { wrapper });
+  const categories = row('mug').getByTestId('pos-product-under-categories');
+  expect(categories.textContent).toBe('Home, Gifts');
+  expect(getComputedStyle(categories).textOverflow).toBe('ellipsis');
+  expect(getComputedStyle(categories).whiteSpace).toBe('nowrap');
+});
+
+it('the Categories column stays on one line with an ellipsis, as v2', () => {
+  render(<Table options={{ show: all }} />, { wrapper });
+  const categories = row('mug').getByTestId('pos-product-categories');
+  expect(categories.textContent).toBe('Home, Gifts');
+  expect(getComputedStyle(categories).textOverflow).toBe('ellipsis');
+  expect(getComputedStyle(categories).whiteSpace).toBe('nowrap');
+  const empty = row('card').getByTestId('pos-product-categories');
+  expect(empty.textContent).toBe('—');
+  expect(getComputedStyle(empty).whiteSpace).toBe('nowrap');
+});
+
 it('merges the selected lines under the name over the stock and category defaults', () => {
   const { rerender } = render(<Table />, { wrapper });
   const mug = row('mug');
