@@ -2,8 +2,10 @@ import { test, expect } from '@playwright/test';
 
 const SUBPIXEL = 1;
 
-for (const { typed, text } of [{ typed: '1299', text: '€1,299.00' }, { typed: '123456', text: '€123,456.00' }]) {
-  test(`a ${text} price stays inside the cart line's Price cell on one line`, async ({ page }) => {
+const prices = [{ typed: '1299', text: '€1,299.00' }, { typed: '123456', text: '€123,456.00' }];
+
+for (const { typed, text } of prices) {
+  test(`a ${text} price stays inside the cart line's Price cell on one line`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/pos/sale-charges?editor=popover&commit=close');
     await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
@@ -15,12 +17,43 @@ for (const { typed, text } of [{ typed: '1299', text: '€1,299.00' }, { typed: 
     await expect(page.getByTestId('price-popover')).toBeHidden();
     const value = page.getByTestId('price-popover-trigger-value');
     await expect(value).toHaveText(text);
+    expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
     const box = (await trigger.boundingBox())!;
     const cell = (await page.getByTestId('cart-line-price').boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(cell.x - SUBPIXEL);
     expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + SUBPIXEL);
     expect((await value.boundingBox())!.height).toBeLessThanOrEqual(21);
+    await testInfo.attach(`cart-wide-${typed}`, {
+      body: await page.getByTestId('cart-line-block').first().screenshot(), contentType: 'image/png',
+    });
+  });
+}
+
+for (const { typed, text } of prices) {
+  test(`a 300 px cart shows both ${text} and the full item name`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/pos/sale-charges?editor=popover&commit=close&cartWidth=300');
+    await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+    await expect(page.getByRole('columnheader', { name: /^Price$/i })).toBeVisible();
+    await page.getByTestId('price-popover-trigger').click();
+    await expect(page.getByTestId('price-popover')).toBeVisible();
+    await page.keyboard.type(typed);
+    await page.getByTestId('price-popover-done').click();
+    await expect(page.getByTestId('price-popover')).toBeHidden();
+    const value = page.getByTestId('price-popover-trigger-value');
+    await expect(value).toHaveText(text);
+    expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+    const name = page.getByTestId('cart-line-block').getByText('Shirt', { exact: true });
+    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect((await name.boundingBox())!.width).toBeGreaterThanOrEqual(36);
+    const cell = (await page.getByTestId('cart-line-price').boundingBox())!;
+    const frame = (await page.getByTestId('sale-charges-cart-frame').boundingBox())!;
+    expect(cell.x + cell.width).toBeLessThanOrEqual(frame.x + frame.width);
+    await testInfo.attach(`cart-narrow-${typed}`, {
+      body: await page.getByTestId('cart-line-block').first().screenshot(), contentType: 'image/png',
+    });
   });
 }
 
