@@ -514,16 +514,47 @@ describe('GN guest name', () => {
     expect(renderedClasses(chip().firstElementChild!)).toContain('bg-muted');
   });
 
-  it('GN5 keeps the selected customer’s name and initials regardless of billing', () => {
+  it("GN5 a selected customer's chip follows the billing name", () => {
     render(ui(props({ selected: alice, addresses: { billing: { firstName: 'Jane', lastName: 'Doe' } } })));
-    expect(chip().lastElementChild?.textContent).toBe('Alice Martin');
-    expect(chip().firstElementChild?.textContent).toBe('AM');
+    expect(screen.getByRole('button', { name: 'Customer: Jane Doe' })).toBe(chip());
+    expect(chip().lastElementChild?.textContent).toBe('Jane Doe');
+    expect(chip().firstElementChild?.textContent).toBe('JD');
+    expect(renderedClasses(chip().firstElementChild!)).not.toContain('bg-muted');
   });
 
   it('GN6 keeps the Guest row labelled Guest when the chip names the billing person', () => {
     render(ui(props({ addresses: { billing: { firstName: 'Jane', lastName: 'Doe' } } })));
     fireEvent.click(chip());
     expect(screen.getByRole('option', { name: 'Guest' })).toBe(screen.getByTestId('customer-dropdown-option-guest'));
+  });
+
+  it("GN7 a selected customer's chip prefers the shipping name to the billing email", () => {
+    render(ui(props({ selected: alice, addresses: {
+      billing: { email: 'x@y.example' },
+      shipping: { firstName: 'Sam', lastName: 'Lee' },
+    } })));
+    expect(chip().lastElementChild?.textContent).toBe('Sam Lee');
+    expect(chip().firstElementChild?.textContent).toBe('SL');
+  });
+
+  it("GN8 keeps the selected customer's name ahead of the billing email when the billing name is blank", () => {
+    render(ui(props({ selected: alice, addresses: { billing: { firstName: '  ', email: 'jane@shop.example' } } })));
+    expect(screen.getByRole('button', { name: 'Customer: Alice Martin' })).toBe(chip());
+    expect(chip().lastElementChild?.textContent).toBe('Alice Martin');
+    expect(chip().firstElementChild?.textContent).toBe('AM');
+  });
+
+  it.each([{}, { addresses: {} }])("GN9 keeps the selected customer's name and initials for %j", (over) => {
+    render(ui(props({ selected: alice, ...over })));
+    expect(chip().lastElementChild?.textContent).toBe('Alice Martin');
+    expect(chip().firstElementChild?.textContent).toBe('AM');
+  });
+
+  it("GN10 keeps the customer's own name on the row when the chip names the billing person", async () => {
+    render(ui(props({ selected: alice, addresses: { billing: { firstName: 'Jane', lastName: 'Doe' } }, browse: async () => [alice] })));
+    fireEvent.click(chip());
+    await advance();
+    expect(screen.getByRole('option', { name: /^Alice Martin/ })).toBe(screen.getByTestId('customer-dropdown-option-alice'));
   });
 });
 
