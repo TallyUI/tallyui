@@ -8,11 +8,13 @@ import { TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
 
 const traits = wooProductTraits;
 const settings: StoreSettings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 250000 } };
+// Woo prices carry no currency, so pass the store currency through the trait context as a host app would.
+const traitContext = { currency: settings.currency };
 const square = (fill: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="${fill}"/></svg>`)}`;
 const variation = (id: number, sku: string, price: string, attributes: { name: string; option: string }[]) =>
   ({ id, status: 'publish', sku, regular_price: price, stock_status: 'instock', attributes });
 const products = [
-  { id: 80, name: 'Tee', type: 'variable', status: 'publish', images: [{ id: 1, src: square('#2563eb') }],
+  { id: 80, name: 'Tee', type: 'variable', status: 'publish', stock_status: 'instock', images: [{ id: 1, src: square('#2563eb') }],
     categories: [{ id: 15, name: 'Clothing' }], attributes: [
       { name: 'Size', variation: true, position: 0, options: ['S', 'M', 'L'] },
       { name: 'Colour', variation: true, position: 1, options: ['Red', 'Blue'] },
@@ -39,5 +41,5 @@ function Sale() {
 }
 
 export default function CatalogueDrillBrowseScreen() {
-  return <ConnectorProvider connector={woocommerceConnector}><TaxProvider {...taxProviderProps(settings)}><Sale /></TaxProvider></ConnectorProvider>;
+  return <ConnectorProvider connector={woocommerceConnector} traitContext={traitContext}><TaxProvider {...taxProviderProps(settings)}><Sale /></TaxProvider></ConnectorProvider>;
 }
