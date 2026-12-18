@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { PairingError, PairingPhase, TillDisplayEntry } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { CustomerDisplaySettings, type CustomerDisplaySettingsProps } from '../settings';
 import { Text } from '../ui/text';
 
@@ -108,6 +109,18 @@ describe('CustomerDisplaySettings', () => {
     expect(screen.getByTestId('pairing-start').querySelector('[role="progressbar"]')).not.toBeNull();
     fireEvent.click(screen.getByTestId('pairing-start'));
     expect(onStartPairing).not.toHaveBeenCalled();
+  });
+
+  it('formats the code expiry in the app language by default', () => {
+    const phase = codePhase();
+    render(<I18nProvider locale="ar_EG">
+      <CustomerDisplaySettings pairing={{ phase, forgetError: null }} displays={{ status: 'online', displays: [] }} {...makeHandlers()} />
+    </I18nProvider>);
+    const date = new Date('2026-11-11T10:05:00Z');
+    const options = { hour: '2-digit', minute: '2-digit' } as const;
+    const label = screen.getByText(/Expires at/).textContent;
+    expect(label).toBe(`Enter this code on the display. Expires at ${new Intl.DateTimeFormat('ar-EG', options).format(date)}.`);
+    expect(label).not.toContain(new Intl.DateTimeFormat('en', options).format(date));
   });
 
   it('code shows the code and its expiry from formatTime, waits for a display, and Cancel cancels', () => {

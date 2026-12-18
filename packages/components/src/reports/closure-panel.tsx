@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react';
 import { ScrollView, View } from 'react-native';
 import { minorUnitDigits, useFormatMoney, type Correction } from '@tallyui/core';
 import { countVariance, settledOf, varianceText, type StoreClosureState } from '@tallyui/pos';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { tenderText, varianceWord } from '../register/register-count';
 import { Button } from '../ui/button';
@@ -32,13 +32,14 @@ const correctionLabels: Record<Correction['type'], string> = {
   late_refund: 'closure_panel.correction_late_refund', late_movement: 'closure_panel.correction_late_movement',
 };
 
-function defaultFormatDate(iso: string) {
+function defaultFormatDate(iso: string, locale: string) {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
 export function ClosurePanel({ state, currency, online, onRecount, onPrint, onClose, scope }: ClosurePanelProps): JSX.Element {
   const t = useT();
+  const locale = useIntlLocale();
   const { closure } = state;
   const [busy, setBusy] = useState(false);
   const [printError, setPrintError] = useState('');
@@ -161,7 +162,7 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
                     {!!figures.refunds_delta && <Text testID={`closure-panel-correction-${id}-delta-refunds`}>{t('closure_panel.delta_refunds', { amount: signedMoney(figures.refunds_delta) })}</Text>}
                   </>}
                   {!!reason.trim() && <Text>{reason}</Text>}
-                  <Text className="text-muted-foreground">{defaultFormatDate(created_at)}</Text>
+                  <Text className="text-muted-foreground">{defaultFormatDate(created_at, locale)}</Text>
                 </View>
               ))}
             </>

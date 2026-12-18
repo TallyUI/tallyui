@@ -183,6 +183,15 @@ it.each<[Partial<RegisterPickerRegister>, string, string?]>([
   }
 });
 
+it('formats the last closure date in the app language', () => {
+  const registers: RegisterPickerRegister[] = [{ id: 'front', name: 'Front', status: 'closed', lastClosure: { number: 41, closedAt } }];
+  render(<I18nProvider locale="de"><RegisterPicker registers={registers} onPick={vi.fn()} /></I18nProvider>);
+  const options = { day: 'numeric', month: 'short' } as const;
+  const label = screen.getByTestId('register-picker-row-front-status').textContent;
+  expect(label).toContain(`Closed · last closure #41, ${new Intl.DateTimeFormat('de', options).format(new Date(closedAt))},`);
+  expect(label).not.toContain(new Intl.DateTimeFormat('en', options).format(new Date(closedAt)));
+});
+
 it('the status line follows the locale', () => {
   render(
     <I18nProvider locale="fr" resources={{ fr: { 'register.status_counting': 'Comptage', 'register.status_line': '{detail} – {status}' } }}>

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'react-native';
 import { formatMoney, type StoreOrder } from '@tallyui/core';
 import { buildReceiptDataFromStoreOrder, type PosOrder } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { Receipt } from '../sale/receipt';
 import { paymentMethodOf } from '@tallyui/core';
 import { buildReceiptDataFromPosOrder, createOrderBuilder } from '@tallyui/pos';
@@ -398,6 +399,19 @@ describe('Receipt', () => {
     const spacer = withInset.container.firstElementChild as HTMLElement;
     expect(spacer.getAttribute('data-print')).toBe('hide');
     expect(spacer.style.height).toBe('40px');
+  });
+
+  it('formats the receipt date in the store language by default', () => {
+    render(<SaleHarness>{() => null}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    const order = { ...sale.order, createdAt: '2026-09-11T09:30:00Z' };
+    render(<I18nProvider locale="de">
+      <Receipt order={order} store={store} cashier="cashier" registerId="register-1" newSale={() => {}} />
+    </I18nProvider>);
+    const date = new Date(order.createdAt);
+    const options = { dateStyle: 'medium', timeStyle: 'short' } as const;
+    expect(screen.getByText(new Intl.DateTimeFormat('de', options).format(date))).toBeTruthy();
+    expect(screen.queryByText(new Intl.DateTimeFormat('en', options).format(date))).toBeNull();
   });
 
   it('formats the order date with a small Intl.DateTimeFormat default, and a custom formatDate replaces it', () => {

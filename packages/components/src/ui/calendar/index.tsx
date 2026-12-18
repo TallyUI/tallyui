@@ -49,7 +49,8 @@ export function Calendar(props: CalendarProps): JSX.Element {
   const format = useMemo(() => ({
     title: new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }),
     weekday: new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }),
-    full: new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }),
+    weekdayLong: new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }),
+    monthLong: new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }),
   }), [locale]);
 
   const outside = (day: StoreDay) => (min !== undefined && day < min) || (max !== undefined && day > max);
@@ -95,12 +96,14 @@ export function Calendar(props: CalendarProps): JSX.Element {
       {monthGrid(month, weekStartsOn).map((week) => (
         <View key={week[0].day} className="flex-row">
           {week.map(({ day, inMonth }) => {
+            const date = utc(day);
             const disabled = outside(day);
             const state = look(day);
             const selected = state !== null;
             return (
               <Pressable key={day} testID={`${testID}-day-${day}`} accessibilityRole="button"
-                accessibilityLabel={format.full.format(utc(day))} accessibilityState={{ selected, disabled }}
+                accessibilityLabel={`${format.weekdayLong.format(date)} ${Number(day.slice(8))} ${format.monthLong.format(date)} ${day.slice(0, 4)}`}
+                accessibilityState={{ selected, disabled }}
                 aria-selected={selected} aria-disabled={disabled} disabled={disabled} onPress={() => press(day)}
                 className={cn('aspect-square min-h-9 min-w-9 flex-1 items-center justify-center rounded-md',
                   state === 'end' && 'bg-primary', state === 'inside' && 'bg-primary/15')}>

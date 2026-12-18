@@ -894,6 +894,24 @@ async function writeLastClosure(cash: number) {
   return (await db.closures.find().exec())[0]!.toJSON();
 }
 
+it('formats the last closure date in the app language', async () => {
+  const closure = await writeLastClosure(10000);
+  const closedAt = '2026-09-11T09:30:00Z';
+  await db.closures.findOne(closure.id).incrementalPatch({ closed_at: closedAt });
+  render(
+    <I18nProvider locale="de">
+      <RegisterHarness db={db}>
+        {(register) => <RegisterPanel register={register} currency="EUR" open onOpenChange={vi.fn()} />}
+      </RegisterHarness>
+    </I18nProvider>,
+  );
+  const date = new Date(closedAt);
+  const options = { day: 'numeric', month: 'short' } as const;
+  const shown = (await screen.findByTestId('register-panel-last-closure-detail')).textContent?.split(' · ')[1];
+  expect(shown).toBe(new Intl.DateTimeFormat('de', options).format(date));
+  expect(shown).not.toBe(new Intl.DateTimeFormat('en', options).format(date));
+});
+
 it("LC1 shows the last closure's number, date, count and Exact", async () => {
   const c = await writeLastClosure(10000);
   expect(c.variance.cash, JSON.stringify({ expected: c.expected, variance: c.variance })).toBe(0);

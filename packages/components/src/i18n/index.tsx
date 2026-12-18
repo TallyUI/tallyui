@@ -77,7 +77,7 @@ export function useT(): TFunction {
   return useTranslation(NS, options).t;
 }
 
-/** The provider's language as a BCP 47 tag for Intl (`fr_CA` → `fr-CA`); `en` when Intl does not know it. */
+/** The provider's language as a BCP 47 tag for Intl (`fr_CA` → `fr-CA`). If Intl rejects it, try the base language, then `en`. */
 export function useIntlLocale(): string {
   const i18n = React.useContext(I18nContext);
   const options = React.useMemo(() => ({ i18n }), [i18n]);
@@ -85,6 +85,10 @@ export function useIntlLocale(): string {
   try {
     return Intl.getCanonicalLocales(language.replace(/_/g, '-'))[0] ?? 'en';
   } catch {
-    return 'en';
+    try {
+      return Intl.getCanonicalLocales(language.split(/[-_]/)[0])[0] ?? 'en';
+    } catch {
+      return 'en';
+    }
   }
 }

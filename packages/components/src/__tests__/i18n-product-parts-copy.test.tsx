@@ -280,7 +280,7 @@ describe('a French catalogue reaches each product part', () => {
     const level = (stockOnHand: number) => ({ stockLocationId: '1', stockOnHand, stockAllocated: 0 });
     const vendureDoc = { id: 'p1', name: 'Mug', variants: [{ id: 'v1', stockLevels: [level(5)] }, { id: 'v2', stockLevels: [level(2)] }] };
     const today = new Date().toISOString();
-    const time = new Date(today).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const time = new Date(today).toLocaleTimeString('fr', { hour: 'numeric', minute: '2-digit' });
     const { container } = render(french(<ConnectorProvider connector={createVendureConnector()} stockOverlay={new Map([['v1', [level(10)]]])}
       stockOverlayAsOf={today}><ProductStockBadge doc={vendureDoc} showQuantity /></ConnectorProvider>));
     expect(container.textContent).toBe(`En stock (12) – à ${time}`);

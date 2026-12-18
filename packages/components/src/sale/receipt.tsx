@@ -7,9 +7,9 @@ import type { PosOrder } from '@tallyui/pos';
 import { injectPrintStyle } from './print-style';
 import { discountLabel } from './discount-form';
 import { orderReference } from './order-reference';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 
-const defaultFormatDate = (iso: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+const defaultFormatDate = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
 type ReceiptProps = {
   taxLabel?: (ratePpm: number) => string; topInset?: number; formatDate?: (iso: string) => string;
@@ -48,8 +48,10 @@ type ReceiptProps = {
  * TV6a's `Cart`), outbox strip and date util, so `Receipt` stays platform-neutral (ADR-052). */
 export function Receipt(props: ReceiptProps) {
   const t = useT();
+  const locale = useIntlLocale();
   const formatMoney = useFormatMoney();
-  const { posOrder, newSale, topInset = 0, formatDate = defaultFormatDate, footerSlot, actions, printed = false } = props;
+  const { posOrder, newSale, topInset = 0, formatDate: formatDateProp, footerSlot, actions, printed = false } = props;
+  const formatDate = formatDateProp ?? ((iso: string) => defaultFormatDate(iso, locale));
   const taxLabel = props.taxLabel ?? ((ratePpm: number) => t('pos_cart.tax_rate_label', { rate: ratePpm / 10000 }));
   const doneLabel = props.doneLabel ?? t('pos_checkout.new_sale');
   useEffect(injectPrintStyle, []);
