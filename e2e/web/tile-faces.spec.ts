@@ -74,4 +74,44 @@ for (const [width, height] of [[1280, 800], [360, 740]] as const) {
     await page.screenshot({ path: drillShot });
     console.log(`[${width}] screenshot ${drillShot}`);
   });
+
+  // v2 tile-words.tsx:88-101: "from" is its own small muted regular Text before the bold price, gap-x-1.5, on one
+  // baseline.
+  test(`poster from label at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/pos/catalogue-drill-browse');
+    await page.getByTestId('category-tile-15').click();
+    const words = page.getByTestId('product-tile-Tee-words');
+    await expect(words.getByText('from €20.00')).toBeVisible();
+    const m = await words.evaluate((root) => {
+      const label = Array.from(root.querySelectorAll('*')).find((el) => el.childElementCount === 0 && el.textContent === 'from')!;
+      const outer = label.parentElement!;
+      const priceNode = Array.from(outer.childNodes).find((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.includes('€20.00'))!;
+      const range = document.createRange();
+      range.selectNodeContents(priceNode);
+      const price = range.getBoundingClientRect();
+      const box = label.getBoundingClientRect();
+      const muted = Array.from(root.querySelectorAll('*')).find((el) => el.childElementCount === 0 && /options/.test(el.textContent ?? ''))!;
+      const css = getComputedStyle(label);
+      return {
+        outerText: outer.textContent, fontSize: css.fontSize, fontWeight: css.fontWeight, color: css.color,
+        mutedColor: getComputedStyle(muted).color, priceWeight: Number(getComputedStyle(outer).fontWeight),
+        gap: price.left - box.right, bottoms: Math.abs(price.bottom - box.bottom),
+      };
+    });
+    console.log(`[${width}] from label ${m.fontSize} ${m.fontWeight} ${m.color} (options ${m.mutedColor}), price weight ${m.priceWeight}, gap ${m.gap} px, bottoms ${m.bottoms} px apart`);
+    expect(m.outerText).toBe('from €20.00');
+    expect(m.fontSize).toBe('12px');
+    expect(m.fontWeight).toBe('400');
+    expect(m.color).toBe(m.mutedColor);
+    expect(m.priceWeight).toBeGreaterThanOrEqual(700);
+    expect(Math.abs(m.gap - 6)).toBeLessThanOrEqual(2);
+    expect(m.bottoms).toBeLessThanOrEqual(2);
+    if (width === 1280) {
+      const shot = testInfo.outputPath('poster-from-after.png');
+      const tile = (await words.boundingBox())!;
+      await page.screenshot({ path: shot, clip: { x: tile.x - 24, y: tile.y - 160, width: tile.width + 48, height: tile.height + 184 } });
+      console.log(`[${width}] screenshot ${shot}`);
+    }
+  });
 }

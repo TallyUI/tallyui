@@ -174,6 +174,38 @@ test.describe('CashierSheet demo wiring', () => {
         expect(weight).toBe('400');
         expect(background).toBe('rgba(0, 0, 0, 0)');
       });
+
+      // v2 user-sheet.tsx CashierRow is a MenuRow too: the 36 px avatar 10 px in, in line with the plus, the name 8 px
+      // after it in regular weight, the row at least 44 px.
+      test('hand-to rows as v2', async ({ page }, testInfo) => {
+        await page.waitForTimeout(500);
+        const { row, avatar, svg, name, weight } = await page.evaluate(() => {
+          const element = document.querySelector('[data-testid^="cashier-sheet-hand-to-"]:not([data-testid$="-avatar"])')!;
+          const id = element.getAttribute('data-testid')!;
+          const box = (target: Element) => {
+            const { x, width, height } = target.getBoundingClientRect();
+            return { x, width, height };
+          };
+          const avatarElement = document.querySelector(`[data-testid="${id}-avatar"]`)!;
+          const text = Array.from(element.querySelectorAll('*')).find(child => child.childElementCount === 0 && child.textContent !== ''
+            && !avatarElement.contains(child) && !child.closest('[data-testid^="cashier-sheet-open-carts-"]'))!;
+          return {
+            row: box(element), avatar: box(avatarElement), name: box(text), weight: getComputedStyle(text).fontWeight,
+            svg: box(document.querySelector('[data-testid="cashier-sheet-another-account"] svg')!),
+          };
+        });
+        console.log(`[${viewport.width}] hand-to row ${row.height} px, avatar ${avatar.x - row.x} px in (plus ${svg.x - row.x}), name ${name.x - (avatar.x + avatar.width)} px after, weight ${weight}`);
+        expect(row.height).toBeGreaterThanOrEqual(44);
+        expect(Math.abs(avatar.x - row.x - 10)).toBeLessThanOrEqual(1);
+        expect(Math.abs(avatar.x - svg.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(name.x - (avatar.x + avatar.width) - 8)).toBeLessThanOrEqual(1);
+        expect(weight).toBe('400');
+        if (viewport.width === 1280) {
+          const shot = testInfo.outputPath('cashier-after.png');
+          await page.screenshot({ path: shot });
+          console.log(`[${viewport.width}] screenshot ${shot}`);
+        }
+      });
     });
   }
 });

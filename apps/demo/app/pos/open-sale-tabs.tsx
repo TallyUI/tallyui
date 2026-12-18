@@ -10,7 +10,7 @@ export default function OpenSaleTabsScreen() {
     return [
       { id: '1', billingName: 'Priya Shah', itemCount: 2, totalMinor: 1683, paidMinor: 0, balanceDueMinor: 1683,
         parkedAt: new Date(now - 5 * 3_600_000).toISOString(), current: false },
-      { id: '2', customerName: 'Alice Martin', itemCount: 1, firstItem: 'Beanie', totalMinor: 1800,
+      { id: '2', customerName: 'Alice Martin', billingName: 'Alexandra Montgomery-Fitzwilliam', itemCount: 1, firstItem: 'Beanie', totalMinor: 1800,
         paidMinor: 0, balanceDueMinor: 1800, parkedAt: new Date(now - 20 * 60_000).toISOString(), current: false },
       { id: '3', firstItem: 'Affirm Water Bottle', itemCount: 1, totalMinor: 1683,
         paidMinor: 0, balanceDueMinor: 1683, current: true },

@@ -162,10 +162,11 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
             // v2 cart/tabs.tsx fills tabs on hover or press. The open tab has only an underline at rest.
             <Pressable key={sale.id} testID={`open-sale-tab-${sale.id}`} ref={follow(sale.current)} accessibilityRole="tab"
               accessibilityState={{ selected: sale.current }} aria-selected={sale.current} onPress={select}
-              className={`h-full justify-center border-b-2 px-3 web:hover:bg-accent active:bg-accent ${sale.current ? 'border-primary' : 'border-transparent'}`}
+              className={`h-full min-w-0 justify-center border-b-2 px-3 web:hover:bg-accent active:bg-accent ${sale.current ? 'border-primary' : 'border-transparent'}`}
               {...spacePressProps(select)}>
-              <Text testID={`open-sale-tab-${sale.id}-who`} numberOfLines={1}
-                className={sale.current ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}>{who(sale, t)}</Text>
+              {/* v2 tabs.tsx caps the name at max-w-52; RN-web's one-line Text sets maxWidth 100% above the class, so the 208 px also goes inline. */}
+              <Text testID={`open-sale-tab-${sale.id}-who`} numberOfLines={1} style={{ maxWidth: 208 }}
+                className={sale.current ? 'max-w-52 font-semibold text-foreground' : 'max-w-52 font-medium text-muted-foreground'}>{who(sale, t)}</Text>
               {(awaiting || partly) && !sale.current ? (
                 // v2 cart/tab-chip.tsx uses a warning tone while awaiting the store; the open tab keeps only the muted words.
                 <View testID={`open-sale-chip-${sale.id}`} className={cn('flex-row items-center gap-1 self-start rounded-sm px-1.5 py-0.5', awaiting ? 'bg-warning/15' : 'bg-info/15')}>

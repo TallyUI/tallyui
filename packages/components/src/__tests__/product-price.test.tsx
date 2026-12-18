@@ -6,9 +6,13 @@ import { render, screen } from '@testing-library/react';
 import { ConnectorProvider } from '@tallyui/core';
 import { ProductPrice } from '../product/product-price';
 import { createTestConnector, wooDoc, medusaDoc } from './helpers';
-import { renderedClasses } from './fiber';
+import { findFiber, renderedClasses } from './fiber';
 
 describe('ProductPrice', () => {
+  // The range price nests its "from" words in their own Text, so match the element whose whole text is `text`.
+  const whole = (text: string) => (_: string, node: Element | null) =>
+    node?.textContent === text && !Array.from(node.children).some((child) => child.textContent === text);
+
   it('renders WooCommerce price with default $ symbol', () => {
     const connector = createTestConnector('woo');
     render(
@@ -123,7 +127,7 @@ describe('ProductPrice', () => {
         <ProductPrice doc={{ ...medusaDoc, variants }} locale="en-US" />
       </ConnectorProvider>
     );
-    expect(screen.getByText('from €10.00')).toBeDefined();
+    expect(screen.getByText(whole('from €10.00'))).toBeDefined();
   });
 
   it('renders the default variant\'s price when showFromPrice is false', () => {
@@ -151,7 +155,7 @@ describe('ProductPrice', () => {
         <ProductPrice doc={{ ...medusaDoc, variants }} locale="en-US" fromLabel="ab" />
       </ConnectorProvider>
     );
-    expect(screen.getByText('ab €10.00')).toBeDefined();
+    expect(screen.getByText(whole('ab €10.00'))).toBeDefined();
   });
 
   it('uses formatFrom for a price-after word order', () => {
@@ -165,7 +169,7 @@ describe('ProductPrice', () => {
         <ProductPrice doc={{ ...medusaDoc, variants }} locale="en-US" formatFrom={(p) => `${p} ab`} />
       </ConnectorProvider>
     );
-    expect(screen.getByText('€10.00 ab')).toBeDefined();
+    expect(screen.getByText(whole('€10.00 ab'))).toBeDefined();
   });
 
   it('prefers formatFrom over fromLabel when both are given', () => {
@@ -179,7 +183,7 @@ describe('ProductPrice', () => {
         <ProductPrice doc={{ ...medusaDoc, variants }} locale="en-US" fromLabel="ab" formatFrom={(p) => `${p} zu`} />
       </ConnectorProvider>
     );
-    expect(screen.getByText('€10.00 zu')).toBeDefined();
+    expect(screen.getByText(whole('€10.00 zu'))).toBeDefined();
   });
 
   it('shows the range even when the default variant has no price in that currency', () => {
@@ -194,7 +198,7 @@ describe('ProductPrice', () => {
         <ProductPrice doc={{ ...medusaDoc, variants }} locale="en-US" />
       </ConnectorProvider>
     );
-    expect(screen.getByText('from €10.00')).toBeDefined();
+    expect(screen.getByText(whole('from €10.00'))).toBeDefined();
   });
 
   it('renders the shared price with no "from" when variants match', () => {
@@ -266,5 +270,51 @@ describe('ProductPrice', () => {
       );
       expect(screen.getByText('(was $599.99)')).toBeDefined();
     });
+  });
+  // v2 tile-words.tsx: the "from" words are their own small muted Text beside the price.
+  const rangeDoc = {
+    ...medusaDoc,
+    variants: [
+      { ...medusaDoc.variants[0], id: 'var-1', prices: [{ amount: 20, currency_code: 'eur' }] },
+      { ...medusaDoc.variants[0], id: 'var-2', prices: [{ amount: 35, currency_code: 'eur' }] },
+    ],
+  };
+  const labelOf = (outer: HTMLElement) => Array.from(outer.querySelectorAll('*'))
+    .map((node) => findFiber(node, (fiber) => typeof fiber.memoizedProps?.className === 'string' && (fiber.memoizedProps.className as string).startsWith('text-xs font-normal text-muted-foreground')))
+    .find(Boolean);
+
+  it('F1: the from words are a small muted nested label, the price keeps the outer style', () => {
+    render(
+      <ConnectorProvider connector={createTestConnector('medusa')}>
+        <ProductPrice doc={rangeDoc} locale="en-US" testID="price" className="text-base font-bold text-foreground" />
+      </ConnectorProvider>
+    );
+    const outer = screen.getByTestId('price');
+    expect(outer.textContent).toBe('from €20.00');
+    expect(labelOf(outer)?.memoizedProps?.children).toBe('from');
+    expect(renderedClasses(outer)).toEqual(expect.arrayContaining(['text-base', 'font-bold', 'text-foreground']));
+  });
+
+  it('F2: a formatFrom that puts the words after the price labels the trailing words', () => {
+    render(
+      <ConnectorProvider connector={createTestConnector('medusa')}>
+        <ProductPrice doc={rangeDoc} locale="en-US" testID="price" formatFrom={(price) => `${price} ab`} />
+      </ConnectorProvider>
+    );
+    const outer = screen.getByTestId('price');
+    expect(outer.textContent).toBe('€20.00 ab');
+    expect(labelOf(outer)?.memoizedProps?.children).toBe('ab');
+  });
+
+  it('F3: a formatFrom without the price renders one plain string', () => {
+    render(
+      <ConnectorProvider connector={createTestConnector('medusa')}>
+        <ProductPrice doc={rangeDoc} locale="en-US" testID="price" formatFrom={() => 'several prices'} />
+      </ConnectorProvider>
+    );
+    const outer = screen.getByTestId('price');
+    expect(outer.textContent).toBe('several prices');
+    expect(outer.children).toHaveLength(0);
+    expect(labelOf(outer)).toBeUndefined();
   });
 });

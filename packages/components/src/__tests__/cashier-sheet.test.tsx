@@ -504,6 +504,19 @@ describe('CashierSheet', () => {
       expect(renderedClassName(screen.getByText('AR'))!.split(/\s+/)).toContain('text-primary-foreground');
     });
 
+    // v2 user-sheet.tsx CashierRow renders MenuRow: min-h-row flex-row items-center gap-2 px-2.5 py-1.5, a text-base regular label.
+    it("H1: hand-to rows are v2's MenuRow", () => {
+      show({ handTo: handTo() });
+      const row = screen.getByTestId('cashier-sheet-hand-to-ben');
+      const classes = String(findFiber(row, fiber => typeof fiber.type !== 'string' && fiber.memoizedProps?.testID === 'cashier-sheet-hand-to-ben')?.memoizedProps?.className).split(/\s+/);
+      expect(classes).toEqual(expect.arrayContaining(['gap-2', 'px-2.5', 'py-1.5', 'min-h-11']));
+      for (const old of ['gap-3', 'px-3', 'py-2.5']) expect(classes).not.toContain(old);
+      const name = renderedClasses(screen.getByText('Ben'));
+      expect(name).toContain('text-base');
+      expect(name).not.toContain('font-medium');
+      expect(screen.getByTestId('cashier-sheet-open-carts-ben').textContent).toBe('2 open carts');
+    });
+
     it('T10: a hand-to row is a button named by the cashier', () => {
       show({ handTo: handTo({ cashiers: [{ id: 'ana', name: 'Ana Ruiz' }] }) });
       expect(screen.getByRole('button', { name: /Ana Ruiz/ })).toBe(screen.getByTestId('cashier-sheet-hand-to-ana'));
