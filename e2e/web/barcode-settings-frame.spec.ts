@@ -59,6 +59,18 @@ test.describe('at 1280x800', () => {
     await expect(page).toHaveURL(/\/pos\/display-settings/);
     await expect(page.getByTestId('settings-theme-light')).toBeVisible();
   });
+
+  test('F6: Scanning fields sit 52 px apart and the section title is 14 px', async ({ page }) => {
+    await page.goto(ROUTE);
+    const threshold = await page.getByTestId('settings-barcode-threshold').boundingBox();
+    const minChars = await page.getByTestId('settings-barcode-min-chars').boundingBox();
+    const prefix = await page.getByTestId('settings-barcode-prefix').boundingBox();
+    const suffix = await page.getByTestId('settings-barcode-suffix').boundingBox();
+    expect(Math.abs(minChars!.y - threshold!.y - 52)).toBeLessThanOrEqual(1);
+    expect(Math.abs(suffix!.y - prefix!.y - 52)).toBeLessThanOrEqual(1);
+    const fontSize = await page.getByText('Scanning', { exact: true }).evaluate((el) => getComputedStyle(el).fontSize);
+    expect(fontSize).toBe('14px');
+  });
 });
 
 test.describe('at 375x667', () => {
