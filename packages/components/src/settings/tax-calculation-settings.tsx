@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import type { woocommerceTax } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { usePointer } from '../scale/use-pointer';
 import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Text } from '../ui/text';
@@ -44,12 +45,15 @@ const yesNo = (value: boolean, t: ReturnType<typeof useT>) => (value ? t('tax_se
 /** A SettingsRow whose description, "Set in WooCommerce", is a link when `onOpen` is given. */
 function LockedRow({ id, label, value, onOpen }: { id: string; label: string; value: string; onOpen?: () => void }) {
   const t = useT();
+  // v2's DocsLink is text height (h-auto py-0); under a coarse pointer the link keeps a 44 px box.
+  const coarse = usePointer() === 'coarse';
   return (
     <View testID={`settings-tax-locked-${id}`} className="flex-row items-center gap-3 px-4 py-3">
       <View className="flex-1 gap-0.5">
         <Text className="text-sm font-medium text-foreground">{label}</Text>
         {onOpen ? (
-          <Button variant="link" size="sm" role="link" onPress={onOpen} className="h-11 self-start px-0">
+          <Button testID={`settings-tax-locked-${id}-link`} variant="link" size="sm" role="link" onPress={onOpen}
+            className={cn('self-start px-0', coarse ? 'h-11' : 'h-auto py-0')}>
             <Text className="text-xs">{t('tax_settings.set_in_woocommerce')}</Text>
           </Button>
         ) : <Text className="text-xs text-muted-foreground">{t('tax_settings.set_in_woocommerce')}</Text>}

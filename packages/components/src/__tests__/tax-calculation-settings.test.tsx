@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { TaxCalculationSettings, type TaxCalculationSettingsProps } from '../settings';
+import { Button } from '../ui/button';
+import { findFiber } from './fiber';
 
 afterEach(cleanup);
 
@@ -82,5 +84,42 @@ describe('TaxCalculationSettings', () => {
     expect(links).toHaveLength(2);
     fireEvent.click(links[1]);
     expect(onOpenStoreTaxSettings).toHaveBeenCalledTimes(1);
+  });
+});
+
+function finePointer() {
+  window.matchMedia = vi.fn((media: string) => ({
+    media, matches: media === '(pointer: fine)' || media === '(hover: hover)',
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+}
+
+describe('TaxCalculationSettings help link height', () => {
+  it('TL1: under a coarse pointer each "Set in WooCommerce" link is h-11', () => {
+    setup({ pricesIncludeTax: true, shippingTaxClass: 'standard', taxRoundAtSubtotal: true, onOpenStoreTaxSettings: vi.fn() });
+    for (const id of ['prices_include_tax', 'shipping_tax_class', 'tax_round_at_subtotal']) {
+      const el = screen.getByTestId(`settings-tax-locked-${id}-link`);
+      const className = findFiber(el, (f) => f.type === Button)?.memoizedProps?.className;
+      expect(className).toMatch(/\bh-11\b/);
+      expect(className).not.toContain('h-auto');
+      expect(className).not.toMatch(/\bpy-0\b/);
+    }
+  });
+
+  it('TL2: under a fine pointer each "Set in WooCommerce" link is text height, not h-11', () => {
+    const matchMedia = window.matchMedia;
+    try {
+      finePointer();
+      setup({ pricesIncludeTax: true, shippingTaxClass: 'standard', taxRoundAtSubtotal: true, onOpenStoreTaxSettings: vi.fn() });
+      for (const id of ['prices_include_tax', 'shipping_tax_class', 'tax_round_at_subtotal']) {
+        const el = screen.getByTestId(`settings-tax-locked-${id}-link`);
+        const className = findFiber(el, (f) => f.type === Button)?.memoizedProps?.className;
+        expect(className).toContain('h-auto');
+        expect(className).toMatch(/\bpy-0\b/);
+        expect(className).not.toMatch(/\bh-11\b/);
+      }
+    } finally {
+      window.matchMedia = matchMedia;
+    }
   });
 });

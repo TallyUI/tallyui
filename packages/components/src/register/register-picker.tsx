@@ -1,7 +1,9 @@
 import { ScrollView, View } from 'react-native';
+import { cn } from '@tallyui/theme';
 
 import { useIntlLocale, useT } from '../i18n';
 import { shortTime } from '../sale/since-text';
+import { usePointer } from '../scale/use-pointer';
 import { Button } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
 import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
@@ -67,6 +69,8 @@ function validNumber(value: number | string | undefined | null): number | string
  */
 export function RegisterPicker({ registers, onPick, switchHint, unreachable, onRetry, onOpenGuide, className }: RegisterPickerProps) {
   const t = useT();
+  // v2's gate row is 36 px: Try again at Button sm height and Register guide at text height. A coarse pointer keeps both at 44 px.
+  const coarse = usePointer() === 'coarse';
   const locale = useIntlLocale();
   const showRows = !unreachable && registers.length > 0;
   const centreContent = !showRows;
@@ -88,12 +92,14 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
               {(onRetry || onOpenGuide) && (
                 <>
                   {onRetry && (
-                    <Button testID="register-picker-unreachable-retry" variant="ghost" size="sm" className="min-h-11" onPress={onRetry}>
+                    <Button testID="register-picker-unreachable-retry" variant="ghost" size="sm"
+                      className={coarse ? 'min-h-11' : undefined} onPress={onRetry}>
                       <Text>{t('register.try_again')}</Text>
                     </Button>
                   )}
                   {onOpenGuide && (
-                    <Button testID="register-picker-unreachable-guide" variant="link" size="sm" role="link" className="h-11 gap-1 px-0" onPress={onOpenGuide}>
+                    <Button testID="register-picker-unreachable-guide" variant="link" size="sm" role="link"
+                      className={cn('gap-1 px-0', coarse ? 'h-11' : 'h-auto py-0')} onPress={onOpenGuide}>
                       <Text>{t('register.guide')}</Text>
                       <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
                     </Button>

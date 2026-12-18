@@ -14,7 +14,9 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { DeviceScanControls, ScannerProfile, TraceAnalysis } from '@tallyui/pos';
+import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { usePointer } from '../scale/use-pointer';
 import { CheckIcon } from '../ui/icon/check-icon';
 import { ExternalLinkIcon } from '../ui/icon/external-link-icon';
 import { Button } from '../ui/button';
@@ -146,6 +148,8 @@ const SUFFIX = 'barcode_scanning.suffix';
 
 export function BarcodeScanningSettings({ values, onChange, className, sound, inputSources, test }: BarcodeScanningSettingsProps) {
   const t = useT();
+  // v2's DocsLink is text height (h-auto py-0); under a coarse pointer the link keeps a 44 px box.
+  const coarse = usePointer() === 'coarse';
   const analysis = test?.analysis;
   const avg = analysis ? Math.round(analysis.avgGapMs) : 0;
   return (<>
@@ -221,7 +225,8 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
         {test.history && test.history.length > 0 && <BarcodeTestHistory history={test.history} />}
         {test.onOpenTroubleshooting && (
           <View className="pb-4">
-            <Button testID="barcode-test-troubleshooting-link" variant="link" size="sm" role="link" className="h-11 self-start gap-1 px-0"
+            <Button testID="barcode-test-troubleshooting-link" variant="link" size="sm" role="link"
+              className={cn('self-start gap-1 px-0', coarse ? 'h-11' : 'h-auto py-0')}
               onPress={test.onOpenTroubleshooting}>
               <Text className="text-xs">{t('barcode_scanning.troubleshooting')}</Text>
               <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>

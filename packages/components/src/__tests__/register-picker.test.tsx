@@ -1,9 +1,10 @@
 import * as React from 'react';
 import { ScrollView } from 'react-native';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
 import { RegisterPicker, type RegisterPickerRegister } from '../register/register-picker';
+import { Button } from '../ui/button';
 import { findFiber } from './fiber';
 
 vi.mock('react-native', async (importOriginal) => {
@@ -249,4 +250,43 @@ it('the status line follows the locale', () => {
     </I18nProvider>,
   );
   expect(screen.getByTestId('register-picker-row-front-status').textContent).toBe('Sam – Comptage');
+});
+
+function finePointer() {
+  window.matchMedia = vi.fn((media: string) => ({
+    media, matches: media === '(pointer: fine)' || media === '(hover: hover)',
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+}
+
+describe('unreachable gate control heights', () => {
+  it('RG1: under a coarse pointer Try again is min-h-11 and Register guide is h-11', () => {
+    render(<RegisterPicker registers={[]} onPick={vi.fn()} unreachable onRetry={vi.fn()} onOpenGuide={vi.fn()} />);
+    const retry = screen.getByTestId('register-picker-unreachable-retry');
+    const guide = screen.getByTestId('register-picker-unreachable-guide');
+    const retryClass = findFiber(retry, (f) => f.type === Button)?.memoizedProps?.className;
+    const guideClass = findFiber(guide, (f) => f.type === Button)?.memoizedProps?.className;
+    expect(retryClass).toMatch(/\bmin-h-11\b/);
+    expect(guideClass).toMatch(/\bh-11\b/);
+    expect(guideClass).not.toContain('h-auto');
+    expect(guideClass).not.toMatch(/\bpy-0\b/);
+  });
+
+  it('RG2: under a fine pointer Try again keeps Button sm height and Register guide is text height', () => {
+    const matchMedia = window.matchMedia;
+    try {
+      finePointer();
+      render(<RegisterPicker registers={[]} onPick={vi.fn()} unreachable onRetry={vi.fn()} onOpenGuide={vi.fn()} />);
+      const retry = screen.getByTestId('register-picker-unreachable-retry');
+      const guide = screen.getByTestId('register-picker-unreachable-guide');
+      const retryClass = findFiber(retry, (f) => f.type === Button)?.memoizedProps?.className;
+      const guideClass = findFiber(guide, (f) => f.type === Button)?.memoizedProps?.className;
+      if (retryClass !== undefined) expect(retryClass).not.toMatch(/\bmin-h-11\b/);
+      expect(guideClass).toContain('h-auto');
+      expect(guideClass).toMatch(/\bpy-0\b/);
+      expect(guideClass).not.toMatch(/\bh-11\b/);
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
 });
