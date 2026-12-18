@@ -34,6 +34,8 @@ A parked sale that has waited an hour or more adds its age after the total, in h
 
 The + cell at the end opens a new sale. A blank cart is no tab, so while the till is on one the + cell is its tab: it is underlined, reads `New`, and pressing it does nothing.
 
+With `onShowAll`, while the tabs overflow the strip, the strip starts with a count cell, as v2: the number of open sales in a muted pill, a warning dot while another sale is awaiting the store, and a chevron, ruled off from the tabs. Pressing it calls `onShowAll`; pass `showingAll` while your list is open, and the cell reads expanded, takes the muted fill and its chevron points down.
+
 On the web, ← and → step between the tabs, and from the last sale onto New, as v2.
 
 ## Open sales
@@ -58,4 +60,6 @@ A parked draft whose legs took money keeps the prices it was paid against when i
 | `onSelect` | `(id: string) => void` | required | Called with a tab's sale id when it is pressed; call `sale.switchSale(id)` |
 | `onNew` | `() => void` | required | Called when + is pressed while the till is not on a blank cart; call `sale.switchSale(null)` |
 | `onOverflowChange` | `(overflowing: boolean) => void` | — | Called with `true` when the tabs no longer fit the strip and scroll, and `false` when they fit again; first once both the strip and its tabs are measured, then only on a change. Pass it from the first render: a callback added later hears nothing until the next change. Keep the strip mounted and change what sits beside it, for example add a sales-list button; the strip sends no `false` when it unmounts |
+| `onShowAll` | `() => void` | — | Called when the count cell is pressed; with it the count cell shows while the tabs overflow |
+| `showingAll` | `boolean` | `false` | Whether the host's list of open sales is open |
 | `className` | `string` | — | Classes merged onto the bar's root, so an app can restyle it; at the top of the cart, for example `border-t-0 border-b` |
