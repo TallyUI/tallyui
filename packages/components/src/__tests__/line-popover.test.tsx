@@ -260,9 +260,23 @@ it('price commit="close": a refusal on a press outside goes to onCloseRefused; o
   expect(onCloseRefused).toHaveBeenCalledOnce();
 });
 
-it('price commit="close": the regular price above the value still shows struck through', () => {
+it('price commit="close": the panel does not repeat the struck regular price; apply still shows it', () => {
+  const regular = `Regular price ${formatMoney({ amount: 1250, currency: 'EUR' })}`;
   open({ kind: 'price', commit: 'close', value: 1000, regularValue: 1250 });
-  expect(within(screen.getByRole('dialog')).getByLabelText(`Regular price ${formatMoney({ amount: 1250, currency: 'EUR' })}`)).toBeTruthy();
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).queryByLabelText(regular)).toBeNull();
+  expect(within(dialog).getByTestId('price-popover-value').textContent).toBe(formatMoney({ amount: 1000, currency: 'EUR' }));
+  cleanup();
+  open({ kind: 'price', value: 1000, regularValue: 1250 });
+  expect(within(screen.getByRole('dialog')).getByLabelText(regular)).toBeTruthy();
+});
+
+it('price commit="close": a lit quick key shows the discounted price in the value row and no hint line', () => {
+  open({ kind: 'price', commit: 'close', value: 800, quickDiscounts: [10] });
+  const dialog = screen.getByRole('dialog');
+  fireEvent.click(within(dialog).getByTestId('price-discount-10'));
+  expect(within(dialog).getByTestId('price-popover-value').textContent).toBe(formatMoney({ amount: 720, currency: 'EUR' }));
+  expect(within(dialog).getAllByText(/−10%/)).toHaveLength(1);
 });
 
 it('LP1: under a COMMA store, the keypad price stays canonical (1.500 KWD is 1500 minor)', () => {
