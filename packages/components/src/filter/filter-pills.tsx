@@ -2,7 +2,7 @@
  * The filter pills OrderFilterBar and ProductFilterBar share. Ported from WCPOS v2's `filter-bar/*-pill.tsx`
  * (MIT, WCPOS).
  */
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
@@ -49,12 +49,14 @@ export type PillMenuEvent = { defaultPrevented: boolean; preventDefault: () => v
 /** v2's picker search (screens/v2/categories.jpg): a rounded bordered field whose focus is one 2 px primary border, as SearchInput's, not a strip ruled off the list. Lives inside the menu, so its focus state resets when the menu closes. */
 function PickerSearch({ id, placeholder }: { id: string; placeholder: string }) {
   const [focused, setFocused] = useState(false);
+  const inputRef = useRef<React.ComponentRef<typeof ComboboxInput>>(null);
   return (
-    <View testID={`${id}-search-field`} className={cn('m-1 h-[46px] flex-row items-center rounded-lg bg-card',
+    <Pressable testID={`${id}-search-field`} accessible={false} focusable={false} tabIndex={-1}
+      onPress={() => inputRef.current?.focus()} className={cn('m-1 h-[46px] flex-row items-center rounded-lg bg-card',
       focused ? 'border-2 border-primary px-[11px]' : 'border border-border px-3')}>
-      <ComboboxInput testID={`${id}-search`} placeholder={placeholder}
+      <ComboboxInput ref={inputRef} testID={`${id}-search`} placeholder={placeholder} className="self-stretch"
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
-    </View>
+    </Pressable>
   );
 }
 
@@ -82,7 +84,7 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
           {shown.map((option) => {
             const picked = option.value === value;
             return <ComboboxItem key={option.value} testID={`${id}-${option.value}`} value={option.value} label={option.label}
-              className={checks ? 'gap-2' : undefined}>
+              className={cn('min-h-11 px-3', checks && 'gap-2')}>
               {checks ? (
                 <View testID={`${id}-${option.value}-box`} aria-hidden importantForAccessibility="no-hide-descendants"
                   className={cn('size-5 items-center justify-center rounded-sm border', picked ? 'border-primary bg-primary' : 'border-border bg-card')}>

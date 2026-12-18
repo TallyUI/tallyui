@@ -233,6 +233,31 @@ describe('Combobox', () => {
     expect(screen.getByTestId('content')).toBeTruthy();
   });
 
+  it('an Input onFocus prop runs and the input still opens the list', () => {
+    const spy = vi.fn();
+    render(
+      <div>
+        <PortalHost />
+        <Combobox.Root>
+          <Combobox.Input testID="input" placeholder="Search fruits..." onFocus={spy} />
+          <Combobox.Trigger testID="trigger" />
+          <Combobox.Portal>
+            <Combobox.Content testID="content">
+              <Combobox.Item value="apple" label="Apple" testID="item-apple">
+                <Combobox.ItemText />
+              </Combobox.Item>
+            </Combobox.Content>
+          </Combobox.Portal>
+        </Combobox.Root>
+      </div>
+    );
+
+    expect(screen.queryByTestId('content')).toBeNull();
+    fireEvent.focus(screen.getByTestId('input'));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('content')).toBeTruthy();
+  });
+
   // -------------------------------------------------------------------------
   // Input opens dropdown on typing
   // -------------------------------------------------------------------------

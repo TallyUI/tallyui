@@ -200,6 +200,14 @@ describe('termGroups', () => {
   });
 
   describe("the term picker search is v2's bordered field", () => {
+    it("R1: picker rows are v2's 44 px rows with 12 px side padding", () => {
+      withTag();
+      press('filter-chip-tag');
+      const classes = renderedClassName(screen.getByTestId('filter-chip-tag-t1'))?.split(' ');
+      expect(classes).toEqual(expect.arrayContaining(['min-h-11', 'px-3', 'gap-2']));
+      expect(classes).not.toContain('px-2');
+    });
+
     it('S1: the blurred tag search sits in a rounded field with a single border', () => {
       withTag();
       press('filter-chip-tag');
@@ -240,6 +248,24 @@ describe('termGroups', () => {
       const classes = renderedClassName(screen.getByTestId('filter-chip-tag-search-field'))?.split(' ');
       expect(classes).toContain('border-border');
       expect(classes).not.toContain('border-primary');
+    });
+
+    it('S5: a press on the field outside the input focuses the input', () => {
+      withTag();
+      press('filter-chip-tag');
+      const field = screen.getByTestId('filter-chip-tag-search-field');
+      fireEvent.click(field);
+      expect(document.activeElement).toBe(screen.getByTestId('filter-chip-tag-search'));
+      expect(renderedClassName(field)?.split(' ')).toEqual(expect.arrayContaining(['border-2', 'border-primary']));
+    });
+
+    it('S6: the field adds no tab stop and no role', () => {
+      withTag();
+      press('filter-chip-tag');
+      const field = screen.getByTestId('filter-chip-tag-search-field');
+      expect(field.getAttribute('tabindex')).toBe('-1');
+      expect(field.getAttribute('role')).toBeNull();
+      expect(renderedClassName(screen.getByTestId('filter-chip-tag-search'))?.split(' ')).toContain('self-stretch');
     });
 
     it('S4: the term group search also sits in a rounded bordered field', () => {

@@ -159,7 +159,7 @@ Root.displayName = 'ComboboxRoot';
 // ---------------------------------------------------------------------------
 
 const Input = React.forwardRef<View, InputProps>(function Input(
-  { asChild, placeholder, ...props },
+  { asChild, placeholder, onFocus: onFocusProp, ...props },
   ref
 ) {
   const { open, onOpenChange, searchValue, onSearchValueChange } = useRootContext();
@@ -177,11 +177,12 @@ const Input = React.forwardRef<View, InputProps>(function Input(
     [onSearchValueChange, onOpenChange, open]
   );
 
-  const onFocus = React.useCallback(() => {
+  const onFocus = React.useCallback<NonNullable<InputProps['onFocus']>>((event) => {
     if (!open) {
       onOpenChange(true);
     }
-  }, [onOpenChange, open]);
+    onFocusProp?.(event);
+  }, [onOpenChange, open, onFocusProp]);
 
   const Component = asChild ? Slot : TextInput;
 
