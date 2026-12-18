@@ -4,6 +4,7 @@ import { AccessibilityInfo, Animated, Text } from 'react-native';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../ui/accordion';
 import { EASE, TIMING_EASE } from '../lib/motion';
 import { cn } from '@tallyui/theme';
+import { renderedClassName } from './fiber';
 
 type Done = (result: { finished: boolean }) => void;
 let held: Done[] = [];
@@ -36,14 +37,6 @@ function layout(height: number) {
   act(() => inner.__reactLayoutHandler({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height } } }));
 }
 const settle = () => act(async () => {});
-// jsdom renders no NativeWind classes: read the className the nearest View above a host node was rendered with.
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
 function OpenContent({ className }: { className?: string }) {
   return (
     <Accordion type="single" collapsible defaultValue="a">
@@ -105,12 +98,7 @@ describe('Accordion', () => {
     const header = screen.getByRole('heading');
     expect(header.contains(screen.getByTestId('trigger'))).toBe(true);
     // jsdom renders no NativeWind classes, so read the className the heading's element was rendered with.
-    const key = Object.keys(header).find((name) => name.startsWith('__reactFiber$'))!;
-    type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-    let fiber = (header as unknown as Record<string, Fiber>)[key];
-    // Skip the host div (react-native-web's own css-view class) up to the View it came from.
-    while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-    expect(fiber.memoizedProps?.className).toBe('flex flex-1');
+    expect(renderedClassName(header)).toBe('flex flex-1');
   });
 
   it('turns the chevron to 180deg over 250ms when it opens and back over 200ms when it closes', async () => {

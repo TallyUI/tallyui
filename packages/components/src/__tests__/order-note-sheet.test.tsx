@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ORDER_META_MAX } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
+import { ownClassName } from './fiber';
 
 // The wide sheet: RN Web reads the window as 0 x 0 under jsdom, which is a phone.
 vi.mock('react-native', async (importOriginal) => ({
@@ -10,14 +11,6 @@ vi.mock('react-native', async (importOriginal) => ({
 }));
 
 afterEach(cleanup);
-
-function ownClassName(node: Element) {
-  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
-  return fiber?.memoizedProps.className ?? '';
-}
 
 describe('OrderNoteSheet', () => {
   it('shows Order details with the Customer note field', () => {

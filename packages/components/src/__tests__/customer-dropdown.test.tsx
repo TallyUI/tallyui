@@ -5,6 +5,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { CustomerDropdown, type CustomerDropdownProps } from '../customer/customer-dropdown';
 import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
+import { findFiber, renderedClassName } from './fiber';
 
 const alice: Customer = { id: 'alice', name: 'Alice Martin', email: 'alice@test.com' };
 const abby: Customer = { id: 'abby', name: 'Abby', email: 'abby@test.com' };
@@ -34,13 +35,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('CustomerDropdown', () => {
-  const classOf = (node: Element) => {
-    const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-    type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-    let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-    while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return;
-    return fiber?.memoizedProps?.className?.split(/\s+/);
-  };
+  const classOf = (node: Element) => renderedClassName(node)?.split(/\s+/);
 
   it('(SH1) the chip and its name can shrink; the label and pin cannot', () => {
     render(ui(props({ selected: alice, onEditAddress: vi.fn() })));
@@ -481,10 +476,7 @@ describe('CustomerDropdown disabledReason', () => {
     const matches = screen.getAllByText(REASON).filter((node) => node.id !== hintId);
     expect(matches).toHaveLength(1);
     const node = matches[0]!;
-    const fiberKey = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-    type Fiber = { type?: unknown; memoizedProps?: { children?: unknown; className?: string }; return?: Fiber };
-    let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[fiberKey];
-    while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.children !== REASON)) fiber = fiber.return;
+    const fiber = findFiber(node, (fiber) => typeof fiber.type !== 'string' && fiber.memoizedProps?.children === REASON);
     expect(fiber?.memoizedProps?.className).toContain('text-popover-foreground');
   });
 });

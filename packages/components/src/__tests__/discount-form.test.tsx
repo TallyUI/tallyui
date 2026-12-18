@@ -6,6 +6,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { COUPONS_NEED_CONNECTION, DISCOUNTS_UNSUPPORTED, type AppliedDiscount, type CouponRefusal } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { DiscountChips, DiscountForm, discountLabel, parseDiscount, type DiscountCoupon } from '../sale/discount-form';
+import { renderedClassName } from './fiber';
 
 // react-native-web 0.21 drops accessibilityHint from the DOM, so the real IconButton renders through a wrapper that
 // records the props it was given, by testID.
@@ -19,16 +20,7 @@ vi.mock('../ui/icon-button', async (importOriginal) => {
   } };
 });
 
-// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with
-// (json-tree.test.tsx's helper, skipping wrappers that pass no className, such as the font wrapper around Text).
-function ownClassName(node: Element) {
-  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps.className === undefined)) fiber = fiber.return;
-  return fiber?.memoizedProps.className ?? '';
-}
-const classes = (node: Element) => ownClassName(node).split(' ');
+const classes = (node: Element) => (renderedClassName(node) ?? '').split(' ');
 
 describe('parseDiscount', () => {
   it.each([

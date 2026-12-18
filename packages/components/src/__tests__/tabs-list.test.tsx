@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
 import { Text } from '../ui/text';
+import { ownClassName } from './fiber';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -13,16 +14,6 @@ vi.mock('react-native', async (importOriginal) => {
 });
 
 afterEach(() => cleanup());
-
-// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with
-// (copied from json-tree.test.tsx).
-function ownClassName(node: Element) {
-  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
-  return fiber?.memoizedProps.className ?? '';
-}
 
 const renderList = (className?: string) =>
   render(

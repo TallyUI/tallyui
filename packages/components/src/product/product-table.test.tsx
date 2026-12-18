@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { ConnectorProvider } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ProductTable, type ProductTableProps } from './product-table';
+import { renderedClassName } from '../__tests__/fiber';
 import { createTestConnector, wooDoc } from '../__tests__/helpers';
 import { ChevronUpIcon, ChevronDownIcon } from '../ui';
 
@@ -25,14 +26,6 @@ const glyph = (Icon: typeof ChevronUpIcon) => {
   unmount();
   return html;
 };
-// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with.
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
 
 afterEach(() => cleanup());
 

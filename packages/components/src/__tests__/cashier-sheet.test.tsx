@@ -4,17 +4,9 @@ import { Text } from 'react-native';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { CashierSheet, type CashierSheetDrawer, type CashierSheetHandTo, type CashierSheetPlace, type CashierSheetProps } from '../register/cashier-sheet';
+import { renderedClassName } from './fiber';
 
 afterEach(cleanup);
-
-// jsdom renders no NativeWind classes: read the className the nearest View above a host node was rendered with.
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
 
 const show = (props: Partial<CashierSheetProps> = {}) => {
   const handlers = { onSignOut: vi.fn(), onOpenChange: vi.fn() };

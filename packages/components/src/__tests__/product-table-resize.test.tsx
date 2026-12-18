@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { PanResponder, Text, type AccessibilityActionEvent, type GestureResponderEvent,
   type PanResponderCallbacks, type PanResponderGestureState } from 'react-native';
 import { ProductTable, type ProductTableProps } from '../product/product-table';
+import { findFiber } from './fiber';
 
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
@@ -38,15 +39,8 @@ const release = (dx: number) => act(() => configs[0].onPanResponderRelease!(even
 const drag = (dx: number) => { grant(); move(dx); release(dx); };
 
 function accessibilityAction(node: HTMLElement) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { memoizedProps: { onAccessibilityAction?: (event: AccessibilityActionEvent) => void };
-    return?: Fiber; alternate?: Fiber; stateNode: { current: Fiber } };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  let root = fiber;
-  while (root.return) root = root.return;
-  if (root !== root.stateNode.current) fiber = fiber.alternate!;
-  while (!fiber.memoizedProps.onAccessibilityAction) fiber = fiber.return!;
-  return fiber.memoizedProps.onAccessibilityAction;
+  const fiber = findFiber(node, (fiber) => !!fiber.memoizedProps?.onAccessibilityAction);
+  return fiber!.memoizedProps!.onAccessibilityAction as (event: AccessibilityActionEvent) => void;
 }
 
 beforeEach(() => {

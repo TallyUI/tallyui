@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CameraScannerPanel, type CameraScannerPanelProps } from '../product/camera-scanner-panel';
 import { ScannerViewfinder, type ViewfinderProps } from '../product/scanner-viewfinder';
+import { findFiber } from './fiber';
 
 let viewfinder: ViewfinderProps;
 function FakeViewfinder(props: ViewfinderProps) {
@@ -17,9 +18,7 @@ function renderPanel(props: Partial<CameraScannerPanelProps> = {}) {
 
 /** react-native-web drops accessibilityActions from the DOM, so run the handle's handler from its React props. */
 function accessibilityAction(element: HTMLElement, actionName: string) {
-  const key = Object.keys(element).find((name) => name.startsWith('__reactFiber$'))!;
-  let fiber = (element as unknown as Record<string, { memoizedProps?: Record<string, unknown>; return?: unknown }>)[key];
-  while (fiber && !fiber.memoizedProps?.onAccessibilityAction) fiber = fiber.return as typeof fiber;
+  const fiber = findFiber(element, (fiber) => !!fiber.memoizedProps?.onAccessibilityAction)!;
   expect(fiber.memoizedProps?.accessibilityActions).toEqual([{ name: 'increment' }, { name: 'decrement' }]);
   const handler = fiber.memoizedProps!.onAccessibilityAction as (event: unknown) => void;
   act(() => handler({ nativeEvent: { actionName } }));
