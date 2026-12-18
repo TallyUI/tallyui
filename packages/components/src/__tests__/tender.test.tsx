@@ -82,6 +82,13 @@ describe('Tender', () => {
     expect(screen.getByText(/^Paid in full · /)).toBeTruthy();
   });
 
+  it('the keypad backspace key draws the backspace icon, not the ⌫ glyph', () => {
+    start(2250);
+    const key = within(screen.getByTestId('tender-keypad')).getByLabelText('Delete last digit');
+    expect(key.querySelector('svg')).toBeTruthy();
+    expect(key.textContent).not.toContain('⌫');
+  });
+
   it('shows Cancel payment only where canVoidLeg allows; voiding strikes the leg and restores the balance', () => {
     const cash = paymentMethodOf('cash');
     start(2000, 'cash', [{ ...cash, capabilities: { ...cash.capabilities, void: false } }, paymentMethodOf('external')]);
