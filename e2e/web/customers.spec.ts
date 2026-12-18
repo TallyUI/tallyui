@@ -99,6 +99,38 @@ test('(E-SYNC) a right-click on sync opens Sync and Clear and Refresh; Clear and
   await expect(page.getByTestId('customers-list-count')).toHaveText(`Showing 10 of ${TOTAL}`);
 });
 
+test('(E-SYNC-KEY) from the keyboard, Shift+F10 on sync opens its menu, the arrows walk it and Escape returns to sync', async ({ page }) => {
+  const sync = page.getByTestId('customers-list-sync');
+  const menu = page.getByTestId('customers-list-sync-menu');
+  await sync.focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(menu).toBeVisible();
+  await expect(menu).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('customers-list-sync-menu-sync')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('customers-list-sync-menu-clear')).toBeFocused();
+  await shoot(page, 'sync-menu-keyboard');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(sync).toBeFocused();
+  await page.keyboard.press('ContextMenu');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+});
+
+test('(E-SYNC-GAP) each sync menu item keeps 8 px between its icon and its label', async ({ page }) => {
+  await page.getByTestId('customers-list-sync').click({ button: 'right' });
+  await expect(page.getByTestId('customers-list-sync-menu')).toBeVisible();
+  for (const [id, label] of [['sync', 'Sync'], ['clear', 'Clear and Refresh']]) {
+    const item = page.getByTestId(`customers-list-sync-menu-${id}`);
+    const icon = (await item.locator('svg').boundingBox())!;
+    const text = (await item.getByText(label, { exact: true }).boundingBox())!;
+    expect(Math.abs(icon.x + icon.width + 8 - text.x)).toBeLessThanOrEqual(1);
+  }
+});
+
 test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits at the row\'s right end', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const searchbox = page.getByRole('searchbox', { name: 'Search customers' });

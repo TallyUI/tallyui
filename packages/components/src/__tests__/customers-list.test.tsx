@@ -4,7 +4,8 @@ import type { Customer } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { CustomersList, type CustomersListProps } from '../customer/customers-list';
 import { I18nProvider } from '../i18n';
-import { renderedClassName, renderedProp } from './fiber';
+import { IconButton } from '../ui/icon-button';
+import { findFiber, renderedClassName, renderedProp } from './fiber';
 
 const ada: Customer = { id: 'ada', name: 'Ada Lovelace', email: 'ada@example.test', billing: { city: 'London', country: 'GB' } };
 const bo: Customer = { id: 'bo', name: 'Bo' };
@@ -431,5 +432,64 @@ describe('CustomersList card and caption', () => {
     expect(renderedProp(screen.getByTestId('customers-list-sync'), 'onLongPress')).toBeTypeOf('function');
     rerender(<CustomersList {...props({ onSync })} />);
     expect(renderedProp(screen.getByTestId('customers-list-sync'), 'onLongPress')).toBeUndefined();
+  });
+
+  it('S9 with onClearAndSync the sync button offers screen readers a Clear and Refresh action', () => {
+    const onSync = vi.fn();
+    const onClearAndSync = vi.fn();
+    const { rerender } = render(<CustomersList {...props({ onSync, onClearAndSync })} />);
+    const sync = screen.getByTestId('customers-list-sync');
+    expect(renderedProp(sync, 'accessibilityActions')).toEqual([{ name: 'clearAndRefresh', label: 'Clear and Refresh' }]);
+    const action = renderedProp(sync, 'onAccessibilityAction') as (event: { nativeEvent: { actionName: string } }) => void;
+    action({ nativeEvent: { actionName: 'clearAndRefresh' } });
+    expect(onClearAndSync).toHaveBeenCalledTimes(1);
+    expect(onSync).not.toHaveBeenCalled();
+    action({ nativeEvent: { actionName: 'activate' } });
+    expect(onClearAndSync).toHaveBeenCalledTimes(1);
+    expect(onSync).not.toHaveBeenCalled();
+    rerender(<CustomersList {...props({ onSync })} />);
+    const plain = screen.getByTestId('customers-list-sync');
+    expect(renderedProp(plain, 'accessibilityActions')).toBeUndefined();
+    expect(renderedProp(plain, 'onAccessibilityAction')).toBeUndefined();
+  });
+
+  it('S10 Shift+F10 and the Menu key open the sync menu; F10 alone does not', () => {
+    const onSync = vi.fn();
+    const { rerender } = render(<><CustomersList {...props({ onSync, onClearAndSync: vi.fn() })} /><PortalHost /></>);
+    const sync = screen.getByTestId('customers-list-sync');
+    expect(fireEvent.keyDown(sync, { key: 'F10' })).toBe(true);
+    expect(screen.queryByTestId('customers-list-sync-menu')).toBeNull();
+    expect(fireEvent.keyDown(sync, { key: 'F10', shiftKey: true })).toBe(false);
+    expect(screen.getByTestId('customers-list-sync-menu')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('customers-list-sync-menu')).toBeNull();
+    expect(fireEvent.keyDown(sync, { key: 'ContextMenu' })).toBe(false);
+    expect(screen.getByTestId('customers-list-sync-menu')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    rerender(<><CustomersList {...props({ onSync })} /><PortalHost /></>);
+    const plain = screen.getByTestId('customers-list-sync');
+    // Pressable installs its own DOM key handler even without an IconButton handler.
+    const button = findFiber(plain, (fiber) => fiber.type === IconButton);
+    expect(button).toBeDefined();
+    expect(button?.memoizedProps?.onKeyDown).toBeUndefined();
+    fireEvent.keyDown(plain, { key: 'F10', shiftKey: true });
+    expect(screen.queryByTestId('customers-list-sync-menu')).toBeNull();
+  });
+
+  it('S11 once open, the focus is in the menu, ArrowDown reaches Sync then Clear and Refresh, Escape returns it to the sync button', () => {
+    render(<><CustomersList {...props({ onSync: vi.fn(), onClearAndSync: vi.fn() })} /><PortalHost /></>);
+    const sync = screen.getByTestId('customers-list-sync');
+    act(() => sync.focus());
+    fireEvent.contextMenu(sync);
+    const menu = screen.getByTestId('customers-list-sync-menu');
+    expect(menu.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    const first = screen.getByTestId('customers-list-sync-menu-sync');
+    expect(document.activeElement).toBe(first.closest('[role="menuitem"]'));
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByTestId('customers-list-sync-menu-clear').closest('[role="menuitem"]'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('customers-list-sync-menu')).toBeNull();
+    expect(document.activeElement).toBe(sync);
   });
 });

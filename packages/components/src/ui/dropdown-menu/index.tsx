@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { DropdownMenu as DropdownMenuPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useShortcutBlock } from '../../shell/shortcuts';
@@ -26,6 +26,47 @@ const DropdownMenuContent = React.forwardRef<
 >(function DropdownMenuContent({ className, sideOffset = 4, overlay = true, overlayTestID, ...props }, ref) {
   const { open } = DropdownMenuPrimitive.useRootContext();
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
+  const contentRef = React.useRef<HTMLElement | null>(null);
+  // The portal host mounts the node after the menu opens.
+  const [mounted, setMounted] = React.useState(false);
+  const setContentRef = React.useCallback((node: React.ComponentRef<typeof DropdownMenuPrimitive.Content> | null) => {
+    contentRef.current = node as unknown as HTMLElement | null;
+    setMounted(node !== null);
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  }, [ref]);
+
+  React.useEffect(() => {
+    const node = contentRef.current;
+    if (Platform.OS !== 'web' || !open || !mounted || !node) return;
+    const returnTarget = document.activeElement;
+    node.focus({ preventScroll: true });
+    return () => {
+      const active = document.activeElement;
+      if (returnTarget instanceof HTMLElement && returnTarget.isConnected &&
+          (active === document.body || !active || node.contains(active))) {
+        returnTarget.focus({ preventScroll: true });
+      }
+    };
+  }, [open, mounted]);
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
+    if (event.defaultPrevented || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const node = event.currentTarget;
+    const items = Array.from(node.querySelectorAll<HTMLElement>('[role="menuitem"],[role="checkbox"],[role="radio"]'))
+      .filter((item) => item.closest('[role="menu"]') === node && item.getAttribute('aria-disabled') !== 'true');
+    if (!items.length) return;
+    event.preventDefault();
+    const i = items.findIndex((item) => item === document.activeElement);
+    const last = items.length - 1;
+    switch (event.key) {
+      case 'ArrowDown': items[Math.min(i + 1, last)].focus(); break;
+      case 'ArrowUp': items[i < 0 ? last : Math.max(i - 1, 0)].focus(); break;
+      case 'Home': items[0].focus(); break;
+      case 'End': items[last].focus(); break;
+    }
+  };
   return (
     <DropdownMenuPrimitive.Portal>
       {overlay ? (
@@ -34,13 +75,14 @@ const DropdownMenuContent = React.forwardRef<
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
       ) : null}
       <DropdownMenuPrimitive.Content
-        ref={ref}
+        ref={Platform.OS === 'web' ? setContentRef : ref}
         sideOffset={sideOffset}
         className={cn(
-          'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
+          'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md web:outline-none',
           className,
         )}
         {...props}
+        {...(Platform.OS === 'web' && { tabIndex: -1 as const, onKeyDown })}
       />
     </DropdownMenuPrimitive.Portal>
   );
@@ -56,7 +98,7 @@ const DropdownMenuItem = React.forwardRef<
       <DropdownMenuPrimitive.Item
         ref={ref}
         className={cn(
-          'relative flex cursor-default select-none flex-row items-center rounded-sm px-2 py-1.5 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+          'relative flex cursor-default select-none flex-row items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
           inset && 'pl-8',
           className,
         )}
