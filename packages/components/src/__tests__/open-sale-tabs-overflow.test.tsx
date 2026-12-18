@@ -165,3 +165,19 @@ it('(CC7) shows the count on overflow without onOverflowChange', () => {
   content(500);
   expect(screen.getByTestId('open-sales-count')).not.toBeNull();
 });
+
+it('(CC8) points the chevron up while the list is closed and down while it is open', () => {
+  const expectChevron = (points: string) => {
+    const cell = screen.getByTestId('open-sales-count');
+    expect(cell.querySelectorAll('svg')).toHaveLength(1);
+    expect(cell.querySelector('svg polyline')?.getAttribute('points')).toBe(points);
+  };
+  const view = render(<OpenSaleTabs {...props} sales={sales} onShowAll={vi.fn()} />);
+  layout(300);
+  content(500);
+  expectChevron('6 15 12 9 18 15');
+  view.rerender(<OpenSaleTabs {...props} sales={sales} onShowAll={vi.fn()} showingAll />);
+  expectChevron('6 9 12 15 18 9');
+  view.rerender(<OpenSaleTabs {...props} sales={sales} onShowAll={vi.fn()} showingAll={false} />);
+  expectChevron('6 15 12 9 18 15');
+});
