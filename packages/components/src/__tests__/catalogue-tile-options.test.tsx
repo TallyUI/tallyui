@@ -73,6 +73,8 @@ it("PT2: in the poster layout the parent tile draws the tapped tile's poster fac
   press('product-tile-Tee');
   const parent = within(screen.getByTestId('variations-parent-tile'));
   expect(parent.getByTestId('variations-parent-tile-face')).toBeTruthy();
+  // The face is the tile itself, not inside the card layout's frame (v2 ParentTile is the tapped poster).
+  expect(screen.getByTestId('variations-parent-tile-face').parentElement).toBe(screen.getByTestId('variations-parent-tile'));
   expect(parent.getByTestId('variations-parent-tile-stack')).toBeTruthy();
   expect(parent.getByTestId('variations-parent-tile-words').textContent).toContain('3 options');
   // jsdom omits NativeWind classes. Read the rendered className as in catalogue-poster-tile.test.tsx.
