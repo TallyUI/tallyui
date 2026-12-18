@@ -82,6 +82,11 @@ test('T8: the tee shows its Size line and "5 variations" with the chevron after'
   await expect(variations).toBeVisible();
   const chevron = variations.locator('svg');
   await expect(chevron).toBeVisible();
+  const line = tee.getByTestId('product-variant-option');
+  const label = line.getByText('Size:');
+  expect(await label.evaluate((node) => getComputedStyle(node).fontSize)).toBe(
+    await line.evaluate((node) => getComputedStyle(node).fontSize),
+  );
   const countBox = await count.boundingBox();
   const chevronBox = await chevron.boundingBox();
   expect(chevronBox!.x).toBeGreaterThan(countBox!.x + countBox!.width - 1);

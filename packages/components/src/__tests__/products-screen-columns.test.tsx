@@ -120,6 +120,7 @@ describe('productsScreenColumns', () => {
       .toEqual(['Size: XS, S, M', 'Color: Gray, Purple']);
     expect(row('untracked').queryAllByTestId('product-variant-option')).toHaveLength(0);
     expect(renderedClasses(row('many').getByText('Size: ', { trim: false }))).toContain('text-muted-foreground');
+    expect(renderedClasses(row('many').getByText('Size: ', { trim: false }))).toContain('text-xs');
   });
 
   it('Product draws no option lines without getVariantOptions', () => {

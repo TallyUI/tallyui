@@ -25,7 +25,7 @@ function VariationCount({ count, groups }: { count: number; groups: VariantOptio
     <>
       {groups.map((group) => group.values.length > 0 ? (
         <Text key={group.id ?? group.name} testID="product-variant-option" className="text-xs">
-          <Text className="text-muted-foreground">{group.name + ': '}</Text>
+          <Text className="text-xs text-muted-foreground">{group.name + ': '}</Text>
           {group.values.join(', ')}
         </Text>
       ) : null)}
