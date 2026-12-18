@@ -45,6 +45,17 @@ describe('ProductTable', () => {
     for (const cell of cells) expect(renderedClassName(cell)?.split(' ')).toContain('justify-center');
   });
 
+  it('H11: with the thumbnail and the add button, all eight heads, image and Actions included, are v2\'s 44 px (h-11), not h-9', () => {
+    render(table({ showThumbnail: true, showAddButton: true, onSelect: () => {} }));
+    const heads = screen.getAllByRole('columnheader');
+    expect(heads).toHaveLength(8);
+    for (const head of heads) {
+      const classes = renderedClassName(head)?.split(/\s+/);
+      expect(classes).toContain('h-11');
+      expect(classes).not.toContain('h-9');
+    }
+  });
+
   it("uses a traits prop in place of the provider's for the Category column and its sort", () => {
     render(table({
       items: [{ ...items[0], categories: [{ name: 'Alpha' }] }, { ...items[1], categories: [{ name: 'Zeta' }] }],

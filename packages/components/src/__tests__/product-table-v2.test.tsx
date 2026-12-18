@@ -49,9 +49,10 @@ describe('ProductTable v2 columns', () => {
     expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
   });
 
-  it('uses v2 head height and padding and cell padding', () => {
+  it('uses v2 head height (44 px, h-11) and padding and cell padding', () => {
     for (const head of screen.getAllByRole('columnheader')) {
-      expect(classes(head)).toEqual(expect.arrayContaining(['h-9', 'px-3', 'py-0']));
+      expect(classes(head)).toEqual(expect.arrayContaining(['h-11', 'px-3', 'py-0']));
+      expect(classes(head)).not.toContain('h-9');
       expect(classes(head)).not.toContain('px-4');
       expect(classes(head)).not.toContain('py-3');
     }

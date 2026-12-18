@@ -196,11 +196,11 @@ export function ProductTable({
         <Table className={cn('flex-1', resizing && 'web:select-none')}>
           <TableHeader>
             <TableRow>
-              {thumbnail ? <TableHead aria-label={t('common.image')} style={{ width: thumb + CELL_PAD_X }} className="h-9 flex-none px-3 py-0" /> : null}
+              {thumbnail ? <TableHead aria-label={t('common.image')} style={{ width: thumb + CELL_PAD_X }} className="h-11 flex-none px-3 py-0" /> : null}
               {resolvedColumns.map((column) => (
                 <TableHead key={column.id} style={columnStyle(column)} testID={'product-table-head-' + column.id}
                   onLayout={resizableColumns && column.width === undefined ? columnWidths.onHeadLayout(column.id) : undefined}
-                  className={cn('h-9 justify-center px-3 py-0', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}
+                  className={cn('h-11 justify-center px-3 py-0', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}
                   aria-label={column.hideHeader || resizableColumns ? column.header : undefined}
                   {...(column.sortValue ? { 'aria-sort': activeSort?.field === column.id
                     ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
@@ -226,7 +226,7 @@ export function ProductTable({
                     onDragChange={setResizing} /> : null}
                 </TableHead>
               ))}
-              {addButton ? <TableHead aria-label={t('common.actions')} style={{ width: ACTION_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
+              {addButton ? <TableHead aria-label={t('common.actions')} style={{ width: ACTION_WIDTH }} className="h-11 flex-none px-3 py-0" /> : null}
             </TableRow>
           </TableHeader>
           {filterPlacement === 'belowHeader' && draws(filterSlot) ? <View role="rowgroup" className="bg-muted px-3 py-1.5"><View role="row"><View role="cell">{filterSlot}</View></View></View> : null}
