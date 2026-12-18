@@ -64,6 +64,7 @@ describe('CheckoutTitle', () => {
     ['named customer', { customer: { name: 'Ada Lovelace' } }, '89abcdef · Ada Lovelace · Today · 15:07'],
     ['billing name', { addresses: { billing: { firstName: ' Jane ', lastName: 'Doe' }, shipping: { firstName: 'Sam' } } }, '89abcdef · Jane Doe · Today · 15:07'],
     ['shipping name', { addresses: { shipping: { firstName: 'Sam', lastName: 'Lee' } } }, '89abcdef · Sam Lee · Today · 15:07'],
+    ['shipping name before billing email', { addresses: { billing: { email: 'jane@example.com' }, shipping: { firstName: 'Sam', lastName: 'Lee' } } }, '89abcdef · Sam Lee · Today · 15:07'],
     ['billing email', { addresses: { billing: { email: ' jane@example.com ' } } }, '89abcdef · jane@example.com · Today · 15:07'],
     ['blank billing name', { addresses: { billing: { firstName: ' ', lastName: '  ' } } }, '89abcdef · Guest · Today · 15:07'],
     ['customer before billing', { customer: { name: 'Alice' }, addresses: { billing: { firstName: 'Jane' } } }, '89abcdef · Alice · Today · 15:07'],
