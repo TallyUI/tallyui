@@ -93,6 +93,7 @@ test.describe('the edit sheet', () => {
   }
 
   test('opens the sheet from a row and saves a name', async ({ page }) => {
+    await expect(page.getByTestId('products-edit-open-beanie')).toHaveAccessibleName('Edit Wool Beanie');
     await openSheet(page, 'beanie');
     const name = page.getByTestId('product-edit-sheet-input-name');
     await expect(name).toHaveValue('Wool Beanie');
