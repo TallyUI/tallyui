@@ -10,7 +10,7 @@ import { Button } from '../ui/button';
 import { DialogDescription, DialogTitle } from '../ui/dialog';
 import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
-import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
+import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { PrinterIcon } from '../ui/icon/printer-icon';
 import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
@@ -168,12 +168,13 @@ export function RegisterSideHero({ terms, blind, currency, salesCount }: Figures
         </Text>
       </View>
       {shown && (
-        <View testID="register-panel-session-sales" className="flex-row flex-wrap gap-2">
-          <Text className="text-muted-foreground">{t('register_side.session_sales')}</Text>
-          <Text className="font-semibold tabular-nums">
-            {t('register_side.sales_line', { amount: formatMoney({ amount: shown.sessionSalesMinor, currency }), count: salesCount })}
+        <Text testID="register-panel-session-sales" className="text-muted-foreground">
+          {t('register_side.session_sales')}{' '}
+          <Text className="font-semibold text-foreground tabular-nums">
+            {formatMoney({ amount: shown.sessionSalesMinor, currency })}
           </Text>
-        </View>
+          {t('common.detail_separator')}{t('register_side.sales_count', { count: salesCount })}
+        </Text>
       )}
     </View>
   );
@@ -202,11 +203,11 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
     <>
       <View testID="register-panel-ledger">
         <Button variant="ghost" testID="register-panel-expected" aria-expanded={open} onPress={() => setOpen(!open)}
-          className="h-auto min-h-11 w-full flex-row items-center justify-between gap-2 rounded-none border-b border-border px-0">
-          <Text className="flex-1 text-base font-semibold web:whitespace-normal">{t('register_panel.expected_in_drawer')}</Text>
+          className="h-auto min-h-11 w-full flex-row items-center justify-between gap-2 rounded-none px-0">
+          <Text className="flex-1 text-base font-normal web:whitespace-normal">{t('register_panel.expected_in_drawer')}</Text>
           <View className="flex-row items-center gap-2">
-            <Text className="tabular-nums text-base font-semibold web:whitespace-normal">{money(terms.expected.cash ?? 0)}</Text>
-            {open ? <ChevronUpIcon size={16} /> : <ChevronDownIcon size={16} />}
+            <Text className="tabular-nums text-base font-normal web:whitespace-normal">{money(terms.expected.cash ?? 0)}</Text>
+            {open ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
           </View>
         </Button>
         {open && <View testID="register-panel-ledger-lines">

@@ -186,7 +186,10 @@ export function RegisterPanel({
             </IconButton>
           </DialogClose>
         </View>
-        {!step && <Text testID="register-panel-sales-count">{t('register_panel.sales_this_session', { count: salesCount })}</Text>}
+        {/* v2 register.jpg shows the count only in the session line when it is visible. */}
+        {!step && !(side && !blind && terms) && (
+          <Text testID="register-panel-sales-count">{t('register_panel.sales_this_session', { count: salesCount })}</Text>
+        )}
         <ScrollView testID="register-panel-body" keyboardShouldPersistTaps="handled" className="flex-1" contentContainerClassName={side ? 'gap-4' : 'gap-3'}>
           {step && movementType ? (
             <MovementSheet

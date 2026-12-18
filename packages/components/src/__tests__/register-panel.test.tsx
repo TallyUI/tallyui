@@ -33,6 +33,7 @@ import { closeSession, writeClosure } from '@tallyui/pos';
 import { I18nProvider, useT } from '../i18n';
 import { RegisterPanel, type RegisterPanelProps } from '../register/register-panel';
 import { describeSession, RegisterSideLedger } from '../register/register-side-sheet';
+import { renderedClasses } from './fiber';
 import { backdateSession, createRegisterDb, RegisterHarness, seedMovement, seedSession, type RegisterDb } from './register-harness';
 
 // react-native-web turns nativewind classes into generated ones, so the sheet's placement is read
@@ -443,9 +444,14 @@ it.each(['dialog', 'side'] as const)('keeps the e2e testIDs in the %s presentati
   );
   await waitFor(() => expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy());
   expect(screen.getByTestId('register-panel-amount').textContent).toBe('Front');
-  expect(screen.getByTestId('register-panel-sales-count').textContent).toBe('0 sales this session');
   expect(screen.getByTestId('register-panel-movements')).toBeTruthy();
-  if (presentation === 'side') expect(screen.getByTestId('register-panel-title').textContent).toBe('Front');
+  if (presentation === 'side') {
+    expect(screen.getByTestId('register-panel-title').textContent).toBe('Front');
+    expect(screen.queryByTestId('register-panel-sales-count')).toBeNull();
+    expect(screen.getByTestId('register-panel-session-sales').textContent).toBe('Session sales €0.00 · 0 sales');
+  } else {
+    expect(screen.getByTestId('register-panel-sales-count').textContent).toBe('0 sales this session');
+  }
 });
 
 // TallyUI#716: `presentation="side"`, WCPOS v2's right-hand register sheet.
@@ -470,7 +476,25 @@ it('side: the hero shows the cash expected in the drawer, and session sales thei
   await renderSide();
   // 100.00 float + 20.00 cash sales + 5.00 paid in − 7.00 paid out.
   await waitFor(() => expect(screen.getByTestId('register-panel-hero').textContent).toBe('in the drawer€118.00'));
-  expect(screen.getByTestId('register-panel-session-sales').textContent).toBe('Session sales€20.00 · 2 sales');
+  const sales = screen.getByTestId('register-panel-session-sales');
+  expect(sales.textContent).toBe('Session sales €20.00 · 2 sales');
+  expect(renderedClasses(within(sales).getByText('€20.00'))).toContain('font-semibold');
+  expect(renderedClasses(sales)).not.toContain('font-semibold');
+  expect(renderedClasses(sales)).toContain('text-muted-foreground');
+});
+
+it('side: Expected in the drawer is a regular-weight row with a › chevron and no rule under it', async () => {
+  await seedSideFixture();
+  await renderSide();
+  const expected = await screen.findByTestId('register-panel-expected');
+  expect(renderedClasses(expected)).not.toContain('border-b');
+  for (const text of [within(expected).getByText('Expected in the drawer'), await within(expected).findByText('€118.00')]) {
+    expect(renderedClasses(text)).toContain('font-normal');
+    expect(renderedClasses(text)).not.toContain('font-semibold');
+  }
+  expect(expected.querySelector('polyline')?.getAttribute('points')).toBe('9 18 15 12 9 6');
+  fireEvent.click(expected);
+  expect(expected.querySelector('polyline')?.getAttribute('points')).toBe('6 9 12 15 18 9');
 });
 
 it('side: Expected in the drawer opens the lines that make it up, omitting zero-count rows', async () => {
@@ -602,6 +626,7 @@ it('side: blind shows a dash in the hero and no ledger, session sales or Other t
   expect(screen.getByTestId('register-panel-hero').textContent).toBe('in the drawer—');
   expect(screen.queryByTestId('register-panel-ledger')).toBeNull();
   expect(screen.queryByTestId('register-panel-session-sales')).toBeNull();
+  expect(screen.getByTestId('register-panel-sales-count')).toBeTruthy();
   expect(screen.queryByTestId('register-panel-other-tenders')).toBeNull();
   expect(screen.getByTestId('register-panel').textContent).not.toContain('€');
   expect((screen.getByTestId('register-panel-print') as HTMLButtonElement).disabled).toBe(true);
