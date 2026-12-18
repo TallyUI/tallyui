@@ -69,6 +69,21 @@ test.describe('at 1280x800', () => {
     expect(await receipt.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('1px');
     expect(await printers.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
   });
+
+  test('P7: the help links sit as close to Add Printer as v2', async ({ page }) => {
+    await page.goto(`${ROUTE}?empty=1`);
+    const card = page.getByTestId('settings-card');
+    const guide = (await card.getByTestId('printers-empty-guide-link').boundingBox())!;
+    const add = (await card.getByTestId('printing-add-printer-button').boundingBox())!;
+    const trouble = (await card.getByTestId('printing-having-trouble').boundingBox())!;
+    // v2 settings-hardware 1280: guide centre to Add top about 34 px, Add bottom to Having trouble? centre about 9 px.
+    expect(add.y - (guide.y + guide.height / 2)).toBeGreaterThanOrEqual(26);
+    expect(add.y - (guide.y + guide.height / 2)).toBeLessThanOrEqual(40);
+    expect(trouble.y + trouble.height / 2 - (add.y + add.height)).toBeGreaterThanOrEqual(4);
+    expect(trouble.y + trouble.height / 2 - (add.y + add.height)).toBeLessThanOrEqual(14);
+    expect(guide.height).toBeLessThanOrEqual(24);
+    expect(trouble.height).toBeLessThanOrEqual(24);
+  });
 });
 
 test.describe('at 375x667', () => {

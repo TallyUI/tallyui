@@ -390,3 +390,60 @@ describe('PrintingSettings template routing', () => {
     }
   });
 });
+
+describe('PrintingSettings help link spacing', () => {
+  function finePointer() {
+    window.matchMedia = vi.fn((media: string) => ({
+      media, matches: media === '(pointer: fine)' || media === '(hover: hover)',
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }) as unknown as MediaQueryList);
+  }
+
+  it('LS1: both help links draw at text height, not h-11, in both variants', () => {
+    for (const variant of [undefined, 'flat'] as const) {
+      show({ printers: [dialog], onOpenHelp: vi.fn(), variant });
+      for (const id of ['printers-empty-guide-link', 'printing-having-trouble']) {
+        const classes = variantClass(id);
+        expect(classes).toContain('h-auto');
+        expect(classes).toContain('py-0');
+        expect(classes).not.toMatch(/\bh-11\b/);
+      }
+      cleanup();
+    }
+  });
+
+  it('LS2: under a coarse pointer each help link carries a 44 px band as its last child', () => {
+    show({ printers: [dialog], onOpenHelp: vi.fn(), variant: 'flat' });
+    for (const id of ['printers-empty-guide-link', 'printing-having-trouble']) {
+      const link = screen.getByTestId(id);
+      const band = within(link).getByTestId('min-target-band');
+      expect(link.lastElementChild).toBe(band);
+      expect((band.firstElementChild as HTMLElement).style.minHeight).toBe('44px');
+    }
+  });
+
+  it('LS3: under a fine pointer the help links carry no band', () => {
+    const matchMedia = window.matchMedia;
+    try {
+      finePointer();
+      show({ printers: [dialog], onOpenHelp: vi.fn(), variant: 'flat' });
+      expect(screen.queryAllByTestId('min-target-band')).toHaveLength(0);
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
+  it('LS4: Add Printer sits above the Having trouble? band (z-10) in both variants', () => {
+    for (const variant of [undefined, 'flat'] as const) {
+      show({ printers: [dialog], onOpenHelp: vi.fn(), variant });
+      expect(variantClass('printing-add-printer-button')).toContain('z-10');
+      cleanup();
+    }
+  });
+
+  it('LS5: flat spacing: the guide link sits mt-1 under the hint and Having trouble? pt-0.5 under Add Printer', () => {
+    show({ printers: [dialog], onOpenHelp: vi.fn(), variant: 'flat' });
+    expect(screen.getByTestId('printers-empty-guide-link').parentElement?.getAttribute('data-class')).toContain('mt-1');
+    expect(screen.getByTestId('printing-having-trouble').parentElement?.getAttribute('data-class')).toContain('pt-0.5');
+  });
+});

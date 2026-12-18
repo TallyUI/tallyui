@@ -13,6 +13,7 @@ import type { ReceiptTemplate } from '@tallyui/core';
 import { resolvePrinter, type PrinterProfile } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { MinTargetBand } from '../scale/min-target';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import {
@@ -220,6 +221,7 @@ export function PrintingSettings({
   const [target, setTarget] = useState<PrinterProfile>();
   const hasHardware = printers.some((printer) => !isPrintDialog(printer));
   // v2 uses gap-1 for SettingsSection, py-3 for DeviceRow and py-2 for inline EmptyState.
+  // The help links are drawn at text height, as v2's DocsLink (h-auto py-0); MinTargetBand keeps their 44 px touch target under a coarse pointer.
   const flat = variant === 'flat';
   const iconClass = hasHardware ? 'text-foreground' : 'text-primary-foreground';
   const askDelete = (printer: PrinterProfile) => {
@@ -249,10 +251,11 @@ export function PrintingSettings({
                   {t('printing_settings.no_printers_hint')}
                 </Text>
                 {onOpenHelp && (
-                  <View className="items-center">
-                    <Button testID="printers-empty-guide-link" variant="link" size="sm" role="link" className="h-11 gap-1 px-0" onPress={onOpenHelp}>
+                  <View className="mt-1 items-center">
+                    <Button testID="printers-empty-guide-link" variant="link" size="sm" role="link" className="h-auto gap-1 px-0 py-0" onPress={onOpenHelp}>
                       <Text className="text-xs">{t('printing_settings.open_printer_guide')}</Text>
                       <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
+                      <MinTargetBand />
                     </Button>
                   </View>
                 )}
@@ -260,7 +263,8 @@ export function PrintingSettings({
             )}
             <View className={flat ? 'pt-1' : 'p-4'}>
               {/* Primary until a hardware printer exists, as in v2. */}
-              <Button testID="printing-add-printer-button" variant={hasHardware ? 'outline' : 'default'} size="sm" className="self-start" onPress={onAdd}>
+              {/* z-10: Add Printer stays above the Having trouble? touch band, so a tap on the button is the button's. */}
+              <Button testID="printing-add-printer-button" variant={hasHardware ? 'outline' : 'default'} size="sm" className="z-10 self-start" onPress={onAdd}>
                 <View testID="printing-add-printer-icon" aria-hidden className={iconClass}>
                   <PlusIcon size={16} className={iconClass} />
                 </View>
@@ -268,11 +272,12 @@ export function PrintingSettings({
               </Button>
             </View>
             {onOpenHelp ? (
-              <View className={flat ? undefined : 'px-4 pb-4'}>
-                <Button testID="printing-having-trouble" variant="link" size="sm" role="link" className="h-11 self-start gap-1 px-0"
+              <View className={flat ? 'pt-0.5' : 'px-4 pb-4'}>
+                <Button testID="printing-having-trouble" variant="link" size="sm" role="link" className="h-auto self-start gap-1 px-0 py-0"
                   onPress={onOpenHelp}>
                   <Text className="text-xs">{t('printing_settings.having_trouble')}</Text>
                   <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
+                  <MinTargetBand />
                 </Button>
               </View>
             ) : null}
