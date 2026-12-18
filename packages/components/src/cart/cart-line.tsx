@@ -66,7 +66,7 @@ export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPri
   const cells: Record<(typeof slots)[number], ReactElement<{ children?: ReactNode }>> = {
     fill: <View key="fill" className="flex-1" />,
     quantity: <View key="quantity" testID="cart-line-quantity" className={(picking ? CART_PICKING_QUANTITY : CART_COLUMNS.quantity).cell}>
-      {quantitySlot ?? <Text testID="cart-line-quantity-value" numberOfLines={1} className="max-w-11 text-sm tabular-nums">{quantity}</Text>}
+      {quantitySlot ?? <Text testID="cart-line-quantity-value" numberOfLines={1} className={cn(!picking && 'max-w-11', 'text-sm tabular-nums')}>{quantity}</Text>}
       {columns?.quantity?.split && quantity > 1 && onSplit ? <Pressable accessibilityRole="button" accessibilityLabel={t('pos_cart.split_line', { name })}
         testID="cart-line-split" onPress={onSplit} className="min-h-11 justify-center">
         <Text className="text-xs text-primary">{t('pos_cart.split_qty')}</Text></Pressable> : null}
@@ -83,7 +83,7 @@ export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPri
     sku: <View key="sku" className={CART_COLUMNS.sku.cell}>
       {sku ? <Text className="text-sm text-muted-foreground" numberOfLines={1}>{sku}</Text> : null}
     </View>,
-    price: <View key="price" className={CART_COLUMNS.price.cell}>
+    price: <View key="price" testID="cart-line-price" className={CART_COLUMNS.price.cell}>
       {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
         className="text-right text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
       {priceSlot ?? <Text className="text-right text-sm tabular-nums text-muted-foreground">{formatMoney(unitPrice, locale) ?? '—'}</Text>}
