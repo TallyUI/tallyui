@@ -221,3 +221,26 @@ it('W5: every skeleton row respects the fixed column width', () => {
     expect(within(row).getAllByRole('cell')[3].dataset.class).toContain('flex-none');
   }
 });
+
+it('C-bar: the bar is hidden at rest on the web and shows on hover, focus and drag', () => {
+  table();
+  layout();
+  const bar = screen.getByTestId('product-table-resize-a-bar');
+  expect(bar.getAttribute('data-class')).toContain('bg-transparent');
+  expect(bar.getAttribute('data-class')).not.toContain('bg-border');
+
+  fireEvent.pointerEnter(handle());
+  expect(bar.getAttribute('data-class')).toContain('bg-border');
+  fireEvent.pointerLeave(handle());
+  expect(bar.getAttribute('data-class')).toContain('bg-transparent');
+
+  fireEvent.focus(handle());
+  expect(bar.getAttribute('data-class')).toContain('bg-border');
+  fireEvent.blur(handle());
+  expect(bar.getAttribute('data-class')).toContain('bg-transparent');
+
+  grant();
+  expect(bar.getAttribute('data-class')).toContain('bg-primary');
+  release(0);
+  expect(bar.getAttribute('data-class')).toContain('bg-transparent');
+});
