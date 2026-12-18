@@ -9,8 +9,13 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 function show(props: Partial<ButtonProps> = {}) {
-  render(<Button testID="b" variant="outline-destructive" {...props}><Text>Delete</Text></Button>);
-  return { button: screen.getByTestId('b'), label: () => renderedClasses(screen.getByText('Delete')) };
+  const ui = (p: Partial<ButtonProps>) => <Button testID="b" variant="outline-destructive" {...p}><Text>Delete</Text></Button>;
+  const { rerender } = render(ui(props));
+  return {
+    button: screen.getByTestId('b'),
+    label: () => renderedClasses(screen.getByText('Delete')),
+    rerender: (next: Partial<ButtonProps>) => rerender(ui({ ...props, ...next })),
+  };
 }
 // RN-web's Pressable starts a press from the responder system's mousedown and hovers from pointerenter (jsdom has PointerEvent).
 const pressIn = (el: Element) => act(() => { fireEvent.mouseDown(el, { button: 0, buttons: 1 }); vi.advanceTimersByTime(100); });
@@ -62,10 +67,13 @@ describe('Button variant="outline-destructive"', () => {
     expect(rest).not.toContain('text-destructive-foreground');
   });
 
-  it('B6 keeps a disabled button\'s label neutral after a press', () => {
-    const { button, label } = show({ disabled: true });
-    pressIn(button);
+  it('B6 keeps a disabled button\'s label neutral even if it was hovered or pressed when it turned disabled', () => {
+    const { button, label, rerender } = show();
     hoverIn(button);
+    pressIn(button);
+    expect(label()).toContain('text-destructive-foreground');
+    // No hover-out or press-out: the button turns disabled under the pointer, as Sign out does when signOutDisabled flips.
+    rerender({ disabled: true });
     expect(label()).toContain('text-foreground');
     expect(label()).not.toContain('text-destructive-foreground');
   });
