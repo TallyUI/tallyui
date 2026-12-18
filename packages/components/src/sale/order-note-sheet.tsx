@@ -77,7 +77,7 @@ function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children
   return (
     <DialogContent side={side} testID="order-note-sheet">
       <DialogTitle>{t('pos_cart.order_details')}</DialogTitle>
-      {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} tabs={[{ value: 'form', label: t('common.form'),
+      {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} inset={false} tabs={[{ value: 'form', label: t('common.form'),
         content: <ScrollView className="flex-1" contentContainerClassName="gap-4 pt-4">{children}</ScrollView> }]} />}
       {onPrint || actions ? phone ?
         // v2's DialogFooter phone branch (MIT, WCPOS): full-width Print above Close, Void last, set apart by 28 px and a rule.

@@ -35,6 +35,7 @@ A `footer` is drawn under the panels and stays in place whichever tab is shown, 
 | `copyOnHover` | `boolean` | `true` | On web, each copy button shows only while its line is hovered or the button has focus, as v2's JSON tab; on a device without hover the buttons always show; pass `false` to keep them always visible, and it does nothing without `copyText`. |
 | `initialTab` | `string` | First tab | The tab to open on. `'json'` opens the JSON tab; an unknown value falls back to the first tab. |
 | `footer` | `ReactNode` | — | Drawn under the panels on every tab, as v2's record dialog footer, e.g. [OrderDetailActions](/docs/components/order-detail-actions). Nothing is drawn when it is absent, `null`, a boolean, `0`, `NaN` or `''`. |
+| `inset` | `boolean` | `true` | Keeps a 16 px side gutter on the tab row and the JSON tab, for panels that pad themselves such as OrderDetail. Pass `false` when the host already pads its body, so the tab row runs the full width of the fields. |
 | `testID` | `string` | `'record-tabs'` | Identifies the root view and prefixes the tab and panel IDs, and the JSON tree's (`<testID>-json`). |
 | `className` | `string` | — | Classes for the root view. |
 
