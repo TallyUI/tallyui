@@ -30,4 +30,5 @@ test('Escape returns focus to Share and a second Escape closes the menu', async 
   await expect(page.getByText('Paste', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByText('Paste', { exact: true })).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Actions' })).toBeFocused();
 });
