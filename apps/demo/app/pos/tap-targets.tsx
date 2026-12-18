@@ -2,11 +2,12 @@
 // header mirrors `packages/components/src/sale/catalogue.tsx` (its search row, status row and
 // horizontal CategoryNav), so the e2e spec measures each control inside the strips it sits in. The search
 // row mirrors catalogue's coarse-pointer minHeight (the band's height), computed here from public exports.
+// The band stacks below the dialog button pin MinTargetBand's clear-space condition.
 import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import {
-  Button, CameraScanButton, CategoryNav, Dialog, DialogContent, Input, RecordTabs, RegisterBar, ScaleProvider, Tabs, TabsList,
+  Button, CameraScanButton, CategoryNav, Dialog, DialogContent, Input, MinTargetBand, RecordTabs, RegisterBar, ScaleProvider, Tabs, TabsList,
   TabsTrigger, Text, ViewToggle, usePointer, useScale,
 } from '@tallyui/components';
 import { openSession, type CatalogueView } from '@tallyui/pos';
@@ -44,6 +45,7 @@ export default function TapTargetsScreen() {
   const [category, setCategory] = useState('');
   const [scannerOpen, setScannerOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [pressed, setPressed] = useState('');
 
   return (
     <ScaleProvider scale={scale}>
@@ -80,6 +82,28 @@ export default function TapTargetsScreen() {
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent showClose testID="tap-targets-dialog"><Text>Dialog</Text></DialogContent>
         </Dialog>
+        {/* MinTargetBand clear space: a 16 px link 8 px above a later row. Plain, the row paints over the band's bottom;
+            lifted, the link's wrapper (z-10) sits above the row and the band takes only the overlap. */}
+        <View testID="tap-targets-band-stacks" className="gap-4 px-4 py-2">
+          {(['plain', 'lifted'] as const).map((kind) => {
+            const link = (
+              <Button testID={`tap-targets-link-${kind}`} variant="link" size="sm" role="link" className="h-auto self-start px-0 py-0"
+                onPress={() => setPressed(`link-${kind}`)}>
+                <Text className="text-xs">Setup guide</Text>
+                <MinTargetBand />
+              </Button>
+            );
+            return (
+              <View key={kind} testID={`tap-targets-stack-${kind}`} className="gap-2">
+                {kind === 'lifted' ? <View testID="tap-targets-link-lifted-host" className="z-10 self-start">{link}</View> : link}
+                <Pressable testID={`tap-targets-row-${kind}`} className="min-h-11 justify-center" onPress={() => setPressed(`row-${kind}`)}>
+                  <Text>Direct connection</Text>
+                </Pressable>
+              </View>
+            );
+          })}
+          <Text testID="tap-targets-band-pressed" className="text-xs text-muted-foreground">{pressed}</Text>
+        </View>
         <View className="flex-1" />
       </View>
     </ScaleProvider>
