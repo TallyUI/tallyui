@@ -162,11 +162,31 @@ describe('BarcodeScanningSettings row layout', () => {
     expect(label).toContain('pl-4');
     expect(label).not.toContain('px-4');
     for (const theme of ['classic', 'checkout', 'soft']) {
-      const row = screen.getByTestId(`barcode-sound-theme-${theme}`).closest('[data-class~="flex-row"][data-class~="py-3"]');
-      expect(row).toBeTruthy();
-      const tokens = row?.getAttribute('data-class')?.split(' ');
-      expect(tokens).toContain('pl-4');
+      const row = screen.getByTestId(`barcode-sound-theme-${theme}-row`);
+      const tokens = row.getAttribute('data-class')?.split(' ');
+      expect(tokens).toEqual(expect.arrayContaining(['flex-row', 'items-center', 'min-h-11', 'gap-2', 'pl-4']));
       expect(tokens).not.toContain('px-4');
+      expect(tokens).not.toContain('py-3');
+    }
+  });
+
+  it('(BR-INLINE) each sound theme row puts its description inline after the label', () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} sound={{
+      values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
+      onChange: vi.fn(), onTest: vi.fn(),
+    }} />);
+    for (const [theme, label] of [['classic', 'Classic'], ['checkout', 'Checkout'], ['soft', 'Soft']] as const) {
+      const row = screen.getByTestId(`barcode-sound-theme-${theme}-row`);
+      const description = screen.getByTestId(`barcode-sound-theme-${theme}-description`);
+      expect(description.parentElement).toBe(row);
+      expect(description.getAttribute('data-class')?.split(' ')).toContain('flex-1');
+      expect(row.contains(description.closest('[data-class~="gap-0.5"]'))).toBe(false);
+      expect(row.children).toHaveLength(5);
+      expect(row.children[0]!.contains(screen.getByTestId(`barcode-sound-theme-${theme}`))).toBe(true);
+      expect(row.children[1]).toBe(within(row).getByText(label));
+      expect(row.children[2]).toBe(description);
+      expect(row.children[3]).toBe(screen.getByTestId(`barcode-sound-preview-success-${theme}`));
+      expect(row.children[4]).toBe(screen.getByTestId(`barcode-sound-preview-failure-${theme}`));
     }
   });
 

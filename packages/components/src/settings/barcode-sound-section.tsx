@@ -35,14 +35,15 @@ export function BarcodeSoundSection({ values, onChange, onTest }: BarcodeSoundPr
           <RadioGroup className="gap-0" aria-label={t('barcode_sound.theme')} value={values.theme}
             onValueChange={(theme) => onChange({ theme: theme as BarcodeSoundTheme })}>
             {THEMES.map(({ theme, labelKey, descriptionKey }) => (
-              <View key={theme} className="flex-row items-center gap-3 pl-4 py-3">
+              // v2 barcode-scanning/settings.tsx draws each theme as one min-h-row (44 px) line, the description inline beside the label (flex-1, wrapping in its own column on a phone), so the sm previews keep a 44 px parent.
+              <View key={theme} testID={`barcode-sound-theme-${theme}-row`} className="min-h-11 flex-row items-center gap-2 pl-4">
                 <RadioGroupItem value={theme} testID={`barcode-sound-theme-${theme}`} aria-label={t(labelKey)} />
-                <View className="flex-1 gap-0.5">
-                  <Text className="text-sm font-medium text-muted-foreground" onPress={() => {
-                    if (theme !== values.theme) onChange({ theme });
-                  }}>{t(labelKey)}</Text>
-                  <Text className="text-xs text-muted-foreground">{t(descriptionKey)}</Text>
-                </View>
+                <Text className="text-sm font-medium text-muted-foreground" onPress={() => {
+                  if (theme !== values.theme) onChange({ theme });
+                }}>{t(labelKey)}</Text>
+                <Text testID={`barcode-sound-theme-${theme}-description`} className="flex-1 text-xs text-muted-foreground">
+                  {t(descriptionKey)}
+                </Text>
                 <Button variant="outline" size="sm" testID={`barcode-sound-preview-success-${theme}`}
                   aria-label={t('barcode_sound.preview_success')} onPress={() => onTest(theme, 'success')}><Text>▶</Text></Button>
                 <Button variant="outline" size="sm" testID={`barcode-sound-preview-failure-${theme}`}

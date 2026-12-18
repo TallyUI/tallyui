@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase } from 'rxdb';
@@ -7,6 +8,13 @@ import { appSettingCollection, readAppSettings, useAppSettings, type AppSettingC
 import { DisplaySettings, type DisplaySettingsProps } from '../settings';
 import { ICON_SET_IDS, ICON_SETS, IconSetProvider, ShoppingCartIcon } from '../ui';
 import { SunIcon } from '../ui/icon/sun-icon';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, Text: withClass(rn.Text) };
+});
 
 const defaults: DisplaySettingsProps['settings'] = { 'ui.theme': 'system', 'ui.scale': 'auto', 'ui.font': 'auto', 'ui.icons': 'auto' };
 
@@ -114,6 +122,47 @@ describe('DisplaySettings', () => {
     setup({ 'ui.font': 'retired' });
     expect(checked('settings-fonts-auto')).toBe('true');
     expect(screen.getByText('Current fonts: Match theme')).toBeTruthy();
+  });
+
+  it('draws Aa, tabular 12.50 and Total in each font row', () => {
+    setup();
+    for (const id of ['auto', 'system', 'instrument', 'grotesk', 'fraunces', 'manrope']) {
+      const samples = screen.getByTestId(`settings-fonts-${id}-samples`).children;
+      expect(Array.from(samples, (sample) => sample.textContent)).toEqual(['Aa', '12.50', 'Total']);
+      expect(samples[1]!.getAttribute('data-class')?.split(' ')).toContain('tabular-nums');
+    }
+  });
+
+  it("draws each set's Total in its display face, italic where the set is", () => {
+    setup();
+    for (const [id, family, italic] of [
+      ['instrument', 'Instrument Serif', true],
+      ['fraunces', 'Fraunces', true],
+      ['grotesk', 'Space Grotesk', false],
+      ['manrope', 'Manrope', false],
+      ['system', '', false],
+    ] as const) {
+      const samples = screen.getByTestId(`settings-fonts-${id}-samples`).children;
+      const total = samples[2] as HTMLElement;
+      expect(total.getAttribute('data-class')?.split(' ').includes('italic')).toBe(italic);
+      if (id === 'system') {
+        expect(total.style.fontFamily).toBe('');
+        expect((samples[0] as HTMLElement).style.fontFamily).toBe('');
+      } else {
+        expect(total.style.fontFamily).toContain(family);
+      }
+      if (id === 'manrope') expect((samples[0] as HTMLElement).style.fontFamily).toContain('Manrope');
+      if (id === 'instrument') expect((samples[1] as HTMLElement).style.fontFamily).toContain('JetBrains Mono');
+    }
+  });
+
+  it("selects a font or icon set from its row's trailing slot, as v2's RadioGroupOption", () => {
+    const setSetting = setup();
+    fireEvent.click(screen.getByTestId('settings-fonts-manrope-right'));
+    fireEvent.click(screen.getByTestId('settings-icons-phosphor-right'));
+    expect(setSetting.mock.calls).toEqual([['ui.font', 'manrope'], ['ui.icons', 'phosphor']]);
+    fireEvent.click(screen.getByTestId('settings-fonts-auto-right'));
+    expect(setSetting).toHaveBeenCalledTimes(2);
   });
 
   it('writes each choice under its key', () => {
