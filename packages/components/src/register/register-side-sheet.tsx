@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
-import { Path, Rect } from 'react-native-svg';
 import type { TFunction } from 'i18next';
 import type { DrawerTerms, RegisterSession } from '@tallyui/pos';
 
@@ -9,23 +8,13 @@ import { useT } from '../i18n';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { DialogDescription, DialogTitle } from '../ui/dialog';
+import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
 import { PrinterIcon } from '../ui/icon/printer-icon';
-import { createSvgIcon } from '../ui/icon/svg-icon';
 import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
 import { tenderText } from './register-count';
-
-/** The panel header's register mark (v2 `ToneDisc icon="register"`). */
-export const RegisterIcon = createSvgIcon('RegisterIcon', () => (
-  <>
-    <Rect x={6} y={3} width={12} height={6} rx={1} />
-    <Path d="M12 9v3" />
-    <Rect x={3} y={12} width={18} height={9} rx={1} />
-    <Path d="M3 16h18" />
-  </>
-), 'register');
 
 const clock = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 
@@ -55,7 +44,7 @@ export function RegisterSideHeader({ session, registerName, storeName, now, open
   const t = useT();
   return (
     <View className="flex-1 flex-row items-center gap-3">
-      <ToneDisc tone="muted" icon={RegisterIcon} size="sm" testID="register-panel-mark" />
+      <ToneDisc tone="muted" icon={CashRegisterIcon} size="sm" testID="register-panel-mark" />
       <View className="flex-1 gap-1">
         <DialogTitle testID="register-panel-title">
           <Text testID="register-panel-amount">{registerName ?? t('register_panel.register')}</Text>

@@ -108,6 +108,17 @@ for (const size of sizes) {
       expect(await status.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the status line overflows its own box').toBe(true);
     });
 
+    test('RegisterPicker draws the unreachable gate card', async ({ page }) => {
+      await page.goto('/pos/register/picker?state=unreachable');
+      await expect(page.getByTestId('register-picker-unreachable')).toBeVisible();
+      await expect(page.getByTestId('register-picker-unreachable-title')).toHaveText("Can't reach this store's registers");
+      await page.getByTestId('register-picker-unreachable-retry').click();
+      await expect(page.getByTestId('register-picker-note')).toHaveText('retried');
+      await page.getByTestId('register-picker-unreachable-guide').click();
+      await expect(page.getByTestId('register-picker-note')).toHaveText('guide');
+      await shoot(page, 'picker-unreachable', size.label);
+    });
+
     test('OpenRegisterCard prefills the last count and opens', async ({ page }) => {
       await page.goto('/pos/register/open');
       await expect(page.getByTestId('open-register-card')).toBeVisible();
@@ -129,7 +140,7 @@ for (const size of sizes) {
     // Front desk from these screenshots. `approval` has no writer in TallyUI yet (a manager
     // approval flow is a later job); the demo page patches the field directly to render it.
     for (const [state, pill] of [
-      ['choose', 'Choose a register'],
+      ['choose', 'Choose register'],
       ['offline', 'Offline'],
       ['approval', 'Approval needed'],
       ['counting', 'Counting'],
@@ -178,6 +189,17 @@ for (const size of sizes) {
       const movementId = rowTestId!.replace('movement-row-', '');
       await page.getByTestId(`movement-void-${movementId}`).click();
       await expect(row).toHaveCount(0);
+    });
+
+    test("RegisterPanel side sheet head draws v2's cash-register glyph", async ({ page }) => {
+      await page.goto('/pos/register/panel?side=1');
+      const mark = page.getByTestId('register-panel-mark');
+      await expect(mark).toBeInViewport();
+      await expect(page.getByTestId('register-panel-title')).toHaveText('Front counter');
+      await expect(mark.locator('svg rect')).toHaveCount(0);
+      await expect(mark.locator('svg path')).toHaveCount(2);
+      await expect(mark.locator('svg path').first()).toHaveAttribute('d', /^M21 15h-2\.5/);
+      await shoot(page, 'side-glyph', size.label);
     });
 
     test('RegisterColumn offers Close register when overdue with an empty cart', async ({ page }) => {

@@ -20,6 +20,7 @@ export default function OpenSaleTabsScreen() {
         parkedAt: new Date(now - 10 * 60_000).toISOString(), current: false, awaitingStore: true },
     ];
   });
+  const [showingAll, setShowingAll] = useState(false);
   const [blankSales, setBlankSales] = useState<OpenSale[]>(() => sales.slice(0, 2));
 
   return (
@@ -29,8 +30,13 @@ export default function OpenSaleTabsScreen() {
         <View className="gap-3">
           <Text className="text-lg font-bold">Open sales</Text>
           <View style={{ width: 480 }} className="border border-border">
-            <View style={{ height: 120 }} />
+            {showingAll ? (
+              <View style={{ height: 120 }} className="gap-1 p-2">
+                {sales.map((sale) => <Text key={sale.id}>{sale.customerName ?? 'Guest'}</Text>)}
+              </View>
+            ) : <View style={{ height: 120 }} />}
             <OpenSaleTabs sales={sales} currency="USD"
+              onShowAll={() => setShowingAll((open) => !open)} showingAll={showingAll}
               onSelect={(id) => setSales((previous) => previous.map((sale) => ({ ...sale, current: sale.id === id })))}
               onNew={() => setSales((previous) => previous.map((sale) => ({ ...sale, current: false })))} />
           </View>

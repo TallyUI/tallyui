@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { Text, View } from 'react-native';
 import { CartLine } from '../cart/cart-line';
 import { I18nProvider } from '../i18n';
+import { renderedClassName, renderedProp } from './fiber';
 
 const eur = (amount: number) => ({ amount, currency: 'EUR' });
 
@@ -11,6 +12,14 @@ describe('CartLine', () => {
   it('renders the quantity, name, unit price and line total in their columns', () => {
     const { container } = render(<CartLine name="Coffee" quantity={2} unitPrice={eur(850)} lineTotal={eur(1700)} locale="en" />);
     expect(container.textContent).toBe('2Coffee€8.50€17.00');
+  });
+
+  it('without a slot, the quantity clips to one line inside its cell', () => {
+    render(<CartLine name="Coffee" quantity={1234567890123} unitPrice={eur(850)} lineTotal={eur(1049382706604550)} locale="en" />);
+    const value = screen.getByTestId('cart-line-quantity-value');
+    expect(renderedProp(value, 'numberOfLines', { skipHost: true })).toBe(1);
+    expect(renderedClassName(value)).toContain('max-w-11');
+    expect(screen.getByTestId('cart-line-quantity')).toBeDefined();
   });
 
   it('joins attributes on one line under the name', () => {

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, type ProductTermFilter } from '../sale/product-filter-bar';
@@ -36,7 +37,9 @@ describe('ProductFilterBar', () => {
       termGroups={[{ id: 'facet', label: 'Colour', options: [], onChange: vi.fn() }]}
       accessory={<span data-testid="bar-accessory">Saved</span>} />);
     const accessory = screen.getByTestId('bar-accessory');
-    expect(accessory.parentElement).toBe(screen.getByTestId('filter-chip-group-facet').parentElement?.parentElement);
+    const wrapper = screen.getByTestId('product-filter-bar-accessory');
+    expect(wrapper.parentElement).toBe(screen.getByTestId('filter-chip-group-facet').parentElement?.parentElement);
+    expect(wrapper.contains(accessory)).toBe(true);
     expect(screen.getByTestId('filter-chip-group-facet').compareDocumentPosition(accessory)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale',
       'filter-chip-category', 'filter-chip-tag', 'filter-chip-brand', 'filter-chip-group-facet']);
@@ -211,6 +214,63 @@ describe('level="variations"', () => {
     render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} termGroups={termGroups} />);
     for (const chip of screen.getAllByTestId(/^filter-chip-/)) expect(chip.getAttribute('aria-disabled')).not.toBe('true');
   });
+
+  it('A1: the accessory is wrapped dimmed and inert', () => {
+    render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()}
+      accessory={<button data-testid="bar-accessory">Saved</button>} />);
+    const wrapper = screen.getByTestId('product-filter-bar-accessory');
+    expect(within(wrapper).getByTestId('bar-accessory')).toBeTruthy();
+    expect(wrapper.getAttribute('inert')).toBe('');
+    expect(wrapper.getAttribute('aria-disabled')).toBe('true');
+    expect(renderedClassName(wrapper)?.split(' ')).toContain('opacity-45');
+  });
+
+  it('A2: at products level the accessory wrapper is live', () => {
+    render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()}
+      accessory={<button data-testid="bar-accessory">Saved</button>} />);
+    const wrapper = screen.getByTestId('product-filter-bar-accessory');
+    expect(within(wrapper).getByTestId('bar-accessory')).toBeTruthy();
+    expect(wrapper.hasAttribute('inert')).toBe(false);
+    expect(wrapper.getAttribute('aria-disabled')).not.toBe('true');
+    expect(renderedClassName(wrapper)?.split(' ')).not.toContain('opacity-45');
+  });
+
+  it('A3: an empty accessory draws no wrapper in variations', () => {
+    for (const accessory of [false, null, '']) {
+      const { unmount } = render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} accessory={accessory} />);
+      expect(screen.queryByTestId('product-filter-bar-accessory')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('A4: the accessory keeps its state and is mounted once across a drill in and out', () => {
+    const mounts = vi.fn();
+    function Stateful() {
+      const [on, setOn] = useState(false);
+      useEffect(() => { mounts(); }, []);
+      return <button data-testid="acc" aria-pressed={on} onClick={() => setOn((v) => !v)}>Saved</button>;
+    }
+    const accessory = <Stateful />;
+    const view = render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} accessory={accessory} />);
+    fireEvent.click(screen.getByTestId('acc'));
+    expect(screen.getByTestId('acc').getAttribute('aria-pressed')).toBe('true');
+    view.rerender(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} accessory={accessory} />);
+    expect(screen.getByTestId('acc').getAttribute('aria-pressed')).toBe('true');
+    view.rerender(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} accessory={accessory} />);
+    expect(screen.getByTestId('acc').getAttribute('aria-pressed')).toBe('true');
+    expect(mounts).toHaveBeenCalledTimes(1);
+  });
+
+  it('A5: Back removes inert from the wrapper', () => {
+    const accessory = <button data-testid="bar-accessory">Saved</button>;
+    const view = render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} accessory={accessory} />);
+    const wrapper = screen.getByTestId('product-filter-bar-accessory');
+    expect(wrapper.hasAttribute('inert')).toBe(true);
+    view.rerender(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} accessory={accessory} />);
+    expect(screen.getByTestId('product-filter-bar-accessory')).toBe(wrapper);
+    expect(wrapper.hasAttribute('inert')).toBe(false);
+    expect(wrapper.getAttribute('aria-disabled')).not.toBe('true');
+  });
 });
 
 describe('wrapping and chip icons', () => {
@@ -235,7 +295,10 @@ describe('wrapping and chip icons', () => {
 
   it('W3: keeps the accessory after the last wrapped chip', () => {
     render(<ProductFilterBar {...props} wrap accessory={<span>Saved</span>} />);
-    expect(screen.getByTestId('filter-chip-brand').nextElementSibling).toBe(screen.getByText('Saved'));
+    const wrapper = screen.getByTestId('product-filter-bar-accessory');
+    expect(screen.getByTestId('filter-chip-brand').nextElementSibling).toBe(wrapper);
+    expect(within(wrapper).getByText('Saved')).toBeTruthy();
+    expect(renderedClassName(wrapper)?.split(' ')).toContain('flex-wrap');
   });
 
   it('I1: draws only the supplied toggle glyph, before the label', () => {

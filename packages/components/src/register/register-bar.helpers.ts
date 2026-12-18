@@ -9,6 +9,7 @@
  * (`null` means unbound) instead, and drops the store name — RegisterBar here shows only the
  * register name (`multiRegister` decides whether that's shown at all) and the status pill.
  * The pill values stay plain English (a stable union); RegisterBar shows them through registerBarPillText, which reads the components catalogue.
+ * English reads as the pill except 'Choose a register', whose catalogue copy is v2's 'Choose register'.
  */
 
 import type { RegisterSession } from '@tallyui/pos';
@@ -27,7 +28,7 @@ export type RegisterBarPill =
   | 'Overdue'
   | 'Register closed';
 
-/** The pill's display text from the components catalogue; English reads exactly as the pill. `awaitingStore` is the count the pill was built from. */
+/** The pill's display text from the components catalogue; English reads as the pill except 'Choose a register', whose catalogue copy is v2's 'Choose register'. `awaitingStore` is the count the pill was built from. */
 export function registerBarPillText(t: TFunction, pill: RegisterBarPill, awaitingStore: number): string {
   switch (pill) {
     case 'Choose a register': return t('register.choose_register');

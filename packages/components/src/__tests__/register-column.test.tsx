@@ -48,6 +48,28 @@ it('shows the switch footnote when unbound with pickerSwitchHint', () => {
   expect(screen.getByTestId('register-picker-switch-hint')).toBeTruthy();
 });
 
+it('forwards the unreachable state and its callbacks to the picker', () => {
+  const onPickerRetry = vi.fn();
+  const onOpenRegisterGuide = vi.fn();
+  render(
+    <RegisterHarness db={db} overrides={{ registerId: null }}>
+      {(register) => (
+        <RegisterColumn
+          register={register} registerId={null} registers={registers} onPick={vi.fn()} currency="EUR"
+          pickerUnreachable onPickerRetry={onPickerRetry} onOpenRegisterGuide={onOpenRegisterGuide}
+        >
+          <div>Cart</div>
+        </RegisterColumn>
+      )}
+    </RegisterHarness>,
+  );
+  expect(screen.getByTestId('register-picker-unreachable')).toBeTruthy();
+  fireEvent.click(screen.getByTestId('register-picker-unreachable-retry'));
+  expect(onPickerRetry).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByTestId('register-picker-unreachable-guide'));
+  expect(onOpenRegisterGuide).toHaveBeenCalledTimes(1);
+});
+
 it('renders the open card when bound with no session', async () => {
   render(
     <RegisterHarness db={db}>

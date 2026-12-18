@@ -40,6 +40,8 @@ export default function PrintingSettingsScreen() {
   const onSetDefault = (id: string) => setPrinters((list) => list.map((p) => ({ ...p, isDefault: p.id === id })));
   const onDelete = (id: string) => setPrinters((list) => list.filter((p) => p.id !== id));
   const onAdd = () => setEditing('new');
+  // The app opens its printer docs; the demo has no docs to open, so the links only show.
+  const onOpenHelp = () => {};
 
   return (
     <>
@@ -48,6 +50,7 @@ export default function PrintingSettingsScreen() {
         <PrintingSettings
           printers={printers} testingIds={testingIds}
           onTest={onTest} onEdit={setEditing} onSetDefault={onSetDefault} onDelete={onDelete} onAdd={onAdd}
+          onOpenHelp={onOpenHelp}
           templates={TEMPLATES} routing={routing} onRoutingChange={onRoutingChange}
         />
       </ScrollView>

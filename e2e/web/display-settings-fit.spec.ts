@@ -1,0 +1,53 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// The joined Scale control in Display settings shrinks to its card on a phone (#2578 review: at 360 px it spilled
+// past the card and clipped "Spacious") and stays content-sized on a wide screen.
+const PHONES = [
+  { width: 360, height: 740 },
+  { width: 375, height: 667 },
+];
+const WIDE = { width: 1280, height: 800 };
+const SCALE_IDS = ['auto', 'compact', 'regular', 'spacious'] as const;
+// The wrapper View's p-3 padding.
+const PADDING = 12;
+const TOLERANCE = 0.5;
+
+async function open(page: Page) {
+  await page.goto('/pos/display-settings');
+  await expect(page.getByTestId('settings-scale-spacious')).toBeVisible();
+}
+
+async function box(page: Page, locator: ReturnType<Page['locator']>) {
+  const measured = await locator.boundingBox();
+  expect(measured).not.toBeNull();
+  return measured!;
+}
+
+for (const viewport of PHONES) {
+  test.describe(`at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test('the Scale control fits its card on a phone', async ({ page }) => {
+      await open(page);
+      const group = page.getByRole('group', { name: 'Scale' });
+      const groupBox = await box(page, group);
+      const parentBox = await box(page, group.locator('xpath=..'));
+      const groupRight = groupBox.x + groupBox.width;
+      expect(groupRight).toBeLessThanOrEqual(parentBox.x + parentBox.width - PADDING + TOLERANCE);
+      for (const id of SCALE_IDS) {
+        const itemBox = await box(page, page.getByTestId(`settings-scale-${id}`));
+        expect(itemBox.x + itemBox.width, `settings-scale-${id} right edge`).toBeLessThanOrEqual(groupRight + TOLERANCE);
+      }
+    });
+  });
+}
+
+test.describe(`at ${WIDE.width}x${WIDE.height}`, () => {
+  test.use({ viewport: WIDE });
+
+  test('the Scale control stays content-sized on a wide screen', async ({ page }) => {
+    await open(page);
+    const groupBox = await box(page, page.getByRole('group', { name: 'Scale' }));
+    expect(groupBox.width).toBeLessThan(420);
+  });
+});

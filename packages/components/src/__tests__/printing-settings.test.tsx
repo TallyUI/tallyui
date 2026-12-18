@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { PrinterProfile } from '@tallyui/pos';
@@ -39,6 +39,16 @@ describe('PrintingSettings', () => {
     expect(text('printer-row-bt-connection')).toBe('AA:BB');
     expect(text('printer-row-usb-connection')).toBe('?');
     expect(text('printer-row-epson')).toContain('Front counter');
+  });
+
+  it('a hairline runs between printer rows, never above the first', () => {
+    show();
+    expect(variantClass('printer-row-dialog')).not.toContain('border-t');
+    for (const id of ['epson', 'bt', 'usb']) {
+      const classes = variantClass(`printer-row-${id}`);
+      expect(classes).toContain('border-t');
+      expect(classes).toContain('border-border');
+    }
   });
 
   it('tags only the default printer', () => {
@@ -242,6 +252,18 @@ describe('PrintingSettings report and help link', () => {
     show({ printers: [dialog], loading: true, onOpenHelp: vi.fn() });
     expect(screen.queryByTestId('printers-empty-guide-link')).toBeNull();
   });
+
+  it('P9: the Having trouble? link draws the external-link glyph, hidden, after its words', () => {
+    show({ onOpenHelp: vi.fn() });
+    const link = screen.getByTestId('printing-having-trouble');
+    expect(screen.getByRole('link', { name: 'Having trouble?' })).toBe(link);
+    const svg = link.querySelector('svg');
+    expect(svg).not.toBeNull();
+    const hidden = svg?.parentElement?.closest('[aria-hidden="true"]') ?? null;
+    expect(hidden).not.toBeNull();
+    expect(link.contains(hidden)).toBe(true);
+    expect(svg?.compareDocumentPosition(within(link).getByText('Having trouble?'))).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  });
 });
 
 type TemplateProp = NonNullable<PrintingSettingsProps['templates']>[number];
@@ -357,5 +379,14 @@ describe('PrintingSettings template routing', () => {
     expect(variantClass('template-row-html')).toContain('border-t');
     expect(variantClass('template-row-html')).toContain('border-border');
     expect(variantClass('template-row-z')).not.toContain('border-t');
+  });
+
+  it('P11: each template printer select is 44 px (h-11), not h-9', () => {
+    show({ templates });
+    for (const id of ['t80', 'html', 'z']) {
+      const classes = variantClass(`template-row-${id}-printer-select`);
+      expect(classes).toContain('h-11');
+      expect(classes).not.toMatch(/\bh-9\b/);
+    }
   });
 });

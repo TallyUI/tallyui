@@ -4,6 +4,7 @@ import type { StockStatus } from '@tallyui/core';
 import { DEFAULT_TILE_FIELDS, type TileFields } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { VStack } from '../ui';
+import { TileStack } from './category-tile';
 import { InCartBadge } from './in-cart-badge';
 import { PressVeil } from './press-veil';
 import { ProductImage } from './product-image';
@@ -52,18 +53,20 @@ export function VariantTile({ doc, name, chips, price, stockStatus, onPress, tes
   );
 }
 
-// v2's parent tile in slot 0 (P/tiles/variation-tile.tsx:223-255): the product's own tile acts as Back, with a
-// chevron-left badge in a circle top-right.
-// Its words are the tapped tile's own (v2 ParentTile draws useProductWords), passed in as children.
-export function VariantParentTile({ doc, onPress, children }: { doc: unknown; onPress: () => void; children: ReactNode }) {
+// v2's ParentTile is the tapped tile moved to slot 0, a stacked poster (P/tiles/variation-tile.tsx:216-255).
+// With `poster` the caller passes the poster face as children. The top-right chevron marks the tile as Back.
+export function VariantParentTile({ doc, onPress, children, poster = false, stacked = false }: {
+  doc: unknown; onPress: () => void; children: ReactNode; poster?: boolean; stacked?: boolean;
+}) {
   const t = useT();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} testID="variations-parent-tile" onPress={onPress}>
       {({ pressed }) => <>
-        <VStack space="sm" className="items-center rounded-lg border border-border bg-card p-3">
+        {stacked ? <TileStack id="variations-parent-tile" /> : null}
+        {poster ? children : <VStack space="sm" className="items-center rounded-lg border border-border bg-card p-3">
           <ProductImage doc={doc} size={80} className="rounded-md" />
           {children}
-        </VStack>
+        </VStack>}
         <PressVeil pressed={pressed} className="rounded-lg" />
         <View aria-hidden pointerEvents="none"
           className="absolute right-2 top-2 h-6 w-6 items-center justify-center rounded-full bg-foreground/12">

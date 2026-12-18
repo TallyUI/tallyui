@@ -1,4 +1,4 @@
-// WCPOS v2's Products screen read columns (productsScreenColumns) on five Medusa products: tracked, out of stock,
+// WCPOS v2's Products screen read columns (productsScreenColumns), including option lines, on five Medusa products: tracked, out of stock,
 // untracked, on sale and with several variants.
 // Toolbar (R7b): v2's search field, In Stock, On Sale and Category pills, and a "Showing N of M" footer; v2's
 // Featured, Tags and Brands pills are left out because Medusa has no featured flag or brands.
@@ -7,7 +7,7 @@ import { Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, ProductTable, SearchInput, useProductsScreenColumns, useT } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { ConnectorProvider, resolvePrice, useProductTraits } from '@tallyui/core';
+import { ConnectorProvider, resolvePrice, useProductTraits, type TallyConnector } from '@tallyui/core';
 import { inCategory, listCategories, searchProducts } from '@tallyui/pos';
 
 // Inline thumbnails, so the page needs no network.
@@ -25,8 +25,19 @@ const products = [
     variants: [{ id: 'mug-white', title: 'White', sku: 'MUG', ...tracked(14), calculated_price: {
       currency_code: 'eur', original_amount: 12, calculated_amount: 9, calculated_price: { price_list_type: 'sale' } } }] },
   { id: 'tee', title: 'Organic Tee', status: 'published', thumbnail: square('#ea580c'), categories: [{ id: 'clothing', name: 'Clothing' }],
+    options: [{ id: 'opt-size', title: 'Size', values: ['XS', 'S', 'M', 'L', 'XL'].map((value) => ({ value })) }],
     variants: ['XS', 'S', 'M', 'L', 'XL'].map((size, i) => ({ id: 'tee-' + size, title: size, sku: 'TEE-' + size, prices: price(25), ...tracked(i * 3) })) },
 ];
+
+type ProductOption = { id: string; title: string; values: { value: string }[] };
+// The Medusa connector has no getVariantOptions yet, so the demo reads Medusa's product options itself.
+const getVariantOptions = (doc: { options?: ProductOption[] }) => (doc.options ?? []).map((option) => ({
+  id: option.id, name: option.title, values: option.values.map(({ value }) => value),
+}));
+const connector: TallyConnector = {
+  ...medusaConnector,
+  traits: { ...medusaConnector.traits, product: { ...medusaConnector.traits.product, getVariantOptions } },
+};
 
 const currency = 'EUR';
 
@@ -68,7 +79,7 @@ function Table() {
 
 export default function ProductsScreen() {
   return (
-    <ConnectorProvider connector={medusaConnector}>
+    <ConnectorProvider connector={connector}>
       <View className="flex-1 bg-background" testID="products-screen">
         <Stack.Screen options={{ title: 'Products screen' }} />
         <Table />

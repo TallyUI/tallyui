@@ -10,6 +10,7 @@ import { ORDER_META_KEY_MAX, ORDER_META_MAX, ORDER_NOTE_MAX } from '@tallyui/cor
 import { useT } from '../i18n';
 import { RecordTabs } from '../record/record-tabs';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
+import { PlusIcon } from '../ui/icon/plus-icon';
 import { Textarea } from '../ui/textarea';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -31,7 +32,9 @@ export interface OrderNoteSheetProps {
   /** The staff-only exemption reason fields, drawn under the Tax exempt switch while it is on. Absent: no fields. */
   taxExemptReason?: { required: boolean; text: string; certificateId: string;
     onChange: (next: { text: string; certificateId: string }) => void; notSent?: boolean; error?: string | null };
-  /** v2's Order details custom fields (MetaDataForm): the order meta as key · value rows with Remove, and "Add custom field".
+  /** v2's Order details custom fields (MetaDataForm): the order meta as key · value rows with Remove.
+   * The add button reads "+ Custom field" (accessible name "Add custom field").
+   * The "Custom fields" heading shows only over public fields or an open draft.
    * `onSet` is `useSale().setMeta`: a value sets the field, null removes it, false means refused. Keys starting with "_" are private:
    * drawn read-only behind a Hidden fields row (v2 lets them be edited; TallyUI refuses `_` writes), still counted toward
    * ORDER_META_MAX. Absent: no section. */
@@ -39,7 +42,7 @@ export interface OrderNoteSheetProps {
     entries: ReadonlyArray<{ key: string; value: string }>;
     onSet: (key: string, value: string | null) => boolean;
     error?: string | null;
-    /** Payment has started or money is taken: values are shown but not editable; no Remove, no Add custom field, no draft. */
+    /** Payment has started or money is taken: values are shown but not editable; no Remove, no add button, no draft. */
     readOnly?: boolean;
     /** Called when the draft's Cancel is pressed, so the caller can drop the error it shows. */
     onDismissError?: () => void;
@@ -69,13 +72,13 @@ function FieldRow({ phone, testID, label, children }: { phone: boolean; testID: 
   </View>;
 }
 
-/** The sheet's title, its fields (under v2's Form / JSON tabs when `json` is given), then Close, outside the tabs as in v2's note.jpg.
+/** The sheet's title and ✕, its fields (under v2's Form / JSON tabs when `json` is given), then Close, outside the tabs as in v2's note.jpg.
  * With `onPrint` or `actions`, v2's footer row: actions, Close, Print; stacked on a phone as Print, Close, actions. Print closes the sheet first. */
 function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children }: { phone: boolean; json: unknown; onClose: () => void; onPrint?: () => void;
   side: 'left' | 'right'; actions?: ReactNode; children: ReactNode }): JSX.Element {
   const t = useT();
   return (
-    <DialogContent side={side} testID="order-note-sheet">
+    <DialogContent side={side} testID="order-note-sheet" showClose closeLabel={t('common.close')}>
       <DialogTitle>{t('pos_cart.order_details')}</DialogTitle>
       {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} inset={false} tabs={[{ value: 'form', label: t('common.form'),
         content: <ScrollView className="flex-1" contentContainerClassName="gap-4 pt-4">{children}</ScrollView> }]} />}
@@ -150,7 +153,8 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
           {taxExempt.error ? <Text accessibilityRole="alert" testID="order-tax-exempt-error" className="text-sm text-destructive">{taxExempt.error}</Text> : null}
         </View> : null}
         {customFields ? <View className="gap-2" testID="order-custom-fields">
-          <Label nativeID="order-custom-fields-label">{t('common.custom_fields')}</Label>
+          {customFields.entries.some((entry) => !entry.key.startsWith('_')) || draft !== null ?
+            <Label testID="order-custom-fields-heading" nativeID="order-custom-fields-label">{t('common.custom_fields')}</Label> : null}
           {customFields.entries.map((entry, index) => entry.key.startsWith('_') ? null :
             <View key={entry.key} className="flex-row items-center gap-3">
               <Text className={phone ? 'flex-1' : 'w-32 shrink-0'} testID={`order-custom-field-key-${index}`}>{entry.key}</Text>
@@ -163,7 +167,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
           {hiddenCount > 0 ? <View className="flex-row items-center gap-3" testID="order-hidden-fields">
             <Text testID="order-hidden-fields-label" className={phone ? undefined : 'w-32 shrink-0'}>{t('common.hidden_fields')}</Text>
             <Text testID="order-hidden-fields-count" className="flex-1 text-muted-foreground">{t('pos_cart.fields_count', { count: hiddenCount })}</Text>
-            <Button variant="ghost" testID="order-hidden-fields-toggle" aria-expanded={hiddenOpen}
+            <Button variant="link" size="sm" testID="order-hidden-fields-toggle" aria-expanded={hiddenOpen}
               accessibilityLabel={hiddenOpen ? t('pos_cart.hide_hidden_fields') : t('pos_cart.show_hidden_fields')}
               onPress={() => setHiddenOpen(!hiddenOpen)}><Text>{hiddenOpen ? t('common.hide') : t('common.show')}</Text></Button>
           </View> : null}
@@ -184,7 +188,13 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
               <Button testID="order-custom-field-new-save" disabled={draft.key.trim() === ''} onPress={add}><Text>{t('common.add')}</Text></Button>
             </View>
           </View> : customFields.entries.length < ORDER_META_MAX ?
-            <Button variant="outline" testID="order-custom-field-add" onPress={() => setDraft({ key: '', value: '' })}><Text>{t('pos_cart.add_custom_field')}</Text></Button> : null}
+            <Button variant="outline" size="sm" className="self-start" testID="order-custom-field-add"
+              accessibilityLabel={t('pos_cart.add_custom_field')} onPress={() => setDraft({ key: '', value: '' })}>
+              <View testID="order-custom-field-add-icon" aria-hidden className="text-foreground">
+                <PlusIcon size={16} className="text-foreground" />
+              </View>
+              <Text>{t('common.custom_field')}</Text>
+            </Button> : null}
           {customFields.error ? <Text accessibilityRole="alert" testID="order-custom-fields-error" className="text-sm text-destructive">{customFields.error}</Text> : null}
         </View> : null}
       </NoteSheetFrame>

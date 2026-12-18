@@ -81,17 +81,18 @@ function connectionLabel(printer: PrinterProfile, t: ReturnType<typeof useT>): s
 
 interface PrinterRowProps extends Pick<PrintingSettingsProps, 'onTest' | 'onEdit' | 'onSetDefault' | 'onCopySetupReport'> {
   printer: PrinterProfile;
+  first: boolean;
   testing: boolean;
   onDelete: (printer: PrinterProfile) => void;
 }
 
-function PrinterRow({ printer, testing, onTest, onEdit, onSetDefault, onDelete, onCopySetupReport }: PrinterRowProps): JSX.Element {
+function PrinterRow({ printer, first, testing, onTest, onEdit, onSetDefault, onDelete, onCopySetupReport }: PrinterRowProps): JSX.Element {
   const t = useT();
   const { id, name, isDefault, isBuiltIn } = printer;
   const canSetDefault = !isDefault && !isBuiltIn;
   const canDelete = !isBuiltIn;
   return (
-    <View testID={`printer-row-${id}`} className="gap-3 px-4 py-3 sm:flex-row sm:items-center">
+    <View testID={`printer-row-${id}`} className={cn('gap-3 px-4 py-3 sm:flex-row sm:items-center', !first && 'border-t border-border')}>
       <View className="flex-1 gap-0.5">
         <View className="flex-row items-center gap-2">
           <Text className="text-sm font-medium text-foreground">{name}</Text>
@@ -184,7 +185,7 @@ function TemplateRow({ template, first, printers, overrideId, onRoutingChange }:
       </View>
       <Select value={selected}
         onValueChange={(option) => { if (option) onRoutingChange?.(id, option.value === AUTO ? null : option.value); }}>
-        <SelectTrigger testID={`template-row-${id}-printer-select`} accessibilityLabel={t('printing_settings.printer_for', { title })} className="h-9 w-64">
+        <SelectTrigger testID={`template-row-${id}-printer-select`} accessibilityLabel={t('printing_settings.printer_for', { title })} className="h-11 w-64">
           <SelectValue placeholder={autoLabel} className="shrink text-sm text-foreground" numberOfLines={1} />
         </SelectTrigger>
         <SelectContent className="w-64">
@@ -223,9 +224,9 @@ export function PrintingSettings({
       <SettingsGroup title={t('printing_settings.printers')} description={t('printing_settings.printers_description')}>
         {loading ? null : (
           <>
-            {hasHardware ? printers.map((printer) => (
+            {hasHardware ? printers.map((printer, index) => (
               <PrinterRow
-                key={printer.id} printer={printer} testing={testingIds.has(printer.id)}
+                key={printer.id} printer={printer} first={index === 0} testing={testingIds.has(printer.id)}
                 onTest={onTest} onEdit={onEdit} onSetDefault={onSetDefault} onDelete={askDelete}
                 onCopySetupReport={onCopySetupReport}
               />
@@ -259,9 +260,10 @@ export function PrintingSettings({
             </View>
             {onOpenHelp ? (
               <View className="px-4 pb-4">
-                <Button testID="printing-having-trouble" variant="link" size="sm" role="link" className="h-11 self-start px-0"
+                <Button testID="printing-having-trouble" variant="link" size="sm" role="link" className="h-11 self-start gap-1 px-0"
                   onPress={onOpenHelp}>
                   <Text className="text-xs">{t('printing_settings.having_trouble')}</Text>
+                  <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
                 </Button>
               </View>
             ) : null}

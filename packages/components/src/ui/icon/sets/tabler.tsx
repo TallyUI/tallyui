@@ -158,6 +158,14 @@ function TablerCustomers(props: SvgProps) {
   );
 }
 
+function TablerDesktop(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M3 5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm4 15h10m-8-4v4m6-4v4" />
+    </Svg>
+  );
+}
+
 function TablerDiscount(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -223,6 +231,14 @@ function TablerMenu(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
       <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M4 8h16M4 16h16" />
+    </Svg>
+  );
+}
+
+function TablerMoon(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M12 3h.393a7.5 7.5 0 0 0 7.92 12.446A9 9 0 1 1 12 2.992z" />
     </Svg>
   );
 }
@@ -324,6 +340,14 @@ function TablerSettings(props: SvgProps) {
   );
 }
 
+function TablerSun(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0m-5 0h1m8-9v1m8 8h1m-9 8v1M5.6 5.6l.7.7m12.1-.7l-.7.7m0 11.4l.7.7m-12.1-.7l-.7.7" />
+    </Svg>
+  );
+}
+
 function TablerSupport(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -383,6 +407,7 @@ export const tablerIconSet: Required<IconSet> = {
   copy: TablerCopy,
   customer: TablerCustomer,
   customers: TablerCustomers,
+  desktop: TablerDesktop,
   discount: TablerDiscount,
   dragHandle: TablerDragHandle,
   edit: TablerEdit,
@@ -390,6 +415,7 @@ export const tablerIconSet: Required<IconSet> = {
   health: TablerHealth,
   info: TablerInfo,
   menu: TablerMenu,
+  moon: TablerMoon,
   more: TablerMore,
   note: TablerNote,
   openExternal: TablerOpenExternal,
@@ -401,6 +427,7 @@ export const tablerIconSet: Required<IconSet> = {
   scan: TablerScan,
   search: TablerSearch,
   settings: TablerSettings,
+  sun: TablerSun,
   support: TablerSupport,
   trash: TablerTrash,
   viewGrid: TablerViewGrid,

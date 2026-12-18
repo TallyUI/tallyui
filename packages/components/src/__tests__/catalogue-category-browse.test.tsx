@@ -266,6 +266,23 @@ describe('Catalogue category browse', () => {
     expect(footer.textContent).toBe('2 categories · Showing 3 of 3');
   });
 
+  it('F7: a footer function gets the category count at the root and draws the whole line', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles"
+      footer={(prefix) => <span data-testid="host-foot">{prefix ? `${prefix} · 3 products` : '3 products'}</span>} />);
+    expect(screen.getByTestId('catalogue-footer').textContent).toBe('2 categories · 3 products');
+    expect(screen.queryByTestId('category-browse-footer')).toBeNull();
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(screen.getByTestId('catalogue-footer').textContent).toBe('3 products');
+  }, 20_000);
+
+  it('F8: a footer function that draws nothing leaves the root tally at the right', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" footer={() => null} />);
+    expect(screen.getByTestId('category-browse-footer').textContent).toBe('2 categories · 3 products');
+    expect(renderedClasses(screen.getByTestId('catalogue-footer'))).toContain('justify-end');
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(screen.queryByTestId('catalogue-footer')).toBeNull();
+  }, 20_000);
+
   it('P6: when every supplied category is empty the root is the product grid', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" categories={[{ id: 'pcat_empty', name: 'Empty' }]} />);
     expect(screen.queryByTestId('category-browse')).toBeNull();
