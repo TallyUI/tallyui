@@ -169,10 +169,10 @@ it('describes a closed session with its age and named opener', () => {
   expect(describeSession(result.current, closed, undefined, at(15, 0), 'Ada')).toBe('fermée à 10:30 – 1 h 30 min – Ada');
 });
 
-it('labels every visible ledger row and its count', () => {
+it('labels every visible ledger row, with counts on the drawer lines', () => {
   render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />, { wrapper });
   fireEvent.click(screen.getByTestId('register-panel-other-tenders-toggle'));
-  expect(screen.getByText('Carte (1)')).toBeTruthy();
+  expect(screen.getByText('Carte')).toBeTruthy();
   fireEvent.click(screen.getByTestId('register-panel-expected'));
   for (const label of ['Fonds de caisse', 'Ventes en espèces (1)', 'Remboursements en espèces (2)', 'Remboursements tardifs (3)',
     'Entrée d’espèces (4)', 'Sortie d’espèces (5)', 'Sans vente (6)', 'Montant attendu dans le tiroir', 'Autres moyens de paiement',

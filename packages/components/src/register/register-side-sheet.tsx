@@ -198,6 +198,7 @@ export function RegisterSideHero({ terms, blind, currency, salesCount }: Figures
 /**
  * The drawer ledger (v2 `register-panel.tsx:450-536`) and Other tenders; nothing while blind. Expected in the drawer
  * toggles the lines that make it up (v2 docs `pos/reconciliation.mdx:56`), closed at first.
+ * Other tenders lists non-cash methods whose net is not zero, label only.
  */
 export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
   const t = useT();
@@ -214,7 +215,8 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
     { labelKey: 'register.paid_in', term: terms.paidIn, sign: '' },
     { labelKey: 'register.paid_out', term: terms.paidOut, sign: '−' },
   ].filter((row) => row.term.count > 0);
-  const others = Object.entries(terms.otherTenders);
+  // v2 register-panel.tsx:211-213 leaves out zero-net methods.
+  const others = Object.entries(terms.otherTenders).filter(([, term]) => term.amountMinor !== 0);
   return (
     <>
       <View testID="register-panel-ledger">
@@ -235,7 +237,8 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
             open={othersOpen} onPress={() => setOthersOpen(!othersOpen)} />
           {othersOpen && <View testID="register-panel-other-tenders-lines">
             {others.map(([method, term]) => (
-              <Line key={method} label={t('register.label_count', { label: tenderText(method, t), number: term.count })} amount={money(term.amountMinor)} />
+              // v2 register-panel.tsx:572-577 shows the label only, with no count.
+              <Line key={method} label={tenderText(method, t)} amount={money(term.amountMinor)} />
             ))}
           </View>}
         </View>
