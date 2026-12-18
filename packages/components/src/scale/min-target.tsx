@@ -24,7 +24,12 @@ export function useMinTarget(): number {
   return Math.max(useScale().variables['--spacing-ctl'], POINTER_FLOORS.coarse);
 }
 
-export function MinTargetBand({ square = false }: { square?: boolean }) {
+export interface MinTargetBandProps {
+  /** Apply the minimum size to the width as well as the height, for a lone icon control. Default false. */
+  square?: boolean;
+}
+
+export function MinTargetBand({ square = false }: MinTargetBandProps) {
   const pointer = usePointer();
   const size = useMinTarget();
   if (pointer !== 'coarse') return null;

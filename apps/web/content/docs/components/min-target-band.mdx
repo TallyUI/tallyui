@@ -6,7 +6,7 @@ description: MinTargetBand gives a small control a larger touch target without c
 ## Import
 
 ```tsx
-import { MinTargetBand } from '@tallyui/components';
+import { MinTargetBand, type MinTargetBandProps } from '@tallyui/components';
 ```
 
 ## Usage
@@ -33,3 +33,5 @@ React Native Web ignores `hitSlop`. On iOS, touches outside a parent are ignored
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `square` | `boolean` | `false` | Apply the same minimum size to the width and height. |
+
+The props are exported as the type `MinTargetBandProps`.
