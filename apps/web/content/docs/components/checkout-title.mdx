@@ -1,6 +1,6 @@
 ---
 title: CheckoutTitle
-description: Shows the order reference, customer or Guest, and local creation day and time as a checkout heading.
+description: Shows the order reference, customer and local creation day and time, naming guests by the sale's billing name, then shipping name, then billing email, then Guest.
 ---
 
 ## Import
@@ -21,7 +21,7 @@ import { CheckoutTitle } from '@tallyui/components';
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `order` | `CheckoutTitleProps['order']` | required | Provides the local ID, optional store display ID, customer name (or Guest), and creation timestamp |
+| `order` | `CheckoutTitleProps['order']` | required | Provides the local ID, optional store display ID, customer name and creation timestamp, with guests identified by the sale's billing name, then shipping name, then billing email, then Guest |
 | `locale` | `string` | app language | Locale for the day and time |
 | `hour12` | `boolean` | locale default | Use a 12-hour clock when true or a 24-hour clock when false |
 | `now` | `Date` | current moment | A creation date on the same local day reads `Today`; other dates show the day and short month |
