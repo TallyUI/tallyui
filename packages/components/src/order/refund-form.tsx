@@ -1,7 +1,7 @@
-import { useRef, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { roundRatio, useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
-import { priceRefund, refundableLines, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine, type UnroundedRefundBasis } from '@tallyui/pos';
+import { priceRefund, refundableLines, refundSelectionKey, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine, type RefundSelection, type UnroundedRefundBasis } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { errorText } from '../lib/error-text';
@@ -73,6 +73,12 @@ export interface RefundFormProps {
   online?: boolean;
   /** A refusal from the caller's last attempt, shown above the actions. */
   error?: string;
+  /**
+   * Called with the cashier's selection on mount and whenever its selectionKey changes: quantities, restock, shipping, adjustment,
+   * the emptying refund's cash rounding or destination. Not called while the shipping or adjustment text does not parse.
+   * The caller prices the selection through the store and passes the result back as `quote` (#2736).
+   */
+  onSelectionChange?: (selection: RefundSelection) => void;
   /** Called once per confirmation with the payload and the refund's tax by rate (ADR-097), which the caller passes to submitOrderRefund and which never joins the payload; the form stays busy until a returned promise settles. */
   onConfirm: (refund: RefundFormValue, extra: { tax?: PosRefundTax }) => void | Promise<unknown>;
   onCancel: () => void;
@@ -91,7 +97,7 @@ export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
   refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
   refundVersion = 1,
-  error, onConfirm, onCancel,
+  error, onSelectionChange, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
   const t = useT();
   const formatMoney = useFormatMoney();
@@ -148,6 +154,16 @@ export function RefundForm({
     && uncappedTotalMinor > remaining && uncappedTotalMinor - remaining <= priced.lines.length
     ? remaining : uncappedTotalMinor;
   const destination = ownPaymentOnly ? 'original_method' : originalMethod?.available ? (picked ?? 'original_method') : 'cash';
+  const selectionFields = typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
+    ? { lines: request, shippingMinor, adjustmentMinor, cashRoundingMinor: roundingShareMinor, destination } : undefined;
+  const selection: RefundSelection | undefined = selectionFields && { selectionKey: refundSelectionKey(selectionFields), ...selectionFields };
+  const selectionKey = selection?.selectionKey;
+  const selectionChange = useRef({ selection, onSelectionChange });
+  selectionChange.current = { selection, onSelectionChange };
+  useEffect(() => {
+    const { selection: current, onSelectionChange: notify } = selectionChange.current;
+    if (current) notify?.(current);
+  }, [selectionKey]);
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;
   const invalid = basisRefused ? t('refund_form.invalid_basis')
     : unroundedBasis !== undefined && remainderMinor !== 0 ? t('refund_form.invalid_basis')
