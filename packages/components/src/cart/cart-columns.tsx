@@ -8,17 +8,17 @@ import { useT } from '../i18n';
 import { Text } from '../ui';
 
 /**
- * The cart's columns, head and cell. Item gives way: the amount columns hold a width and the name takes what is
- * left, so a total never wraps. The total cell has a floor, so a long total widens its own cell rather than wrapping.
+ * The amount columns (Price, Regular Price, Subtotal, Total) hold a minimum width and grow to fit their figures
+ * so money never ellipsizes or wraps. Item takes the space left over.
  */
 export const CART_COLUMNS = {
   quantity: { head: 'w-12 flex-none items-center pr-1 pl-2', cell: 'w-12 flex-none items-center pr-2 pl-3' },
   image: { head: 'w-14 flex-none items-center justify-center pl-3', cell: 'w-14 flex-none items-center justify-center pl-3' },
-  name: { head: 'min-w-0 flex-1 px-3', cell: 'min-w-0 flex-1 px-3' },
+  name: { head: 'min-w-0 flex-1 pl-3 pr-2', cell: 'min-w-0 flex-1 pl-3 pr-2' },
   sku: { head: 'w-24 flex-none px-2', cell: 'w-24 flex-none px-2' },
-  price: { head: 'w-18 flex-none items-end px-2', cell: 'w-18 flex-none items-end px-2' },
-  regularPrice: { head: 'w-18 flex-none items-end px-2', cell: 'w-18 flex-none items-end px-2' },
-  subtotal: { head: 'w-20 flex-none items-end px-2', cell: 'w-20 flex-none items-end px-2' },
+  price: { head: 'min-w-16 flex-none items-end px-1', cell: 'min-w-16 flex-none items-end px-1' },
+  regularPrice: { head: 'min-w-18 flex-none items-end px-2', cell: 'min-w-18 flex-none items-end px-2' },
+  subtotal: { head: 'min-w-20 flex-none items-end px-2', cell: 'min-w-20 flex-none items-end px-2' },
   total: { head: 'w-20 flex-none items-end pr-3 pl-2', cell: 'min-w-20 flex-none items-end pr-3 pl-2' },
 };
 /** The quantity column while Cart's `picker` is on: w-48 (192px) fits v2's `− 99 of 99 +` stepper (two 44px buttons, two gaps and the count, about 175px) and its "This payment" head. */

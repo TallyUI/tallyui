@@ -22,7 +22,7 @@ const entries = catalogueEntries([
 // The components' two-column split (packages/components/src/layout/checkout-layout.tsx:20); not exported.
 const splitBreakpoint = 768;
 
-function Sale({ capabilities, editor, commit }: { capabilities: ServerCapabilities; editor?: string; commit?: string }) {
+function Sale({ capabilities, editor, commit, cartWidth }: { capabilities: ServerCapabilities; editor?: string; commit?: string; cartWidth?: number }) {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities });
   const { width } = useWindowDimensions();
   const { stage } = sale;
@@ -36,6 +36,9 @@ function Sale({ capabilities, editor, commit }: { capabilities: ServerCapabiliti
   // v2 cart/stilled-cart.tsx: the wide checkout's cart lines are read-only while the sale is in tender.
   if (stage.kind === 'tender' && width < splitBreakpoint) return <ScrollView className="flex-1"><Tender sale={sale} /></ScrollView>;
   if (stage.kind === 'tender') return <View className="flex-1 flex-row"><ScrollView className="flex-1"><Tender sale={sale} ledger={false} /></ScrollView><View testID="sale-charges-cart" className="w-96 border-l border-border"><Cart sale={sale} taxClasses={taxClasses} showTotal={false} checkoutTitle tenderLedger={{ readOnlyLines: true }} noteSheet={{}} /></View></View>;
+  const cart = editor === 'popover'
+    ? <Cart sale={sale} taxClasses={taxClasses} shippingMethods={shippingMethods} lineEditor="popover" lineCommit={commit === 'close' ? 'close' : 'apply'} canEditPrice quickDiscounts={[5, 10, 15]} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />
+    : <Cart sale={sale} taxClasses={taxClasses} shippingMethods={shippingMethods} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />;
   return <View className="flex-1">
     <View className="flex-row flex-wrap gap-2 p-3">
       {entries.map((entry) => <Pressable key={entry.variant.id} accessibilityRole="button"
@@ -44,23 +47,24 @@ function Sale({ capabilities, editor, commit }: { capabilities: ServerCapabiliti
         <Text className="text-foreground">Add {traits.getName(entry.product)}</Text>
       </Pressable>)}
     </View>
-    {editor === 'popover'
-      ? <Cart sale={sale} taxClasses={taxClasses} shippingMethods={shippingMethods} lineEditor="popover" lineCommit={commit === 'close' ? 'close' : 'apply'} canEditPrice quickDiscounts={[5, 10, 15]} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />
-      : <Cart sale={sale} taxClasses={taxClasses} shippingMethods={shippingMethods} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />}
+    {cartWidth === undefined ? cart : <View testID="sale-charges-cart-frame" style={{ width: cartWidth }} className="flex-1 min-h-0">{cart}</View>}
   </View>;
 }
 
 /** `?v=4` is a store on order.create 4, which takes no fees, shipping or custom lines: the Cart offers no "Add charge".
  * `?editor=popover` opens each line's quantity and price in v2's keypad popover, with 5/10/15% quick discounts.
- * `&commit=close` makes that popover v2's grow keypad: −, + and trash, no Apply; Done writes and Escape discards. */
+ * `&commit=close` makes that popover v2's grow keypad: −, + and trash, no Apply; Done writes and Escape discards.
+ * `&cartWidth=300` sets the cart to 300 px, the narrowest width that still shows the Price column. */
 export default function SaleChargesScreen() {
-  const { v, editor, commit } = useLocalSearchParams<{ v?: string; editor?: string; commit?: string }>();
+  const { v, editor, commit, cartWidth: width } = useLocalSearchParams<{ v?: string; editor?: string; commit?: string; cartWidth?: string }>();
+  const cartWidth = Number(width);
   const orderCreate = v === '4' ? 4 : 5;
   return (
     <View className="flex-1 bg-background" testID="sale-charges-screen">
       <Stack.Screen options={{ title: 'Cart charges' }} />
       <TaxProvider {...taxProviderProps(settings)}>
-        <Sale key={orderCreate} capabilities={{ orderCreate, lineTax: { none: true, classes: true } }} editor={editor} commit={commit} />
+        <Sale key={orderCreate} capabilities={{ orderCreate, lineTax: { none: true, classes: true } }} editor={editor} commit={commit}
+          cartWidth={Number.isInteger(cartWidth) && cartWidth >= 1 ? cartWidth : undefined} />
       </TaxProvider>
     </View>
   );

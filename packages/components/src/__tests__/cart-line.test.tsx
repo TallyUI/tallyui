@@ -70,6 +70,21 @@ describe('CartLine', () => {
     }
   });
 
+  it('keeps the struck regular price on one line', () => {
+    render(<CartLine name="Bottle" quantity={1} unitPrice={eur(150000)} regularUnitPrice={eur(12345600)}
+      lineTotal={eur(150000)} locale="en" />);
+    const struck = screen.getByLabelText('Regular price €123,456.00');
+    expect(getComputedStyle(struck).whiteSpace).toBe('nowrap');
+  });
+
+  it('keeps the Regular Price and Subtotal figures on one line', () => {
+    render(<CartLine name="Bottle" quantity={1} unitPrice={eur(12345600)} regularUnitPrice={eur(12345600)}
+      lineSubtotal={eur(12345600)} lineTotal={eur(12345600)} locale="en"
+      columns={{ regularPrice: { show: true }, subtotal: { show: true } }} />);
+    expect(getComputedStyle(screen.getByTestId('cart-line-regular-price')).whiteSpace).toBe('nowrap');
+    expect(getComputedStyle(screen.getByTestId('cart-line-subtotal')).whiteSpace).toBe('nowrap');
+  });
+
   it('hides the Price column when showPrice is false', () => {
     const { container } = render(<CartLine name="Bottle" quantity={1} unitPrice={eur(1500)} regularUnitPrice={eur(2300)}
       lineTotal={eur(1500)} showPrice={false} locale="en" />);

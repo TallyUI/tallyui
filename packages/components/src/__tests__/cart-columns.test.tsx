@@ -34,6 +34,50 @@ describe('CartColumnHeads', () => {
   });
 });
 
+describe('amount columns grow to their figure', () => {
+  it.each([
+    ['price', 'min-w-16', 'min-w-16'],
+    ['regularPrice', 'min-w-18', 'min-w-18'],
+    ['subtotal', 'min-w-20', 'min-w-20'],
+    ['total', 'w-20', 'min-w-20'],
+  ] as const)('%s keeps its head width and a minimum cell width', (id, headWidth, cellWidth) => {
+    const head = CART_COLUMNS[id].head.split(' ');
+    const cell = CART_COLUMNS[id].cell.split(' ');
+    expect(head).toContain(headWidth);
+    expect(cell).toContain(cellWidth);
+    expect(cell).not.toContain('w-18');
+    expect(cell).not.toContain('w-20');
+    if (id !== 'total') expect(head).toEqual(cell);
+  });
+
+  it('uses the same reduced padding for the Price head and cell', () => {
+    const { head, cell } = CART_COLUMNS.price;
+    expect(cell.split(' ')).toContain('px-1');
+    expect(cell.split(' ')).not.toContain('px-2');
+    expect(cell).toBe(head);
+  });
+
+  it('trims the right padding of the Item head and cell', () => {
+    const { head, cell } = CART_COLUMNS.name;
+    expect(cell.split(' ')).toContain('pr-2');
+    expect(cell.split(' ')).toContain('pl-3');
+    expect(cell.split(' ')).not.toContain('px-3');
+    expect(cell).toBe(head);
+  });
+
+  it('applies the Price classes to the rendered head and cell for €123,456.00', () => {
+    const price = { amount: 12345600, currency: 'EUR' };
+    render(<>
+      <CartColumnHeads />
+      <CartLine name="Shirt" quantity={1} unitPrice={price} lineTotal={price} locale="en" />
+    </>);
+    const header = screen.getAllByRole('columnheader')[heads().indexOf('Price')];
+    for (const node of [header, screen.getByTestId('cart-line-price')]) {
+      expect(node.getAttribute('data-class')!.split(' ')).toEqual(expect.arrayContaining(CART_COLUMNS.price.cell.split(' ')));
+    }
+  });
+});
+
 describe('cartShowsPrice', () => {
   it.each([
     [undefined, 1024, 768, true],

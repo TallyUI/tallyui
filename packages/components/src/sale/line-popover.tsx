@@ -133,8 +133,8 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   };
 
   return <Popover.Root open={open} onOpenChange={openChange}>
-    {/* Rests as v2's quiet price cell (a ghost Button): no border, a wash on hover and press. */}
-    {/* v2's button fills the 72 px Price cell with 4 px bleed per side and clips one line so long prices ellipsize before the item name. */}
+    {/* The borderless trigger shows a wash on hover and press, like v2's ghost Button. */}
+    {/* The Price cell grows to fit the price (minimum 64 px). The trigger's 4 px bleed reaches each edge of the cell. */}
     <Popover.Trigger testID={`${kind}-popover-trigger`} accessibilityLabel={kind === 'price' ? t('pos_cart.edit_price_of', { name: lineName }) : t('pos_cart.edit_quantity_of', { name: lineName })}
       className={cn('min-h-11 justify-center rounded-md px-1 web:transition-colors web:hover:bg-accent active:bg-accent',
         price ? '-mx-1 self-stretch items-end' : 'max-w-11')}>
