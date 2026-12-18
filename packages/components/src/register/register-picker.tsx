@@ -1,8 +1,7 @@
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { useT } from '../i18n';
 import { shortTime } from '../sale/since-text';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { ListRow } from '../ui/list-row';
 import { StatusBadge } from '../ui/status-badge';
@@ -25,6 +24,8 @@ export interface RegisterPickerProps {
   /** The app's own list of registers for this store; there's no `useRegisterSession` yet to bind. */
   registers: RegisterPickerRegister[];
   onPick: (id: string) => void;
+  /** Shows v2's footnote under the rows, "Change it later from your avatar · Switch register.". Set it only when the app offers that switch. Default `false`. */
+  switchHint?: boolean;
   className?: string;
 }
 
@@ -48,19 +49,21 @@ function validNumber(value: number | string | undefined | null): number | string
  *
  * Neutral change: the app supplies `registers` and binds on `onPick` itself — TallyUI has no
  * `useRegisterBinding` concept; binding is entirely the app's own (ADR-032 amendment 1).
+ * The picker uses v2's flush list without a card, with a prompt above the rows and an optional footnote below.
  * Each register is a `ListRow`: v2's flush 56 pt row with a hairline.
  * Each row shows the register's live state when the app passes `status` (v2's picker badge: open
  * since, counting, closed with the last closure), and 'Not opened' when it does not.
  */
-export function RegisterPicker({ registers, onPick, className }: RegisterPickerProps) {
+export function RegisterPicker({ registers, onPick, switchHint, className }: RegisterPickerProps) {
   const t = useT();
   return (
-    <Card testID="register-picker" className={className}>
-      <CardHeader>
-        <CardTitle>{t('register.choose_register')}</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <View testID="register-picker" className={className}>
         <ScrollView>
+          {registers.length > 0 && (
+            <Text testID="register-picker-prompt" className="text-muted-foreground text-sm px-3 pt-2 pb-1">
+              {t('register.which_register')}
+            </Text>
+          )}
           {registers.map((register) => {
             const { status, actor, openedAt, lastClosure } = register;
             let label: string;
@@ -110,8 +113,12 @@ export function RegisterPicker({ registers, onPick, className }: RegisterPickerP
               {t('register.no_registers')}
             </Text>
           )}
+          {switchHint && registers.length > 0 && (
+            <Text testID="register-picker-switch-hint" className="text-muted-foreground text-xs px-3 py-2">
+              {t('register.switch_hint')}
+            </Text>
+          )}
         </ScrollView>
-      </CardContent>
-    </Card>
+    </View>
   );
 }

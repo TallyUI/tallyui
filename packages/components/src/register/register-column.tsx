@@ -19,6 +19,8 @@ export interface RegisterColumnProps {
   registerId: string | null;
   registers: RegisterPickerRegister[];
   onPick: (id: string) => void;
+  /** Passed to the picker as `switchHint`: v2's "Change it later" footnote under the rows. */
+  pickerSwitchHint?: boolean;
   /** ISO 4217 code, forwarded to `OpenRegisterCard`. */
   currency: string;
   configuredFloatMinor?: number | null;
@@ -45,6 +47,7 @@ export function RegisterColumn({
   registerId,
   registers,
   onPick,
+  pickerSwitchHint,
   currency,
   configuredFloatMinor,
   openCard,
@@ -55,7 +58,7 @@ export function RegisterColumn({
   const t = useT();
   const [finishing, setFinishing] = useState(false); // Lifted, so the card stays up through its own close.
   if (registerId === null) {
-    return <RegisterPicker registers={registers} onPick={onPick} className="flex-1" />;
+    return <RegisterPicker registers={registers} onPick={onPick} switchHint={pickerSwitchHint} className="flex-1" />;
   }
   if (register.loading) {
     return (
