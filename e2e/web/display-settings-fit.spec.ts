@@ -58,3 +58,22 @@ for (const { name, query, padding } of VARIANTS) {
     });
   });
 }
+
+test.describe('flat at 1280x800 spacing', () => {
+  test.use({ viewport: WIDE });
+
+  test('flat: the first title sits 16 px under the card header and each rule 16 px above its title', async ({ page }) => {
+    await open(page, '');
+    const header = await box(page, page.getByTestId('settings-card').locator('xpath=./*[1]'));
+    const title = await box(page, page.getByTestId('display-settings-theme').getByText('Theme', { exact: true }));
+    expect(Math.abs(title.y - (header.y + header.height) - 16)).toBeLessThanOrEqual(1);
+    const scale = await box(page, page.getByTestId('display-settings-scale'));
+    const scaleTitle = await box(page, page.getByTestId('display-settings-scale').getByText('Scale', { exact: true }));
+    expect(Math.abs(scaleTitle.y - scale.y - 16)).toBeLessThanOrEqual(1);
+    const status = await box(page, page.getByText('Following system theme', { exact: true }));
+    const system = await box(page, page.getByTestId('settings-theme-system'));
+    const gap = system.y - (status.y + status.height);
+    expect(gap).toBeGreaterThanOrEqual(24);
+    expect(gap).toBeLessThanOrEqual(34);
+  });
+});
