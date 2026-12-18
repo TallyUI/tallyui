@@ -132,14 +132,15 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
     ...(awaitingElsewhere ? [t('pos_checkout.awaiting_store')] : []),
   ].join(', ');
   return (
-    <View testID="open-sale-tabs" className={cn('h-14 flex-row items-stretch border-t border-border bg-card', className)}
+    // v2 cart/tabs.tsx uses a 52 px strip.
+    <View testID="open-sale-tabs" className={cn('h-13 flex-row items-stretch border-t border-border bg-card', className)}
       {...{ onKeyDown } /* RN's View types lack onKeyDown; react-native-web passes it to the div. */}>
       {/* v2 cart/tabs.tsx: the count cell shows only while the strip overflows. */}
       {onShowAll && overflowing && (
         <Pressable testID="open-sales-count" accessibilityRole="button" aria-expanded={showingAll}
           accessibilityState={{ expanded: showingAll }} accessibilityLabel={countLabel}
           onPress={onShowAll} {...spacePressProps(onShowAll)}
-          className={cn('h-full min-w-14 flex-row items-center justify-center gap-1 border-r border-border px-2.5', showingAll && 'bg-muted')}>
+          className={cn('web:hover:bg-accent active:bg-accent h-full min-w-14 flex-row items-center justify-center gap-1 border-r border-border px-2.5', showingAll && 'bg-muted')}>
           <View testID="open-sales-count-pill" className="min-w-5 items-center rounded-full bg-muted px-1.5 py-0.5">
             <Text className="text-xs font-semibold text-muted-foreground tabular-nums">{sales.length}</Text>
           </View>
@@ -158,9 +159,10 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
             : t(awaiting ? 'pos_checkout.chip_awaiting_store_due' : 'pos_checkout.chip_partly_paid', { due: formatMoney({ amount: sale.balanceDueMinor, currency }) });
           const select = () => onSelect(sale.id);
           return (
+            // v2 cart/tabs.tsx fills tabs on hover or press. The open tab has only an underline at rest.
             <Pressable key={sale.id} testID={`open-sale-tab-${sale.id}`} ref={follow(sale.current)} accessibilityRole="tab"
               accessibilityState={{ selected: sale.current }} aria-selected={sale.current} onPress={select}
-              className={`h-full justify-center border-b-2 px-3 ${sale.current ? 'border-primary' : 'border-transparent'}`}
+              className={`h-full justify-center border-b-2 px-3 web:hover:bg-accent active:bg-accent ${sale.current ? 'border-primary' : 'border-transparent'}`}
               {...spacePressProps(select)}>
               <Text testID={`open-sale-tab-${sale.id}-who`} numberOfLines={1}
                 className={sale.current ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}>{who(sale, t)}</Text>
@@ -185,7 +187,7 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
       <Animated.View className="h-full overflow-hidden" style={{ width }}>
       <Pressable testID="new-sale-tab" ref={follow(blank)} accessibilityRole="tab" accessibilityLabel={t('pos_cart.new_order')} accessibilityState={{ selected: blank }} aria-selected={blank}
         onPress={pressNew} {...spacePressProps(pressNew)}
-        className={`h-full w-full flex-row items-center justify-center gap-1.5 px-3 ${blank ? 'border-b-2 border-primary' : ''}`}>
+        className={`web:hover:bg-accent active:bg-accent h-full w-full flex-row items-center justify-center gap-1.5 px-3 ${blank ? 'border-b-2 border-primary' : ''}`}>
         <PlusIcon size={18} strokeWidth={1.5} className={blank ? 'text-primary' : undefined} />
         {(blank || (!reduced && label)) && <Animated.View style={{ opacity: fade, flexShrink: 0 }}><Text testID="new-sale-tab-label" className="font-semibold">{t('pos_cart.new_cart_tab')}</Text></Animated.View>}
       </Pressable>
