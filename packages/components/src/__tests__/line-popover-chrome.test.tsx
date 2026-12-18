@@ -13,7 +13,7 @@ vi.mock('react-native', async (importOriginal) => {
 
 afterEach(cleanup);
 
-function open(props: Pick<LinePopoverProps, 'kind' | 'commit' | 'quickDiscounts'>) {
+function open(props: Pick<LinePopoverProps, 'kind' | 'commit' | 'quickDiscounts' | 'onRemove'> & Partial<Pick<LinePopoverProps, 'value'>>) {
   render(<><LinePopover lineName="Shirt" currency="EUR" value={props.kind === 'price' ? 1250 : 1} onApply={() => null} {...props} /><PortalHost /></>);
   fireEvent.click(screen.getByRole('button', { name: `Edit ${props.kind} of Shirt` }));
 }
@@ -38,6 +38,25 @@ it('Done is an unfilled cell with a primary ✓', () => {
   const ink = done.querySelector('svg')?.getAttribute('class')?.split(/\s+/);
   expect(ink).toContain('text-primary');
   expect(ink).not.toContain('text-primary-foreground');
+});
+
+it('the quantity stepper row draws v2\'s flat cells under a hairline', () => {
+  open({ kind: 'quantity', commit: 'close', value: 3 });
+  const row = classes(screen.getByTestId('quantity-popover-steppers'));
+  expect(row).toContain('border-b');
+  expect(row).toContain('border-border');
+  for (const cell of ['step-down', 'qty', 'step-up']) {
+    const face = classes(screen.getByTestId(`quantity-popover-${cell}`));
+    for (const token of ['border', 'border-input', 'border-border', 'bg-card']) expect(face).not.toContain(token);
+    if (cell !== 'qty') expect(face).toContain('active:bg-accent');
+  }
+});
+
+it('at 1 the trash cell is flat too', () => {
+  open({ kind: 'quantity', commit: 'close', value: 1, onRemove: () => {} });
+  const face = classes(screen.getByTestId('quantity-popover-remove'));
+  expect(face).toContain('active:bg-accent');
+  for (const token of ['border', 'border-border', 'bg-card']) expect(face).not.toContain(token);
 });
 
 it('quick keys rest as plain primary text between hairlines; the lit one is filled', () => {
