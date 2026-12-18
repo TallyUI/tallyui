@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderDetailActions } from '../order/order-detail-actions';
+import { renderedClasses } from './fiber';
 
 afterEach(cleanup);
 
@@ -34,5 +35,24 @@ describe('OrderDetailActions', () => {
     fireEvent.click(screen.getByTestId('order-detail-delete'));
     fireEvent.click(screen.getByTestId('order-detail-delete-dialog-confirm'));
     expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('D1: Delete and Refund are 44 px with a red border and neutral labels', () => {
+    render(<OrderDetailActions orderNumber="#1" onDelete={vi.fn()} onRefund={vi.fn()} />);
+    for (const [action, label] of [['delete', 'Delete'], ['refund', 'Refund']]) {
+      const button = renderedClasses(screen.getByTestId(`order-detail-${action}`));
+      expect(button).toEqual(expect.arrayContaining(['h-11', 'border-destructive']));
+      expect(button).not.toContain('bg-destructive');
+      const text = renderedClasses(screen.getByText(label));
+      expect(text).toContain('text-foreground');
+      expect(text).not.toContain('text-destructive');
+    }
+  });
+
+  it('D2: Sync, Close, Receipt and Re-open are 44 px', () => {
+    render(<OrderDetailActions orderNumber="#1" onSync={vi.fn()} onClose={vi.fn()} onReceipt={vi.fn()} onReopen={vi.fn()} />);
+    for (const action of ['sync', 'close', 'receipt', 'reopen']) {
+      expect(renderedClasses(screen.getByTestId(`order-detail-${action}`))).toContain('h-11');
+    }
   });
 });

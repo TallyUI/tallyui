@@ -41,18 +41,18 @@ export function OrderDetailActions({
       {/* v2's pinned order footer (orders/edit/view.tsx): Delete, Refund and Sync on the left; Close, Receipt and Re-open on the right. */}
       <View testID="order-detail-actions" className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border p-4">
         <View className="min-w-0 shrink flex-row flex-wrap gap-2">
-          {onDelete && <Button variant="outline" className="border-destructive" testID="order-detail-delete" onPress={() => setDeleteOpen(true)}>
-            <UIText className="text-destructive">{t('order_detail_actions.delete')}</UIText></Button>}
-          {onRefund && <Button variant="outline" className="border-destructive" testID="order-detail-refund" onPress={onRefund}>
-            <UIText className="text-destructive">{t('order_detail_actions.refund')}</UIText></Button>}
-          {onSync && <Button variant="outline" testID="order-detail-sync" onPress={onSync} disabled={syncDisabled}
+          {onDelete && <Button variant="outline" className="h-11 border-destructive" testID="order-detail-delete" onPress={() => setDeleteOpen(true)}>
+            <UIText>{t('order_detail_actions.delete')}</UIText></Button>}
+          {onRefund && <Button variant="outline" className="h-11 border-destructive" testID="order-detail-refund" onPress={onRefund}>
+            <UIText>{t('order_detail_actions.refund')}</UIText></Button>}
+          {onSync && <Button variant="outline" className="h-11" testID="order-detail-sync" onPress={onSync} disabled={syncDisabled}
             accessibilityState={{ disabled: syncDisabled }}><UIText>{t('order_detail_actions.sync')}</UIText></Button>}
         </View>
         <View className="ml-auto flex-row flex-wrap gap-2">
-          {onClose && <Button variant="outline" testID="order-detail-close" onPress={onClose}><UIText>{t('common.close')}</UIText></Button>}
-          {onReceipt && <Button variant="outline" testID="order-detail-receipt" onPress={onReceipt}><UIText>{t('common.receipt')}</UIText></Button>}
+          {onClose && <Button variant="outline" className="h-11" testID="order-detail-close" onPress={onClose}><UIText>{t('common.close')}</UIText></Button>}
+          {onReceipt && <Button variant="outline" className="h-11" testID="order-detail-receipt" onPress={onReceipt}><UIText>{t('common.receipt')}</UIText></Button>}
           {hostActions ? actions : null}
-          {onReopen && <Button testID="order-detail-reopen" onPress={onReopen} disabled={reopenDisabled}
+          {onReopen && <Button className="h-11" testID="order-detail-reopen" onPress={onReopen} disabled={reopenDisabled}
             accessibilityState={{ disabled: reopenDisabled }}><UIText>{t('order_detail_actions.reopen')}</UIText></Button>}
         </View>
       </View>
