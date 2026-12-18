@@ -10,7 +10,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, Pressable: withClass(rn.Pressable), View: withClass(rn.View) };
+  return { ...rn, Pressable: withClass(rn.Pressable), View: withClass(rn.View), Text: withClass(rn.Text) };
 });
 
 afterEach(cleanup);
@@ -332,5 +332,30 @@ describe('PrintingSettings template routing', () => {
     show({ templates });
     openDelete();
     expect(screen.getByText('Receipts routed to it print with Auto instead.')).toBeTruthy();
+  });
+
+  it('P9: the type chip is a filled muted chip with no border, at the right end of the title', () => {
+    show({ templates });
+    for (const id of ['template-row-t80-type', 'template-row-html-type', 'template-row-z-type']) {
+      const classes = variantClass(id);
+      expect(classes).toContain('bg-muted');
+      expect(classes).toContain('shrink-0');
+      expect(classes).not.toMatch(/\bborder\b/);
+    }
+    const title = screen.getByText('Thermal receipt');
+    const chip = screen.getByTestId('template-row-t80-type');
+    const select = screen.getByTestId('template-row-t80-printer-select');
+    expect(title.getAttribute('data-class')).toContain('flex-1');
+    expect(title.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chip.compareDocumentPosition(select) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chip.parentElement).toBe(title.parentElement);
+  });
+
+  it('P10: a hairline runs between template rows, never above the first of a section', () => {
+    show({ templates });
+    expect(variantClass('template-row-t80')).not.toContain('border-t');
+    expect(variantClass('template-row-html')).toContain('border-t');
+    expect(variantClass('template-row-html')).toContain('border-border');
+    expect(variantClass('template-row-z')).not.toContain('border-t');
   });
 });
