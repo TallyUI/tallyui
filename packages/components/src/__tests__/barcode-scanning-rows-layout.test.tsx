@@ -112,7 +112,7 @@ describe('BarcodeScanningSettings row layout', () => {
     expect(action).toBe(column?.nextElementSibling);
   });
 
-  it("(BR7) a saved scanner row, the registered hint and the Sound theme rows keep v2's inset", () => {
+  it("(BR7) a saved scanner row and the Sound theme rows keep v2's inset; the registered hint has none", () => {
     render(<BarcodeScanningSettings values={values} onChange={vi.fn()} sound={{
       values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
       onChange: vi.fn(), onTest: vi.fn(),
@@ -127,7 +127,7 @@ describe('BarcodeScanningSettings row layout', () => {
     expect(profile).toContain('py-3');
     expect(profile).not.toContain('px-4');
     const hint = screen.getByTestId('scanner-registered-hint').getAttribute('data-class')?.split(' ');
-    expect(hint).toContain('py-3');
+    expect(hint).not.toContain('py-3');
     expect(hint).not.toContain('px-4');
     const label = screen.getByText('Sound theme').getAttribute('data-class')?.split(' ');
     expect(label).toContain('pl-4');
@@ -185,6 +185,48 @@ describe('BarcodeScanningSettings row layout', () => {
       expect(tokens).not.toContain('text-foreground');
       expect(tokens).not.toContain('font-medium');
     }
+  });
+
+  it("(BR10) the Scanner lines sit in v2's gap-2 pt-1 stack, with no padding of their own", async () => {
+    await React.act(async () => {
+      render(<BarcodeScanningSettings values={values} onChange={vi.fn()} inputSources={{
+        profiles: [], controls: { hid: device, serial: device }, onRemove: vi.fn(), onOpenGuide: vi.fn(),
+      }} />);
+    });
+    const noSetup = screen.getByTestId('scanner-no-setup-needed');
+    const stack = noSetup.parentElement!;
+    expect(stack.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['gap-2', 'pt-1']));
+    expect(noSetup.getAttribute('data-class')?.split(' ')).not.toContain('py-3');
+    const list = screen.getByTestId('scanner-device-list');
+    expect(list.parentElement).toBe(stack);
+    expect(list.children.length).toBe(0);
+    const guide = screen.getByTestId('scanner-setup-guide-link');
+    const tokens = guide.getAttribute('data-class')?.split(' ');
+    expect(tokens).toEqual(expect.arrayContaining(['h-auto', 'py-0', 'px-0', 'self-start']));
+    expect(tokens).not.toContain('h-11');
+    expect(guide.parentElement).toBe(stack);
+    const row = screen.getByText('Direct connection').parentElement?.parentElement;
+    expect(stack.contains(row!)).toBe(true);
+    const children = Array.from(stack.children);
+    expect(children.indexOf(noSetup)).toBeLessThan(children.indexOf(list));
+    expect(children.indexOf(list)).toBeLessThan(children.indexOf(guide));
+  });
+
+  it('(BR11) saved scanners sit in the always-drawn list and the hint follows it in the stack', async () => {
+    await React.act(async () => {
+      render(<BarcodeScanningSettings values={values} onChange={vi.fn()} inputSources={{
+        profiles: [{
+          deviceKey: 'hid:1:2', name: 'Desk', connectionType: 'hid-pos', deviceName: '',
+          vendorId: 1, productId: 2, createdAt: '2026-12-17T00:00:00.000Z',
+        }],
+        controls: { hid: device, serial: device }, onRemove: vi.fn(), onOpenGuide: vi.fn(),
+      }} />);
+    });
+    const list = screen.getByTestId('scanner-device-list');
+    expect(list.contains(screen.getByTestId('scanner-profile-hid:1:2'))).toBe(true);
+    const hint = screen.getByTestId('scanner-registered-hint');
+    expect(hint.parentElement).toBe(list.parentElement);
+    expect(hint.previousElementSibling).toBe(list);
   });
 });
 

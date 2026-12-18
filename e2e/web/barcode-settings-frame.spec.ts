@@ -98,6 +98,25 @@ test.describe('at 1280x800', () => {
       expect(color).not.toBe(noSetup);
     }
   });
+
+  test("F9: the Scanner section's lines sit in v2's 8 px stack", async ({ page }) => {
+    // v2's VStack space="sm" pt-1 leaves two gaps around the empty device list.
+    await page.goto(ROUTE);
+    const header = await page.getByTestId('barcode-input-sources').locator('xpath=./*[1]').boundingBox();
+    const noSetup = await page.getByTestId('scanner-no-setup-needed').boundingBox();
+    let guide = await page.getByTestId('scanner-setup-guide-link').boundingBox();
+    const direct = await page.getByText('Direct connection', { exact: true }).locator('xpath=../..').boundingBox();
+    expect(Math.abs(noSetup!.y - (header!.y + header!.height) - 8)).toBeLessThanOrEqual(1);
+    expect(Math.abs(guide!.y - (noSetup!.y + noSetup!.height) - 16)).toBeLessThanOrEqual(1);
+    expect(Math.abs(direct!.y - (guide!.y + guide!.height) - 8)).toBeLessThanOrEqual(1);
+
+    await page.goto(`${ROUTE}?sources=1`);
+    const list = await page.getByTestId('scanner-device-list').boundingBox();
+    const hint = await page.getByTestId('scanner-registered-hint').boundingBox();
+    guide = await page.getByTestId('scanner-setup-guide-link').boundingBox();
+    expect(Math.abs(hint!.y - (list!.y + list!.height) - 8)).toBeLessThanOrEqual(1);
+    expect(Math.abs(guide!.y - (hint!.y + hint!.height) - 8)).toBeLessThanOrEqual(1);
+  });
 });
 
 test.describe('at 375x667', () => {

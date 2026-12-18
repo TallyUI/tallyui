@@ -79,7 +79,11 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
       testID="barcode-input-sources" description={empty
       ? t('barcode_sources.empty_description')
       : undefined}>
-      {empty && <Text testID="scanner-no-setup-needed" className="py-3 text-sm font-medium text-foreground">{t('barcode_sources.no_setup_hint')}</Text>}
+      {/* v2's input sources stack is a VStack with gap-2 and pt-1. */}
+      <View className="gap-2 pt-1">
+        {empty && <Text testID="scanner-no-setup-needed" className="text-sm font-medium text-foreground">{t('barcode_sources.no_setup_hint')}</Text>}
+        {/* Like v2's DeviceList, this always renders so its empty box and two gaps leave 16 px between the no-setup line and the guide link. */}
+        <View testID="scanner-device-list">
       {profiles.map((profile) => {
         const { connectionType, deviceKey, vendorId, productId, serviceUuid } = profile;
         const id = `scanner-profile-${deviceKey}`;
@@ -114,17 +118,16 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
           </View>
         );
       })}
-      {!empty && <Text testID="scanner-registered-hint" className="py-3 text-xs text-muted-foreground">
-        {t('barcode_sources.registered_description')}
-      </Text>}
-      {onOpenGuide && (
-        <View className="pb-4">
-          <Button testID="scanner-setup-guide-link" variant="link" size="sm" role="link" className="h-11 self-start gap-1 px-0" onPress={onOpenGuide}>
+        </View>
+        {!empty && <Text testID="scanner-registered-hint" className="text-xs text-muted-foreground">
+          {t('barcode_sources.registered_description')}
+        </Text>}
+        {onOpenGuide && (
+          <Button testID="scanner-setup-guide-link" variant="link" size="sm" role="link" className="h-auto self-start gap-1 px-0 py-0" onPress={onOpenGuide}>
             <Text className="text-xs">{t('barcode_sources.guide')}</Text>
             <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
           </Button>
-        </View>
-      )}
+        )}
       <Dialog open={open} onOpenChange={(nextOpen) => {
         setDraft('');
         setError('');
@@ -182,6 +185,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
           )}
         </DialogContent>
       </Dialog>
+      </View>
     </SettingsGroup>
   );
 }
