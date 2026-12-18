@@ -257,6 +257,18 @@ const DropdownMenuSubContent = React.forwardRef<
     focusFirst.current = false;
     firstItem(node)?.focus({ preventScroll: true });
   }, [open, content, focusFirst]);
+  // The primitives capture Escape, so return focus on close unless the root has removed the trigger.
+  React.useEffect(() => {
+    const node = content.current;
+    if (Platform.OS !== 'web' || !open || !node) return;
+    return () => {
+      const { current: target } = trigger;
+      const active = document.activeElement;
+      if (target?.isConnected && (active === document.body || !active || node.contains(active))) {
+        target.focus({ preventScroll: true });
+      }
+    };
+  }, [open, content, trigger]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
     if (event.defaultPrevented || event.key !== 'ArrowLeft') return;
