@@ -56,7 +56,7 @@ test.describe('at 1280x800', () => {
     await expect(page.getByTestId('settings-barcode-threshold')).toBeVisible();
   });
 
-  test("P5: the sections are flat, split by rules, rows at the title's edge", async ({ page }) => {
+  test("P6: the sections are flat, split by rules, rows at the title's edge", async ({ page }) => {
     await page.goto(ROUTE);
     const card = page.getByTestId('settings-card');
     const heading = await card.getByRole('heading', { name: 'Printers', exact: true }).boundingBox();
