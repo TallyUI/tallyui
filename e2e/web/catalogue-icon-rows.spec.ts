@@ -39,4 +39,19 @@ test.describe('Catalogue icon rows', () => {
     await expect(settings).toHaveCSS('border-top-width', '0px');
     await expect(row.getByText('Settings', { exact: true })).toBeHidden();
   });
+
+  test('the open scan button keeps no fill and inks its glyph primary', async ({ page }) => {
+    await page.goto('/pos/catalogue-search-row');
+    const scan = page.getByTestId('catalogue-search-row').getByTestId('camera-scan-button');
+    const glyph = scan.locator('svg');
+    const closedColour = await glyph.evaluate((svg) => getComputedStyle(svg).color);
+    await scan.click();
+    await expect(scan).toHaveAttribute('aria-expanded', 'true');
+    // Read the settled fill: the pointer off the button and its colour transition finished.
+    await page.mouse.move(5, 700);
+    await scan.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    await expect(scan).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(glyph).toHaveClass(/\btext-primary\b/);
+    await expect(glyph).not.toHaveCSS('color', closedColour);
+  });
 });

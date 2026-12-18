@@ -17,12 +17,13 @@ export interface CameraScanButtonProps {
 export function CameraScanButton({ open, onPress, testID = 'camera-scan-button' }: CameraScanButtonProps) {
   const t = useT();
   const label = open ? t('pos_products.camera_scan_close') : t('pos_products.camera_scan_open');
+  const tone = open ? 'text-primary' : 'text-muted-foreground';
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <IconButton variant={open ? 'secondary' : 'ghost'} testID={testID} accessibilityLabel={label}
+        <IconButton variant="ghost" testID={testID} accessibilityLabel={label}
           accessibilityState={{ expanded: open }} aria-expanded={open} onPress={onPress}>
-          <View className={open ? 'text-secondary-foreground' : 'text-muted-foreground'}><ScanIcon size={20} className={open ? 'text-secondary-foreground' : 'text-muted-foreground'} /></View>
+          <View className={tone}><ScanIcon size={20} className={tone} /></View>
           <MinTargetBand square />
         </IconButton>
       </TooltipTrigger>

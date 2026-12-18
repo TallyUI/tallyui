@@ -122,6 +122,7 @@ export function POSLayout({
       ) : tabBar === 'bottom' ? (
         // v2's phone tab bar (apps/main/components/pos-phone-tab-bar.tsx). Both panes stay mounted, as v2's
         // `lazy: false` keeps both tabs: the scan handler lives in Products and the cart keeps its state.
+        // Each tab's `py-1` keeps the bar at v2's ~64 px (sale-phone.jpg).
         <>
           <View className="flex-1">
             <View className={activeTab === 'browse' ? 'flex-1' : 'hidden'}>{browseSlot}</View>
@@ -136,7 +137,7 @@ export function POSLayout({
                 const choose = () => setActiveTab(tab);
                 return (
                   <Pressable key={tab} role="tab" aria-selected={active} onPress={choose}
-                    testID={tab === 'browse' ? 'pos-tab-products' : 'pos-tab-cart'} className="flex-1 items-center gap-1 py-2"
+                    testID={tab === 'browse' ? 'pos-tab-products' : 'pos-tab-cart'} className="flex-1 items-center gap-1 py-1"
                     {...spacePressProps(choose)}>
                     <View className="relative">
                       <Icon size={20} className={tone} />

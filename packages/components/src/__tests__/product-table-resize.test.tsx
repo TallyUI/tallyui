@@ -271,3 +271,22 @@ it('C-bar2: a mouse focus leaves the bar hidden until a key is pressed', () => {
   fireEvent.blur(handle());
   expect(bar.getAttribute('data-class')).toContain('bg-transparent');
 });
+
+it('C-bar3: any key on a mouse-focused handle shows the bar, not only the arrows', () => {
+  table();
+  layout();
+  const bar = screen.getByTestId('product-table-resize-a-bar');
+  focusVisible(false);
+  fireEvent.focus(handle());
+  expect(bar.getAttribute('data-class')).toContain('bg-transparent');
+  press('Home');
+  expect(bar.getAttribute('data-class')).toContain('bg-border');
+  fireEvent.blur(handle());
+  expect(bar.getAttribute('data-class')).toContain('bg-transparent');
+  fireEvent.focus(handle());
+  expect(bar.getAttribute('data-class')).toContain('bg-transparent');
+  press('Enter');
+  expect(bar.getAttribute('data-class')).toContain('bg-border');
+  fireEvent.blur(handle());
+  expect(bar.getAttribute('data-class')).toContain('bg-transparent');
+});

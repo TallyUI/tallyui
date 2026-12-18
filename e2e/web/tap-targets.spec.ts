@@ -4,8 +4,9 @@ import { test, expect, type Page } from '@playwright/test';
 // measured as the span where a touch lands on the control, while the drawn control keeps its size.
 const VIEWPORT = { width: 390, height: 844 };
 const SCALES = ['compact', 'regular'] as const;
-const FIXED = ['register-bar-menu', 'camera-scan-button', 'tab-products', 'tab-cart', 'view-toggle-grid', 'view-toggle-table'];
-const SQUARE = ['register-bar-menu', 'camera-scan-button'];
+const FIXED = ['register-bar-menu', 'camera-scan-button', 'tab-products', 'tab-cart', 'view-toggle-grid', 'view-toggle-table',
+  'tap-targets-record-close'];
+const SQUARE = ['register-bar-menu', 'camera-scan-button', 'tap-targets-record-close'];
 // 44 px less one 0.5 px probe step.
 const MIN_EXTENT = 43.5;
 
@@ -79,6 +80,18 @@ test.describe('tap targets under a coarse pointer', () => {
       for (const id of SQUARE) {
         expect.soft(measured[id].horizontal, `${id} horizontal extent at ${scale}`).toBeGreaterThanOrEqual(MIN_EXTENT);
       }
+    });
+
+    test(`the dialog close's hit extent is at least 44 px both ways at ${scale}`, async ({ page }) => {
+      await open(page, scale);
+      await page.getByTestId('tap-targets-dialog-open').tap();
+      await expect(page.getByTestId('tap-targets-dialog-close')).toBeVisible();
+      // The dialog opens from 0.95 scale; measure once its open motion has ended.
+      await expect(page.getByTestId('tap-targets-dialog')).toHaveCSS('opacity', '1');
+      const measured = await extents(page, ['tap-targets-dialog-close']);
+      console.log(`dialog close hit extent at ${scale}: ${JSON.stringify(measured)}`);
+      expect.soft(measured['tap-targets-dialog-close'].vertical, `dialog close vertical extent at ${scale}`).toBeGreaterThanOrEqual(MIN_EXTENT);
+      expect.soft(measured['tap-targets-dialog-close'].horizontal, `dialog close horizontal extent at ${scale}`).toBeGreaterThanOrEqual(MIN_EXTENT);
     });
 
     test(`every control is drawn at its fine-pointer size at ${scale}`, async ({ page, browser, baseURL }) => {

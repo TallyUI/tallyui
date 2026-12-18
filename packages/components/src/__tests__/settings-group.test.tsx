@@ -120,4 +120,14 @@ describe('SettingsGroup', () => {
     rerender(<SettingsGroup title="General" variant="card">{null}</SettingsGroup>);
     expect(screen.getByText('General').parentElement?.getAttribute('data-class')).toBe('px-4 py-2');
   });
+
+  it('(SG8) flat titles use the section size and card titles keep their defaults', () => {
+    const { rerender } = render(<SettingsGroup title="General" variant="flat">{null}</SettingsGroup>);
+    const title = screen.getByText('General').getAttribute('data-class')?.split(' ');
+    expect(title).toContain('text-base');
+    expect(title).toContain('font-semibold');
+    expect(title).not.toContain('text-sm');
+    rerender(<SettingsGroup title="General" variant="card">{null}</SettingsGroup>);
+    expect(screen.getByText('General').getAttribute('data-class')).toBe('text-sm font-semibold text-foreground');
+  });
 });

@@ -1,9 +1,12 @@
 import type { Order, ParkedOrderSummary } from '../order';
+import { addressPersonName, saleAddresses } from '../order/sale-addresses';
 
 /** One tab of the till's open sales: the current sale or a parked draft (v2 cart/tabs.tsx). */
 export interface OpenSale {
   id: string;
   customerName?: string;
+  /** The sale's billing first and last name (v2 tab-who.ts); the tab names a guest by it. */
+  billingName?: string;
   itemCount: number;
   firstItem?: string;
   totalMinor: number;
@@ -34,12 +37,15 @@ export function openSales(order: Order, parked: readonly ParkedOrderSummary[]): 
   const live = order.lineItems.length > 0 || !!order.fees?.length || !!order.shipping?.length;
   const sales: OpenSale[] = parked.filter((draft) => draft.id !== order.id).map((draft) => ({
     id: draft.id, customerName: draft.customerName, itemCount: draft.itemCount, firstItem: draft.firstItem,
+    ...(draft.billingName ? { billingName: draft.billingName } : {}),
     totalMinor: draft.totalMinor, paidMinor: draft.paidMinor ?? 0, balanceDueMinor: draft.balanceDueMinor ?? 0, current: false,
     parkedAt: draft.parkedAt || undefined, ...(draft.parkedBy ? { parkedBy: draft.parkedBy } : {}),
   }));
   if (live) {
+    const billingName = addressPersonName(saleAddresses(order).billing);
     sales.push({
       id: order.id, customerName: order.customer?.name || undefined, itemCount: order.lineItems.length,
+      ...(billingName ? { billingName } : {}),
       firstItem: order.lineItems[0]?.name, totalMinor: order.totalMinor, paidMinor: order.paidMinor,
       balanceDueMinor: order.balanceDueMinor, current: true,
     });

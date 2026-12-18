@@ -54,8 +54,10 @@ const DropdownMenuContent = React.forwardRef<
     (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
     if (event.defaultPrevented || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     const node = event.currentTarget;
-    const items = Array.from(node.querySelectorAll<HTMLElement>('[role="menuitem"],[role="checkbox"],[role="radio"]'))
-      .filter((item) => item.closest('[role="menu"]') === node && item.getAttribute('aria-disabled') !== 'true');
+    const menu = (event.target as HTMLElement).closest('[role="menu"]');
+    if (!menu || !node.contains(menu)) return;
+    const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"],[role="checkbox"],[role="radio"]'))
+      .filter((item) => item.closest('[role="menu"]') === menu && item.getAttribute('aria-disabled') !== 'true');
     if (!items.length) return;
     event.preventDefault();
     const i = items.findIndex((item) => item === document.activeElement);
@@ -66,6 +68,11 @@ const DropdownMenuContent = React.forwardRef<
       case 'Home': items[0].focus(); break;
       case 'End': items[last].focus(); break;
     }
+  };
+  const onContextMenu = (event: React.MouseEvent<HTMLElement>) => {
+    (props as { onContextMenu?: React.MouseEventHandler }).onContextMenu?.(event);
+    // The Menu key's contextmenu can arrive after focus moves into our menu. Keep the browser's menu from opening over it.
+    event.preventDefault();
   };
   return (
     <DropdownMenuPrimitive.Portal>
@@ -82,7 +89,7 @@ const DropdownMenuContent = React.forwardRef<
           className,
         )}
         {...props}
-        {...(Platform.OS === 'web' && { tabIndex: -1 as const, onKeyDown })}
+        {...(Platform.OS === 'web' && { tabIndex: -1 as const, onKeyDown, onContextMenu })}
       />
     </DropdownMenuPrimitive.Portal>
   );

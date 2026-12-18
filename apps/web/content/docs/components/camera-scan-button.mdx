@@ -15,7 +15,7 @@ import { CameraScanButton } from '@tallyui/components';
 <CameraScanButton open={scannerOpen} onPress={() => setScannerOpen((open) => !open)} />
 ```
 
-A scan icon button with a tooltip, ported from WCPOS v2. It does not open anything itself: the app keeps the open state and shows [CameraScannerPanel](./camera-scanner-panel) when it is true. While `open` is true the button is drawn in the secondary style, its label and tooltip read "Close barcode scanner" (otherwise "Scan barcode with camera"), and it reports itself as expanded to assistive technology.
+A scan icon button with a tooltip, ported from WCPOS v2. It does not open anything itself: the app keeps the open state and shows [CameraScannerPanel](./camera-scanner-panel) when it is true. While `open` is true the button keeps its plain look and its scan icon turns the primary colour, its label and tooltip read "Close barcode scanner" (otherwise "Scan barcode with camera"), and it reports itself as expanded to assistive technology.
 
 ## Props
 

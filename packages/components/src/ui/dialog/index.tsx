@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View, Text, Pressable, Animated, Dimensions, Platform } from 'react-native';
 import { Dialog as DialogPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { MinTargetBand } from '../../scale/min-target';
 import { useShortcutBlock } from '../../shell/shortcuts';
 import { useOverlayMotion, SHEET_MOTION, DIALOG_MOTION } from './motion';
 import { IconButton } from '../icon-button';
@@ -51,7 +52,7 @@ const DialogContent = React.forwardRef<
   const close = showClose ? (
     <View className="absolute right-4 top-4">
       <DialogClose asChild>
-        <IconButton variant="ghost" size="sm" testID={props.testID ? `${props.testID}-close` : 'dialog-close'} accessibilityLabel={closeLabel}><XIcon size={18} /></IconButton>
+        <IconButton variant="ghost" size="sm" testID={props.testID ? `${props.testID}-close` : 'dialog-close'} accessibilityLabel={closeLabel}><XIcon size={18} /><MinTargetBand square /></IconButton>
       </DialogClose>
     </View>
   ) : null;

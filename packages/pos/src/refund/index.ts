@@ -5,4 +5,4 @@ export { addPosRefundCollection, PosRefundOpenClosedError, posRefundsLogger, POS
 export { submitOrderRefund, RefundAnswerPendingError } from './submit-order-refund';
 export { refundableLines, priceRefund } from './refundable-lines';
 export { refundTaxOf, type PosRefundTax, type PosRefundTaxRate } from './refund-tax';
-export type { RefundableOrderLine, EarlierRefund, RefundableLine, PricedRefundLine, PricedRefund } from './refundable-lines';
+export type { RefundableOrderLine, EarlierRefund, RefundableLine, PricedRefundLine, PricedRefund, UnroundedRefundBasis } from './refundable-lines';

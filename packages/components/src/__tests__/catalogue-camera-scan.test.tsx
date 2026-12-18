@@ -4,6 +4,7 @@ import { medusaConnector } from '@tallyui/connector-medusa';
 import { Catalogue } from '../sale/catalogue';
 import { CameraScanButton } from '../product/camera-scan-button';
 import type { ViewfinderProps } from '../product/scanner-viewfinder';
+import { renderedClasses } from './fiber';
 
 const traits = medusaConnector.traits.product;
 const FakeViewfinder = (_props: ViewfinderProps) => null;
@@ -83,13 +84,18 @@ describe('CameraScanButton icon colour', () => {
   afterEach(cleanup);
   const classOf = () => (screen.getByTestId('camera-scan-button').querySelector('svg')?.getAttribute('class') ?? '').split(/\s+/);
 
-  it('is muted when closed and text-secondary-foreground when open', () => {
+  it('is muted when closed and text-primary when open, with no fill', () => {
     render(<CameraScanButton open={false} onPress={vi.fn()} />);
     expect(classOf()).toContain('text-muted-foreground');
+    expect(classOf()).not.toContain('text-primary');
     expect(classOf()).not.toContain('text-foreground');
     expect(classOf()).not.toContain('text-secondary-foreground');
+    expect(renderedClasses(screen.getByTestId('camera-scan-button'))).not.toContain('bg-secondary');
     cleanup();
     render(<CameraScanButton open onPress={vi.fn()} />);
-    expect(classOf()).toContain('text-secondary-foreground');
+    expect(classOf()).toContain('text-primary');
+    expect(classOf()).not.toContain('text-muted-foreground');
+    expect(classOf()).not.toContain('text-secondary-foreground');
+    expect(renderedClasses(screen.getByTestId('camera-scan-button'))).not.toContain('bg-secondary');
   });
 });

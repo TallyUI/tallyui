@@ -4,12 +4,23 @@
  */
 import type { OrderRefundLine } from '../types'
 import type { StoreOrderLine } from '../types/orders'
+import { minorUnitDigits } from '../money'
 import { roundRatio } from './round-ratio'
 
 /** The fields of an order line this needs; a StoreOrderLine fits. */
 export type RefundableOrderLine = Pick<StoreOrderLine, 'id' | 'quantity' | 'totalMinor' | 'taxMinor' | 'soldTotalMinor' | 'soldTaxMinor'>;
 /** Earlier refund lines; negative quantities count by magnitude. */
 export interface EarlierRefund { lines: ReadonlyArray<Pick<OrderRefundLine, 'orderLineId' | 'quantity'>> }
+
+/** The store's unrounded line values (TallyUI#2495, medusapos#1407). */
+export interface UnroundedRefundBasis {
+  /** ISO 4217 code; its minor-unit digits (minorUnitDigits: 0, 2 or 3) scale grossMajor. */
+  currency: string;
+  /** Each line's unrounded gross (net plus tax) for its whole quantity, as an exact non-negative major-unit decimal, e.g. "11.781". A line left out uses its basis gross (pricingBase net + tax). */
+  lines: ReadonlyArray<{ orderLineId: string; grossMajor: string }>;
+  /** What earlier refunds already took on the order's lines (line amounts only: no shipping, adjustment or cash rounding), in minor units. Absent: the cap this rule gives the earlier quantities, T(before). */
+  refundedMinor?: number;
+}
 
 /** Remaining quantities and amounts, with earlier refund magnitudes capped at the line quantity. */
 export interface RefundableLine {
@@ -72,6 +83,7 @@ export function refundableLines(
 /** Prices requested quantities with cumulative shares, clamping them to what remains refundable. */
 export function priceRefund(
   lines: readonly RefundableOrderLine[], refunds: readonly EarlierRefund[], request: readonly OrderRefundLine[],
+  unrounded?: UnroundedRefundBasis,
 ): PricedRefund {
   const available = refundableLines(lines, refunds);
   const seen = new Set<string>();
@@ -96,6 +108,92 @@ export function priceRefund(
     result.netMinor += netMinor;
     result.taxMinor += taxMinor;
     result.totalMinor += totalMinor;
+  }
+  if (unrounded === undefined) return result;
+
+  const scale = 10n ** BigInt(minorUnitDigits(unrounded.currency));
+  const gross = new Map<string, { numerator: bigint; denominator: bigint }>();
+  for (const { orderLineId, grossMajor } of unrounded.lines) {
+    if (gross.has(orderLineId) || !lines.some((line) => line.id === orderLineId)) {
+      throw new RangeError('Unrounded line ids must be unique and belong to the order');
+    }
+    if (typeof grossMajor !== 'string' || !/^\d+(\.\d+)?$/.test(grossMajor)) {
+      throw new RangeError('Unrounded gross must be a non-negative decimal');
+    }
+    const [whole, fraction = ''] = grossMajor.split('.');
+    gross.set(orderLineId, { numerator: BigInt(whole + fraction) * scale, denominator: 10n ** BigInt(fraction.length) });
+  }
+
+  // Use the least common denominator of unit values so only the order-wide sum is floored.
+  let paid = 0n;
+  let denominator = 1n;
+  const units = new Map<string, { numerator: bigint; denominator: bigint }>();
+  for (const line of lines) {
+    if (line.quantity === 0) continue;
+    const [net, tax] = pricingBase(line);
+    if (net < 0 || tax < 0) throw new RangeError('Refund basis net and tax must be non-negative');
+    const linePaid = BigInt(net) + BigInt(tax);
+    paid += linePaid;
+    const value = gross.get(line.id) ?? { numerator: linePaid, denominator: 1n };
+    const divisor = value.denominator * BigInt(line.quantity);
+    units.set(line.id, { numerator: value.numerator, denominator: divisor });
+    let gcd = denominator, remainder = divisor;
+    while (remainder !== 0n) [gcd, remainder] = [remainder, gcd % remainder];
+    denominator = denominator / gcd * divisor;
+  }
+  const { refundedMinor } = unrounded;
+  if (refundedMinor !== undefined && (!Number.isSafeInteger(refundedMinor) || refundedMinor < 0 || BigInt(refundedMinor) > paid)) {
+    throw new RangeError('Earlier line refunds must be a safe integer between zero and the paid amount');
+  }
+  if (result.priced.length === 0) return result;
+
+  const quantities = new Map(result.priced.map((line) => [line.orderLineId, line.quantity]));
+  const weights = new Map<string, bigint>();
+  let before = 0n;
+  let last = true;
+  for (const { orderLineId, refundedQuantity, refundableQuantity } of available) {
+    const unit = units.get(orderLineId);
+    if (!unit) continue;
+    const scaled = unit.numerator * (denominator / unit.denominator);
+    const quantity = quantities.get(orderLineId) ?? 0;
+    before += BigInt(refundedQuantity) * scaled;
+    weights.set(orderLineId, BigInt(quantity) * scaled);
+    if (quantity !== refundableQuantity) last = false;
+  }
+  const selected = [...weights.values()].reduce((sum, weight) => sum + weight, 0n);
+  // A nonempty selection means at least one unit was outstanding before this refund.
+  const beforeFloor = before / denominator;
+  const already = refundedMinor === undefined ? (beforeFloor < paid ? beforeFloor : paid) : BigInt(refundedMinor);
+  const remaining = paid - already;
+  let refund = remaining;
+  if (!last) {
+    const minimum = selected > 0n && remaining > 0n ? 1n : 0n;
+    const difference = (before + selected) / denominator - already;
+    refund = difference < minimum ? minimum : difference > remaining ? remaining : difference;
+  }
+
+  const totalWeight = selected || BigInt(result.priced.length);
+  let leftover = refund;
+  const shares = result.priced.map((line) => {
+    const weight = selected === 0n ? 1n : weights.get(line.orderLineId)!;
+    const product = refund * weight;
+    const share = product / totalWeight;
+    leftover -= share;
+    return { line, share, remainder: product % totalWeight };
+  });
+  // Stable sort preserves request order for equal remainders without reordering priced.
+  shares.sort((a, b) => a.remainder > b.remainder ? -1 : a.remainder < b.remainder ? 1 : 0);
+  result.netMinor = 0;
+  result.taxMinor = 0;
+  result.totalMinor = 0;
+  for (const { line, share } of shares) {
+    line.totalMinor = Number(share + (leftover > 0n ? 1n : 0n));
+    if (leftover > 0n) leftover--;
+    line.taxMinor = Math.min(line.taxMinor, line.totalMinor);
+    line.netMinor = line.totalMinor - line.taxMinor;
+    result.netMinor += line.netMinor;
+    result.taxMinor += line.taxMinor;
+    result.totalMinor += line.totalMinor;
   }
   return result;
 }

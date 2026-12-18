@@ -82,5 +82,27 @@ for (const [width, height] of [[1280, 800], [390, 844]] as const) {
       await expect(chip).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true');
       await expect(openMenus(page)).toHaveCount(0);
     });
+
+    test('E6: from the keyboard, Shift+F10 opens a chip menu, the arrows walk it, Escape returns to the chip; the Menu key opens a group pill menu, not its picker', async ({ page }) => {
+      const chip = page.getByTestId('filter-chip-inStock');
+      const pressed = await chip.getAttribute('aria-pressed');
+      const menu = page.getByTestId('chip-menu-inStock');
+      await chip.focus();
+      await page.keyboard.press('Shift+F10');
+      await expect(menu).toBeVisible();
+      await expect(menu).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByTestId('chip-menu-inStock-hide')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+      await expect(chip).toBeFocused();
+      await expect(chip).toHaveAttribute('aria-pressed', pressed!);
+
+      await page.getByTestId('filter-chip-group-brand').focus();
+      await page.keyboard.press('ContextMenu');
+      await expect(page.getByTestId('chip-menu-group-brand')).toBeVisible();
+      await expect(page.getByTestId('filter-chip-group-brand-menu')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+    });
   });
 }
