@@ -194,7 +194,7 @@ describe('Catalogue tileLayout="poster"', () => {
     expect(screen.getAllByTestId('catalogue-loading-band')[0].style.height).toBe('83px');
   });
 
-  it('L8b: the poster skeleton counts rows using the column width plus the 48 px band', () => {
+  it('L8b: the poster skeleton counts rows using the column width (pane less 16 px) plus the 48 px band', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(808);
     render(<Catalogue products={[]} traits={traits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} tileLayout="poster" />);
     const grid = screen.getByTestId('grid');
@@ -210,6 +210,10 @@ describe('Catalogue tileLayout="poster"', () => {
     const rows = screen.getAllByTestId('catalogue-loading-tile').length / columns;
     expect(rows).toBe(Math.ceil(900 / ((808 - 16) / columns + 48)));
     expect(rows).not.toBe(Math.ceil(900 / ((808 - 16) / columns)));
+    act(() => loading.__reactLayoutHandler({ nativeEvent: { layout: { height: 740 } } }));
+    const rows740 = screen.getAllByTestId('catalogue-loading-tile').length / columns;
+    expect(rows740).toBe(Math.ceil(740 / ((808 - 16) / columns + 48)));
+    expect(rows740).not.toBe(Math.ceil(740 / ((808 - 8) / columns + 48)));
   });
 
   it('L9: the fallback initial is hidden from screen readers', () => {

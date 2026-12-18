@@ -1,7 +1,8 @@
 // v2 variable.jpg proof: a photo on each variant tile and a Categories › category › product crumb.
 // Also proves sale-wide.jpg chrome (header and footer on the page grey, bold poster name), dimmed pills
 // and the app's quick filter accessory dimmed and inert in the drill.
-import { useState } from 'react';
+// Also search.jpg's six pills: the Category, Tag and Brand pickers are the app's (filterTerms), and it applies their picks itself.
+import { useMemo, useState } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Stack } from 'expo-router';
 import { Cart, Catalogue } from '@tallyui/components';
@@ -18,7 +19,7 @@ const variation = (id: number, sku: string, price: string, attributes: { name: s
   ({ id, status: 'publish', sku, regular_price: price, stock_status: 'instock', attributes });
 const products = [
   { id: 80, name: 'Tee', type: 'variable', status: 'publish', stock_status: 'instock', images: [{ id: 1, src: square('#2563eb') }],
-    categories: [{ id: 15, name: 'Clothing' }], attributes: [
+    categories: [{ id: 15, name: 'Clothing' }], tags: [{ id: 30, name: 'Summer' }], brands: [{ id: 40, name: 'Acme' }], attributes: [
       { name: 'Size', variation: true, position: 0, options: ['S', 'M', 'L'] },
       { name: 'Colour', variation: true, position: 1, options: ['Red', 'Blue'] },
     ], variation_docs: [
@@ -27,8 +28,15 @@ const products = [
       variation(83, 'TEE-L', '22', [{ name: 'Size', option: 'L' }]),
     ] },
   { id: 90, name: 'Mug', type: 'simple', status: 'publish', sku: 'MUG', regular_price: '8', stock_status: 'instock',
-    categories: [{ id: 16, name: 'Kitchen' }] },
+    categories: [{ id: 16, name: 'Kitchen' }], tags: [{ id: 31, name: 'Gift' }], brands: [{ id: 41, name: 'Zest' }] },
 ];
+const TERM_FIELDS = { category: 'categories', tag: 'tags', brand: 'brands' } as const;
+type TermChip = keyof typeof TERM_FIELDS;
+const TERM_CHIPS = Object.keys(TERM_FIELDS) as TermChip[];
+// The app's picker options: each distinct term once, sorted by label.
+const termOptions = (chip: TermChip) => [...new Map(products.flatMap((product) => product[TERM_FIELDS[chip]]).map((term) => [term.id, term.name]))]
+  .map(([id, name]) => ({ value: String(id), label: name })).sort((a, b) => a.label.localeCompare(b.label));
+const TERM_OPTIONS = { category: termOptions('category'), tag: termOptions('tag'), brand: termOptions('brand') };
 
 function QuickFilterPill() {
   const [on, setOn] = useState(false);
@@ -43,11 +51,18 @@ function QuickFilterPill() {
 function Sale() {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   const phone = useWindowDimensions().width < 768;
+  const [picks, setPicks] = useState<Partial<Record<TermChip, string>>>({});
+  const term = (chip: TermChip) => ({ options: TERM_OPTIONS[chip], value: picks[chip],
+    onChange: (next: string | undefined) => setPicks((current) => ({ ...current, [chip]: next })) });
+  // Catalogue does not apply term picks: the app narrows its products to those carrying every picked term.
+  const picked = useMemo(() => products.filter((product) => TERM_CHIPS.every((chip) => picks[chip] === undefined
+    || product[TERM_FIELDS[chip]].some(({ id }) => String(id) === picks[chip]))), [picks]);
   return <View className={phone ? 'flex-1 bg-background' : 'flex-1 flex-row bg-background'} testID="catalogue-drill-browse-screen">
     <Stack.Screen options={{ title: 'Catalogue drill browse' }} />
     <View className="flex-1">
-      <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} showCategoryNav categoryBrowse="tiles"
-        showFilterBar filterChips={['inStock', 'featured', 'onSale']} tileLayout="poster"
+      <Catalogue products={picked} traits={traits} currency="EUR" lastSyncedAt={null} showCategoryNav categoryBrowse="tiles"
+        showFilterBar filterChips={['inStock', 'featured', 'onSale', 'category', 'tag', 'brand']} tileLayout="poster"
+        filterTerms={{ category: term('category'), tag: term('tag'), brand: term('brand') }} filterBarWrap={phone}
         filterBarAccessory={<QuickFilterPill />}
         variationsStyle="drill" onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
     </View>
