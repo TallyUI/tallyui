@@ -27,10 +27,11 @@ const DialogOverlay = React.forwardRef<
 DialogOverlay.displayName = 'DialogOverlay';
 
 /** Where the content sits: centred (the default; a full-screen flex wrapper centres it, as in v2), or a full-height sheet on the left or right edge, full width on a phone. */
+// WCPOS v2's dialog surface is bg-card.
 const SIDE_CLASS = {
-  center: 'z-50 w-full max-w-lg gap-4 rounded-lg border border-border bg-background p-6 shadow-lg',
-  left: 'fixed left-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-r border-border bg-background p-6 shadow-lg',
-  right: 'fixed right-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-l border-border bg-background p-6 shadow-lg',
+  center: 'z-50 w-full max-w-lg gap-4 rounded-lg border border-border bg-card p-6 shadow-lg',
+  left: 'fixed left-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-r border-border bg-card p-6 shadow-lg',
+  right: 'fixed right-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-l border-border bg-card p-6 shadow-lg',
 } as const;
 
 const DialogContent = React.forwardRef<
