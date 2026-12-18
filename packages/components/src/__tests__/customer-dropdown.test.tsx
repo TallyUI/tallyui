@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorUnauthorizedError, CustomerServiceError, type Customer } from '@tallyui/core';
-import { PortalHost } from '@tallyui/primitives';
+import { Popover, PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { CustomerDropdown, type CustomerDropdownProps } from '../customer/customer-dropdown';
 import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
@@ -84,9 +84,29 @@ describe('CustomerDropdown', () => {
     expect(blurred).not.toContain('ring-2');
   });
 
-  it('CP4 the closed chip keeps the 24 px Guest glyph', () => {
+  it("CP4 the closed chip's Guest glyph is v2's 20 px xs", () => {
     render(ui(props({ selected: null })));
-    expect(classOf(chip().firstElementChild!)).toEqual(expect.arrayContaining(['h-6', 'w-6']));
+    const glyph = classOf(chip().firstElementChild!);
+    expect(glyph).toEqual(expect.arrayContaining(['h-5', 'w-5']));
+    expect(glyph).not.toContain('h-6');
+  });
+
+  it("CP5 the closed chip draws a selected customer's initials on the 20 px avatar, semibold", () => {
+    render(ui(props({ selected: alice })));
+    const avatar = classOf(chip().firstElementChild!);
+    expect(avatar).toEqual(expect.arrayContaining(['h-5', 'w-5', 'shrink-0']));
+    expect(avatar).not.toContain('h-6');
+    const initials = classOf(within(chip()).getByText('AM'));
+    expect(initials).toEqual(expect.arrayContaining(['text-[10px]', 'font-semibold']));
+    expect(initials).not.toContain('font-medium');
+  });
+
+  it('CP6 the search panel opens centred under the chip', () => {
+    render(ui(props()));
+    fireEvent.click(chip());
+    const panel = findFiber(screen.getByTestId('customer-dropdown'), (fiber) => fiber.type === Popover.Content);
+    expect(panel?.memoizedProps?.align).toBe('center');
+    expect(panel?.memoizedProps?.avoidCollisions).not.toBe(false);
   });
 
   it('(SH1) the chip and its name can shrink; the label and pin cannot', () => {

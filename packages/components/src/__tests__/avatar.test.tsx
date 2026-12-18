@@ -31,6 +31,17 @@ describe('Avatar', () => {
     expect(fallback('AL').text).toContain('text-sm');
   });
 
+  it('draws the initials semibold at every size, as v2', () => {
+    render(<Avatar size="xs" fallback="XS" />);
+    render(<Avatar fallback="MD" />);
+    render(<Avatar size="lg" fallback="LG" />);
+    for (const text of ['XS', 'MD', 'LG']) {
+      const initials = fallback(text).text;
+      expect(initials).toContain('font-semibold');
+      expect(initials).not.toContain('font-medium');
+    }
+  });
+
   it('draws the fallback muted by default', () => {
     render(<Avatar fallback="AL" />);
     const { text, circle } = fallback('AL');
