@@ -39,5 +39,5 @@ visible beside it:
   the form.
 - v2's shot is the empty state ($0.00); this shot has the watch chosen.
 - Dark (taken on a page loaded dark): Cancel, Close and Receipt are dark outline buttons with light text and read
-  well; the close X at the top right is still a dark glyph on the dark card and nearly invisible; the disabled
-  Process Refund is a dim indigo fill with dark indigo text.
+  well; the close X at the top right is a light glyph on the dark card and reads well (since #2012, which closed
+  #1882); the disabled Process Refund is a dim indigo fill with dark indigo text.
