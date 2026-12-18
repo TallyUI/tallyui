@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import { salesFigures } from './sales-figures';
+import { salesSummaryTable } from './sales-summary';
+import type { ReportLine, ReportOrder } from './types';
+
+const period = { range: { from: '2026-11-10', to: '2026-11-10' }, timezone: 'UTC' };
+const at = '2026-11-10T10:00:00.000Z';
+const line = (overrides: Partial<ReportLine> = {}): ReportLine => ({
+  key: 'p1', name: 'Coffee', quantity: 1, netMinor: 1000, taxMinor: 0, ...overrides,
+});
+const order = (overrides: Partial<ReportOrder> = {}): ReportOrder => ({
+  id: 'o1', at, totalMinor: 1000, taxMinor: 0, discountMinor: 0,
+  lines: [line()], payments: [], taxes: [], refunds: [], ...overrides,
+});
+const options = { currency: 'NZD', formatMoney: (minor: number) => `money(${minor})` };
+
+describe('salesSummaryTable', () => {
+  it('prints a dated refund as a negative row with its count', () => {
+    const orders = [order({ refunds: [{ id: 'old', amountMinor: 100 }] })];
+    const refunds = [
+      { id: 'r1', orderId: 'o1', at, amountMinor: 250 },
+      { id: 'r2', orderId: 'o1', at, amountMinor: 75 },
+    ];
+    const table = salesSummaryTable(salesFigures({ ...period, orders, refunds }), options);
+    const rows = table.groups![0].rows;
+    expect(rows.map((row) => row.key)).toEqual(['orders', 'net', 'tax', 'refunded', 'discounts']);
+    expect(rows[3]).toEqual({ key: 'refunded', cells: ['Refunded', '2', 'money(-325)'], raw: ['Refunded', 2, -3.25] });
+    expect(table.totalRaw).toEqual(['Total sales', '', 10]);
+  });
+
+  it('leaves Refunded out when nothing was refunded', () => {
+    const orders = [order({ refunds: [{ id: 'old', amountMinor: 200 }] })];
+    const table = salesSummaryTable(salesFigures({ ...period, orders, refunds: [] }), options);
+    expect(table.groups![0].rows.map((row) => row.key)).toEqual(['orders', 'net', 'tax', 'discounts']);
+  });
+
+  it('prints embedded refunds with no count', () => {
+    const orders = [order({ refunds: [{ id: 'r1', amountMinor: 450 }] })];
+    const table = salesSummaryTable(salesFigures({ ...period, orders }), options);
+    expect(table.groups![0].rows[3]).toEqual({
+      key: 'refunded', cells: ['Refunded', '', 'money(-450)'], raw: ['Refunded', '', -4.5],
+    });
+  });
+
+  it('builds the Sales group from the totals', () => {
+    const orders = [order({ totalMinor: 1150, taxMinor: 150, discountMinor: 25, lines: [line({ taxMinor: 150 })] })];
+    const table = salesSummaryTable(salesFigures({ ...period, orders }), options);
+    const total = ['Total sales', '', 'money(1150)'];
+    const totalRaw = ['Total sales', '', 11.5];
+    expect(table).toMatchObject({
+      head: ['', 'Count', 'Amount'], keys: ['label', 'count', 'amount'],
+      types: ['text', 'number', 'money'], align: ['left', 'right', 'right'], rows: [], total, totalRaw,
+    });
+    expect(table.groups![0]).toEqual({
+      key: 'sales', label: 'Sales', total, totalRaw, rows: [
+        { key: 'orders', cells: ['Orders', '1', ''], raw: ['Orders', 1, ''] },
+        { key: 'net', cells: ['Net sales', '', 'money(1000)'], raw: ['Net sales', '', 10] },
+        { key: 'tax', cells: ['Tax', '', 'money(150)'], raw: ['Tax', '', 1.5] },
+        { key: 'discounts', cells: ['Discounts', '', 'money(25)'], raw: ['Discounts', '', 0.25] },
+      ],
+    });
+  });
+
+  it('lists each payment method and totals Taken without unpaid', () => {
+    const orders = [
+      order({ needsPayment: true, payments: [{ method: 'cash', amountMinor: 200 }, { method: 'card', amountMinor: 500 }] }),
+      order({ id: 'o2', payments: [{ method: 'card', amountMinor: 1000 }] }),
+    ];
+    const table = salesSummaryTable(salesFigures({ ...period, orders }), options);
+    expect(table.groups![1]).toEqual({
+      key: 'payments', label: 'Payment methods', total: ['Taken', '', 'money(1700)'], totalRaw: ['Taken', '', 17],
+      rows: [
+        { key: 'card', cells: ['card', '2', 'money(1500)'], raw: ['card', 2, 15] },
+        { key: 'unpaid', cells: ['Unpaid', '1', 'money(300)'], raw: ['Unpaid', 1, 3] },
+        { key: 'cash', cells: ['cash', '1', 'money(200)'], raw: ['cash', 1, 2] },
+      ],
+    });
+  });
+
+  it('labels a payment method with its label or its raw id', () => {
+    const orders = [
+      order({ needsPayment: true, payments: [
+        { method: 'cash', label: 'Notes and coins', amountMinor: 300 },
+        { method: 'card', label: '', amountMinor: 250 },
+        { method: 'bank_transfer', amountMinor: 200 },
+        { method: '_gift--card  ePOS_', amountMinor: 150 },
+      ] }),
+      order({ id: 'o2' }),
+    ];
+    const table = salesSummaryTable(salesFigures({ ...period, orders }), options);
+    expect(table.groups![1].rows.map((row) => row.cells[0])).toEqual([
+      'Unknown', 'Notes and coins', 'card', 'bank_transfer', '_gift--card  ePOS_', 'Unpaid',
+    ]);
+  });
+
+  it('leaves the Taxes group out when there are no taxes', () => {
+    const table = salesSummaryTable(salesFigures({ ...period, orders: [order()] }), options);
+    expect(table.groups!.map((group) => group.key)).toEqual(['sales', 'payments']);
+  });
+
+  it('lists taxes with the Tax fallback and Tax collected total', () => {
+    const orders = [order({ taxMinor: 125, taxes: [
+      { label: '', ratePpm: 50000, taxMinor: 25, netMinor: 500 },
+      { label: 'GST', ratePpm: 100000, taxMinor: 100, netMinor: 1000 },
+    ] })];
+    const figures = salesFigures({ ...period, orders });
+    const table = salesSummaryTable(figures, options);
+    expect(table.groups![2]).toEqual({
+      key: 'taxes', label: 'Taxes', total: ['Tax collected', '', 'money(125)'], totalRaw: ['Tax collected', '', 1.25],
+      rows: [
+        { key: figures.taxes[0].key, cells: ['GST', '', 'money(100)'], raw: ['GST', '', 1] },
+        { key: figures.taxes[1].key, cells: ['Tax', '', 'money(25)'], raw: ['Tax', '', 0.25] },
+      ],
+    });
+  });
+
+  it('totals Tax collected from the tax rows', () => {
+    const orders = [order({ taxMinor: 130, taxes: [
+      { label: 'GST', ratePpm: 100000, taxMinor: 100, netMinor: 1000 },
+      { label: '', ratePpm: 50000, taxMinor: 25, netMinor: 500 },
+    ] })];
+    const table = salesSummaryTable(salesFigures({ ...period, orders }), options);
+    expect(table.groups![2].total).toEqual(['Tax collected', '', 'money(125)']);
+    expect(table.groups![2].totalRaw).toEqual(['Tax collected', '', 1.25]);
+    expect(table.groups![0].rows.find((row) => row.key === 'tax')?.cells).toEqual(['Tax', '', 'money(130)']);
+  });
+
+  it('writes raw money in major units for the currency', () => {
+    const figures = salesFigures({ ...period, orders: [order({ totalMinor: 1234 })] });
+    const jpy = salesSummaryTable(figures, { ...options, currency: 'JPY' });
+    const nzd = salesSummaryTable(figures, options);
+    expect(jpy.totalRaw[2]).toBe(1234);
+    expect(jpy.groups![0].rows[1].raw[2]).toBe(1234);
+    expect(nzd.totalRaw[2]).toBe(12.34);
+    expect(nzd.groups![0].rows[1].raw[2]).toBe(12.34);
+  });
+
+  it('uses host labels over the English defaults', () => {
+    const figures = salesFigures({ ...period, orders: [order()] });
+    const labels = { count: 'Qty', sales: 'Revenue', totalSales: 'Gross', unknown: 'Other' };
+    const table = salesSummaryTable(figures, { ...options, labels });
+    expect(table.head).toEqual(['', 'Qty', 'Amount']);
+    expect(table.groups![0].label).toBe('Revenue');
+    expect(table.groups![0].rows[0].cells[0]).toBe('Orders');
+    expect(table.total[0]).toBe('Gross');
+    expect(table.groups![0].totalRaw[0]).toBe('Gross');
+    expect(table.groups![1].label).toBe('Payment methods');
+    expect(table.groups![1].rows[0].cells[0]).toBe('Other');
+  });
+});
