@@ -228,6 +228,15 @@ describe('T10 parkedBy stamp in the draft data', () => {
   const stored = async (id: string) => (await db.order_drafts.findOne(id).exec())!.data;
   const summary = async (id: string) => (await firstValueFrom(parkedOrderSummaries$(db.order_drafts))).find((row) => row.id === id)!;
 
+  it('lists the billing name only when the guest draft has one', async () => {
+    const named = await writeOrderDraft(db.order_drafts, {
+      ...sale(), addresses: { billing: { firstName: 'Jane', lastName: 'Doe' } }, addressSource: 'entered',
+    });
+    expect((await summary(named)).billingName).toBe('Jane Doe');
+    const plain = await writeOrderDraft(db.order_drafts, sale());
+    expect(await summary(plain)).not.toHaveProperty('billingName');
+  });
+
   it('D1: writes parkedBy into the data JSON and lists it', async () => {
     const id = await writeOrderDraft(db.order_drafts, sale(), undefined, { parkedBy: 'cashier-7' });
     expect(JSON.parse(await stored(id)).parkedBy).toBe('cashier-7');

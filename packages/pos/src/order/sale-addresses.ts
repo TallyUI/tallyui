@@ -1,4 +1,9 @@
+import type { CustomerAddress } from '@tallyui/core';
 import type { Order, SaleAddresses } from './types';
+
+export function addressPersonName(address: CustomerAddress | undefined): string | undefined {
+  return [address?.firstName?.trim(), address?.lastName?.trim()].filter(Boolean).join(' ') || undefined;
+}
 
 /** The addresses a sale is taxed, stored and sent with: `order.addresses` when present, else the customer's own (no undefined keys). */
 export function saleAddresses(order: Pick<Order, 'customer' | 'addresses'>): SaleAddresses {

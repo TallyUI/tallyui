@@ -13,6 +13,7 @@ import { MapPinIcon } from '../ui/icon/map-pin-icon';
 import { Text as UiText } from '../ui/text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import type { AddressEditorValue } from './address-editor';
+import { addressName } from './address-name';
 import { customerErrorText } from './customer-picker';
 import { nearListEnd, useCustomerPages } from './use-customer-pages';
 
@@ -54,10 +55,6 @@ export function GuestGlyph({ size }: { size?: 'xs' } = {}) {
   return <View className={cn(size === 'xs' ? 'h-5 w-5' : 'h-6 w-6', 'shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground')}>
     <UserIcon size={size === 'xs' ? 12 : 14} className="text-muted-foreground" />
   </View>;
-}
-
-function addressName(address: AddressEditorValue['billing']) {
-  return [address?.firstName?.trim(), address?.lastName?.trim()].filter(Boolean).join(' ');
 }
 
 /** v2's cart-header customer chip (the sale's customer, or Guest); it opens a search panel anchored under it, Guest first. */

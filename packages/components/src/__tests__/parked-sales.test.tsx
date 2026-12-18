@@ -200,6 +200,13 @@ it('asks before discarding, keeps the draft on Cancel, and removes it on Confirm
   expect(screen.getByTestId('parked-sales-empty').textContent).toBe('No parked sales.');
 });
 
+it('shows the billing name on a parked guest row', () => {
+  renderSheet({ parked: [
+    { id: 'guest', parkedAt: '2026-12-17T10:00:00.000Z', itemCount: 1, totalMinor: 1250, source: 'local', billingName: 'Jane Doe' },
+  ] });
+  expect(within(screen.getByTestId('parked-row-guest')).getByText('Jane Doe')).toBeTruthy();
+});
+
 it('labels only the parked sale that was unfinished when the till stopped', () => {
   const parkedAt = '2026-12-17T10:00:00.000Z';
   const row = { id: 'regular', parkedAt, itemCount: 1, totalMinor: 1250, source: 'local' } as const;

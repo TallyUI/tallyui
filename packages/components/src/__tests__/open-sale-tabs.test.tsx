@@ -22,6 +22,15 @@ function renderTabs(sales: OpenSale[]) {
 afterEach(cleanup);
 
 describe('OpenSaleTabs', () => {
+  it('uses the billing name before guest contents and after the customer name', () => {
+    renderTabs([
+      sale('a', { billingName: 'Jane Doe', itemCount: 2 }),
+      sale('b', { customerName: 'Alice', billingName: 'Jane Doe' }),
+    ]);
+    expect(screen.getByTestId('open-sale-tab-a-who').textContent).toBe('Jane Doe');
+    expect(screen.getByTestId('open-sale-tab-b-who').textContent).toBe('Alice');
+  });
+
   it("labels each tab by its customer or contents, with the sale's total", () => {
     renderTabs([
       sale('a', { customerName: 'Alice', itemCount: 2, firstItem: 'Shirt' }),
