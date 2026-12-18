@@ -60,6 +60,8 @@ test('(shots) the footer, light and dark', async ({ page }) => {
     await page.emulateMedia({ colorScheme });
     await page.goto('/pos/order-detail');
     await expect(page.getByTestId('order-detail-actions')).toBeVisible();
+    // The footer is below the 720 px viewport until scrolled to.
+    await page.getByTestId('order-detail-actions').scrollIntoViewIfNeeded();
     await page.screenshot({
       path: parityShot(`docs/v2-parity/screens/tallyui/order-detail/tallyui-order-detail-footer-${colorScheme}.jpg`),
       type: 'jpeg', quality: 70,
