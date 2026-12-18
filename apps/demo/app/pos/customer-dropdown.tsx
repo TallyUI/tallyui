@@ -55,7 +55,7 @@ export default function CustomerDropdownScreen() {
       <View className="max-w-md rounded-lg border border-border bg-card">
         <View className="flex-row items-center gap-2 border-b border-border px-2 py-2">
           <View className="min-w-0 flex-1 flex-row items-center">
-            <CustomerDropdown search={search} browse={browse} selected={selected} onSelect={pick} online
+            <CustomerDropdown search={search} browse={browse} selected={selected} addresses={addresses} onSelect={pick} online
               onEditAddress={() => setEditing(true)} hasAddress={hasAddress} disabledReason={disabledReason} />
           </View>
           {/* v2's add and cart-settings icon buttons sit side by side at the row's end. */}

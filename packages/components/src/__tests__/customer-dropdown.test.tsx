@@ -1,11 +1,11 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorUnauthorizedError, CustomerServiceError, type Customer } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { CustomerDropdown, type CustomerDropdownProps } from '../customer/customer-dropdown';
 import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
-import { findFiber, renderedClassName } from './fiber';
+import { findFiber, renderedClasses, renderedClassName } from './fiber';
 
 const alice: Customer = { id: 'alice', name: 'Alice Martin', email: 'alice@test.com' };
 const abby: Customer = { id: 'abby', name: 'Abby', email: 'abby@test.com' };
@@ -479,6 +479,51 @@ describe('CustomerDropdown', () => {
     expect(browse.mock.calls).toEqual([[], [2], [2]]);
     expect(names()).toHaveLength(61);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('GN guest name', () => {
+  it('GN1 shows the trimmed billing name and initials ahead of shipping', () => {
+    render(ui(props({ addresses: {
+      billing: { firstName: ' Jane ', lastName: 'Doe' },
+      shipping: { firstName: 'Sam', lastName: 'Lee' },
+    } })));
+    expect(screen.getByRole('button', { name: 'Customer: Jane Doe' })).toBe(chip());
+    expect(within(chip()).getByText('Jane Doe').textContent).toBe('Jane Doe');
+    expect(chip().firstElementChild?.textContent).toBe('JD');
+    expect(renderedClasses(chip().firstElementChild!)).not.toContain('bg-muted');
+  });
+
+  it('GN2 prefers a shipping last name and its initial to the billing email', () => {
+    render(ui(props({ addresses: { billing: { email: 'x@y.example' }, shipping: { lastName: 'Lee' } } })));
+    expect(chip().lastElementChild?.textContent).toBe('Lee');
+    expect(chip().firstElementChild?.textContent).toBe('L');
+  });
+
+  it('GN3 shows the billing email beside the Guest glyph for a blank name', () => {
+    render(ui(props({ addresses: { billing: { firstName: '  ', email: 'jane@shop.example' } } })));
+    expect(screen.getByRole('button', { name: 'Customer: jane@shop.example' })).toBe(chip());
+    expect(chip().textContent).toBe('jane@shop.example');
+    expect(within(chip()).queryByText(/^(J|JA|JS)$/)).toBeNull();
+    expect(renderedClasses(chip().firstElementChild!)).toContain('bg-muted');
+  });
+
+  it.each([{}, { addresses: {} }])('GN4 shows Guest with the glyph for %j', (over) => {
+    render(ui(props(over)));
+    expect(chip().textContent).toBe('Guest');
+    expect(renderedClasses(chip().firstElementChild!)).toContain('bg-muted');
+  });
+
+  it('GN5 keeps the selected customer’s name and initials regardless of billing', () => {
+    render(ui(props({ selected: alice, addresses: { billing: { firstName: 'Jane', lastName: 'Doe' } } })));
+    expect(chip().lastElementChild?.textContent).toBe('Alice Martin');
+    expect(chip().firstElementChild?.textContent).toBe('AM');
+  });
+
+  it('GN6 keeps the Guest row labelled Guest when the chip names the billing person', () => {
+    render(ui(props({ addresses: { billing: { firstName: 'Jane', lastName: 'Doe' } } })));
+    fireEvent.click(chip());
+    expect(screen.getByRole('option', { name: 'Guest' })).toBe(screen.getByTestId('customer-dropdown-option-guest'));
   });
 });
 
