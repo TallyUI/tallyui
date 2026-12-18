@@ -68,4 +68,36 @@ describe('SearchInput', () => {
     fireEvent.change(screen.getByPlaceholderText('Search...'), { target: { value: 'latte' } });
     expect(onChangeText).toHaveBeenCalledWith('latte');
   });
+
+  it('SC1: no clear button while the field is empty', () => {
+    render(<SearchInput value="" onChangeText={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  });
+
+  it('SC2: the clear button empties the field and keeps focus', () => {
+    const onChangeText = vi.fn();
+    render(<SearchInput value="latte" onChangeText={onChangeText} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(onChangeText).toHaveBeenCalledOnce();
+    expect(onChangeText).toHaveBeenCalledWith('');
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+  });
+
+  it('SC3: the clear button sits inside the field container', () => {
+    render(<SearchInput value="latte" onChangeText={() => {}} />);
+    const searchbox = screen.getByRole('searchbox');
+    const button = screen.getByRole('button', { name: 'Clear search' });
+    expect(searchbox.parentElement!.contains(button)).toBe(true);
+  });
+
+  it("SC4: the clear button takes the field's testID with -clear", () => {
+    render(<SearchInput value="latte" testID="cat-search" onChangeText={() => {}} />);
+    expect(screen.getByTestId('cat-search-clear')).toBe(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByTestId('cat-search')).toBe(screen.getByRole('searchbox'));
+  });
+
+  it('SC5: no clear button on a read-only field', () => {
+    render(<SearchInput value="latte" editable={false} onChangeText={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  });
 });
