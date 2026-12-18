@@ -46,6 +46,14 @@ const type = (part: string, value: string) => fireEvent.change(byId(part), { tar
 const valueOf = (part: string) => (byId(part) as HTMLInputElement).value;
 const pick = (value: string) => { fireEvent.click(byId('status-select')); fireEvent.click(byId(`status-select-${value}`)); };
 
+function ownClassName(node: Element) {
+  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
+  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
+  return fiber?.memoizedProps.className ?? '';
+}
+
 afterEach(cleanup);
 
 describe('ProductEditSheet', () => {
@@ -245,6 +253,21 @@ describe('ProductEditSheet', () => {
     expect(byId('tabs-tab-edit').textContent).toBe('Edit');
     await press('tabs-tab-json');
     expect(byId('tabs-panel-json').textContent).toContain('categories');
+  });
+
+  it('ES13b keeps RecordTabs\' default 16 px inset on the tab row and the JSON tab', () => {
+    renderSheet({ name: { value: 'Mug' } });
+    const row = ownClassName(screen.getByRole('tablist')).split(' ');
+    const INSET_ROW = [
+      'inline-flex', 'items-center', 'justify-center', 'h-auto', 'flex-row', 'rounded-none', 'border-b', 'border-border', 'bg-transparent', 'p-0', 'mx-4',
+    ];
+    expect([...row].sort()).toEqual([...INSET_ROW].sort());
+    const node = byId('tabs-json');
+    const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
+    type Fiber = { memoizedProps: { contentContainerClassName?: string }; return?: Fiber };
+    let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
+    while (fiber && typeof fiber.memoizedProps.contentContainerClassName !== 'string') fiber = fiber.return;
+    expect(fiber?.memoizedProps.contentContainerClassName).toBe('p-4');
   });
 
   it('ES14 disables every Save while the cell is saving', () => {
