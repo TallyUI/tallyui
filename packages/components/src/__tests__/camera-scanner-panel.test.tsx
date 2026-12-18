@@ -1,8 +1,17 @@
+import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CameraScannerPanel, type CameraScannerPanelProps } from '../product/camera-scanner-panel';
 import { ScannerViewfinder, type ViewfinderProps } from '../product/scanner-viewfinder';
 import { findFiber } from './fiber';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const Pressable: React.ElementType = rn.Pressable;
+  return { ...rn, Pressable: React.forwardRef((props: { className?: string }, ref) => (
+    <Pressable ref={ref} {...props} dataSet={{ class: props.className }} />
+  )) };
+});
 
 let viewfinder: ViewfinderProps;
 function FakeViewfinder(props: ViewfinderProps) {
@@ -123,6 +132,15 @@ describe('CameraScannerPanel', () => {
     expect(close.getAttribute('aria-label')).toBe('Close barcode scanner');
     fireEvent.click(close);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('washes the close X with translucent white, not the accent, on the black panel', () => {
+    renderPanel({ permission: { granted: true, request: vi.fn() } });
+    const classes = screen.getByTestId('camera-scanner-close').getAttribute('data-class')!.split(/\s+/);
+    expect(classes).toContain('web:hover:bg-white/20');
+    expect(classes).toContain('active:bg-white/20');
+    expect(classes).not.toContain('web:hover:bg-accent');
+    expect(classes).not.toContain('active:bg-accent');
   });
 
   it('shows the denied copy when the browser refuses the camera', async () => {

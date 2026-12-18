@@ -4,16 +4,17 @@ import { Slot } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { cva, type VariantProps } from 'class-variance-authority';
 
+// WCPOS v2's default IconButton supplies the rounded-lg radius and ghost/outline hover wash.
 const iconButtonVariants = cva(
-  'inline-flex items-center justify-center rounded-md web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring',
+  'inline-flex items-center justify-center rounded-lg web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring',
   {
     variants: {
       variant: {
         default: 'bg-primary active:opacity-90',
         destructive: 'bg-destructive active:opacity-90',
-        outline: 'border border-input bg-card active:bg-accent',
+        outline: 'border border-input bg-card web:hover:bg-accent active:bg-accent',
         secondary: 'bg-secondary active:opacity-80',
-        ghost: 'active:bg-accent',
+        ghost: 'web:hover:bg-accent active:bg-accent',
       },
       size: {
         sm: 'h-8 w-8',

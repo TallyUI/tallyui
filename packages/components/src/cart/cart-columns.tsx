@@ -124,7 +124,7 @@ export function CartColumnHeads({ showPrice = true, columns, picking = false, cl
   const t = useT();
   const label = (id: CartColumnId) => picking && id === 'quantity' ? t('pos_checkout.this_payment') : HEADS[id] && t(HEADS[id]);
   return (
-    <View role="row" className={cn('flex-row border-b border-border', className)} {...props}>
+    <View role="row" className={cn('h-11 flex-row border-b border-border', className)} {...props}>
       {cartColumnSlots(columns, { showPrice }).map((id) => id === 'fill' ? <View key={id} className="flex-1" /> : (
         <View key={id} role="columnheader" className={cn('h-11 justify-center', (picking && id === 'quantity' ? CART_PICKING_QUANTITY : CART_COLUMNS[id]).head)}>
           {label(id) ? <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{label(id)}</Text> : null}
