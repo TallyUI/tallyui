@@ -570,13 +570,13 @@ it('RL2: the Expected toggle has no label of its own, so its name carries the am
   expect(screen.getByTestId('register-panel-expected').textContent).toBe('Expected in the drawer€110.00');
 });
 
-it('OT1: Other tenders totals both methods and toggles their lines independently of Expected', () => {
+it('OT1: Other tenders nets a refunded tender into its total and toggles its lines independently of Expected', () => {
   const terms = { ...emptyLedger, otherTenders: {
-    external: { amountMinor: 952, count: 1 }, bacs: { amountMinor: 1000, count: 2 },
+    external: { amountMinor: 952, count: 1 }, bacs: { amountMinor: -500, count: 1 },
   } };
   render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
   const toggle = screen.getByTestId('register-panel-other-tenders-toggle');
-  expect(toggle.textContent).toBe('Other tenders€19.52');
+  expect(toggle.textContent).toBe('Other tenders€4.52');
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(screen.queryByTestId('register-panel-other-tenders-lines')).toBeNull();
 
@@ -584,12 +584,38 @@ it('OT1: Other tenders totals both methods and toggles their lines independently
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   const lines = screen.getByTestId('register-panel-other-tenders-lines');
   expect(lines.textContent).toContain('Card · 1€9.52');
-  expect(lines.textContent).toContain('Bacs · 2€10.00');
+  expect(lines.textContent).toContain('Bacs · 1-€5.00');
   expect(screen.queryByTestId('register-panel-ledger-lines')).toBeNull();
 
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(screen.queryByTestId('register-panel-other-tenders-lines')).toBeNull();
+});
+
+it('OT2: a net-negative Other tenders total keeps its sign', () => {
+  const terms = { ...emptyLedger, otherTenders: {
+    external: { amountMinor: 300, count: 1 }, bacs: { amountMinor: -500, count: 1 },
+  } };
+  render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  expect(screen.getByTestId('register-panel-other-tenders-toggle').textContent).toBe('Other tenders-€2.00');
+});
+
+it('ZM1: a method whose net is zero is left out of Other tenders (v2)', () => {
+  const terms = { ...emptyLedger, otherTenders: {
+    external: { amountMinor: 952, count: 1 }, bacs: { amountMinor: 0, count: 2 },
+  } };
+  render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  const toggle = screen.getByTestId('register-panel-other-tenders-toggle');
+  expect(toggle.textContent).toBe('Other tenders€9.52');
+  fireEvent.click(toggle);
+  expect(screen.getByTestId('register-panel-other-tenders-lines').textContent).toBe('Card · 1€9.52');
+});
+
+it('ZM2: Other tenders is not drawn when every method nets to zero', () => {
+  const terms = { ...emptyLedger, otherTenders: { bacs: { amountMinor: 0, count: 2 } } };
+  render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  expect(screen.queryByTestId('register-panel-other-tenders')).toBeNull();
+  expect(screen.queryByTestId('register-panel-other-tenders-toggle')).toBeNull();
 });
 
 it('shows card payments to check', () => {
