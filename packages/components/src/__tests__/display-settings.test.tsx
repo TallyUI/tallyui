@@ -91,6 +91,7 @@ describe('DisplaySettings', () => {
   it('shows Auto for a font that is not offered', () => {
     setup({ 'ui.font': 'retired' });
     expect(checked('settings-fonts-auto')).toBe('true');
+    expect(screen.getByText('Current fonts: Match theme')).toBeTruthy();
   });
 
   it('writes each choice under its key', () => {
