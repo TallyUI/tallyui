@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OrderDetail } from '../order/order-detail';
 import { RecordTabs, type RecordTab } from '../record';
+import { ScaleProvider } from '../scale/scale-provider';
 import { findFiber, ownClassName } from './fiber';
 
 const matchMedia = window.matchMedia;
@@ -264,6 +265,15 @@ describe('RecordTabs', () => {
     const slot = screen.getByTestId('record-tabs-close-slot');
     expect(slot.style.minHeight).toBe('44px');
     expect(slot.contains(screen.getByTestId('record-tabs-close'))).toBe(true);
+  });
+
+  it('(hh1s) at Spacious the close slot follows the control token, 52 px', () => {
+    render(
+      <ScaleProvider scale="spacious">
+        <RecordTabs title="Order #35895" onClose={vi.fn()} json={order} tabs={[]} />
+      </ScaleProvider>
+    );
+    expect(screen.getByTestId('record-tabs-close-slot').style.minHeight).toBe('52px');
   });
 
   it('(hh2) under a fine pointer the close slot reserves no height', () => {
