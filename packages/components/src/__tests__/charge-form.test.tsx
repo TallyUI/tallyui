@@ -77,6 +77,21 @@ describe('ChargeForm layout="dialog"', () => {
       onApply={vi.fn()} onClose={vi.fn()} />);
     expect(within(screen.getByTestId('charge-form-row-method')).getByText('Shipping Method')).toBeTruthy();
   });
+
+  it.each(['inline', 'dialog'] as const)('L4: %s stretches the Fee Name field and the Amount border only in the dialog', (layout) => {
+    render(<ChargeForm currency="EUR" kind="fee" layout={layout} onApply={vi.fn()} onClose={vi.fn()} />);
+    const name = renderedClasses(screen.getByRole('textbox', { name: 'Fee Name' }));
+    const amount = renderedClasses(screen.getByRole('textbox', { name: 'Amount' }).parentElement!);
+    if (layout === 'dialog') {
+      expect(name).toContain('flex-1');
+      expect(amount).toContain('flex-1');
+    } else {
+      expect(name).not.toContain('flex-1');
+      expect(amount).not.toContain('flex-1');
+      expect(name).toContain('rounded-md');
+      expect(amount).toContain('rounded-md');
+    }
+  });
 });
 
 describe('ChargeForm', () => {

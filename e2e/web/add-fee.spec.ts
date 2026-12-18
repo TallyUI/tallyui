@@ -15,19 +15,22 @@ test.afterEach(() => {
   expect(errors).toEqual([]);
 });
 
-/** Opens the sheet and waits out its 0.95 -> 1 scale-in (ui/dialog/index.tsx), so boxes are measured at full size. */
+/**
+ * In ui/dialog/index.tsx, the side === 'left' branch slides the sheet in from off-screen
+ * with translateX from -width to 0. Measure boxes once it settles at the left edge.
+ */
 async function openSheet(page: Page) {
   await page.getByTestId('open-add-fee').click();
   const dialog = page.getByTestId('add-fee-dialog');
   await expect(dialog).toBeVisible();
-  await expect.poll(async () => (await dialog.boundingBox())!.height, { message: 'sheet settled at full height' }).toBeGreaterThanOrEqual(799);
+  await expect.poll(async () => Math.abs((await dialog.boundingBox())!.x), { message: 'sheet settled at the left edge' }).toBeLessThanOrEqual(1);
   return dialog;
 }
 
 test('(F1) the full-height sheet opens on the left', async ({ page }) => {
   const dialog = await openSheet(page);
   const box = (await dialog.boundingBox())!;
-  expect(box.x).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.x)).toBeLessThanOrEqual(1);
   expect(box.height).toBeGreaterThanOrEqual(790);
 });
 
