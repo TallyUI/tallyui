@@ -123,6 +123,11 @@ describe.each([['light', light], ['dark', dark]] as const)('%s tone washes', (_,
     expect(contrast(colors[ink], colors[wash])).toBeGreaterThanOrEqual(3);
   });
 
+  // A warning toast's words are warning-text on warning-bg (ConnectivityToast, SaleWarningToast), so they need AA, not only 3:1.
+  it('warning-text words on warning-bg meet AA', () => {
+    expect(contrast(colors['warning-text'], colors['warning-bg'])).toBeGreaterThanOrEqual(4.5);
+  });
+
   // A band's words keep the foreground.
   it.each(['ok-bg', 'warning-bg', 'bad-bg'] as const)('foreground on %s meets AA', (wash) => {
     expect(contrast(colors.foreground, colors[wash])).toBeGreaterThanOrEqual(4.5);
