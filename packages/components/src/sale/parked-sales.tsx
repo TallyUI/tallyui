@@ -85,7 +85,7 @@ export function ParkedSales({ sale, parked, onDiscard, onPark, onResume, currenc
                   {row.unfinished ? <Text testID={`parked-unfinished-${row.id}`} className="text-warning-text">{t('parked_sales.unfinished')}</Text> : null}
                   <Text>{t('pos_cart.items_count', { count: row.itemCount })}</Text>
                   <Text>{formatMoney({ amount: row.totalMinor, currency })}</Text>
-                  {!!row.customerName && <Text>{row.customerName}</Text>}
+                  {!!(row.customerName || row.billingName) && <Text>{row.customerName || row.billingName}</Text>}
                   <View className="flex-row gap-2">
                     <Button testID={`parked-resume-${row.id}`} accessibilityLabel={t('parked_sales.resume_label')}
                       onPress={() => attempt(async () => {

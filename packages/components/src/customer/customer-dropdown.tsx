@@ -13,6 +13,7 @@ import { MapPinIcon } from '../ui/icon/map-pin-icon';
 import { Text as UiText } from '../ui/text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import type { AddressEditorValue } from './address-editor';
+import { addressName } from './address-name';
 import { customerErrorText } from './customer-picker';
 import { nearListEnd, useCustomerPages } from './use-customer-pages';
 
@@ -26,7 +27,7 @@ export interface CustomerDropdownProps {
   /** The first customers to list for an empty query (v2's customer browse, e.g. the first 50 by last name). Absent: an empty query lists Guest alone. `page` (1-based) asks for the next 50 when the cashier reaches the end of the list; absent means the first page. */
   browse?: (page?: number) => Promise<Customer[]>;
   selected: Customer | null;
-  /** The sale's addresses. While the sale is a Guest (`selected` null), the chip names the person on them as v2: billing's first and last name, else shipping's, with their initials; with no name, billing's email beside the Guest glyph; else Guest. Ignored when a customer is selected. */
+  /** The sale's addresses. The chip names the person on them as v2's cart chip does, for a Guest and a selected customer alike: billing's first and last name, else shipping's, with their initials. With no name there, a selected customer's own name; a Guest's billing email beside the Guest glyph; else Guest. */
   addresses?: AddressEditorValue;
   /** A customer, or null for Guest. */
   onSelect: (customer: Customer | null) => void;
@@ -56,10 +57,6 @@ export function GuestGlyph({ size }: { size?: 'xs' } = {}) {
   </View>;
 }
 
-function addressName(address: AddressEditorValue['billing']) {
-  return [address?.firstName?.trim(), address?.lastName?.trim()].filter(Boolean).join(' ');
-}
-
 /** v2's cart-header customer chip (the sale's customer, or Guest); it opens a search panel anchored under it, Guest first. */
 export function CustomerDropdown({ search, browse, selected, addresses, onSelect, onError, online, debounceMs = 250, className, testID = 'customer-dropdown-chip', onEditAddress, hasAddress = false, disabledReason }: CustomerDropdownProps) {
   const [open, setOpen] = useState(false);
@@ -73,7 +70,7 @@ export function CustomerDropdown({ search, browse, selected, addresses, onSelect
   const pages = useCustomerPages({ search, browse, query, online, debounceMs, active: open, describe: (error) => customerErrorText(error, t), onError });
   const { customers, error } = pages;
   const chip = useRef<View>(null);
-  const personName = selected?.name ?? (addressName(addresses?.billing) || addressName(addresses?.shipping) || undefined);
+  const personName = addressName(addresses?.billing) || addressName(addresses?.shipping) || selected?.name || undefined;
   const name = personName ?? (addresses?.billing?.email?.trim() || t('common.guest'));
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (nearListEnd(event)) void pages.more();

@@ -7,6 +7,12 @@ import { I18nProvider } from '../i18n';
 import { IconButton } from '../ui/icon-button';
 import { findFiber, renderedClassName, renderedProp } from './fiber';
 
+// jsdom's window is 0x0; a mutable window (390 wide, reset before each test) lets a test seed the first frame from 1280.
+const dimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(), useWindowDimensions: () => dimensions,
+}));
+
 const ada: Customer = { id: 'ada', name: 'Ada Lovelace', email: 'ada@example.test', billing: { city: 'London', country: 'GB' } };
 const bo: Customer = { id: 'bo', name: 'Bo' };
 const cy: Customer = { id: 'cy', name: 'Cy Twain', email: 'cy@example.test', billing: { country: 'US' } };
@@ -24,7 +30,7 @@ const scrollTo = (top: number) => {
   act(() => { fireEvent.scroll(node); });
 };
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => { vi.useFakeTimers(); dimensions.width = 390; dimensions.height = 844; });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('CustomersList', () => {
@@ -244,6 +250,23 @@ describe('CustomersList table', () => {
     expect(head()).toBeNull();
     expect(within(row('ada')).getByText('London, GB')).toBeDefined();
     expect(screen.queryByTestId('customers-list-address-ada')).toBeNull();
+  });
+
+  it('T2b: auto with a 1280 window draws the table head on the first frame', () => {
+    dimensions.width = 1280;
+    dimensions.height = 800;
+    render(<CustomersList {...props({ customers: [dan] })} />);
+    expect(head()).not.toBeNull();
+    expect(lines('dan')).toHaveLength(4);
+  });
+
+  it('T2c: auto with a 1280 window and a layout at 500 draws the rows', () => {
+    dimensions.width = 1280;
+    dimensions.height = 800;
+    render(<CustomersList {...props({ customers: [dan] })} />);
+    layoutAt(500);
+    expect(head()).toBeNull();
+    expect(within(row('dan')).getByText('Santa Fe, US')).toBeDefined();
   });
 
   it('T3: no createdAt gives an empty date cell; formatCreated gets the ISO string and its text is drawn', () => {

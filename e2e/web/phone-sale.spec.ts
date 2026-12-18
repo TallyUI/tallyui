@@ -14,6 +14,12 @@ test.describe('Phone sale at 390x844', () => {
     await expect(bar).toBeVisible();
     const box = await bar.boundingBox();
     expect(Math.abs(box!.y + box!.height - 844)).toBeLessThanOrEqual(2);
+    // v2's bar is ~64 px (sale-phone.jpg), with the icon top ~13 px below the bar's top edge.
+    expect(box!.height).toBeGreaterThanOrEqual(62);
+    expect(box!.height).toBeLessThanOrEqual(66);
+    const iconBox = await page.getByTestId('pos-tab-products').locator('svg').first().boundingBox();
+    expect(iconBox!.y - box!.y).toBeGreaterThanOrEqual(11);
+    expect(iconBox!.y - box!.y).toBeLessThanOrEqual(15);
 
     const registerBar = page.getByTestId('register-bar');
     await expect(registerBar).toBeVisible();

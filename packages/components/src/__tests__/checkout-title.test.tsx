@@ -62,6 +62,13 @@ describe('CheckoutTitle', () => {
 
   it.each([
     ['named customer', { customer: { name: 'Ada Lovelace' } }, '89abcdef · Ada Lovelace · Today · 15:07'],
+    ['billing name', { addresses: { billing: { firstName: ' Jane ', lastName: 'Doe' }, shipping: { firstName: 'Sam' } } }, '89abcdef · Jane Doe · Today · 15:07'],
+    ['shipping name', { addresses: { shipping: { firstName: 'Sam', lastName: 'Lee' } } }, '89abcdef · Sam Lee · Today · 15:07'],
+    ['shipping name before billing email', { addresses: { billing: { email: 'jane@example.com' }, shipping: { firstName: 'Sam', lastName: 'Lee' } } }, '89abcdef · Sam Lee · Today · 15:07'],
+    ['billing email', { addresses: { billing: { email: ' jane@example.com ' } } }, '89abcdef · jane@example.com · Today · 15:07'],
+    ['blank billing name', { addresses: { billing: { firstName: ' ', lastName: '  ' } } }, '89abcdef · Guest · Today · 15:07'],
+    ['customer before billing', { customer: { name: 'Alice' }, addresses: { billing: { firstName: 'Jane' } } }, '89abcdef · Alice · Today · 15:07'],
+    ['customer billing name', { customer: { name: '', billing: { firstName: 'Ada' } } }, '89abcdef · Ada · Today · 15:07'],
     ['previous day', { createdAt: '2026-11-30T09:05:00' }, '89abcdef · Guest · 30 Nov · 09:05'],
     ['store reference', { serverRefs: { displayId: '35898' } }, '89abcdef · #35898 · Guest · Today · 15:07'],
     ['empty customer name', { customer: { name: '' } }, '89abcdef · Guest · Today · 15:07'],
@@ -97,6 +104,15 @@ describe('Cart checkoutTitle', () => {
     act(() => sale.startTender('cash'));
     const text = screen.getByTestId('cart-checkout-title').textContent;
     expect(text?.startsWith(`${orderReference(sale.order)} · Guest · `)).toBe(true);
+  });
+
+  it('shows the guest billing name during tender', () => {
+    render(<SaleHarness>{(sale) => <Cart sale={sale} checkoutTitle />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    act(() => { expect(sale.setAddresses({ firstName: 'Jane', lastName: 'Doe' }, undefined)).toBe(true); });
+    act(() => sale.startTender('cash'));
+    const text = screen.getByTestId('cart-checkout-title').textContent;
+    expect(text?.startsWith(`${orderReference(sale.order)} · Jane Doe · `)).toBe(true);
   });
 
   it('omits the heading before tender even when enabled', () => {

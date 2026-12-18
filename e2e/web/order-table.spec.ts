@@ -234,6 +234,26 @@ test.describe('OrderTable (v2 orders list)', () => {
   });
 });
 
+test.describe('OrderTable cold load at 390', () => {
+  for (const hasTouch of [false, true]) {
+    test.describe(`hasTouch ${hasTouch}`, () => {
+      test.use({ viewport: { width: 390, height: 844 }, hasTouch });
+
+      test('never draws a column head before the rows', async ({ page }) => {
+        await page.addInitScript(() => {
+          const state = window as unknown as { __sawColumnHead?: boolean };
+          new MutationObserver(() => {
+            if (document.querySelector('[role="columnheader"]')) state.__sawColumnHead = true;
+          }).observe(document, { subtree: true, childList: true });
+        });
+        await page.goto('/pos/order-table');
+        await expect(rows(page)).toHaveCount(8);
+        expect(await page.evaluate(() => (window as unknown as { __sawColumnHead?: boolean }).__sawColumnHead)).toBeFalsy();
+      });
+    });
+  }
+});
+
 test.describe('OrderTable on a phone (390)', () => {
   test.use({ hasTouch: true });
   test.beforeEach(async ({ page }) => {

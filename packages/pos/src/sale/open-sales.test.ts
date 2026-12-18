@@ -3,6 +3,25 @@ import type { Order, ParkedOrderSummary } from '../order';
 import { openSales } from './open-sales';
 
 describe('openSales', () => {
+  it('trims the current guest billing name and copies a parked billing name', () => {
+    const order = { id: '2', customer: null, lineItems: [{ name: 'Beanie' }],
+      addresses: { billing: { firstName: ' Jane ', lastName: 'Doe' } } } as unknown as Order;
+    const [parked, current] = openSales(order, [
+      { id: '1', itemCount: 1, totalMinor: 1800, parkedAt: '', source: 'local', billingName: 'Priya Shah' },
+    ]);
+    expect(current.billingName).toBe('Jane Doe');
+    expect(current.customerName).toBeUndefined();
+    expect(parked.billingName).toBe('Priya Shah');
+  });
+
+  it.each([
+    { billing: { firstName: ' ', lastName: '  ' } },
+    { shipping: { firstName: 'Jane', lastName: 'Doe' } },
+  ])('omits billingName for %j', (addresses) => {
+    const order = { id: '1', customer: null, lineItems: [{ name: 'Beanie' }], addresses } as unknown as Order;
+    expect(openSales(order, [])[0]).not.toHaveProperty('billingName');
+  });
+
   it("carries a parked draft's parkedAt and none on the current sale", () => {
     const order = {
       id: '3', lineItems: [{ name: 'Beanie' }], totalMinor: 1800,

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -236,6 +236,14 @@ describe('RecordTabs', () => {
     expect(close.getAttribute('aria-label')).toBe('Close');
     fireEvent.click(close);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('the title close holds a square min-target band', () => {
+    render(<RecordTabs title="Order #35895" onClose={vi.fn()} json={order} tabs={[]} />);
+    const band = within(screen.getByTestId('record-tabs-close')).getByTestId('min-target-band');
+    const style = (band.firstElementChild as HTMLElement).style;
+    expect(style.minHeight).toBe('44px');
+    expect(style.minWidth).toBe('44px');
   });
 
   it('(m) onClose alone draws the row with only the ✕', () => {

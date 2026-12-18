@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { forwardRef, useEffect, type ElementType, type ReactNode } from 'react';
 import { FlatList, Text } from 'react-native';
@@ -6,11 +6,13 @@ import { OrderTable, type OrderTableColumn, type OrderTableProps } from '../orde
 
 // react-native-web atomizes className into hashed classes, so copy it to data-class (as avatar.test.tsx does),
 // keeping any dataSet the component gives (the row's data-order-row).
+// jsdom's window is 0x0, a phone; a 1280x800 window (reset before each test) keeps the table on the first frame.
+const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: ElementType) => forwardRef((props: { className?: string; dataSet?: object }, ref) =>
     <Base ref={ref} {...props} dataSet={{ ...props.dataSet, class: props.className }} />);
-  return { ...rn, View: withClass(rn.View) };
+  return { ...rn, View: withClass(rn.View), useWindowDimensions: () => dimensions };
 });
 
 interface Row { id: string; reference: string; status: string; customer: string; placedAt?: string; totalMinor: number }
@@ -35,6 +37,7 @@ const table = (props: Partial<OrderTableProps<Row>> = {}) => (
 const rowIds = () => screen.getAllByTestId(/^order-table-row-/).map((row) => row.getAttribute('data-testid')!.slice(16));
 const head = (name: string) => screen.getAllByRole('columnheader').find((cell) => cell.textContent === name)!;
 
+beforeEach(() => { dimensions.width = 1280; dimensions.height = 800; });
 afterEach(() => cleanup());
 
 describe('OrderTable', () => {
@@ -312,6 +315,26 @@ describe('OrderTable list layout', () => {
     expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
     expect(screen.getByText('B:#9')).toBeDefined();
     layoutAt(1280);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+    expect(screen.queryByText('B:#9')).toBeNull();
+  });
+
+  it('(L6) with a 390 window, auto draws the list on the first frame before any layout', () => {
+    dimensions.width = 390;
+    dimensions.height = 844;
+    render(table({ listRow }));
+    expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
+    expect(screen.getByText('B:#9')).toBeDefined();
+  });
+
+  it('(L7) after a layout at 1280, a 390 window still draws the table', () => {
+    dimensions.width = 390;
+    dimensions.height = 844;
+    const { rerender } = render(table({ listRow }));
+    expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
+    layoutAt(1280);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+    rerender(table({ listRow }));
     expect(screen.getAllByRole('columnheader')).toHaveLength(5);
     expect(screen.queryByText('B:#9')).toBeNull();
   });
