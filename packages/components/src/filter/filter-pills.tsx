@@ -30,7 +30,7 @@ export function Chip({ id, on, label, icon, onClear, trigger }: {
   id: string; on: boolean; label: string; onClear: () => void; trigger: (children: ReactNode) => ReactNode;
 }) {
   const t = useT();
-  const labelText = <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{label}</Text>;
+  const labelText = <Text className={cn('text-base', on ? 'text-primary' : 'text-foreground')}>{label}</Text>;
   return (
     <View className={chipClass(on)}>
       {trigger(icon ? <View className="flex-row items-center gap-1.5">{icon}{labelText}</View> : labelText)}
@@ -97,7 +97,7 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
                   {picked ? <CheckIcon size={12} className="text-primary-foreground" /> : null}
                 </View>
               ) : null}
-              <Text className="text-sm text-popover-foreground">{option.label}</Text>
+              <Text className="text-base text-popover-foreground">{option.label}</Text>
             </ComboboxItem>;
           })}
           {shown.length === 0 ? <ComboboxEmpty /> : null}

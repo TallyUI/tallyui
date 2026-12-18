@@ -684,11 +684,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   }, [emptyAnnouncement]);
   const poster = tileLayout === 'poster';
   const parentOptions = variationsStyle === 'drill' && drillEntries.length > 0 ? entryCounts.get(traits.getId(drillEntries[0].product)) : undefined;
-  // A poster row is the column's width (after the loading container's 8 px of horizontal padding) plus the band;
+  // A poster row is the column's width (after the loading container's 16 px of horizontal padding) plus the band;
   // before the first layout (width 0) the card's row stands in.
-  const loadingRow = poster && width > 0 ? Math.max(1, width - 8) / gridColumns + POSTER_BAND : tileRow(fields);
+  const loadingRow = poster && width > 0 ? Math.max(1, width - 16) / gridColumns + POSTER_BAND : tileRow(fields);
   const emptyState = showLoading && state.view !== 'table' ? (
-    <View accessibilityLabel={loadingText} aria-busy testID="catalogue-loading" className="flex-1 overflow-hidden p-1"
+    <View accessibilityLabel={loadingText} aria-busy testID="catalogue-loading" className="flex-1 overflow-hidden px-2 py-1"
       onLayout={(event) => setLoadingHeight(event.nativeEvent.layout.height)}>
       {Array.from({ length: skeletonCount(loadingHeight, loadingRow) }, (_, row) => (
         <View key={row} className="flex-row">
@@ -757,7 +757,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
 
   return (
     <View ref={rootRef} className="flex-1" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <View ref={header} testID="catalogue-header" className="gap-2 px-4 pb-3 pt-3">
+      <View ref={header} testID="catalogue-header" className="gap-2 px-3 pb-3 pt-3">
         {(cameraScan && cameraScanner) || showViewToggle || draws(searchAccessory) ? (
           <View testID="catalogue-search-row" className="flex-row items-center gap-2" style={coarse ? { minHeight: band } : undefined}>
             <View className="min-w-0 flex-1 flex-row"><View testID="catalogue-search" className={cn('min-w-0 flex-1', !phone && 'max-w-160')}>{searchInput}</View></View>

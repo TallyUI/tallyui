@@ -54,7 +54,7 @@ export function normalizeCatalogueViewState(raw: unknown, defaults: CatalogueVie
 // Keep product names readable and touch targets at least 160 px wide where two columns fit.
 const MIN_TILE_WIDTH = 160;
 export function resolveGridColumns(gridColumns: CatalogueGridColumns, containerWidth: number): number {
-  // ProductGrid has 4 px padding on each side of the content and each cell: 160 px tile + 8.
+  // ProductGrid's list pads 8 px each side (a 12 px gutter with the cell's 4) and each cell 4 px each side: 160 px tile + 8.
   return gridColumns === 'auto'
-    ? Math.max(2, Math.min(6, Math.floor((containerWidth - 8) / (MIN_TILE_WIDTH + 8)))) : gridColumns;
+    ? Math.max(2, Math.min(6, Math.floor((containerWidth - 16) / (MIN_TILE_WIDTH + 8)))) : gridColumns;
 }

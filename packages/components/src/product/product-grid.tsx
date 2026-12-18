@@ -86,7 +86,7 @@ export function ProductGrid({
           data={visibleItems}
           numColumns={numColumns}
           keyExtractor={(item, index) => String(item.id ?? index)}
-          contentContainerClassName="p-1"
+          contentContainerClassName="px-2 py-1"
           initialNumToRender={INITIAL_ROWS}
           maxToRenderPerBatch={BATCH_ROWS}
           windowSize={WINDOW_SIZE}

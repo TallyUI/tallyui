@@ -208,8 +208,8 @@ describe('Catalogue tileLayout="poster"', () => {
     act(() => loading.__reactLayoutHandler({ nativeEvent: { layout: { height: 900 } } }));
     const columns = Number(grid.getAttribute('data-columns'));
     const rows = screen.getAllByTestId('catalogue-loading-tile').length / columns;
-    expect(rows).toBe(Math.ceil(900 / ((808 - 8) / columns + 48)));
-    expect(rows).not.toBe(Math.ceil(900 / ((808 - 8) / columns)));
+    expect(rows).toBe(Math.ceil(900 / ((808 - 16) / columns + 48)));
+    expect(rows).not.toBe(Math.ceil(900 / ((808 - 16) / columns)));
   });
 
   it('L9: the fallback initial is hidden from screen readers', () => {

@@ -25,7 +25,7 @@ export function Breadcrumb({ parents, here, autoFocus, phone, testID }: {
     <View aria-hidden testID={`${testID}-sep-${sep++}`} className="text-muted-foreground"><ChevronRightIcon size={14} className="text-muted-foreground" /></View>
   );
   return (
-    <View testID={testID} className="flex-row flex-wrap items-center gap-1 px-4 pt-2">
+    <View testID={testID} className="flex-row flex-wrap items-center gap-1 px-3 pt-2">
       {parents.map((parent, index) => phone && index < parents.length - 1 ? null : (
         <Fragment key={index}>
           {!phone && index > 0 && separator()}

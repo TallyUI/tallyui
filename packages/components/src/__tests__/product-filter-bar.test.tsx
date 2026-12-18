@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
+import { Text } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, type ProductTermFilter } from '../sale/product-filter-bar';
@@ -724,5 +725,32 @@ describe('chip menu', () => {
         expect(trigger?.memoizedProps?.onKeyDown).toBeUndefined();
       }
     }
+  });
+});
+
+describe('FILTER-TEXT-BASE: pill labels and picker rows are text-base (14 px), as v2', () => {
+  const textClasses = (node: Element) =>
+    String(findFiber(node, (fiber) => fiber.type === Text)?.memoizedProps?.className).split(' ');
+  const isBase = (node: Element) => {
+    const classes = textClasses(node);
+    expect(classes).toContain('text-base');
+    expect(classes).not.toContain('text-sm');
+  };
+
+  it('a toggle pill label', () => {
+    render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
+    isBase(within(screen.getByTestId('filter-chip-featured')).getByText('Featured'));
+  });
+
+  it('a Chip label and a ComboboxPill option row', () => {
+    withTag();
+    isBase(within(screen.getByTestId('filter-chip-tag')).getByText('Tag'));
+    press('filter-chip-tag');
+    isBase(within(screen.getByTestId('filter-chip-tag-t1')).getByText('Summer'));
+  });
+
+  it('a dimmed pill label', () => {
+    render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} />);
+    isBase(within(screen.getByTestId('filter-chip-featured')).getByText('Featured'));
   });
 });

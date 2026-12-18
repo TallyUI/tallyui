@@ -160,7 +160,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
       <Pressable testID={`filter-chip-${id}`} role="button" aria-pressed={pressed}
         {...reasonDisabledProps(reason, hintId)} className={cn(chipClass(on), 'opacity-45')}>
         {iconFor(id, on, icon)}
-        <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{label}</Text>
+        <Text className={cn('text-base', on ? 'text-primary' : 'text-foreground')}>{label}</Text>
       </Pressable>
     </TooltipTrigger><TooltipContent><MenuText>{reason}</MenuText></TooltipContent></Tooltip>
   );
@@ -190,7 +190,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
             className={cn('min-h-11 flex-row items-center gap-1.5 rounded-full border px-3',
               on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
             {iconFor(chip, on, chipIcon?.(chip))}
-            <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{t(LABELS[chip])}</Text>
+            <Text className={cn('text-base', on ? 'text-primary' : 'text-foreground')}>{t(LABELS[chip])}</Text>
             {on && chip === 'inStock' ? <View className="text-primary"><XIcon size={14} className="text-primary" /></View> : null}
           </Pressable>
           )}</ChipMenu>
