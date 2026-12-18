@@ -1,4 +1,5 @@
 // v2 variable.jpg proof: a photo on each variant tile and a Categories › category › product crumb.
+// Also proves sale-wide.jpg chrome (header and footer on the page grey, bold poster name) and dimmed pills in the drill.
 import { View, useWindowDimensions } from 'react-native';
 import { Stack } from 'expo-router';
 import { Cart, Catalogue } from '@tallyui/components';
@@ -34,6 +35,7 @@ function Sale() {
     <Stack.Screen options={{ title: 'Catalogue drill browse' }} />
     <View className="flex-1">
       <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} showCategoryNav categoryBrowse="tiles"
+        showFilterBar filterChips={['inStock', 'featured', 'onSale']} tileLayout="poster"
         variationsStyle="drill" onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
     </View>
     <View className={phone ? 'h-72 border-t border-border' : 'w-96 border-l border-border'}><Cart sale={sale} /></View>

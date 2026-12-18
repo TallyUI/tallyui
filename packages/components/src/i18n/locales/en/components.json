@@ -1111,6 +1111,7 @@
 	"pos_products.no_products_match_query": "No products match \"{query}\".",
 	"pos_products.no_variants_match": "No variants match.",
 	"pos_products.no_variants_to_show": "No variants to show.",
+	"pos_products.product_filter_not_in_variations": "A product filter; not used inside a product’s variations.",
 	"pos_products.products_crumb": "Products",
 	"pos_products.root_tally": "{terms} · {products}",
 	"pos_products.search_brands": "Search brands",

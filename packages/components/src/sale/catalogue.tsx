@@ -737,7 +737,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
 
   return (
     <View ref={rootRef} className="flex-1" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <View ref={header} className="gap-2 border-b border-border bg-card px-4 pb-3 pt-3">
+      <View ref={header} testID="catalogue-header" className="gap-2 px-4 pb-3 pt-3">
         {(cameraScan && cameraScanner) || showViewToggle || draws(searchAccessory) ? (
           <View testID="catalogue-search-row" className="flex-row items-center gap-2" style={coarse ? { minHeight: band } : undefined}>
             <View className="min-w-0 flex-1 flex-row"><View testID="catalogue-search" className={cn('min-w-0 flex-1', !phone && 'max-w-160')}>{searchInput}</View></View>
@@ -747,6 +747,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           </View>
         ) : searchInput}
         {showFilterBar ? <ProductFilterBar value={filters} onChange={changeFilters}
+          level={state.view !== 'table' && drillEntries.length > 0 ? 'variations' : 'products'}
           accessory={filterBarAccessory}
           wrap={filterBarWrap} chipIcon={filterChipIcon} groupIcon={filterGroupIcon}
           chipMenu={filterChipMenu} groupMenu={filterGroupMenu}
@@ -904,7 +905,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         emptyState={emptyState} />}
       </LevelWrap>}</DealStage>
       {atRoot ? (
-        <View testID="catalogue-footer" className="border-t border-border bg-card px-4 py-2 flex-row items-center gap-1">
+        <View testID="catalogue-footer" className={cn('flex-row items-center gap-1 px-4 py-2', !hasFooter && 'justify-end')}>
           <Text testID="category-browse-footer" className="text-sm text-muted-foreground">
             {hasFooter ? terms : t('pos_products.root_tally', { terms, products: t('pos_products.n_products', { count: shown.length }) })}
           </Text>
@@ -913,7 +914,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
             <View className="min-w-0 flex-1">{footer}</View>
           </> : null}
         </View>
-      ) : hasFooter ? <View testID="catalogue-footer" className="border-t border-border bg-card px-4 py-2">{footer}</View> : null}
+      ) : hasFooter ? <View testID="catalogue-footer" className="px-4 py-2">{footer}</View> : null}
     </View>
   );
 }
@@ -931,7 +932,7 @@ function TileWords<Doc>({ doc, traits, fields, options, poster = false }: { doc:
     ['categories', fields.categories ? traits.getCategoryNames(doc).join(', ') : ''],
   ].filter(([, text]) => text);
   return <>
-    {fields.name ? <ProductTitle doc={doc} className={poster ? 'text-sm font-medium' : 'text-sm'} numberOfLines={2} /> : null}
+    {fields.name ? <ProductTitle doc={doc} className={poster ? 'text-sm font-bold' : 'text-sm'} numberOfLines={2} /> : null}
     {fields.price ? <ProductPrice doc={doc} {...(fields.onSale ? {} : { showWas: false })} {...(poster ? { className: 'font-bold text-foreground' } : {})} /> : null}
     {/* v2 pos/product-panel/variations.mdx: "from $60.00 and 15 options"; the count has no Tile Field. */}
     {options !== undefined && options > 1 ? <Text numberOfLines={1} className={cn(poster ? 'text-left' : 'text-center', 'text-xs text-muted-foreground')}>{t('pos_products.n_options', { count: options })}</Text> : null}

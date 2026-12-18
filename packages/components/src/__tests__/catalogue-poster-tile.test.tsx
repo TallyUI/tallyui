@@ -118,6 +118,16 @@ describe('Catalogue tileLayout="poster"', () => {
     expect(tile('Sale Cap').textContent).toMatch(/\(was .*20\.00\)/);
   });
 
+  it('L5b: the poster name is bold, the card name is not', () => {
+    mount('poster');
+    const nameClasses = () => classOf(within(tile('Plain Mug')).getByText('Plain Mug'));
+    expect(nameClasses()).toContain('font-bold');
+    expect(nameClasses()).not.toContain('font-medium');
+    cleanup();
+    mount('card');
+    expect(nameClasses()).not.toContain('font-bold');
+  });
+
   it('L6: tileFields still chooses the words; with every field off there is no band', () => {
     mount('poster', { name: false, sku: true });
     expect(screen.getByTestId('product-tile-Sale Cap-words').textContent).not.toContain('Sale Cap');
