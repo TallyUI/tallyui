@@ -191,6 +191,15 @@ const oneRow: StoreOrder = {
 };
 
 describe('a StoreOrder', () => {
+  it('uses the billing person for a store customer or guest', () => {
+    const billingAddress = { firstName: 'Grace', lastName: 'Hopper' };
+    const source = wcposSourceFromStoreOrder({ ...oneRow, billingAddress }, plain);
+    expect(wcpos(source).customer).toMatchObject({ name: 'Grace Hopper', first_name: 'Grace' });
+    const guest = wcposSourceFromStoreOrder({ ...oneRow, customer: null, billingAddress }, plain);
+    expect(guest.customer).not.toBeNull();
+    expect(wcpos(guest).customer.name).toBe('Grace Hopper');
+  });
+
   it('fills line taxes from its one tax row', () => {
     const view = wcpos(wcposSourceFromStoreOrder(oneRow, plain));
     expect(figures(view)).toEqual(oracle(buildReceiptDataFromStoreOrder(oneRow, plain)));
@@ -209,6 +218,21 @@ describe('a StoreOrder', () => {
 });
 
 describe('till orders', () => {
+  it('uses the sent billing person for guests and keeps the customer email for a named account', () => {
+    const order = { ...twoRateSale(false), addresses: { billing: { firstName: 'Grace', lastName: 'Hopper' } } };
+    const guest = wcposSourceFromSentOrder({ ...order, customer: null }, plain);
+    expect(wcpos(guest).customer).toMatchObject({ id: null, name: 'Grace Hopper', first_name: 'Grace' });
+    const customer = { id: 'c1', name: 'Alice', email: 'alice@example.com' };
+    const source = wcposSourceFromSentOrder({ ...order, customer }, plain);
+    expect(wcpos(source).customer).toMatchObject({ name: 'Grace Hopper', first_name: 'Grace', email: customer.email });
+  });
+
+  it('uses the billing name on a stored PosOrder', () => {
+    const customer = { id: 'c1', name: 'Alice', billing: { firstName: 'Grace', lastName: 'Hopper' } };
+    const source = wcposSourceFromPosOrder({ ...finalize(twoRateSale(false)), customer }, plain);
+    expect(wcpos(source).customer.name).toBe('Grace Hopper');
+  });
+
   it('lists a store-priced coupon once, outside discount_total', () => {
     const builder = createOrderBuilder({ currency: 'GBP', taxContext: { getTaxRatePpm: () => 200000, pricesIncludeTax: false } });
     const line = builder.addLine({ productId: 'p1', name: 'P', unitPrice: { amount: 1000, currency: 'GBP' } });

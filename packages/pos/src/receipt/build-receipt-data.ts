@@ -7,6 +7,7 @@ import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import { carriedRows } from './carried-rows';
 import { receiptCustomerTaxIds } from './customer-tax-ids';
+import { receiptCustomerName } from './receipt-customer';
 import type { ReceiptConfig, ReceiptData } from './types';
 import { DEFAULT_SOFTWARE_NAME, RECEIPT_SCHEMA_VERSION } from './types';
 
@@ -72,7 +73,7 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored
     return li.taxInclusive ? li.netMinor - share : li.netMinor + share;
   });
   const label = (d: Discount) => d.label ?? d.couponCode ?? `${d.type} discount`;
-  const customer = order.customer?.name || order.customer?.email;
+  const customer = receiptCustomerName(order.customer, order.addresses ?? order.customer);
   const customerTaxIds = receiptCustomerTaxIds(order.customer?.taxIds);
   const payBack = stored?.payments && receiptPayBack(stored, config);
   const refundDueMinor = payBack?.refundDueMinor ?? lockedRefundDueMinor(order);

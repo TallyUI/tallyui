@@ -35,6 +35,14 @@ const withoutLabels = (receipt: ReceiptData) => receipt.totals.taxLines.map(({ l
 const total = (rows: Array<{ amountMinor: number }>) => rows.reduce((sum, row) => sum + row.amountMinor, 0);
 
 describe('reprint receipt data', () => {
+  it('prints the stored billing name for a customer and a guest', () => {
+    const { posOrder } = finalizedSale(false);
+    const customer = { id: 'c1', name: 'Alice', billing: { firstName: 'Grace', lastName: 'Hopper' } };
+    expect(buildReceiptDataFromPosOrder({ ...posOrder, customer }, config).header.customer).toBe('Grace Hopper');
+    const guest = { billing: { firstName: 'Grace' } };
+    expect(buildReceiptDataFromPosOrder({ ...posOrder, customer: guest }, config).header.customer).toBe('Grace');
+  });
+
   it('marks a till reprint as awaiting the store only when requested', () => {
     const { posOrder } = finalizedSale(false);
     expect(buildReceiptDataFromPosOrder(posOrder, { ...config, awaitingStore: true }).awaitingStore).toBe(true);
@@ -384,6 +392,14 @@ const order136: StoreOrder = {
 };
 
 describe('reprint receipt data from a StoreOrder', () => {
+  it('prints the store billing name or the shipping name for a guest without billing', () => {
+    const address = { firstName: 'Grace', lastName: 'Hopper' };
+    const order = { ...order136, customer: { id: 'c1', name: 'Alice' }, billingAddress: address };
+    expect(buildReceiptDataFromStoreOrder(order, config).header.customer).toBe('Grace Hopper');
+    const guest = { ...order136, customer: null, shippingAddress: address };
+    expect(buildReceiptDataFromStoreOrder(guest, config).header.customer).toBe('Grace Hopper');
+  });
+
   it('includes labelled customer tax IDs in the header only when recorded', () => {
     const gb = { type: 'gb_vat', value: 'GB123456789', country: 'GB' };
     const customer = { id: 'c1', name: 'Alice' };
