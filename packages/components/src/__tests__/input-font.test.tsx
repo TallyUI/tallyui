@@ -87,3 +87,33 @@ describe('input font selection', () => {
     await waitFor(() => expect(calls.at(-1)?.style).toEqual([{ fontFamily: body }, undefined]));
   });
 });
+
+describe('placeholder tone', () => {
+  it('uses the muted tone for Input.Field', () => {
+    render(<Input><Input.Field /></Input>);
+    expect(calls.at(-1)?.placeholderTextColorClassName).toBe('accent-muted-foreground');
+    expect(calls.at(-1)?.className).not.toContain('placeholder:');
+  });
+
+  it('uses the muted tone for Textarea', () => {
+    render(<Textarea />);
+    expect(calls.at(-1)?.placeholderTextColorClassName).toBe('accent-muted-foreground');
+    expect(calls.at(-1)?.className).not.toContain('placeholder:');
+  });
+
+  it('uses the muted tone for ComboboxInput', async () => {
+    render(<>
+      <Combobox open><ComboboxContent><ComboboxInput testID="search" /></ComboboxContent></Combobox>
+      <PortalHost />
+    </>);
+    await waitFor(() => expect(calls.at(-1)?.placeholderTextColorClassName).toBe('accent-muted-foreground'));
+    expect(calls.at(-1)?.className).not.toContain('placeholder:');
+  });
+
+  it('honours the caller’s tone for Input.Field and Textarea', () => {
+    render(<Input><Input.Field placeholderTextColorClassName="accent-red-500" /></Input>);
+    expect(calls.at(-1)?.placeholderTextColorClassName).toBe('accent-red-500');
+    render(<Textarea placeholderTextColorClassName="accent-red-500" />);
+    expect(calls.at(-1)?.placeholderTextColorClassName).toBe('accent-red-500');
+  });
+});
