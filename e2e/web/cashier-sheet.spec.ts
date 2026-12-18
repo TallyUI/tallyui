@@ -52,6 +52,14 @@ test.describe('CashierSheet demo wiring', () => {
     await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Desktop App');
   });
 
+  test.describe('1280×560', () => {
+    test.use({ viewport: { width: 1280, height: 560 } });
+    test('E9: on a short window the body scrolls and the Register row is reachable', async ({ page }) => {
+      await page.getByTestId('cashier-sheet-register-switch').click();
+      await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Switch register');
+    });
+  });
+
   // v2's footer (dialog/index.tsx:308-380): Sign out left of Close from 640 px, Close above Sign out on a phone.
   // `test.use` sets each viewport before the beforeEach opens the sheet. Both boxes are read in one frame, as the sheet may still be sliding in.
   const boxes = (page: Page) => page.evaluate(() => {

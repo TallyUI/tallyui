@@ -42,6 +42,23 @@ describe('CashierSheet', () => {
     expect(screen.queryByTestId('cashier-sheet-foot')).toBeNull();
   });
 
+  it('scrolls the body between the header and the foot', () => {
+    show({
+      handTo: { cashiers: [{ id: 'ben', name: 'Ben' }], onHandTo: vi.fn() },
+      store: { name: 'Main St' },
+      register: { name: 'Till 2' },
+      foot: <Text>Admin</Text>,
+    });
+    const body = screen.getByTestId('cashier-sheet-body');
+    const foot = screen.getByTestId('cashier-sheet-foot');
+    expect(body.contains(screen.getByTestId('cashier-sheet-places'))).toBe(true);
+    expect(body.contains(screen.getByTestId('cashier-sheet-hand-to-ben'))).toBe(true);
+    expect(body.contains(foot)).toBe(false);
+    expect(body.contains(screen.getByTestId('cashier-sheet-sign-out'))).toBe(false);
+    expect(body.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(renderedClassName(screen.getByTestId('cashier-sheet'))!.split(/\s+/)).toContain('overflow-hidden');
+  });
+
   it('puts the optional Close after Sign out in footer order, and dismisses without signing out', () => {
     const { onOpenChange, onSignOut } = show({ showClose: true });
     const signOut = screen.getByTestId('cashier-sheet-sign-out');
