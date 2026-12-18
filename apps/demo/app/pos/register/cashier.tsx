@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { CashierSheet, RegisterBar, Switch, Text } from '@tallyui/components';
+import { CashierSheet, ExternalLinkIcon, RegisterBar, Switch, Text } from '@tallyui/components';
 import { DEMO_ACTOR, useDemoRegister } from '../../../lib/use-demo-register';
 
 /** The cashier sheet, opened from the bar's cashier avatar, with fixed figures. */
@@ -37,14 +37,30 @@ export default function CashierSheetScreen() {
             showClose
             showHeaderClose
             drawer={{ state: 'open', figure: { kind: 'cash', amountMinor: 18250, currency: 'EUR' }, openedAt: '09:05', opener: { name: DEMO_ACTOR.name }, onOpen: () => setLast('Drawer') }}
-            handTo={{ cashiers: [{ id: 'sam', name: 'Sam Lee', openCarts: 2 }, { id: 'ana', name: 'Ana Ruiz' }], onHandTo: (id) => setLast(`Hand to ${id}`) }}
+            handTo={{ cashiers: [{ id: 'sam', name: 'Sam Lee', openCarts: 2 }, { id: 'ana', name: 'Ana Ruiz' }], onHandTo: (id) => setLast(`Hand to ${id}`), onAnotherAccount: () => setLast('Another account') }}
             paying={paying}
             awaitingStore={3}
             store={{ name: 'Main Street', onSwitch: () => setLast('Switch store') }}
             register={{ name: 'Front counter', onSwitch: () => setLast('Switch register') }}
+            foot={
+              <>
+                <FootLink testID="cashier-sheet-foot-admin" label="WordPress Admin" onPress={() => setLast('WordPress Admin')} />
+                <FootLink testID="cashier-sheet-foot-desktop" label="Desktop App" onPress={() => setLast('Desktop App')} />
+              </>
+            }
           />
         )}
       </View>
     </>
+  );
+}
+
+/** v2's foot link: an external-link icon before muted text. The demo records the press instead of opening a URL. */
+function FootLink({ testID, label, onPress }: { testID: string; label: string; onPress: () => void }) {
+  return (
+    <Pressable testID={testID} role="link" onPress={onPress} className="flex-row items-center gap-1.5 py-1">
+      <ExternalLinkIcon size={14} className="text-muted-foreground" />
+      <Text className="text-sm text-muted-foreground">{label}</Text>
+    </Pressable>
   );
 }

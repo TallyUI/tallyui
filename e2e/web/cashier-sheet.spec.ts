@@ -35,6 +35,23 @@ test.describe('CashierSheet demo wiring', () => {
     await expect(page.getByText('Finish the payment first', { exact: true })).toBeVisible();
   });
 
+  test('E6: Another account… reaches the app', async ({ page }) => {
+    await page.getByTestId('cashier-sheet-another-account').click();
+    await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Another account');
+  });
+
+  test("E7: the foot's WordPress Admin link reaches the app", async ({ page }) => {
+    await expect(page.getByTestId('cashier-sheet-foot').getByTestId('cashier-sheet-foot-admin')).toBeVisible();
+    await expect(page.getByTestId('cashier-sheet-foot').getByTestId('cashier-sheet-foot-desktop')).toBeVisible();
+    await page.getByTestId('cashier-sheet-foot-admin').click();
+    await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: WordPress Admin');
+  });
+
+  test("E8: the foot's Desktop App link reaches the app", async ({ page }) => {
+    await page.getByTestId('cashier-sheet-foot-desktop').click();
+    await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Desktop App');
+  });
+
   // v2's footer (dialog/index.tsx:308-380): Sign out left of Close from 640 px, Close above Sign out on a phone.
   // `test.use` sets each viewport before the beforeEach opens the sheet. Both boxes are read in one frame, as the sheet may still be sliding in.
   const boxes = (page: Page) => page.evaluate(() => {
