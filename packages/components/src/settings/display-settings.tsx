@@ -103,7 +103,7 @@ function OptionRow({ id, testID, flat, label, selected, onSelect, right }: Optio
 }
 
 // The specimens follow v2's FontsSection (body, tabular numbers, display face). font-semibold stands in for v2's font-strong.
-function FontSamples({ id: _id, testID }: { id: FontSetting; testID: string }): JSX.Element {
+function FontSamples({ testID }: { testID: string }): JSX.Element {
   const { type } = useFontType();
   const isWeb = Platform.OS === 'web';
   const t = useT();
@@ -208,8 +208,8 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
               selected={font === id}
               onSelect={() => save('ui.font', id)}
               right={id === 'auto'
-                ? <FontSamples id={id} testID={`settings-fonts-${id}`} />
-                : <FontProvider font={id}><FontSamples id={id} testID={`settings-fonts-${id}`} /></FontProvider>}
+                ? <FontSamples testID={`settings-fonts-${id}`} />
+                : <FontProvider font={id}><FontSamples testID={`settings-fonts-${id}`} /></FontProvider>}
             />
           ))}
         </RadioGroup>
