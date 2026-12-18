@@ -98,3 +98,12 @@ it("reports the emptying refund's cash rounding", () => {
   expect(notify).toHaveBeenCalledTimes(4);
   expect(notify.mock.calls[3][0]).toStrictEqual({ ...selected, selectionKey: refundSelectionKey(selected) });
 });
+
+it('reports no cash rounding for a refund that does not empty the order', () => {
+  const notify = vi.fn();
+  render(<RefundForm {...fixture} onConfirm={vi.fn()} onCancel={vi.fn()} onSelectionChange={notify} cashRoundingMinor={2} refundVersion={2} />);
+  plus('line-a');
+  const selected = { ...empty, lines: [shirt] };
+  expect(notify).toHaveBeenCalledTimes(2);
+  expect(notify.mock.calls[1][0]).toStrictEqual({ ...selected, selectionKey: refundSelectionKey(selected) });
+});

@@ -220,6 +220,16 @@ it('refuses a ready quote at 0 when only some lines are stock-only', () => {
   expect(screen.queryByTestId('refund-stock-only')).toBeNull();
 });
 
+it('refuses a negative ready quote even when every line is stock-only', () => {
+  const { quote } = setup();
+  plus('l');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  quote({ status: 'ready', totalMinor: -5, lines: [{ orderLineId: 'l', quantity: 1, netMinor: 0, taxMinor: 0, stockOnly: true }] });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('The refund total must be more than 0.');
+  expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByTestId('refund-stock-only')).toBeNull();
+});
+
 it('skips the local cap with a quote and keeps it without', async () => {
   const { quote, onConfirm } = setup({ refundedMinor: 1100 });
   plus('l');
