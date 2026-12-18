@@ -1,5 +1,12 @@
 # @tallyui/connector-shopify
 
+## 6.46.0
+
+### Patch Changes
+
+- Updated dependencies [7ab7451]
+  - @tallyui/core@6.46.0
+
 ## 6.45.1
 
 ### Patch Changes
