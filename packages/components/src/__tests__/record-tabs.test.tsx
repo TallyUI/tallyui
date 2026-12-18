@@ -6,7 +6,20 @@ import { OrderDetail } from '../order/order-detail';
 import { RecordTabs, type RecordTab } from '../record';
 import { findFiber, ownClassName } from './fiber';
 
-afterEach(cleanup);
+const matchMedia = window.matchMedia;
+
+// jsdom has no matchMedia, which usePointer reads as a coarse pointer; this stub is a mouse.
+function finePointer() {
+  window.matchMedia = vi.fn((media: string) => ({
+    media, matches: media === '(pointer: fine)' || media === '(hover: hover)',
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+}
+
+afterEach(() => {
+  cleanup();
+  window.matchMedia = matchMedia;
+});
 
 const order = { id: 35895, billing: { city: 'Paris' } };
 const tabLabels = () => screen.getAllByRole('tab').map(tab => tab.textContent);
@@ -244,6 +257,25 @@ describe('RecordTabs', () => {
     const style = (band.firstElementChild as HTMLElement).style;
     expect(style.minHeight).toBe('44px');
     expect(style.minWidth).toBe('44px');
+  });
+
+  it('(hh1) under a coarse pointer the close slot is the band tall, so the tab row starts below the band', () => {
+    render(<RecordTabs title="Order #35895" onClose={vi.fn()} json={order} tabs={[]} />);
+    const slot = screen.getByTestId('record-tabs-close-slot');
+    expect(slot.style.minHeight).toBe('44px');
+    expect(slot.contains(screen.getByTestId('record-tabs-close'))).toBe(true);
+  });
+
+  it('(hh2) under a fine pointer the close slot reserves no height', () => {
+    finePointer();
+    render(<RecordTabs title="Order #35895" onClose={vi.fn()} json={order} tabs={[]} />);
+    expect(screen.getByTestId('record-tabs-close-slot').style.minHeight).toBe('');
+    expect(screen.queryByTestId('min-target-band')).toBeNull();
+  });
+
+  it('(hh3) a title without onClose draws no close slot', () => {
+    render(<RecordTabs title="Order #35895" json={order} tabs={[]} />);
+    expect(screen.queryByTestId('record-tabs-close-slot')).toBeNull();
   });
 
   it('(m) onClose alone draws the row with only the ✕', () => {
