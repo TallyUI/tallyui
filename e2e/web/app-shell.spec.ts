@@ -48,6 +48,15 @@ test.describe('AppShell at 1280x800', () => {
     await expect(page.getByText('AppShell', { exact: true })).toHaveCount(0);
     await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
   });
+
+  test('draws the app version at the rail foot under the bottom items', async ({ page }) => {
+    const version = page.getByTestId('nav-rail-footer').getByTestId('app-version');
+    await expect(version).toHaveText(/^v \d+\.\d+\.\d+$/);
+    const supportBox = await page.getByTestId('nav-item-support').boundingBox();
+    const versionBox = await version.boundingBox();
+    expect(versionBox!.y).toBeGreaterThan(supportBox!.y + supportBox!.height - 1);
+    expect(versionBox!.y + versionBox!.height).toBeLessThanOrEqual(800);
+  });
 });
 
 test.describe('AppShell at 360x640', () => {
@@ -79,5 +88,10 @@ test.describe('AppShell at 360x640', () => {
     await page.getByTestId('nav-item-products').click();
     await expect(page.getByTestId('nav-drawer')).toHaveCount(0);
     await expect(page.getByTestId('app-shell-page')).toHaveText('Products');
+  });
+
+  test('draws the app version at the foot of the drawer', async ({ page }) => {
+    await page.getByTestId('register-bar-menu').click();
+    await expect(page.getByTestId('nav-drawer-footer').getByTestId('app-version')).toHaveText(/^v \d+\.\d+\.\d+$/);
   });
 });
