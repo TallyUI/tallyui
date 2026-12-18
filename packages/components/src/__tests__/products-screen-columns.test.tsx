@@ -106,6 +106,38 @@ describe('productsScreenColumns', () => {
     expect(row('untracked').queryByTestId('product-variation-count')).toBeNull();
   });
 
+  it('Product lists each option group under the name, from getVariantOptions', () => {
+    const connector: TallyConnector = { ...medusaConnector, traits: { ...medusaConnector.traits,
+      product: { ...medusaProductTraits, hasVariants: (doc) => doc.id === 'many',
+        getVariantOptions: (doc) => doc.id === 'many' ? [
+          { name: 'Size', values: ['XS', 'S', 'M'] },
+          { name: 'Color', values: ['Gray', 'Purple'] },
+          { name: 'Empty', values: [] },
+        ] : [{ name: 'Size', values: ['XS'] }],
+      } } };
+    renderTable([many, untracked], connector);
+    expect(row('many').getAllByTestId('product-variant-option').map((line) => line.textContent))
+      .toEqual(['Size: XS, S, M', 'Color: Gray, Purple']);
+    expect(row('untracked').queryAllByTestId('product-variant-option')).toHaveLength(0);
+    expect(renderedClasses(row('many').getByText('Size: ', { trim: false }))).toContain('text-muted-foreground');
+    expect(renderedClasses(row('many').getByText('Size: ', { trim: false }))).toContain('text-xs');
+  });
+
+  it('Product draws no option lines without getVariantOptions', () => {
+    renderTable([many]);
+    expect(row('many').queryAllByTestId('product-variant-option')).toHaveLength(0);
+    expect(row('many').getByTestId('product-variation-count').textContent).toBe('15 variations');
+  });
+
+  it('the variation count is followed by a chevron', () => {
+    renderTable([many]);
+    const variations = row('many').getByTestId('product-variations');
+    const count = row('many').getByTestId('product-variation-count');
+    expect(variations.firstElementChild).toBe(count);
+    expect(variations.lastElementChild).not.toBe(count);
+    expect(variations.querySelector('svg')).not.toBeNull();
+  });
+
   it('sorts by name, stock, category and price, not by image or stock status', () => {
     const columns = productsScreenColumns(medusaProductTraits);
     expect(columns.filter((column) => column.sortValue).map((column) => column.id)).toEqual(['name', 'stock', 'category', 'price']);
