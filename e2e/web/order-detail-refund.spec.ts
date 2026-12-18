@@ -1,5 +1,5 @@
-import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { parityShot } from './parity-shot';
 
 const DIR = 'docs/v2-parity/screens/tallyui/refund';
 let errors: string[] = [];
@@ -65,7 +65,6 @@ test('(f2, f3) one watch prices the refund, and confirming closes the modal and 
 });
 
 test('(shots) the modal with the watch chosen, light and dark', async ({ page }) => {
-  mkdirSync(DIR, { recursive: true });
   for (const colorScheme of ['light', 'dark'] as const) {
     // Dark is set before a fresh load: switching a loaded page leaves parts of it light.
     await page.emulateMedia({ colorScheme });
@@ -74,7 +73,7 @@ test('(shots) the modal with the watch chosen, light and dark', async ({ page })
     await chooseWatch(page);
     // The form's scroll offset differs from load to load; show the Refund Total in both shots.
     await page.getByTestId('refund-total').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${DIR}/tallyui-refund-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
+    await page.screenshot({ path: parityShot(`${DIR}/tallyui-refund-${colorScheme}.jpg`), type: 'jpeg', quality: 70 });
   }
 });
 

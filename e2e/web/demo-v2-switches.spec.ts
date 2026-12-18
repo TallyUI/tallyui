@@ -1,7 +1,7 @@
 // Guard R8a/R8g parity: Order details shows Tax exempt and Custom fields,
 // both Paid in flows show a keypad, and wide tender keeps the cart lines read-only.
-import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { parityShot } from './parity-shot';
 
 const SHOTS = 'docs/v2-parity/screens/tallyui/demo-v2-switches';
 
@@ -60,7 +60,6 @@ test('S4: wide tender keeps the Shirt line but removes editing controls', async 
 
 test('S5: Order details has Form and JSON tabs; JSON shows the order, Form brings the note back', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  mkdirSync(SHOTS, { recursive: true });
   for (const colorScheme of ['light', 'dark'] as const) {
     // The scheme is set before a fresh load: switching a loaded page leaves parts of it light.
     await page.emulateMedia({ colorScheme });
@@ -80,7 +79,7 @@ test('S5: Order details has Form and JSON tabs; JSON shows the order, Form bring
     await expect(page.getByTestId('order-note-close')).toBeVisible();
     // The sheet's slide-in is not a Web Animation, so there is nothing to wait on.
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `${SHOTS}/tallyui-note-sheet-json-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
+    await page.screenshot({ path: parityShot(`${SHOTS}/tallyui-note-sheet-json-${colorScheme}.jpg`), type: 'jpeg', quality: 70 });
   }
 });
 

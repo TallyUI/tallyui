@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { parityShot } from './parity-shot';
 
 const DIR = 'docs/v2-parity/screens/tallyui/customers';
 const ROWS = '[data-testid^="customers-list-row-"]';
@@ -26,8 +27,7 @@ test.afterEach(() => {
 });
 
 async function shoot(page: Page, name: string) {
-  mkdirSync(DIR, { recursive: true });
-  await page.screenshot({ path: `${DIR}/${name}-light.jpg`, type: 'jpeg', quality: 70 });
+  await page.screenshot({ path: parityShot(`${DIR}/${name}-light.jpg`), type: 'jpeg', quality: 70 });
 }
 
 const field = (page: Page, placeholder: string) => page.getByTestId('customers-editor-dialog').getByPlaceholder(placeholder, { exact: true });
@@ -182,7 +182,7 @@ test('(u6) Save in Edit stores a changed tax id and keeps both addresses', async
 test.describe('dark', () => {
   test.use({ colorScheme: 'dark' });
   test('(u7) dark shots come from a page loaded in dark: the list, Add filled in and Edit for Dan Bishop', async ({ page }) => {
-    const dark = (name: string) => page.screenshot({ path: `${DIR}/${name}-dark.jpg`, type: 'jpeg', quality: 70 });
+    const dark = (name: string) => page.screenshot({ path: parityShot(`${DIR}/${name}-dark.jpg`), type: 'jpeg', quality: 70 });
     // The dialog fade is not a Web Animation, so getAnimations() is empty while it runs; wait it out instead.
     const settled = () => page.waitForTimeout(400);
     await dark('tallyui-customers');

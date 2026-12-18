@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { parityShot } from './parity-shot';
 
 // D5-3: a device-capture method on the simulated reader. Send records one pending leg and shows the terminal leg view
 // until the reader settles; the leg counts as paid only once captured, and Complete sale stays the cashier's press.
@@ -45,7 +46,7 @@ test.describe('Terminal payment at 1280x800', () => {
     for (const tint of await page.locator('[data-testid^="cart-row-"][data-testid$="-added"]').all()) {
       await expect(tint).toHaveCSS('opacity', '0');
     }
-    await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-terminal.png' });
+    await page.screenshot({ path: parityShot('docs/v2-parity/screens/tallyui/tender-terminal.png') });
     await page.getByTestId('terminal-leg-cancel').click();
     await expect(page.getByTestId('terminal-leg-status')).toHaveText('Payment cancelled');
     await page.getByTestId('terminal-leg-another').click();

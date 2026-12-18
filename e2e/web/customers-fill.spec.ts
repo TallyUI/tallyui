@@ -1,5 +1,5 @@
-import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { parityShot } from './parity-shot';
 
 const DIR = 'docs/v2-parity/screens/tallyui/customers';
 const ROWS = '[data-testid^="customers-list-row-"]';
@@ -14,8 +14,7 @@ test('(f1) a first page that fits the list loads the second unasked, and the thi
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/pos/customers');
   await expect(page.locator(ROWS)).toHaveCount(20);
-  mkdirSync(DIR, { recursive: true });
-  await page.screenshot({ path: `${DIR}/tallyui-customers-fill-1300-light.jpg`, type: 'jpeg', quality: 70 });
+  await page.screenshot({ path: parityShot(`${DIR}/tallyui-customers-fill-1300-light.jpg`), type: 'jpeg', quality: 70 });
   await page.waitForTimeout(1000);
   await expect(page.locator(ROWS)).toHaveCount(20);
   await page.getByTestId('customers-list-scroll').hover();
