@@ -61,14 +61,16 @@ test.describe('OrderTable (v2 orders list)', () => {
 
   test('opens an order from its chevron', async ({ page }) => {
     await page.getByTestId('order-table-row-ord_1004').getByRole('button', { name: 'Open order' }).click();
-    await expect(page.getByTestId('order-table-opened')).toHaveText('Opened ord_1004');
+    await expect(page.getByTestId('order-table-opened')).toHaveText('ord_1004');
+    await expect(page.getByText('Opened', { exact: false })).toHaveCount(0);
+    await expect(page.getByText('No order opened')).toHaveCount(0);
   });
 
   test('(e1) filters by a status chip and clears the filter', async ({ page }) => {
     await page.getByTestId('store-order-status-ord_1009').click();
     await expectRows(page, ['ord_9', 'ord_1001', 'ord_1009']);
     await expect(page.getByTestId('order-filter-status')).toHaveText('Completed');
-    await expect(page.getByTestId('order-table-opened')).toHaveText('No order opened');
+    await expect(page.getByTestId('order-table-opened')).toHaveText('');
     await page.getByTestId('order-filter-status-remove').click();
     await expect(page.getByTestId('order-filter-status')).toHaveText('Status');
     await expect(rows(page)).toHaveCount(8);
@@ -87,6 +89,8 @@ test.describe('OrderTable (v2 orders list)', () => {
     await page.getByTestId('orders-filter-clear-all').click();
     await expect(rows(page)).toHaveCount(8);
     await expect(page.getByTestId('orders-filter-clear-all')).toHaveCount(0);
+    await expect(page.getByTestId('order-filter-cashier')).toHaveText('Brenda Walsh');
+    await expect(page.getByTestId('order-filter-store')).toHaveText('US Store');
   });
 
   test('(e6) picking a status from the Status pill filters the rows', async ({ page }) => {
@@ -124,7 +128,7 @@ test.describe('OrderTable (v2 orders list)', () => {
     await page.keyboard.press('ArrowDown');
     await expect(page.getByTestId('order-table-row-ord_1009')).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.getByTestId('order-table-opened')).toHaveText('Opened ord_1009');
+    await expect(page.getByTestId('order-table-opened')).toHaveText('ord_1009');
   });
 
   test('(e7) the table sits in a bordered card with Showing under it', async ({ page }) => {
@@ -137,6 +141,7 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(showing).toHaveText('Showing 8 of 8');
     const cardBox = (await card.boundingBox())!;
     expect((await showing.boundingBox())!.y).toBeGreaterThanOrEqual(cardBox.y + cardBox.height - 1);
+    await expect(page.getByTestId('order-table-opened')).toBeHidden();
   });
 
   test('(e8) Search Orders narrows the rows and the count', async ({ page }) => {
@@ -156,19 +161,21 @@ test.describe('OrderTable (v2 orders list)', () => {
     await page.getByTestId('store-order-customer-ord_1009').click();
     await expectRows(page, ['ord_1009']);
     await expect(page.getByTestId('order-filter-customer')).toHaveText('Finn Byrne');
-    await expect(page.getByTestId('order-table-opened')).toHaveText('No order opened');
+    await expect(page.getByTestId('order-table-opened')).toHaveText('');
   });
 
-  test('(e10) the Cashier column shows each order\'s cashier pill, blank without one', async ({ page }) => {
+  test('(e10) the Cashier column shows each order\'s cashier pill', async ({ page }) => {
     await expect(page.getByTestId('order-table-head-cashier')).toBeVisible();
     await expect(page.getByTestId('order-table-row-ord_9')).toContainText('Brenda Walsh');
-    await expect(page.getByTestId('order-table-row-ord_1010')).not.toContainText('Brenda Walsh');
+    await expect(page.getByTestId('order-table-row-ord_1010')).toContainText('Brenda Walsh');
   });
 
   test('(e11) the filter pills draw v2\'s glyphs', async ({ page }) => {
-    for (const pill of ['status', 'paymentMethod', 'customer', 'date']) {
+    for (const pill of ['status', 'paymentMethod', 'customer', 'cashier', 'date']) {
       await expect(page.getByTestId('pill-icon-' + pill).locator('svg')).toHaveCount(1);
     }
+    await expect(page.getByTestId('pill-icon-store')).toHaveCount(0);
+    await expect(page.getByTestId('pill-icon-register')).toHaveCount(0);
     await expect(page.getByTestId('order-filter-status')).toHaveText('Status');
   });
 
@@ -177,6 +184,48 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(page.getByTestId('order-table-row-ord_9')).toContainText('Yesterday · 09:12');
     await expect(page.getByTestId('order-table-day-2026-12-02')).toHaveText('Today');
     await expect(page.getByTestId('order-table-day-2026-12-01')).toHaveText('Yesterday');
+  });
+
+  test('(e13) the pill row is v2\'s: seven pills in order, cashier and store preselected', async ({ page }) => {
+    const pills: [string, string][] = [
+      ['order-filter-status', 'Status'],
+      ['order-filter-payment-method', 'Payment Method'],
+      ['order-filter-customer', 'Select Customer'],
+      ['order-filter-cashier', 'Brenda Walsh'],
+      ['order-filter-store', 'US Store'],
+      ['order-filter-register', 'Select register'],
+      ['order-filter-date', 'Date range'],
+    ];
+    let lastX = -Infinity;
+    for (const [id, text] of pills) {
+      const pill = page.getByTestId(id);
+      await expect(pill).toHaveText(text);
+      const x = (await pill.boundingBox())!.x;
+      expect(x).toBeGreaterThan(lastX);
+      lastX = x;
+    }
+    await expect(page.getByTestId('order-filter-cashier-remove')).toBeVisible();
+    await expect(page.getByTestId('order-filter-store-remove')).toBeVisible();
+    await expect(page.getByTestId('orders-filter-clear-all')).toHaveCount(0);
+  });
+
+  test('(e14) Select register narrows the rows; removing the cashier and store keeps them all', async ({ page }) => {
+    const register = page.getByTestId('order-filter-register');
+    await register.click();
+    await page.getByTestId('order-filter-register-reg_2').click();
+    await expectRows(page, ['ord_10', 'ord_1004', 'ord_1010']);
+    await expect(register).toHaveText('Register 2');
+    await page.getByTestId('order-filter-register-remove').click();
+    await expect(rows(page)).toHaveCount(8);
+    await page.getByTestId('order-filter-cashier-remove').click();
+    await page.getByTestId('order-filter-store-remove').click();
+    await expect(rows(page)).toHaveCount(8);
+    await expect(page.getByTestId('order-filter-cashier')).toHaveText('Select Cashier');
+    await expect(page.getByTestId('order-filter-store')).not.toHaveText('US Store');
+    await expect(page.getByTestId('orders-filter-clear-all')).toBeVisible();
+    await page.getByTestId('orders-filter-clear-all').click();
+    await expect(page.getByTestId('order-filter-cashier')).toHaveText('Brenda Walsh');
+    await expect(page.getByTestId('order-filter-store')).toHaveText('US Store');
   });
 
   test('saves the parity screenshot beside v2', async ({ page }) => {
@@ -205,6 +254,6 @@ test.describe('OrderTable on a phone (390)', () => {
     await expect(page.getByRole('button', { name: 'Open order', exact: true })).toHaveCount(0);
     await expect(page.getByTestId('order-table-list-row-ord_1002')).toHaveAccessibleName(/1002/);
     await page.getByTestId('order-table-list-row-ord_1002').tap();
-    await expect(page.getByTestId('order-table-opened')).toHaveText('Opened ord_1002');
+    await expect(page.getByTestId('order-table-opened')).toHaveText('ord_1002');
   });
 });
