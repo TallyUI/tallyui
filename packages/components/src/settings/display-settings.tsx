@@ -106,7 +106,9 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
   const icons = ICON_SETTINGS.find((id) => id === settings['ui.icons']) ?? 'auto';
   const isWeb = Platform.OS === 'web';
   const flat = variant === 'flat';
-  // The flat SettingsGroup header has no padding (v2's SectionHeading), so the rule pads 16 px to the title and each section's content keeps the 8 px under the status line.
+  // v2 puts the theme grid in a pt-2 wrapper below a stacked PropertyRow. Its empty value (gap-1 + py-1)
+  // and the wrapper put the cards 12 px lower than the Scale control in its section.
+  // The SettingsSection rule sits 16 px below the last row, so Scale leaves 4 px (py-1) + 16 px.
   const divider = flat ? 'border-t border-border pt-4' : undefined;
 
   return (
@@ -122,7 +124,7 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
       >
         <RadioGroupPrimitive.Root
           value={theme} onValueChange={(value) => save('ui.theme', value as UiTheme)} aria-label={t('display_settings.theme')}
-          className={flat ? 'flex-row gap-2 pt-5 pb-3' : 'flex-row gap-2 p-3'}
+          className={flat ? 'flex-row gap-2 pt-8' : 'flex-row gap-2 p-3'}
         >
           {UI_THEMES.map((id) => {
             const Glyph = THEME_GLYPHS[id];
@@ -153,7 +155,7 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
         description={t('display_settings.scale_description')}
         status={t('display_settings.current_scale', { scale: t(SCALE_LABELS[scale]) })}
       >
-        <View testID="settings-scale-box" className={flat ? 'items-start pt-5 pb-3' : 'items-start p-3'}>
+        <View testID="settings-scale-box" className={flat ? 'items-start pt-5 pb-1' : 'items-start p-3'}>
           <ToggleGroup
             type="single" attached value={scale} aria-label={t('display_settings.scale')} className="max-w-full"
             onValueChange={(value) => { if (value) save('ui.scale', value as UiScale); }}
