@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { SaleWarning } from '@tallyui/pos';
 import { SaleWarningToast } from '../shell/sale-warning-toast';
 
@@ -120,6 +120,9 @@ describe('SaleWarningToast', () => {
     expect(cardClasses).toEqual(expect.arrayContaining(['bg-warning-bg', 'border-warning/45', 'p-4', 'pr-8', 'gap-3']));
     for (const token of ['p-6', 'bg-background', 'gap-4']) expect(cardClasses).not.toContain(token);
     expect(classes(screen.getByText('Shirt · Blue will be backordered'))).toContain('text-warning-text');
+    const closeClasses = classes(within(card).getByText('✕'));
+    expect(closeClasses).toContain('text-warning-text');
+    expect(closeClasses).not.toContain('text-foreground');
     expect(card.querySelector('[data-class~="bg-warning/15"]')).toBeNull();
   });
 

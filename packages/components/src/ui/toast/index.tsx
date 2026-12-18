@@ -20,21 +20,40 @@ const toastVariants = cva(
   }
 );
 
+// react-native-web paints Text black unless a class sets its colour because the View's colour does not reach it.
+const toastInk = {
+  default: 'text-foreground',
+  destructive: 'text-destructive-foreground',
+  success: 'text-success-foreground',
+};
+const ToastInkContext = React.createContext(toastInk.default);
+
 type ToastProps = React.ComponentPropsWithoutRef<typeof View> & VariantProps<typeof toastVariants>;
 
 function Toast({ className, variant, ...props }: ToastProps) {
-  return <View className={cn(toastVariants({ variant }), className)} {...props} />;
+  return (
+    <ToastInkContext.Provider value={toastInk[variant ?? 'default']}>
+      <View className={cn(toastVariants({ variant }), className)} {...props} />
+    </ToastInkContext.Provider>
+  );
 }
 
 function ToastTitle({ className, ...props }: React.ComponentPropsWithoutRef<typeof Text>) {
-  return <Text className={cn('text-sm font-semibold', className)} {...props} />;
+  const ink = React.useContext(ToastInkContext);
+  return <Text className={cn('text-sm font-semibold', ink, className)} {...props} />;
 }
 
 function ToastDescription({ className, ...props }: React.ComponentPropsWithoutRef<typeof Text>) {
-  return <Text className={cn('text-sm opacity-90', className)} {...props} />;
+  const ink = React.useContext(ToastInkContext);
+  return <Text className={cn('text-sm opacity-90', ink, className)} {...props} />;
 }
 
-function ToastClose({ className, ...props }: React.ComponentPropsWithoutRef<typeof Pressable>) {
+function ToastClose({
+  className,
+  iconClassName,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof Pressable> & { iconClassName?: string }) {
+  const ink = React.useContext(ToastInkContext);
   return (
     <Pressable
       className={cn(
@@ -43,7 +62,7 @@ function ToastClose({ className, ...props }: React.ComponentPropsWithoutRef<type
       )}
       {...props}
     >
-      <Text className="text-sm">✕</Text>
+      <Text className={cn('text-sm', ink, iconClassName)}>✕</Text>
     </Pressable>
   );
 }

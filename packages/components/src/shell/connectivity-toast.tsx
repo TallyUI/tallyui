@@ -76,7 +76,11 @@ export function ConnectivityToast({ state, testID = 'connectivity-toast' }: Conn
           <ToastTitle className={warning ? 'text-warning-text' : undefined}>{t(title)}</ToastTitle>
           {description ? <ToastDescription className="text-warning-text">{t(description)}</ToastDescription> : null}
         </View>
-        <ToastClose accessibilityLabel={t('common.close')} onPress={() => setShown(null)} />
+        <ToastClose
+          iconClassName={warning ? 'text-warning-text' : undefined}
+          accessibilityLabel={t('common.close')}
+          onPress={() => setShown(null)}
+        />
       </Toast>
     </View>
   );

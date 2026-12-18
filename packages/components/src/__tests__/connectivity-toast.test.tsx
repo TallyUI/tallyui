@@ -66,6 +66,7 @@ describe('ConnectivityToast', () => {
     for (const token of ['p-6', 'bg-background', 'gap-4']) expect(classes(card)).not.toContain(token);
     expect(classes(screen.getByText('Device went offline'))).toContain('text-warning-text');
     expect(classes(screen.getByText(DESCRIPTION))).toContain('text-warning-text');
+    expect(classes(screen.getByText('✕'))).toContain('text-warning-text');
     expect(card.querySelector('[data-class~="bg-warning/15"]')).toBeNull();
   });
 
@@ -91,6 +92,8 @@ describe('ConnectivityToast', () => {
     expect(classes(card)).not.toContain('p-6');
     expect(card.querySelector('[data-class~="bg-success/15"]')).not.toBeNull();
     expect(classes(screen.getByText('Connection restored'))).not.toContain('text-warning-text');
+    expect(classes(screen.getByText('Connection restored'))).toContain('text-foreground');
+    expect(classes(screen.getByText('✕'))).toContain('text-foreground');
   });
 
   it('(c9) the warning glyph is decorative: it sits inside aria-hidden', () => {
