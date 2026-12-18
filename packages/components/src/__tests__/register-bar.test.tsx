@@ -18,7 +18,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), Pressable: withClass(rn.Pressable) };
 });
 
 afterEach(() => cleanup());
@@ -153,6 +153,47 @@ it('the store and register line follows the locale', () => {
     </I18nProvider>,
   );
   expect(screen.getByTestId('register-bar-name').textContent).toBe('Avant – Rue Principale');
+});
+
+it('places the status pill right after the store name, inside the growing name group', () => {
+  const props = { register: stub(), registerId: 'r', online: false, multiRegister: false, storeName: 'US Store', onOpenPanel: vi.fn() };
+  const { rerender } = render(<RegisterBar {...props} />);
+  const name = screen.getByTestId('register-bar-name');
+  const pill = screen.getByTestId('register-bar-pill');
+  expect(pill.parentElement).toBe(name.parentElement);
+  const groupClasses = name.parentElement?.getAttribute('data-class')?.split(/\s+/);
+  expect(groupClasses).toEqual(expect.arrayContaining(['flex-1', 'flex-row', 'min-w-0']));
+  expect(name.getAttribute('data-class')?.split(/\s+/)).toContain('shrink');
+  expect(name.compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  rerender(<RegisterBar {...props} onPressPill={vi.fn()} />);
+  expect(screen.getByTestId('register-bar-pill').parentElement).toBe(screen.getByTestId('register-bar-name').parentElement);
+});
+
+it('a long store name truncates before the pill shrinks', () => {
+  const props = { register: stub(), registerId: 'r', online: false, awaitingStore: 3, multiRegister: false,
+    storeName: 'North Market General Store and Provisions at the Old Railway Station on Main Street', onOpenPanel: vi.fn() };
+  const { rerender } = render(<RegisterBar {...props} />);
+  const nameStyle = getComputedStyle(screen.getByTestId('register-bar-name'));
+  expect(nameStyle.whiteSpace).toBe('nowrap');
+  expect(nameStyle.textOverflow).toBe('ellipsis');
+  const plainClasses = screen.getByTestId('register-bar-pill').getAttribute('data-class')?.split(/\s+/);
+  expect(plainClasses).toContain('shrink-0');
+  expect(plainClasses).not.toContain('shrink');
+
+  rerender(<RegisterBar {...props} onPressPill={vi.fn()} />);
+  const pressableClasses = screen.getByTestId('register-bar-pill').getAttribute('data-class')?.split(/\s+/);
+  expect(pressableClasses).toContain('shrink-0');
+  expect(pressableClasses).not.toContain('shrink');
+});
+
+it('draws the cashier avatar on the primary colour', () => {
+  render(
+    <RegisterBar register={stub()} registerId="r" online multiRegister={false} onOpenPanel={vi.fn()} cashier={{ name: 'Bea Ray' }} />,
+  );
+  const circle = screen.getByText('BR').parentElement?.getAttribute('data-class');
+  expect(circle).toContain('bg-primary');
+  expect(circle).not.toContain('bg-muted');
 });
 
 it('renders the cashier and the sync slot it is given', () => {
