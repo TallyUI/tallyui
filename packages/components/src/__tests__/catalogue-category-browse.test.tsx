@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { Catalogue } from '../sale/catalogue';
 import type { CategoryNavProps, ProductGrid } from '../product';
-import { renderedClasses, renderedClassName } from './fiber';
+import { renderedClasses, renderedClassName, renderedProp } from './fiber';
 
 vi.mock('../product', () => ({
   CategoryNav: ({ categories, selectedId, onSelect }: CategoryNavProps) => (
@@ -404,5 +404,19 @@ describe('Catalogue category browse', () => {
     expect(tileIds()).toEqual(['product-tile-Blue Hat', 'product-tile-Hat and Shirt', 'product-tile-Green Cap']);
     rerender(<Catalogue {...props} categoryBrowse="chips" items={supplied} />);
     expect(tileIds()).toEqual(['product-tile-Blue Hat', 'product-tile-Red Shirt', 'product-tile-Hat and Shirt', 'product-tile-Green Cap']);
+  });
+
+  it('CATALOGUE-GUTTER-12: the header, the crumb row and the category grid start on one 12 px gutter', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" />);
+    const header = renderedClasses(screen.getByTestId('catalogue-header'));
+    expect(header).toContain('px-3');
+    expect(header).not.toContain('px-4');
+    // The category grid is 8 px of padding plus the cell's 4.
+    expect(String(renderedProp(screen.getByTestId('category-browse'), 'contentContainerClassName')).split(' ')).toContain('p-2');
+    expect(renderedClasses(screen.getByTestId('category-tile-all').parentElement?.parentElement as Element)).toContain('p-1');
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    const crumb = renderedClasses(screen.getByTestId('category-crumb'));
+    expect(crumb).toContain('px-3');
+    expect(crumb).not.toContain('px-4');
   });
 });

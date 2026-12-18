@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SearchInput } from '../input/search-input';
+import { FontTextInput } from '../ui/input/font-text-input';
+import { findFiber } from './fiber';
 
 describe('SearchInput', () => {
   it('renders an SVG icon inside the search field instead of the text glyph', () => {
@@ -105,5 +107,12 @@ describe('SearchInput', () => {
   it('SC6: an editable field is not readonly', () => {
     render(<SearchInput value="latte" onChangeText={() => {}} />);
     expect((screen.getByRole('searchbox') as HTMLInputElement).readOnly).toBe(false);
+  });
+
+  it('FILTER-TEXT-BASE: the field text is text-base (14 px), as v2', () => {
+    render(<SearchInput value="" onChangeText={() => {}} />);
+    const classes = String(findFiber(screen.getByRole('searchbox'), (fiber) => fiber.type === FontTextInput)?.memoizedProps?.className).split(' ');
+    expect(classes).toContain('text-base');
+    expect(classes).not.toContain('text-sm');
   });
 });

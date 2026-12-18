@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { ConnectorProvider } from '@tallyui/core';
 import { ProductGrid } from '../product/product-grid';
 import { createTestConnector, wooDoc, medusaDoc } from './helpers';
+import { renderedClasses, renderedProp } from './fiber';
 
 describe('ProductGrid', () => {
   it('renders items via renderItem', () => {
@@ -72,5 +73,17 @@ describe('ProductGrid', () => {
       </ConnectorProvider>
     );
     expect(screen.getByText('No products')).toBeDefined();
+  });
+
+  it('CATALOGUE-GUTTER-12: the list container pads 8 px each side and each cell 4, a 12 px gutter', () => {
+    const connector = createTestConnector('woo');
+    render(
+      <ConnectorProvider connector={connector}>
+        <ProductGrid items={[{ ...wooDoc, id: 1 }]} renderItem={(doc) => <Text key={doc.id}>{doc.name}</Text>} />
+      </ConnectorProvider>
+    );
+    expect(String(renderedProp(screen.getByTestId('product-grid-list'), 'contentContainerClassName')).split(' '))
+      .toEqual(['px-2', 'py-1']);
+    expect(renderedClasses(screen.getByText('Espresso Machine Pro').parentElement as Element)).toContain('p-1');
   });
 });

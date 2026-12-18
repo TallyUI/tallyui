@@ -36,7 +36,7 @@ export function SearchInput({ value, onChangeText, className, placeholder = 'Sea
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColorClassName="accent-muted-foreground"
-        className="flex-1 text-sm text-foreground"
+        className="flex-1 text-base text-foreground"
         style={[{ outlineStyle: 'none' } as any, style]}
         onFocus={(event) => {
           setFocused(true);
