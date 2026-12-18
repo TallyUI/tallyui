@@ -49,6 +49,12 @@ it('FL2: the phone footer keeps all three large buttons full width', () => {
   }
 });
 
+it('FE1: the footer spans the sheet with 16 px insets', () => {
+  render(<RegisterSideFooter canPrint canClose onPrintXReport={vi.fn()} onCancel={vi.fn()} onClose={vi.fn()} />);
+  const classes = (screen.getByTestId('register-panel-footer').getAttribute('data-class') ?? '').split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining(['px-4', 'pt-4', 'pb-4', 'border-t']));
+});
+
 it('RI1: both ledger toggles and the Float row have a 10 px inset', () => {
   const none = { amountMinor: 0, count: 0 };
   const terms = {

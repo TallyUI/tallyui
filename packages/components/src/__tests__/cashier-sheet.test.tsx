@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { CashierSheet, type CashierSheetDrawer, type CashierSheetHandTo, type CashierSheetPlace, type CashierSheetProps } from '../register/cashier-sheet';
+import { PlusIcon } from '../ui/icon/plus-icon';
 import { findFiber, renderedClasses, renderedClassName } from './fiber';
 
 afterEach(cleanup);
@@ -375,6 +376,21 @@ describe('CashierSheet', () => {
       expect(onAnotherAccount).toHaveBeenCalledWith();
       expect(props.onHandTo).not.toHaveBeenCalled();
       expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    // v2 cashier.jpg: MenuRow, an 18 px muted plus, regular text, gap-2 px-2.5; the blue band is hover/focus only.
+    it('A1: Another account is v2\'s MenuRow', () => {
+      show({ handTo: handTo({ onAnotherAccount: vi.fn() }) });
+      const row = screen.getByTestId('cashier-sheet-another-account');
+      const classes = renderedClasses(row);
+      expect(classes).toEqual(expect.arrayContaining(['gap-2', 'px-2.5', 'min-h-11']));
+      expect(classes).not.toContain('gap-3');
+      expect(classes).not.toContain('px-3');
+      expect(classes.filter(name => name.startsWith('bg-'))).toEqual([]);
+      expect(renderedClasses(screen.getByText('Another account…'))).not.toContain('font-medium');
+      const plus = findFiber(row.querySelector('svg')!, fiber => fiber.type === PlusIcon);
+      expect(plus?.memoizedProps?.size).toBe(18);
+      expect(plus?.memoizedProps?.className).toBe('text-muted-foreground');
     });
 
     it('shows just the heading and account row when no other cashier is listed', () => {

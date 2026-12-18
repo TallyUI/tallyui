@@ -92,6 +92,21 @@ describe('ChargeForm layout="dialog"', () => {
       expect(amount).toContain('rounded-md');
     }
   });
+
+  // v2 fee.jpg: the dialog's inputs are min-h-11, level with the 44 px unit buttons.
+  it('H11: the dialog Name, SKU and Amount boxes are min-h-11; the inline form keeps its classes', () => {
+    render(<ChargeForm currency="EUR" kind="custom" layout="dialog" sku onApply={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('charge-form-add-sku'));
+    expect(renderedClasses(screen.getByRole('textbox', { name: 'Name' }))).toContain('min-h-11');
+    expect(renderedClasses(screen.getByTestId('charge-form-sku-input'))).toContain('min-h-11');
+    expect(renderedClasses(screen.getByRole('textbox', { name: 'Amount' }).parentElement!)).toContain('min-h-11');
+    cleanup();
+    render(<ChargeForm currency="EUR" kind="custom" sku onApply={vi.fn()} onClose={vi.fn()} />);
+    const inline = renderedClasses(screen.getByRole('textbox', { name: 'Name' }));
+    expect(inline).not.toContain('min-h-11');
+    expect(inline).toContain('py-2');
+    expect(renderedClasses(screen.getByRole('textbox', { name: 'Amount' }).parentElement!)).not.toContain('min-h-11');
+  });
 });
 
 describe('ChargeForm', () => {

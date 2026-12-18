@@ -147,4 +147,33 @@ test.describe('CashierSheet demo wiring', () => {
       expect(signOutColor).toBe(closeColor);
     });
   });
+
+  // v2 cashier.jpg: Another account is a MenuRow, 44 px, an 18 px plus 10 px in, the label 8 px after it in
+  // regular weight; the blue band in the shot is the hover/focus state, so the row rests transparent.
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 740 }]) {
+    test.describe(`${viewport.width}×${viewport.height}`, () => {
+      test.use({ viewport });
+      test('Another account row as v2', async ({ page }) => {
+        await page.waitForTimeout(500);
+        const { row, svg, label, weight, background } = await page.evaluate(() => {
+          const element = document.querySelector('[data-testid="cashier-sheet-another-account"]')!;
+          const box = (target: Element) => {
+            const { x, width, height } = target.getBoundingClientRect();
+            return { x, width, height };
+          };
+          const text = Array.from(element.querySelectorAll('*')).find(child => child.childElementCount === 0 && child.textContent === 'Another account…')!;
+          return {
+            row: box(element), svg: box(element.querySelector('svg')!), label: box(text),
+            weight: getComputedStyle(text).fontWeight, background: getComputedStyle(element).backgroundColor,
+          };
+        });
+        expect(Math.abs(row.height - 44)).toBeLessThanOrEqual(1);
+        expect(Math.abs(svg.width - 18)).toBeLessThanOrEqual(1);
+        expect(Math.abs(svg.x - row.x - 10)).toBeLessThanOrEqual(1);
+        expect(Math.abs(label.x - (svg.x + svg.width) - 8)).toBeLessThanOrEqual(1);
+        expect(weight).toBe('400');
+        expect(background).toBe('rgba(0, 0, 0, 0)');
+      });
+    });
+  }
 });

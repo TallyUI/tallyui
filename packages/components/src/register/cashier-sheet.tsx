@@ -176,8 +176,8 @@ function HandTo({ handTo, paying }: { handTo: CashierSheetHandTo; paying: boolea
           </>}
         </Pressable>
       ))}
-      {handTo.onAnotherAccount && <Pressable testID="cashier-sheet-another-account" accessibilityRole="button" disabled={disabled} onPress={() => handTo.onAnotherAccount?.()} className="flex-row items-center gap-3 px-3 py-2.5">
-        {({ pressed }) => <><PlusIcon size={20} /><Text className="font-medium">{t('cashier_sheet.another_account')}</Text><PressVeil pressed={pressed} /></>}
+      {handTo.onAnotherAccount && <Pressable testID="cashier-sheet-another-account" accessibilityRole="button" disabled={disabled} onPress={() => handTo.onAnotherAccount?.()} className="min-h-11 flex-row items-center gap-2 px-2.5 py-2.5">
+        {({ pressed }) => <><PlusIcon size={18} className="text-muted-foreground" /><Text>{t('cashier_sheet.another_account')}</Text><PressVeil pressed={pressed} /></>}
       </Pressable>}
     </View>
   );

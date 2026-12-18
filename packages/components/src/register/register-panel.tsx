@@ -168,30 +168,30 @@ export function RegisterPanel({
       <DialogContent
         testID="register-panel"
         side={side ? 'right' : 'center'}
-        className={`flex-col overflow-hidden ${className ?? ''}`}
+        className={`flex-col overflow-hidden ${side ? 'gap-0 p-0 ' : ''}${className ?? ''}`}
         style={side ? undefined : { maxHeight }}
         // While a step shows, Escape is its Back (#2375): the step closes and the panel stays open.
         onEscapeKeyDown={step ? (event) => { event.preventDefault(); closeStep(); } : undefined}
       >
         {/* The heading stays visible; a phone-height viewport must never push it under the page
             header (the Front desk review, 2026-09-28) — only the body below it scrolls. */}
-        <View className="flex-row items-center justify-between gap-2">
+        <View className={side ? 'relative flex-row items-center gap-2 py-4 pl-4 pr-14' : 'flex-row items-center justify-between gap-2'}>
           {side ? (
             <RegisterSideHeader session={session} registerName={registerName} storeName={storeName} now={now} openedBy={openedBy} />
           ) : (
             <DialogTitle testID="register-panel-amount">{registerName ?? t('register_panel.register')}</DialogTitle>
           )}
           <DialogClose asChild>
-            <IconButton variant="ghost" size="sm" testID="register-panel-dismiss" accessibilityLabel={t('register_panel.close_panel')}>
+            <IconButton variant="ghost" size="sm" className={side ? 'absolute right-1 top-1 h-11 w-11' : undefined} testID="register-panel-dismiss" accessibilityLabel={t('register_panel.close_panel')}>
               <XIcon size={16} />
             </IconButton>
           </DialogClose>
         </View>
         {/* v2 register.jpg shows the count only in the session line when it is visible. */}
         {!step && !(side && !blind && terms) && (
-          <Text testID="register-panel-sales-count">{t('register_panel.sales_this_session', { count: salesCount })}</Text>
+          <Text testID="register-panel-sales-count" className={side ? 'px-4' : undefined}>{t('register_panel.sales_this_session', { count: salesCount })}</Text>
         )}
-        <ScrollView testID="register-panel-body" keyboardShouldPersistTaps="handled" className="flex-1" contentContainerClassName={side ? 'gap-4' : 'gap-3'}>
+        <ScrollView testID="register-panel-body" keyboardShouldPersistTaps="handled" className="flex-1" contentContainerClassName={side ? 'gap-4 px-4 pb-4' : 'gap-3'}>
           {step && movementType ? (
             <MovementSheet
               inline
