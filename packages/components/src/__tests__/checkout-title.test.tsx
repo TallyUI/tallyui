@@ -67,7 +67,10 @@ describe('CheckoutTitle', () => {
     ['shipping name before billing email', { addresses: { billing: { email: 'jane@example.com' }, shipping: { firstName: 'Sam', lastName: 'Lee' } } }, '89abcdef · Sam Lee · Today · 15:07'],
     ['billing email', { addresses: { billing: { email: ' jane@example.com ' } } }, '89abcdef · jane@example.com · Today · 15:07'],
     ['blank billing name', { addresses: { billing: { firstName: ' ', lastName: '  ' } } }, '89abcdef · Guest · Today · 15:07'],
-    ['customer before billing', { customer: { name: 'Alice' }, addresses: { billing: { firstName: 'Jane' } } }, '89abcdef · Alice · Today · 15:07'],
+    ['billing before customer', { customer: { name: 'Alice' }, addresses: { billing: { firstName: 'Jane' } } }, '89abcdef · Jane · Today · 15:07'],
+    ['shipping before customer', { customer: { name: 'Alice' }, addresses: { shipping: { firstName: 'Sam', lastName: 'Lee' } } }, '89abcdef · Sam Lee · Today · 15:07'],
+    ['customer before billing email', { customer: { name: 'Alice' }, addresses: { billing: { email: 'jane@example.com' } } }, '89abcdef · Alice · Today · 15:07'],
+    ['customer own billing before name', { customer: { name: 'Alice', billing: { firstName: 'Ada', lastName: 'King' } } }, '89abcdef · Ada King · Today · 15:07'],
     ['customer billing name', { customer: { name: '', billing: { firstName: 'Ada' } } }, '89abcdef · Ada · Today · 15:07'],
     ['previous day', { createdAt: '2026-11-30T09:05:00' }, '89abcdef · Guest · 30 Nov · 09:05'],
     ['store reference', { serverRefs: { displayId: '35898' } }, '89abcdef · #35898 · Guest · Today · 15:07'],
@@ -109,6 +112,16 @@ describe('Cart checkoutTitle', () => {
   it('shows the guest billing name during tender', () => {
     render(<SaleHarness>{(sale) => <Cart sale={sale} checkoutTitle />}</SaleHarness>);
     act(() => sale.add(blue, traits));
+    act(() => { expect(sale.setAddresses({ firstName: 'Jane', lastName: 'Doe' }, undefined)).toBe(true); });
+    act(() => sale.startTender('cash'));
+    const text = screen.getByTestId('cart-checkout-title').textContent;
+    expect(text?.startsWith(`${orderReference(sale.order)} · Jane Doe · `)).toBe(true);
+  });
+
+  it('shows the billing name before the customer name during tender', () => {
+    render(<SaleHarness>{(sale) => <Cart sale={sale} checkoutTitle />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    act(() => sale.setCustomer({ id: 'c1', name: 'Alice' }));
     act(() => { expect(sale.setAddresses({ firstName: 'Jane', lastName: 'Doe' }, undefined)).toBe(true); });
     act(() => sale.startTender('cash'));
     const text = screen.getByTestId('cart-checkout-title').textContent;

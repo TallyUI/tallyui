@@ -22,13 +22,14 @@ export interface CheckoutTitleProps {
   testID?: string;
 }
 
-// WCPOS v2's checkout-column.tsx title (PARITY.md:910) uses cart-header.tsx's format({ billing, shipping, id }).
+// WCPOS v2's cart-header.tsx format uses the billing name, then shipping, for a customer's sale too.
+// Like the customer chip, we then try the customer's own name, then billing email, then Guest.
 export function CheckoutTitle({ order, locale, hour12, now = new Date(), testID = 'checkout-title' }: CheckoutTitleProps): JSX.Element {
   const t = useT();
   const appLocale = useIntlLocale();
   const created = new Date(order.createdAt);
   const { billing, shipping } = order.addresses ?? { billing: order.customer?.billing, shipping: order.customer?.shipping };
-  const rest = [order.customer?.name || addressName(billing) || addressName(shipping) || billing?.email?.trim() || t('common.guest')];
+  const rest = [addressName(billing) || addressName(shipping) || order.customer?.name || billing?.email?.trim() || t('common.guest')];
   if (!Number.isNaN(created.getTime())) {
     rest.push(created.toDateString() === now.toDateString() ? t('pos_checkout.today') : created.toLocaleDateString(locale ?? appLocale, { day: 'numeric', month: 'short' }));
     rest.push(created.toLocaleTimeString(locale ?? appLocale, { hour: '2-digit', minute: '2-digit', hour12 }));

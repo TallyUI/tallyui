@@ -50,10 +50,10 @@ export interface OpenSaleTabsProps {
   className?: string;
 }
 
-/** v2 cart/tab-who.ts checks the customer name, then the billing name, then the cart contents. */
+/** v2 cart/tab-who.ts reads the billing name first, for a customer's sale too. Then we use the customer name, then the cart contents. */
 function who(sale: OpenSale, t: ReturnType<typeof useT>): string {
-  if (sale.customerName) return sale.customerName;
   if (sale.billingName) return sale.billingName;
+  if (sale.customerName) return sale.customerName;
   if (sale.itemCount === 0) return t('common.guest');
   const items = sale.itemCount === 1 && sale.firstItem ? sale.firstItem : t('pos_cart.items_count', { count: sale.itemCount });
   return t('pos_cart.guest_with', { what: items });
