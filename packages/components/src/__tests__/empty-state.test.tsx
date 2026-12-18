@@ -108,12 +108,16 @@ describe('EmptyState', () => {
     expect(announce).not.toHaveBeenCalled();
   });
 
-  it('E8: the 48 by 48 glyph is hidden from screen readers', () => {
+  it('E8: the 32 by 32 glyph is hidden from screen readers', () => {
     const { container } = render(<EmptyState title="Products" />);
     const glyph = container.querySelector('svg');
-    expect(glyph?.getAttribute('width')).toBe('48');
-    expect(glyph?.getAttribute('height')).toBe('48');
+    expect(glyph?.getAttribute('width')).toBe('32');
+    expect(glyph?.getAttribute('height')).toBe('32');
     expect(glyph?.parentElement?.getAttribute('aria-hidden')).toBe('true');
+
+    const { container: customContainer } = render(<EmptyState title="x" icon={SearchIcon} />);
+    const icon = customContainer.querySelector('svg');
+    expect([icon?.getAttribute('width'), icon?.getAttribute('height')]).toEqual(['32', '32']);
   });
 
   it('E9: draws children in a row under the action', () => {
