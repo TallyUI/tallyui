@@ -70,12 +70,13 @@ const LEVEL_PARENT = { id: 'level-parent' };
 // function) so the formatting is testable without the device; callers default them to the
 // device's own settings and the current moment.
 export function formatStockSyncTime(time: Date, locale?: string, hour12?: boolean, now: Date = new Date()): string {
-  const timeLabel = time.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', hour12 });
   // "Today" is decided in the device's own timezone: toDateString() reads the Date in local time,
-  // the same timezone the device clock and toLocaleTimeString above already use.
-  if (time.toDateString() === now.toDateString()) return timeLabel;
-  const dateLabel = time.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
-  return `${dateLabel}, ${timeLabel}`;
+  // the same timezone the device clock and toLocaleTimeString already use.
+  if (time.toDateString() === now.toDateString()) {
+    return time.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', hour12 });
+  }
+  // Format the date and time together so the locale supplies its own joiner.
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12 }).format(time);
 }
 
 // The later of a session's own catalogue sync and a persisted stock check from a previous session

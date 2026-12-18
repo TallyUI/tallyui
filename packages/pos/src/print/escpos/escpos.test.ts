@@ -222,6 +222,18 @@ describe('createEscPosTransport', () => {
     expect(writes).toEqual([encodeEscPos(receipt(), { columns: 32, cut: false, ...format }), raw]);
   });
 
+  it('passes the format locale through to the default receipt date', async () => {
+    const writes: Uint8Array[] = [];
+    const transport = createEscPosTransport({
+      sink: { write: async (b) => { writes.push(b); } },
+      profile,
+      format: { formatMoney: format.formatMoney, locale: 'fr' },
+    });
+    await transport.print({ id: 'a', kind: 'receipt', receipt: receipt() });
+    expect(writes).toEqual([encodeEscPos(receipt(), { columns: 32, cut: false, formatMoney: format.formatMoney, locale: 'fr' })]);
+    expect(writes[0]).not.toEqual(encodeEscPos(receipt(), { columns: 32, cut: false, formatMoney: format.formatMoney, locale: 'en-US' }));
+  });
+
   it('fails the job when the sink fails, and prints the next one', async () => {
     const writes: Uint8Array[] = [];
     let fail = true;
