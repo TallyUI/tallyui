@@ -47,6 +47,7 @@ import { RefundForm } from '@tallyui/components';
 
 - `onSelectionChange` reports the selection on mount and whenever its key changes. It waits while the shipping or adjustment text cannot be parsed.
 - `refundSelectionKey` from `@tallyui/pos` generates the key from the lines, shipping, adjustment, cash rounding and destination. Pass the selection's `selectionKey` back on the store's `quote`.
+- A quote is valid only for the order state it was priced on. The key carries no order state, so the same selection on the same order gives the same key after another refund completes or the order changes. Do not reuse a quote cached by key across such a change: drop cached quotes when the order or its `refunds` change, and price the selection again. The form cannot tell an old quote from a current one: it uses a matching `ready` quote as it is.
 - A matching `ready` quote with a safe integer `totalMinor` supplies the displayed and submitted total. Each line shows `netMinor + taxMinor`, or `0` for a missing line. The form sends the quote's `tax` as `extra.tax` when present.
 - Any other quote, including `loading` or a quote for a different key, shows the local `priceRefund` figures in muted text labelled Estimate and disables confirmation.
 - A matching `refused` quote shows the store's message or “The store refused this refund.” if the store supplied none.
