@@ -171,6 +171,7 @@ it('describes a closed session with its age and named opener', () => {
 
 it('labels every visible ledger row and its count', () => {
   render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />, { wrapper });
+  fireEvent.click(screen.getByTestId('register-panel-other-tenders-toggle'));
   expect(screen.getByText('Carte (1)')).toBeTruthy();
   fireEvent.click(screen.getByTestId('register-panel-expected'));
   for (const label of ['Fonds de caisse', 'Ventes en espèces (1)', 'Remboursements en espèces (2)', 'Remboursements tardifs (3)',

@@ -570,6 +570,28 @@ it('RL2: the Expected toggle has no label of its own, so its name carries the am
   expect(screen.getByTestId('register-panel-expected').textContent).toBe('Expected in the drawer€110.00');
 });
 
+it('OT1: Other tenders totals both methods and toggles their lines independently of Expected', () => {
+  const terms = { ...emptyLedger, otherTenders: {
+    external: { amountMinor: 952, count: 1 }, bacs: { amountMinor: 1000, count: 2 },
+  } };
+  render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  const toggle = screen.getByTestId('register-panel-other-tenders-toggle');
+  expect(toggle.textContent).toBe('Other tenders€19.52');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByTestId('register-panel-other-tenders-lines')).toBeNull();
+
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  const lines = screen.getByTestId('register-panel-other-tenders-lines');
+  expect(lines.textContent).toContain('Card · 1€9.52');
+  expect(lines.textContent).toContain('Bacs · 2€10.00');
+  expect(screen.queryByTestId('register-panel-ledger-lines')).toBeNull();
+
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByTestId('register-panel-other-tenders-lines')).toBeNull();
+});
+
 it('shows card payments to check', () => {
   const terms = { ...emptyLedger, cardsToCheck: { amountMinor: 1250, count: 2 } };
   const view = render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
@@ -594,6 +616,14 @@ it.each([
   expect(screen.queryByTestId(/refund-owed-action/)).toBeNull();
 });
 
+it('SC1: side shows the sales count without session sales when terms are null and the cashier is not blind', async () => {
+  render(<RegisterHarness db={db}>{(register) => <RegisterPanel register={{ ...register, terms: null, blind: false }}
+    currency="EUR" open onOpenChange={() => {}} presentation="side" />}</RegisterHarness>);
+  await waitFor(() => expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy());
+  expect(screen.getByTestId('register-panel-sales-count')).toBeTruthy();
+  expect(screen.queryByTestId('register-panel-session-sales')).toBeNull();
+});
+
 it('no card payments to check line when there are none', () => {
   const view = render(<RegisterSideLedger terms={emptyLedger} blind={false} currency="EUR" />);
   expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
@@ -610,7 +640,9 @@ it('side: lists Other tenders with their count', async () => {
     payments: [{ id: 'card-payment-0', method: 'external', amountMinor: 952 }],
   });
   await renderSide();
-  await waitFor(() => expect(screen.getByTestId('register-panel-other-tenders').textContent).toBe('Other tendersCard · 1€9.52'));
+  await waitFor(() => expect(screen.getByTestId('register-panel-other-tenders').textContent).toBe('Other tenders€9.52'));
+  fireEvent.click(screen.getByTestId('register-panel-other-tenders-toggle'));
+  expect(screen.getByTestId('register-panel-other-tenders').textContent).toBe('Other tenders€9.52Card · 1€9.52');
 });
 
 it('side: blind shows a dash in the hero and no ledger, session sales or Other tenders', async () => {
