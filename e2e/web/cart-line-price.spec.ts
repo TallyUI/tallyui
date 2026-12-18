@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 
 const SUBPIXEL = 1;
 
@@ -64,4 +64,40 @@ test('a €12.50 price is not truncated', async ({ page }) => {
   const value = page.getByTestId('price-popover-trigger-value');
   await expect(value).toHaveText('€12.50');
   expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+const glyphRight = (l: Locator) => l.evaluate((el) => {
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  return r.getBoundingClientRect().right;
+});
+
+test('the struck and popover prices end under the Price head at a 300 px cart', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/sale-charges?editor=popover&commit=close&cartWidth=300');
+  await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Mug', exact: true }).click();
+  for (const [index, digits] of ['123456', '5'].entries()) {
+    await page.getByTestId('price-popover-trigger').nth(index).click();
+    await expect(page.getByTestId('price-popover')).toBeVisible();
+    await page.keyboard.type(digits);
+    await page.getByTestId('price-popover-done').click();
+    await expect(page.getByTestId('price-popover')).toBeHidden();
+  }
+  const mug = page.getByTestId('cart-line-price').nth(1);
+  const struck = await glyphRight(mug.getByLabel(/^Regular price/));
+  const value = await glyphRight(mug.getByTestId('price-popover-trigger-value'));
+  const head = await glyphRight(page.getByRole('columnheader', { name: /^Price$/i }).getByText(/^Price$/i));
+  expect(Math.abs(struck - value)).toBeLessThanOrEqual(1);
+  expect(Math.abs(struck - head)).toBeLessThanOrEqual(1);
+  expect(Math.abs(value - head)).toBeLessThanOrEqual(1);
+});
+
+test('the plain price ends under the Price head at a 300 px cart', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/sale-charges?cartWidth=300');
+  await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+  const plain = await glyphRight(page.getByTestId('cart-line-price').getByText(/€/).last());
+  const head = await glyphRight(page.getByRole('columnheader', { name: /^Price$/i }).getByText(/^Price$/i));
+  expect(Math.abs(plain - head)).toBeLessThanOrEqual(1);
 });
