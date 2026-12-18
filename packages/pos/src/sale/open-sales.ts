@@ -5,7 +5,7 @@ import { addressPersonName, saleAddresses } from '../order/sale-addresses';
 export interface OpenSale {
   id: string;
   customerName?: string;
-  /** The sale's billing first and last name (v2 tab-who.ts); the tab names a guest by it. */
+  /** The sale's billing first and last name (v2 tab-who.ts); the tab names the sale by it, a customer's too. */
   billingName?: string;
   itemCount: number;
   firstItem?: string;

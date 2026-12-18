@@ -30,7 +30,7 @@ export const orderDraftSchema: RxJsonSchema<{
 export interface ParkedOrderSummary {
   id: string;
   customerName?: string;
-  /** A guest draft's billing first and last name, read from its data (v2 tab-who.ts); absent when the draft has none. */
+  /** The draft's billing first and last name, read from its data (v2 tab-who.ts); absent when the draft has none. */
   billingName?: string;
   itemCount: number;
   totalMinor: number;

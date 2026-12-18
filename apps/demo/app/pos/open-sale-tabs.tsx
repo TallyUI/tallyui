@@ -14,7 +14,7 @@ export default function OpenSaleTabsScreen() {
         paidMinor: 0, balanceDueMinor: 1800, parkedAt: new Date(now - 20 * 60_000).toISOString(), current: false },
       { id: '3', firstItem: 'Affirm Water Bottle', itemCount: 1, totalMinor: 1683,
         paidMinor: 0, balanceDueMinor: 1683, current: true },
-      { id: '4', customerName: 'Sam Lee', itemCount: 3, totalMinor: 4500, paidMinor: 2000,
+      { id: '4', customerName: 'Sam Lee', billingName: 'Samuel Lee', itemCount: 3, totalMinor: 4500, paidMinor: 2000,
         balanceDueMinor: 2500, parkedAt: new Date(now - 2 * 3_600_000).toISOString(), current: false },
       { id: '5', customerName: 'Noor Haddad', itemCount: 2, totalMinor: 3200, paidMinor: 3200, balanceDueMinor: 0,
         parkedAt: new Date(now - 10 * 60_000).toISOString(), current: false, awaitingStore: true },
@@ -32,7 +32,7 @@ export default function OpenSaleTabsScreen() {
           <View style={{ width: 480 }} className="border border-border">
             {showingAll ? (
               <View style={{ height: 120 }} className="gap-1 p-2">
-                {sales.map((sale) => <Text key={sale.id}>{sale.customerName ?? sale.billingName ?? 'Guest'}</Text>)}
+                {sales.map((sale) => <Text key={sale.id}>{sale.billingName ?? sale.customerName ?? 'Guest'}</Text>)}
               </View>
             ) : <View style={{ height: 120 }} />}
             <OpenSaleTabs sales={sales} currency="USD"
