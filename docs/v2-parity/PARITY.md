@@ -1009,7 +1009,7 @@ the products stay visible behind it.
 | App | Status | Kind | Fix in | What differs |
 |---|---|---|---|---|
 | Tally Woo | not reachable | motion | | No table row states this animation's presence or absence in code (code read 23 Nov, no covering row). |
-| medusapos | close | motion | `@tallyui/components` | The popover opens beside the line and the till stays visible; there is no open animation. |
+| medusapos | close | motion | `@tallyui/components` | The popover opens beside the line and the till stays visible. The recording shows no open animation; that part is done in the library (see below), and medusapos gets it with the `@tallyui/components` version that carries it. |
 | vendurepos | gap | motion | `@tallyui/components` | The popover opens low on the left. A white backdrop blanks the products grid and the cart below the popover's top edge, at 1280x800 and at 1280x720. This confirms the Steward's report. |
 
 | | v2 | medusapos | vendurepos |
@@ -1019,4 +1019,7 @@ the products stay visible behind it.
 
 **Closes it:** fixed in f1748d1b (#867): the page-wide white layer was the
 primitives' web positioning of floating content. vendurepos takes the
-`@tallyui/primitives` version that carries it.
+`@tallyui/primitives` version that carries it. The open animation is done:
+`LinePopover` fades in and out over v2's anchored popover timing (e19664f6,
+`packages/components/src/sale/line-popover.tsx:70`, `POPOVER_MOTION` in
+`packages/components/src/ui/dialog/motion.ts`).
