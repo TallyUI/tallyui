@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
+import type { TraceAnalysis } from '@tallyui/pos';
 import { BarcodeScanningSettings } from '../settings/barcode-scanning-settings';
 
 vi.mock('react-native', async (importOriginal) => {
@@ -97,7 +98,9 @@ describe('BarcodeScanningSettings row layout', () => {
       values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
       onChange: vi.fn(), onTest: vi.fn(),
     }} />);
-    expect(screen.getByText('Sound theme').getAttribute('data-class')?.split(' ')).toContain('pl-8');
+    const theme = screen.getByText('Sound theme').getAttribute('data-class')?.split(' ');
+    expect(theme).toContain('pl-4');
+    expect(theme).not.toContain('pl-8');
     const column = screen.getByText('Volume').parentElement;
     const tokens = column?.getAttribute('data-class')?.split(' ');
     expect(tokens).toEqual(expect.arrayContaining(['flex-none', 'pl-4', 'sm:flex-1', 'lg:w-72', 'lg:flex-none']));
@@ -107,5 +110,68 @@ describe('BarcodeScanningSettings row layout', () => {
     const action = wrapper?.parentElement;
     expect(action?.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'flex-row']));
     expect(action).toBe(column?.nextElementSibling);
+  });
+});
+
+describe('BarcodeScanningSettings flat sections', () => {
+  const scan: TraceAnalysis = {
+    raw: '0123', code: '0123', avgGapMs: 9, gaps: [0, 9, 9, 9, 9],
+    detectedAsScan: true, tooShort: true, nearMiss: false, leadingSymbol: null,
+    trailingEnter: true, shiftMangled: false,
+    // A suggestion's Notice draws its own card.
+    suggestions: [],
+  };
+
+  const renderSections = () => render(
+    <BarcodeScanningSettings values={values} onChange={vi.fn()}
+      sound={{
+        values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
+        onChange: vi.fn(), onTest: vi.fn(),
+      }}
+      inputSources={{
+        profiles: [], controls: { hid: device, serial: device }, onRemove: vi.fn(), onOpenGuide: vi.fn(),
+      }}
+      test={{
+        analysis: scan, keys: ['0', '1', '2', '3', 'Enter'], history: [scan], onOpenTroubleshooting: vi.fn(),
+      }} />,
+  );
+
+  it('(BF1) draws no section cards', () => {
+    const { container } = renderSections();
+    expect(container.querySelector('[data-class~="rounded-lg"][data-class~="bg-card"]')).toBeNull();
+  });
+
+  it('(BF2) draws a divider above every section after Scanning', () => {
+    renderSections();
+    for (const id of ['barcode-sound', 'barcode-input-sources', 'barcode-test']) {
+      const tokens = screen.getByTestId(id).getAttribute('data-class')?.split(' ');
+      expect(tokens).toEqual(expect.arrayContaining(['border-t', 'border-border', 'pt-4']));
+    }
+    const scanning = screen.getByText('Scanning').closest('[data-class~="gap-1"]');
+    expect(scanning).toBeTruthy();
+    expect(scanning?.getAttribute('data-class')?.split(' ')).not.toContain('border-t');
+  });
+
+  it('(BF3) draws the no-setup message as a subheading', () => {
+    renderSections();
+    const tokens = screen.getByTestId('scanner-no-setup-needed').getAttribute('data-class')?.split(' ');
+    expect(tokens).toEqual(expect.arrayContaining(['font-medium', 'text-foreground']));
+    expect(tokens).not.toContain('text-muted-foreground');
+  });
+
+  it('(BF4) aligns test results, the no-setup message and help links with the section titles', () => {
+    renderSections();
+    for (const element of [
+      screen.getByTestId('barcode-test-verdict'),
+      screen.getByTestId('barcode-test-chart'),
+      screen.getByTestId('barcode-test-history'),
+      screen.getByTestId('scanner-no-setup-needed'),
+      screen.getByTestId('scanner-setup-guide-link').parentElement,
+      screen.getByTestId('barcode-test-troubleshooting-link').parentElement,
+    ]) {
+      const tokens = element?.getAttribute('data-class')?.split(' ');
+      expect(tokens).not.toContain('px-4');
+      expect(tokens).not.toContain('p-4');
+    }
   });
 });

@@ -25,7 +25,7 @@ export function BarcodeTimingChart({ analysis, keys, threshold }: {
 }) {
   const t = useT();
   return (
-    <View testID="barcode-test-chart" className="gap-1 px-4">
+    <View testID="barcode-test-chart" className="gap-1">
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View className="relative flex-row items-end gap-1 pt-2" style={{ height: 96 }}>
           <View className="absolute left-0 right-0 border-t border-dashed border-border"
@@ -67,7 +67,7 @@ export function BarcodeTimingChart({ analysis, keys, threshold }: {
 export function BarcodeTestHistory({ history }: { history: readonly TraceAnalysis[] }) {
   const t = useT();
   return (
-    <View testID="barcode-test-history" className="gap-2 px-4 pb-4">
+    <View testID="barcode-test-history" className="gap-2 pb-4">
       <Text className="text-sm font-medium text-foreground">{t('barcode_scanning.recent_attempts')}</Text>
       {history.map((entry, index) => {
         const testID = `barcode-test-history-${index}`;
