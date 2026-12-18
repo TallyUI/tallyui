@@ -32,6 +32,9 @@ test.describe('under a fine pointer at 1280x800', () => {
     await link.scrollIntoViewIfNeeded();
     const box = (await link.boundingBox())!;
     expect(box.height).toBeLessThanOrEqual(20);
+    const capture = (await page.getByTestId('demo-barcode-capture').boundingBox())!;
+    // #2729 review: 0 px before pt-3; coarse's 44 px box gives 13.9 px
+    expect(box.y - (capture.y + capture.height)).toBeGreaterThanOrEqual(8);
   });
 
   test("H2: the register gate's row is v2's 36 px, Register guide at text height beside Try again", async ({ page }) => {

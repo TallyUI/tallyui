@@ -224,7 +224,7 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
         )}
         {test.history && test.history.length > 0 && <BarcodeTestHistory history={test.history} />}
         {test.onOpenTroubleshooting && (
-          <View className="pb-4">
+          <View className={cn('pb-4', coarse ? undefined : 'pt-3')}>
             <Button testID="barcode-test-troubleshooting-link" variant="link" size="sm" role="link"
               className={cn('self-start gap-1 px-0', coarse ? 'h-11' : 'h-auto py-0')}
               onPress={test.onOpenTroubleshooting}>
