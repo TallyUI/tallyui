@@ -4,12 +4,13 @@
  * `ScaleSection`, `FontsSection`, `IconsSection`); the labels are v2's English strings from
  * `core/contexts/translations/locales/en/core.json`.
  */
-import { Platform, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { useId } from 'react';
 import type { JSX } from 'react';
 import { UI_SCALES, UI_THEMES, type AppSettingKey, type AppSettings, type UiScale, type UiTheme, type useAppSettings } from '@tallyui/pos';
 import { RadioGroup as RadioGroupPrimitive } from '@tallyui/primitives';
-import { FONT_SETTINGS, TYPE_SETS, cn, fontFamilyStyle } from '@tallyui/theme';
+import { FONT_SETTINGS, cn, fontFamilyStyle } from '@tallyui/theme';
+import { FontProvider, useFontType } from '../fonts';
 import { useT } from '../i18n';
 import { CheckIcon } from '../ui/icon/check-icon';
 import { DesktopIcon } from '../ui/icon/desktop-icon';
@@ -76,13 +77,14 @@ interface OptionRowProps {
   testID: string;
   flat: boolean;
   label: string;
+  selected: boolean;
   onSelect: () => void;
   right?: JSX.Element;
 }
 
 // The radio takes its name from the visible label, as v2's RadioGroupOption does, so the label is not read twice.
 // Flat rows use py-2 like RadioGroupOption in v2's theme settings, so the Icons rows pitch 36 px.
-function OptionRow({ id, testID, flat, label, onSelect, right }: OptionRowProps): JSX.Element {
+function OptionRow({ id, testID, flat, label, selected, onSelect, right }: OptionRowProps): JSX.Element {
   const labelID = `display-settings-option-${useId().replace(/:/g, '')}`;
   return (
     <View testID={`${testID}-row`} className={flat ? 'flex-row items-center gap-3 py-2' : 'flex-row items-center gap-3 px-4 py-3'}>
@@ -90,7 +92,28 @@ function OptionRow({ id, testID, flat, label, onSelect, right }: OptionRowProps)
       <View className="flex-1 gap-0.5">
         <Text nativeID={labelID} className="text-sm font-medium text-muted-foreground" onPress={onSelect}>{label}</Text>
       </View>
-      {right}
+      {/* v2's RadioGroupOption makes the trailing slot part of the option's press target, not a second accessible control. */}
+      {right && (
+        <Pressable accessible={false} tabIndex={-1} testID={`${testID}-right`} onPress={() => { if (!selected) onSelect(); }}>
+          {right}
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// The specimens follow v2's FontsSection (body, tabular numbers, display face). font-semibold stands in for v2's font-strong.
+function FontSamples({ id: _id, testID }: { id: FontSetting; testID: string }): JSX.Element {
+  const { type } = useFontType();
+  const isWeb = Platform.OS === 'web';
+  const t = useT();
+  return (
+    <View className="flex-row gap-3" testID={`${testID}-samples`}>
+      <Text className="text-lg text-foreground">Aa</Text>
+      <Text className="text-lg text-foreground tabular-nums">12.50</Text>
+      <Text className={cn('text-lg font-semibold text-foreground', type.displayItalic && 'italic')} style={fontFamilyStyle(type.display, isWeb)}>
+        {t('common.total')}
+      </Text>
     </View>
   );
 }
@@ -105,7 +128,6 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
   // A retired or unknown set shows Auto, as `resolveTypeSet` falls back.
   const font = FONT_SETTINGS.find((id) => id === settings['ui.font']) ?? 'auto';
   const icons = ICON_SETTINGS.find((id) => id === settings['ui.icons']) ?? 'auto';
-  const isWeb = Platform.OS === 'web';
   const flat = variant === 'flat';
   // v2 puts the theme grid in a pt-2 wrapper below a stacked PropertyRow. Its empty value (gap-1 + py-1)
   // and the wrapper put the cards 12 px lower than the Scale control in its section.
@@ -183,12 +205,11 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
             <OptionRow
               key={id} id={id} testID={`settings-fonts-${id}`} label={fontLabel(id, t)}
               flat={flat}
+              selected={font === id}
               onSelect={() => save('ui.font', id)}
-              right={(
-                <Text className="text-lg text-foreground" style={id === 'auto' ? undefined : fontFamilyStyle(TYPE_SETS[id].body, isWeb)}>
-                  Aa
-                </Text>
-              )}
+              right={id === 'auto'
+                ? <FontSamples id={id} testID={`settings-fonts-${id}`} />
+                : <FontProvider font={id}><FontSamples id={id} testID={`settings-fonts-${id}`} /></FontProvider>}
             />
           ))}
         </RadioGroup>
@@ -207,6 +228,7 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
             <OptionRow
               key={id} id={id} testID={`settings-icons-${id}`} label={iconLabel(id, t)}
               flat={flat}
+              selected={icons === id}
               onSelect={() => save('ui.icons', id)}
               right={(
                 <IconSetProvider set={ICON_SETS[resolveIconSet(id)]}>
