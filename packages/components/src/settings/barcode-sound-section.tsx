@@ -31,7 +31,7 @@ export function BarcodeSoundSection({ values, onChange, onTest }: BarcodeSoundPr
       } />
       {values.enabled && (
         <View testID="barcode-sound-options">
-          <Text className="px-4 pt-3 text-sm font-medium text-foreground">{t('barcode_sound.theme')}</Text>
+          <Text className="pl-8 pr-4 pt-3 text-sm font-medium text-foreground">{t('barcode_sound.theme')}</Text>
           <RadioGroup className="gap-0" aria-label={t('barcode_sound.theme')} value={values.theme}
             onValueChange={(theme) => onChange({ theme: theme as BarcodeSoundTheme })}>
             {THEMES.map(({ theme, labelKey, descriptionKey }) => (
@@ -50,24 +50,26 @@ export function BarcodeSoundSection({ values, onChange, onTest }: BarcodeSoundPr
               </View>
             ))}
           </RadioGroup>
-          <View className="flex-row items-center gap-3 px-4 py-3">
-            <Text className="text-sm font-medium text-foreground">{t('barcode_sound.volume')}</Text>
-            <View className="flex-1">
-              <Slider testID="barcode-sound-volume" aria-label={t('barcode_sound.volume')} value={values.volume}
-                min={MIN_VOLUME} max={MAX_VOLUME} step={VOLUME_STEP} onValueChange={(volume) => onChange({ volume })} />
-            </View>
-            <Button variant="outline" size="sm" testID="barcode-sound-preview-volume" aria-label={t('barcode_sound.preview_success')}
-              onPress={() => onTest(values.theme, 'success')}><Text>▶</Text></Button>
-          </View>
-          <SettingsRow label={t('barcode_sound.success')} labelColumnClassName={BARCODE_LABEL_COLUMN} labelClassName={BARCODE_LABEL} action={
+          <SettingsRow label={t('barcode_sound.volume')} labelColumnClassName={`pl-4 ${BARCODE_LABEL_COLUMN}`} labelClassName={BARCODE_LABEL}
+            actionClassName="flex-1 flex-row items-center gap-3" action={
+              <>
+                <View className="flex-1 lg:max-w-80">
+                  <Slider testID="barcode-sound-volume" aria-label={t('barcode_sound.volume')} value={values.volume}
+                    min={MIN_VOLUME} max={MAX_VOLUME} step={VOLUME_STEP} onValueChange={(volume) => onChange({ volume })} />
+                </View>
+                <Button variant="outline" size="sm" testID="barcode-sound-preview-volume" aria-label={t('barcode_sound.preview_success')}
+                  onPress={() => onTest(values.theme, 'success')}><Text>▶</Text></Button>
+              </>
+            } />
+          <SettingsRow label={t('barcode_sound.success')} labelColumnClassName={`pl-4 ${BARCODE_LABEL_COLUMN}`} labelClassName={BARCODE_LABEL} action={
             <Switch testID="barcode-sound-success" accessibilityLabel={t('barcode_sound.success')} checked={values.success}
               onCheckedChange={(success) => onChange({ success })} />
           } />
-          <SettingsRow label={t('barcode_sound.failure')} labelColumnClassName={BARCODE_LABEL_COLUMN} labelClassName={BARCODE_LABEL} action={
+          <SettingsRow label={t('barcode_sound.failure')} labelColumnClassName={`pl-4 ${BARCODE_LABEL_COLUMN}`} labelClassName={BARCODE_LABEL} action={
             <Switch testID="barcode-sound-failure" accessibilityLabel={t('barcode_sound.failure')} checked={values.failure}
               onCheckedChange={(failure) => onChange({ failure })} />
           } />
-          {values.haptic !== undefined && <SettingsRow label={t('barcode_sound.failure_vibration')} labelColumnClassName={BARCODE_LABEL_COLUMN} labelClassName={BARCODE_LABEL} action={
+          {values.haptic !== undefined && <SettingsRow label={t('barcode_sound.failure_vibration')} labelColumnClassName={`pl-4 ${BARCODE_LABEL_COLUMN}`} labelClassName={BARCODE_LABEL} action={
             <Switch testID="barcode-sound-haptic" accessibilityLabel={t('barcode_sound.failure_vibration')} checked={values.haptic}
               onCheckedChange={(haptic) => onChange({ haptic })} />
           } />}

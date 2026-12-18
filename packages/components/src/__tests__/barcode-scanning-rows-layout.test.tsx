@@ -1,13 +1,13 @@
 import * as React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { BarcodeScanningSettings } from '../settings/barcode-scanning-settings';
 
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), Pressable: withClass(rn.Pressable) };
 });
 
 const values = { threshold: 24, minChars: 8, prefix: '', suffix: '' };
@@ -51,6 +51,11 @@ describe('BarcodeScanningSettings row layout', () => {
       expect(tokens).not.toContain('font-medium');
       const column = element.parentElement?.getAttribute('data-class')?.split(' ');
       expect(column).toEqual(expect.arrayContaining(['flex-1', 'lg:w-72', 'lg:flex-none']));
+      if (label === 'Play a sound on scan') {
+        expect(column).not.toContain('pl-4');
+      } else {
+        expect(column).toContain('pl-4');
+      }
     }
   });
 
@@ -61,12 +66,18 @@ describe('BarcodeScanningSettings row layout', () => {
     const label = screen.getByText('Direct connection');
     expect(label.getAttribute('data-class')?.split(' ')).toContain('font-normal');
     const column = label.parentElement?.getAttribute('data-class')?.split(' ');
-    expect(column).toEqual(expect.arrayContaining(['lg:w-72', 'lg:flex-none']));
+    expect(column).toEqual(expect.arrayContaining(['flex-none', 'sm:flex-1', 'lg:w-72', 'lg:flex-none']));
+    const row = label.parentElement?.parentElement?.getAttribute('data-class')?.split(' ');
+    expect(row).toEqual(expect.arrayContaining(['flex-col', 'items-start', 'sm:flex-row', 'sm:items-center']));
     const none = screen.getByTestId('scanner-direct-none');
     expect(none.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['hidden', 'lg:flex']));
     expect(none.textContent).toBe('None');
     const trigger = screen.getByTestId('scanner-advanced-trigger');
     expect(trigger.parentElement?.closest('[data-class~="lg:flex-1"]')).toBeTruthy();
+    expect(trigger.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['h-11', 'sm:ml-auto']));
+    const text = within(trigger).getByText('Connect a scanner directly (advanced)').getAttribute('data-class')?.split(' ');
+    expect(text).toContain('text-primary');
+    expect(text).not.toContain('text-foreground');
   });
 
   it('(BR5) Direct connection with a saved scanner draws no None', () => {
@@ -79,5 +90,19 @@ describe('BarcodeScanningSettings row layout', () => {
     }} />);
     expect(screen.queryByTestId('scanner-direct-none')).toBeNull();
     expect(screen.getByTestId('scanner-advanced-trigger')).toBeDefined();
+  });
+
+  it("(BR6) Sound sub-rows are indented and Volume's slider sits in the field column", () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} sound={{
+      values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
+      onChange: vi.fn(), onTest: vi.fn(),
+    }} />);
+    expect(screen.getByText('Sound theme').getAttribute('data-class')?.split(' ')).toContain('pl-8');
+    const column = screen.getByText('Volume').parentElement;
+    expect(column?.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['pl-4', 'lg:w-72', 'lg:flex-none']));
+    const wrapper = screen.getByTestId('barcode-sound-volume').parentElement?.closest('[data-class~="lg:max-w-80"]');
+    const action = wrapper?.parentElement;
+    expect(action?.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'flex-row']));
+    expect(action).toBe(column?.nextElementSibling);
   });
 });
