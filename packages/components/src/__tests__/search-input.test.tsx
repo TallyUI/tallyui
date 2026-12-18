@@ -96,8 +96,14 @@ describe('SearchInput', () => {
     expect(screen.getByTestId('cat-search')).toBe(screen.getByRole('searchbox'));
   });
 
-  it('SC5: no clear button on a read-only field', () => {
+  it('SC5: a read-only field is readonly and has no clear button', () => {
     render(<SearchInput value="latte" editable={false} onChangeText={() => {}} />);
     expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    expect((screen.getByRole('searchbox') as HTMLInputElement).readOnly).toBe(true);
+  });
+
+  it('SC6: an editable field is not readonly', () => {
+    render(<SearchInput value="latte" onChangeText={() => {}} />);
+    expect((screen.getByRole('searchbox') as HTMLInputElement).readOnly).toBe(false);
   });
 });
