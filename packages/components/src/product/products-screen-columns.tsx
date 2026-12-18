@@ -85,7 +85,7 @@ export function productsScreenColumns(
     { id: 'stockStatus', header: t('products_screen.stock_status'), flex: 1.5, render: (doc) => (
       <View testID="product-stock-status"><ProductStockBadge doc={doc} showAsOf={false} variant="plain" /></View>
     ) },
-    { id: 'category', header: t('common.categories'), flex: 2, render: (doc) => <Text>{traits.getCategoryNames(doc).join(', ') || '—'}</Text> },
+    { id: 'category', header: t('common.categories'), flex: 2, render: (doc) => <Text testID="product-categories" numberOfLines={1}>{traits.getCategoryNames(doc).join(', ') || '—'}</Text> },
     // One Price column: ProductPrice draws a sale price with the price it replaces, from getPrices. v2's separate
     // Regular and Sale price columns would need the deprecated getRegularPrice / getSalePrice, so they are left out.
     { id: 'price', header: t('common.price'), flex: 1.5, align: 'right',
