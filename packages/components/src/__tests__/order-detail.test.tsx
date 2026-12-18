@@ -26,6 +26,21 @@ describe('OrderDetail', () => {
     expect(screen.getByText('Completed')).toBeDefined();
   });
 
+  it('draws the status alone on its own line under the number, as v2', () => {
+    render(
+      <OrderDetail orderNumber="#1042" status="completed" lineItems={lineItems} subtotal="20.00" tax="2.00" total="22.00" />,
+    );
+    const head = screen.getByTestId('order-detail-head');
+    const status = screen.getByTestId('order-detail-status');
+    const classes = head.dataset.class?.split(' ');
+    expect(classes).not.toContain('flex-row');
+    expect(classes).not.toContain('justify-between');
+    expect(head.children).toHaveLength(2);
+    expect(head.children[0].textContent).toBe('#1042');
+    expect(head.children[1]).toBe(status);
+    expect(status.textContent).toBe('Completed');
+  });
+
   it('renders line items', () => {
     render(
       <OrderDetail orderNumber="#1042" status="completed" lineItems={lineItems} subtotal="20.00" tax="2.00" total="22.00" />,
