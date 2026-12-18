@@ -108,16 +108,20 @@ describe('EmptyState', () => {
     expect(announce).not.toHaveBeenCalled();
   });
 
-  it('E8: the 32 by 32 glyph is hidden from screen readers', () => {
-    const { container } = render(<EmptyState title="Products" />);
-    const glyph = container.querySelector('svg');
-    expect(glyph?.getAttribute('width')).toBe('32');
-    expect(glyph?.getAttribute('height')).toBe('32');
-    expect(glyph?.parentElement?.getAttribute('aria-hidden')).toBe('true');
+  it.each(['empty', 'no-results', 'failed'] as const)('E8: the %s glyph is 32 by 32 and hidden from screen readers', (kind) => {
+    const { container } = render(<EmptyState kind={kind} title="Products" />);
+    const glyphs = container.querySelectorAll('svg');
+    expect(glyphs).toHaveLength(1);
+    expect(glyphs[0].getAttribute('width')).toBe('32');
+    expect(glyphs[0].getAttribute('height')).toBe('32');
+    expect(glyphs[0].parentElement?.getAttribute('aria-hidden')).toBe('true');
 
-    const { container: customContainer } = render(<EmptyState title="x" icon={SearchIcon} />);
-    const icon = customContainer.querySelector('svg');
-    expect([icon?.getAttribute('width'), icon?.getAttribute('height')]).toEqual(['32', '32']);
+    const { container: customContainer } = render(<EmptyState kind={kind} title="x" icon={CheckIcon} />);
+    const icons = customContainer.querySelectorAll('svg');
+    expect(icons).toHaveLength(1);
+    expect(icons[0].getAttribute('width')).toBe('32');
+    expect(icons[0].getAttribute('height')).toBe('32');
+    expect(icons[0].parentElement?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('E9: draws children in a row under the action', () => {
