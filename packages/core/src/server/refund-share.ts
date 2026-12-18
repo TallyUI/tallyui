@@ -9,8 +9,12 @@ import { roundRatio } from './round-ratio'
 
 /** The fields of an order line this needs; a StoreOrderLine fits. */
 export type RefundableOrderLine = Pick<StoreOrderLine, 'id' | 'quantity' | 'totalMinor' | 'taxMinor' | 'soldTotalMinor' | 'soldTaxMinor'>;
-/** Earlier refund lines; negative quantities count by magnitude. */
-export interface EarlierRefund { lines: ReadonlyArray<Pick<OrderRefundLine, 'orderLineId' | 'quantity'>> }
+/**
+ * Each line's totalMinor is what that refund gave it in minor units. Quantities and amounts count by magnitude.
+ * With an unrounded basis and totalMinor on every earlier line, each share is capped at what the line has left
+ * until any excess must spill across the selection. Missing amounts give no per-line guarantee.
+ */
+export interface EarlierRefund { lines: ReadonlyArray<Pick<OrderRefundLine, 'orderLineId' | 'quantity'> & { totalMinor?: number }> }
 
 /** The store's unrounded line values (TallyUI#2495, medusapos#1407). */
 export interface UnroundedRefundBasis {
@@ -18,7 +22,7 @@ export interface UnroundedRefundBasis {
   currency: string;
   /** Each line's unrounded gross (net plus tax) for its whole quantity, as an exact non-negative major-unit decimal, e.g. "11.781". A line left out uses its basis gross (pricingBase net + tax). */
   lines: ReadonlyArray<{ orderLineId: string; grossMajor: string }>;
-  /** What earlier refunds already took on the order's lines (line amounts only: no shipping, adjustment or cash rounding), in minor units. Pass it whenever earlier refunds were priced any other way (old figures, by hand, or by the store). Absent: the earlier refunds are taken to be T(before), what this rule gives their quantities, and no refund gets the one-minor-unit minimum, so the running total never passes the paid figure. */
+  /** What earlier refunds already took on the order's lines (line amounts only: no shipping, adjustment or cash rounding), in minor units. Pass it whenever earlier refunds were priced any other way (old figures, by hand, or by the store). Absent: the earlier refunds are taken to be T(before), what this rule gives their quantities, and no refund gets the one-minor-unit minimum, so the running total never passes the paid figure. Include units returned outside the till in refundedMinor so no refund exceeds paid less refundedMinor, per line or in total. */
   refundedMinor?: number;
   /** The order's line money in minor units: what the customer paid less shipping and fees, rounded once for the order (TallyUI#2722). Absent: the sum of the lines' net plus tax. When it is below the lines' exact unrounded gross, the difference is deducted before flooring, so a refund is what was paid less the exact value of the units kept. Must be within one minor unit per unit of that sum. */
   paidMinor?: number;
@@ -131,11 +135,13 @@ export function priceRefund(
   let totalQuantity = 0n;
   let denominator = 1n;
   const units = new Map<string, { numerator: bigint; denominator: bigint }>();
+  const caps = new Map<string, bigint>();
   for (const line of lines) {
     if (line.quantity === 0) continue;
     const [net, tax] = pricingBase(line);
     if (net < 0 || tax < 0) throw new RangeError('Refund basis net and tax must be non-negative');
     const linePaid = BigInt(net) + BigInt(tax);
+    caps.set(line.id, linePaid);
     paid += linePaid;
     totalQuantity += BigInt(line.quantity);
     const value = gross.get(line.id) ?? { numerator: linePaid, denominator: 1n };
@@ -161,6 +167,14 @@ export function priceRefund(
   }
   if (refundedMinor !== undefined && (!Number.isSafeInteger(refundedMinor) || refundedMinor < 0 || BigInt(refundedMinor) > paid)) {
     throw new RangeError('Earlier line refunds must be a safe integer between zero and the paid amount');
+  }
+  let complete = true;
+  for (const { orderLineId, totalMinor } of refunds.flatMap((refund) => refund.lines)) {
+    if (totalMinor === undefined) { complete = false; continue; }
+    if (!Number.isSafeInteger(totalMinor)) throw new RangeError('Earlier refund line amounts must be safe integers');
+    const amount = BigInt(totalMinor);
+    const left = (caps.get(orderLineId) ?? 0n) - (amount < 0n ? -amount : amount);
+    caps.set(orderLineId, left > 0n ? left : 0n);
   }
   if (result.priced.length === 0) return result;
 
@@ -193,9 +207,15 @@ export function priceRefund(
     refund = difference < minimum ? minimum : difference > remaining ? remaining : difference;
   }
 
-  const totalWeight = selected || BigInt(result.priced.length);
+  return splitRefund(result, weights, refund, complete ? caps : undefined);
+}
+
+function splitRefund(result: PricedRefund, weights: Map<string, bigint>, refund: bigint, caps: Map<string, bigint> | undefined,
+  open = result.priced, amounts = new Map<string, bigint>()): PricedRefund {
+  const selected = open.reduce((sum, line) => sum + weights.get(line.orderLineId)!, 0n);
+  const totalWeight = selected || BigInt(open.length);
   let leftover = refund;
-  const shares = result.priced.map((line) => {
+  const shares = open.map((line) => {
     const weight = selected === 0n ? 1n : weights.get(line.orderLineId)!;
     const product = refund * weight;
     const share = product / totalWeight;
@@ -204,12 +224,24 @@ export function priceRefund(
   });
   // Stable sort preserves request order for equal remainders without reordering priced.
   shares.sort((a, b) => a.remainder > b.remainder ? -1 : a.remainder < b.remainder ? 1 : 0);
+  let over = 0n;
+  for (const { line: { orderLineId }, share } of shares) {
+    const total = (amounts.get(orderLineId) ?? 0n) + share + (leftover > 0n ? 1n : 0n);
+    if (leftover > 0n) leftover--;
+    const cap = caps?.get(orderLineId) ?? total;
+    if (total > cap) over += total - cap;
+    amounts.set(orderLineId, total > cap ? cap : total);
+  }
+  if (over > 0n) {
+    // Each pass closes at least one line. When none remain, spill once across the original selection.
+    const next = open.filter(({ orderLineId: id }) => amounts.get(id)! < caps!.get(id)!);
+    return splitRefund(result, weights, over, next.length ? caps : undefined, next.length ? next : result.priced, amounts);
+  }
   result.netMinor = 0;
   result.taxMinor = 0;
   result.totalMinor = 0;
-  for (const { line, share } of shares) {
-    line.totalMinor = Number(share + (leftover > 0n ? 1n : 0n));
-    if (leftover > 0n) leftover--;
+  for (const line of result.priced) {
+    line.totalMinor = Number(amounts.get(line.orderLineId)!);
     line.taxMinor = Math.min(line.taxMinor, line.totalMinor);
     line.netMinor = line.totalMinor - line.taxMinor;
     result.netMinor += line.netMinor;

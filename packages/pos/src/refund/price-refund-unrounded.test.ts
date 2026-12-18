@@ -526,3 +526,154 @@ describe('with the paid basis (#2722)', () => {
     }
   });
 });
+
+describe('with earlier line amounts (#2705)', () => {
+  const A = { id: 'A', quantity: 2, totalMinor: 1, taxMinor: 0 };
+  const B = { ...A, id: 'B' };
+  const req = [{ ...oneA, orderLineId: 'A' }, { ...oneB, orderLineId: 'B' }];
+  const eur = { currency: 'EUR', lines: [] };
+  const history = [{ lines: [{ ...req[0], totalMinor: 1 }, { ...req[1], totalMinor: 0 }] }];
+  const first = [
+    { orderLineId: 'A', quantity: 1, netMinor: 1, taxMinor: 0, totalMinor: 1 },
+    { orderLineId: 'B', quantity: 1, netMinor: 0, taxMinor: 0, totalMinor: 0 },
+  ];
+  const second = [
+    { orderLineId: 'A', quantity: 1, netMinor: 0, taxMinor: 0, totalMinor: 0 },
+    { orderLineId: 'B', quantity: 1, netMinor: 1, taxMinor: 0, totalMinor: 1 },
+  ];
+
+  it('caps each line at what it has left when history carries line amounts', () => {
+    const initial = priceRefund([A, B], [], req, eur);
+    expect(initial.priced).toStrictEqual(first);
+    expect(priceRefund([A, B], [{ lines: initial.priced }], req, eur).priced).toStrictEqual(second);
+  });
+
+  it('keeps the split when history carries no line amounts', () => {
+    expect(priceRefund([A, B], [{ lines: req }], req, eur).priced).toStrictEqual(first);
+  });
+
+  it('treats mixed history as absent', () => {
+    const mixed = [{ lines: [history[0].lines[0], req[1]] }];
+    expect(priceRefund([A, B], mixed, req, eur).priced).toStrictEqual(first);
+  });
+
+  it('spills by weight when the order amount cannot fit', () => {
+    const P = { id: 'P', quantity: 1, totalMinor: 50, taxMinor: 0 };
+    const Q = { ...P, id: 'Q' };
+    const request = [{ ...oneA, orderLineId: 'P' }, { ...oneB, orderLineId: 'Q' }];
+    expect(priceRefund([P, Q], [], request, { ...eur, paidMinor: 101 }).priced).toStrictEqual([
+      { orderLineId: 'P', quantity: 1, netMinor: 51, taxMinor: 0, totalMinor: 51 },
+      { orderLineId: 'Q', quantity: 1, netMinor: 50, taxMinor: 0, totalMinor: 50 },
+    ]);
+  });
+
+  it('counts negative line amounts by magnitude', () => {
+    const negative = [{ lines: [{ ...req[0], quantity: -1, totalMinor: -1 }, { ...req[1], quantity: -1, totalMinor: 0 }] }];
+    expect(priceRefund([A, B], negative, req, eur).priced).toStrictEqual(second);
+  });
+
+  it('caps at zero when history passes the line paid', () => {
+    const above = [{ lines: [{ ...req[0], totalMinor: 5 }, history[0].lines[1]] }];
+    expect(priceRefund([A, B], above, req, eur).priced).toStrictEqual(second);
+  });
+
+  it('rejects a line amount that is not a safe integer', () => {
+    for (const totalMinor of [1.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      const invalid = [{ lines: [{ ...req[0], totalMinor }] }];
+      expect(() => priceRefund([A, B], invalid, [], eur)).toThrow(RangeError);
+    }
+  });
+
+  it('never returns more than paid less refundedMinor (outside the till)', () => {
+    const A4 = { ...A, id: 'A4', quantity: 4, totalMinor: 4 };
+    const B0 = { ...B, id: 'B0', quantity: 1, totalMinor: 0 };
+    const values = { currency: 'EUR', lines: [{ orderLineId: 'A4', grossMajor: '0.08' }], refundedMinor: 3 };
+    const unit = { ...oneA, orderLineId: 'A4' };
+    expect(priceRefund([A4, B0], [], [unit], values).totalMinor).toBe(1);
+    expect(priceRefund([A4, B0], [], [{ ...unit, quantity: 4 }], values).totalMinor).toBe(1);
+  });
+
+  it('ignores earlier line amounts without an unrounded basis', () => {
+    expect(priceRefund([A, B], history, req)).toStrictEqual(priceRefund([A, B], [{ lines: req }], req));
+  });
+
+  it('sweeps: same order totals, lines within caps unless the amount cannot fit', () => {
+    let seed = 2705;
+    const draw = (min: number, max: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return min + Math.floor(seed / 2 ** 32 * (max - min + 1));
+    };
+    let spills = 0, steps = 0;
+    for (let i = 0; i < 3000; i++) {
+      const currency = ['EUR', 'JPY', 'KWD'][draw(0, 2)];
+      const digits = 3 + (currency === 'EUR' ? 2 : currency === 'JPY' ? 0 : 3);
+      const lines: { orderLineId: string; grossMajor: string }[] = [];
+      let exact = 0;
+      const order = Array.from({ length: draw(1, 4) }, (_, index) => {
+        const id = String(index);
+        const quantity = draw(index === 0 ? 2 : 1, 5);
+        const totalMinor = draw(5, 500), taxMinor = draw(0, 100);
+        const paid = (totalMinor + taxMinor) * 1000;
+        if (draw(0, 2) === 0) exact += paid;
+        else {
+          const gross = paid + draw(1 - quantity * 1000, quantity * 1000);
+          exact += gross;
+          const value = String(gross).padStart(digits + 1, '0');
+          lines.push({ orderLineId: id, grossMajor: `${value.slice(0, -digits)}.${value.slice(-digits)}` });
+        }
+        return { id, quantity, totalMinor, taxMinor };
+      });
+      const units = order.reduce((sum, line) => sum + line.quantity, 0);
+      const lineSum = order.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0);
+      const values: UnroundedRefundBasis = { currency, lines };
+      const mode = draw(0, 19);
+      if (mode === 0) values.paidMinor = lineSum + draw(1, units);
+      else if (mode <= 6) values.paidMinor = Math.min(lineSum - 1, Math.floor((exact - 1) / 1000));
+      else if (mode <= 12) values.paidMinor = lineSum;
+
+      // Mix orders that keep a unit of each line for the last step with unrestricted partitions.
+      const reserve = draw(0, 4) === 0 ? 0 : 1;
+      const pool = order.flatMap(({ id, quantity }) => Array<string>(quantity - reserve).fill(id));
+      const count = draw(2, Math.min(5, pool.length + reserve));
+      const batches = Array.from({ length: count }, () => new Map<string, number>());
+      if (reserve) for (const line of order) batches[count - 1].set(line.id, 1);
+      for (let k = 0; pool.length; k++) {
+        const [id] = pool.splice(draw(0, pool.length - 1), 1);
+        const batch = batches[k < count - reserve ? k : draw(0, count - 1)];
+        batch.set(id, (batch.get(id) ?? 0) + 1);
+      }
+
+      const refunds: EarlierRefund[] = [];
+      const left = order.map((line) => line.totalMinor + line.taxMinor);
+      let cumulative = 0;
+      for (const batch of batches) {
+        const request = Array.from(batch, ([orderLineId, quantity]) => ({ orderLineId, quantity, restock: true }));
+        if (i % 3 === 0) values.refundedMinor = cumulative;
+        const step = priceRefund(order, refunds, request, values);
+        const stripped = refunds.map((refund) => ({
+          lines: refund.lines.map(({ orderLineId, quantity }) => ({ orderLineId, quantity })),
+        }));
+        expect(step.totalMinor).toBe(priceRefund(order, stripped, request, values).totalMinor);
+        const capSum = request.reduce((sum, line) => sum + left[Number(line.orderLineId)], 0);
+        const spill = step.totalMinor > capSum;
+        steps++;
+        if (spill) spills++;
+        let excess = 0;
+        for (const line of step.priced) {
+          const index = Number(line.orderLineId);
+          const cap = left[index];
+          expect(line.totalMinor >= 0).toBe(true);
+          expect(line.netMinor + line.taxMinor).toBe(line.totalMinor);
+          expect(spill ? line.totalMinor >= cap : line.totalMinor <= cap).toBe(true);
+          excess += Math.max(0, line.totalMinor - cap);
+          left[index] = Math.max(0, cap - line.totalMinor);
+        }
+        if (spill) expect(excess).toBe(step.totalMinor - capSum);
+        refunds.push({ lines: step.priced });
+        cumulative += step.totalMinor;
+      }
+      if (values.refundedMinor === undefined) expect(cumulative).toBe(values.paidMinor ?? lineSum);
+    }
+    expect(spills / steps < 0.05).toBe(true);
+  });
+});

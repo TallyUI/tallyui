@@ -21,7 +21,7 @@ export type RefundFormValue = Pick<OrderRefundPayload,
 export interface RefundFormProps {
   /** The order's lines; a StoreOrderLine fits, and its taxLines give the refund's tax by rate (ADR-097). */
   lines: ReadonlyArray<RefundableOrderLine & Pick<StoreOrderLine, 'taxLines'> & { name: string }>;
-  /** Earlier refunds' lines, subtracted by order line id. */
+  /** Earlier refunds by order line id. With unroundedBasis, include totalMinor (amount refunded in minor units, either sign) on every earlier line to cap shares at each line's remaining paid amount before any excess spills across the selection. */
   refunds: readonly EarlierRefund[];
   currency: string;
   /** The order number the store shows, for the confirmation. */
