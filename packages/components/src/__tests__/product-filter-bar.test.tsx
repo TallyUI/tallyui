@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, type ProductTermFilter } from '../sale/product-filter-bar';
+import { renderedClassName } from './fiber';
 
 afterEach(() => cleanup());
 
@@ -145,14 +146,6 @@ describe('termGroups', () => {
     expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale']);
   });
 });
-
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
 
 describe('level="variations"', () => {
   const termGroups = [{ id: 'colour', label: 'Colour', options: [], onChange: vi.fn() }];

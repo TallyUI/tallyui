@@ -1,17 +1,10 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { ToastClose } from '../ui';
+import { ownClassName } from './fiber';
 
 afterEach(cleanup);
 
-// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with.
-function ownClassName(node: Element) {
-  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
-  return fiber?.memoizedProps.className ?? '';
-}
 const classes = (node: Element) => ownClassName(node).split(' ');
 
 it('(TC1) hides the close button only on web devices that can hover, so touch-only web and native always show it (#2004)', () => {

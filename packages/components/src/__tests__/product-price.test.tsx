@@ -6,14 +6,7 @@ import { render, screen } from '@testing-library/react';
 import { ConnectorProvider } from '@tallyui/core';
 import { ProductPrice } from '../product/product-price';
 import { createTestConnector, wooDoc, medusaDoc } from './helpers';
-
-function classOf(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return (fiber?.memoizedProps?.className ?? '').split(/\s+/);
-}
+import { renderedClasses } from './fiber';
 
 describe('ProductPrice', () => {
   it('renders WooCommerce price with default $ symbol', () => {
@@ -113,7 +106,7 @@ describe('ProductPrice', () => {
         <ProductPrice doc={{}} className="font-bold text-foreground" />
       </ConnectorProvider>
     );
-    const classes = classOf(screen.getByText('-'));
+    const classes = renderedClasses(screen.getByText('-'));
     expect(classes).toContain('text-muted-foreground');
     expect(classes).toContain('font-bold');
     expect(classes).not.toContain('text-foreground');

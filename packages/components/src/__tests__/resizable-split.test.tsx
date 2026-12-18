@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { PanResponder, Text, type AccessibilityActionEvent, type GestureResponderEvent,
   type PanResponderCallbacks, type PanResponderGestureState } from 'react-native';
 import { ResizableSplit, type ResizableSplitProps } from '../layout/resizable-split';
+import { findFiber } from './fiber';
 
 // The first config ResizableSplit handed PanResponder.create in this mount, so a test drives the handlers the handle holds.
 let pan: PanResponderCallbacks;
@@ -38,10 +39,7 @@ const reported = (fn: Mock<(ratio: number) => void>) => fn.mock.calls.map(([valu
 
 /** The handle's own props, read off its React fiber: react-native-web drops onAccessibilityAction from the div. */
 function accessibilityAction(node: HTMLElement) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { memoizedProps?: { onAccessibilityAction?: unknown }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key] as Fiber | undefined;
-  while (fiber && typeof fiber.memoizedProps?.onAccessibilityAction !== 'function') fiber = fiber.return;
+  const fiber = findFiber(node, (fiber) => typeof fiber.memoizedProps?.onAccessibilityAction === 'function');
   return fiber!.memoizedProps!.onAccessibilityAction as (event: AccessibilityActionEvent) => void;
 }
 

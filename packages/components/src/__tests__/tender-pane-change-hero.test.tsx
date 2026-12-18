@@ -7,6 +7,7 @@ import { formatMoney, paymentMethodOf } from '@tallyui/core';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '@tallyui/pos';
 import { Tender } from '../sale/tender';
 import { tillChangeMinor } from '../sale/till-change';
+import { renderedClasses } from './fiber';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 // #1955 Q2: once Take leaves nothing due (the sale not yet completed), the change, or Paid in full, is the headline's hero.
@@ -17,16 +18,7 @@ const money = (amount: number) => formatMoney({ amount, currency: 'EUR' }) ?? ''
 const taxContext = { getTaxRatePpm: () => 0, pricesIncludeTax: false };
 const text = (id: string) => screen.getByTestId(id).textContent;
 const press = (id: string) => fireEvent.click(screen.getByTestId(id));
-// jsdom renders no NativeWind classes: read the className the nearest component above the host node was rendered with
-// (as catalogue-poster-tile.test.tsx does).
-function classes(id: string) {
-  const node = screen.getByTestId(id);
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return (fiber?.memoizedProps?.className ?? '').split(/\s+/);
-}
+const classes = (id: string) => renderedClasses(screen.getByTestId(id));
 
 /** A 12.50 sale at the tender stage, the pane on its own. */
 function start() {

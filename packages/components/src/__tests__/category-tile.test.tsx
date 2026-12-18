@@ -1,22 +1,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CategoryTile } from '../product/category-tile';
+import { renderedClassName } from './fiber';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-
-function renderedClassName(node: Element) {
-  const keys = Object.keys(node);
-  const fiberKey = keys.find((name) => name.startsWith('__reactFiber$'))!;
-  const propsKey = keys.find((name) => name.startsWith('__reactProps$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber; alternate?: Fiber | null };
-  const record = node as unknown as Record<string, unknown>;
-  let fiber = record[fiberKey] as Fiber;
-  // The node keeps the fiber it was created with; after an update the current fiber may be its alternate,
-  // the one whose props the node now holds.
-  if (fiber.alternate && fiber.alternate.memoizedProps === record[propsKey]) fiber = fiber.alternate;
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
 
 describe('tints (v2 tintOf)', () => {
   it('T1: chooses a tint from the key', () => {
