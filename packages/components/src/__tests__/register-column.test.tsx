@@ -30,8 +30,22 @@ it('renders the picker when unbound', () => {
     </RegisterHarness>,
   );
   expect(screen.getByTestId('register-picker')).toBeTruthy();
+  expect(screen.queryByTestId('register-picker-switch-hint')).toBeNull();
   fireEvent.click(screen.getByTestId('register-picker-row-register'));
   expect(onPick).toHaveBeenCalledWith('register');
+});
+
+it('shows the switch footnote when unbound with pickerSwitchHint', () => {
+  render(
+    <RegisterHarness db={db} overrides={{ registerId: null }}>
+      {(register) => (
+        <RegisterColumn register={register} registerId={null} registers={registers} onPick={vi.fn()} pickerSwitchHint currency="EUR">
+          <div>Cart</div>
+        </RegisterColumn>
+      )}
+    </RegisterHarness>,
+  );
+  expect(screen.getByTestId('register-picker-switch-hint')).toBeTruthy();
 });
 
 it('renders the open card when bound with no session', async () => {

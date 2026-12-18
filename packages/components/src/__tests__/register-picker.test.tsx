@@ -33,6 +33,36 @@ it('lists every register and picks on tap', () => {
   expect(onPick).toHaveBeenCalledWith('back');
 });
 
+it('draws flush, with no card or title, and asks which register this is', () => {
+  const registers = [{ id: 'front', name: 'Front' }, { id: 'back', name: 'Back office' }];
+  render(<RegisterPicker registers={registers} onPick={vi.fn()} />);
+  expect(screen.queryByText('Choose a register')).toBeNull();
+  const prompt = screen.getByTestId('register-picker-prompt');
+  expect(prompt.textContent).toBe('Which register is this device at?');
+  const row = screen.getByTestId('register-picker-row-front');
+  expect(prompt.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const classes = screen.getByTestId('register-picker').getAttribute('data-class') ?? '';
+  expect(classes).not.toMatch(/(?:^|\s)(?:rounded|border|shadow)(?:-|\s|$)/);
+});
+
+it('shows the switch footnote under the rows only when asked', () => {
+  const registers = [{ id: 'front', name: 'Front' }, { id: 'back', name: 'Back office' }];
+  const { rerender } = render(<RegisterPicker registers={registers} onPick={vi.fn()} />);
+  expect(screen.queryByTestId('register-picker-switch-hint')).toBeNull();
+  rerender(<RegisterPicker registers={registers} onPick={vi.fn()} switchHint />);
+  const hint = screen.getByTestId('register-picker-switch-hint');
+  expect(hint.textContent).toBe('Change it later from your avatar · Switch register.');
+  const row = screen.getByTestId('register-picker-row-back');
+  expect(row.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('has no prompt or footnote when there are no registers', () => {
+  render(<RegisterPicker registers={[]} onPick={vi.fn()} switchHint />);
+  expect(screen.queryByTestId('register-picker-prompt')).toBeNull();
+  expect(screen.queryByTestId('register-picker-switch-hint')).toBeNull();
+  expect(screen.getByTestId('register-picker-empty').textContent).toBe('No registers are set up for this store yet.');
+});
+
 it('draws each register as a flush list row', () => {
   const registers: RegisterPickerRegister[] = [
     { id: 'front', name: 'Front', status: 'open' },
