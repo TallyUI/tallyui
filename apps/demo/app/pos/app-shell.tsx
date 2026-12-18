@@ -17,6 +17,10 @@ import {
   type ShellNavItem,
 } from '@tallyui/components';
 import { useDemoRegister } from '../../lib/use-demo-register';
+import demoPackage from '../../package.json';
+
+// The demo app's own version from package.json, drawn as v2 draws its app version at the rail foot.
+const APP_VERSION = demoPackage.version;
 
 /**
  * v2's nine drawer routes in its order, with its icons (`DRAWER_ICONS` and the `Drawer.Screen` list in
@@ -60,6 +64,11 @@ export default function AppShellScreen() {
         navItems={NAV}
         activeId={active}
         onNavigate={setActive}
+        navFooter={
+          <Text testID="app-version" className="p-2 text-center text-xs text-sidebar-foreground opacity-50">
+            {`v ${APP_VERSION}`}
+          </Text>
+        }
         registerBar={ready ? (
           <RegisterBar
             register={register}
