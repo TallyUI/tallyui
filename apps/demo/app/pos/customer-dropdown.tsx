@@ -58,14 +58,17 @@ export default function CustomerDropdownScreen() {
             <CustomerDropdown search={search} browse={browse} selected={selected} onSelect={pick} online
               onEditAddress={() => setEditing(true)} hasAddress={hasAddress} disabledReason={disabledReason} />
           </View>
-          <IconButton variant="ghost" className="h-11 w-11 shrink-0" testID="customer-dropdown-demo-add"
+          {/* v2's add and cart-settings icon buttons sit side by side at the row's end. */}
+          <View className="shrink-0 flex-row items-center">
+          <IconButton variant="ghost" testID="customer-dropdown-demo-add"
             accessibilityLabel="Add customer" onPress={() => setAddRequested(true)}>
             <View className="text-muted-foreground"><PlusIcon size={20} strokeWidth={1.5} className="text-muted-foreground" /></View>
           </IconButton>
-          <IconButton variant="ghost" className="h-11 w-11 shrink-0" testID="customer-dropdown-demo-settings"
+          <IconButton variant="ghost" testID="customer-dropdown-demo-settings"
             accessibilityLabel="Cart settings" onPress={() => setSettingsRequested(true)}>
             <View className="text-muted-foreground"><FiltersIcon size={20} strokeWidth={1.5} className="text-muted-foreground" /></View>
           </IconButton>
+          </View>
         </View>
       </View>
       {addRequested ? <Text testID="customer-dropdown-demo-add-requested" className="text-foreground">Add customer pressed: a host opens its new-customer form here.</Text> : null}
