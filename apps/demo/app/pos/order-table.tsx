@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import {
   CalendarIcon, CreditCardIcon, DEFAULT_STORE_ORDER_COLUMNS, OrderFilterBar, type OrderFilterPill, OrderTable,
-  SearchInput, ShoppingCartCheckIcon, Text, UserIcon, UserStarIcon, useStoreOrderColumns, useStoreOrderListRow, useT,
+  SearchInput, ShoppingCartCheckIcon, StoreIcon, Text, UserIcon, UserStarIcon, useStoreOrderColumns, useStoreOrderListRow, useT,
 } from '@tallyui/components';
 import type { OrderFilterField, StoreOrder, StoreOrderPayment } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
@@ -71,13 +71,14 @@ const dayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'num
 const FILTER_FIELDS: readonly OrderFilterField[] = ['status', 'paymentMethod', 'customerId', 'cashierId', 'storeId', 'registerId', 'dateRange'];
 // v2 opens Orders filtered to the signed-in cashier and the current store (orders.jpg: Brenda Walsh, US Store).
 const INITIAL_FILTER: OrderFilterValue = { cashierId: 'usr_1', storeId: 'store_us' };
-// v2's filter-bar pills use status cartDone, payment method card, customer customer, cashier user-star, date range calendar.
-// The store and register pills draw none: the package has no store glyph, and v2's register pill has none.
+// v2's filter-bar pills use status cartDone, payment method card, customer customer, cashier user-star, store store,
+// date range calendar. The register pill draws none, as v2's.
 const pillIcon = (pill: OrderFilterPill) => {
   if (pill === 'status') return <ShoppingCartCheckIcon size={16} />;
   if (pill === 'paymentMethod') return <CreditCardIcon size={16} />;
   if (pill === 'customer') return <UserIcon size={16} />;
   if (pill === 'cashier') return <UserStarIcon size={16} />;
+  if (pill === 'store') return <StoreIcon size={16} />;
   if (pill === 'date') return <CalendarIcon size={16} />;
   return null;
 };

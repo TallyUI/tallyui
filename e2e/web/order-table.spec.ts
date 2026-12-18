@@ -171,10 +171,9 @@ test.describe('OrderTable (v2 orders list)', () => {
   });
 
   test('(e11) the filter pills draw v2\'s glyphs', async ({ page }) => {
-    for (const pill of ['status', 'paymentMethod', 'customer', 'cashier', 'date']) {
+    for (const pill of ['status', 'paymentMethod', 'customer', 'cashier', 'store', 'date']) {
       await expect(page.getByTestId('pill-icon-' + pill).locator('svg')).toHaveCount(1);
     }
-    await expect(page.getByTestId('pill-icon-store')).toHaveCount(0);
     await expect(page.getByTestId('pill-icon-register')).toHaveCount(0);
     await expect(page.getByTestId('order-filter-status')).toHaveText('Status');
   });

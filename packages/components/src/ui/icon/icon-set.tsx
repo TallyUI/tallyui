@@ -9,7 +9,7 @@ export const ICON_NAMES = [
   'alert', 'address', 'addCustomer', 'calendar', 'card', 'cart', 'cartDone', 'cash', 'cashier', 'category', 'check', 'chevronDown', 'chevronLeft', 'chevronRight',
   'chevronUp',
   'close', 'copy', 'customer', 'customers', 'desktop', 'discount', 'dragHandle', 'edit', 'filters', 'gift', 'health', 'info', 'menu', 'moon', 'more',
-  'note', 'openExternal', 'plus', 'print', 'receipt', 'refresh', 'register', 'reports', 'scan', 'search', 'settings', 'sun', 'support',
+  'note', 'openExternal', 'plus', 'print', 'receipt', 'refresh', 'register', 'reports', 'scan', 'search', 'settings', 'store', 'sun', 'support',
   'trash', 'viewGrid', 'viewList', 'warning',
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
