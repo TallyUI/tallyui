@@ -37,6 +37,21 @@ test('(h2) the store name is drawn in the foreground colour, as v2', async ({ pa
   expect(storeColor).not.toBe(metaColor);
 });
 
+test('(h3) the meta names the cashier who rang it up, not the customer, as v2', async ({ page }) => {
+  const meta = page.getByTestId('order-detail-meta');
+  await expect(meta).toHaveText('Today · 14:30 · US Store · Brenda Walsh');
+  await page.getByRole('tab', { name: 'Edit' }).click();
+  const customer = page.getByTestId('record-tabs-panel-edit').getByTestId('order-edit-form-customer');
+  await customer.getByRole('button', { name: 'Guest', exact: true }).click();
+  await customer.getByTestId('order-edit-form-customer-save').click();
+  await expect(customer.getByTestId('order-edit-form-customer-value')).toHaveText('Guest');
+  // The View re-reads the order after the save: wait until the store's answer, with no customer, is shown.
+  await page.getByRole('tab', { name: 'JSON' }).click();
+  await expect(page.getByTestId('record-tabs-panel-json')).toContainText('"customer": null');
+  await page.getByRole('tab', { name: 'View' }).click();
+  await expect(meta).toHaveText('Today · 14:30 · US Store · Brenda Walsh');
+});
+
 test('(shots) the head, light and dark', async ({ page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });

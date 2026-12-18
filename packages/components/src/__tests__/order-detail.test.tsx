@@ -35,6 +35,13 @@ describe('OrderDetail', () => {
     const classes = head.dataset.class?.split(' ');
     expect(classes).not.toContain('flex-row');
     expect(classes).not.toContain('justify-between');
+    // Left-aligned under the number, as v2: no cross-axis centring on the head, and the badge keeps self-start.
+    expect(classes).not.toContain('items-center');
+    expect(classes).not.toContain('items-end');
+    const statusClasses = status.dataset.class?.split(' ');
+    expect(statusClasses).toContain('self-start');
+    expect(statusClasses).not.toContain('self-center');
+    expect(statusClasses).not.toContain('self-end');
     expect(head.children).toHaveLength(2);
     expect(head.children[0].textContent).toBe('#1042');
     expect(head.children[1]).toBe(status);
