@@ -45,7 +45,7 @@ On the web, when `onOpen` is given, the table takes the keyboard as WCPOS v2's o
 | `items` | `readonly Row[]` | required | The rows |
 | `columns` | `OrderTableColumn<Row>[]` | required | `id`, `header`, `render`, and optionally `align`, `flex`, `width`, `resizable` and `sortValue` |
 | `listRow` | `{ body(row: Row): ReactNode; trailing?(row: Row): ReactNode }` | — | v2's coarse orders row (`orders/row.tsx`): the body lines and what goes before the chevron. With it, `layout` can draw a list. |
-| `layout` | `'auto' \| 'table' \| 'list'` | `'auto'` | `'auto'` (default) draws the list when `listRow` is set and the table is under 768 wide, else the table; `'table'` and `'list'` force one. Without `listRow` the table is always drawn. Before the first layout, `'auto'` draws the table. |
+| `layout` | `'auto' \| 'table' \| 'list'` | `'auto'` | `'auto'` (default) draws the list when `listRow` is set and the table is under 768 wide, else the table; `'table'` and `'list'` force one. Without `listRow` the table is always drawn. Before the first layout, `'auto'` goes by the window's width. |
 | `getRowId` | `(row) => string` | required | The row's key, also used in its test ids |
 | `sort` | `OrderTableSort` | — | Controlled sort when defined |
 | `defaultSort` | `OrderTableSort` | Date Created, descending | The first sort when uncontrolled |

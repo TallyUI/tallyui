@@ -1,6 +1,6 @@
 // Port of WCPOS v2 (monorepo main) screens/main/customers/index.tsx and row.tsx: the Customers screen's search and list; MIT, WCPOS.
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Platform, Pressable, ScrollView, View, useWindowDimensions, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import type { Customer } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
@@ -65,7 +65,8 @@ export interface CustomersListProps {
   error?: string;
   /** At the row's right end, after the search field, as v2's header icons (e.g. an Add button the app gates). */
   actions?: ReactNode;
-  /** `'auto'` (default) draws v2's table when the list is at least 768 wide, else the rows; `'table'` and `'list'` force one. */
+  /** `'auto'` (default) measures the list and draws v2's table from 768 wide, else the rows; before its first layout it goes by the
+   * window's width. `'table'` and `'list'` force one look. */
   layout?: 'auto' | 'table' | 'list';
   /** The Date created cell's text. Default: short weekday, day and month in the app's language and device time zone. The host passes its
    * own to use the store's time zone or format, as OrderTable leaves the day to the host. */
@@ -85,7 +86,10 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   const day = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }), [locale]);
   const formatCreated = formatCreatedProp ?? ((createdAt: string) => dayOf(createdAt, day));
   const [width, setWidth] = useState<number>();
-  const table = layout === 'table' || (layout === 'auto' && width !== undefined && width >= TABLE_MIN_WIDTH);
+  // The window seeds the first frame; once onLayout reports, the list's own width decides.
+  const window = useWindowDimensions();
+  const measured = width ?? window.width;
+  const table = layout === 'table' || (layout === 'auto' && measured >= TABLE_MIN_WIDTH);
   // v2's onEndReachedThreshold={0.1}, CustomerDropdown's own test (customer-dropdown.tsx:113-116).
   const onScroll = ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (contentSize.height - (contentOffset.y + layoutMeasurement.height) <= 0.1 * layoutMeasurement.height) onEndReached?.();
