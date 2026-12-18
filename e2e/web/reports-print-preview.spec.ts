@@ -21,6 +21,43 @@ async function observePrintFrames(page: Page) {
 }
 
 test.describe('Sales room print preview', () => {
+  test('Print summary previews the Sales summary beside Export CSV', async ({ page }) => {
+    await page.goto('/pos/reports/sales');
+    await expect(page.getByTestId('sales-room')).toBeVisible();
+    await expect(page.getByTestId('sales-export')).toBeVisible();
+    await expect(page.getByTestId('sales-export')).toHaveText('Export CSV');
+    const summary = page.getByTestId('sales-print-summary');
+    await expect(summary).toHaveText('Print summary');
+    await expect(summary.locator('svg')).toHaveCount(1);
+    await summary.click();
+
+    await expect(page.getByTestId('receipt-dialog')).toBeVisible();
+    const printButton = page.getByTestId('receipt-print-button');
+    await expect(printButton).toHaveText('Print summary');
+    const preview = page.frameLocator('[data-testid="report-print-preview"]');
+    await expect(preview.locator('h1')).toHaveText('Sales summary');
+    await expect(preview.getByText('Total sales').first()).toBeVisible();
+    await expect(preview.getByText('Payment methods')).toBeVisible();
+    await expect(preview.getByText('card', { exact: true }).first()).toBeVisible();
+
+    await observePrintFrames(page);
+    await printButton.click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __printedH1: string[] }).__printedH1)).toEqual(['Sales summary']);
+    await expect(page.getByTestId('report-print-error')).toHaveCount(0);
+  });
+
+  test('a narrow window keeps Print summary as an icon beside Export CSV', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto('/pos/reports/sales');
+    const summary = page.getByTestId('sales-print-summary');
+    await expect(summary).toHaveAttribute('aria-label', 'Print summary');
+    await expect(summary.locator('svg')).toHaveCount(1);
+    await expect(summary.getByText('Print summary')).toHaveCount(0);
+    await expect(page.getByTestId('sales-export')).toBeVisible();
+    await summary.click();
+    await expect(page.getByTestId('receipt-print-button')).toHaveText('Print summary');
+  });
+
   test('Print report previews the Payments report', async ({ page }) => {
     await page.goto('/pos/reports/sales');
     await expect(page.getByTestId('sales-room')).toBeVisible();
