@@ -72,5 +72,6 @@ test('C2: products screen cells centre on the row', async ({ page }) => {
   await page.getByTestId('filter-chip-inStock').click();
   await expect(page.getByTestId('products-showing')).toHaveText('Showing 5 of 5');
   await expect(page.locator(ROWS)).toHaveCount(5);
-  expectCentred(await measure(page), ['beanie', 'scarf', 'gift-card', 'mug', 'tee'], 6);
+  // The products screen opens sorted by Product name ascending (PROD-DEFAULT-SORT).
+  expectCentred(await measure(page), ['scarf', 'mug', 'gift-card', 'tee', 'beanie'], 6);
 });
