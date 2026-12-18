@@ -44,6 +44,8 @@ On the web, when `onOpen` is given, the table takes the keyboard as WCPOS v2's o
 |------|------|---------|-------------|
 | `items` | `readonly Row[]` | required | The rows |
 | `columns` | `OrderTableColumn<Row>[]` | required | `id`, `header`, `render`, and optionally `align`, `flex`, `width`, `resizable` and `sortValue` |
+| `listRow` | `{ body(row: Row): ReactNode; trailing?(row: Row): ReactNode }` | — | v2's coarse orders row (`orders/row.tsx`): the body lines and what goes before the chevron. With it, `layout` can draw a list. |
+| `layout` | `'auto' \| 'table' \| 'list'` | `'auto'` | `'auto'` (default) draws the list when `listRow` is set and the table is under 768 wide, else the table; `'table'` and `'list'` force one. Without `listRow` the table is always drawn. Before the first layout, `'auto'` draws the table. |
 | `getRowId` | `(row) => string` | required | The row's key, also used in its test ids |
 | `sort` | `OrderTableSort` | — | Controlled sort when defined |
 | `defaultSort` | `OrderTableSort` | Date Created, descending | The first sort when uncontrolled |
@@ -65,7 +67,7 @@ On the web, when `onOpen` is given, the table takes the keyboard as WCPOS v2's o
 
 With `resizableColumns`, drag a header's right-edge handle, or focus it and press the left or right arrow key to move it 16 px per step. Screen readers get increment and decrement actions on the handle. The minimum width is 64 px. A column with a fixed `width` or with `resizable: false` gets no handle, and neither does the Open column. The last flexible column has no handle and takes the space left over. Pressing or dragging a handle never sorts. As in WCPOS v2, widths are not saved. The last flexible column never goes below 64 px. After the first resize, every other flexible column holds its width; if the table then narrows, those columns shrink in proportion, down to 64 px, and return to their widths when the table widens again. While the table is too narrow, a drag changes the column's chosen width, so its edge moves less than the pointer until the table fits. Each header has the test id `<testID>-head-<column id>`, and each handle `<testID>-resize-<column id>`. The handle's accessible name is `Resize {column} column` (`common.resize_column`).
 
-Rows are not buttons: an order opens from its chevron. Phone layouts, where v2 swaps the table for a list of rows, stay with the host.
+With `onOpen`, press the chevron in the table or anywhere on a list row to open the order.
 
 ## Store orders
 
@@ -73,6 +75,13 @@ Rows are not buttons: an order opens from its chevron. Phone layouts, where v2 s
 
 ```ts
 const columns = useStoreOrderColumns({ formatDate, onFilterStatus: setStatus, onFilterCustomer: setCustomer });
+```
+
+For two-line order rows on a phone, pass `useStoreOrderListRow` the same `formatDate` as the columns. Supply `formatDay` to show just the day beside the status badge. Without it, the row uses `formatDate`.
+
+```tsx
+const listRow = useStoreOrderListRow({ formatDate, formatDay });
+<OrderTable items={orders} columns={columns} getRowId={(o) => o.id} onOpen={openOrder} listRow={listRow} />
 ```
 
 By default it returns the seven columns in `DEFAULT_STORE_ORDER_COLUMNS`: `status`, `number`, `customer`, `billing`, `date_created`, `payment_method` and `total`. Four more are hidden unless named in `visible`: `date_paid`, `created_via`, `cashier` and `register`. Columns always come back in v2's order, whatever the order of `visible`.

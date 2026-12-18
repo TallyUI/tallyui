@@ -260,6 +260,78 @@ describe('day headings and loading (PR2)', () => {
   });
 });
 
+describe('OrderTable list layout', () => {
+  const listRow = {
+    body: (r: Row) => <Text>{'B:' + r.reference}</Text>,
+    trailing: (r: Row) => <Text>{'T:' + r.totalMinor}</Text>,
+  };
+  const layoutAt = (width: number) => {
+    const root = screen.getByTestId('order-table') as HTMLElement & { __reactLayoutHandler: (event: unknown) => void };
+    act(() => root.__reactLayoutHandler({ nativeEvent: { layout: { x: 0, y: 0, width, height: 600 } } }));
+  };
+
+  it('(L1) opens the whole row and draws the body and trailing in the default sort order', () => {
+    const onOpen = vi.fn();
+    render(table({ layout: 'list', listRow, onOpen }));
+    expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
+    expect(rowIds()).toEqual(['b', 'c', 'a']);
+    for (const item of items) {
+      const row = within(screen.getByTestId('order-table-row-' + item.id));
+      expect(row.getByText('B:' + item.reference)).toBeDefined();
+      expect(row.getByText('T:' + item.totalMinor)).toBeDefined();
+    }
+    expect(screen.queryByTestId('order-table-open-b')).toBeNull();
+    fireEvent.click(screen.getByTestId('order-table-list-row-b'));
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onOpen).toHaveBeenCalledWith(items[1]);
+  });
+
+  it('(L2) keeps day headings between the rows', () => {
+    const dayOf = (row: Row) => (row.placedAt ? { key: row.placedAt.slice(0, 10), label: row.placedAt.slice(0, 10) } : undefined);
+    render(table({ layout: 'list', listRow, dayOf }));
+    expect(screen.getAllByTestId(/^order-table-(day|row)-/).map((node) => node.dataset.testid)).toEqual([
+      'order-table-day-2026-12-02', 'order-table-row-b', 'order-table-day-2026-12-01', 'order-table-row-c', 'order-table-row-a',
+    ]);
+  });
+
+  it('(L3) starts with the table, switches to the list at 390 and back to the table at 1280', () => {
+    render(table({ listRow }));
+    expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+    layoutAt(390);
+    expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
+    expect(screen.getByText('B:#9')).toBeDefined();
+    layoutAt(1280);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+    expect(screen.queryByText('B:#9')).toBeNull();
+  });
+
+  it('(L4) always draws the table without listRow', () => {
+    render(table({ layout: 'list' }));
+    layoutAt(390);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+  });
+
+  it('(L5) ArrowDown then Enter opens the first drawn order', () => {
+    const press = (key: string, target: Element = screen.getByTestId('order-table-keyboard')) => fireEvent.keyDown(target, { key });
+    const onOpen = vi.fn();
+    render(table({ layout: 'list', listRow, onOpen }));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(screen.getByTestId('order-table-row-b'));
+    expect(press('Enter', document.activeElement!)).toBe(false);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onOpen).toHaveBeenCalledWith(items[1]);
+  });
+
+  it('(L6) loads with one full-width skeleton line per row', () => {
+    render(table({ layout: 'list', listRow, items: [], loading: true }));
+    for (const row of screen.getAllByTestId('order-table-skeleton-row')) {
+      const lines = row.querySelectorAll('[aria-busy="true"]');
+      expect(lines).toHaveLength(1);
+      expect(lines[0].getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['h-5', 'w-full']));
+    }
+  });
+});
+
 describe('row keyboard (web)', () => {
   const dayOf = (row: Row) => (row.placedAt ? { key: row.placedAt.slice(0, 10), label: row.placedAt.slice(0, 10) } : undefined);
   const row = (id: string) => screen.getByTestId(`order-table-row-${id}`);
