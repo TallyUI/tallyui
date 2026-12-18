@@ -365,4 +365,28 @@ describe('Catalogue category browse', () => {
     expect(within(screen.getByTestId('catalogue-empty')).getByText('No products in Hats.')).toBeTruthy();
     expect(screen.queryByTestId('category-level-parent')).toBeNull();
   });
+
+  const cap = { ...products[0], id: 'cap', title: 'Green Cap', variants: [{ ...products[0].variants[0], id: 'cap-one', sku: 'CAP', barcode: '333' }] };
+  const supplied = [...products, cap];
+
+  it('I1: a category level draws only its supplied items and tallies against the supplied list', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" items={supplied} />);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(tileIds()).toEqual(['product-tile-Blue Hat', 'product-tile-Hat and Shirt', 'product-tile-Green Cap']);
+    expect(screen.getByTestId('category-browse-footer').textContent).toBe('Showing 3 of 4');
+    expect(within(screen.getByTestId('category-level-parent')).getByText('3 products')).toBeTruthy();
+  });
+
+  it('I2: the All products level draws every supplied item', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" items={supplied} />);
+    fireEvent.click(screen.getByTestId('category-tile-all'));
+    expect(tileIds()).toHaveLength(4);
+    expect(screen.getByTestId('category-browse-footer').textContent).toBe('Showing 4 of 4');
+  });
+
+  it('I3: chips mode draws supplied items as given in a chosen category', () => {
+    render(<Catalogue {...props} items={supplied} />);
+    fireEvent.click(screen.getByTestId('category-pcat_hats'));
+    expect(tileIds()).toEqual(['product-tile-Blue Hat', 'product-tile-Red Shirt', 'product-tile-Hat and Shirt', 'product-tile-Green Cap']);
+  });
 });
