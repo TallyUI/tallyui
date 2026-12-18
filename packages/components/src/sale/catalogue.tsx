@@ -17,7 +17,7 @@ import { VariantParentTile, VariantTile } from '../product/variant-tile';
 import { Popover } from '@tallyui/primitives';
 import { CameraScanButton } from '../product/camera-scan-button';
 import { CameraScannerPanel, type CameraScannerPanelProps } from '../product/camera-scanner-panel';
-import { ProductFilterBar, DEFAULT_PRODUCT_FILTERS, type FilterChipMenuItem, type ProductFilterChip, type ProductFilters } from './product-filter-bar';
+import { ProductFilterBar, DEFAULT_PRODUCT_FILTERS, type FilterChipMenuItem, type ProductFilterBarProps, type ProductFilterChip, type ProductFilters } from './product-filter-bar';
 import { CategoryBrowseGrid } from './category-browse';
 import { DealCell, DealStage } from './category-deal';
 import { Breadcrumb } from './breadcrumb';
@@ -107,7 +107,7 @@ function VariationPopoverBlock() {
 
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, codePrefix, codeSuffix, onCodeMiss,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, query: queryProp, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
-  cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
+  cartLines, showFilterBar = false, filterChips = ['inStock'], filterTerms, onFilterTermPress, inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
   filterChipMenu, filterGroupMenu,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, resizableColumns = false, rowsSlot, tileFields, tileLayout = 'card', searchDebounceMs = 0, searchText }: {
@@ -200,8 +200,16 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** Show v2's filter chips under the search box. Default false. */
   showFilterBar?: boolean;
   /** Which chips the bar shows. Default ['inStock']; Catalogue applies In Stock, Featured and On Sale itself.
-   * Featured is drawn only when the traits have getFeatured; On Sale is drawn only when salePrices is not false. */
+   * Featured is drawn only when the traits have getFeatured; On Sale is drawn only when salePrices is not false.
+   * Category, Tag and Brand are drawn only with a `filterTerms` entry or `onFilterTermPress`, and Catalogue does not apply them. */
   filterChips?: readonly ProductFilterChip[];
+  /** With showFilterBar, the app's Category, Tag and Brand pickers (ProductFilterBar `terms`): a chip listed in `filterChips`
+   *  with an entry here opens a searchable single-select picker of the app's terms. Catalogue does not apply these picks;
+   *  the app narrows `products` (or `items`) itself. */
+  filterTerms?: ProductFilterBarProps['terms'];
+  /** With showFilterBar, opens the app's own term picker for a Category, Tag or Brand chip listed in `filterChips` that
+   *  has no `filterTerms` entry (ProductFilterBar `onTermPress`). */
+  onFilterTermPress?: ProductFilterBarProps['onTermPress'];
   /** With showFilterBar, drawn at the end of the filter bar's chip row (ProductFilterBar `accessory`): e.g. the app's
    *  saved filter buttons, which it applies through `filters` and `termPicks`, and its Save as / Customise controls. */
   filterBarAccessory?: ReactNode;
@@ -668,7 +676,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   }
 
   const loadingText = t('pos_products.loading_products');
-  const pickedFilters = items === undefined && (activeTerms.length > 0 || ((saleFiltered || featuredFiltered) && shown.length > 0));
+  const appTermPicked = showFilterBar && filterChips.some((chip) => (chip === 'category' || chip === 'tag' || chip === 'brand') && filterTerms?.[chip]?.value !== undefined);
+  const pickedFilters = items === undefined && (activeTerms.length > 0 || appTermPicked || ((saleFiltered || featuredFiltered) && shown.length > 0));
   const noStock = stockFiltered && items === undefined && shown.length > 0;
   const emptyCase: 'empty' | 'query' | 'filters' | 'other' = query.trim() ? 'query' : activeCategory ? 'other'
     : pickedFilters || noStock ? 'filters' : isLoading || (items !== undefined && shown.length > 0) ? 'other' : 'empty';
@@ -724,6 +733,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         if (termPicksProp === undefined) setInternalTermPicks({});
         onTermPicksChange?.({});
       }
+      for (const chip of filterChips) {
+        const term = chip === 'category' || chip === 'tag' || chip === 'brand' ? filterTerms?.[chip] : undefined;
+        if (term?.value !== undefined) term.onChange(undefined);
+      }
     } else changeFilters({ ...filters, inStock: false });
     focusSearch();
   }
@@ -768,7 +781,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         ) : searchInput}
         {showFilterBar ? <ProductFilterBar value={filters} onChange={changeFilters}
           level={state.view !== 'table' && drillEntries.length > 0 ? 'variations' : 'products'}
-          accessory={filterBarAccessory}
+          accessory={filterBarAccessory} terms={filterTerms} onTermPress={onFilterTermPress}
           wrap={filterBarWrap} chipIcon={filterChipIcon} groupIcon={filterGroupIcon}
           chipMenu={filterChipMenu} groupMenu={filterGroupMenu}
           chips={filterChips.filter((chip) => (chip !== 'featured' || traits.getFeatured !== undefined)

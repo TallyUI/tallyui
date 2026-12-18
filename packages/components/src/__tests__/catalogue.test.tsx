@@ -1906,3 +1906,51 @@ describe('Catalogue term pills', { timeout: 20_000 }, () => {
     expect(tiles()).toEqual(['Blue Hat', 'Red Shirt', 'Plain Mug']);
   });
 });
+
+describe('filterTerms', { timeout: 20_000 }, () => {
+  const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
+  const chipIds = () => screen.queryAllByTestId(/^filter-chip-(inStock|featured|onSale|category|tag|brand)$/)
+    .map((node) => node.getAttribute('data-testid'));
+  const options = [{ value: '15', label: 'Clothing' }, { value: '16', label: 'Kitchen' }];
+  const term = (value?: string) => ({ options, value, onChange: vi.fn() });
+  const element = (props: Partial<ComponentProps<typeof Catalogue<(typeof products)[number]>>> = {}) => (
+    <><Catalogue products={products} traits={traits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null}
+      showFilterBar filterChips={['inStock', 'onSale', 'category', 'tag', 'brand']} {...props} /><PortalHost /></>
+  );
+
+  it('FT1: draws Category, Tag and Brand after the toggles, in filterChips order, only with filterTerms or onFilterTermPress', () => {
+    const view = render(element({ filterTerms: { category: term(), tag: term(), brand: term() } }));
+    expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-onSale', 'filter-chip-category', 'filter-chip-tag', 'filter-chip-brand']);
+    view.rerender(element());
+    expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-onSale']);
+    expect(screen.queryByTestId('filter-chip-category')).toBeNull();
+    expect(screen.queryByTestId('filter-chip-tag')).toBeNull();
+    expect(screen.queryByTestId('filter-chip-brand')).toBeNull();
+  });
+
+  it('FT2: a filterTerms pick reports through its onChange and the pill reads the picked term', () => {
+    const category = term();
+    const view = render(element({ filterTerms: { category } }));
+    expect(screen.getByTestId('filter-chip-category').textContent).toBe('Category');
+    press('filter-chip-category');
+    press('filter-chip-category-16');
+    expect(category.onChange).toHaveBeenCalledExactlyOnceWith('16');
+    view.rerender(element({ filterTerms: { category: { ...category, value: '16' } } }));
+    expect(screen.getByTestId('filter-chip-category').textContent).toBe('Kitchen');
+  });
+
+  it('FT3: a chip without a filterTerms entry calls onFilterTermPress', () => {
+    const onFilterTermPress = vi.fn();
+    render(element({ filterChips: ['inStock', 'tag'], onFilterTermPress }));
+    press('filter-chip-tag');
+    expect(onFilterTermPress).toHaveBeenCalledExactlyOnceWith('tag');
+  });
+
+  it('FT4: an app term pick with no products offers Clear filters, which clears the pick', () => {
+    const category = term('16');
+    render(element({ products: [], lastSyncedAt: new Date(2026, 0, 1), filterTerms: { category } }));
+    expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products match the picked filters.');
+    press('catalogue-clear-filters');
+    expect(category.onChange).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+});
