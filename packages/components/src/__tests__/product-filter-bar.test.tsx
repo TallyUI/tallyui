@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, type ProductTermFilter } from '../sale/product-filter-bar';
-import { renderedClassName } from './fiber';
+import { renderedClassName, renderedProp } from './fiber';
 
 afterEach(() => cleanup());
 
@@ -645,5 +645,65 @@ describe('chip menu', () => {
     bar({ onTermPress: vi.fn() });
     rightClick('filter-chip-inStock');
     expect(screen.queryAllByTestId(/^chip-scrim-/)).toEqual([]);
+  });
+
+  it('M7: Shift+F10 and the Menu key open a toggle chip menu, while F10 alone does nothing', () => {
+    bar({ chipMenu: items });
+    const chip = screen.getByTestId('filter-chip-featured');
+    expect(fireEvent.keyDown(chip, { key: 'F10' })).toBe(true);
+    expect(menuIds()).toEqual([]);
+    expect(fireEvent.keyDown(chip, { key: 'F10', shiftKey: true })).toBe(false);
+    expect(screen.getByTestId('chip-menu-featured')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('chip-menu-featured')).toBeNull();
+    expect(fireEvent.keyDown(chip, { key: 'ContextMenu' })).toBe(false);
+    expect(screen.getByTestId('chip-menu-featured')).toBeTruthy();
+  });
+
+  it('M8: menu keys open the term and group menus and leave their pickers closed', () => {
+    bar({ chipMenu: items, groupMenu: items, terms: { tag: { options: TAGS, onChange: vi.fn() } },
+      termGroups: [{ id: 'brand', label: 'Brand', options: [], onChange: vi.fn() }] });
+    expect(fireEvent.keyDown(screen.getByTestId('filter-chip-tag'), { key: 'F10', shiftKey: true })).toBe(false);
+    expect(screen.getByTestId('chip-menu-tag')).toBeTruthy();
+    expect(screen.queryByTestId('filter-chip-tag-menu')).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(fireEvent.keyDown(screen.getByTestId('filter-chip-group-brand'), { key: 'ContextMenu' })).toBe(false);
+    expect(screen.getByTestId('chip-menu-group-brand')).toBeTruthy();
+    expect(screen.queryByTestId('filter-chip-group-brand-menu')).toBeNull();
+  });
+
+  it('M9: chips and group pills offer one screen-reader action per menu item', () => {
+    const featured = items();
+    const onChange = bar({ chipMenu: (chip) => chip === 'featured' ? featured : items(), groupMenu: items,
+      terms: { tag: { options: TAGS, onChange: vi.fn() } },
+      termGroups: [{ id: 'brand', label: 'Brand', options: [], onChange: vi.fn() }] });
+    for (const id of ['filter-chip-featured', 'filter-chip-tag', 'filter-chip-group-brand']) {
+      const chip = screen.getByTestId(id);
+      expect(renderedProp(chip, 'accessibilityActions')).toEqual([
+        { name: 'menu:hide', label: 'Hide from bar' },
+        { name: 'menu:customise', label: 'Customise filter bar' },
+      ]);
+      expect(renderedProp(chip, 'onAccessibilityAction')).toBeTypeOf('function');
+    }
+    const action = renderedProp(screen.getByTestId('filter-chip-featured'), 'onAccessibilityAction') as
+      (event: { nativeEvent: { actionName: string } }) => void;
+    action({ nativeEvent: { actionName: 'menu:customise' } });
+    expect(featured[0].onSelect).not.toHaveBeenCalled();
+    expect(featured[1].onSelect).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+    action({ nativeEvent: { actionName: 'activate' } });
+    expect(featured[0].onSelect).not.toHaveBeenCalled();
+    expect(featured[1].onSelect).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('M10: chips without menus ignore Shift+F10 and offer no menu actions', () => {
+    bar({ terms: { tag: { options: TAGS, onChange: vi.fn() } } });
+    for (const id of ['filter-chip-featured', 'filter-chip-tag']) {
+      const chip = screen.getByTestId(id);
+      expect(fireEvent.keyDown(chip, { key: 'F10', shiftKey: true })).toBe(true);
+      expect(menuIds()).toEqual([]);
+      expect(renderedProp(chip, 'accessibilityActions')).toBeUndefined();
+    }
   });
 });
