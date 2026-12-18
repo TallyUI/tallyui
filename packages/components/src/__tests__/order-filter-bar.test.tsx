@@ -256,7 +256,7 @@ describe('OrderFilterBar', () => {
     };
     expect(label({ from: '2026-11-11', to: '2026-11-11' })).toBe('Today');
     expect(label({ from: '2026-11-10', to: '2026-11-10' })).toBe('Yesterday');
-    expect(label({ from: '2026-11-09', to: '2026-11-09' })).toBe(rangeLabel({ from: '2026-11-09', to: '2026-11-09' }));
+    expect(label({ from: '2026-11-09', to: '2026-11-09' })).toBe(rangeLabel({ from: '2026-11-09', to: '2026-11-09' }, 'en'));
     expect(label({ from: '2026-10-28', to: '2026-11-03' })).toBe('28 Oct – 3 Nov');
   });
 

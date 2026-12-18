@@ -11,7 +11,7 @@ import type { OrderFilterField, PaymentKind } from '@tallyui/core';
 import { DATE_PRESETS, presetRange, type DayRange, type OrderFilterValue } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Chip, ComboboxPill, labelOf, PillIcon, TRIGGER_RESET, type FilterOption } from '../filter/filter-pills';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { DatePresetList, POPOVER_HEIGHT_CAP, rangeLabel, WIDE_MIN_WIDTH } from '../reports/date-range-menu';
 import { Button } from '../ui/button';
 import { Calendar } from '../ui/calendar';
@@ -85,6 +85,7 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
   value?: DayRange; onPick: (range: DayRange) => void; onClear: () => void; timezone: string; now?: () => Date; icon?: ReactNode;
 }) {
   const t = useT();
+  const locale = useIntlLocale();
   const id = 'order-filter-date';
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DayRange | null>(value ?? null);
@@ -95,7 +96,7 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
   const selected = value && DATE_PRESETS.find((preset) => sameRange(value, presetRange(preset, at, timezone)));
   const label = !value ? t('order_filter_bar.date_range')
     : sameRange(value, today) ? t('order_filter_bar.today')
-      : sameRange(value, presetRange('yesterday', at, timezone)) ? t('order_filter_bar.yesterday') : rangeLabel(value);
+      : sameRange(value, presetRange('yesterday', at, timezone)) ? t('order_filter_bar.yesterday') : rangeLabel(value, locale);
   const openChange = (next: boolean) => {
     if (next) setDraft(value ?? null);
     setOpen(next);
@@ -118,7 +119,7 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
               onPick(presetRange(preset, at, timezone));
             }} />
           <View className={cn(wide && 'pl-2')}>
-            <Calendar testID={`${id}-calendar`} mode="range" value={draft} onChange={setDraft} today={today.from} max={today.from} />
+            <Calendar testID={`${id}-calendar`} mode="range" value={draft} onChange={setDraft} today={today.from} max={today.from} locale={locale} />
           </View>
         </View>
         </ScrollView>

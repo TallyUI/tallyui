@@ -65,5 +65,5 @@ it('the period reads the month name for This Month and Last Month', () => {
 });
 
 it('rangeLabel keeps the Orders format', () => {
-  expect(rangeLabel(today.range)).toBe('11 Nov');
+  expect(rangeLabel(today.range, 'en')).toBe('11 Nov');
 });
