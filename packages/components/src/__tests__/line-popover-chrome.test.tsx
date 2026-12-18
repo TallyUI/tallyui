@@ -67,6 +67,9 @@ it("the compact quantity panel is v2's 146 px edge-to-edge keypad", () => {
   expect(panel).toContain('w-[146px]');
   expect(panel).not.toContain('w-64');
   expect(panel).not.toContain('p-4');
+  const panelView = classes(screen.getByTestId('quantity-popover-steppers').parentElement!);
+  expect(panelView).toContain('gap-0');
+  expect(panelView).not.toContain('gap-3');
   const key = classes(screen.getByTestId('quantity-popover-keypad-key-5'));
   expect(key).toContain('h-12');
   expect(key).not.toContain('px-4');
@@ -82,6 +85,7 @@ it('the price panel and the apply quantity panel keep their padded size', () => 
     expect(panel).toEqual(expect.arrayContaining(['w-64', 'p-4']));
     const key = classes(screen.getByTestId(`${props.kind}-popover-keypad-key-5`));
     expect(key).toEqual(expect.arrayContaining(['min-h-11', 'px-4']));
+    expect(classes(screen.getByTestId(`${props.kind}-popover-keypad-key-5`).parentElement!)).toContain('gap-2');
     cleanup();
   }
 });

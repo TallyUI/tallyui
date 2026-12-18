@@ -44,6 +44,8 @@ it('flush cells sit edge to edge', () => {
   render(<Keypad testID="pad" face="cell" flush rows={DIGIT_ROWS} onPress={() => {}} />);
   const pad = (screen.getByTestId('pad').getAttribute('data-class') ?? '').split(/\s+/);
   expect(pad).not.toContain('gap-2');
+  const flushRow = screen.getByTestId('pad-key-1').parentElement!.getAttribute('data-class')!.split(/\s+/);
+  expect(flushRow).not.toContain('gap-2');
   const key = (screen.getByTestId('pad-key-1').getAttribute('data-class') ?? '').split(/\s+/);
   expect(key).toContain('h-12');
   expect(key).not.toContain('px-4');
@@ -52,4 +54,6 @@ it('flush cells sit edge to edge', () => {
   render(<Keypad testID="pad" face="cell" rows={DIGIT_ROWS} onPress={() => {}} />);
   const padded = (screen.getByTestId('pad-key-1').getAttribute('data-class') ?? '').split(/\s+/);
   expect(padded).toEqual(expect.arrayContaining(['min-h-11', 'px-4']));
+  const paddedRow = screen.getByTestId('pad-key-1').parentElement!.getAttribute('data-class')!.split(/\s+/);
+  expect(paddedRow).toContain('gap-2');
 });
