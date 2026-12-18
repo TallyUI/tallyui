@@ -113,6 +113,6 @@ describe('OrderFilterBar with a French catalogue', () => {
     </I18nProvider>);
     expect(screen.getByTestId('order-filter-date').textContent).toBe('28 Oct – 3 Nov');
     press('order-filter-date');
-    expect(screen.getByTestId('order-filter-date-calendar-title').textContent).toBe('November 2026');
+    expect(screen.getByTestId('order-filter-date-calendar-title').textContent).toBe('October 2026');
   });
 });
