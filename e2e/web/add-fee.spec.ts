@@ -34,16 +34,19 @@ test('(F1) the full-height sheet opens on the left', async ({ page }) => {
 test('(F2) the fields start 12 px after their 128 px keys', async ({ page }) => {
   const dialog = await openSheet(page);
   for (const name of ['Name', 'Amount']) {
-    const key = await dialog.evaluate((panel, label) => {
-      const leaf = [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === label)!;
-      const { width, right } = leaf.getBoundingClientRect();
-      return { width, right };
-    }, name);
-    // The Amount field's border surrounds both the currency symbol and the textbox.
-    const left = await dialog.getByRole('textbox', { name }).evaluate((input, label) =>
-      (label === 'Amount' ? input.parentElement! : input).getBoundingClientRect().left, name);
-    expect(Math.abs(key.width - 128)).toBeLessThanOrEqual(1);
-    expect(Math.abs(left - key.right - 12)).toBeLessThanOrEqual(1);
+    const measure = async () => {
+      const key = await dialog.evaluate((panel, label) => {
+        const leaf = [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === label)!;
+        const { width, right } = leaf.getBoundingClientRect();
+        return { width, right };
+      }, name);
+      // The Amount field's border surrounds both the currency symbol and the textbox.
+      const left = await dialog.getByRole('textbox', { name }).evaluate((input, label) =>
+        (label === 'Amount' ? input.parentElement! : input).getBoundingClientRect().left, name);
+      return { width: Math.round(key.width), gap: Math.round(left - key.right) };
+    };
+    // A cold bundle can still be laying the row out after the scale-in; poll until it settles.
+    await expect.poll(measure, { message: `${name} key column and gap` }).toEqual({ width: 128, gap: 12 });
   }
 });
 
