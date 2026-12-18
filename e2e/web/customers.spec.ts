@@ -182,6 +182,23 @@ test.describe('narrow', () => {
     await expect(page.getByTestId('customers-list-head')).toHaveCount(0);
     await expect(page.locator(ROWS)).toHaveCount(10);
   });
+
+  // v2 row.tsx caps the trailing location at max-w-1/3. On web RN-web's one-line Text sets max-width 100% above the
+  // class, so a long location took 396 of the row's 558 px until the third went inline too.
+  test('(E2b) at 600 wide a long location takes at most a third of its row and ellipsizes', async ({ page }) => {
+    const row = page.locator(ROWS).first();
+    const location = row.locator('> div').nth(2);
+    await location.evaluate((node) => { node.textContent = 'Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch, GB'; });
+    const m = await location.evaluate((node) => {
+      const parent = node.parentElement!;
+      const css = getComputedStyle(parent);
+      return { maxWidth: getComputedStyle(node).maxWidth, width: node.getBoundingClientRect().width, scrollWidth: node.scrollWidth, clientWidth: node.clientWidth,
+        rowContent: parent.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) };
+    });
+    console.log(`(E2b) location ${m.width} px max ${m.maxWidth} of row content ${m.rowContent} px (scroll ${m.scrollWidth} > client ${m.clientWidth})`);
+    expect(m.width).toBeLessThanOrEqual(m.rowContent / 3 + 1);
+    expect(m.scrollWidth).toBeGreaterThan(m.clientWidth);
+  });
 });
 
 test('(u2) after paging to 20, part of an email leaves one row; clearing it goes back to the first page of 10', async ({ page }) => {

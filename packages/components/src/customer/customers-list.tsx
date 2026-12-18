@@ -178,7 +178,8 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
           accessibilityLabel={onOpen ? openLabel(customer) : undefined}
           leading={<Avatar tone="primary" fallback={avatarInitials(customer.name)} aria-hidden />}
           trailing={<>
-            <Text numberOfLines={1} className="max-w-1/3 text-sm text-muted-foreground">{location}</Text>
+            {/* v2 row.tsx caps the location at max-w-1/3; RN-web's one-line Text sets maxWidth 100% above the class, so the third also goes inline. */}
+            <Text numberOfLines={1} style={{ maxWidth: '33.333%' }} className="max-w-1/3 text-sm text-muted-foreground">{location}</Text>
             {onOpen ? <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View> : null}
           </>}>
           <Text numberOfLines={1}>{customer.name}</Text>
