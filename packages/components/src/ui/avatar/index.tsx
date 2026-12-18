@@ -6,6 +6,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 const avatarVariants = cva('relative overflow-hidden rounded-full', {
   variants: {
     size: {
+      xs: 'h-5 w-5',
       sm: 'h-8 w-8',
       md: 'h-10 w-10',
       lg: 'h-12 w-12',
@@ -55,7 +56,8 @@ function Avatar({ className, size, src, alt, fallback, tone = 'muted', ...props 
         />
       ) : (
         <View className={avatarFallbackVariants({ tone })}>
-          <Text className={avatarFallbackTextVariants({ tone })}>
+          {/* v2's text-2xs at its 20 px xs size. */}
+          <Text className={cn(avatarFallbackTextVariants({ tone }), size === 'xs' && 'text-[10px]')}>
             {fallback ?? alt?.charAt(0)?.toUpperCase() ?? '?'}
           </Text>
         </View>

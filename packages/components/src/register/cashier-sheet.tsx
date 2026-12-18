@@ -69,7 +69,7 @@ export interface CashierSheetProps {
   /** v2's Register row; hidden when absent. The app passes it only when bound with two or more registers, as v2 does. */ register?: CashierSheetPlace;
   /** v2's foot row above the actions: the app's own links (its admin link). Hidden when absent or false. */ foot?: React.ReactNode;
   /** v2's footer Close: an outline button that calls `onOpenChange(false)`. Phone: Close above Sign out; wider: Sign out left, Close right. */ showClose?: boolean;
-  /** v2's header ✕ (tablet and phone): closes the sheet through `onOpenChange(false)`. Default false. */ showHeaderClose?: boolean;
+  /** v2's header ✕: closes the sheet through `onOpenChange(false)`. Default true; `false` hides it. */ showHeaderClose?: boolean;
 }
 
 /**
@@ -81,14 +81,14 @@ export interface CashierSheetProps {
  * till to" from :231-289, :724-753 the Store and Register rows with `StoreRow` from :436-475, :800-821 Sign out), with its English copy (`core.json` `register.*`).
  * Words come from the components catalogue (`cashier_sheet.*`). Not here: v2's in-sheet store and register panes (the app opens its own picker). The app's foot slot replaces the Woo footer.
  */
-export function CashierSheet({ cashier, description, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, store, register, foot, showClose = false, showHeaderClose = false }: CashierSheetProps) {
+export function CashierSheet({ cashier, description, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, store, register, foot, showClose = false, showHeaderClose = true }: CashierSheetProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent side="right" testID="cashier-sheet" className="flex-col">
         <DialogHeader className="flex-row items-center gap-3">
-          <Avatar size="lg" src={cashier.avatar} alt={cashier.name} fallback={avatarInitials(cashier.name)} />
+          <Avatar size="xs" tone="primary" testID="cashier-sheet-avatar" src={cashier.avatar} alt={cashier.name} fallback={avatarInitials(cashier.name)} />
           <View className="min-w-0 flex-1 gap-1">
             <DialogTitle numberOfLines={1}>{cashier.name}</DialogTitle>
             {!!description && <DialogDescription testID="cashier-sheet-description">{description}</DialogDescription>}
@@ -99,7 +99,7 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
           {salesToday && (
             <View testID="cashier-sheet-sales-today" className="flex-row items-center justify-between px-3 py-2.5">
               <View>
-                <Text className="font-medium">{t('cashier_sheet.your_sales_today')}</Text>
+                <Text className="text-sm text-muted-foreground">{t('cashier_sheet.your_sales_today')}</Text>
                 {typeof salesToday.salesCount === 'number' && <Text testID="cashier-sheet-sales-count" className="text-sm text-muted-foreground">{t('cashier_sheet.sales', { count: salesToday.salesCount })}</Text>}
               </View>
               <Text className="text-xl font-semibold tabular-nums">
@@ -155,7 +155,7 @@ function HandTo({ handTo, paying }: { handTo: CashierSheetHandTo; paying: boolea
   return (
     <View testID="cashier-sheet-hand-to">
       <View className="mt-2 flex-row items-center justify-between border-b border-border px-3 py-2">
-        <Text className="text-sm text-muted-foreground">{t('cashier_sheet.hand_till_to')}</Text>
+        <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('cashier_sheet.hand_till_to')}</Text>
         {handTo.counting && !paying && <Text testID="cashier-sheet-count-hold" className="text-sm font-medium">{t('cashier_sheet.finish_count_first')}</Text>}
       </View>
       {handTo.cashiers.map(({ id, name, avatar, openCarts = 0 }) => (
