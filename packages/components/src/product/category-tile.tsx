@@ -36,11 +36,11 @@ export function TileStack({ id }: { id: string }) {
 export interface CategoryTileProps {
   name: string;
   /**
-   * The category's photo; without one, or when it fails to load, the tile shows the name's initial on a tint.
-   * A new URL gets its own chance to load.
+   * The category's photo; without one, or when it fails to load, the tile shows its tint, or the name's initial
+   * on the primary wash when there is no `tintKey`. A new URL gets its own chance to load.
    */
   imageUrl?: string;
-  /** Without a photo, the tile takes one of six tile tints chosen from this key (v2 `tintOf`), and its initial, name and count use foreground ink. Pass the category id. Without it, the primary wash as before. A digits-only key counts as its number modulo six, as v2 does for numeric ids. */
+  /** Without a photo, the tile takes one of six tile tints chosen from this key (v2 `tintOf`), with no initial (as v2), and its name and count use foreground ink. Pass the category id. Without it, the primary wash and the name's initial as before. A digits-only key counts as its number modulo six, as v2 does for numeric ids. */
   tintKey?: string;
   /** Fills the tile with the primary colour, with no photo and no initial, and inks the name and count primary-foreground, as v2's All products tile. Wins over `imageUrl` and `tintKey` (default false). */
   filled?: boolean;
@@ -60,8 +60,9 @@ export interface CategoryTileProps {
 }
 
 /**
- * A category as a square tile: its photo full-bleed with the name over the foot, or the name's initial on a
- * per-key tint (the primary wash without a key) when there is no photo. With `filled`, only the solid primary face and its labels replace the photo or initial.
+ * A category as a square tile: its photo full-bleed with the name over the foot, or, when there is no photo,
+ * a per-key tint with no initial as v2 draws it (the name's initial on the primary wash without a key).
+ * With `filled`, only the solid primary face and its labels replace the photo or tint.
  *
  * Ported from WCPOS v2 `TermTile`, packages/core/src/screens/main/pos/products/browse/term-tile.tsx
  * (MIT, WCPOS): the picture fills the square (`contentFit="cover"`), else a tint; the name bold over two
@@ -70,7 +71,7 @@ export interface CategoryTileProps {
 export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, stacked = false, mark, back = false, accessibilityLabel, onPress, testID, className }: CategoryTileProps) {
   const t = useT();
   const id = testID ?? 'category-tile';
-  // Keyed by the URL, as v2's useTermPicture: a failed photo falls back to the initial, a new URL is tried.
+  // Keyed by the URL, as v2's useTermPicture: a failed photo falls back to the tint (or the initial), a new URL is tried.
   const [failed, setFailed] = useState<string | null>(null);
   const photo = !filled && imageUrl && imageUrl !== failed ? imageUrl : undefined;
   const tinted = !filled && !photo && tintKey !== undefined;
@@ -81,9 +82,9 @@ export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, s
         {photo ? (
           <Image.Root key={photo} testID={`${id}-image`} source={{ uri: photo }} alt="" contentFit="cover"
             onError={() => setFailed(photo)} className="absolute inset-0" style={{ width: '100%', height: '100%' }} />
-        ) : filled ? null : (
+        ) : filled || tinted ? null : (
           <View testID={`${id}-fallback`} className="absolute inset-0 items-center justify-center">
-            <Text className={cn('text-3xl font-semibold', tinted ? 'text-foreground' : 'text-primary')}>{name.trim().charAt(0).toUpperCase() || '?'}</Text>
+            <Text className="text-3xl font-semibold text-primary">{name.trim().charAt(0).toUpperCase() || '?'}</Text>
           </View>
         )}
         <View className={cn('absolute inset-x-0 bottom-0 px-2.5 py-2', photo && 'bg-card/80')}>
