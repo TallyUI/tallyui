@@ -1,6 +1,6 @@
 ---
 title: CategoryTile
-description: Square category tile with a full-bleed photo and the name over it, or a tint when there is no photo
+description: Portrait category tile with a square photo or tint, a band underneath and the name and count over the foot
 ---
 
 ## Import
@@ -20,7 +20,7 @@ import { CategoryTile } from '@tallyui/components';
 />
 ```
 
-A square tile as WCPOS v2 lays out a category: the photo fills the tile and the name, with the product count under it, sits on a band at the foot. Without `imageUrl` the tile takes a tint chosen from `tintKey`, with no initial, as v2 draws it; without a `tintKey` it shows the name's initial on the primary wash. The app supplies the photo and count, since `ProductCategory` carries only an id and a name.
+This portrait tile follows WCPOS v2's poster shape, with a square photo or tint area and a 48 px band under it. The name and product count sit over the foot, with the count below the name. Without `imageUrl` the tile takes a tint chosen from `tintKey`, with no initial, as v2 draws it; without a `tintKey` it shows the name's initial on the primary wash. The app supplies the photo and count, since `ProductCategory` carries only an id and a name.
 
 With `stacked`, two cards sit behind the tile as in v2's poster tiles, and `mark` draws a small folder (`folder`) or grid (`all`) mark in the top-left corner; the mark is decoration, so the tile is still read by its name.
 
