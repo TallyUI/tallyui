@@ -165,6 +165,7 @@
     "store-settings-choice-screen",
     "---App setup---",
     "scale-provider",
+    "min-target-band",
     "font-provider",
     "---Translations---",
     "i18n-provider",

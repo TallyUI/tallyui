@@ -5,7 +5,7 @@ export * from './ui';
 
 // Scale
 export {
-  ScaleProvider, useScale, usePointer,
+  ScaleProvider, useScale, usePointer, MinTargetBand,
   type ScaleProviderProps, type ScaleScopeProps, type ScaleState,
 } from './scale';
 

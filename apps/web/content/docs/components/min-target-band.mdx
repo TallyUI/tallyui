@@ -1,0 +1,35 @@
+---
+title: MinTargetBand
+description: MinTargetBand gives a small control a larger touch target without changing its drawn size.
+---
+
+## Import
+
+```tsx
+import { MinTargetBand } from '@tallyui/components';
+```
+
+## Usage
+
+Render `MinTargetBand` as the press target's last child so a touch on the band goes to the control.
+
+```tsx
+import { FiltersIcon, IconButton, MinTargetBand } from '@tallyui/components';
+
+<IconButton accessibilityLabel="Product settings" onPress={openProductSettings}>
+  <FiltersIcon size={20} />
+  <MinTargetBand square />
+</IconButton>
+```
+
+`MinTargetBand` renders nothing unless `usePointer` reports a coarse pointer. The transparent band sits outside layout, centred over the control, so the control keeps its drawn size. Its height is the `--spacing-ctl` token with a minimum of 44 px for coarse pointers. That gives 44 px at `compact` and `regular`, and 52 px at `spacious`.
+
+By default the band grows only vertically so neighbouring controls in a dense strip keep their touches. Use `square` for a lone icon button.
+
+React Native Web ignores `hitSlop`. On iOS, touches outside a parent are ignored unless a child overflows it. The band provides that overflowing child.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `square` | `boolean` | `false` | Apply the same minimum size to the width and height. |

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { AddedToCartToast, type AddedToCartEvent, Cart, Catalogue, FiltersIcon, IconButton } from '@tallyui/components';
+import { AddedToCartToast, type AddedToCartEvent, Cart, Catalogue, FiltersIcon, IconButton, MinTargetBand } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { catalogueEntries, findEntryByCode, TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
@@ -40,6 +40,7 @@ function Sale() {
         searchAccessory={<IconButton variant="ghost" testID="demo-product-settings"
           accessibilityLabel="Product settings" onPress={() => undefined}>
           <View className="text-muted-foreground"><FiltersIcon size={20} className="text-muted-foreground" /></View>
+          <MinTargetBand square />
         </IconButton>} />
     </View>
     {phone ? null : <View className="w-96 border-l border-border"><Cart sale={sale} /></View>}
