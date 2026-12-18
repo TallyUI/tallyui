@@ -35,7 +35,8 @@ test.describe('Display settings at 1280x800', () => {
     }
     await expect(nav.getByTestId('settings-nav-theme')).toHaveAttribute('aria-current', 'page');
     await expect(nav.getByTestId('settings-nav-general')).not.toHaveAttribute('aria-current');
-    await expect(card.getByRole('heading', { name: 'Theme', exact: true })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Theme', exact: true, level: 1 })).toBeVisible();
+    await expect(card.getByRole('heading', { level: 2 })).toHaveText(['Theme', 'Scale', 'Fonts', 'Icons']);
 
     const navBox = await nav.boundingBox();
     const cardBox = await card.boundingBox();

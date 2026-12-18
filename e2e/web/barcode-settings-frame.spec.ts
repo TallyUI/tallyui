@@ -22,7 +22,8 @@ test.describe('at 1280x800', () => {
     const card = page.getByTestId('settings-card');
     await expect(nav.getByTestId('settings-nav-barcode-scanning')).toHaveAttribute('aria-current', 'page');
     await expect(nav.getByTestId('settings-nav-theme')).not.toHaveAttribute('aria-current');
-    await expect(card.getByRole('heading', { name: 'Barcode Scanning', exact: true })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Barcode Scanning', exact: true, level: 1 })).toBeVisible();
+    await expect(card.getByRole('heading', { level: 2 })).toHaveText(['Scanning', 'Barcode Scanning Test']);
 
     const navBox = await nav.boundingBox();
     const cardBox = await card.boundingBox();

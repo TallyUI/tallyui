@@ -27,7 +27,7 @@ export function SettingsGroup({ title, description, children, className, titleCl
     <View className={cn('gap-1', className)} {...viewProps}>
       {/* v2's SectionHeading has no padding and uses the section rank (14 px) for a flat page's title. The card header keeps px-4 py-2. */}
       <View className={variant === 'flat' ? undefined : 'px-4 py-2'}>
-        <Text className={cn(variant === 'flat' ? 'text-base' : 'text-sm', 'font-semibold text-foreground', titleClassName)}>{title}</Text>
+        <Text role="heading" aria-level={2} className={cn(variant === 'flat' ? 'text-base' : 'text-sm', 'font-semibold text-foreground', titleClassName)}>{title}</Text>
         {description ? <Text className={cn('text-xs text-muted-foreground', descriptionClassName)}>{description}</Text> : null}
         {status ? <Text className={cn('mt-2 text-xs text-muted-foreground', statusClassName)}>{status}</Text> : null}
       </View>
