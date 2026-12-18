@@ -16,10 +16,6 @@ const ENGLISH: SalesSummaryLabels = {
   taken: 'Taken', unpaid: 'Unpaid', unknown: 'Unknown', taxes: 'Taxes', taxFallback: 'Tax', taxCollected: 'Tax collected',
 };
 
-function titleCase(method: string): string {
-  return method.split(/[_\s-]+/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join(' ');
-}
-
 export function salesSummaryTable(
   figures: SalesFigures,
   options: { currency: string; formatMoney: (minor: number) => string; labels?: Partial<SalesSummaryLabels> },
@@ -50,7 +46,7 @@ export function salesSummaryTable(
       ] },
       { key: 'payments', label: labels.paymentMethods, ...total(labels.taken, payments.takenMinor),
         rows: payments.rows.map(({ method, label, orders, amountMinor }) =>
-          row(method, label || (method === 'unpaid' ? labels.unpaid : method === 'unknown' ? labels.unknown : titleCase(method)), orders, amountMinor)) },
+          row(method, label || (method === 'unpaid' ? labels.unpaid : method === 'unknown' ? labels.unknown : method), orders, amountMinor)) },
       ...(taxes.length ? [{ key: 'taxes', label: labels.taxes, ...total(labels.taxCollected, taxes.reduce((sum, tax) => sum + tax.taxMinor, 0)),
         rows: taxes.map(({ key, label, taxMinor }) => row(key, label || labels.taxFallback, '', taxMinor)) }] : []),
     ],

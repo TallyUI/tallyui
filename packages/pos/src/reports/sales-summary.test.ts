@@ -70,14 +70,14 @@ describe('salesSummaryTable', () => {
     expect(table.groups![1]).toEqual({
       key: 'payments', label: 'Payment methods', total: ['Taken', '', 'money(1700)'], totalRaw: ['Taken', '', 17],
       rows: [
-        { key: 'card', cells: ['Card', '2', 'money(1500)'], raw: ['Card', 2, 15] },
+        { key: 'card', cells: ['card', '2', 'money(1500)'], raw: ['card', 2, 15] },
         { key: 'unpaid', cells: ['Unpaid', '1', 'money(300)'], raw: ['Unpaid', 1, 3] },
-        { key: 'cash', cells: ['Cash', '1', 'money(200)'], raw: ['Cash', 1, 2] },
+        { key: 'cash', cells: ['cash', '1', 'money(200)'], raw: ['cash', 1, 2] },
       ],
     });
   });
 
-  it('labels a payment method with its label or a title-cased id', () => {
+  it('labels a payment method with its label or its raw id', () => {
     const orders = [
       order({ needsPayment: true, payments: [
         { method: 'cash', label: 'Notes and coins', amountMinor: 300 },
@@ -89,7 +89,7 @@ describe('salesSummaryTable', () => {
     ];
     const table = salesSummaryTable(salesFigures({ ...period, orders }), options);
     expect(table.groups![1].rows.map((row) => row.cells[0])).toEqual([
-      'Unknown', 'Notes and coins', 'Card', 'Bank Transfer', 'Gift Card EPOS', 'Unpaid',
+      'Unknown', 'Notes and coins', 'card', 'bank_transfer', '_gift--card  ePOS_', 'Unpaid',
     ]);
   });
 
@@ -112,6 +112,17 @@ describe('salesSummaryTable', () => {
         { key: figures.taxes[1].key, cells: ['Tax', '', 'money(25)'], raw: ['Tax', '', 0.25] },
       ],
     });
+  });
+
+  it('totals Tax collected from the tax rows', () => {
+    const orders = [order({ taxMinor: 130, taxes: [
+      { label: 'GST', ratePpm: 100000, taxMinor: 100, netMinor: 1000 },
+      { label: '', ratePpm: 50000, taxMinor: 25, netMinor: 500 },
+    ] })];
+    const table = salesSummaryTable(salesFigures({ ...period, orders }), options);
+    expect(table.groups![2].total).toEqual(['Tax collected', '', 'money(125)']);
+    expect(table.groups![2].totalRaw).toEqual(['Tax collected', '', 1.25]);
+    expect(table.groups![0].rows.find((row) => row.key === 'tax')?.cells).toEqual(['Tax', '', 'money(130)']);
   });
 
   it('writes raw money in major units for the currency', () => {
