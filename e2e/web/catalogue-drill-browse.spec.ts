@@ -9,6 +9,8 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     await page.getByTestId('category-tile-15').click();
     await page.getByTestId('product-tile-Tee').click();
     await expect(page.getByTestId('variation-tile-81-photo')).toBeVisible();
+    await expect(page.getByTestId('variations-parent-tile-face')).toBeVisible();
+    await expect(page.getByTestId('variations-parent-tile-stack')).toBeAttached();
     // Like its variants, the parent tile shows the price in the store currency and the stock status.
     const parent = page.getByTestId('variations-parent-tile');
     await expect(parent).toContainText('from €20.00');
@@ -33,6 +35,32 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     await expect(page.getByTestId('filter-chip-featured')).not.toHaveAttribute('aria-disabled', 'true');
   });
 }
+
+test('the quick filter accessory is dimmed and inert in the drill and live outside it', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/catalogue-drill-browse');
+  await page.getByTestId('category-tile-15').click();
+  const pill = page.getByTestId('demo-quick-filter');
+  const accessory = page.getByTestId('product-filter-bar-accessory');
+  await pill.click();
+  await expect(pill).toHaveAttribute('aria-pressed', 'true');
+  await expect(accessory).not.toHaveAttribute('inert');
+  await page.getByTestId('product-tile-Tee').click();
+  await expect(accessory).toHaveAttribute('inert', '');
+  await expect(accessory).toHaveAttribute('aria-disabled', 'true');
+  await expect(pill).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('filter-chip-inStock').focus();
+  await page.keyboard.press('Tab');
+  await expect(pill).not.toBeFocused();
+  await pill.click({ force: true });
+  await expect(pill).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({ path: testInfo.outputPath('drill-accessory-1280.png') });
+  await page.getByTestId('products-breadcrumb-back').click();
+  await expect(accessory).not.toHaveAttribute('inert');
+  await expect(pill).toHaveAttribute('aria-pressed', 'true');
+  await pill.click();
+  await expect(pill).toHaveAttribute('aria-pressed', 'false');
+});
 
 test('a dimmed pill shows its reason on hover and on keyboard focus, and a press changes nothing', async ({ page }, testInfo) => {
   const reason = 'A product filter; not used inside a product’s variations.';

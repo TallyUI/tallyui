@@ -57,13 +57,13 @@ The app stores each saved button's filters and term picks itself, applies them t
 | `terms` | `Partial<Record<'category' \| 'tag' \| 'brand', ProductTermFilter>>` | — | Turns those term chips into searchable picker pills |
 | `termGroups` | `readonly (ProductTermFilter & { id: string; label: string; searchPlaceholder?: string })[]` | — | Extra searchable term pills after the built-in chips, one per group and in this order (e.g. one per Vendure facet) |
 | `onTermPress` | `(chip: 'category' \| 'tag' \| 'brand') => void` | — | Opens the app's term picker for a term chip without `terms`; such chips are hidden without it |
-| `accessory` | `ReactNode` | — | Content at the end of the chip row, inside its horizontal scroll or wrapped row (e.g. the app's saved filter buttons and a Save as control); an empty accessory draws nothing; pass elements, not bare text or numbers |
+| `accessory` | `ReactNode` | — | Content at the end of the chip row, inside its horizontal scroll or wrapped row (e.g. the app's saved filter buttons and a Save as control). With `level` `'variations'` it is dimmed and inert as one block, as v2 dims saved quick filters. An empty accessory draws nothing. Pass elements, not bare text or numbers |
 | `wrap` | `boolean` | `false` | Draw the pills in a wrapping row instead of the horizontal scroll (v2 on a phone) |
 | `chipIcon` | `(chip: ProductFilterChip) => ReactElement \| null` | — | The app's glyph element (not bare text) before a built-in chip's label; TallyUI icons take the label's colour, other icon sets keep their own; null draws none |
 | `groupIcon` | `(groupId: string) => ReactElement \| null` | — | The app's glyph element (not bare text) before a `termGroups` pill's label, keyed by group id; drawn like `chipIcon`; null draws none |
 | `chipMenu` | `(chip: ProductFilterChip) => readonly FilterChipMenuItem[]` | — | The items of a built-in chip's menu, opened by a long press and, on web, a right-click; the press still toggles or opens the chip; absent or an empty array draws no menu |
 | `groupMenu` | `(groupId: string) => readonly FilterChipMenuItem[]` | — | The same menu for a `termGroups` pill, keyed by group id |
-| `level` | `'products' \| 'variations'` | `'products'` | `'variations'` dims every pill but In Stock and makes it inert, with the reason as a tooltip and accessibility hint, as WCPOS v2 inside a product's variations; the Catalogue passes it while a variable product is drilled into |
+| `level` | `'products' \| 'variations'` | `'products'` | `'variations'` dims every pill but In Stock, and the accessory is dimmed too, as in WCPOS v2. The dimmed pills are inert and give the reason as a tooltip and accessibility hint. The Catalogue passes this level while a variable product is drilled into |
 | `className` | `string` | — | Override container styles |
 
 ### ProductFilters

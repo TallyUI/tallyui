@@ -68,6 +68,31 @@ it('O6: with every field off, a drill poster shows a words band only for multipl
   expect(screen.queryByTestId('product-tile-Solo-words')).toBeNull();
 }, 20_000);
 
+it("PT2: in the poster layout the parent tile draws the tapped tile's poster face", () => {
+  mount({ variationsStyle: 'drill', tileLayout: 'poster' });
+  press('product-tile-Tee');
+  const parent = within(screen.getByTestId('variations-parent-tile'));
+  expect(parent.getByTestId('variations-parent-tile-face')).toBeTruthy();
+  // The face is the tile itself, not inside the card layout's frame (v2 ParentTile is the tapped poster).
+  expect(screen.getByTestId('variations-parent-tile-face').parentElement).toBe(screen.getByTestId('variations-parent-tile'));
+  expect(parent.getByTestId('variations-parent-tile-stack')).toBeTruthy();
+  expect(parent.getByTestId('variations-parent-tile-words').textContent).toContain('3 options');
+  // jsdom omits NativeWind classes. Read the rendered className as in catalogue-poster-tile.test.tsx.
+  const price = parent.getByText(/\d\.\d\d/);
+  const key = Object.keys(price).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (price as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  expect(fiber?.memoizedProps?.className?.split(/\s+/)).toEqual(expect.arrayContaining(['font-bold', 'text-foreground']));
+}, 20_000);
+
+it('PT3: with every field off, the poster parent tile keeps a words band for its options', () => {
+  mount({ variationsStyle: 'drill', tileLayout: 'poster',
+    tileFields: { name: false, price: false, onSale: false, categories: false, sku: false, barcode: false, stock: false } });
+  press('product-tile-Tee');
+  expect(screen.getByTestId('variations-parent-tile-words').textContent).toContain('3 options');
+}, 20_000);
+
 const mixed = { ...tee, variation_docs: [
   tee.variation_docs[0],
   { ...tee.variation_docs[1], stock_status: 'outofstock' },

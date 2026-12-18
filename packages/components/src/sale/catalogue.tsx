@@ -254,8 +254,12 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** v2's rows between the chips and the products (its ListColumn `rows`): notices such as "Price check only until
    * the register is open.", rendered under the header and above the grid, table or category tiles. Default none. */
   rowsSlot?: ReactNode;
-  /** Drawn under the grid, table or category tiles, full width and outside the scrolling list (v2's "17 products ⟳" footer). Default none; an empty node draws nothing. */
-  footer?: ReactNode;
+  /** Drawn under the grid, table or category tiles, full width and outside the scrolling list (v2's "17 products ⟳" footer).
+   *  At the category tiles, the category count leads the line, followed by " · " and the supplied node.
+   *  A function receives the category count (e.g. "2 categories") at the tiles and `undefined` elsewhere. Its result is the
+   *  whole line so the host can join the count into its own tally as v2's ProductsFooter `prefix` does.
+   *  Default none. An empty node or result draws no host footer. */
+  footer?: ReactNode | ((prefix: string | undefined) => ReactNode);
   /** v2's Product settings › Tile Fields: which words a grid tile shows. Merged over DEFAULT_TILE_FIELDS (today's tile:
    * name, price with its on-sale strike, stock status). Apps feed it from the `catalogue.tileFields` app setting. The grid
    * tiles, the drill's variant tiles and, in the card layout, the loading skeleton follow it; the table does not. */
@@ -405,7 +409,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     ? categoryList.filter((category) => (counts.get(category.id) ?? 0) > 0).length : 0;
   const atRoot = rootCategoryCount > 0;
   const terms = atRoot ? t('pos_products.n_categories', { count: rootCategoryCount }) : '';
-  const hasFooter = draws(footer);
+  const footerNode = typeof footer === 'function' ? footer(atRoot ? terms : undefined) : footer;
+  const hasFooter = draws(footerNode);
+  // v2 products/footer.tsx `prefix`: a footer function joins the root's category count into its own tally.
+  const ownsTally = typeof footer === 'function' && hasFooter;
   const [scannerOpen, setScannerOpen] = useState(false);
   // The search row is shorter than a control's band at Compact: under a coarse pointer it is the band's height.
   const band = useMinTarget();
@@ -667,6 +674,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     if (emptyAnnouncement && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(emptyAnnouncement);
   }, [emptyAnnouncement]);
   const poster = tileLayout === 'poster';
+  const parentOptions = variationsStyle === 'drill' && drillEntries.length > 0 ? entryCounts.get(traits.getId(drillEntries[0].product)) : undefined;
   // A poster row is a square the column's width, less the loading container's 8 px of horizontal padding (its p-1);
   // before the first layout (width 0) the card's row stands in.
   const loadingRow = poster && width > 0 ? Math.max(1, width - 8) / gridColumns : tileRow(fields);
@@ -829,9 +837,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
             price={variantPriceLabel(entry.variant, currency)} stockStatus={entry.variant.stock.status} onPress={() => select(entry)}
             fields={fields} sku={entry.variant.sku} barcode={entry.variant.barcode}
             inCart={variantQuantities.get(entry.variant.id) ?? 0} />
-          : <VariantParentTile doc={drillEntries[0].product} onPress={() => setDrillId(null)}>
-            <TileWords doc={drillEntries[0].product} traits={traits} fields={fields}
-              options={variationsStyle === 'drill' ? entryCounts.get(traits.getId(drillEntries[0].product)) : undefined} />
+          : <VariantParentTile doc={drillEntries[0].product} onPress={() => setDrillId(null)} poster={poster} stacked={(parentOptions ?? 0) > 1}>
+            {poster
+              ? <PosterFace doc={drillEntries[0].product} traits={traits} fields={fields} options={parentOptions} testID="variations-parent-tile" />
+              : <TileWords doc={drillEntries[0].product} traits={traits} fields={fields} options={parentOptions} />}
           </VariantParentTile>} />
       </LevelWrap>
       : <ProductGrid items={levelItems} numColumns={gridColumns}
@@ -856,22 +865,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
               {({ pressed }) => <>
               {stacked ? <TileStack id={tileTestID} /> : null}
               {poster ? (
-                // v2's poster, as CategoryTile: the picture or the initial fills the square, the words over its foot.
-                <View testID={`${tileTestID}-face`} className="aspect-square overflow-hidden rounded-lg border border-border bg-card">
-                  {traits.getImageUrl(product) ? (
-                    <ProductImage doc={product} className="absolute inset-0 rounded-none border-0" style={{ width: '100%', height: '100%' }} />
-                  ) : (
-                    <View testID={`${tileTestID}-fallback`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 items-center justify-center bg-primary/10">
-                      <Text className="text-3xl font-semibold text-primary">{traits.getName(product).trim().charAt(0).toUpperCase() || '?'}</Text>
-                    </View>
-                  )}
-                  {/* No words, no band: an empty band would cover the picture's foot. */}
-                  {fields.name || fields.price || fields.sku || fields.barcode || fields.categories || fields.stock || stacked ? (
-                    <View testID={`${tileTestID}-words`} className="absolute inset-x-0 bottom-0 max-h-full gap-0.5 overflow-hidden bg-card/80 px-2.5 py-2">
-                      <TileWords doc={product} traits={traits} fields={fields} options={options} poster />
-                    </View>
-                  ) : null}
-                </View>
+                <PosterFace doc={product} traits={traits} fields={fields} options={options} testID={tileTestID} />
               ) : <VStack space="sm" className="items-center rounded-lg border border-border bg-card p-3">
                 <ProductImage doc={product} size={80} className="rounded-md" />
                 <TileWords doc={product} traits={traits} fields={fields} options={options} />
@@ -904,17 +898,41 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         })}
         emptyState={emptyState} />}
       </LevelWrap>}</DealStage>
-      {atRoot ? (
+      {atRoot && !ownsTally ? (
         <View testID="catalogue-footer" className={cn('flex-row items-center gap-1 px-4 py-2', !hasFooter && 'justify-end')}>
           <Text testID="category-browse-footer" className="text-sm text-muted-foreground">
             {hasFooter ? terms : t('pos_products.root_tally', { terms, products: t('pos_products.n_products', { count: shown.length }) })}
           </Text>
           {hasFooter ? <>
             <Text aria-hidden className="text-sm text-muted-foreground">{' · '}</Text>
-            <View className="min-w-0 flex-1">{footer}</View>
+            <View className="min-w-0 flex-1">{footerNode}</View>
           </> : null}
         </View>
-      ) : hasFooter ? <View testID="catalogue-footer" className="px-4 py-2">{footer}</View> : null}
+      ) : hasFooter ? <View testID="catalogue-footer" className="px-4 py-2">{footerNode}</View> : null}
+    </View>
+  );
+}
+
+function PosterFace<Doc>({ doc, traits, fields, options, testID }: {
+  doc: Doc; traits: ProductTraits<Doc>; fields: TileFields; options?: number; testID: string;
+}) {
+  const stacked = (options ?? 0) > 1;
+  return (
+    // v2's poster, as CategoryTile: the picture or the initial fills the square, the words over its foot.
+    <View testID={`${testID}-face`} className="aspect-square overflow-hidden rounded-lg border border-border bg-card">
+      {traits.getImageUrl(doc) ? (
+        <ProductImage doc={doc} className="absolute inset-0 rounded-none border-0" style={{ width: '100%', height: '100%' }} />
+      ) : (
+        <View testID={`${testID}-fallback`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 items-center justify-center bg-primary/10">
+          <Text className="text-3xl font-semibold text-primary">{traits.getName(doc).trim().charAt(0).toUpperCase() || '?'}</Text>
+        </View>
+      )}
+      {/* No words, no band: an empty band would cover the picture's foot. */}
+      {fields.name || fields.price || fields.sku || fields.barcode || fields.categories || fields.stock || stacked ? (
+        <View testID={`${testID}-words`} className="absolute inset-x-0 bottom-0 max-h-full gap-0.5 overflow-hidden bg-card/80 px-2.5 py-2">
+          <TileWords doc={doc} traits={traits} fields={fields} options={options} poster />
+        </View>
+      ) : null}
     </View>
   );
 }

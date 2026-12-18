@@ -57,7 +57,7 @@ export interface ProductFilterBarProps {
   onTermPress?: (chip: TermChip) => void;
   /** Drawn at the end of the chip row, after the term pills and inside the same horizontal scroll (or the wrapped row with `wrap`): e.g. the app's
    *  saved filter buttons and its Save as / Customise controls (v2's quick filters). The app stores and applies them
-   *  through the bar's own props. An empty accessory (`false`, `null`, `''`) draws nothing.
+   *  through the bar's own props. At 'variations' it is dimmed and inert as one block. An empty accessory (`false`, `null`, `''`) draws nothing.
    *  Pass elements, not bare text or numbers: React Native needs text inside `<Text>`. */
   accessory?: ReactNode;
   /** Draw the pills in a wrapping row (flex-row flex-wrap gap-2) instead of the horizontal scroll. Default false. */
@@ -72,7 +72,7 @@ export interface ProductFilterBarProps {
   /** The same menu for a term group pill (`termGroups`), keyed by the group's id: a long press and, on web, a right-click open it;
    *  a press still opens the pill's picker. Absent, or an empty array, draws no menu. */
   groupMenu?: (groupId: string) => readonly FilterChipMenuItem[];
-  /** As in v2's POSFilterBar `level`, 'variations' dims every filter but In Stock. Default 'products'. */
+  /** As in v2's POSFilterBar `level`, 'variations' dims every filter but In Stock and makes the accessory dimmed and inert. Default 'products'. */
   level?: 'products' | 'variations';
   className?: string;
 }
@@ -130,6 +130,12 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
     ? t('pos_products.product_filter_not_in_variations') : undefined;
   const iconFor = (id: string, on: boolean, node: ReactElement | null | undefined) =>
     node ? <PillIcon testID={`chip-icon-${id}`} on={on}>{node}</PillIcon> : null;
+  const drilled = level === 'variations';
+  // v2 filter-bar.tsx:514 dims all but In Stock in a product's variations, including saved quick filters. Dim the app's accessory as one inert block (no focus, press, assistive tech or tooltip).
+  // The wrapper is drawn at both levels so the app's accessory keeps its state across a drill; a new ref each render resets inert on Back.
+  const markInert = (node: unknown) => {
+    if (Platform.OS === 'web' && node instanceof HTMLElement) { if (drilled) node.setAttribute('inert', ''); else node.removeAttribute('inert'); }
+  };
   // See reasonDisabledProps for why dimmed pills omit disabled and onPress.
   const dimmedPill = (id: string, on: boolean, pressed: boolean | undefined, label: string, icon: ReactElement | null | undefined) => (
     <Tooltip key={id}><TooltipTrigger asChild>
@@ -182,7 +188,11 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
         )}</ChipMenu>
       ))}
       {reason ? <Text id={hintId} className="hidden">{reason}</Text> : null}
-      {accessory != null && typeof accessory !== 'boolean' && accessory !== '' ? accessory : null}
+      {accessory != null && typeof accessory !== 'boolean' && accessory !== '' ? (
+        <View ref={markInert} testID="product-filter-bar-accessory" aria-disabled={drilled || undefined} pointerEvents={drilled ? 'none' : 'auto'}
+          accessibilityElementsHidden={drilled} importantForAccessibility={drilled ? 'no-hide-descendants' : 'auto'}
+          className={cn('flex-row gap-2', wrap && 'flex-wrap', drilled && 'opacity-45')}>{accessory}</View>
+      ) : null}
     </>
   );
   return wrap ? <View testID="product-filter-bar" className={cn('flex-row flex-wrap gap-2', className)}>{children}</View>
