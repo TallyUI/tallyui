@@ -69,6 +69,21 @@ describe('productsScreenColumns', () => {
     expect(renderedClasses(text)).toContain('font-normal');
   });
 
+  it('Categories stay on one line with an ellipsis, as v2', () => {
+    const connector: TallyConnector = { ...medusaConnector, traits: { ...medusaConnector.traits,
+      product: { ...medusaProductTraits,
+        getCategoryNames: (doc) => doc.id === 'tracked' ? ['Clothing', 'Hoodies & Sweatshirts', 'Accessories', 'Sale'] : [],
+      } } };
+    renderTable([tracked, untracked], connector);
+    const categories = row('tracked').getByTestId('product-categories');
+    expect(categories.textContent).toBe('Clothing, Hoodies & Sweatshirts, Accessories, Sale');
+    expect(getComputedStyle(categories).textOverflow).toBe('ellipsis');
+    expect(getComputedStyle(categories).whiteSpace).toBe('nowrap');
+    const empty = row('untracked').getByTestId('product-categories');
+    expect(empty.textContent).toBe('—');
+    expect(getComputedStyle(empty).whiteSpace).toBe('nowrap');
+  });
+
   it('Price is in the foreground colour, also on sale', () => {
     const mug = { id: 'mug', title: 'Enamel Mug', status: 'published', variants: [{ id: 'mug-white', title: 'White', sku: 'MUG',
       manage_inventory: true, inventory_quantity: 14, calculated_price: {
