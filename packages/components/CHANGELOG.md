@@ -1,5 +1,36 @@
 # @tallyui/components
 
+## 6.46.0
+
+### Minor Changes
+
+- 75d40b9: ChargeForm takes `layout="dialog"`: v2's Add Fee sheet body, with a 128 px key column beside each field and a bordered footer with Cancel then Add to Cart.
+- eed7d65: The package now exports `MinTargetBandProps`, the props type of `MinTargetBand`, like the other components' props types.
+- 0344d66: `PrintingSettings` takes `variant="flat"`: no card around each section, a rule above every section after Printers, and printer rows, template rows, the empty state, Add Printer and "Having trouble?" start at the section title's left edge, as WCPOS v2's Settings › Printing draws inside its page card. The default `card` is unchanged.
+
+### Patch Changes
+
+- 968de52: The light accent token is WCPOS v2's pale blue hover and press wash (#eaf4ff). Inactive filter chips, movement-reason
+  chips, open-register amount chips, the focused cart note row and pressed Toggle / non-attached ToggleGroup items rest
+  on muted instead, so they look as before.
+- 9269dc6: The barcode Sound theme options (Classic, Checkout, Soft) and the Display settings' Fonts and Icons options draw their labels in muted ink, as v2's radio option labels do.
+- 05035b5: Test: the cart's lineEditor popover keypad test gets a 20 s timeout, like the other multi-form cart tests, after it ran past 5 s on loaded CI runners (CI flake #1691).
+- 5264572: The cart's Price, Regular Price and Subtotal columns now grow to fit the amount instead of cutting it off: a €1,299.00 or €123,456.00 unit price shows in full, even in a 300 px cart. Price keeps its 64 px minimum. The item name takes the space that is left.
+- e5351e0: `ChargeForm`'s name field is labelled as in WCPOS v2 for the kind being entered, "Fee Name", "Shipping Method Title" or "Name" (new catalogue keys `pos_cart.fee_name` and `pos_cart.shipping_method_title`), and its placeholder shows the default a blank name takes (Fee, Shipping or Product). With `layout="dialog"` the form no longer names itself as a group, so the host dialog's title is its only name.
+- 55047e0: Flat Display settings' Fonts and Icons option rows take v2's 8 px vertical padding, so the Icons rows pitch 36 px as in v2.
+- 3d178ef: MinTargetBand: its docs page and JSDoc state the clear-space condition. On the web a later sibling inside the band's reach paints over it and takes those touches; keep the clear space or lift the host's outermost wrapper with `z-10`.
+- e8efe0b: The Products screen's Categories cell stays on one line and ends in an ellipsis when the names do not fit, as in WCPOS v2, instead of wrapping and making the row taller.
+- e73e65a: The POS product table's categories line under the name, its Categories column and the default ProductTable's Category column stay on one line with an ellipsis, as WCPOS v2, so a long category list no longer makes a row taller.
+- 7ab7451: priceRefund's unrounded basis takes an optional paidMinor, the order's line money (#2722). When what was paid is below the lines' exact unrounded gross, the difference is deducted before flooring, so each refund is what was paid less the exact value of the units kept, as the store's server prices it. Orders paid at or above their exact gross price as before.
+- 1e3a063: RegisterPicker centres its unreachable gate card and its no-registers empty state vertically in the register column, as WCPOS v2 does; the register rows stay top-aligned.
+- 4bf1353: RegisterPicker's scroll area grows with `flex-grow` instead of `flex-1`, so its list keeps its content height when a host renders the picker without a height of its own, as the docs example does. The unreachable gate card still centres in a bounded picker, and a new e2e case at 640x360 pins that its top is never clipped and its "Register guide" link scrolls into reach.
+- Updated dependencies [968de52]
+- Updated dependencies [7ab7451]
+  - @tallyui/theme@6.46.0
+  - @tallyui/core@6.46.0
+  - @tallyui/pos@6.46.0
+  - @tallyui/primitives@6.46.0
+
 ## 6.45.1
 
 ### Patch Changes
