@@ -28,7 +28,7 @@ export function SalesRoom({ figures, filters, onFiltersChange, currency, cashier
   return (
     <View testID="sales-room" className="gap-4">
       <SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} {...bar} />
-      <SalesHero figures={figures} filters={filters} onFiltersChange={onFiltersChange} currency={currency} />
+      <SalesHero figures={figures} filters={filters} onFiltersChange={onFiltersChange} currency={currency} timezone={bar.timezone} now={bar.now} />
       <SalesCards figures={figures} currency={currency} onOpenCard={onOpenCard} hide={hideCards} allLeftOut={allLeftOut} cashierName={name} />
     </View>
   );

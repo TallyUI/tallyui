@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { salesFigures, type ReportOrder } from '@tallyui/pos';
 import type { SalesFilters } from '../reports/filters-bar';
@@ -29,7 +29,7 @@ const orders = [
   order('c', '2026-11-10T09:00:00Z', 2000),
 ];
 const filters: SalesFilters = { preset: 'today', range: day, compare: 'previous', status: 'done', cashierId: null, registerId: null };
-function setup(value = filters, { bucket, ...props }: Pick<SalesHeroProps, 'chartMode' | 'onChartModeChange'> & { bucket?: 'hour' } = {}) {
+function setup(value = filters, { bucket, ...props }: Pick<SalesHeroProps, 'chartMode' | 'onChartModeChange' | 'timezone' | 'now'> & { bucket?: 'hour' } = {}) {
   const onFiltersChange = vi.fn();
   const hero = (current: SalesFilters) => {
     const figures = salesFigures({ orders, range: current.range, compare: yesterday, timezone: 'UTC', bucket });
@@ -119,6 +119,57 @@ describe('SalesHero layout and comparison', () => {
     expect(get('hero-delta').textContent).toBe(delta);
   });
 
+  it('blanks the hours after now on a live day in both chart modes', () => {
+    setup(filters, { bucket: 'hour', timezone: 'UTC', now: () => new Date('2026-11-11T09:30:00Z') });
+    expect(get('hero-bar-9')).toBeTruthy();
+    expect(screen.queryByTestId('hero-bar-10')).toBeNull();
+    expect(screen.queryByTestId('hero-bar-23')).toBeNull();
+    expect(get('hero-bar-compare-10')).toBeTruthy();
+    expect(get('hero-bar-compare-23')).toBeTruthy();
+    fireEvent.click(get('hero-chart-toggle-running'));
+    expect(get('hero-bar-9')).toBeTruthy();
+    expect(screen.queryByTestId('hero-bar-10')).toBeNull();
+    expect(screen.queryByTestId('hero-bar-23')).toBeNull();
+    expect(get('hero-bar-9').style.height).toBe('75%');
+  });
+
+  it('draws every hour of a past day even with a clock', () => {
+    setup(filters, { bucket: 'hour', timezone: 'UTC', now: () => new Date('2026-11-12T09:30:00Z') });
+    fireEvent.click(get('hero-chart-toggle-running'));
+    expect(get('hero-bar-23')).toBeTruthy();
+  });
+
+  it('moves the chart mode with the arrow keys as one tab stop', () => {
+    setup();
+    const period = get('hero-chart-toggle-period');
+    const running = get('hero-chart-toggle-running');
+    expect(period.getAttribute('tabindex')).toBe('0');
+    expect(running.getAttribute('tabindex')).toBe('-1');
+    expect(fireEvent.keyDown(period, { key: 'ArrowRight' })).toBe(false);
+    expect(running.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(running);
+    expect(period.getAttribute('tabindex')).toBe('-1');
+    expect(running.getAttribute('tabindex')).toBe('0');
+    fireEvent.keyDown(running, { key: 'ArrowRight' });
+    expect(period.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(period);
+    fireEvent.keyDown(period, { key: 'End' });
+    expect(running.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(running);
+    fireEvent.keyDown(running, { key: 'Home' });
+    expect(period.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(period);
+    fireEvent.keyDown(period, { key: 'ArrowLeft' });
+    expect(running.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(running);
+
+    cleanup();
+    const onChartModeChange = vi.fn();
+    setup(filters, { chartMode: 'running', onChartModeChange });
+    fireEvent.keyDown(get('hero-chart-toggle-running'), { key: 'ArrowUp' });
+    expect(onChartModeChange).toHaveBeenCalledExactlyOnceWith('period');
+  });
+
   it('keeps the controlled chart mode and reports only a different choice', () => {
     const onChartModeChange = vi.fn();
     setup(filters, { chartMode: 'running', onChartModeChange });
@@ -146,9 +197,34 @@ describe('SalesHero layout and comparison', () => {
   it('closes the menu on Escape and returns focus to the comparison pill', () => {
     setup();
     fireEvent.click(get('hero-compare'));
-    fireEvent.keyDown(document, { key: 'Escape' });
+    act(() => get('hero-compare').focus());
+    fireEvent.keyDown(get('hero-compare'), { key: 'Escape' });
     expect(screen.queryByTestId('hero-compare-menu')).toBeNull();
     expect(document.activeElement).toBe(get('hero-compare'));
+  });
+
+  it('leaves the comparison menu open when Escape is pressed outside it', () => {
+    setup();
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    fireEvent.click(get('hero-compare'));
+    button.focus();
+    fireEvent.keyDown(button, { key: 'Escape' });
+    expect(get('hero-compare-menu')).toBeTruthy();
+    expect(document.activeElement).toBe(button);
+    button.remove();
+  });
+
+  it('keeps the comparison menu closed when switching between two custom single days', () => {
+    const { rerender } = setup({ ...filters, preset: 'custom', range: day });
+    fireEvent.click(get('hero-compare'));
+    expect(get('hero-compare-menu')).toBeTruthy();
+    rerender({ ...filters, preset: 'custom', range: yesterday });
+    expect(screen.queryByTestId('hero-compare-menu')).toBeNull();
+    fireEvent.click(get('hero-compare'));
+    expect(get('hero-compare-menu')).toBeTruthy();
+    rerender({ ...filters, preset: 'custom', range: day });
+    expect(screen.queryByTestId('hero-compare-menu')).toBeNull();
   });
 
   it('keeps the comparison menu closed after changing periods and coming back', () => {

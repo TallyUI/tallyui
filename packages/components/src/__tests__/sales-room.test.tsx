@@ -44,12 +44,20 @@ afterEach(cleanup);
 
 describe('SalesRoom hero', () => {
   it('draws 24 hourly bars for both periods with wall-clock axis labels', () => {
-    setup(salesFigures({ orders, range: day, compare: yesterday, timezone: 'UTC', bucket: 'hour' }));
+    setup(salesFigures({ orders, range: day, compare: yesterday, timezone: 'UTC', bucket: 'hour' }),
+      { now: () => new Date('2026-11-12T20:00:00Z') });
     expect(screen.getByTestId('hero-bar-23')).toBeTruthy();
     expect(screen.queryByTestId('hero-bar-24')).toBeNull();
     expect(screen.getByTestId('hero-bar-compare-23')).toBeTruthy();
     expect(text('hero-axis-start')).toBe('00:00');
     expect(text('hero-axis-end')).toBe('23:00');
+  });
+
+  it('cuts the hero chart at the clock it is given', () => {
+    setup(salesFigures({ orders, range: day, compare: yesterday, timezone: 'UTC', bucket: 'hour' }));
+    expect(screen.getByTestId('hero-bar-9')).toBeTruthy();
+    expect(screen.queryByTestId('hero-bar-10')).toBeNull();
+    expect(screen.getByTestId('hero-bar-compare-23')).toBeTruthy();
   });
 
   it('keeps the single daily bar and day label by default', () => {
