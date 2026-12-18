@@ -92,6 +92,23 @@ describe('OpenSaleTabs', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('draws the new-sale cell as a thin 18px plus icon, not a "+" character', async () => {
+    renderTabs([sale('a', { current: true })]);
+    await act(async () => {});
+    const cell = screen.getByTestId('new-sale-tab');
+    const svg = cell.querySelector('svg')!;
+    expect(svg).not.toBeNull();
+    expect(svg.getAttribute('width')).toBe('18');
+    expect(svg.getAttribute('height')).toBe('18');
+    expect(svg.getAttribute('stroke-width')).toBe('1.5');
+    expect(cell.textContent).not.toContain('+');
+    expect(svg.getAttribute('class')).not.toContain('text-primary');
+    cleanup();
+    renderTabs([sale('a')]);
+    await act(async () => {});
+    expect(screen.getByTestId('new-sale-tab').querySelector('svg')?.getAttribute('class')).toContain('text-primary');
+  });
+
   it('selects the pressed tab, and + starts a new sale unless the cart is already blank', () => {
     const live = renderTabs([sale('a'), sale('b', { current: true })]);
     fireEvent.click(screen.getByTestId('open-sale-tab-a'));
@@ -180,6 +197,17 @@ describe('OpenSaleTabs age', () => {
     vi.setSystemTime(new Date('2026-11-17T12:00:00.000Z'));
   });
   afterEach(() => vi.useRealTimers());
+
+  it("sets a parked tab's total and age one step up, at v2's key size", async () => {
+    renderTabs([sale('a', { parkedAt: '2026-11-17T07:00:00Z' }), sale('d', { current: true })]);
+    await act(async () => {});
+    const amount = renderedClassName(screen.getByTestId('open-sale-tab-a-amount'));
+    const age = renderedClassName(screen.getByTestId('open-sale-tab-a-age'));
+    expect(amount).toContain('text-sm');
+    expect(amount).not.toContain('text-xs');
+    expect(age).toContain('text-sm');
+    expect(age).not.toContain('text-xs');
+  });
 
   it('shows the age in hours after the total once a parked sale has waited an hour', () => {
     renderTabs([

@@ -8,6 +8,7 @@ import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
 import { spacePressProps } from '../lib/space-press';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { useShortcut } from '../shell/shortcuts';
+import { PlusIcon } from '../ui/icon/plus-icon';
 import { Text } from '../ui/text';
 
 const AGE_TICK_MS = 60_000; // Ages tick once a minute (v2).
@@ -144,9 +145,9 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
               ) : awaiting || partly ? (
                 <Text testID={`open-sale-status-${sale.id}`} className="text-xs text-muted-foreground">{status}</Text>
               ) : (
-                <Text testID={`open-sale-tab-${sale.id}-amount`} className="text-xs text-muted-foreground tabular-nums">
+                <Text testID={`open-sale-tab-${sale.id}-amount`} className="text-sm text-muted-foreground tabular-nums">
                   {formatMoney({ amount: sale.totalMinor, currency })}
-                  {age !== null && <>{t('common.detail_separator')}<Text testID={`open-sale-tab-${sale.id}-age`} className="text-xs font-semibold text-warning-text">{age}</Text></>}
+                  {age !== null && <>{t('common.detail_separator')}<Text testID={`open-sale-tab-${sale.id}-age`} className="text-sm font-semibold text-warning-text">{age}</Text></>}
                 </Text>
               )}
             </Pressable>
@@ -157,7 +158,7 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
       <Pressable testID="new-sale-tab" ref={follow(blank)} accessibilityRole="tab" accessibilityLabel={t('pos_cart.new_order')} accessibilityState={{ selected: blank }} aria-selected={blank}
         onPress={pressNew} {...spacePressProps(pressNew)}
         className={`h-full w-full flex-row items-center justify-center gap-1.5 px-3 ${blank ? 'border-b-2 border-primary' : ''}`}>
-        <Text className={blank ? 'text-primary' : 'text-foreground'}>+</Text>
+        <PlusIcon size={18} strokeWidth={1.5} className={blank ? 'text-primary' : undefined} />
         {(blank || (!reduced && label)) && <Animated.View style={{ opacity: fade, flexShrink: 0 }}><Text testID="new-sale-tab-label" className="font-semibold">{t('pos_cart.new_cart_tab')}</Text></Animated.View>}
       </Pressable>
       </Animated.View>
