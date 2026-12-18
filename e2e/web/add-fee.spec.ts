@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { parityShot } from './parity-shot';
 
 const DIR = 'docs/v2-parity/screens/tallyui/add-fee';
@@ -15,18 +15,24 @@ test.afterEach(() => {
   expect(errors).toEqual([]);
 });
 
-test('(F1) the full-height sheet opens on the left', async ({ page }) => {
+/** Opens the sheet and waits out its 0.95 -> 1 scale-in (ui/dialog/index.tsx), so boxes are measured at full size. */
+async function openSheet(page: Page) {
   await page.getByTestId('open-add-fee').click();
   const dialog = page.getByTestId('add-fee-dialog');
   await expect(dialog).toBeVisible();
+  await expect.poll(async () => (await dialog.boundingBox())!.height, { message: 'sheet settled at full height' }).toBeGreaterThanOrEqual(799);
+  return dialog;
+}
+
+test('(F1) the full-height sheet opens on the left', async ({ page }) => {
+  const dialog = await openSheet(page);
   const box = (await dialog.boundingBox())!;
   expect(box.x).toBeLessThanOrEqual(1);
   expect(box.height).toBeGreaterThanOrEqual(790);
 });
 
 test('(F2) the fields start 12 px after their 128 px keys', async ({ page }) => {
-  await page.getByTestId('open-add-fee').click();
-  const dialog = page.getByTestId('add-fee-dialog');
+  const dialog = await openSheet(page);
   for (const name of ['Name', 'Amount']) {
     const key = await dialog.evaluate((panel, label) => {
       const leaf = [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === label)!;
@@ -42,7 +48,7 @@ test('(F2) the fields start 12 px after their 128 px keys', async ({ page }) => 
 });
 
 test('(F3) the bordered footer sits at the bottom with Cancel then Add to Cart on the right', async ({ page }) => {
-  await page.getByTestId('open-add-fee').click();
+  await openSheet(page);
   const { rule, gap, cancelRight, submitLeft, inset } = await page.getByTestId('add-fee-dialog').evaluate(dialog => {
     const panel = dialog.getBoundingClientRect();
     const submit = dialog.querySelector('[data-testid="charge-form-submit"]')!;
@@ -82,8 +88,7 @@ test('(shots) the Add Fee sheet, light and dark', async ({ page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto('/pos/add-fee');
-    await page.getByTestId('open-add-fee').click();
-    await expect(page.getByTestId('add-fee-dialog')).toBeVisible();
+    await openSheet(page);
     await page.waitForTimeout(400);
     await page.screenshot({ path: parityShot(`${DIR}/tallyui-fee-${colorScheme}.jpg`), type: 'jpeg', quality: 70 });
   }
