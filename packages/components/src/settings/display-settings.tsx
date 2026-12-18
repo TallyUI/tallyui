@@ -1,11 +1,11 @@
 /**
- * Settings › Display: theme, scale, fonts and icons, device-local through `useAppSettings`.
+ * Settings › Display: appearance (theme), scale, icons and fonts, device-local through `useAppSettings`.
  * Port of WCPOS v2 `packages/core/src/screens/main/settings/theme.tsx` (`ThemeSettingsContent`,
- * `ScaleSection`, `FontsSection`, `IconsSection`); the labels are v2's English strings from
+ * `ScaleSection`, `IconsSection`, `FontsSection`); the labels are v2's English strings from
  * `core/contexts/translations/locales/en/core.json`.
  */
-import { Platform, Pressable, View } from 'react-native';
-import { useId } from 'react';
+import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
+import { useId, useState } from 'react';
 import type { JSX } from 'react';
 import { UI_SCALES, UI_THEMES, type AppSettingKey, type AppSettings, type UiScale, type UiTheme, type useAppSettings } from '@tallyui/pos';
 import { RadioGroup as RadioGroupPrimitive } from '@tallyui/primitives';
@@ -46,6 +46,20 @@ const THEME_OPTIONS: Record<UiTheme, { label: string; description: string }> = {
 };
 
 const THEME_GLYPHS: Record<UiTheme, typeof DesktopIcon> = { system: DesktopIcon, light: SunIcon, dark: MoonIcon };
+
+// v2 theme.tsx MIN_TILE_WIDTH: a theme tile is never narrower than this.
+const MIN_TILE_WIDTH = 128;
+// v2 theme.tsx TILE_GAP: the gap-2 between tiles and between rows.
+const TILE_GAP = 8;
+// v2 theme.tsx MIN_COLUMNS: two tiles a row however narrow the grid.
+const MIN_COLUMNS = 2;
+// v2 theme.tsx MAX_COLUMNS: five tiles a row however wide the grid.
+const MAX_COLUMNS = 5;
+
+// v2 theme.tsx themeColumns: as many columns as fit tiles of MIN_TILE_WIDTH, clamped to MIN_COLUMNS..MAX_COLUMNS.
+function themeColumns(width: number): number {
+  return Math.max(MIN_COLUMNS, Math.min(MAX_COLUMNS, Math.floor((width + TILE_GAP) / (MIN_TILE_WIDTH + TILE_GAP))));
+}
 
 const SCALE_LABELS: Record<UiScale, string> = {
   auto: 'common.auto', compact: 'display_settings.scale_compact', regular: 'display_settings.scale_regular', spacious: 'display_settings.scale_spacious',
@@ -129,6 +143,10 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
   const font = FONT_SETTINGS.find((id) => id === settings['ui.font']) ?? 'auto';
   const icons = ICON_SETTINGS.find((id) => id === settings['ui.icons']) ?? 'auto';
   const flat = variant === 'flat';
+  // Before the grid's first layout the window decides the columns, as v2; then the grid's measured width does.
+  const { width: windowWidth } = useWindowDimensions();
+  const [gridWidth, setGridWidth] = useState<number | undefined>();
+  const columns = themeColumns(gridWidth ?? windowWidth);
   // v2 puts the theme grid in a pt-2 wrapper below a stacked PropertyRow. Its empty value (gap-1 + py-1)
   // and the wrapper put the cards 12 px lower than the Scale control in its section.
   // The SettingsSection rule sits 16 px below the last row, so Scale leaves 4 px (py-1) + 16 px.
@@ -139,7 +157,7 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
       <SettingsGroup
         variant={variant}
         testID="display-settings-theme"
-        title={t('display_settings.theme')}
+        title={t('display_settings.appearance')}
         description={t('display_settings.theme_description')}
         status={theme === 'system'
           ? t('display_settings.following_system_theme')
@@ -147,26 +165,41 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
       >
         <RadioGroupPrimitive.Root
           value={theme} onValueChange={(value) => save('ui.theme', value as UiTheme)} aria-label={t('display_settings.theme')}
-          className={flat ? 'flex-row gap-2 pt-8' : 'flex-row gap-2 p-3'}
+          className={flat ? 'w-full gap-2 pt-8' : 'w-full gap-2 p-3'}
         >
-          {UI_THEMES.map((id) => {
-            const Glyph = THEME_GLYPHS[id];
-            const label = t(THEME_OPTIONS[id].label);
-            const description = t(THEME_OPTIONS[id].description);
-            return (
-              <RadioGroupPrimitive.Item
-                key={id} value={id} testID={`settings-theme-${id}`} aria-label={label}
-                className={cn(
-                  'flex-1 items-center gap-1 rounded-lg border px-2 py-3 web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring',
-                  theme === id ? 'border-primary bg-selected' : 'border-border bg-card web:hover:bg-accent',
-                )}
-              >
-                <Glyph size={18} className="text-foreground" />
-                <Text className="text-center text-sm font-semibold text-foreground">{label}</Text>
-                <Text className="text-center text-xs text-muted-foreground">{description}</Text>
-              </RadioGroupPrimitive.Item>
-            );
-          })}
+          {/* v2's TileGrid: rows of equal min-w-0 flex-1 cells, a short last row padded with empty cells. Measured inside the Root's padding. */}
+          <View
+            testID="settings-theme-grid" className="w-full gap-2"
+            onLayout={(e) => { const next = Math.round(e.nativeEvent.layout.width); setGridWidth((prev) => (prev === next ? prev : next)); }}
+          >
+            {Array.from({ length: Math.ceil(UI_THEMES.length / columns) }, (_, row) => (
+              <View key={row} testID={`settings-theme-row-${row}`} className="flex-row gap-2">
+                {Array.from({ length: columns }, (_, column) => {
+                  const id = UI_THEMES[row * columns + column];
+                  if (!id) return <View key={column} className="min-w-0 flex-1" />;
+                  const Glyph = THEME_GLYPHS[id];
+                  const label = t(THEME_OPTIONS[id].label);
+                  const description = t(THEME_OPTIONS[id].description);
+                  // The card fills its cell's height and centres its content, so a row's cards match as v2's tiles do.
+                  return (
+                    <View key={id} className="min-w-0 flex-1">
+                      <RadioGroupPrimitive.Item
+                        value={id} testID={`settings-theme-${id}`} aria-label={label}
+                        className={cn(
+                          'flex-1 items-center justify-center gap-1 rounded-lg border px-2 py-3 web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring',
+                          theme === id ? 'border-primary bg-selected' : 'border-border bg-card web:hover:bg-accent',
+                        )}
+                      >
+                        <Glyph size={18} className="text-foreground" />
+                        <Text className="text-center text-sm font-semibold text-foreground">{label}</Text>
+                        <Text className="text-center text-xs text-muted-foreground">{description}</Text>
+                      </RadioGroupPrimitive.Item>
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
         </RadioGroupPrimitive.Root>
       </SettingsGroup>
 
@@ -190,29 +223,6 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
             ))}
           </ToggleGroup>
         </View>
-      </SettingsGroup>
-
-      <SettingsGroup
-        variant={variant}
-        testID="display-settings-fonts"
-        className={divider}
-        title={t('display_settings.fonts')}
-        description={t('display_settings.fonts_description')}
-        status={t('display_settings.current_fonts', { fonts: fontLabel(font, t) })}
-      >
-        <RadioGroup value={font} onValueChange={(value) => save('ui.font', value)} aria-label={t('display_settings.fonts')} className={flat ? 'gap-0 pt-2' : 'gap-0'}>
-          {FONT_SETTINGS.map((id) => (
-            <OptionRow
-              key={id} id={id} testID={`settings-fonts-${id}`} label={fontLabel(id, t)}
-              flat={flat}
-              selected={font === id}
-              onSelect={() => save('ui.font', id)}
-              right={id === 'auto'
-                ? <FontSamples testID={`settings-fonts-${id}`} />
-                : <FontProvider font={id}><FontSamples testID={`settings-fonts-${id}`} /></FontProvider>}
-            />
-          ))}
-        </RadioGroup>
       </SettingsGroup>
 
       <SettingsGroup
@@ -243,6 +253,29 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
                   </View>
                 </IconSetProvider>
               )}
+            />
+          ))}
+        </RadioGroup>
+      </SettingsGroup>
+
+      <SettingsGroup
+        variant={variant}
+        testID="display-settings-fonts"
+        className={divider}
+        title={t('display_settings.fonts')}
+        description={t('display_settings.fonts_description')}
+        status={t('display_settings.current_fonts', { fonts: fontLabel(font, t) })}
+      >
+        <RadioGroup value={font} onValueChange={(value) => save('ui.font', value)} aria-label={t('display_settings.fonts')} className={flat ? 'gap-0 pt-2' : 'gap-0'}>
+          {FONT_SETTINGS.map((id) => (
+            <OptionRow
+              key={id} id={id} testID={`settings-fonts-${id}`} label={fontLabel(id, t)}
+              flat={flat}
+              selected={font === id}
+              onSelect={() => save('ui.font', id)}
+              right={id === 'auto'
+                ? <FontSamples testID={`settings-fonts-${id}`} />
+                : <FontProvider font={id}><FontSamples testID={`settings-fonts-${id}`} /></FontProvider>}
             />
           ))}
         </RadioGroup>

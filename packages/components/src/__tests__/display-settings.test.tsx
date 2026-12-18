@@ -33,7 +33,7 @@ afterEach(cleanup);
 describe('DisplaySettings', () => {
   it('renders every choice in each section', () => {
     setup();
-    for (const label of ['Theme', 'Scale', 'Fonts', 'System', 'Light', 'Dark', 'Follow your device settings']) {
+    for (const label of ['Appearance', 'Scale', 'Fonts', 'System', 'Light', 'Dark', 'Follow your device settings']) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     for (const label of ['Auto', 'Compact', 'Regular', 'Spacious']) expect(screen.getByText(label)).toBeTruthy();

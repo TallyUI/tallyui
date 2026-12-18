@@ -38,7 +38,7 @@ test.describe('Display settings at 1280x800', () => {
     await expect(card.getByRole('heading', { name: 'Theme', exact: true, level: 1 })).toBeVisible();
     await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
     await expect(page.getByText('DisplaySettings', { exact: true })).toHaveCount(0);
-    await expect(card.getByRole('heading', { level: 2 })).toHaveText(['Theme', 'Scale', 'Fonts', 'Icons']);
+    await expect(card.getByRole('heading', { level: 2 })).toHaveText(['Appearance', 'Scale', 'Icons', 'Fonts']);
 
     const navBox = await nav.boundingBox();
     const cardBox = await card.boundingBox();
