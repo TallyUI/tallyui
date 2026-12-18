@@ -168,6 +168,10 @@ describe('termGroups', () => {
       press('filter-chip-tag');
       const picked = screen.getByTestId('filter-chip-tag-t2-box');
       const other = screen.getByTestId('filter-chip-tag-t1-box');
+      expect(picked.getAttribute('aria-hidden')).toBe('true');
+      expect(other.getAttribute('aria-hidden')).toBe('true');
+      const label = within(screen.getByTestId('filter-chip-tag-t2')).getByText('Organic');
+      expect(picked.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(renderedClassName(picked)?.split(' ')).toContain('bg-primary');
       expect(renderedClassName(picked)?.split(' ')).toContain('border-primary');
       expect(picked.querySelector('svg')).toBeTruthy();
@@ -192,6 +196,60 @@ describe('termGroups', () => {
       press('filter-chip-tag');
       press('filter-chip-tag-t1');
       expect(onChange).toHaveBeenCalledExactlyOnceWith('t1');
+    });
+  });
+
+  describe("the term picker search is v2's bordered field", () => {
+    it('S1: the blurred tag search sits in a rounded field with a single border', () => {
+      withTag();
+      press('filter-chip-tag');
+      const field = screen.getByTestId('filter-chip-tag-search-field');
+      expect(field.contains(screen.getByTestId('filter-chip-tag-search'))).toBe(true);
+      const classes = renderedClassName(field)?.split(' ');
+      expect(classes).toEqual(expect.arrayContaining(['border', 'border-border', 'rounded-lg', 'px-3', 'h-[46px]', 'm-1']));
+      for (const token of ['border-b', 'border-2', 'border-primary', 'px-[11px]']) {
+        expect(classes).not.toContain(token);
+      }
+    });
+
+    it('S2: focus thickens the border and reduces padding until blur', () => {
+      withTag();
+      press('filter-chip-tag');
+      const search = screen.getByTestId('filter-chip-tag-search');
+      const field = screen.getByTestId('filter-chip-tag-search-field');
+      fireEvent.focus(search);
+      const focused = renderedClassName(field)?.split(' ');
+      expect(focused).toEqual(expect.arrayContaining(['border-2', 'border-primary', 'px-[11px]', 'h-[46px]']));
+      expect(focused).not.toContain('px-3');
+      expect(focused).not.toContain('border-border');
+      fireEvent.blur(search);
+      const blurred = renderedClassName(field)?.split(' ');
+      expect(blurred).toEqual(expect.arrayContaining(['border', 'border-border', 'rounded-lg', 'px-3', 'h-[46px]', 'm-1']));
+      for (const token of ['border-b', 'border-2', 'border-primary', 'px-[11px]']) {
+        expect(blurred).not.toContain(token);
+      }
+    });
+
+    it('S3: closing the menu resets the search focus', () => {
+      withTag();
+      press('filter-chip-tag');
+      fireEvent.focus(screen.getByTestId('filter-chip-tag-search'));
+      press('filter-chip-tag-t1');
+      expect(screen.queryByTestId('filter-chip-tag-menu')).toBeNull();
+      press('filter-chip-tag');
+      const classes = renderedClassName(screen.getByTestId('filter-chip-tag-search-field'))?.split(' ');
+      expect(classes).toContain('border-border');
+      expect(classes).not.toContain('border-primary');
+    });
+
+    it('S4: the term group search also sits in a rounded bordered field', () => {
+      groups();
+      press('filter-chip-group-3');
+      const field = screen.getByTestId('filter-chip-group-3-search-field');
+      expect(field.contains(screen.getByTestId('filter-chip-group-3-search'))).toBe(true);
+      const classes = renderedClassName(field)?.split(' ');
+      expect(classes).toContain('rounded-lg');
+      expect(classes).toContain('border-border');
     });
   });
 });
