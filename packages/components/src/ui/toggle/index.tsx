@@ -55,7 +55,7 @@ const Toggle = React.forwardRef<
         ref={ref}
         className={cn(
           toggleVariants({ variant, size }),
-          props.pressed && 'bg-accent text-accent-foreground',
+          props.pressed && 'bg-muted text-accent-foreground',
           className,
         )}
         {...props}

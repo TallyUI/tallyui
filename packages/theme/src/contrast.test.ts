@@ -38,6 +38,7 @@ describe('WCAG contrast calculation', () => {
 describe.each([['base', base], ['light', light]] as const)('%s theme contrast', (_, colors) => {
   it.each([
     ['primary-foreground', 'primary', 4.5],
+    ['accent-foreground', 'accent', 4.5],
     ['foreground', 'background', 4.5],
     ['foreground', 'card', 4.5],
     ['foreground', 'muted', 4.5],
@@ -55,6 +56,11 @@ describe.each([['base', base], ['light', light]] as const)('%s theme contrast', 
     ['selected-foreground', 'selected', 4.5],
   ] as const)('%s on %s meets %s:1', (foreground, background, minimum) => {
     expect(contrast(colors[foreground], colors[background])).toBeGreaterThanOrEqual(minimum);
+  });
+
+  it('uses the v2 pale blue accent distinct from muted', () => {
+    expect(colors.accent).toBe('#eaf4ff');
+    expect(colors.accent).not.toBe(colors.muted);
   });
 
   it.each(['muted', 'accent', 'card', 'background', 'bad-bg'])('destructive-text on %s meets AA', (surface) => {

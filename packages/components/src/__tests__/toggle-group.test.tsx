@@ -16,18 +16,18 @@ afterEach(() => cleanup());
 
 it('marks the selected item of a single group pressed, and moves it on press', () => {
   render(<ToggleGroup type="single" defaultValue="b"><ToggleGroupItem value="a" testID="a"><Text>A</Text></ToggleGroupItem><ToggleGroupItem value="b" testID="b"><Text>B</Text></ToggleGroupItem></ToggleGroup>);
-  expect(screen.getByTestId('b').getAttribute('data-class')).toContain('bg-accent');
-  expect(screen.getByTestId('a').getAttribute('data-class')).not.toContain('bg-accent');
+  expect(classes('b')).toContain('bg-muted');
+  expect(classes('a')).not.toContain('bg-muted');
   fireEvent.click(screen.getByTestId('a'));
-  expect(screen.getByTestId('a').getAttribute('data-class')).toContain('bg-accent');
-  expect(screen.getByTestId('b').getAttribute('data-class')).not.toContain('bg-accent');
+  expect(classes('a')).toContain('bg-muted');
+  expect(classes('b')).not.toContain('bg-muted');
 });
 
 it('marks every selected item of a multiple group pressed', () => {
   render(<ToggleGroup type="multiple" defaultValue={['a', 'c']}><ToggleGroupItem value="a" testID="a"><Text>A</Text></ToggleGroupItem><ToggleGroupItem value="b" testID="b"><Text>B</Text></ToggleGroupItem><ToggleGroupItem value="c" testID="c"><Text>C</Text></ToggleGroupItem></ToggleGroup>);
-  expect(screen.getByTestId('a').getAttribute('data-class')).toContain('bg-accent');
-  expect(screen.getByTestId('c').getAttribute('data-class')).toContain('bg-accent');
-  expect(screen.getByTestId('b').getAttribute('data-class')).not.toContain('bg-accent');
+  expect(classes('a')).toContain('bg-muted');
+  expect(classes('c')).toContain('bg-muted');
+  expect(classes('b')).not.toContain('bg-muted');
 });
 
 function Probe({ id }: { id: string }) {
@@ -100,9 +100,10 @@ it('(G1) stretches attached items into equal halves with flex-1', () => {
   for (const id of ['a', 'b', 'c']) expect(classes(id)).toContain('flex-1');
 });
 
-it('(G2) keeps the non-attached pressed item on the accent look, not the selected fill', () => {
+it('(G2) gives the non-attached pressed item a muted fill and accent foreground', () => {
   renderGroup();
-  expect(classes('b')).toEqual(expect.arrayContaining(['bg-accent', 'text-accent-foreground']));
+  expect(classes('b')).toEqual(expect.arrayContaining(['bg-muted', 'text-accent-foreground']));
+  expect(classes('b')).not.toContain('bg-accent');
   expect(classes('b')).not.toContain('bg-selected');
   expect(classes('a')).not.toContain('flex-1');
   expect(screen.getByTestId('probe-b').getAttribute('data-text')).not.toContain('text-selected-foreground');
@@ -117,9 +118,9 @@ it('(G3) draws the attached focus ring inset, where the clipped group cannot cut
   expect(classes('b')).toContain('web:focus-visible:ring-offset-2');
 });
 
-it('keeps the default selection accented without semibold text', () => {
+it('keeps the default selection muted without semibold text', () => {
   renderGroup();
-  expect(classes('b')).toContain('bg-accent');
+  expect(classes('b')).toContain('bg-muted');
   expect(screen.getByTestId('probe-b').getAttribute('data-text')).not.toContain('font-semibold');
 });
 

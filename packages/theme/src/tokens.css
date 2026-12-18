@@ -31,7 +31,9 @@
   --color-muted-foreground: #656c79;
 
   /* Accent */
-  --color-accent: #f3f4f6;
+  /* WCPOS v2 apps/main/global.css light --accent: oklch(0.965 0.025 262) = #eaf4ff, the hover and press wash
+     (Radix step 3, one rung below --color-selected). Resting fills use bg-muted, never bg-accent. */
+  --color-accent: #eaf4ff;
   --color-accent-foreground: #111827;
 
   /* Destructive */
@@ -131,7 +133,9 @@
     --color-muted-foreground: #656c79;
 
     /* Accent */
-    --color-accent: #f3f4f6;
+    /* WCPOS v2 apps/main/global.css light --accent: oklch(0.965 0.025 262) = #eaf4ff, the hover and press wash
+       (Radix step 3, one rung below --color-selected). Resting fills use bg-muted, never bg-accent. */
+    --color-accent: #eaf4ff;
     --color-accent-foreground: #111827;
 
     /* Destructive */
