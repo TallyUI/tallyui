@@ -116,4 +116,13 @@ describe('placeholder tone', () => {
     render(<Textarea placeholderTextColorClassName="accent-red-500" />);
     expect(calls.at(-1)?.placeholderTextColorClassName).toBe('accent-red-500');
   });
+
+  it('honours the caller’s tone for ComboboxInput', async () => {
+    const tone = { placeholderTextColorClassName: 'accent-red-500' };
+    render(<>
+      <Combobox open><ComboboxContent><ComboboxInput testID="search" {...tone} /></ComboboxContent></Combobox>
+      <PortalHost />
+    </>);
+    await waitFor(() => expect(calls.at(-1)?.placeholderTextColorClassName).toBe('accent-red-500'));
+  });
 });
