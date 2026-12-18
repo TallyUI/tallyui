@@ -71,6 +71,19 @@ test.describe('at 1280x800', () => {
     const fontSize = await page.getByText('Scanning', { exact: true }).evaluate((el) => getComputedStyle(el).fontSize);
     expect(fontSize).toBe('14px');
   });
+
+  test('F7: the first title sits 16 px under the card header, and the first field 8 px under the title, as v2', async ({ page }) => {
+    await page.goto(ROUTE);
+    const header = await page.getByTestId('settings-card').locator('xpath=./*[1]').boundingBox();
+    const title = await page.getByText('Scanning', { exact: true }).boundingBox();
+    // The testID is on the inner input; its parent is the bordered 44 px field.
+    const threshold = await page.getByTestId('settings-barcode-threshold').locator('xpath=..').boundingBox();
+    expect(Math.abs(title!.y - (header!.y + header!.height) - 16)).toBeLessThanOrEqual(1);
+    expect(Math.abs(threshold!.y - (title!.y + title!.height) - 8)).toBeLessThanOrEqual(1);
+    const sound = await page.getByTestId('barcode-sound').boundingBox();
+    const soundTitle = await page.getByTestId('barcode-sound').getByText('Sound', { exact: true }).boundingBox();
+    expect(Math.abs(soundTitle!.y - sound!.y - 16)).toBeLessThanOrEqual(1);
+  });
 });
 
 test.describe('at 375x667', () => {

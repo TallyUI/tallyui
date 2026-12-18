@@ -198,9 +198,11 @@ describe('BarcodeScanningSettings flat sections', () => {
     renderSections();
     for (const id of ['barcode-sound', 'barcode-input-sources', 'barcode-test']) {
       const tokens = screen.getByTestId(id).getAttribute('data-class')?.split(' ');
-      expect(tokens).toEqual(expect.arrayContaining(['mt-1', 'border-t', 'border-border', 'pt-2']));
-      expect(tokens).not.toContain('pt-4');
+      expect(tokens).toEqual(expect.arrayContaining(['mt-1', 'border-t', 'border-border', 'pt-4']));
+      expect(tokens).not.toContain('pt-2');
+      expect((screen.getByTestId(id).children[0]!.getAttribute('data-class') ?? '').split(' ')).not.toContain('py-2');
     }
+    expect((screen.getByText('Scanning').parentElement!.getAttribute('data-class') ?? '').split(' ')).not.toContain('py-2');
     const scanning = screen.getByText('Scanning').closest('[data-class~="gap-1"]');
     expect(scanning).toBeTruthy();
     expect(scanning?.getAttribute('data-class')?.split(' ')).not.toContain('border-t');
