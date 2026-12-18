@@ -57,7 +57,7 @@ test.describe('at 1280x800', () => {
     await page.goto(ROUTE);
     await page.getByTestId('settings-nav-theme').click();
     await expect(page).toHaveURL(/\/pos\/display-settings/);
-    await expect(page.getByTestId('settings-nav-theme')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('settings-theme-light')).toBeVisible();
   });
 });
 
