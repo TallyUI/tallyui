@@ -22,7 +22,8 @@ const avatarFallbackVariants = cva('flex h-full w-full items-center justify-cent
   variants: { tone: { muted: 'bg-muted', primary: 'bg-primary' } },
 });
 
-const avatarFallbackTextVariants = cva('text-sm font-medium', {
+// v2's initials are semibold at every size.
+const avatarFallbackTextVariants = cva('text-sm font-semibold', {
   variants: { tone: { muted: 'text-muted-foreground', primary: 'text-primary-foreground' } },
 });
 

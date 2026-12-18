@@ -47,6 +47,15 @@ describe('CustomerPicker chosen customer', () => {
     expect(Array.from(chip.querySelectorAll('*')).some((node) => node.contains(initials) && renderedClassName(node)?.split(' ').includes('bg-primary'))).toBe(true);
   });
 
+  it("draws v2's 20 px xs initials disc on the chip", () => {
+    render(<CustomerPicker search={vi.fn()} selected={selected} onSelect={vi.fn()} online />);
+    const chip = screen.getByTestId('customer-picker-chosen');
+    const initials = within(chip).getByText('AB');
+    const classes = Array.from(chip.querySelectorAll('*')).filter((node) => node.contains(initials)).map((node) => renderedClassName(node)?.split(' '));
+    expect(classes.some((tokens) => tokens?.includes('h-5') && tokens.includes('w-5'))).toBe(true);
+    expect(classes.some((tokens) => tokens?.includes('h-6'))).toBe(false);
+  });
+
   it('keeps the name on one shrinkable line', () => {
     render(<CustomerPicker search={vi.fn()} selected={selected} onSelect={vi.fn()} online />);
     const name = within(screen.getByTestId('customer-picker-chosen')).getByText('Alice Brown');
