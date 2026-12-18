@@ -47,6 +47,17 @@ describe('OrderTable', () => {
     expect(screen.getByText('12000')).toBeDefined();
   });
 
+  it('(h11) every head, the Actions head included, is v2\'s 44 px (h-11), not h-9', () => {
+    render(table({ onOpen: vi.fn() }));
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers).toHaveLength(6);
+    for (const node of headers) {
+      const classes = node.getAttribute('data-class')!.split(/\s+/);
+      expect(classes).toContain('h-11');
+      expect(classes).not.toContain('h-9');
+    }
+  });
+
   it('(b) sorts by date created, newest first, by default', () => {
     render(table());
     expect(rowIds()).toEqual(['b', 'c', 'a']);
