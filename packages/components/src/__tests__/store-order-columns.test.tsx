@@ -32,7 +32,7 @@ const columnsOf = (options: Partial<StoreOrderColumnsOptions> = {}) =>
 const rowIds = () => screen.getAllByTestId(/^order-table-row-/).map((row) => row.getAttribute('data-testid')!.slice(16));
 const pillOf = (text: string) => screen.getByText(text).parentElement!;
 const classesOf = (el: Element) => el.getAttribute('data-class')?.split(' ') ?? [];
-const all = ['status', 'number', 'customer', 'date_created', 'date_paid', 'created_via', 'cashier', 'register', 'payment_method', 'total'];
+const all = ['status', 'number', 'customer', 'billing', 'date_created', 'date_paid', 'created_via', 'cashier', 'register', 'payment_method', 'total'];
 
 afterEach(() => cleanup());
 
@@ -121,11 +121,11 @@ describe('useStoreOrderColumns', () => {
     expect(screen.queryByTestId('store-order-customer-n')).toBeNull();
   });
 
-  it('(s8) returns the visible ids in the fixed order, the default six by default', () => {
+  it('(s8) returns the visible ids in the fixed order, the default seven by default', () => {
     expect(columnsOf().map((c) => c.id)).toEqual([...DEFAULT_STORE_ORDER_COLUMNS]);
     expect(columnsOf({ visible: ['total', 'register', 'status', 'date_paid'] }).map((c) => c.id))
       .toEqual(['status', 'date_paid', 'register', 'total']);
-    expect(columnsOf({ visible: all }).map((c) => c.header)).toEqual(['Status', 'Order Number', 'Customer', 'Date Created',
+    expect(columnsOf({ visible: all }).map((c) => c.header)).toEqual(['Status', 'Order Number', 'Customer', 'Billing Address', 'Date Created',
       'Date Paid', 'Created Via', 'Cashier', 'Register', 'Payment Method', 'Total']);
   });
 
@@ -153,6 +153,23 @@ describe('useStoreOrderColumns', () => {
     it('(s9) one of 500, XXX order: plain decimals, never "undefined"', () => {
       expect(totalCell([{ id: 'r1', amountMinor: 500 }], 'XXX')).toBe('20.00−5.00');
     });
+  });
+
+  it('(s10) the billing address cell', () => {
+    render(<Table options={{ visible: ['billing'] }} items={[
+      order({ id: 'us', billingAddress: { firstName: 'Liam', lastName: 'Walsh', address1: '770 Spring Court',
+        city: 'Santa Fe', state: 'NM', postcode: '87595', country: 'US' } }),
+      order({ id: 'cc', billingAddress: { country: 'US' } }),
+      order({ id: 'none' }),
+    ]} />);
+    expect(Array.from(screen.getByTestId('store-order-billing-us').children, (line) => line.textContent))
+      .toEqual(['770 Spring Court', 'Santa Fe, NM 87595', 'US']);
+    expect(Array.from(screen.getByTestId('store-order-billing-cc').children, (line) => line.textContent)).toEqual(['US']);
+    expect(screen.queryByTestId('store-order-billing-none')).toBeNull();
+    expect(screen.getByTestId('order-table-row-none').textContent).toBe('');
+    const [billing] = columnsOf({ visible: ['billing'] });
+    expect(billing.sortValue).toBeUndefined();
+    expect(billing.flex).toBe(2);
   });
 
   it('(s10) a customer without a name shows their email, then their id, and is still a chip', () => {
