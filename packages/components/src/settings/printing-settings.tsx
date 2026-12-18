@@ -261,10 +261,10 @@ export function PrintingSettings({
                 )}
               </View>
             )}
-            <View className={flat ? 'pt-1' : 'p-4'}>
+            {/* z-10 on the wrapper, not the Button: Add Printer stays above the Having trouble? touch band, so a tap on the button is the button's. */}
+            <View className={cn('z-10', flat ? 'pt-1' : 'p-4')}>
               {/* Primary until a hardware printer exists, as in v2. */}
-              {/* z-10: Add Printer stays above the Having trouble? touch band, so a tap on the button is the button's. */}
-              <Button testID="printing-add-printer-button" variant={hasHardware ? 'outline' : 'default'} size="sm" className="z-10 self-start" onPress={onAdd}>
+              <Button testID="printing-add-printer-button" variant={hasHardware ? 'outline' : 'default'} size="sm" className="self-start" onPress={onAdd}>
                 <View testID="printing-add-printer-icon" aria-hidden className={iconClass}>
                   <PlusIcon size={16} className={iconClass} />
                 </View>

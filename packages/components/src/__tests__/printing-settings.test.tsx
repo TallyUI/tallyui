@@ -433,10 +433,12 @@ describe('PrintingSettings help link spacing', () => {
     }
   });
 
-  it('LS4: Add Printer sits above the Having trouble? band (z-10) in both variants', () => {
+  it('LS4: Add Printer\'s wrapper sits above the Having trouble? band (z-10) in both variants', () => {
     for (const variant of [undefined, 'flat'] as const) {
       show({ printers: [dialog], onOpenHelp: vi.fn(), variant });
-      expect(variantClass('printing-add-printer-button')).toContain('z-10');
+      const add = screen.getByTestId('printing-add-printer-button');
+      expect(add.parentElement?.getAttribute('data-class')).toContain('z-10');
+      expect(variantClass('printing-add-printer-button')).not.toMatch(/\bz-10\b/);
       cleanup();
     }
   });
