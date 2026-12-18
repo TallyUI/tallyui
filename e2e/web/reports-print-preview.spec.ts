@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pinReportsClock } from './reports-clock';
 
 async function observePrintFrames(page: Page) {
   await page.evaluate(() => {
@@ -21,6 +22,10 @@ async function observePrintFrames(page: Page) {
 }
 
 test.describe('Sales room print preview', () => {
+  test.beforeEach(async ({ page }) => {
+    await pinReportsClock(page);
+  });
+
   test('Print summary previews the Sales summary beside Export CSV', async ({ page }) => {
     await page.goto('/pos/reports/sales');
     await expect(page.getByTestId('sales-room')).toBeVisible();

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
+import { REPORTS_NOW, pinReportsClock } from './reports-clock';
 
 // The Closures room (PLAN unit 27) on the demo's in-memory store closures (apps/demo/app/pos/reports/closures.tsx).
 const TIMEZONE = 'Pacific/Auckland';
@@ -17,6 +18,7 @@ async function dayHeadings(page: Page) {
 
 test.describe('Closures room', () => {
   test.beforeEach(async ({ page }) => {
+    await pinReportsClock(page);
     await page.goto('/pos/reports/closures');
     await expect(page.getByTestId('reports-closures')).toBeVisible();
   });
@@ -25,12 +27,12 @@ test.describe('Closures room', () => {
     const days = await dayHeadings(page);
     await page.screenshot({ path: 'test-results/crd2-closures.png', fullPage: true });
     // The open session draws today's heading above its card; no closure is dated today.
-    const today = storeDay(new Date());
+    const today = storeDay(new Date(REPORTS_NOW));
     expect(days[0]).toBe(today);
     const closed = days.filter((day) => day !== today);
     expect(closed).toHaveLength(3);
     for (let i = 1; i < closed.length; i += 1) expect(closed[i - 1] > closed[i]).toBe(true);
-    expect(closed).toEqual(closedDays(Date.now()));
+    expect(closed).toEqual(closedDays(REPORTS_NOW));
     for (const day of closed) await expect(page.getByTestId(`closure-day-${day}`)).toBeVisible();
   });
 
