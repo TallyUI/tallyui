@@ -9,6 +9,16 @@ export function markReasonDisabled(node: unknown): void {
   }
 }
 
+/** On web, removes markReasonDisabled's aria-disabled and inline cursor from a control that is live again on the same
+ * node; a live control passes it as its ref so the DOM follows the current state. No-op on native and for a null or
+ * non-HTMLElement node. */
+export function clearReasonDisabled(node: unknown): void {
+  if (Platform.OS === 'web' && node instanceof HTMLElement) {
+    node.removeAttribute('aria-disabled');
+    node.style.removeProperty('cursor');
+  }
+}
+
 /** Omit disabled and the action's onPress so hover and keyboard focus still open the reason tooltip.
  * Native reads the JSX aria-disabled. TooltipTrigger asChild supplies its own onPress through Slot. */
 export function reasonDisabledProps(reason: string | undefined, hintId: string | undefined): {

@@ -199,7 +199,7 @@ describe('level="variations"', () => {
     expect(id && document.getElementById(id)?.textContent).toBe('A product filter; not used inside a product’s variations.');
   });
 
-  it('LV5: dimmed toggles keep their pressed state and all dimmed pills show the default cursor', () => {
+  it('LV6: dimmed toggles keep their pressed state and all dimmed pills show the default cursor', () => {
     render(<ProductFilterBar level="variations" value={{ ...DEFAULT_PRODUCT_FILTERS, featured: true }}
       onChange={vi.fn()} onTermPress={vi.fn()} termGroups={termGroups} />);
     const featured = screen.getByTestId('filter-chip-featured');

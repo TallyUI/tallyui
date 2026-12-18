@@ -634,6 +634,22 @@ describe('DiscountForm coupon tab', () => {
       expect(screen.getByTestId('add-coupon-new').hasAttribute('aria-describedby')).toBe(false);
       expect(document.body.textContent).not.toContain(OFFLINE);
     });
+
+    it('T7: when the store is reachable again the same New coupon button becomes enabled', () => {
+      const onNewCoupon = vi.fn();
+      const props = { onApply: vi.fn(), onClose: vi.fn(), onApplyCoupon: vi.fn(), coupons: COUPONS, onNewCoupon };
+      const { rerender } = render(<><DiscountForm layout="dialog" currency="EUR" {...props} newCouponDisabledReason={OFFLINE} /><PortalHost /></>);
+      press('add-discount-kind-coupon');
+      const button = screen.getByTestId('add-coupon-new');
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.style.cursor).toBe('default');
+      rerender(<><DiscountForm layout="dialog" currency="EUR" {...props} /><PortalHost /></>);
+      expect(screen.getByTestId('add-coupon-new')).toBe(button);
+      expect(button.getAttribute('aria-disabled')).toBeNull();
+      expect(button.style.cursor).not.toBe('default');
+      fireEvent.click(button);
+      expect(onNewCoupon).toHaveBeenCalledOnce();
+    });
   });
 });
 

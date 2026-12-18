@@ -6,7 +6,7 @@ import type { Customer } from '@tallyui/core';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
-import { reasonDisabledProps } from '../lib/reason-disabled';
+import { clearReasonDisabled, reasonDisabledProps } from '../lib/reason-disabled';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { Avatar, avatarInitials, Input, UserIcon } from '../ui';
 import { MapPinIcon } from '../ui/icon/map-pin-icon';
@@ -86,7 +86,7 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
   // editor, where Remove stays reachable.
   const pinOff = !!reason && !hasAddress;
   const pin = <Pressable role="button" accessibilityLabel={t('pos_cart.edit_customer_address')} testID="customer-dropdown-address" onPress={pinOff ? undefined : onEditAddress}
-    {...(pinOff ? reasonDisabledProps(reason, hintId) : { accessibilityHint: reason, 'aria-describedby': reason ? hintId : undefined })}
+    {...(pinOff ? reasonDisabledProps(reason, hintId) : { ref: clearReasonDisabled, accessibilityHint: reason, 'aria-describedby': reason ? hintId : undefined })}
     className={cn('min-w-11 shrink-0 items-center justify-center rounded-r-full border-l border-border web:hover:bg-accent', pinOff && 'opacity-50 web:hover:bg-transparent')}>
     <View className={hasAddress ? 'text-foreground' : 'text-muted-foreground'}><MapPinIcon size={16} className={hasAddress ? 'text-foreground' : 'text-muted-foreground'} /></View>
   </Pressable>;

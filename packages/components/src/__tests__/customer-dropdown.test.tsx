@@ -491,6 +491,21 @@ describe('CustomerDropdown disabledReason', () => {
     while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.children !== REASON)) fiber = fiber.return;
     expect(fiber?.memoizedProps?.className).toContain('text-popover-foreground');
   });
+
+  it('CD-R5 the same pin becomes enabled when an address appears and the reason remains', () => {
+    const onEditAddress = vi.fn();
+    const initial = props({ onEditAddress, disabledReason: REASON });
+    const { rerender } = render(ui(initial));
+    const button = pin();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.style.cursor).toBe('default');
+    rerender(ui({ ...initial, hasAddress: true }));
+    expect(pin()).toBe(button);
+    expect(button.getAttribute('aria-disabled')).not.toBe('true');
+    expect(button.style.cursor).not.toBe('default');
+    fireEvent.click(button);
+    expect(onEditAddress).toHaveBeenCalledOnce();
+  });
 });
 
 // #1882b: on web an icon's own class beats the colour it would inherit from its parent, so the pin carries its colour.
