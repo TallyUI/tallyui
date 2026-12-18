@@ -170,6 +170,28 @@ it('refuses a ready quote at 0 that is not all stock-only', () => {
   quote({ status: 'ready', totalMinor: 0 });
   expect(screen.getByTestId('refund-invalid').textContent).toBe('The refund total must be more than 0.');
   expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+  quote({ status: 'ready', totalMinor: 0, lines: [] });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('The refund total must be more than 0.');
+  expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByTestId('refund-stock-only')).toBeNull();
+});
+
+it('refuses a ready quote at 0 when only some lines are stock-only', () => {
+  const { quote } = setup(fixture);
+  plus('line-a');
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  quote({
+    status: 'ready',
+    totalMinor: 0,
+    lines: [
+      { orderLineId: 'line-a', quantity: 1, netMinor: 0, taxMinor: 0, stockOnly: true },
+      { orderLineId: 'line-b', quantity: 1, netMinor: 0, taxMinor: 0, stockOnly: false },
+    ],
+  });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('The refund total must be more than 0.');
+  expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByTestId('refund-stock-only')).toBeNull();
 });
 
 it('skips the local cap with a quote and keeps it without', async () => {
