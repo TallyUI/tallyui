@@ -55,3 +55,47 @@ test('E2 ArrowLeft and Escape return focus to More Tools', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(undo).not.toBeVisible();
 });
+
+test('E3 Shift+F10 and the Menu key open the menu where a long press does; Escape returns focus', async ({ page }) => {
+  const trigger = page.getByRole('button').filter({ hasText: 'Right-click here' });
+  await expect(trigger).toHaveAttribute('tabindex', '0');
+  const menu = page.getByRole('menu').filter({ hasText: 'Select All' });
+  await longPress(page, trigger);
+  await expect(menu).toBeVisible();
+  const pressed = (await menu.boundingBox())!;
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  await trigger.focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(menu).toBeVisible();
+  await expect(menu).toBeFocused();
+  const keyed = (await menu.boundingBox())!;
+  expect(Math.abs(keyed.x - pressed.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(keyed.y - pressed.y)).toBeLessThanOrEqual(1);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await page.keyboard.press('ContextMenu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test('E4 Shift+F10 opens the context menu inside a dialog; Escape keeps the dialog open', async ({ page }) => {
+  await page.goto('/ui/dialog');
+  await page.getByRole('button', { name: 'Open dialog with overlays', exact: true }).click();
+  await expect(page.getByPlaceholder('Nested combobox', { exact: true })).toBeVisible();
+  const trigger = page.getByTestId('nested-context-menu-trigger');
+  const content = page.getByTestId('nested-context-menu-content');
+  await trigger.focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(content).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(content).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+  await expect(page.getByPlaceholder('Nested combobox', { exact: true })).toBeVisible();
+});
