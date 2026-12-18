@@ -48,7 +48,7 @@ import { RefundForm } from '@tallyui/components';
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `lines` | `ReadonlyArray<RefundableOrderLine & Pick<StoreOrderLine, 'taxLines'> & { name: string }>` | --- | Required order lines with `id`, `quantity`, `totalMinor`, `taxMinor` and `name`; optional `taxLines` give the refund's tax by rate |
-| `refunds` | `readonly EarlierRefund[]` | --- | Required earlier refunds, each with `lines` containing `orderLineId` and `quantity` |
+| `refunds` | `readonly EarlierRefund[]` | --- | Required earlier refunds, each with `lines` containing `orderLineId`, `quantity` and optional `totalMinor` (amount refunded on that line in minor units, either sign). With `unroundedBasis`, supply `totalMinor` on every earlier line to cap shares at each line's remaining paid amount before distributing any excess across the selection. Missing amounts give no per-line guarantee. |
 | `currency` | `string` | --- | Required currency for parsing and formatting amounts |
 | `orderReference` | `string` | --- | Required order number shown in the confirmation |
 | `orderTotalMinor` | `number` | --- | Required order total including tax, in minor units |
