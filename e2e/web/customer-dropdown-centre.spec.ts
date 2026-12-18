@@ -9,9 +9,13 @@ test('the customer search panel opens centred under the chip, inside the window'
   await chip.click();
   const panel = page.getByTestId('customer-dropdown');
   await expect(panel).toBeVisible();
-  const chipBox = (await chip.boundingBox())!;
+  // The popover paints once before it is positioned under the chip.
+  await expect.poll(async () => {
+    const chipBox = (await chip.boundingBox())!;
+    const panelBox = (await panel.boundingBox())!;
+    return Math.abs((panelBox.x + panelBox.width / 2) - (chipBox.x + chipBox.width / 2));
+  }).toBeLessThanOrEqual(2);
   const panelBox = (await panel.boundingBox())!;
-  expect(Math.abs((panelBox.x + panelBox.width / 2) - (chipBox.x + chipBox.width / 2))).toBeLessThanOrEqual(2);
   expect(panelBox.x).toBeGreaterThanOrEqual(0);
   expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(1280);
 });
@@ -20,7 +24,9 @@ test('at 360 px the centred panel is kept inside the window', async ({ page }) =
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto('/pos/customer-dropdown');
   await page.getByTestId('customer-dropdown-chip').click();
-  const panelBox = (await page.getByTestId('customer-dropdown').boundingBox())!;
-  expect(panelBox.x).toBeGreaterThanOrEqual(0);
-  expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(360);
+  const panel = page.getByTestId('customer-dropdown');
+  await expect.poll(async () => {
+    const panelBox = await panel.boundingBox();
+    return panelBox !== null && panelBox.x >= 0 && panelBox.x + panelBox.width <= 360;
+  }).toBe(true);
 });
