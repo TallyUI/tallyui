@@ -102,6 +102,9 @@ test('(E-C6) a press inside the dialog but outside the list closes only the list
   await expect(page.getByTestId('add-discount-dialog')).toBeVisible();
 });
 
+// Sub-pixel layout can put a 1 px difference at 1.0000153 px (#2634); 0.01 px of float noise is allowed on top.
+const HALVES_TOLERANCE = 1.01;
+
 // Computed styles of the Quick discount / Coupon segmented control (WCPOS v2 SegmentedControl, #1876 point 2).
 async function segments(page: Page) {
   await page.getByTestId('open-add-discount').click();
@@ -131,7 +134,7 @@ async function segments(page: Page) {
 test('(E1) the segments fill the dialog in equal halves with v2\'s selected fill (light)', async ({ page }) => {
   const s = await segments(page);
   expect(s.fill).toBe('rgb(217, 234, 255)');
-  expect(Math.abs(s.quickWidth - s.couponWidth)).toBeLessThanOrEqual(1);
+  expect(Math.abs(s.quickWidth - s.couponWidth)).toBeLessThanOrEqual(HALVES_TOLERANCE);
   expect(s.groupWidth).toBeGreaterThanOrEqual(0.9 * s.contentWidth);
   // The group was already full width before the segments were; the segments must fill it.
   expect(Math.abs(s.quickWidth + s.couponWidth - s.groupInnerWidth)).toBeLessThanOrEqual(2);

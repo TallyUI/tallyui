@@ -8,6 +8,7 @@ const PHONES = [
 ];
 const WIDE = { width: 1280, height: 800 };
 const SCALE_IDS = ['auto', 'compact', 'regular', 'spacious'] as const;
+// Phone tests assert the wrapper's side padding to verify which variant rendered.
 const VARIANTS = [
   { name: 'flat', query: '', padding: 0 }, // The flat Scale wrapper has no side padding.
   { name: 'card', query: '?variant=card', padding: 12 }, // The card wrapper's `p-3`.
@@ -34,7 +35,9 @@ for (const { name, query, padding } of VARIANTS) {
         await open(page, query);
         const group = page.getByRole('group', { name: 'Scale' });
         const groupBox = await box(page, group);
-        const parentBox = await box(page, group.locator('xpath=..'));
+        const parent = group.locator('xpath=..');
+        const parentBox = await box(page, parent);
+        await expect(parent, `${name} Scale box side padding`).toHaveCSS('padding-right', `${padding}px`);
         const groupRight = groupBox.x + groupBox.width;
         expect(groupRight).toBeLessThanOrEqual(parentBox.x + parentBox.width - padding + TOLERANCE);
         for (const id of SCALE_IDS) {
