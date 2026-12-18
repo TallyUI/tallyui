@@ -14,6 +14,7 @@ import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
 import { PrinterIcon } from '../ui/icon/printer-icon';
 import { createSvgIcon } from '../ui/icon/svg-icon';
 import { Text } from '../ui/text';
+import { ToneDisc } from '../ui/tone-disc';
 import { tenderText } from './register-count';
 
 /** The panel header's register mark (v2 `ToneDisc icon="register"`). */
@@ -54,9 +55,7 @@ export function RegisterSideHeader({ session, registerName, storeName, now, open
   const t = useT();
   return (
     <View className="flex-1 flex-row items-center gap-3">
-      <View className="h-9 w-9 items-center justify-center rounded-md bg-muted">
-        <RegisterIcon size={18} />
-      </View>
+      <ToneDisc tone="muted" icon={RegisterIcon} size="sm" testID="register-panel-mark" />
       <View className="flex-1 gap-1">
         <DialogTitle testID="register-panel-title">
           <Text testID="register-panel-amount">{registerName ?? t('register_panel.register')}</Text>
