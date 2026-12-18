@@ -92,3 +92,18 @@ test('T8: the tee shows its Size line and "5 variations" with the chevron after'
   expect(chevronBox!.x).toBeGreaterThan(countBox!.x + countBox!.width - 1);
   await expect(page.getByTestId('product-row-beanie').getByTestId('product-variant-option')).toHaveCount(0);
 });
+
+test('T9: opens sorted by Product name ascending with the up arrow, and a click reverses it', async ({ page }) => {
+  const header = page.locator('[aria-sort]').filter({ has: page.getByTestId('product-table-sort-name') });
+  const rows = page.locator('[data-testid^="product-row-"]');
+  const rowIds = () => rows.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')!.slice('product-row-'.length)));
+
+  await expect(header).toHaveAttribute('aria-sort', 'ascending');
+  await expect(page.getByTestId('product-table-sort-name-asc')).toBeVisible();
+  await expect.poll(rowIds).toEqual(['mug', 'gift-card', 'tee', 'beanie']);
+
+  await page.getByTestId('product-table-sort-name').click();
+  await expect(header).toHaveAttribute('aria-sort', 'descending');
+  await expect(page.getByTestId('product-table-sort-name-desc')).toBeVisible();
+  await expect.poll(rowIds).toEqual(['beanie', 'tee', 'gift-card', 'mug']);
+});

@@ -8,7 +8,10 @@ import { Stack } from 'expo-router';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, ProductTable, SearchInput, useProductsScreenColumns, useT } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, resolvePrice, useProductTraits, type TallyConnector } from '@tallyui/core';
-import { inCategory, listCategories, searchProducts } from '@tallyui/pos';
+import { inCategory, listCategories, searchProducts, type ProductSort } from '@tallyui/pos';
+
+// v2's Products screen opens sorted by Product name, A to Z, with the up arrow on that header.
+const DEFAULT_SORT: ProductSort = { field: 'name', dir: 'asc' };
 
 // Inline thumbnails, so the page needs no network.
 const square = (fill: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="${fill}"/></svg>`)}`;
@@ -68,7 +71,7 @@ function Table() {
       </View>
       {/* v2's Products table sits in a bordered card, as in CustomersList. */}
       <View testID="products-card" className="mx-3 flex-1 overflow-hidden rounded-lg border border-border bg-card">
-        <ProductTable items={shown} columns={columns} resizableColumns />
+        <ProductTable items={shown} columns={columns} defaultSort={DEFAULT_SORT} resizableColumns />
       </View>
       <Text testID="products-showing" className="self-end p-3 text-sm text-muted-foreground">
         {t('common.showing_of', { shown: shown.length, total: products.length })}
