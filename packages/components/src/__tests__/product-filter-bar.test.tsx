@@ -145,6 +145,52 @@ describe('termGroups', () => {
     render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} termGroups={[]} />);
     expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale']);
   });
+
+  describe('term rows draw v2 checkboxes', () => {
+    it('C1: both tag boxes are empty when nothing is picked', () => {
+      withTag();
+      press('filter-chip-tag');
+      for (const id of ['filter-chip-tag-t1-box', 'filter-chip-tag-t2-box']) {
+        const box = screen.getByTestId(id);
+        const classes = renderedClassName(box)?.split(' ');
+        expect(classes).toContain('border-border');
+        expect(classes).toContain('bg-card');
+        expect(classes).not.toContain('bg-primary');
+        expect(box.querySelector('svg')).toBeNull();
+      }
+    });
+
+    it('C2: only the picked tag is filled and ticked and its label stays the same', () => {
+      withTag({ value: 't2' });
+      press('filter-chip-tag');
+      const picked = screen.getByTestId('filter-chip-tag-t2-box');
+      const other = screen.getByTestId('filter-chip-tag-t1-box');
+      expect(renderedClassName(picked)?.split(' ')).toContain('bg-primary');
+      expect(renderedClassName(picked)?.split(' ')).toContain('border-primary');
+      expect(picked.querySelector('svg')).toBeTruthy();
+      expect(renderedClassName(other)?.split(' ')).toContain('bg-card');
+      expect(other.querySelector('svg')).toBeNull();
+      expect(screen.getByTestId('filter-chip-tag-t2').textContent).toBe('Organic');
+    });
+
+    it('C3: only the picked term in a group is filled and ticked', () => {
+      groups({ value: 'r' });
+      press('filter-chip-group-3');
+      const picked = screen.getByTestId('filter-chip-group-3-r-box');
+      const other = screen.getByTestId('filter-chip-group-3-b-box');
+      expect(renderedClassName(picked)?.split(' ')).toContain('bg-primary');
+      expect(picked.querySelector('svg')).toBeTruthy();
+      expect(renderedClassName(other)?.split(' ')).toContain('bg-card');
+      expect(other.querySelector('svg')).toBeNull();
+    });
+
+    it('C4: pressing a tag row still picks it once', () => {
+      const onChange = withTag();
+      press('filter-chip-tag');
+      press('filter-chip-tag-t1');
+      expect(onChange).toHaveBeenCalledExactlyOnceWith('t1');
+    });
+  });
 });
 
 describe('level="variations"', () => {

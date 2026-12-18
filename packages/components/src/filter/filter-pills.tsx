@@ -7,6 +7,7 @@ import { Pressable, Text, View } from 'react-native';
 import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
+import { CheckIcon } from '../ui/icon/check-icon';
 import { XIcon } from '../ui/icon/x-icon';
 import { useT } from '../i18n';
 
@@ -45,8 +46,10 @@ export function Chip({ id, on, label, icon, onClear, trigger }: {
 
 export type PillMenuEvent = { defaultPrevented: boolean; preventDefault: () => void }; // the web `contextmenu` event, as a chip menu reads it
 
-export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon, onLongPress, onContextMenu }: {
+export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon, checks = false, onLongPress, onContextMenu }: {
   icon?: ReactNode;
+  /** Rows draw v2's checkbox, filled on the picked term (WCPOS v2 MenuRow `checkbox`). */
+  checks?: boolean;
   /** Forwarded to the trigger: ProductFilterBar's chip menu (a long press; a right-click on web). */
   onLongPress?: () => void; onContextMenu?: (event: PillMenuEvent) => void;
   id: string; offLabel: string; placeholder: string; value?: string; options: FilterOption[];
@@ -66,11 +69,19 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
           <ComboboxInput testID={`${id}-search`} placeholder={placeholder} />
         </View>
         <ComboboxList>
-          {shown.map((option) => (
-            <ComboboxItem key={option.value} testID={`${id}-${option.value}`} value={option.value} label={option.label}>
+          {shown.map((option) => {
+            const picked = option.value === value;
+            return <ComboboxItem key={option.value} testID={`${id}-${option.value}`} value={option.value} label={option.label}
+              className={checks ? 'gap-2' : undefined}>
+              {checks ? (
+                <View testID={`${id}-${option.value}-box`} aria-hidden importantForAccessibility="no-hide-descendants"
+                  className={cn('size-5 items-center justify-center rounded-sm border', picked ? 'border-primary bg-primary' : 'border-border bg-card')}>
+                  {picked ? <CheckIcon size={12} className="text-primary-foreground" /> : null}
+                </View>
+              ) : null}
               <Text className="text-sm text-popover-foreground">{option.label}</Text>
-            </ComboboxItem>
-          ))}
+            </ComboboxItem>;
+          })}
           {shown.length === 0 ? <ComboboxEmpty /> : null}
         </ComboboxList>
       </ComboboxContent>
