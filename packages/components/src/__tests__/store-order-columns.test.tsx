@@ -123,6 +123,7 @@ describe('useStoreOrderColumns', () => {
 
   it('(s8) returns the visible ids in the fixed order, the default seven by default', () => {
     expect(columnsOf().map((c) => c.id)).toEqual([...DEFAULT_STORE_ORDER_COLUMNS]);
+    expect(DEFAULT_STORE_ORDER_COLUMNS).toEqual(['status', 'number', 'customer', 'billing', 'date_created', 'payment_method', 'total']);
     expect(columnsOf({ visible: ['total', 'register', 'status', 'date_paid'] }).map((c) => c.id))
       .toEqual(['status', 'date_paid', 'register', 'total']);
     expect(columnsOf({ visible: all }).map((c) => c.header)).toEqual(['Status', 'Order Number', 'Customer', 'Billing Address', 'Date Created',
@@ -155,7 +156,7 @@ describe('useStoreOrderColumns', () => {
     });
   });
 
-  it('(s10) the billing address cell', () => {
+  it('(s17) the billing address cell', () => {
     render(<Table options={{ visible: ['billing'] }} items={[
       order({ id: 'us', billingAddress: { firstName: 'Liam', lastName: 'Walsh', address1: '770 Spring Court',
         city: 'Santa Fe', state: 'NM', postcode: '87595', country: 'US' } }),
