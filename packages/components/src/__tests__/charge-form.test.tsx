@@ -1,14 +1,82 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { ChargeForm, type ChargeFormProps } from '../sale/charge-form';
+import { renderedClasses } from './fiber';
 
 afterEach(() => cleanup());
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const input = (name: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
 const taxClasses = [{ id: 'reduced', label: 'Reduced' }];
+
+describe('ChargeForm layout="dialog"', () => {
+  it('L1: keeps the group name and places the fields and unit toggle beside their keys', () => {
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('group', { name: 'Add fee' })).toBeTruthy();
+    expect(screen.queryByText('Add fee')).toBeNull();
+    for (const name of ['Name', 'Amount']) {
+      const row = screen.getByTestId(`charge-form-row-${name.toLowerCase()}`);
+      expect(renderedClasses(row.firstElementChild!)).toContain('w-32');
+      expect(within(row).getByText(name)).toBeTruthy();
+      expect(within(row).getByRole('textbox', { name })).toBeTruthy();
+    }
+    const amount = within(screen.getByTestId('charge-form-row-amount'));
+    expect(amount.getByTestId('charge-form-unit-amount')).toBeTruthy();
+    expect(amount.getByTestId('charge-form-unit-percent')).toBeTruthy();
+  });
+
+  it('L2: places Cancel before the submit in a bordered footer', () => {
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" onApply={vi.fn()} onClose={vi.fn()} />);
+    const cancel = screen.getByTestId('charge-form-cancel');
+    const submit = screen.getByTestId('charge-form-submit');
+    expect(cancel.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cancel.parentElement).toBe(submit.parentElement);
+    expect(renderedClasses(submit.parentElement!)).toContain('border-t');
+  });
+
+  it.each(['inline', 'dialog'] as const)('L3: %s applies the same fee and tax overrides and closes', (layout) => {
+    const onApply = vi.fn().mockReturnValue(null);
+    const onClose = vi.fn();
+    render(<ChargeForm currency="EUR" kind="fee" layout={layout} allowPercent pricesIncludeTax={false}
+      lineTax={{ none: true, classes: true }} taxClasses={taxClasses} onApply={onApply} onClose={onClose} />);
+    input('Name', ' Service ');
+    input('Amount', '2,50');
+    fireEvent.click(screen.getByRole('switch', { name: 'No tax' }));
+    click('Reduced');
+    fireEvent.click(screen.getByRole('switch', { name: 'Amount Includes Tax' }));
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Service', amountMinor: 250,
+      taxStatus: 'none', taxClass: 'reduced', amountIncludesTax: true });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('L4: switching to percent changes the unit and applies a percentage', () => {
+    const onApply = vi.fn().mockReturnValue(null);
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={onApply} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('charge-form-unit-percent'));
+    expect(screen.getByTestId('charge-form-currency').textContent).toBe('%');
+    input('Amount', '10');
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ percent: 10, amountMinor: 0 }));
+  });
+
+  it('L5: defaults to the inline heading, stacked fields and submit before Cancel', () => {
+    render(<ChargeForm currency="EUR" kind="fee" onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText('Add fee')).toBeTruthy();
+    expect(screen.queryByTestId('charge-form-row-name')).toBeNull();
+    const submit = screen.getByTestId('charge-form-submit');
+    const cancel = screen.getByTestId('charge-form-cancel');
+    expect(submit.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('L6: shows the shipping method row for shipping with methods', () => {
+    render(<ChargeForm currency="EUR" kind="shipping" layout="dialog" shippingMethods={[{ id: 'flat', label: 'Flat rate' }]}
+      onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(within(screen.getByTestId('charge-form-row-method')).getByText('Shipping Method')).toBeTruthy();
+  });
+});
 
 describe('ChargeForm', () => {
   it.each([['Fee', 'fee'], ['Shipping', 'shipping'], ['Custom item', 'custom']])('applies %s and closes', (label, kind) => {

@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { moneyInputText } from '../lib/money-input';
 import { spacePressProps } from '../lib/space-press';
+import { DialogFooter } from '../ui/dialog';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { parsePrice } from './price-form';
@@ -22,6 +23,9 @@ export interface ChargeFormProps {
   /** Given, the form is that kind only and the kind row is not shown (v2's separate Add Fee / Add Shipping /
    * Add Miscellaneous Product entries); absent, the form opens on Fee with the row. */
   kind?: 'fee' | 'shipping' | 'custom';
+  /** `'dialog'`: v2's Add Fee sheet body for a host Dialog: no heading (the host's DialogTitle carries it), a 128 px key column
+   *  beside each field and a bordered DialogFooter with Cancel then the submit; default `'inline'` is unchanged. */
+  layout?: 'inline' | 'dialog';
   /** Given, the form edits that charge: prefilled, titled `Edit <name>` as v2's record dialog. */
   initial?: { name: string; amountMinor: number; taxStatus?: 'taxable' | 'none'; taxClass?: string; percent?: number; amountIncludesTax?: boolean;
     sku?: string; methodId?: string; virtual?: boolean; downloadable?: boolean };
@@ -59,7 +63,7 @@ const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center 
 const DEFAULT_NAME_KEY: Record<'fee' | 'shipping' | 'custom', string> = { fee: 'pos_cart.fee', shipping: 'common.shipping', custom: 'common.product' };
 
 /** `onApply` returns a refusal to show inline, or null once applied. */
-export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, initial, sku, allowPercent,
+export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, layout = 'inline', initial, sku, allowPercent,
   pricesIncludeTax, shippingMethods, virtual, downloadable, skuMaxLength = ORDER_CUSTOM_LINE_SKU_MAX, onApply, onClose }: ChargeFormProps) {
   // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   useShortcutBlock(true);
@@ -132,22 +136,15 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   }
   const toggleIncludesTax = () => setIncludesTax(!includesTax);
   const toggleNoTax = () => setNoTax(!noTax);
-  return <View testID="charge-form" role="group" accessibilityLabel={title} className="gap-2 px-3 py-2">
-    <Text className="font-semibold text-foreground">{title}</Text>
-    {fixedKind === undefined ? <View className="flex-row gap-2">
-      {(['fee', 'shipping', 'custom'] as const).map((option) => <Pressable key={option} accessibilityRole="button"
-        accessibilityState={{ selected: kind === option }} aria-selected={kind === option} onPress={() => setKind(option)}
-        className={`${button} ${kind === option ? 'bg-primary' : 'bg-card'}`}>
-        <Text className={kind === option ? 'text-primary-foreground' : 'text-foreground'}>
-          {option === 'fee' ? t('pos_cart.fee') : option === 'shipping' ? t('common.shipping') : t('pos_cart.custom_item')}</Text>
-      </Pressable>)}
-    </View> : null}
-    <Label nativeID={NAME_LABEL_ID}>{t('common.name')}</Label>
-    <FontTextInput accessibilityLabelledBy={NAME_LABEL_ID} accessibilityLabel={t('common.name')} value={name} onChangeText={setName}
-      className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground" />
-    {/* v2's Shipping Method select (add-shipping.tsx, shipping-method-select.tsx); no method chosen sends none. */}
-    {showMethod ? <>
-      <Label nativeID={METHOD_LABEL_ID}>{t('pos_cart.shipping_method')}</Label>
+  const dialog = layout === 'dialog';
+  const inputClass = `min-w-0 ${dialog ? 'flex-1 ' : ''}rounded-md border border-border bg-background px-3 py-2 text-foreground`;
+  const nameLabel = <Label nativeID={NAME_LABEL_ID}>{t('common.name')}</Label>;
+  const nameField = <FontTextInput accessibilityLabelledBy={NAME_LABEL_ID} accessibilityLabel={t('common.name')} value={name} onChangeText={setName}
+    className={inputClass} />;
+  // v2's Shipping Method select (add-shipping.tsx, shipping-method-select.tsx); no method chosen sends none.
+  const methodLabel = <Label nativeID={METHOD_LABEL_ID}>{t('pos_cart.shipping_method')}</Label>;
+  const methodField = showMethod
+    ? (
       <Select value={method} onValueChange={(option) => { if (option) setMethodId(option.value); }}>
         <SelectTrigger testID="charge-form-method" accessibilityLabelledBy={METHOD_LABEL_ID} accessibilityLabel={t('pos_cart.shipping_method')}>
           <SelectValue placeholder={t('common.select_shipping_method')} className="text-sm text-foreground" />
@@ -157,21 +154,58 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
             label={option.label}><Text className="text-sm text-popover-foreground">{option.label}</Text></SelectItem>)}
         </SelectContent>
       </Select>
-    </> : null}
-    <Label nativeID={AMOUNT_LABEL_ID}>{t('common.amount')}</Label>
-    <View className="flex-row items-center rounded-md border border-border bg-background">
+    ) : null;
+  const amountLabel = <Label nativeID={AMOUNT_LABEL_ID}>{t('common.amount')}</Label>;
+  const amountField = (
+    <View className={`flex-row items-center rounded-md border border-border bg-background${dialog ? ' flex-1 min-w-0' : ''}`}>
       <Text testID="charge-form-currency" className="pl-3 text-muted-foreground">{percentMode ? '%' : currencySymbol(currency)}</Text>
       <FontTextInput accessibilityLabelledBy={AMOUNT_LABEL_ID} accessibilityLabel={t('common.amount')} value={text} onChangeText={setText} onSubmitEditing={apply}
         inputMode="decimal" className="min-w-0 flex-1 px-3 py-2 text-foreground" />
     </View>
-    {/* v2's AmountUnitToggle (amount-unit-toggle.tsx): the currency symbol or %, on Add Fee only. */}
-    {showUnit ? <View role="group" accessibilityLabel={t('pos_cart.amount_unit')} className="flex-row gap-2">
+  );
+  // v2's AmountUnitToggle (amount-unit-toggle.tsx): the currency symbol or %, on Add Fee only.
+  const unit = showUnit ? (
+    <View role="group" accessibilityLabel={t('pos_cart.amount_unit')} className="flex-row gap-2">
       {([false, true] as const).map((option) => <Pressable key={String(option)} testID={option ? 'charge-form-unit-percent' : 'charge-form-unit-amount'}
         accessibilityRole="button" accessibilityState={{ selected: unitPercent === option }} aria-selected={unitPercent === option}
         onPress={() => setUnitPercent(option)} className={`${button} ${unitPercent === option ? 'bg-primary' : 'bg-card'}`}>
         <Text className={unitPercent === option ? 'text-primary-foreground' : 'text-foreground'}>{option ? '%' : currencySymbol(currency)}</Text>
       </Pressable>)}
+    </View>
+  ) : null;
+  const skuLabel = <Label nativeID={SKU_LABEL_ID}>{t('common.sku')}</Label>;
+  const skuField = <FontTextInput testID="charge-form-sku-input" accessibilityLabelledBy={SKU_LABEL_ID} accessibilityLabel={t('common.sku')}
+    value={skuText} onChangeText={setSkuText} className={inputClass} />;
+  const skuRow = dialog ? <View testID="charge-form-row-sku" className="flex-row items-center gap-3">
+    <View className="w-32 shrink-0">{skuLabel}</View>
+    {skuField}
+  </View> : <>{skuLabel}{skuField}</>;
+  const submit = <Pressable testID="charge-form-submit" accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
+    <Text className="font-semibold text-primary-foreground">{t(initial ? 'common.save' : 'common.add_to_cart')}</Text></Pressable>;
+  const cancel = <Pressable testID="charge-form-cancel" accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
+    <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>;
+  return <View testID="charge-form" role="group" accessibilityLabel={title} className={dialog ? 'flex-1 gap-2' : 'gap-2 px-3 py-2'}>
+    {!dialog && <Text className="font-semibold text-foreground">{title}</Text>}
+    {fixedKind === undefined ? <View className="flex-row gap-2">
+      {(['fee', 'shipping', 'custom'] as const).map((option) => <Pressable key={option} accessibilityRole="button"
+        accessibilityState={{ selected: kind === option }} aria-selected={kind === option} onPress={() => setKind(option)}
+        className={`${button} ${kind === option ? 'bg-primary' : 'bg-card'}`}>
+        <Text className={kind === option ? 'text-primary-foreground' : 'text-foreground'}>
+          {option === 'fee' ? t('pos_cart.fee') : option === 'shipping' ? t('common.shipping') : t('pos_cart.custom_item')}</Text>
+      </Pressable>)}
     </View> : null}
+    {dialog ? <View testID="charge-form-row-name" className="flex-row items-center gap-3">
+      <View className="w-32 shrink-0">{nameLabel}</View>
+      {nameField}
+    </View> : <>{nameLabel}{nameField}</>}
+    {showMethod && (dialog ? <View testID="charge-form-row-method" className="flex-row items-center gap-3">
+      <View className="w-32 shrink-0">{methodLabel}</View>
+      <View className="min-w-0 flex-1">{methodField}</View>
+    </View> : <>{methodLabel}{methodField}</>)}
+    {dialog ? <View testID="charge-form-row-amount" className="flex-row items-center gap-3">
+      <View className="w-32 shrink-0">{amountLabel}</View>
+      {amountField}{unit}
+    </View> : <>{amountLabel}{amountField}{unit}</>}
     {/* v2's "Amount Includes Tax" switch on Add Fee and Add Shipping (add-fee.tsx, add-shipping.tsx). */}
     {showIncludesTax ? <Pressable accessibilityRole="switch" accessibilityLabel={t('pos_cart.amount_includes_tax')}
       accessibilityState={{ checked: includesTax }} aria-checked={includesTax} onPress={toggleIncludesTax}
@@ -192,12 +226,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       </View> : null}
     </>}
     {/* v2's "+ SKU" add-row (add-misc-product.tsx) on the custom item. */}
-    {showSku ? skuOpen ? <>
-      <Label nativeID={SKU_LABEL_ID}>{t('common.sku')}</Label>
-      <FontTextInput testID="charge-form-sku-input" accessibilityLabelledBy={SKU_LABEL_ID} accessibilityLabel={t('common.sku')}
-        value={skuText} onChangeText={setSkuText}
-        className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground" />
-    </> : <Pressable testID="charge-form-add-sku" accessibilityRole="button" onPress={() => setSkuOpen(true)}
+    {showSku ? skuOpen ? skuRow : <Pressable testID="charge-form-add-sku" accessibilityRole="button" onPress={() => setSkuOpen(true)}
       className={`${button} bg-card self-start`}>
       <Text className="text-foreground">{`+ ${t('common.sku')}`}</Text></Pressable> : null}
     {kind === 'custom' && (['virtual', 'downloadable'] as const).map((key) => {
@@ -219,11 +248,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
         <Text className="text-foreground">{`+ ${label}`}</Text></Pressable>;
     })}
     {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
-    <View className="flex-row gap-2">
-      <Pressable accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
-        <Text className="font-semibold text-primary-foreground">{t(initial ? 'common.save' : 'common.add_to_cart')}</Text></Pressable>
-      <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
-        <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
-    </View>
+    {dialog ? <DialogFooter bordered className="-mx-6 mt-auto px-6">{cancel}{submit}</DialogFooter>
+      : <View className="flex-row gap-2">{submit}{cancel}</View>}
   </View>;
 }

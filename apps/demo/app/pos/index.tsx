@@ -19,6 +19,7 @@ const screens = [
   { href: '/pos/cart-panel', label: 'CartPanel' },
   { href: '/pos/sale-charges', label: 'Cart charges' },
   { href: '/pos/sale-note', label: 'Cart note' },
+  { href: '/pos/add-fee', label: 'Add Fee' },
   { href: '/pos/add-discount', label: 'Add Discount (coupon)' },
   // Product
   { href: '/pos/category-nav', label: 'CategoryNav' },

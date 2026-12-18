@@ -1,0 +1,90 @@
+import { expect, test } from '@playwright/test';
+import { parityShot } from './parity-shot';
+
+const DIR = 'docs/v2-parity/screens/tallyui/add-fee';
+let errors: string[] = [];
+
+test.use({ viewport: { width: 1280, height: 800 } });
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/pos/add-fee');
+  await expect(page.getByTestId('add-fee-applied')).toHaveText('No fee added');
+});
+test.afterEach(() => {
+  expect(errors).toEqual([]);
+});
+
+test('(F1) the full-height sheet opens on the left', async ({ page }) => {
+  await page.getByTestId('open-add-fee').click();
+  const dialog = page.getByTestId('add-fee-dialog');
+  await expect(dialog).toBeVisible();
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeLessThanOrEqual(1);
+  expect(box.height).toBeGreaterThanOrEqual(790);
+});
+
+test('(F2) the fields start 12 px after their 128 px keys', async ({ page }) => {
+  await page.getByTestId('open-add-fee').click();
+  const dialog = page.getByTestId('add-fee-dialog');
+  for (const name of ['Name', 'Amount']) {
+    const key = await dialog.evaluate((panel, label) => {
+      const leaf = [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === label)!;
+      const { width, right } = leaf.getBoundingClientRect();
+      return { width, right };
+    }, name);
+    // The Amount field's border surrounds both the currency symbol and the textbox.
+    const left = await dialog.getByRole('textbox', { name }).evaluate((input, label) =>
+      (label === 'Amount' ? input.parentElement! : input).getBoundingClientRect().left, name);
+    expect(Math.abs(key.width - 128)).toBeLessThanOrEqual(1);
+    expect(Math.abs(left - key.right - 12)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('(F3) the bordered footer sits at the bottom with Cancel then Add to Cart on the right', async ({ page }) => {
+  await page.getByTestId('open-add-fee').click();
+  const { rule, gap, cancelRight, submitLeft, inset } = await page.getByTestId('add-fee-dialog').evaluate(dialog => {
+    const panel = dialog.getBoundingClientRect();
+    const submit = dialog.querySelector('[data-testid="charge-form-submit"]')!;
+    const footer = submit.parentElement!;
+    const cancel = dialog.querySelector('[data-testid="charge-form-cancel"]')!.getBoundingClientRect();
+    const button = submit.getBoundingClientRect();
+    return {
+      rule: getComputedStyle(footer).borderTopWidth, gap: panel.bottom - footer.getBoundingClientRect().bottom,
+      cancelRight: cancel.right, submitLeft: button.left, inset: panel.right - button.right,
+    };
+  });
+  expect(rule).toBe('1px');
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(24);
+  expect(cancelRight).toBeLessThanOrEqual(submitLeft);
+  expect(Math.abs(inset)).toBeLessThanOrEqual(32);
+});
+
+test('(F4) adding a fee closes the sheet and displays the applied amount', async ({ page }) => {
+  await page.getByTestId('open-add-fee').click();
+  const dialog = page.getByTestId('add-fee-dialog');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Service');
+  await dialog.getByRole('textbox', { name: 'Amount' }).fill('2.50');
+  await dialog.getByRole('button', { name: 'Add to Cart' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('add-fee-applied')).toHaveText('Fee Service €2.50');
+});
+
+test('(F5) Cancel closes the sheet without adding a fee', async ({ page }) => {
+  await page.getByTestId('open-add-fee').click();
+  await page.getByTestId('charge-form-cancel').click();
+  await expect(page.getByTestId('add-fee-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('add-fee-applied')).toHaveText('No fee added');
+});
+
+test('(shots) the Add Fee sheet, light and dark', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/pos/add-fee');
+    await page.getByTestId('open-add-fee').click();
+    await expect(page.getByTestId('add-fee-dialog')).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: parityShot(`${DIR}/tallyui-fee-${colorScheme}.jpg`), type: 'jpeg', quality: 70 });
+  }
+});
