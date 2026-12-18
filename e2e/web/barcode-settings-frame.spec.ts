@@ -18,6 +18,8 @@ test.describe('at 1280x800', () => {
   test('F1: the section list sits beside the Barcode Scanning card', async ({ page }) => {
     await page.goto(ROUTE);
     await expect(page.getByTestId('settings-barcode-threshold')).toBeVisible();
+    await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('BarcodeScanningSettings', { exact: true })).toHaveCount(0);
     const nav = page.getByTestId('settings-nav');
     const card = page.getByTestId('settings-card');
     await expect(nav.getByTestId('settings-nav-barcode-scanning')).toHaveAttribute('aria-current', 'page');

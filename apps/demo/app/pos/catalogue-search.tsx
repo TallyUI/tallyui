@@ -27,7 +27,7 @@ function Sale() {
         searchDebounceMs={250} searchText={(p) => [p.metadata?.supplier_code]}
         onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
     </View>
-    {phone ? null : <View className="w-96 border-l border-border"><Cart sale={sale} /></View>}
+    {phone ? null : <View className="w-96 border-l border-border"><Cart sale={sale} lineEditor="popover" lineCommit="close" /></View>}
   </View>;
 }
 

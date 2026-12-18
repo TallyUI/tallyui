@@ -50,7 +50,7 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
           onSelect={(picked) => sale.setCustomer(picked ? { id: picked.id, name: picked.name, email: picked.email } : null)}
           className="min-w-0 flex-1" />
       </View>
-      <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} noteSheet={{}} />
+      <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} noteSheet={{}} />
       <OpenSaleTabs sales={openSales(sale.order, parked)} currency="EUR" onSelect={(id) => void sale.switchSale(id)}
         onNew={() => void sale.switchSale(null)} />
     </View>}

@@ -33,7 +33,7 @@ function Sale() {
       <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} variationsStyle="drill"
         onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
     </View>
-    <View testID="catalogue-drill-cart" className={phone ? 'h-72 border-t border-border' : 'w-96 border-l border-border'}><Cart sale={sale} /></View>
+    <View testID="catalogue-drill-cart" className={phone ? 'h-72 border-t border-border' : 'w-96 border-l border-border'}><Cart sale={sale} lineEditor="popover" lineCommit="close" /></View>
   </View>;
 }
 

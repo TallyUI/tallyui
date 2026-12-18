@@ -43,7 +43,7 @@ function Sale() {
           <MinTargetBand square />
         </IconButton>} />
     </View>
-    {phone ? null : <View className="w-96 border-l border-border"><Cart sale={sale} /></View>}
+    {phone ? null : <View className="w-96 border-l border-border"><Cart sale={sale} lineEditor="popover" lineCommit="close" /></View>}
     <AddedToCartToast added={added} />
   </View>;
 }
