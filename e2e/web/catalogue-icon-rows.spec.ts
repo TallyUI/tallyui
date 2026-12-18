@@ -15,6 +15,11 @@ test.describe('Catalogue icon rows', () => {
     const box = await notice.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(36);
     expect(box!.height).toBeLessThanOrEqual(48);
+    await expect(
+      notice.locator(
+        'svg path[d="M5 13a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"]',
+      ),
+    ).toHaveCount(1);
   });
 
   test('the search row ends with scan, view toggle and product settings icons', async ({ page }) => {
