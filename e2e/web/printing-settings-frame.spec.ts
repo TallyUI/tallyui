@@ -55,6 +55,20 @@ test.describe('at 1280x800', () => {
     await expect(page).toHaveURL(/\/pos\/barcode-scanning-settings/);
     await expect(page.getByTestId('settings-barcode-threshold')).toBeVisible();
   });
+
+  test("P6: the sections are flat, split by rules, rows at the title's edge", async ({ page }) => {
+    await page.goto(ROUTE);
+    const card = page.getByTestId('settings-card');
+    const heading = await card.getByRole('heading', { name: 'Printers', exact: true }).boundingBox();
+    for (const id of ['printer-row-front-counter', 'template-row-thermal-80']) {
+      const row = await card.getByTestId(id).boundingBox();
+      expect(Math.abs(row!.x - heading!.x)).toBeLessThanOrEqual(1);
+    }
+    const receipt = card.getByTestId('printing-templates-receipt');
+    const printers = card.getByTestId('printing-printers');
+    expect(await receipt.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('1px');
+    expect(await printers.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
+  });
 });
 
 test.describe('at 375x667', () => {

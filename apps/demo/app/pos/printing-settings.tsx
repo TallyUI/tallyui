@@ -49,6 +49,7 @@ export default function PrintingSettingsScreen() {
       <Stack.Screen options={{ title: 'PrintingSettings' }} />
       <SettingsFrame active="printing" title="Printing">
         <PrintingSettings
+          variant="flat"
           printers={printers} testingIds={testingIds}
           onTest={onTest} onEdit={setEditing} onSetDefault={onSetDefault} onDelete={onDelete} onAdd={onAdd}
           onOpenHelp={onOpenHelp}
