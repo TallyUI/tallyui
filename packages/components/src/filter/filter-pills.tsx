@@ -46,6 +46,18 @@ export function Chip({ id, on, label, icon, onClear, trigger }: {
 
 export type PillMenuEvent = { defaultPrevented: boolean; preventDefault: () => void }; // the web `contextmenu` event, as a chip menu reads it
 
+/** v2's picker search (screens/v2/categories.jpg): a rounded bordered field whose focus is one 2 px primary border, as SearchInput's, not a strip ruled off the list. Lives inside the menu, so its focus state resets when the menu closes. */
+function PickerSearch({ id, placeholder }: { id: string; placeholder: string }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View testID={`${id}-search-field`} className={cn('m-1 h-[46px] flex-row items-center rounded-lg bg-card',
+      focused ? 'border-2 border-primary px-[11px]' : 'border border-border px-3')}>
+      <ComboboxInput testID={`${id}-search`} placeholder={placeholder}
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
+    </View>
+  );
+}
+
 export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon, checks = false, onLongPress, onContextMenu }: {
   icon?: ReactNode;
   /** Rows draw v2's checkbox, filled on the picked term (WCPOS v2 MenuRow `checkbox`). */
@@ -65,9 +77,7 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
       <Chip id={id} on={!!selected} label={selected?.label ?? offLabel} onClear={onClear} icon={icon}
         trigger={(label) => <ComboboxTrigger testID={id} className={TRIGGER_RESET} onLongPress={onLongPress} {...{ onContextMenu }}>{label}</ComboboxTrigger>} />
       <ComboboxContent testID={`${id}-menu`}>
-        <View className="border-b border-border px-2 py-1.5">
-          <ComboboxInput testID={`${id}-search`} placeholder={placeholder} />
-        </View>
+        <PickerSearch id={id} placeholder={placeholder} />
         <ComboboxList>
           {shown.map((option) => {
             const picked = option.value === value;
