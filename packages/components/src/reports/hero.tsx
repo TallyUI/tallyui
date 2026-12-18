@@ -4,14 +4,15 @@
  * companions Orders · Average order · Items) and the comparison labels of its `LEDGER.md`.
  * The bars are Views with theme token classes, so the chart takes its colours from the theme.
  */
-import type { JSX } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useState, type JSX } from 'react';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import { daysOf, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
 import { Card } from '../ui/card';
+import { WIDE_MIN_WIDTH } from './date-range-menu';
 import { dayLabel, type SalesFilters } from './filters-bar';
 
 export interface SalesHeroProps {
@@ -30,7 +31,7 @@ function Difference({ testID, text, diff, suffix }: { testID: string; text?: str
   const t = useT();
   const tone = text === undefined || diff === 0 ? 'text-muted-foreground' : diff > 0 ? 'text-success' : 'text-destructive';
   return (
-    <Text testID={testID} className={cn('text-sm', tone)} accessibilityLabel={text === undefined ? t('hero.no_comparison') : undefined}>
+    <Text testID={testID} className={cn('text-sm font-semibold', tone)} accessibilityLabel={text === undefined ? t('hero.no_comparison') : undefined}>
       {text === undefined ? NO_COMPARISON : suffix ? `${text} ${suffix}` : text}
     </Text>
   );
@@ -51,6 +52,8 @@ function compareLabel(filters: SalesFilters, t: ReturnType<typeof useT>, locale:
 export function SalesHero({ figures, filters, onFiltersChange, currency }: SalesHeroProps): JSX.Element {
   const t = useT();
   const locale = useIntlLocale();
+  const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
+  const [compareOpen, setCompareOpen] = useState(false);
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals, hourly } = figures;
@@ -70,38 +73,57 @@ export function SalesHero({ figures, filters, onFiltersChange, currency }: Sales
   const height = (gross: number) => `${max > 0 ? (Math.max(0, gross) / max) * 100 : 0}%` as const;
   const oneDay = filters.preset === 'today' || filters.preset === 'yesterday' || customDays(filters) === 1;
 
-  return (
-    <Card testID="sales-hero" className="gap-4 p-4">
-      <View className="flex-row flex-wrap items-end gap-3">
+  const figureRow = (
+    <View testID="hero-figures" className={wide ? 'flex-row items-center justify-between gap-6' : 'gap-5'}>
+      <View testID="hero-figure" className="gap-1">
         <Text testID="hero-total" className="text-4xl font-bold text-foreground">{money(totals.grossMinor)}</Text>
         <Difference testID="hero-delta" diff={pct ?? 0} suffix={label}
           text={pct === undefined ? undefined : pct === 0 ? '±0%' : signed(pct, (n) => `${n.toFixed(1)}%`)} />
       </View>
-      {oneDay ? (
-        <View className="flex-row gap-2">
-          {(['previous', 'week'] as const).map((compare) => {
-            const choose = () => onFiltersChange({ ...filters, compare });
-            return <Pressable key={compare} testID={`hero-compare-${compare}`} accessibilityRole="radio"
-              accessibilityState={{ checked: filters.compare === compare }}
-              onPress={choose} {...spacePressProps(choose)}
-              className={cn('rounded-md border border-border px-3 py-1', filters.compare === compare && 'bg-muted')}>
-              <Text className="text-sm text-foreground">{compareLabel({ ...filters, compare }, t, locale)}</Text>
-            </Pressable>;
-          })}
-        </View>
-      ) : (
-        <Text testID="hero-compare" className="text-sm text-muted-foreground">{label}</Text>
-      )}
-      <View className="flex-row flex-wrap gap-6">
+      <View testID="hero-companions" className={cn('flex-row gap-4', wide && 'flex-1')}>
         {companions.map(({ id, name, value, prev, format }) => (
-          <View key={id} className="gap-0.5">
-            <Text className="text-xs text-muted-foreground">{name}</Text>
-            <Text testID={`hero-${id}`} className="text-lg font-semibold text-foreground">{format(value)}</Text>
+          <View key={id} className="min-w-0 flex-1 gap-1">
+            <Text className="text-sm text-muted-foreground">{name}</Text>
+            <Text testID={`hero-${id}`} className="text-2xl font-semibold text-foreground">{format(value)}</Text>
             <Difference testID={`hero-${id}-delta`} diff={prev === undefined ? 0 : value - prev}
               text={prev === undefined ? undefined : signed(value - prev, format)} />
           </View>
         ))}
       </View>
+    </View>
+  );
+
+  const comparison = oneDay ? (
+    <View className="gap-1 self-start">
+      <Pressable testID="hero-compare" accessibilityRole="button" accessibilityState={{ expanded: compareOpen }}
+        onPress={() => setCompareOpen(!compareOpen)}
+        className="min-h-11 flex-row items-center self-start rounded-full border border-border bg-card px-3 active:opacity-80">
+        <Text className="text-sm text-foreground">{label}</Text>
+      </Pressable>
+      {compareOpen && (
+        <View testID="hero-compare-menu" className="rounded-md border border-border bg-card py-1">
+          {(['previous', 'week'] as const).map((compare) => {
+            const choose = () => { setCompareOpen(false); if (compare !== filters.compare) onFiltersChange({ ...filters, compare }); };
+            return <Pressable key={compare} testID={`hero-compare-${compare}`} accessibilityRole="radio"
+              accessibilityState={{ checked: filters.compare === compare }} aria-checked={filters.compare === compare}
+              onPress={choose} {...spacePressProps(choose)}
+              className={cn('px-3 py-2', filters.compare === compare && 'bg-muted')}>
+              <Text className="text-sm text-foreground">{compareLabel({ ...filters, compare }, t, locale)}</Text>
+            </Pressable>;
+          })}
+        </View>
+      )}
+    </View>
+  ) : (
+    <View testID="hero-compare" className="min-h-11 flex-row items-center self-start rounded-full border border-border bg-card px-3 opacity-60">
+      <Text className="text-sm text-foreground">{label}</Text>
+    </View>
+  );
+
+  return (
+    <Card testID="sales-hero" className="gap-5 p-4">
+      {figureRow}
+      {comparison}
       <View testID="hero-chart" className="h-40 flex-row items-end gap-1">
         {series.map((point, i) => (
           <View key={'hour' in point ? point.hour : point.day} className="h-full flex-1 flex-row items-end gap-0.5">

@@ -153,8 +153,10 @@ describe('Space presses each accessibilityRole site', () => {
     const onFiltersChange = vi.fn();
     const figures = salesFigures({ orders: [], range: filters.range, timezone: 'UTC' });
     render(<SalesHero figures={figures} filters={filters} onFiltersChange={onFiltersChange} currency="EUR" />);
+    fireEvent.click(screen.getByTestId('hero-compare'));
     space('hero-compare-week');
     expect(onFiltersChange).toHaveBeenCalledExactlyOnceWith({ ...filters, compare: 'week' });
+    expect(screen.queryByTestId('hero-compare-menu')).toBeNull();
   });
 
   it('SalesFiltersBar: Space chooses a filter option and closes the list', () => {
