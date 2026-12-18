@@ -1,12 +1,12 @@
 // WCPOS v2's orders table: eight columns, with v2's Cashier pills, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
-// in a bordered card below the search field and filter pills, with a Showing count under the card.
+// in a bordered card below the search field and v2's seven filter pills (cashier and store preselected), with a Showing count under the card.
 // On a phone the screen draws v2's two-line order rows.
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import {
   CalendarIcon, CreditCardIcon, DEFAULT_STORE_ORDER_COLUMNS, OrderFilterBar, type OrderFilterPill, OrderTable,
-  SearchInput, ShoppingCartCheckIcon, Text, UserIcon, useStoreOrderColumns, useStoreOrderListRow, useT,
+  SearchInput, ShoppingCartCheckIcon, Text, UserIcon, UserStarIcon, useStoreOrderColumns, useStoreOrderListRow, useT,
 } from '@tallyui/components';
 import type { OrderFilterField, StoreOrder, StoreOrderPayment } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
@@ -22,38 +22,43 @@ const card = (amountMinor: number): StoreOrderPayment => ({ method: 'pos_card', 
 
 // The demo's stand-in for a connector's cashier names. v2's orders.jpg shows Brenda Walsh.
 const CASHIERS: Record<string, string> = { usr_1: 'Brenda Walsh' };
+// The demo's stand-in for a connector's store names. v2's orders.jpg shows US Store.
+const STORES: Record<string, string> = { store_us: 'US Store' };
+// The demo's stand-in for a connector's register names.
+const REGISTERS: Record<string, string> = { reg_1: 'Register 1', reg_2: 'Register 2' };
 
 // Eight orders over two days; '#9' and '#10' show the Order Number sort is natural, not by character.
 const orders: StoreOrder[] = [
   demoOrder({ id: 'ord_9', reference: '#9', status: 'completed', customer: { id: 'cus_1', name: 'Ana Silva' },
-    cashierId: 'usr_1',
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_1',
     placedAt: '2026-12-01T09:12:00Z', payments: [cash(1250)], totalMinor: 1250 }),
   demoOrder({ id: 'ord_10', reference: '#10', status: 'refunded', customer: { id: 'cus_2', name: 'Ben Okafor' },
-    cashierId: 'usr_1',
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_2',
     billingAddress: { firstName: 'Ben', lastName: 'Okafor', address1: '42 Westwood Close', city: 'Adelaide',
       state: 'SA', postcode: '5183', country: 'AU' },
     placedAt: '2026-12-01T11:40:00Z', payments: [card(4800)], totalMinor: 4800, refunds: [{ id: 'ref_1', amountMinor: 4800 }] }),
   demoOrder({ id: 'ord_1001', reference: '#1001', status: 'completed', customer: null,
-    cashierId: 'usr_1',
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_1',
     billingAddress: { country: 'US' },
     placedAt: '2026-12-01T14:05:00Z', payments: [cash(899)], totalMinor: 899 }),
   demoOrder({ id: 'ord_1002', reference: '#1002', status: 'on-hold', customer: { id: 'cus_3', name: 'Chloé Martin' },
-    cashierId: 'usr_1',
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_1',
     billingAddress: { firstName: 'Chloé', lastName: 'Martin', company: 'Atelier Martin', address1: '12 rue de la Paix',
       postcode: '75002', city: 'Paris', country: 'FR' },
     placedAt: '2026-12-01T16:30:00Z', payments: [cash(5600), card(10000)], totalMinor: 15600 }),
   demoOrder({ id: 'ord_1004', reference: '#1004', status: 'processing', customer: { id: 'cus_4', name: 'Dev Patel' },
-    cashierId: 'usr_1',
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_2',
     billingAddress: { firstName: 'Dev', lastName: 'Patel', address1: '770 Spring Court', address2: 'Apt 4',
       city: 'Santa Fe', state: 'NM', postcode: '87595', country: 'US' },
     placedAt: '2026-12-02T08:55:00Z', payments: [card(2347)], totalMinor: 2347 }),
   demoOrder({ id: 'ord_1007', reference: '#1007', status: 'pos-open', customer: { id: 'cus_5', name: 'Ema Novak' },
-    cashierId: 'usr_1',
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_1',
     placedAt: '2026-12-02T10:20:00Z', payments: [cash(450)], totalMinor: 450 }),
   demoOrder({ id: 'ord_1009', reference: '#1009', status: 'completed', customer: { id: 'cus_6', name: 'Finn Byrne' },
-    cashierId: 'usr_1',
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_1',
     placedAt: '2026-12-02T12:45:00Z', payments: [cash(2210), card(5000)], totalMinor: 7210 }),
   demoOrder({ id: 'ord_1010', reference: '#1010', status: 'pending', customer: { id: 'cus_7', name: 'Gia Rossi' },
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_2',
     placedAt: '2026-12-02T15:10:00Z', payments: [card(3099)], totalMinor: 3099 }),
 ];
 
@@ -62,13 +67,17 @@ const timeFormat = new Intl.DateTimeFormat('en-AU', { hour: '2-digit', minute: '
 const shortDayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const dayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-// The demo's stand-in for a connector's `orderFilters`. It has no cashier, register or store filters.
-const FILTER_FIELDS: readonly OrderFilterField[] = ['status', 'paymentMethod', 'customerId', 'dateRange'];
-// v2's filter-bar pills use status cartDone, payment method card, customer customer, date range calendar.
+// The demo's stand-in for a connector's `orderFilters`, with v2's seven pills.
+const FILTER_FIELDS: readonly OrderFilterField[] = ['status', 'paymentMethod', 'customerId', 'cashierId', 'storeId', 'registerId', 'dateRange'];
+// v2 opens Orders filtered to the signed-in cashier and the current store (orders.jpg: Brenda Walsh, US Store).
+const INITIAL_FILTER: OrderFilterValue = { cashierId: 'usr_1', storeId: 'store_us' };
+// v2's filter-bar pills use status cartDone, payment method card, customer customer, cashier user-star, date range calendar.
+// The store and register pills draw none: the package has no store glyph, and v2's register pill has none.
 const pillIcon = (pill: OrderFilterPill) => {
   if (pill === 'status') return <ShoppingCartCheckIcon size={16} />;
   if (pill === 'paymentMethod') return <CreditCardIcon size={16} />;
   if (pill === 'customer') return <UserIcon size={16} />;
+  if (pill === 'cashier') return <UserStarIcon size={16} />;
   if (pill === 'date') return <CalendarIcon size={16} />;
   return null;
 };
@@ -91,6 +100,9 @@ const filterOptions = {
     .map((s) => ({ value: s, label: STATUS_LABELS[s] ?? s })),
   paymentMethod: [{ value: 'pos_cash', label: 'Cash', kind: 'cash' as const }, { value: 'pos_card', label: 'Card', kind: 'card' as const }],
   customer: distinct(orders.flatMap(({ customer: c }) => (c?.id ? [{ value: c.id, label: c.name ?? c.id }] : [])), (c) => c.value),
+  cashier: Object.entries(CASHIERS).map(([value, label]) => ({ value, label })),
+  store: Object.entries(STORES).map(([value, label]) => ({ value, label })),
+  register: Object.entries(REGISTERS).map(([value, label]) => ({ value, label })),
 };
 
 function matches(o: StoreOrder, f: OrderFilterValue): boolean {
@@ -99,6 +111,9 @@ function matches(o: StoreOrder, f: OrderFilterValue): boolean {
     // A split-tender demo order matches each of its methods; a connector filters on whatever method its platform records.
     && (f.paymentMethod === undefined || o.payments.some((p) => p.method === f.paymentMethod))
     && (f.customerId === undefined || o.customer?.id === f.customerId)
+    && (f.cashierId === undefined || o.cashierId === f.cashierId)
+    && (f.storeId === undefined || o.storeId === f.storeId)
+    && (f.registerId === undefined || o.registerId === f.registerId)
     && (f.dateRange === undefined || (f.dateRange.from <= day && day <= f.dateRange.to));
 }
 
@@ -111,7 +126,7 @@ function matchesQuery(o: StoreOrder, query: string): boolean {
 export default function OrderTableScreen() {
   const t = useT();
   const [opened, setOpened] = useState<string>();
-  const [filter, setFilter] = useState<OrderFilterValue>({});
+  const [filter, setFilter] = useState<OrderFilterValue>(INITIAL_FILTER);
   const [query, setQuery] = useState('');
   const relativeDay = (iso: string) => {
     const day = iso.slice(0, 10);
@@ -139,7 +154,7 @@ export default function OrderTableScreen() {
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('order_table.search_orders')}
           accessibilityLabel={t('order_table.search_orders_label')}
           testID="orders-search" className="max-w-xl" />
-        <OrderFilterBar value={filter} onChange={setFilter} fields={FILTER_FIELDS} options={filterOptions} timezone="UTC"
+        <OrderFilterBar value={filter} onChange={setFilter} fields={FILTER_FIELDS} initial={INITIAL_FILTER} options={filterOptions} timezone="UTC"
           now={() => DEMO_NOW} pillIcon={pillIcon} />
       </View>
       {/* v2 places the orders table inside a bordered card. */}
@@ -147,12 +162,13 @@ export default function OrderTableScreen() {
         <OrderTable items={items} columns={columns} getRowId={(o) => o.id} dayOf={dayOf} onOpen={(o) => setOpened(o.id)}
           listRow={listRow} resizableColumns />
       </View>
-      <View className="flex-row items-center justify-between p-3">
-        <Text testID="order-table-opened" className="text-sm text-muted-foreground">{opened ? `Opened ${opened}` : 'No order opened'}</Text>
+      <View className="flex-row items-center justify-end p-3">
         <Text testID="orders-showing" className="text-sm text-muted-foreground">
           {t('common.showing_of', { shown: items.length, total: orders.length })}
         </Text>
       </View>
+      {/* Hidden, for the e2e only; the demo has no order to open. */}
+      <Text testID="order-table-opened" style={{ display: 'none' }}>{opened ?? ''}</Text>
     </View>
   );
 }
