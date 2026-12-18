@@ -8,6 +8,8 @@ import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
 import { spacePressProps } from '../lib/space-press';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { useShortcut } from '../shell/shortcuts';
+import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
+import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { Text } from '../ui/text';
 
@@ -39,6 +41,11 @@ export interface OpenSaleTabsProps {
   /** Called with `true` when the tabs no longer fit the strip and must scroll, and with `false` when they fit again;
    * once both widths are measured, and then only on a change. v2 lets the host change its layout when the strip overflows. */
   onOverflowChange?: (overflowing: boolean) => void;
+  /** Called when the count cell is pressed. With it, the strip starts with v2's count cell while its tabs overflow:
+   * the number of open sales and a chevron, ruled off from the tabs. Open or close a list of every open sale from it. */
+  onShowAll?: () => void;
+  /** Whether that list is open: the cell reads expanded, sits on the muted fill and its chevron points down. Default `false`. */
+  showingAll?: boolean;
   /** Merged onto the bar's root, after its own classes, so an app can restyle it (for example `border-t-0 border-b` at the top). */
   className?: string;
 }
@@ -55,20 +62,22 @@ function who(sale: OpenSale, t: ReturnType<typeof useT>): string {
  * The open sales as cart tabs (v2 cart/tabs.tsx): who, then the awaiting store or Partly paid status, or else the total. The open sale's
  * tab is underlined even when it is the only one; a blank cart has no tab, the + cell is its tab and reads "New".
  */
-export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChange, className }: OpenSaleTabsProps): JSX.Element {
+export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChange, onShowAll, showingAll = false, className }: OpenSaleTabsProps): JSX.Element {
   const t = useT();
   const formatMoney = useFormatMoney();
   const now = useNowMs(AGE_TICK_MS);
   const widths = useRef<{ viewport?: number; content?: number; last?: boolean }>({});
+  const [overflowing, setOverflowing] = useState(false);
   const overflowCallback = useRef(onOverflowChange);
   overflowCallback.current = onOverflowChange;
   function report() {
-    const { viewport, content, last } = widths.current;
-    if (!overflowCallback.current || viewport === undefined || content === undefined) return;
-    const overflowing = content > viewport + 1;
-    if (overflowing !== last) {
-      overflowCallback.current(overflowing);
-      widths.current.last = overflowing;
+    const { viewport, content } = widths.current;
+    if (viewport === undefined || content === undefined) return;
+    const next = content > viewport + 1;
+    if (next !== widths.current.last) {
+      widths.current.last = next;
+      setOverflowing(next);
+      overflowCallback.current?.(next);
     }
   }
   const blank = !sales.some((sale) => sale.current);
@@ -116,9 +125,27 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
   } : undefined;
   // Already on the blank cart: + is a place, not an action (v2).
   const pressNew = () => { if (!blank) onNew(); };
+  const awaitingElsewhere = sales.some((sale) => !sale.current && sale.awaitingStore === true);
+  const countLabel = [
+    t('pos_cart.open_orders_count', { count: sales.length }),
+    ...(awaitingElsewhere ? [t('pos_checkout.awaiting_store')] : []),
+  ].join(', ');
   return (
     <View testID="open-sale-tabs" className={cn('h-14 flex-row items-stretch border-t border-border bg-card', className)}
       {...{ onKeyDown } /* RN's View types lack onKeyDown; react-native-web passes it to the div. */}>
+      {/* v2 cart/tabs.tsx: the count cell shows only while the strip overflows. */}
+      {onShowAll && overflowing && (
+        <Pressable testID="open-sales-count" accessibilityRole="button" aria-expanded={showingAll}
+          accessibilityState={{ expanded: showingAll }} accessibilityLabel={countLabel}
+          onPress={onShowAll} {...spacePressProps(onShowAll)}
+          className={cn('h-full min-w-14 flex-row items-center justify-center gap-1 border-r border-border px-2.5', showingAll && 'bg-muted')}>
+          <View testID="open-sales-count-pill" className="min-w-5 items-center rounded-full bg-muted px-1.5 py-0.5">
+            <Text className="text-xs font-semibold text-muted-foreground tabular-nums">{sales.length}</Text>
+          </View>
+          {awaitingElsewhere && <View testID="open-sales-awaiting" aria-hidden className="h-2 w-2 rounded-full bg-warning" />}
+          {showingAll ? <ChevronDownIcon size={16} className="text-muted-foreground" /> : <ChevronUpIcon size={16} className="text-muted-foreground" />}
+        </Pressable>
+      )}
       <ScrollView horizontal accessibilityRole="tablist" showsHorizontalScrollIndicator={false} className="min-w-0 flex-1"
         onLayout={(event) => { widths.current.viewport = event.nativeEvent.layout.width; report(); }}
         onContentSizeChange={(contentWidth) => { widths.current.content = contentWidth; report(); }}>

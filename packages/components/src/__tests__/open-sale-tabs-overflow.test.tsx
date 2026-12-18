@@ -1,9 +1,10 @@
 import { forwardRef } from 'react';
 import type { LayoutChangeEvent, ScrollView, ScrollViewProps } from 'react-native';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { OpenSale } from '@tallyui/pos';
 import { OpenSaleTabs } from '../sale/open-sale-tabs';
+import { renderedClassName } from './fiber';
 
 let scrollProps: ScrollViewProps;
 vi.mock('react-native', async (importOriginal) => {
@@ -89,4 +90,78 @@ it('(OV6) content measured before the layout waits for the layout', () => {
   expect(changed).not.toHaveBeenCalled();
   layout(300);
   expect(changed.mock.calls).toEqual([[true]]);
+});
+
+const sales = [{ ...sale('a'), current: false }, sale('b'), { ...sale('c'), current: false }];
+
+it('(CC1) hides the count before measurement and while the tabs fit', () => {
+  render(<OpenSaleTabs {...props} sales={sales} onShowAll={vi.fn()} />);
+  expect(screen.queryByTestId('open-sales-count')).toBeNull();
+  layout(300);
+  content(200);
+  expect(screen.queryByTestId('open-sales-count')).toBeNull();
+});
+
+it('(CC2) starts the overflowing strip with the count and calls only onShowAll when pressed', () => {
+  const onShowAll = vi.fn();
+  const onSelect = vi.fn();
+  const onNew = vi.fn();
+  render(<OpenSaleTabs sales={sales} currency="EUR" onSelect={onSelect} onNew={onNew}
+    onShowAll={onShowAll} onOverflowChange={vi.fn()} />);
+  layout(300);
+  content(500);
+  const cell = screen.getByTestId('open-sales-count');
+  expect(screen.getByTestId('open-sale-tabs').firstElementChild).toBe(cell);
+  expect(screen.getByTestId('open-sales-count-pill').textContent).toBe('3');
+  expect(cell.getAttribute('aria-label')).toBe('3 open');
+  expect(cell.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(cell);
+  expect(onShowAll).toHaveBeenCalledTimes(1);
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(onNew).not.toHaveBeenCalled();
+});
+
+it('(CC3) hides the count on overflow without onShowAll', () => {
+  render(<OpenSaleTabs {...props} sales={sales} onOverflowChange={vi.fn()} />);
+  layout(300);
+  content(500);
+  expect(screen.queryByTestId('open-sales-count')).toBeNull();
+});
+
+it('(CC4) removes the count when the tabs fit again', () => {
+  render(<OpenSaleTabs {...props} sales={sales} onShowAll={vi.fn()} />);
+  layout(300);
+  content(500);
+  expect(screen.getByTestId('open-sales-count')).not.toBeNull();
+  content(200);
+  expect(screen.queryByTestId('open-sales-count')).toBeNull();
+});
+
+it('(CC5) shows and announces the warning only when another sale is awaiting the store', () => {
+  const view = render(<OpenSaleTabs {...props} onShowAll={vi.fn()}
+    sales={sales.map((s) => ({ ...s, awaitingStore: s.id === 'a' }))} />);
+  layout(300);
+  content(500);
+  expect(screen.getByTestId('open-sales-awaiting')).not.toBeNull();
+  expect(screen.getByTestId('open-sales-count').getAttribute('aria-label')).toBe('3 open, Awaiting store');
+  view.rerender(<OpenSaleTabs {...props} onShowAll={vi.fn()}
+    sales={sales.map((s) => ({ ...s, awaitingStore: s.current }))} />);
+  expect(screen.queryByTestId('open-sales-awaiting')).toBeNull();
+  expect(screen.getByTestId('open-sales-count').getAttribute('aria-label')).toBe('3 open');
+});
+
+it('(CC6) reads expanded and takes the muted fill while showing all sales', () => {
+  render(<OpenSaleTabs {...props} sales={sales} onShowAll={vi.fn()} showingAll />);
+  layout(300);
+  content(500);
+  const cell = screen.getByTestId('open-sales-count');
+  expect(cell.getAttribute('aria-expanded')).toBe('true');
+  expect(renderedClassName(cell)).toContain('bg-muted');
+});
+
+it('(CC7) shows the count on overflow without onOverflowChange', () => {
+  render(<OpenSaleTabs {...props} sales={sales} onShowAll={vi.fn()} />);
+  layout(300);
+  content(500);
+  expect(screen.getByTestId('open-sales-count')).not.toBeNull();
 });
