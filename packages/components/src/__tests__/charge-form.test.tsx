@@ -10,14 +10,15 @@ afterEach(() => cleanup());
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const input = (name: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
 const taxClasses = [{ id: 'reduced', label: 'Reduced' }];
+const NAME_LABEL = { fee: 'Fee Name', shipping: 'Shipping Method Title', custom: 'Name' } as const;
 
 describe('ChargeForm layout="dialog"', () => {
-  it('L1: keeps the group name and places the fields and unit toggle beside their keys', () => {
+  it('L1: names no group of its own and places the fields and unit toggle beside their keys', () => {
     render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByRole('group', { name: 'Add fee' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Add fee' })).toBeNull();
     expect(screen.queryByText('Add fee')).toBeNull();
-    for (const name of ['Name', 'Amount']) {
-      const row = screen.getByTestId(`charge-form-row-${name.toLowerCase()}`);
+    for (const [suffix, name] of [['name', 'Fee Name'], ['amount', 'Amount']]) {
+      const row = screen.getByTestId(`charge-form-row-${suffix}`);
       expect(renderedClasses(row.firstElementChild!)).toContain('w-32');
       expect(within(row).getByText(name)).toBeTruthy();
       expect(within(row).getByRole('textbox', { name })).toBeTruthy();
@@ -41,7 +42,7 @@ describe('ChargeForm layout="dialog"', () => {
     const onClose = vi.fn();
     render(<ChargeForm currency="EUR" kind="fee" layout={layout} allowPercent pricesIncludeTax={false}
       lineTax={{ none: true, classes: true }} taxClasses={taxClasses} onApply={onApply} onClose={onClose} />);
-    input('Name', ' Service ');
+    input('Fee Name', ' Service ');
     input('Amount', '2,50');
     fireEvent.click(screen.getByRole('switch', { name: 'No tax' }));
     click('Reduced');
@@ -79,13 +80,50 @@ describe('ChargeForm layout="dialog"', () => {
 });
 
 describe('ChargeForm', () => {
-  it.each([['Fee', 'fee'], ['Shipping', 'shipping'], ['Custom item', 'custom']])('applies %s and closes', (label, kind) => {
+  it.each([
+    ['fee', 'Fee Name', 'Fee'],
+    ['shipping', 'Shipping Method Title', 'Shipping'],
+    ['custom', 'Name', 'Product'],
+  ] as const)('N1: shows the %s label and placeholder in both layouts', (kind, label, placeholder) => {
+    for (const layout of ['inline', 'dialog'] as const) {
+      render(<ChargeForm currency="EUR" kind={kind} layout={layout} onApply={vi.fn()} onClose={vi.fn()} />);
+      expect(screen.getByText(label)).toBeTruthy();
+      expect(screen.getByRole('textbox', { name: label }).getAttribute('placeholder')).toBe(placeholder);
+      cleanup();
+    }
+  });
+
+  it('N2: switching kinds updates the label and placeholder and keeps the typed name', () => {
+    render(<ChargeForm currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
+    input('Fee Name', 'Bag');
+    click('Shipping');
+    const shipping = screen.getByRole<HTMLInputElement>('textbox', { name: 'Shipping Method Title' });
+    expect(shipping.getAttribute('placeholder')).toBe('Shipping');
+    expect(shipping.value).toBe('Bag');
+    click('Custom item');
+    const custom = screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' });
+    expect(custom.getAttribute('placeholder')).toBe('Product');
+    expect(custom.value).toBe('Bag');
+  });
+
+  it('N3: names the inline edit group and prefills the shipping title', () => {
+    render(<ChargeForm currency="EUR" kind="shipping" initial={{ name: 'Courier', amountMinor: 500 }} onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Shipping Method Title' }).value).toBe('Courier');
+    expect(screen.getByRole('group', { name: 'Edit Courier' })).toBeTruthy();
+  });
+
+  it('N4: names the inline fee group Add fee', () => {
+    render(<ChargeForm currency="EUR" kind="fee" onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('group', { name: 'Add fee' })).toBeTruthy();
+  });
+
+  it.each([['Fee', 'fee'], ['Shipping', 'shipping'], ['Custom item', 'custom']] as const)('applies %s and closes', (label, kind) => {
     const onApply = vi.fn().mockReturnValue(null);
     const onClose = vi.fn();
     render(<ChargeForm currency="EUR" onApply={onApply} onClose={onClose} />);
     click(label);
     expect(screen.getByRole('button', { name: label }).getAttribute('aria-selected')).toBe('true');
-    input('Name', ' Wrapping ');
+    input(NAME_LABEL[kind], ' Wrapping ');
     input('Amount', '1,50');
     click('Add to Cart');
     expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind, name: 'Wrapping', amountMinor: 150,
@@ -99,7 +137,7 @@ describe('ChargeForm', () => {
       render(<ChargeForm currency="EUR" kind={kind} onApply={onApply} onClose={() => {}} />);
       for (const label of ['Fee', 'Shipping', 'Custom item']) expect(screen.queryByRole('button', { name: label })).toBeNull();
       expect(screen.getByRole('group', { name })).toBeTruthy();
-      input('Name', 'Wrapping');
+      input(NAME_LABEL[kind], 'Wrapping');
       input('Amount', '1');
       click('Add to Cart');
       expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind, name: 'Wrapping', amountMinor: 100,
@@ -124,7 +162,7 @@ describe('ChargeForm', () => {
     const onApply = vi.fn();
     const onClose = vi.fn();
     render(<ChargeForm currency="EUR" onApply={onApply} onClose={onClose} />);
-    input('Name', name);
+    input('Fee Name', name);
     input('Amount', amount);
     click('Add to Cart');
     expect(screen.getByRole('alert').textContent).toBe(message);
@@ -136,7 +174,7 @@ describe('ChargeForm', () => {
     for (const [kind, name] of [['fee', 'Fee'], ['shipping', 'Shipping'], ['custom', 'Product']] as const) {
       const onApply = vi.fn().mockReturnValue(null);
       render(<ChargeForm currency="EUR" kind={kind} onApply={onApply} onClose={() => {}} />);
-      input('Name', ' ');
+      input(NAME_LABEL[kind], ' ');
       input('Amount', '1');
       click('Add to Cart');
       expect(onApply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind, name }));
@@ -149,7 +187,7 @@ describe('ChargeForm', () => {
       ['shipping', 'Enter a price of 0 or more.']] as const) {
       const onApply = vi.fn().mockReturnValue(null);
       render(<ChargeForm currency="EUR" kind={kind} onApply={onApply} onClose={() => {}} />);
-      input('Name', 'Bag');
+      input(NAME_LABEL[kind], 'Bag');
       input('Amount', '-2');
       click('Add to Cart');
       expect(screen.getByRole('alert').textContent).toBe(message);
@@ -162,7 +200,7 @@ describe('ChargeForm', () => {
     for (const kind of ['fee', 'shipping', 'custom'] as const) {
       const onApply = vi.fn().mockReturnValue(null);
       render(<ChargeForm currency="EUR" kind={kind} onApply={onApply} onClose={() => {}} />);
-      input('Name', 'Bag');
+      input(NAME_LABEL[kind], 'Bag');
       input('Amount', '0');
       click('Add to Cart');
       if (kind === 'fee') {
@@ -192,7 +230,7 @@ describe('ChargeForm', () => {
     const onApply = vi.fn().mockReturnValue(null);
     render(<ChargeForm currency="EUR" lineTax={{ none: true, classes: true }} taxClasses={taxClasses}
       onApply={onApply} onClose={() => {}} />);
-    input('Name', 'Bag');
+    input('Fee Name', 'Bag');
     input('Amount', '1');
     fireEvent.click(screen.getByRole('switch', { name: 'No tax' }));
     click('Reduced');
@@ -218,7 +256,7 @@ describe('ChargeForm', () => {
     expect(screen.queryByRole('switch', { name: 'No tax' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Tax class' })).toBeNull();
     expect(screen.getByText("Shipping is taxed at the store's shipping tax class.")).toBeTruthy();
-    input('Name', 'Delivery');
+    input('Shipping Method Title', 'Delivery');
     input('Amount', '2');
     click('Add to Cart');
     expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'shipping', name: 'Delivery', amountMinor: 200,
@@ -242,7 +280,7 @@ describe('ChargeForm', () => {
       const onApply = mountShipping();
       expect(noTax()).toBeTruthy();
       expect(screen.queryByRole('group', { name: 'Tax class' })).toBeNull();
-      input('Name', 'Delivery');
+      input('Shipping Method Title', 'Delivery');
       input('Amount', '2');
       fireEvent.click(noTax());
       click('Add to Cart');
@@ -252,7 +290,7 @@ describe('ChargeForm', () => {
 
     it('C2: applied without toggling, the line stays taxable', () => {
       const onApply = mountShipping();
-      input('Name', 'Delivery');
+      input('Shipping Method Title', 'Delivery');
       input('Amount', '2');
       click('Add to Cart');
       expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'shipping', name: 'Delivery', amountMinor: 200,
@@ -305,7 +343,7 @@ describe('ChargeForm', () => {
     const onApply = vi.fn().mockReturnValue('This sale is being saved. Retry to finish it.');
     const onClose = vi.fn();
     render(<ChargeForm currency="EUR" onApply={onApply} onClose={onClose} />);
-    input('Name', 'Bag');
+    input('Fee Name', 'Bag');
     input('Amount', '1');
     click('Add to Cart');
     expect(screen.getByRole('alert').textContent).toBe('This sale is being saved. Retry to finish it.');
@@ -315,14 +353,15 @@ describe('ChargeForm', () => {
     expect(onApply).toHaveBeenCalledTimes(1);
   });
 
-  it("shows visible Name and Amount labels, translatable by the app's catalogue", () => {
+  it("shows visible name and Amount labels, translatable by the app's catalogue", () => {
     render(<ChargeForm currency="EUR" onApply={() => null} onClose={() => {}} />);
-    for (const name of ['Name', 'Amount']) expect(screen.getByText(name)).toBeTruthy();
-    for (const name of ['Name', 'Amount']) expect(screen.getByRole('textbox', { name })).toBeTruthy();
+    for (const name of ['Fee Name', 'Amount']) expect(screen.getByText(name)).toBeTruthy();
+    for (const name of ['Fee Name', 'Amount']) expect(screen.getByRole('textbox', { name })).toBeTruthy();
     cleanup();
-    render(<I18nProvider locale="fr" resources={{ fr: { 'common.name': 'Nom', 'common.amount': 'Montant' } }}>
+    render(<I18nProvider locale="fr" resources={{ fr: { 'pos_cart.fee_name': 'Nom des frais', 'common.amount': 'Montant' } }}>
       <ChargeForm currency="EUR" onApply={() => null} onClose={() => {}} /></I18nProvider>);
-    for (const name of ['Nom', 'Montant']) expect(screen.getByText(name)).toBeTruthy();
+    for (const name of ['Nom des frais', 'Montant']) expect(screen.getByText(name)).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Nom des frais' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Montant' })).toBeTruthy();
   });
 
@@ -332,7 +371,7 @@ describe('ChargeForm', () => {
     expect(screen.getByTestId('charge-form-currency').textContent).toBe('£');
     expect(screen.getByRole('textbox', { name: 'Amount' }).hasAttribute('placeholder')).toBe(false);
     for (const currency of ['EUR', '€']) expect(screen.queryByText(currency)).toBeNull();
-    input('Name', 'Bag');
+    input('Fee Name', 'Bag');
     input('Amount', '12.34');
     click('Add to Cart');
     expect(onApply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'Bag', amountMinor: 1234 }));
@@ -627,7 +666,7 @@ describe('ChargeForm reads the store money format (#1086)', () => {
 
     it('K-CAP9: an edited name over 255 is refused even when the initial name was long', () => {
       const onApply = sku({ kind: 'fee', initial: { name: 'F'.repeat(300), amountMinor: 100 } });
-      input('Name', 'G'.repeat(256));
+      input('Fee Name', 'G'.repeat(256));
       click('Save');
       expect(onApply).not.toHaveBeenCalled();
       expect(screen.getByRole('alert').textContent).toBe('Use at most 255 characters for the name.');

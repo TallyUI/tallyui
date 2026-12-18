@@ -23,7 +23,7 @@ export interface ChargeFormProps {
   /** Given, the form is that kind only and the kind row is not shown (v2's separate Add Fee / Add Shipping /
    * Add Miscellaneous Product entries); absent, the form opens on Fee with the row. */
   kind?: 'fee' | 'shipping' | 'custom';
-  /** `'dialog'`: v2's Add Fee sheet body for a host Dialog: no heading (the host's DialogTitle carries it), a 128 px key column
+  /** `'dialog'`: v2's Add Fee sheet body has no heading or name of its own (the host's DialogTitle names it), a 128 px key column
    *  beside each field and a bordered DialogFooter with Cancel then the submit; default `'inline'` is unchanged. */
   layout?: 'inline' | 'dialog';
   /** Given, the form edits that charge: prefilled, titled `Edit <name>` as v2's record dialog. */
@@ -57,10 +57,14 @@ const SKU_LABEL_ID = 'charge-form-sku-label';
 const METHOD_LABEL_ID = 'charge-form-method-label';
 
 const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center justify-center';
-/** A blank name takes v2's default for the kind: add-fee.tsx:71 (`pos_cart.fee`), add-shipping.tsx:73
+/** A blank name takes v2's default for the kind and the placeholder shows that default as v2's does: add-fee.tsx:71 (`pos_cart.fee`), add-shipping.tsx:73
  * (`common.shipping`) and add-misc-product.tsx:91 (`common.product`), WCPOS monorepo packages/core/src/screens/main/pos/cart. */
 /** The name is translated when applied and stored as given; a stored name is never translated again (ADR-102 D3). */
 const DEFAULT_NAME_KEY: Record<'fee' | 'shipping' | 'custom', string> = { fee: 'pos_cart.fee', shipping: 'common.shipping', custom: 'common.product' };
+/** v2's name labels in add-fee.tsx:99, add-shipping.tsx:97 and add-misc-product.tsx:181. */
+const NAME_LABEL_KEY: Record<'fee' | 'shipping' | 'custom', string> = {
+  fee: 'pos_cart.fee_name', shipping: 'pos_cart.shipping_method_title', custom: 'common.name',
+};
 
 /** `onApply` returns a refusal to show inline, or null once applied. */
 export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, layout = 'inline', initial, sku, allowPercent,
@@ -138,9 +142,9 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   const toggleNoTax = () => setNoTax(!noTax);
   const dialog = layout === 'dialog';
   const inputClass = `min-w-0 ${dialog ? 'flex-1 ' : ''}rounded-md border border-border bg-background px-3 py-2 text-foreground`;
-  const nameLabel = <Label nativeID={NAME_LABEL_ID}>{t('common.name')}</Label>;
-  const nameField = <FontTextInput accessibilityLabelledBy={NAME_LABEL_ID} accessibilityLabel={t('common.name')} value={name} onChangeText={setName}
-    className={inputClass} />;
+  const nameLabel = <Label nativeID={NAME_LABEL_ID}>{t(NAME_LABEL_KEY[kind])}</Label>;
+  const nameField = <FontTextInput accessibilityLabelledBy={NAME_LABEL_ID} accessibilityLabel={t(NAME_LABEL_KEY[kind])} value={name} onChangeText={setName}
+    placeholder={t(DEFAULT_NAME_KEY[kind])} placeholderTextColorClassName="accent-muted-foreground" className={inputClass} />;
   // v2's Shipping Method select (add-shipping.tsx, shipping-method-select.tsx); no method chosen sends none.
   const methodLabel = <Label nativeID={METHOD_LABEL_ID}>{t('pos_cart.shipping_method')}</Label>;
   const methodField = showMethod
@@ -184,7 +188,8 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     <Text className="font-semibold text-primary-foreground">{t(initial ? 'common.save' : 'common.add_to_cart')}</Text></Pressable>;
   const cancel = <Pressable testID="charge-form-cancel" accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
     <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>;
-  return <View testID="charge-form" role="group" accessibilityLabel={title} className={dialog ? 'flex-1 gap-2' : 'gap-2 px-3 py-2'}>
+  return <View testID="charge-form" role={dialog ? undefined : 'group'} accessibilityLabel={dialog ? undefined : title}
+    className={dialog ? 'flex-1 gap-2' : 'gap-2 px-3 py-2'}>
     {!dialog && <Text className="font-semibold text-foreground">{title}</Text>}
     {fixedKind === undefined ? <View className="flex-row gap-2">
       {(['fee', 'shipping', 'custom'] as const).map((option) => <Pressable key={option} accessibilityRole="button"

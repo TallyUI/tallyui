@@ -699,7 +699,7 @@ describe.each(CHARGE_LOCALES)('charge form %s', (_, wrap, c) => {
 
   it('D3: a typed name is sent as typed, and a stored name is sent back untranslated', () => {
     const { unmount } = render(wrap(<ChargeForm currency="EUR" kind="fee" onApply={onApply} onClose={vi.fn()} />));
-    typeIn('Name', 'Sac');
+    typeIn('Fee Name', 'Sac');
     typeIn('Amount', '1');
     fireEvent.click(screen.getByRole('button', { name: 'Add to Cart' }));
     expect(sentName()).toBe('Sac');

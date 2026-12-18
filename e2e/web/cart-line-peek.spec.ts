@@ -15,7 +15,7 @@ test.describe('Cart line strip (refill r4 13b)', () => {
     await page.getByRole('button', { name: 'Add charge', exact: true }).click();
     const form = page.getByTestId('charge-form');
     await form.getByRole('button', { name: 'Fee', exact: true }).click();
-    await form.getByRole('textbox', { name: 'Name' }).fill('Bag');
+    await form.getByRole('textbox', { name: 'Fee Name' }).fill('Bag');
     await form.getByRole('textbox', { name: 'Amount' }).fill('0.20');
     await form.getByRole('button', { name: 'Add to Cart' }).click();
     await expect(form).toHaveCount(0);

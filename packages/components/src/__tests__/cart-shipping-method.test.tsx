@@ -15,7 +15,7 @@ function addShipping(methods?: typeof shippingMethods, pick?: string) {
   act(() => sale.add(blue, traits));
   click('Add charge');
   click('Shipping');
-  change('Name', 'Delivery');
+  change('Shipping Method Title', 'Delivery');
   if (pick) {
     fireEvent.click(screen.getByTestId('charge-form-method'));
     fireEvent.click(screen.getByTestId(`charge-form-method-${pick}`));

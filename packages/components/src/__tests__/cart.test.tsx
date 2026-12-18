@@ -19,6 +19,7 @@ vi.mock('react-native', async (importOriginal) => ({
   useWindowDimensions: () => dimensions,
 }));
 
+const NAME_LABEL = { Fee: 'Fee Name', Shipping: 'Shipping Method Title', 'Custom item': 'Name' } as const;
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' })!;
 // The line's Price action, not the Price column head.
 const notHead = { ignore: '[role="columnheader"] *' };
@@ -52,10 +53,10 @@ describe('Cart', () => {
     expect(screen.getByRole('button', { name: 'Add charge' })).toBeTruthy();
     act(() => sale.add(blue, traits));
     const before = totals(sale.order);
-    for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40'], ['Custom item', 'Alteration', '3.60']]) {
+    for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40'], ['Custom item', 'Alteration', '3.60']] as const) {
       click('Add charge');
       click(kind);
-      fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: name } });
+      fireEvent.change(screen.getByRole('textbox', { name: NAME_LABEL[kind] }), { target: { value: name } });
       fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: amount } });
       click('Add to Cart');
       expect(screen.queryByTestId('charge-form')).toBeNull();
@@ -101,10 +102,10 @@ describe('Cart', () => {
   it("draws each charge in the cart's columns, after the lines", { timeout: 20_000 }, () => {
     render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => sale.add(blue, traits));
-    for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40']]) {
+    for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40']] as const) {
       click('Add charge');
       click(kind);
-      fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: name } });
+      fireEvent.change(screen.getByRole('textbox', { name: NAME_LABEL[kind] }), { target: { value: name } });
       fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: amount } });
       click('Add to Cart');
     }
@@ -122,17 +123,17 @@ describe('Cart', () => {
   it("edits a fee and a shipping charge from the row's strip", { timeout: 20_000 }, () => {
     render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => sale.add(blue, traits));
-    for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40']]) {
+    for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40']] as const) {
       click('Add charge');
       click(kind);
-      fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: name } });
+      fireEvent.change(screen.getByRole('textbox', { name: NAME_LABEL[kind] }), { target: { value: name } });
       fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: amount } });
       click('Add to Cart');
     }
     click('Edit total of Bag');
     click('Edit Bag');
     const feeForm = within(screen.getByRole('group', { name: 'Edit Bag' }));
-    expect(feeForm.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('Bag');
+    expect(feeForm.getByRole<HTMLInputElement>('textbox', { name: 'Fee Name' }).value).toBe('Bag');
     expect(feeForm.getByRole<HTMLInputElement>('textbox', { name: 'Amount' }).value).toBe('1.20');
     fireEvent.change(feeForm.getByRole('textbox', { name: 'Amount' }), { target: { value: '2.00' } });
     click('Save');
@@ -142,7 +143,7 @@ describe('Cart', () => {
     click('Edit total of Delivery');
     click('Edit Delivery');
     const shippingForm = within(screen.getByRole('group', { name: 'Edit Delivery' }));
-    fireEvent.change(shippingForm.getByRole('textbox', { name: 'Name' }), { target: { value: 'Courier' } });
+    fireEvent.change(shippingForm.getByRole('textbox', { name: 'Shipping Method Title' }), { target: { value: 'Courier' } });
     fireEvent.change(shippingForm.getByRole('textbox', { name: 'Amount' }), { target: { value: '3.00' } });
     click('Save');
     expect(sale.order.shipping).toMatchObject([{ name: 'Courier', amountMinor: 300 }]);
@@ -155,7 +156,7 @@ describe('Cart', () => {
     act(() => sale.add(blue, traits));
     click('Add charge');
     click('Fee');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Bag' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Fee Name' }), { target: { value: 'Bag' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1.20' } });
     click('Add to Cart');
     expect(screen.queryByRole('columnheader', { name: 'Price' })).toBeNull();
@@ -179,12 +180,12 @@ describe('Cart', () => {
     expect(screen.getAllByRole('group')).toHaveLength(1);
   });
 
-  it.each(['Fee', 'Shipping', 'Custom item'])('passes tax choices through to %s', (kind) => {
+  it.each(['Fee', 'Shipping', 'Custom item'] as const)('passes tax choices through to %s', (kind) => {
     render(<SaleHarness capabilities={{ orderCreate: 5, lineTax: { none: true, classes: true } }}>
       {(sale) => <Cart sale={sale} taxClasses={[{ id: 'reduced', label: 'Reduced' }]} />}</SaleHarness>);
     click('Add charge');
     click(kind);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Extra' } });
+    fireEvent.change(screen.getByRole('textbox', { name: NAME_LABEL[kind] }), { target: { value: 'Extra' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1' } });
     click('Reduced');
     fireEvent.click(screen.getByRole('switch', { name: 'No tax' }));
@@ -213,7 +214,7 @@ describe('Cart', () => {
     click('Shipping');
     expect(screen.getByRole('switch', { name: 'No tax' })).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Tax class' })).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Delivery' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Shipping Method Title' }), { target: { value: 'Delivery' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('switch', { name: 'No tax' }));
     click('Add to Cart');
@@ -226,7 +227,7 @@ describe('Cart', () => {
       {(sale) => <Cart sale={sale} taxClasses={[{ id: 'reduced', label: 'Reduced' }]} />}</SaleHarness>);
     click('Add charge');
     click('Shipping');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Delivery' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Shipping Method Title' }), { target: { value: 'Delivery' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '2' } });
     click('Add to Cart');
     expect(sale.order.shipping![0].taxStatus).not.toBe('none');
@@ -979,11 +980,11 @@ describe('Cart empty state (v2)', () => {
     expect(within(screen.getByTestId('cart-empty')).getByRole('alert').textContent).toBe(sale.error);
   });
 
-  it.each(['Fee', 'Shipping'])('keeps the heads and totals, and no empty line, for a cart with only a %s row', (kind) => {
+  it.each(['Fee', 'Shipping'] as const)('keeps the heads and totals, and no empty line, for a cart with only a %s row', (kind) => {
     render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     click('Add charge');
     click(kind);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Extra' } });
+    fireEvent.change(screen.getByRole('textbox', { name: NAME_LABEL[kind] }), { target: { value: 'Extra' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1' } });
     click('Add to Cart');
     expect(sale.order.lineItems).toEqual([]);
@@ -1048,7 +1049,7 @@ describe('Cart columns (v2 Cart Settings › Columns)', () => {
     function addFee(name: string, amount: string, { percent = false, toggleTax = false } = {}) {
       click('Add charge');
       const form = chargeForm('Add charge');
-      fireEvent.change(form.getByRole('textbox', { name: 'Name' }), { target: { value: name } });
+      fireEvent.change(form.getByRole('textbox', { name: 'Fee Name' }), { target: { value: name } });
       if (percent) fireEvent.click(form.getByTestId('charge-form-unit-percent'));
       if (toggleTax) fireEvent.click(form.getByRole('switch', { name: 'Amount Includes Tax' }));
       fireEvent.change(form.getByRole('textbox', { name: 'Amount' }), { target: { value: amount } });
@@ -1117,7 +1118,7 @@ describe('Cart columns (v2 Cart Settings › Columns)', () => {
       click('Add charge');
       click('Shipping');
       const form = chargeForm('Add charge');
-      fireEvent.change(form.getByRole('textbox', { name: 'Name' }), { target: { value: 'Courier' } });
+      fireEvent.change(form.getByRole('textbox', { name: 'Shipping Method Title' }), { target: { value: 'Courier' } });
       fireEvent.click(form.getByRole('switch', { name: 'Amount Includes Tax' }));
       fireEvent.change(form.getByRole('textbox', { name: 'Amount' }), { target: { value: '2.00' } });
       click('Add to Cart');
