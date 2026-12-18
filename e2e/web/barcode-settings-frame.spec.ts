@@ -76,7 +76,8 @@ test.describe('at 1280x800', () => {
     await page.goto(ROUTE);
     const header = await page.getByTestId('settings-card').locator('xpath=./*[1]').boundingBox();
     const title = await page.getByText('Scanning', { exact: true }).boundingBox();
-    const threshold = await page.getByTestId('settings-barcode-threshold').boundingBox();
+    // The testID is on the inner input; its parent is the bordered 44 px field.
+    const threshold = await page.getByTestId('settings-barcode-threshold').locator('xpath=..').boundingBox();
     expect(Math.abs(title!.y - (header!.y + header!.height) - 16)).toBeLessThanOrEqual(1);
     expect(Math.abs(threshold!.y - (title!.y + title!.height) - 8)).toBeLessThanOrEqual(1);
     const sound = await page.getByTestId('barcode-sound').boundingBox();
