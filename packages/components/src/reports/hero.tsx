@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
-import { daysOf, type SalesFigures } from '@tallyui/pos';
+import { daysOf, presetRange, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
@@ -25,6 +25,10 @@ export interface SalesHeroProps {
   chartMode?: 'period' | 'running';
   /** Called with the mode pressed in the hero's chart toggle (not called for the mode already shown). */
   onChartModeChange?: (mode: 'period' | 'running') => void;
+  /** The store's IANA zone, or 'device' (default). With `now`, it decides whether the shown day is today. */
+  timezone?: string;
+  /** The clock a live day's chart is cut at; defaults to the current time. */
+  now?: () => Date;
 }
 
 const NO_COMPARISON = '—';
@@ -54,12 +58,27 @@ function compareLabel(filters: SalesFilters, t: ReturnType<typeof useT>, locale:
   return t('hero.vs_last_weekday', { weekday });
 }
 
-export function SalesHero({ figures, filters, onFiltersChange, currency, chartMode, onChartModeChange }: SalesHeroProps): JSX.Element {
+// Mirrors pos `hourOf` for the store's wall-clock hour.
+function hourIn(date: Date, timezone: string): number {
+  const format = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone === 'device' ? undefined : timezone, hour: '2-digit', hour12: false,
+  });
+  return Number(format.formatToParts(date).find((part) => part.type === 'hour')!.value) % 24;
+}
+
+export function SalesHero({ figures, filters, onFiltersChange, currency, chartMode, onChartModeChange, timezone, now }: SalesHeroProps): JSX.Element {
   const t = useT();
   const locale = useIntlLocale();
   const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
   const [mode, setMode] = useState<'period' | 'running'>('period');
   const shownMode = chartMode ?? mode;
+  const modeRefs = { period: useRef<View>(null), running: useRef<View>(null) };
+  const chooseMode = (next: typeof shownMode) => {
+    if (next === shownMode) return;
+    setMode(next);
+    onChartModeChange?.(next);
+  };
+  const compareControl = useRef<View>(null);
   const pill = useRef<View>(null);
   const [compareOpen, setCompareOpen] = useState(false);
   const periodKey = `${filters.preset}|${filters.range.from}|${filters.range.to}`;
@@ -71,17 +90,27 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
   useEffect(() => {
     if (!compareOpen || Platform.OS !== 'web' || typeof document === 'undefined') return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || !(compareControl.current as unknown as HTMLElement | null)?.contains(document.activeElement)) return;
       setCompareOpen(false);
       (pill.current as unknown as { focus?: () => void } | null)?.focus?.();
     };
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => document.removeEventListener('keydown', onKeyDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
   }, [compareOpen]);
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals, hourly } = figures;
   const series = hourly ?? figures.series;
+  const clock = (now ?? (() => new Date()))();
+  const live = !!hourly && filters.range.from === filters.range.to && filters.range.from === presetRange('today', clock, timezone ?? 'device').from;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => setTick((tick) => tick + 1), 60_000);
+    return () => clearInterval(timer);
+  }, [live]);
+  const currentHour = live ? hourIn(clock, timezone ?? 'device') : undefined;
+  const currentSeries = currentHour === undefined ? series : series.filter((point) => !('hour' in point) || point.hour <= currentHour);
   const before = figures.comparison && figures.comparison.totals.orderCount > 0 ? figures.comparison.totals : undefined;
   const label = compareLabel(filters, t, locale);
   const grossDiff = before ? totals.grossMinor - before.grossMinor : 0;
@@ -93,7 +122,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
   ];
   const compareSeries = (hourly ? figures.comparison?.hourly : figures.comparison?.series) ?? [];
   const axisLabel = (point: (typeof series)[number]) => 'hour' in point ? `${String(point.hour).padStart(2, '0')}:00` : dayLabel(point.day, locale);
-  const [values, compareValues] = [series, compareSeries].map((points) => {
+  const [values, compareValues] = [currentSeries, compareSeries].map((points) => {
     let running = 0;
     return points.map(({ grossMinor }) => {
       if (shownMode === 'period') return grossMinor;
@@ -126,7 +155,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
   );
 
   const comparison = oneDay ? (
-    <View className="gap-1 self-start">
+    <View ref={compareControl} className="gap-1 self-start">
       <Pressable ref={pill} testID="hero-compare" accessibilityRole="button" accessibilityState={{ expanded: compareOpen }} aria-expanded={compareOpen}
         onPress={() => setCompareOpen(!compareOpen)}
         className="min-h-11 flex-row items-center self-start rounded-full border border-border bg-card px-3 active:opacity-80">
@@ -166,14 +195,20 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
           {(['period', 'running'] as const).map((option) => {
             const selected = shownMode === option;
             const second = option === 'running';
-            const choose = () => {
-              if (selected) return;
-              setMode(option);
-              onChartModeChange?.(option);
-            };
+            const choose = () => chooseMode(option);
+            const onKeyDown = Platform.OS === 'web' ? (event: KeyboardEvent) => {
+              if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+                return spacePressProps(choose).onKeyDown?.(event);
+              }
+              event.preventDefault();
+              const next = event.key === 'Home' ? 'period' : event.key === 'End' ? 'running' : second ? 'period' : 'running';
+              chooseMode(next);
+              modeRefs[next].current?.focus();
+            } : undefined;
             return (
               <Pressable key={option} testID={`hero-chart-toggle-${option}`} role="radio" aria-checked={selected}
-                accessibilityState={{ checked: selected }} onPress={choose} {...spacePressProps(choose)}
+                ref={modeRefs[option]} tabIndex={selected ? 0 : -1}
+                accessibilityState={{ checked: selected }} onPress={choose} {...{ onKeyDown }}
                 className={cn('min-h-11 flex-1 items-center justify-center px-3 py-1.5', second && 'border-l border-border', selected && 'bg-selected')}>
                 <Text className={cn('text-base font-medium', selected ? 'text-selected-foreground' : 'text-muted-foreground')}>
                   {second ? t('hero.running_total') : hourly ? t('hero.by_hour') : t('hero.by_day')}
@@ -190,7 +225,11 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
               <View testID={`hero-bar-compare-${i}`} className="flex-1 rounded-sm bg-muted-foreground opacity-30"
                 style={{ height: height(compareValues[i]) }} />
             )}
-            <View testID={`hero-bar-${i}`} className="flex-1 rounded-sm bg-primary" style={{ height: height(values[i]) }} />
+            {values[i] !== undefined ? (
+              <View testID={`hero-bar-${i}`} className="flex-1 rounded-sm bg-primary" style={{ height: height(values[i]) }} />
+            ) : (
+              <View testID={`hero-bar-slot-${i}`} className="flex-1" />
+            )}
           </View>
         ))}
       </View>
