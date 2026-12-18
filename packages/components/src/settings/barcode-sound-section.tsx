@@ -38,7 +38,7 @@ export function BarcodeSoundSection({ values, onChange, onTest }: BarcodeSoundPr
               <View key={theme} className="flex-row items-center gap-3 pl-4 py-3">
                 <RadioGroupItem value={theme} testID={`barcode-sound-theme-${theme}`} aria-label={t(labelKey)} />
                 <View className="flex-1 gap-0.5">
-                  <Text className="text-sm font-medium text-foreground" onPress={() => {
+                  <Text className="text-sm font-medium text-muted-foreground" onPress={() => {
                     if (theme !== values.theme) onChange({ theme });
                   }}>{t(labelKey)}</Text>
                   <Text className="text-xs text-muted-foreground">{t(descriptionKey)}</Text>

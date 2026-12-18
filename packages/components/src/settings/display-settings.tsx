@@ -87,7 +87,7 @@ function OptionRow({ id, testID, flat, label, onSelect, right }: OptionRowProps)
     <View testID={`${testID}-row`} className={flat ? 'flex-row items-center gap-3 py-3' : 'flex-row items-center gap-3 px-4 py-3'}>
       <RadioGroupItem value={id} testID={testID} aria-labelledby={labelID} />
       <View className="flex-1 gap-0.5">
-        <Text nativeID={labelID} className="text-sm font-medium text-foreground" onPress={onSelect}>{label}</Text>
+        <Text nativeID={labelID} className="text-sm font-medium text-muted-foreground" onPress={onSelect}>{label}</Text>
       </View>
       {right}
     </View>

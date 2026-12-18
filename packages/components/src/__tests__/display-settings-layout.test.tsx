@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { DisplaySettings, type DisplaySettingsProps } from '../settings';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
@@ -8,7 +8,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, Pressable: withClass(rn.Pressable), View: withClass(rn.View) };
+  return { ...rn, Pressable: withClass(rn.Pressable), View: withClass(rn.View), Text: withClass(rn.Text) };
 });
 
 const settings: DisplaySettingsProps['settings'] = { 'ui.theme': 'light', 'ui.scale': 'compact', 'ui.font': 'auto', 'ui.icons': 'auto' };
@@ -92,6 +92,20 @@ it("flat draws v2's ruled sections with no side padding", () => {
   expect(rows).toHaveLength(10);
   for (const row of rows) {
     expect(row.getAttribute('data-class')?.split(' ')).not.toContain('px-4');
+  }
+});
+
+it("draws each Fonts and Icons option label in muted ink, as v2's RadioGroupOption Label", () => {
+  render(display);
+  const rows = screen.getAllByTestId(/^settings-(fonts|icons)-[a-z0-9]+-row$/);
+  expect(rows.length).toBeGreaterThanOrEqual(6);
+  for (const row of rows) {
+    const radio = within(row).getByTestId(/^settings-(fonts|icons)-[a-z0-9]+$/);
+    const label = document.getElementById(radio.getAttribute('aria-labelledby')!);
+    const tokens = classesOf(label!);
+    expect(tokens).toContain('text-muted-foreground');
+    expect(tokens).toContain('font-medium');
+    expect(tokens).not.toContain('text-foreground');
   }
 });
 

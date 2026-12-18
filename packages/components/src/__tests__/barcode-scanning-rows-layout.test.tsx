@@ -60,6 +60,20 @@ describe('BarcodeScanningSettings row layout', () => {
     }
   });
 
+  it("(BR-INK) the sound theme option labels are muted, medium weight, as v2's RadioGroupOption Label", () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} sound={{
+      values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
+      onChange: vi.fn(), onTest: vi.fn(),
+    }} />);
+    for (const label of ['Classic', 'Checkout', 'Soft']) {
+      const tokens = screen.getByText(label, { exact: true }).getAttribute('data-class')?.split(' ');
+      expect(tokens).toContain('text-muted-foreground');
+      expect(tokens).toContain('text-sm');
+      expect(tokens).toContain('font-medium');
+      expect(tokens).not.toContain('text-foreground');
+    }
+  });
+
   it('(BR4) Direct connection: label in the column, None in the field column, link trigger', () => {
     render(<BarcodeScanningSettings values={values} onChange={vi.fn()} inputSources={{
       profiles: [], controls: { hid: device, serial: device }, onRemove: vi.fn(),
