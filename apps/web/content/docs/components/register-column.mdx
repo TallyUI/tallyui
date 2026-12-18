@@ -36,6 +36,9 @@ Renders the register picker, opening card, count content, or cart children accor
 | `registers` | `RegisterPickerRegister[]` | required | Register choices passed to `RegisterPicker` |
 | `onPick` | `(id: string) => void` | required | Handler passed to the picker for binding the selected register |
 | `pickerSwitchHint` | `boolean` | `false` | Passed to `RegisterPicker` as `switchHint` |
+| `pickerUnreachable` | `boolean` | `false` | Passed to `RegisterPicker` as `unreachable` |
+| `onPickerRetry` | `() => void` | --- | Passed to `RegisterPicker` as `onRetry` |
+| `onOpenRegisterGuide` | `() => void` | --- | Passed to `RegisterPicker` as `onOpenGuide` |
 | `currency` | `string` | required | ISO 4217 code forwarded to `OpenRegisterCard` |
 | `configuredFloatMinor` | `number \| null` | --- | Opening float in minor units forwarded to `OpenRegisterCard` |
 | `openCard` | `Pick<OpenRegisterCardProps, 'keypad' \| 'onLastClosure' \| 'onOpened'>` | --- | Spread onto the `OpenRegisterCard` it renders |

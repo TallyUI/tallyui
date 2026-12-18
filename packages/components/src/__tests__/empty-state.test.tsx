@@ -2,7 +2,7 @@ import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AccessibilityInfo, Platform } from 'react-native';
-import { AlertTriangleIcon, CheckIcon, EmptyState, InfoCircleIcon, SearchIcon } from '../ui';
+import { AlertTriangleIcon, CheckIcon, EmptyState, InfoCircleIcon, SearchIcon, Text } from '../ui';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -114,6 +114,23 @@ describe('EmptyState', () => {
     expect(glyph?.getAttribute('width')).toBe('48');
     expect(glyph?.getAttribute('height')).toBe('48');
     expect(glyph?.parentElement?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('E9: draws children in a row under the action', () => {
+    const action = { label: 'Clear filters', onPress: vi.fn() };
+    const { rerender } = render(
+      <EmptyState testID="e" title="Products" action={action}>
+        <Text>Retry</Text>
+        <Text>Guide</Text>
+      </EmptyState>,
+    );
+    const button = screen.getByTestId('e-action');
+    const row = button.nextElementSibling;
+    expect(row?.getAttribute('data-class')?.split(' ')).toContain('flex-row');
+    expect(screen.getByText('Retry').parentElement).toBe(row);
+    expect(screen.getByText('Guide').parentElement).toBe(row);
+    rerender(<EmptyState testID="e" title="Products" action={action} />);
+    expect(screen.getByTestId('e').lastElementChild).toBe(screen.getByTestId('e-action'));
   });
 
   it.each(['empty', 'no-results', 'failed'] as const)('E9: the %s title is a heading', (kind) => {
