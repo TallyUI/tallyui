@@ -81,10 +81,11 @@ interface OptionRowProps {
 }
 
 // The radio takes its name from the visible label, as v2's RadioGroupOption does, so the label is not read twice.
+// Flat rows use py-2 like RadioGroupOption in v2's theme settings, so the Icons rows pitch 36 px.
 function OptionRow({ id, testID, flat, label, onSelect, right }: OptionRowProps): JSX.Element {
   const labelID = `display-settings-option-${useId().replace(/:/g, '')}`;
   return (
-    <View testID={`${testID}-row`} className={flat ? 'flex-row items-center gap-3 py-3' : 'flex-row items-center gap-3 px-4 py-3'}>
+    <View testID={`${testID}-row`} className={flat ? 'flex-row items-center gap-3 py-2' : 'flex-row items-center gap-3 px-4 py-3'}>
       <RadioGroupItem value={id} testID={testID} aria-labelledby={labelID} />
       <View className="flex-1 gap-0.5">
         <Text nativeID={labelID} className="text-sm font-medium text-foreground" onPress={onSelect}>{label}</Text>
