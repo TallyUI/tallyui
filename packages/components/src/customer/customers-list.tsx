@@ -154,8 +154,8 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
       onLayout={fill.onLayout} onContentSizeChange={fill.onContentSizeChange}>
       {table ? <Table>
         <TableHeader testID={`${testID}-head`}><TableRow>
-          <TableHead style={{ flex: AVATAR_FLEX }} className="h-9 px-3 py-0" />
-          {COLUMNS.map(([label, flex]) => <TableHead key={label} style={{ flex }} className="h-9 justify-center px-3 py-0">
+          <TableHead style={{ flex: AVATAR_FLEX }} className="h-11 px-3 py-0" />
+          {COLUMNS.map(([label, flex]) => <TableHead key={label} style={{ flex }} className="h-11 justify-center px-3 py-0">
             <Text numberOfLines={1} className="text-xs uppercase tracking-wide text-muted-foreground">{t(label)}</Text>
           </TableHead>)}
           {onOpen ? <TableHead style={{ width: OPEN_WIDTH }} className="flex-none" /> : null}

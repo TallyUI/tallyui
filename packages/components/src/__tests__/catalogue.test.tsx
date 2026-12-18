@@ -144,6 +144,20 @@ describe('Catalogue', () => {
     const dateLabel = time.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
     expect(formatStockSyncTime(time, 'en-US', false, now)).toBe(`${dateLabel}, 16:05`);
   });
+  it('joins the date and time of another day as the locale does, not with a fixed comma', () => {
+    const time = new Date(2026, 8, 23, 16, 5);
+    const now = new Date(2026, 8, 24, 0, 1);
+    const intl = (l: string) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: false }).format(time);
+    expect(formatStockSyncTime(time, 'ja', false, now)).toBe(intl('ja'));
+    expect(formatStockSyncTime(time, 'ja', false, now)).not.toContain(', ');
+  });
+  it('formats a French date and time of another day together in French', () => {
+    const time = new Date(2026, 8, 23, 16, 5);
+    const now = new Date(2026, 8, 24, 0, 1);
+    const intl = (l: string) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: false }).format(time);
+    expect(formatStockSyncTime(time, 'fr', false, now)).toBe(intl('fr'));
+    expect(formatStockSyncTime(time, 'fr', false, now)).toContain('sept.');
+  });
   // Not ported from medusapos: "shows the last successful sync time with each stock label
   // (uses24hourClock=%s)" drove Catalogue's own device-clock reading (expo-localization's
   // getCalendars()), which TV6b replaced with an `hour12` prop the app now computes and passes

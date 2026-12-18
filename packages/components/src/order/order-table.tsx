@@ -156,7 +156,7 @@ export function OrderTable<Row>({
               <TableHead key={column.id} style={styleOf(column)} testID={`${testID}-head-${column.id}`}
                 onLayout={resizableColumns ? columnWidths.onHeadLayout(column.id) : undefined}
                 aria-label={resizableColumns ? column.header : undefined}
-                className={cn('h-9 justify-center px-3 py-0', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}
+                className={cn('h-11 justify-center px-3 py-0', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}
                 {...(column.sortValue ? { 'aria-sort': active
                   ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
                 {column.sortValue ? (
@@ -180,7 +180,7 @@ export function OrderTable<Row>({
               </TableHead>
             );
           })}
-          {onOpen ? <TableHead aria-label={t('common.actions')} style={{ width: OPEN_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
+          {onOpen ? <TableHead aria-label={t('common.actions')} style={{ width: OPEN_WIDTH }} className="h-11 flex-none px-3 py-0" /> : null}
         </TableRow>
       </TableHeader>}
       {loading && items.length === 0 ? (

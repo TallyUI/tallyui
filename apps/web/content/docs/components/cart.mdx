@@ -63,5 +63,7 @@ Pressing a product line's Total opens its strip onto Edit and Remove, as WCPOS v
 | `columns` | `CartColumnSettings` | — | WCPOS v2's Cart Settings › Columns: which columns show and in what order (`order`), the on-sale strike (`price.onSale`), a read-only Regular Price column, a Subtotal column off by default (quantity × unit price before discounts and coupons, `subtotal.show`), Split under a quantity above 1 (`quantity.split`) and the SKU under the name (`name.sku`); see [CartColumnHeads](/docs/components/cart-column-heads) |
 | `chargeTaxSwitch` | `boolean` | `true` | Shows [ChargeForm](/docs/components/charge-form)'s Amount Includes Tax switch on fees and shipping; pass `false` to hide it, so a new charge takes the store's tax mode. An existing charge keeps the flag it already has |
 | `shippingMethods` | `ReadonlyArray<{ id: string; label: string }>` | --- | The store's shipping methods, passed to [ChargeForm](/docs/components/charge-form)'s `shippingMethods`: adding or editing shipping shows the Shipping Method select, and the chosen id goes on the line as `methodId` |
+| `emptyIcon` | `ReactNode` | WCPOS v2's cart icon, 32 × 32, muted | The empty cart's icon, centred above `emptyText` and hidden from screen readers. Pass `null` for no icon |
+| `emptyText` | `string` | `Tap a product to start a sale` | The empty cart's message, styled like v2's EmptyState title with foreground colour, medium weight and centred alignment |
 
 The totals and the foot sit 8 px inside the cart's edge and 8 px apart, WCPOS v2's cart foot inset.

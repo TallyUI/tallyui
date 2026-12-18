@@ -209,6 +209,17 @@ describe('CustomersList table', () => {
     expect(created).not.toBe('');
   });
 
+  it('T-H11: every head, the avatar head included, is v2\'s 44 px (h-11), not h-9', () => {
+    render(<CustomersList {...props({ customers: [dan], layout: 'table' })} />);
+    const headers = head()!.querySelectorAll('[role="columnheader"]');
+    expect(headers).toHaveLength(6);
+    for (const node of Array.from(headers)) {
+      const classes = renderedClassName(node)!.split(/\s+/);
+      expect(classes).toContain('h-11');
+      expect(classes).not.toContain('h-9');
+    }
+  });
+
   it('T-A1: the avatar column is a weight-1 column like First name, its avatar at the left, 12 px in', () => {
     render(<CustomersList {...props({ customers: [dan], layout: 'table' })} />);
     const headers = head()!.querySelectorAll('[role="columnheader"]');

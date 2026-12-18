@@ -44,6 +44,7 @@ export { CalendarIcon } from './icon/calendar-icon';
 export { CreditCardIcon } from './icon/credit-card-icon';
 export { RefreshIcon } from './icon/refresh-icon';
 export { FiltersIcon } from './icon/filters-icon';
+export { LockIcon } from './icon/lock-icon';
 export { UserPlusIcon } from './icon/user-plus-icon';
 export { StoreIcon } from './icon/store-icon';
 export { Loader, loaderVariants, type LoaderProps } from './loader';
