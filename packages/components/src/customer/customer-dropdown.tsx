@@ -17,7 +17,7 @@ import { nearListEnd, useCustomerPages } from './use-customer-pages';
 
 /** line-popover.tsx's focus targets: here the search field and the rows. */
 const FOCUSABLE = 'button, [href], input, [tabindex]:not([tabindex="-1"])';
-const row = 'min-h-11 flex-row items-center gap-2 rounded-md px-2 py-1.5 web:focus:bg-accent';
+const row = 'min-h-11 flex-row gap-2 rounded-md px-2 py-1.5 web:hover:bg-primary/10 web:focus:bg-primary/10';
 
 export interface CustomerDropdownProps {
   /** The connector's searchCustomers, bound to its context by the app. `page` (1-based) asks for the next 50 when the cashier reaches the end of the list; absent means the first page. */
@@ -46,9 +46,11 @@ export interface CustomerDropdownProps {
   disabledReason?: string;
 }
 
-/** v2's GuestAvatar: the Guest is not a person, so a neutral glyph on a muted circle, never initials. */
-export function GuestGlyph() {
-  return <View className="h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><UserIcon size={14} className="text-muted-foreground" /></View>;
+/** v2's GuestAvatar: the Guest is not a person, so a neutral glyph on a muted circle, never initials. The dropdown row uses xs. */
+export function GuestGlyph({ size }: { size?: 'xs' } = {}) {
+  return <View className={cn(size === 'xs' ? 'h-5 w-5' : 'h-6 w-6', 'shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground')}>
+    <UserIcon size={size === 'xs' ? 12 : 14} className="text-muted-foreground" />
+  </View>;
 }
 
 /** v2's cart-header customer chip (the sale's customer, or Guest); it opens a search panel anchored under it, Guest first. */
@@ -59,6 +61,7 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
   // #1545 ruling (a): a picker silences chords while open
   useShortcutBlock(open);
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const t = useT();
   const pages = useCustomerPages({ search, browse, query, online, debounceMs, active: open, describe: (error) => customerErrorText(error, t), onError });
   const { customers, error } = pages;
@@ -69,7 +72,7 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
   };
 
   // Each open starts, and each close leaves, an empty query with no results.
-  const openChange = (next: boolean) => { setQuery(''); pages.clear(); setOpen(next); };
+  const openChange = (next: boolean) => { setQuery(''); setSearchFocused(false); pages.clear(); setOpen(next); };
   const pick = (customer: Customer | null) => { openChange(false); onSelect(customer); };
   const split = onEditAddress !== undefined && !open;
 
@@ -108,19 +111,22 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
         <Popover.Content testID="customer-dropdown" align="start" sideOffset={4} className="z-50 w-80 rounded-md border border-border bg-popover p-2 shadow-md outline-none">
           <Panel chip={chip} onClose={() => openChange(false)}>
-            <Input className="mb-2"><Input.Field accessibilityLabel={t('common.search_customers_label')} placeholder={t('common.search_customers')} testID="customer-dropdown-search"
-              value={query} onChangeText={setQuery} editable={online} /></Input>
+            {/* v2's dropdown field uses one 2 px primary border as in SearchInput (SEARCH-CLEAR-X) instead of the shared Input's offset ring. */}
+            <Input className={cn('mb-2 h-[46px]', searchFocused ? 'border-2 border-primary px-[11px] ring-0 ring-offset-0' : 'border border-input px-3')}>
+              <Input.Field accessibilityLabel={t('common.search_customers_label')} placeholder={t('common.search_customers')} testID="customer-dropdown-search"
+                value={query} onChangeText={setQuery} editable={online} onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} />
+            </Input>
             {!online && <Text className="text-sm text-muted-foreground">{t('customer_dropdown.offline')}</Text>}
             {error && <Text accessibilityRole="alert" className="text-sm text-destructive">{error}</Text>}
             {/* Guest first, always: v2's cart dropdown prepends it, so a search with no matches shows Guest alone. */}
             <ScrollView className="max-h-60" testID="customer-dropdown-list" onScroll={onScroll} scrollEventThrottle={16}>
-              <Pressable role="option" aria-selected={selected === null} testID="customer-dropdown-option-guest" accessibilityLabel={t('common.guest')} onPress={() => pick(null)} className={row}>
-                <GuestGlyph />
+              <Pressable role="option" aria-selected={selected === null} testID="customer-dropdown-option-guest" accessibilityLabel={t('common.guest')} onPress={() => pick(null)} className={cn(row, 'items-center')}>
+                <GuestGlyph size="xs" />
                 <Text className="text-foreground">{t('common.guest')}</Text>
               </Pressable>
               {customers.map((customer) => <Pressable key={customer.id} role="option" aria-selected={selected?.id === customer.id} testID={`customer-dropdown-option-${customer.id}`}
-                accessibilityLabel={customer.email ? t('customer_dropdown.option_label', { name: customer.name, email: customer.email }) : customer.name} onPress={() => pick(customer)} className={row}>
-                <Avatar tone="primary" className="h-6 w-6" fallback={avatarInitials(customer.name)} aria-hidden />
+                accessibilityLabel={customer.email ? t('customer_dropdown.option_label', { name: customer.name, email: customer.email }) : customer.name} onPress={() => pick(customer)} className={cn(row, 'items-start')}>
+                <Avatar tone="primary" size="xs" className="mt-0.5 shrink-0" fallback={avatarInitials(customer.name)} aria-hidden />
                 <View className="flex-1"><Text className="text-foreground">{customer.name}</Text>
                   {customer.email ? <Text className="text-sm text-muted-foreground">{customer.email}</Text> : null}</View>
               </Pressable>)}

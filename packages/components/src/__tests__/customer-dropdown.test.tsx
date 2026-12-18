@@ -37,6 +37,58 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe('CustomerDropdown', () => {
   const classOf = (node: Element) => renderedClassName(node)?.split(/\s+/);
 
+  it("CP1 customer rows carry the 20 px avatar beside the name line; Guest's glyph is 20 px", async () => {
+    render(ui(props({ browse: async () => [alice] })));
+    fireEvent.click(chip());
+    await advance();
+    const customer = screen.getByTestId('customer-dropdown-option-alice');
+    expect(classOf(customer)).toContain('items-start');
+    expect(classOf(customer)).not.toContain('items-center');
+    const avatar = classOf(customer.firstElementChild!);
+    expect(avatar).toEqual(expect.arrayContaining(['h-5', 'w-5', 'mt-0.5']));
+    expect(avatar).not.toContain('h-6');
+    const guest = screen.getByTestId('customer-dropdown-option-guest');
+    expect(classOf(guest)).toContain('items-center');
+    const glyph = classOf(guest.firstElementChild!);
+    expect(glyph).toEqual(expect.arrayContaining(['h-5', 'w-5']));
+    expect(glyph).not.toContain('h-6');
+  });
+
+  it('CP2 rows tint light primary on hover and focus, not grey', async () => {
+    render(ui(props({ browse: async () => [alice] })));
+    fireEvent.click(chip());
+    await advance();
+    for (const id of ['guest', 'alice']) {
+      const classes = classOf(screen.getByTestId(`customer-dropdown-option-${id}`));
+      expect(classes).toContain('web:hover:bg-primary/10');
+      expect(classes).toContain('web:focus:bg-primary/10');
+      expect(classes).not.toContain('web:focus:bg-accent');
+    }
+  });
+
+  it('CP3 the search field focuses to one 2px primary border, 46px tall, and blur restores it', () => {
+    render(ui(props()));
+    fireEvent.click(chip());
+    fireEvent.focus(field()!);
+    const focused = classOf(field()!.parentElement!);
+    expect(focused).toEqual(expect.arrayContaining(['border-2', 'border-primary', 'px-[11px]', 'h-[46px]', 'ring-0']));
+    expect(focused).not.toContain('ring-2');
+    expect(focused).not.toContain('ring-offset-2');
+    expect(focused).not.toContain('px-3');
+
+    fireEvent.blur(field()!);
+    const blurred = classOf(field()!.parentElement!);
+    expect(blurred).toEqual(expect.arrayContaining(['border', 'border-input', 'px-3', 'h-[46px]']));
+    expect(blurred).not.toContain('border-2');
+    expect(blurred).not.toContain('border-primary');
+    expect(blurred).not.toContain('ring-2');
+  });
+
+  it('CP4 the closed chip keeps the 24 px Guest glyph', () => {
+    render(ui(props({ selected: null })));
+    expect(classOf(chip().firstElementChild!)).toEqual(expect.arrayContaining(['h-6', 'w-6']));
+  });
+
   it('(SH1) the chip and its name can shrink; the label and pin cannot', () => {
     render(ui(props({ selected: alice, onEditAddress: vi.fn() })));
     for (const element of [chip(), chip().parentElement!, screen.getByText('Customer').parentElement!]) {
