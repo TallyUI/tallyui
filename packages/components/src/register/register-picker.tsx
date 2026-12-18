@@ -72,8 +72,10 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
   const centreContent = !showRows;
   return (
     <View testID="register-picker" className={className}>
+        {/* flex-1's zero flex-basis can collapse the native list when the host gives the picker no height.
+            Keep the content container flex-grow too. flex-1 clips the centred card's top on short screens. */}
         <ScrollView
-          className="flex-1"
+          className="flex-grow"
           contentContainerClassName={centreContent ? 'flex-grow justify-center' : undefined}
         >
           {unreachable ? (

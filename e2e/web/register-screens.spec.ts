@@ -370,3 +370,28 @@ for (const size of sizes) {
     });
   });
 }
+
+test.describe('register picker on a short landscape screen (640x360)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+  });
+
+  test("RegisterPicker never clips the unreachable gate card's top, and the guide link scrolls into reach", async ({ page }) => {
+    await page.goto('/pos/register/picker?state=unreachable');
+    const gate = page.getByTestId('register-picker-unreachable');
+    await expect(gate).toBeVisible();
+    const picker = await page.getByTestId('register-picker').boundingBox();
+    const card = await gate.boundingBox();
+    expect(picker).not.toBeNull();
+    expect(card).not.toBeNull();
+    expect(card!.y, `Gate card top ${card!.y} is above the picker top ${picker!.y}`).toBeGreaterThanOrEqual(picker!.y - 0.5);
+
+    const guide = page.getByTestId('register-picker-unreachable-guide');
+    await guide.scrollIntoViewIfNeeded();
+    await expect(guide).toBeInViewport();
+    await expectUncovered(page, 'register-picker-unreachable-guide');
+    await shoot(page, 'picker-unreachable', '640x360');
+    await guide.click();
+    await expect(page.getByTestId('register-picker-note')).toHaveText('guide');
+  });
+});
