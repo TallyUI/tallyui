@@ -74,7 +74,7 @@ describe('BarcodeScanningSettings row layout', () => {
     expect(none.textContent).toBe('None');
     const trigger = screen.getByTestId('scanner-advanced-trigger');
     expect(trigger.parentElement?.closest('[data-class~="lg:flex-1"]')).toBeTruthy();
-    expect(trigger.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['h-11', 'sm:ml-auto']));
+    expect(trigger.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['h-11', 'px-0', 'sm:ml-auto']));
     const text = within(trigger).getByText('Connect a scanner directly (advanced)').getAttribute('data-class')?.split(' ');
     expect(text).toContain('text-primary');
     expect(text).not.toContain('text-foreground');
@@ -103,6 +103,7 @@ describe('BarcodeScanningSettings row layout', () => {
     expect(tokens).toEqual(expect.arrayContaining(['flex-none', 'pl-4', 'sm:flex-1', 'lg:w-72', 'lg:flex-none']));
     expect(tokens).not.toContain('flex-1');
     const wrapper = screen.getByTestId('barcode-sound-volume').parentElement?.closest('[data-class~="lg:max-w-80"]');
+    expect(wrapper?.getAttribute('data-class')?.split(' ')).toContain('flex-1');
     const action = wrapper?.parentElement;
     expect(action?.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'flex-row']));
     expect(action).toBe(column?.nextElementSibling);
