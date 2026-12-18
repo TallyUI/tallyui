@@ -4,16 +4,14 @@ import { afterEach, expect, it } from 'vitest';
 import { OpenRegisterCard } from '../register/open-register-card';
 import { Input } from '../ui/input';
 import { createRegisterDb, RegisterHarness } from './register-harness';
+import { findFiber } from './fiber';
 
 afterEach(cleanup);
 
 function fieldClasses(testID: string) {
   const node = screen.getByTestId(testID);
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && fiber.type !== TextInput) fiber = fiber.return;
-  return fiber?.memoizedProps.className?.split(/\s+/);
+  const fiber = findFiber(node, (fiber) => fiber.type === TextInput);
+  return (fiber?.memoizedProps?.className as string | undefined)?.split(/\s+/);
 }
 
 it('allows a large-font Input.Field to shrink below its intrinsic width', () => {

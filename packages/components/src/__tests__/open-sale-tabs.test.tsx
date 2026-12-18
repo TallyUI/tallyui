@@ -5,19 +5,12 @@ import { formatMoney } from '@tallyui/core';
 import type { OpenSale } from '@tallyui/pos';
 import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
 import { OpenSaleTabs } from '../sale/open-sale-tabs';
+import { renderedClassName } from './fiber';
 
 const sale = (id: string, extra: Partial<OpenSale> = {}): OpenSale => ({
   id, itemCount: 1, totalMinor: 2250, paidMinor: 0, balanceDueMinor: 2250, current: false, ...extra,
 });
 const eur = (amount: number) => formatMoney({ amount, currency: 'EUR' });
-
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
 
 function renderTabs(sales: OpenSale[]) {
   const onSelect = vi.fn();

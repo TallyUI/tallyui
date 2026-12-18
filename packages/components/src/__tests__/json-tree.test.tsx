@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
 import { JsonTree } from '../record';
 import { IconSetProvider } from '../ui';
+import { findFiber, ownClassName } from './fiber';
 
 afterEach(cleanup);
 
@@ -69,11 +70,8 @@ it('colours each value by its type in both themes', () => {
     ['Infinity', '#268bd2', '#268bd2'], ['NaN', '#859900', '#3e8896'],
   ]) {
     const node = screen.getByText(text);
-    const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-    type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-    let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-    while (fiber && (typeof fiber.type === 'string' || !fiber.memoizedProps.className)) fiber = fiber.return;
-    expect(fiber?.memoizedProps.className?.split(' ')).toEqual(expect.arrayContaining([
+    const fiber = findFiber(node, (fiber) => typeof fiber.type !== 'string' && !!fiber.memoizedProps?.className);
+    expect((fiber?.memoizedProps?.className as string | undefined)?.split(' ')).toEqual(expect.arrayContaining([
       `text-[${light}]`, `dark:text-[${dark}]`,
     ]));
   }
@@ -219,14 +217,6 @@ it('(n3a) draws the copy button with the copy icon, not the ⧉ character, and s
   expect(copyText).toHaveBeenCalledWith(JSON.stringify({ city: 'Paris' }, null, 2));
 });
 
-// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with.
-function ownClassName(node: Element) {
-  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
-  return fiber?.memoizedProps.className ?? '';
-}
 const classes = (node: Element) => ownClassName(node).split(' ');
 
 it('(H1) hides each copy button on web until its own row is hovered or the button is focused', () => {
