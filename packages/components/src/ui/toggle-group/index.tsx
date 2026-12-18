@@ -64,7 +64,7 @@ const ToggleGroupItem = React.forwardRef<
           context.attached && 'web:focus-visible:ring-inset web:focus-visible:ring-offset-0',
           context.attached && index > 0 && 'border-l border-border',
           context.attached && !pressed && 'web:hover:bg-accent',
-          pressed && (context.attached ? 'bg-selected web:hover:bg-selected' : 'bg-accent text-accent-foreground'),
+          pressed && (context.attached ? 'bg-selected web:hover:bg-selected' : 'bg-muted text-accent-foreground'),
           className,
         )}
         {...props}

@@ -58,6 +58,20 @@ test.describe('Line price keypad over the till', () => {
     expect(style).toEqual({ backgroundColor: 'rgba(0, 0, 0, 0)', borderTopWidth: '0px' });
   });
 
+  test('light: the price keypad cell keys turn pale blue on hover', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/pos/sale-charges?editor=popover');
+    await page.getByRole('button', { name: 'Add Mug' }).click();
+    await expect(page.getByText('Mug', { exact: true })).toBeVisible();
+    await page.getByTestId('price-popover-trigger').first().click();
+    const key = page.getByTestId('price-popover-keypad-key-1');
+    await expect(key).toBeVisible();
+    const background = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(await background(key)).toBe('rgba(0, 0, 0, 0)');
+    await key.hover();
+    await expect.poll(() => background(key)).toBe('rgb(234, 244, 255)');
+  });
+
   test('dark: the price keypad sits on the card colour and its cell keys light one step up on hover', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.setViewportSize({ width: 1280, height: 720 });

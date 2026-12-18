@@ -28,7 +28,7 @@ export function FilterChip({ label, active, onPress, className }: FilterChipProp
         <Pressable
           className={cn(
             'rounded-full px-3 py-1.5',
-            active ? 'bg-primary' : 'bg-accent',
+            active ? 'bg-primary' : 'bg-muted',
             className,
           )}
         >
@@ -101,7 +101,7 @@ export function FilterChipGroup({ chips, onChipPress, className, ...viewProps }:
             <Pressable
               className={cn(
                 'rounded-full px-3 py-1.5',
-                chip.active ? 'bg-primary' : 'bg-accent',
+                chip.active ? 'bg-primary' : 'bg-muted',
               )}
             >
               <Text className={cn('text-xs font-semibold', chip.active ? 'text-primary-foreground' : 'text-muted-foreground')}>

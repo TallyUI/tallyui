@@ -8,6 +8,7 @@ import { forwardRef, type ElementType } from 'react';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { I18nProvider } from '../i18n';
 import { MovementSheet } from '../register/movement-sheet';
+import { renderedClasses } from './fiber';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
 vi.mock('react-native', async (importOriginal) => {
@@ -194,9 +195,17 @@ it('a chip fills the reason, a second tap clears it, and the reason records', as
     </RegisterHarness>,
   );
   fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '5' } });
+  const supplier = screen.getByTestId('movement-reason-supplier');
+  const inactive = renderedClasses(supplier);
+  expect(inactive).toContain('rounded-full');
+  expect(inactive).toContain('bg-muted');
+  expect(inactive).not.toContain('bg-accent');
   fireEvent.click(screen.getByTestId('movement-reason-supplier'));
   expect(reasonInput().value).toBe('Supplier');
   expect(pressed('movement-reason-supplier')).toBe('true');
+  const active = renderedClasses(supplier);
+  expect(active).toContain('rounded-full');
+  expect(active).toContain('bg-primary');
   fireEvent.click(screen.getByTestId('movement-reason-supplier'));
   expect(reasonInput().value).toBe('');
   expect(pressed('movement-reason-supplier')).toBe('false');

@@ -218,7 +218,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
                   setReason(on || other ? '' : label);
                   if (other) reasonRef.current?.focus();
                 }}
-                className={cn('rounded-full px-3 py-1.5', on ? 'bg-primary' : 'bg-accent')}>
+                className={cn('rounded-full px-3 py-1.5', on ? 'bg-primary' : 'bg-muted')}>
                 <Text className={cn('text-xs font-semibold', on ? 'text-primary-foreground' : 'text-muted-foreground')}>
                   {label}
                 </Text>

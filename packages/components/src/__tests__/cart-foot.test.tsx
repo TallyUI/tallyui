@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { CartFoot } from '../cart';
+import { renderedClasses } from './fiber';
 
 const total = { amount: 3125, currency: 'EUR' };
 const more = () => screen.getByRole('button', { name: 'More actions' });
@@ -91,6 +92,16 @@ describe('CartFoot note row', () => {
     expect(button).toBeTruthy();
     fireEvent.click(button);
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses a muted fill when the note row has focus', () => {
+    render(<CartFoot total={total} onCheckout={() => {}} note={{ text: 'Gift wrap', onPress: () => {} }} />);
+    const row = screen.getByTestId('cart-note-row');
+    fireEvent.focus(row);
+    const classes = renderedClasses(row);
+    expect(classes).toContain('min-h-9');
+    expect(classes).toContain('bg-muted');
+    expect(classes).not.toContain('bg-accent');
   });
 
   it('comes before the Checkout button in document order', () => {

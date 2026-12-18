@@ -115,7 +115,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         const selected = countedMinor === value;
         return (
           <Pressable key={testID} testID={testID} accessibilityRole="button" aria-pressed={selected}
-            className={cn('min-h-11 items-center justify-center rounded-full px-3', selected ? 'bg-primary' : 'bg-accent')}
+            className={cn('min-h-11 items-center justify-center rounded-full px-3', selected ? 'bg-primary' : 'bg-muted')}
             onPress={() => {
               setEnteredAmount(moneyInputText(value, currency, format));
               setFromChip(true);

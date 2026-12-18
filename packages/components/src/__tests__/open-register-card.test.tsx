@@ -14,6 +14,7 @@ import { MoneyFormatProvider } from '@tallyui/core';
 import { closeSession, writeClosure } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { OpenRegisterCard, type OpenRegisterCardProps } from '../register/open-register-card';
+import { renderedClasses } from './fiber';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
 let db: RegisterDb;
@@ -247,9 +248,20 @@ it('marks the matching chip as selected and names the opening variance', async (
   const last = await screen.findByTestId('open-register-chip-last');
   expect(configured.getAttribute('aria-pressed')).toBe('true');
   expect(last.getAttribute('aria-pressed')).toBe('false');
+  const lastClasses = renderedClasses(last);
+  expect(lastClasses).toContain('rounded-full');
+  expect(lastClasses).toContain('bg-muted');
+  expect(lastClasses).not.toContain('bg-accent');
   fireEvent.click(last);
   expect(configured.getAttribute('aria-pressed')).toBe('false');
   expect(last.getAttribute('aria-pressed')).toBe('true');
+  const configuredClasses = renderedClasses(configured);
+  expect(configuredClasses).toContain('rounded-full');
+  expect(configuredClasses).toContain('bg-muted');
+  expect(configuredClasses).not.toContain('bg-accent');
+  const selected = renderedClasses(last);
+  expect(selected).toContain('rounded-full');
+  expect(selected).toContain('bg-primary');
   expect(screen.getByTestId('opening-variance').textContent).toBe('Opening variance €370.10');
 });
 
