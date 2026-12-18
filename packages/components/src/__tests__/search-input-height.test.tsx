@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SearchInput } from '../input/search-input';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
@@ -35,5 +35,28 @@ describe('SearchInput height', () => {
     render(<SearchInput value="" onChangeText={() => {}} />);
     const classes = screen.getByRole('searchbox').parentElement!.getAttribute('data-class')!.split(/\s+/);
     expect(classes).toContain('border-border');
+  });
+
+  it('focus thickens the border to 2px primary and blur restores it', () => {
+    render(<SearchInput value="" onChangeText={() => {}} />);
+    const searchbox = screen.getByRole('searchbox');
+    const container = searchbox.parentElement!;
+
+    fireEvent.focus(searchbox);
+    const focused = container.getAttribute('data-class')!.split(/\s+/);
+    expect(focused).toContain('border-2');
+    expect(focused).toContain('border-primary');
+    expect(focused).toContain('px-[11px]');
+    expect(focused).not.toContain('border-border');
+    expect(focused).not.toContain('border-ring');
+    expect(focused).not.toContain('px-3');
+
+    fireEvent.blur(searchbox);
+    const blurred = container.getAttribute('data-class')!.split(/\s+/);
+    expect(blurred).toContain('border');
+    expect(blurred).toContain('border-border');
+    expect(blurred).toContain('px-3');
+    expect(blurred).not.toContain('border-2');
+    expect(blurred).not.toContain('border-primary');
   });
 });

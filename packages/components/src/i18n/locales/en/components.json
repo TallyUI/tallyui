@@ -1648,6 +1648,7 @@
 	"cash_tendered.label": "Cash Tendered",
 	"change_display.label": "Change Due",
 	"receipt_preview.item_quantity": "{name} x{quantity}",
+	"search_input.clear": "Clear search",
 	"session_card.cashier_fallback": "Cashier",
 	"session_card.expected": "Expected",
 	"session_card.print_failed": "Printing failed. Try again.",
