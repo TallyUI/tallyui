@@ -41,7 +41,7 @@ function templateData(template: ReceiptTemplate, sale: PrintableSale, context: S
   }
   const receipt = sale.kind === 'sent' ? buildReceiptData(sale.order, config, sale.stored)
     : sale.kind === 'pos' ? buildReceiptDataFromPosOrder(sale.order, config) : buildReceiptDataFromStoreOrder(sale.order, config);
-  return receiptTemplateData(receipt);
+  return receiptTemplateData(receipt, { locale: context.store?.locale });
 }
 
 /** Prints a store's fetched template from a sale. Throws for kind !== 'receipt'. */

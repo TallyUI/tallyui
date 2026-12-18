@@ -1,11 +1,11 @@
 import type { JSX } from 'react';
 import { Text } from 'react-native';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { orderReference } from './order-reference';
 
 export interface CheckoutTitleProps {
   order: { id: string; serverRefs?: { displayId?: string }; customer: { name: string } | null; createdAt: string };
-  /** Formatting locale; defaults to the device's. */
+  /** Formatting locale; defaults to the app's language (useIntlLocale). */
   locale?: string;
   /** 12- or 24-hour clock; defaults to the locale's. */
   hour12?: boolean;
@@ -17,11 +17,12 @@ export interface CheckoutTitleProps {
 // WCPOS v2's checkout-column.tsx title (PARITY.md:910); no skeleton because the sale is in memory.
 export function CheckoutTitle({ order, locale, hour12, now = new Date(), testID = 'checkout-title' }: CheckoutTitleProps): JSX.Element {
   const t = useT();
+  const appLocale = useIntlLocale();
   const created = new Date(order.createdAt);
   const rest = [order.customer?.name || t('common.guest')];
   if (!Number.isNaN(created.getTime())) {
-    rest.push(created.toDateString() === now.toDateString() ? t('pos_checkout.today') : created.toLocaleDateString(locale, { day: 'numeric', month: 'short' }));
-    rest.push(created.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12 }));
+    rest.push(created.toDateString() === now.toDateString() ? t('pos_checkout.today') : created.toLocaleDateString(locale ?? appLocale, { day: 'numeric', month: 'short' }));
+    rest.push(created.toLocaleTimeString(locale ?? appLocale, { hour: '2-digit', minute: '2-digit', hour12 }));
   }
   const separator = t('common.detail_separator');
   // Only the reference is bold, as in v2's title (#1954); the rest is normal weight.

@@ -8,6 +8,7 @@ import { formatMoney, type StoreSettings } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { catalogueEntries, orderDraftSchema, TaxProvider, taxProviderProps, useParkedSales, useSale } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { ParkedSales, type ParkedSalesProps } from '../sale/parked-sales';
 import { formatStockSyncTime } from '../sale/catalogue';
 
@@ -35,7 +36,7 @@ afterEach(async () => {
   await db.remove();
 });
 
-function renderSheet(overrides: Partial<Pick<ParkedSalesProps, 'parked' | 'onPark' | 'onResume'>> = {}) {
+function renderSheet(overrides: Partial<Pick<ParkedSalesProps, 'parked' | 'onPark' | 'onResume'>> = {}, wrapper?: React.ComponentType<{ children: React.ReactNode }>) {
   const onOpenChange = vi.fn();
   function Harness() {
     const [open, setOpen] = useState(true);
@@ -47,7 +48,7 @@ function renderSheet(overrides: Partial<Pick<ParkedSalesProps, 'parked' | 'onPar
     return <ParkedSales sale={sale} parked={parkedSales.parked} onDiscard={parkedSales.discard} currency="EUR" open={open} hour12={false}
       onOpenChange={(value) => { onOpenChange(value); setOpen(value); }} {...overrides} />;
   }
-  render(<TaxProvider {...taxProviderProps(pricing)}><Harness /><PortalHost /></TaxProvider>);
+  render(<TaxProvider {...taxProviderProps(pricing)}><Harness /><PortalHost /></TaxProvider>, { wrapper });
   return onOpenChange;
 }
 
@@ -90,6 +91,16 @@ it('disables Park for an empty cart, then stores the lines and shows their count
   expect(row.getByRole('button', { name: 'Discard parked sale' })).toBeTruthy();
   expect(screen.getByTestId('parked-sales')).toBeTruthy();
   expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+it('formats a previous parked sale in the app language', () => {
+  const parkedAt = '2025-02-12T10:42:00.000Z';
+  renderSheet({
+    parked: [{ id: 'previous', parkedAt, itemCount: 1, totalMinor: 1250, source: 'local' }],
+  }, ({ children }) => <I18nProvider locale="fr">{children}</I18nProvider>);
+  const row = within(screen.getByTestId('parked-row-previous'));
+  expect(row.getByText(formatStockSyncTime(new Date(parkedAt), 'fr', false))).toBeTruthy();
+  expect(row.queryByText(formatStockSyncTime(new Date(parkedAt), 'en', false))).toBeNull();
 });
 
 it('lists two parked sales newest first and only confirms one row at a time', async () => {

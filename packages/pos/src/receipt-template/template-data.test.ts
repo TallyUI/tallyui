@@ -34,6 +34,18 @@ const withPayments = (payments: ReceiptData['payments']) => ({ ...sale(), paymen
 const withTax = (totals: Partial<ReceiptData['totals']>) => { const receipt = sale(); return { ...receipt, totals: { ...receipt.totals, ...totals } }; };
 const rate = (label: string, amountMinor: number) => ({ label, ratePpm: 100000, amountMinor });
 
+it('formats the date with the requested locale, the device fallback or a custom formatter', () => {
+  const receipt = sale();
+  const date = new Date(receipt.header.date);
+  const styles = { dateStyle: 'medium', timeStyle: 'short' } as const;
+  const french = receiptTemplateData(receipt, { locale: 'fr_FR' }).order.date;
+  expect(french).toBe(new Intl.DateTimeFormat('fr-FR', styles).format(date));
+  expect(french).not.toBe(new Intl.DateTimeFormat('en-US', styles).format(date));
+  expect(receiptTemplateData(receipt, { locale: 'not a locale!!' }).order.date)
+    .toBe(new Intl.DateTimeFormat(undefined, styles).format(date));
+  expect(receiptTemplateData(receipt, { locale: 'fr_FR', formatDate: (iso) => iso }).order.date).toBe(receipt.header.date);
+});
+
 it('TD-G2a: cash and external legs are Cash and Card terminal, even with a methodTitle', () => {
   const data = receiptTemplateData(withPayments([
     { method: 'cash', amountMinor: 1, methodTitle: 'Notes' }, { method: 'external', amountMinor: 1, methodTitle: 'Reader' },

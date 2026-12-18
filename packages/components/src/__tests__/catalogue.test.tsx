@@ -5,6 +5,7 @@ import { ConnectorProvider, type ProductTerm } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { wooProductTraits } from '@tallyui/connector-woocommerce';
+import { I18nProvider } from '../i18n';
 import { Catalogue, formatStockSyncTime } from '../sale/catalogue';
 import type { CategoryNavProps, ProductGrid, ProductStockBadge, ProductTableProps, ViewToggleProps } from '../product';
 
@@ -160,6 +161,17 @@ describe('Catalogue', () => {
     mount(products, time, null, false);
     fireEvent.click(screen.getByTestId('product-tile-Red Shirt'));
     expect(within(screen.getByLabelText('Choose variant')).getByText(`In Stock · as of ${expected24}`)).toBeTruthy();
+  });
+  it('formats the previous stock sync in the app language in the variant chooser', () => {
+    const time = new Date(2025, 1, 12, 10, 42);
+    render(<I18nProvider locale="fr">
+      <Catalogue products={products} traits={traits} currency="EUR" onSelect={vi.fn()} statusText="Synced"
+        lastSyncedAt={time} lastStockCheckAt={null} hour12={false} />
+    </I18nProvider>);
+    fireEvent.click(screen.getByTestId('product-tile-Red Shirt'));
+    const chooser = within(screen.getByLabelText('Choose variant'));
+    expect(chooser.getByText(`In Stock · as of ${formatStockSyncTime(time, 'fr', false)}`)).toBeTruthy();
+    expect(chooser.queryByText(`In Stock · as of ${formatStockSyncTime(time, 'en', false)}`)).toBeNull();
   });
   it('dates stock by the later of the catalogue sync and the persisted stock check, checked later', () => {
     const synced = new Date('2026-09-24T09:15:00Z');

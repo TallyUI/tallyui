@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../i18n';
 import { Cart } from '../sale/cart';
 import { CheckoutTitle } from '../sale/checkout-title';
 import { orderReference } from '../sale/order-reference';
@@ -20,6 +21,28 @@ const order = { id: 'order_0123456789abcdef', customer: null, createdAt: '2026-1
 const now = new Date('2026-12-01T18:00:00');
 
 describe('CheckoutTitle', () => {
+  it('formats the date and time in the app language by default', () => {
+    const created = new Date(order.createdAt);
+    const now = new Date('2026-12-02T18:00:00');
+    render(<I18nProvider locale="fr"><CheckoutTitle order={order} hour12={false} now={now} /></I18nProvider>);
+    const text = screen.getByTestId('checkout-title').textContent;
+    expect(text).toContain(created.toLocaleDateString('fr', { day: 'numeric', month: 'short' }));
+    expect(text).toContain(created.toLocaleTimeString('fr', { hour: '2-digit', minute: '2-digit', hour12: false }));
+  });
+
+  it('uses an explicit locale until it is removed under the French provider', () => {
+    const created = new Date(order.createdAt);
+    const now = new Date('2026-12-02T18:00:00');
+    const { rerender } = render(<CheckoutTitle order={order} locale="en-US" hour12={false} now={now} />, {
+      wrapper: ({ children }) => <I18nProvider locale="fr">{children}</I18nProvider>,
+    });
+    const text = screen.getByTestId('checkout-title').textContent;
+    expect(text).toContain(created.toLocaleDateString('en-US', { day: 'numeric', month: 'short' }));
+    expect(text).toContain(created.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }));
+    rerender(<CheckoutTitle order={order} hour12={false} now={now} />);
+    expect(screen.getByTestId('checkout-title').textContent).toContain(created.toLocaleDateString('fr', { day: 'numeric', month: 'short' }));
+  });
+
   it('heads the checkout with the guest order reference and local time', () => {
     render(<CheckoutTitle order={order} locale="en-GB" hour12={false} now={now} />);
     const title = screen.getByTestId('checkout-title');

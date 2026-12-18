@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import type { ParkedOrderSummary, useSale } from '@tallyui/pos';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog';
@@ -26,6 +26,7 @@ export interface ParkedSalesProps {
 
 export function ParkedSales({ sale, parked, onDiscard, onPark, onResume, currency, open, onOpenChange, hour12 }: ParkedSalesProps): JSX.Element {
   const t = useT();
+  const locale = useIntlLocale();
   const formatMoney = useFormatMoney();
   const { height: windowHeight } = useWindowDimensions();
   const maxHeight = Math.max(280, windowHeight - 64);
@@ -80,7 +81,7 @@ export function ParkedSales({ sale, parked, onDiscard, onPark, onResume, currenc
                 </>
               ) : (
                 <>
-                  <Text>{formatStockSyncTime(new Date(row.parkedAt), undefined, hour12)}</Text>
+                  <Text>{formatStockSyncTime(new Date(row.parkedAt), locale, hour12)}</Text>
                   {row.unfinished ? <Text testID={`parked-unfinished-${row.id}`} className="text-warning-text">{t('parked_sales.unfinished')}</Text> : null}
                   <Text>{t('pos_cart.items_count', { count: row.itemCount })}</Text>
                   <Text>{formatMoney({ amount: row.totalMinor, currency })}</Text>
