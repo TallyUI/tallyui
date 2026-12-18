@@ -145,6 +145,17 @@ describe('with the unrounded basis', () => {
     expect(steps.reduce((sum, step) => sum + step.totalMinor, 0)).toBe(1981);
   });
 
+  it('does not treat a full refund of one line as the last refund of the order', () => {
+    const mixed = { currency: 'EUR', lines: [...basis.lines, { orderLineId: 'b', grossMajor: '8.025' }] };
+    const first = priceRefund([a, b], [], [{ ...oneB, quantity: 3 }], mixed);
+    expect(first.totalMinor).toBe(802);
+    expect(first.netMinor + first.taxMinor).toBe(first.totalMinor);
+
+    const history = [{ lines: [{ ...oneB, quantity: 3 }] }];
+    const last = priceRefund([a, b], history, [{ ...oneA, quantity: 10 }], mixed);
+    expect(last.totalMinor).toBe(1981 - 802);
+  });
+
   it('catches up with old-figure history and keeps a positive minimum', () => {
     const refunds = [earlierA, earlierA];
     expect(priceRefund([a], refunds, [oneA], { ...basis, refundedMinor: 236 })).toMatchObject({
