@@ -398,9 +398,9 @@ describe('refundTaxOf', () => {
     const result = refundTaxOf({ lines: [A2], refunds, request: [requestA], unrounded })!;
     expect(result.taxMinor).toBe(1);
     expect(result.rates!.reduce((sum, rate) => sum + rate.taxMinor, 0)).toBe(1);
-    for (const rate of result.rates!) {
-      expect(rate.netMinor).toBe(0);
-      expect(rate.taxMinor).toBeGreaterThanOrEqual(0);
-    }
+    expect(result.rates).toStrictEqual([
+      { code: 'GST', ratePpm: 100000, netMinor: 0, taxMinor: 1 },
+      { code: 'PST', ratePpm: 90000, netMinor: 0, taxMinor: 0 },
+    ]);
   });
 });

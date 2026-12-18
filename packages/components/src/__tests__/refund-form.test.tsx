@@ -582,6 +582,36 @@ describe('versioned cash rounding', () => {
       expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
     });
 
+    const pairWithBasis = {
+      ...pair, orderTotalMinor: 236, refundVersion: 2, originalMethod: onlyAvailable,
+      unroundedBasis: { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor: '2.36' }] },
+    } as const;
+
+    it.each([-1, 1])('T1 refuses a basis with share %s on the emptying refund', (share) => {
+      renderForm({ ...pairWithBasis, remainderShareMinor: share });
+      plus('a');
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.getByTestId('refund-invalid').textContent).toBe("The store's refund figures for this order do not match its totals.");
+      expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('T2 refunds the paid figure with a basis and zero share', () => {
+      renderForm({ ...pairWithBasis, remainderShareMinor: 0 });
+      plus('a');
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.queryByTestId('refund-invalid')).toBeNull();
+      expect(screen.getByTestId('refund-total').textContent).toBe(eur(236));
+    });
+
+    it('T3 allows a basis with a non-zero share on a partial refund', () => {
+      renderForm({ ...pairWithBasis, remainderShareMinor: -1 });
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.queryByTestId('refund-invalid')).toBeNull();
+    });
+
     // #2029: priceRefund adds net and tax, so a 236 gross line is 200 net + 36 tax at 18%.
     const taxed = { ...pair, lines: [{ id: 'a', name: 'Mug', quantity: 2, totalMinor: 200, taxMinor: 36,
       taxLines: [{ code: 'VAT', ratePpm: 180_000, amountMinor: 36 }] }] };

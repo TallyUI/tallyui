@@ -265,6 +265,13 @@ describe('with the unrounded basis', () => {
     expect(() => priceRefund([a], [], [], oversized)).toThrow(RangeError);
   });
 
+  it('rejects an implausible gross when refundedMinor is given', () => {
+    const j = { id: 'j', quantity: 7, totalMinor: 693, taxMinor: 69 };
+    const request = [{ orderLineId: 'j', quantity: 1, restock: true }];
+    const lines = [{ orderLineId: 'j', grossMajor: '762.3' }];
+    expect(() => priceRefund([j], [], request, { currency: 'EUR', lines, refundedMinor: 0 })).toThrow(RangeError);
+  });
+
   it('accepts a gross up to one minor unit per unit from the paid figure', () => {
     for (const grossMajor of ['11.88', '11.68']) {
       expect(() => priceRefund([a], [], [oneA], { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor }] })).not.toThrow();

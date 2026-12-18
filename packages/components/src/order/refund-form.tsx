@@ -148,6 +148,7 @@ export function RefundForm({
   const destination = ownPaymentOnly ? 'original_method' : originalMethod?.available ? (picked ?? 'original_method') : 'cash';
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;
   const invalid = basisRefused ? t('refund_form.invalid_basis')
+    : unroundedBasis !== undefined && remainderMinor !== 0 ? t('refund_form.invalid_basis')
     : ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')
     : ownPaymentOnly && !Number.isSafeInteger(remainderShareMinor) ? t('refund_form.invalid_remainder')
     : typeof shippingMinor === 'string' ? saleErrorText(t, shippingMinor)
