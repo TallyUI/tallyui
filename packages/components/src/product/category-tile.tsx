@@ -8,6 +8,8 @@ import { ChevronLeftIcon } from '../ui/icon/chevron-left-icon';
 import { ViewGridIcon } from '../ui/icon/view-grid-icon';
 import { useT } from '../i18n';
 
+// v2's POSTER_BAND (48 px) matches the Catalogue's poster band.
+const POSTER_BAND = 48;
 // Literal classes, so the stylesheet keeps them (v2 poster-tile/style.ts TINTS).
 const TINTS = ['bg-tile-tint-0', 'bg-tile-tint-1', 'bg-tile-tint-2', 'bg-tile-tint-3', 'bg-tile-tint-4', 'bg-tile-tint-5'] as const;
 /** Modulo six, a digits-only key counts as its number (as v2 does for numeric ids); other keys use the sum of their UTF-16 code units. */
@@ -60,7 +62,8 @@ export interface CategoryTileProps {
 }
 
 /**
- * A category as a square tile: its photo full-bleed with the name over the foot, or, when there is no photo,
+ * A category as a portrait tile with a square picture and a band under it.
+ * The name sits over the foot. Without a photo, the tile shows
  * a per-key tint with no initial as v2 draws it (the name's initial on the primary wash without a key).
  * With `filled`, only the solid primary face and its labels replace the photo or tint.
  *
@@ -78,15 +81,18 @@ export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, s
   return (
     <Pressable testID={testID} role="button" accessibilityLabel={accessibilityLabel ?? name} onPress={onPress} className={className}>
       {stacked ? <TileStack id={id} /> : null}
-      <View testID={`${id}-face`} className={cn('aspect-square overflow-hidden rounded-lg border border-border', filled ? 'bg-primary border-transparent' : photo ? 'bg-card' : tinted ? tintOf(tintKey) : 'bg-primary/10')}>
-        {photo ? (
-          <Image.Root key={photo} testID={`${id}-image`} source={{ uri: photo }} alt="" contentFit="cover"
-            onError={() => setFailed(photo)} className="absolute inset-0" style={{ width: '100%', height: '100%' }} />
-        ) : filled || tinted ? null : (
-          <View testID={`${id}-fallback`} className="absolute inset-0 items-center justify-center">
-            <Text className="text-3xl font-semibold text-primary">{name.trim().charAt(0).toUpperCase() || '?'}</Text>
-          </View>
-        )}
+      <View testID={`${id}-face`} className={cn('overflow-hidden rounded-lg border border-border', filled ? 'bg-primary border-transparent' : photo ? 'bg-card' : tinted ? tintOf(tintKey) : 'bg-primary/10')}>
+        <View testID={`${id}-square`} className="aspect-square">
+          {photo ? (
+            <Image.Root key={photo} testID={`${id}-image`} source={{ uri: photo }} alt="" contentFit="cover"
+              onError={() => setFailed(photo)} className="absolute inset-0" style={{ width: '100%', height: '100%' }} />
+          ) : filled || tinted ? null : (
+            <View testID={`${id}-fallback`} className="absolute inset-0 items-center justify-center">
+              <Text className="text-3xl font-semibold text-primary">{name.trim().charAt(0).toUpperCase() || '?'}</Text>
+            </View>
+          )}
+        </View>
+        <View testID={`${id}-band`} style={{ height: POSTER_BAND }} />
         <View className={cn('absolute inset-x-0 bottom-0 px-2.5 py-2', photo && 'bg-card/80')}>
           <Text className={cn('font-bold', filled ? 'text-primary-foreground' : 'text-foreground')} numberOfLines={2}>{name}</Text>
           {count !== undefined && count > 0 ? <Text className={cn('text-xs', filled ? 'text-primary-foreground' : tinted ? 'text-foreground' : 'text-muted-foreground')}>{t('pos_products.n_products', { count })}</Text> : null}
