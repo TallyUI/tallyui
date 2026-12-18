@@ -40,7 +40,8 @@ export interface LinePopoverProps {
   quickDiscounts?: readonly number[];
   /** The trigger's text classes (the cell's alignment and tone). */
   textClassName?: string;
-  /** Price only: the regular unit price in minor units; shown struck through above the value when it is above `value`. */
+  /** For prices, the regular unit price in minor units appears struck through in the panel when above `value`, except with
+   * `commit="close"`, when the host's cell shows it (CartLine draws it above the trigger). */
   regularValue?: number;
   /** Buttons drawn in the open panel above Apply / Cancel, e.g. the cart line's Discount and Remove. Pressing one closes
    * the popover, then calls its `onPress`. `destructive` draws it in the destructive colour. */
@@ -83,7 +84,8 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   const title = price ? t('pos_cart.price_for', { name: lineName }) : t('pos_cart.quantity_for', { name: lineName });
   const rows = decimalRows(t, places);
   const close = commit === 'close';
-  const compact = close && !price;
+  const compact = close;
+  const steppers = compact && !price;
   const shown = typeof draft === 'number' ? draft : value;
   const text = buffer || format(shown);
   // v2's trash: at 1 or less, − removes the line when the host can; without onRemove it stops at 1.
@@ -147,7 +149,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
         aria-label={title} aria-labelledby={undefined} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
         pointerEvents={open ? 'auto' : 'none'}>
         <Animated.View testID={`${kind}-popover-panel`}
-          className={compact ? 'w-[146px] overflow-hidden rounded-md border border-border bg-popover shadow-md'
+          className={compact ? cn('overflow-hidden rounded-md border border-border bg-popover shadow-md', price ? 'w-[194px]' : 'w-[146px]')
             : 'w-64 rounded-md border border-border bg-popover p-4 shadow-md'}
           style={{ opacity: panel, transform: Platform.OS === 'web' ? [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] : undefined }}
           pointerEvents={open ? 'auto' : 'none'}>
@@ -159,7 +161,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
             <Text testID={`${kind}-popover-value`} numberOfLines={1} className="max-w-full text-2xl font-semibold tabular-nums text-popover-foreground">
               {text}</Text>
           </View> : null}
-          {compact ? <View testID="quantity-popover-steppers" className="flex-row items-center border-b border-border">
+          {steppers ? <View testID="quantity-popover-steppers" className="flex-row items-center border-b border-border">
             {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_line')}
               onPress={remove} className={stepCell}><TrashIcon size={20} className="text-destructive" /></Pressable>
               : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
@@ -173,7 +175,11 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
             <Pressable testID="quantity-popover-step-up" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
               onPress={() => step(shown + 1)} className={stepCell}><Text className="text-lg text-popover-foreground">+</Text></Pressable>
           </View> : null}
-          {keys.length ? <QuickDiscountKeys keys={keys} percent={percent} onPress={quick} /> : null}
+          {compact && price ? <View testID="price-popover-value-row" className="h-12 items-end justify-center border-b border-border px-1">
+            <Text testID="price-popover-value" numberOfLines={1}
+              className="max-w-full text-sm font-semibold tabular-nums text-popover-foreground">{text}</Text>
+          </View> : null}
+          {keys.length ? <QuickDiscountKeys keys={keys} percent={percent} onPress={quick} flush={compact} /> : null}
           <Keypad testID={`${kind}-popover-keypad`} face="cell" flush={compact} rows={rows} onPress={press} />
           {error ? <Text accessibilityRole="alert" className={cn('text-destructive', compact && 'px-2 py-1')}>{saleErrorText(t, error)}</Text> : null}
           {actions?.length ? <View className={cn('flex-row flex-wrap gap-2', compact && 'p-2')}>

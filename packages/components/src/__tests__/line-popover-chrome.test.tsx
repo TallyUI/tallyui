@@ -78,6 +78,35 @@ it("the compact quantity panel is v2's 146 px edge-to-edge keypad", () => {
   expect(classes(screen.getByTestId('quantity-popover-done'))).toContain('h-12');
 });
 
+it("the compact price panel is v2's 194 px edge-to-edge keypad", () => {
+  open({ kind: 'price', commit: 'close', quickDiscounts: [5, 10, 15] });
+  const panel = classes(screen.getByTestId('price-popover-panel'));
+  expect(panel).toEqual(expect.arrayContaining(['w-[194px]', 'overflow-hidden']));
+  for (const token of ['w-64', 'w-[146px]', 'p-4']) expect(panel).not.toContain(token);
+  const row = screen.getByTestId('price-popover-value-row');
+  const panelView = classes(row.parentElement!);
+  expect(panelView).toContain('gap-0');
+  expect(panelView).not.toContain('gap-3');
+  expect(classes(row)).toEqual(expect.arrayContaining(['h-12', 'items-end', 'border-b', 'px-1']));
+  const value = classes(screen.getByTestId('price-popover-value'));
+  expect(value).toEqual(expect.arrayContaining(['text-sm', 'font-semibold', 'max-w-full']));
+  expect(value).not.toContain('text-2xl');
+  const discounts = classes(screen.getByTestId('price-quick-discounts'));
+  expect(discounts).toContain('border-b');
+  expect(discounts).not.toContain('border-y');
+  expect(discounts).not.toContain('py-1');
+  const five = classes(screen.getByTestId('price-discount-5'));
+  expect(five).toEqual(expect.arrayContaining(['h-12', 'px-0', 'web:focus-visible:ring-inset']));
+  for (const token of ['min-h-11', 'rounded-md', 'px-3']) expect(five).not.toContain(token);
+  const key = classes(screen.getByTestId('price-popover-keypad-key-5'));
+  expect(key).toContain('h-12');
+  expect(key).not.toContain('min-h-11');
+  expect(key).not.toContain('px-4');
+  expect(classes(screen.getByTestId('price-popover-keypad'))).not.toContain('gap-2');
+  expect(classes(screen.getByTestId('price-popover-done'))).toEqual(expect.arrayContaining(['h-12', 'web:focus-visible:ring-inset']));
+  expect(screen.queryByTestId('quantity-popover-steppers')).toBeNull();
+});
+
 it('the compact quantity panel draws its cells\' focus ring inset', () => {
   open({ kind: 'quantity', commit: 'close', onRemove: () => {} });
   for (const cell of ['remove', 'step-up', 'done']) {
@@ -85,11 +114,14 @@ it('the compact quantity panel draws its cells\' focus ring inset', () => {
   }
   cleanup();
   open({ kind: 'price', commit: 'close' });
-  expect(classes(screen.getByTestId('price-popover-done'))).not.toContain('web:focus-visible:ring-inset');
+  expect(classes(screen.getByTestId('price-popover-done'))).toContain('web:focus-visible:ring-inset');
+  cleanup();
+  open({ kind: 'price' });
+  expect(classes(screen.getByTestId('price-popover-apply'))).not.toContain('web:focus-visible:ring-inset');
 });
 
-it('the price panel and the apply quantity panel keep their padded size', () => {
-  for (const props of [{ kind: 'price', commit: 'close' }, { kind: 'quantity' }] as const) {
+it('the apply price and apply quantity panels keep their padded size', () => {
+  for (const props of [{ kind: 'price' }, { kind: 'quantity' }] as const) {
     open(props);
     const panel = classes(screen.getByTestId(`${props.kind}-popover-panel`));
     expect(panel).toEqual(expect.arrayContaining(['w-64', 'p-4']));
@@ -137,6 +169,8 @@ it('quick keys rest as plain primary text between hairlines; the lit one is fill
   const five = screen.getByTestId('price-discount-5');
   const ten = screen.getByTestId('price-discount-10');
   const face = classes(five);
+  expect(face).toContain('min-h-11');
+  expect(face).toContain('rounded-md');
   expect(face).toContain('web:hover:bg-accent');
   expect(face).not.toContain('web:hover:bg-primary');
   expect(face).not.toContain('bg-card');

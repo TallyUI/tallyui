@@ -29,14 +29,22 @@ export const lessPercent = (currentMinor: number, percent: number) =>
 /** The quick keys drawn: the first three valid percentages (0 < n ≤ 100). */
 export const quickKeys = (list: readonly number[] = []) => list.filter((n) => Number.isFinite(n) && n > 0 && n <= 100).slice(0, QUICK_KEYS);
 
+// The compact panel clips focus rings drawn outside the keys.
+const insetFocus = 'web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-inset web:focus-visible:ring-ring';
+
 /** v2's quick-discount key row; `percent` is the lit key. Shared by PriceForm and LinePopover. */
-export function QuickDiscountKeys({ keys, percent, onPress }: { keys: readonly number[]; percent?: number; onPress: (key: number) => void }) {
+export function QuickDiscountKeys({ keys, percent, onPress, flush }: {
+  keys: readonly number[]; percent?: number; onPress: (key: number) => void;
+  /** Keys sit edge to edge, each 48 px tall, under one hairline (LinePopover's compact price panel). */
+  flush?: boolean;
+}) {
   const t = useT();
-  return <View testID="price-quick-discounts" className="flex-row border-y border-border py-1">
+  const cell = flush ? `h-12 flex-1 items-center justify-center px-0 ${insetFocus}` : 'min-h-11 flex-1 items-center justify-center rounded-md px-3 py-2';
+  return <View testID="price-quick-discounts" className={flush ? 'flex-row border-b border-border' : 'flex-row border-y border-border py-1'}>
     {keys.map((key) => <Pressable key={key} testID={`price-discount-${key}`} accessibilityRole="button"
       accessibilityLabel={t('pos_cart.discount_percent', { percent: key })} accessibilityState={{ selected: key === percent }}
       aria-selected={key === percent} onPress={() => onPress(key)}
-      className={`min-h-11 flex-1 items-center justify-center rounded-md px-3 py-2 ${key === percent ? 'bg-primary web:hover:bg-primary active:bg-primary' : 'web:hover:bg-accent active:bg-accent'}`}>
+      className={`${cell} ${key === percent ? 'bg-primary web:hover:bg-primary active:bg-primary' : 'web:hover:bg-accent active:bg-accent'}`}>
       <Text className={`text-sm font-semibold ${key === percent ? 'text-primary-foreground' : 'text-primary'}`}>{`−${key}%`}</Text>
     </Pressable>)}
   </View>;
