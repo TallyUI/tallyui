@@ -349,6 +349,16 @@ describe('buildReceiptData', () => {
       .toStrictEqual({ ...guestHeader, customer: 'alice@test.com' });
   });
 
+  it("uses the sale's billing person for customers and guests, inheriting billing only when addresses are absent", () => {
+    const billing = { firstName: 'Grace', lastName: 'Hopper' };
+    const addresses = { billing };
+    expect(buildReceiptData({ ...baseOrder, addresses }, config).header.customer).toBe('Grace Hopper');
+    expect(buildReceiptData({ ...baseOrder, customer: null, addresses }, config).header.customer).toBe('Grace Hopper');
+    const customer = { id: 'c1', name: 'Alice', billing };
+    expect(buildReceiptData({ ...baseOrder, customer, addresses: {} }, config).header.customer).toBe('Alice');
+    expect(buildReceiptData({ ...baseOrder, customer }, config).header.customer).toBe('Grace Hopper');
+  });
+
   it.each([
     { rates: [190000, 70000], amount: 1000, expected: [190, 70] },
     { rates: [190000, 70000, 50000], amount: 5, expected: [1, 1, 0] },

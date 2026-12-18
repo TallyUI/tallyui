@@ -4,6 +4,7 @@ import { type CustomerTaxId, paymentMethodOf, type StoreOrder } from '@tallyui/c
 import type { ChargeLine, SentOrder } from '../../order/types';
 import type { PosOrder } from '../../pos-order/types';
 import { buildReceiptData, handedOverLegs } from '../../receipt/build-receipt-data';
+import { type ReceiptAddresses, receiptPersonAddress } from '../../receipt/receipt-customer';
 import { buildReceiptDataFromPosOrder } from '../../receipt/reprint';
 import type { ReceiptConfig, ReceiptData } from '../../receipt/types';
 import { wooGrossMinor } from '../../receipt/woo-gross';
@@ -98,8 +99,21 @@ type TillOrder = Pick<SentOrder, 'currency' | 'pricesIncludeTax' | 'taxRounding'
   customer: { id?: string; name?: string; email?: string; taxIds?: CustomerTaxId[] } | null;
 };
 
+function sourceCustomer(customer: TillOrder['customer'], addresses: ReceiptAddresses | null | undefined) {
+  const person = receiptPersonAddress(addresses);
+  if (!customer && !person) return null;
+  const firstName = person?.firstName?.trim() || undefined;
+  const lastName = person?.lastName?.trim() || undefined;
+  return {
+    ...(customer ? { id: customer.id, email: customer.email } : {}),
+    ...(person ? (firstName ? { firstName } : {}) : { firstName: customer?.name }),
+    ...(lastName ? { lastName } : {}),
+    ...(customer?.taxIds?.length ? { taxIds: customer.taxIds.map((id) => ({ ...id })) } : {}),
+  };
+}
+
 /** What SentOrder and PosOrder share. The status is `completed`: a till order is paid in full when it is sent. */
-function tillSource(order: TillOrder, receipt: ReceiptData, lines: TillLine[]) {
+function tillSource(order: TillOrder, receipt: ReceiptData, lines: TillLine[], addresses: ReceiptAddresses | null | undefined) {
   const woo = order.taxRounding?.granularity === 'woocommerce';
   const charges = [...order.fees ?? [], ...order.shipping ?? []];
   const rates: Rate[] = [...receipt.totals.taxLines, ...lines.flatMap((line) => line.taxLines),
@@ -108,8 +122,7 @@ function tillSource(order: TillOrder, receipt: ReceiptData, lines: TillLine[]) {
   const context = { pricesIncludeTax: order.pricesIncludeTax, woo };
   return {
     status: 'completed', currency: order.currency, pricesIncludeTax: order.pricesIncludeTax,
-    customer: order.customer && { id: order.customer.id, firstName: order.customer.name, email: order.customer.email,
-      ...(order.customer.taxIds?.length ? { taxIds: order.customer.taxIds.map((id) => ({ ...id })) } : {}) },
+    customer: sourceCustomer(order.customer, addresses),
     lines: lines.map((line) => tillLine(line, key)),
     fees: [
       ...(order.fees ?? []).map((fee) => ({ name: fee.name, ...tillCharge(fee, context, key) })),
@@ -156,7 +169,8 @@ export function wcposSourceFromSentOrder(order: SentOrder, config: ReceiptConfig
       : li.priceTaxModeConverted ? { convertedTotalMinor: receipt.lineItems[index]!.lineTotalMinor } : {}),
   }));
   return {
-    id: order.id, number: order.id, createdAt: order.createdAt, customerNote: order.note, ...tillSource(order, receipt, lines),
+    id: order.id, number: order.id, createdAt: order.createdAt, customerNote: order.note,
+    ...tillSource(order, receipt, lines, order.addresses ?? order.customer),
     // Cash records the full tender; the change is the order's.
     payments: (payBack?.payments ?? order.payments).map((p) => ({
       methodId: p.method, methodTitle: methodTitle(p.method), amountMinor: p.tenderedMinor ?? p.amountMinor,
@@ -183,7 +197,7 @@ export function wcposSourceFromPosOrder(order: PosOrder, config: ReceiptConfig):
   }));
   return {
     id: order.id, number: order.serverRefs?.displayId || order.id, createdAt: order.createdAt, customerNote: order.note ?? '',
-    ...tillSource(order, receipt, lines),
+    ...tillSource(order, receipt, lines, order.customer),
     // A stored cash leg is net of change: the tender is what was handed over.
     payments: (payBack?.payments ?? order.payments).map((p) => ({
       methodId: p.method, methodTitle: methodTitle(p.method), amountMinor: p.tenderedMinor ?? p.amountMinor,
@@ -204,8 +218,7 @@ export function wcposSourceFromStoreOrder(order: StoreOrder, _config: ReceiptCon
   return {
     id: order.id, number: order.reference, currency: order.currency, status: order.status, createdAt: order.placedAt,
     customerNote: '', pricesIncludeTax: order.pricesIncludeTax,
-    customer: order.customer && { id: order.customer.id, firstName: order.customer.name, email: order.customer.email,
-      ...(order.customer.taxIds?.length ? { taxIds: order.customer.taxIds.map((id) => ({ ...id })) } : {}) },
+    customer: sourceCustomer(order.customer, { billing: order.billingAddress, shipping: order.shippingAddress }),
     lines: order.lines.map((li) => ({
       name: li.name, sku: li.sku, quantity: li.quantity, subtotalMinor: li.subtotalMinor,
       subtotalTaxMinor: li.subtotalTaxMinor, totalMinor: li.totalMinor, totalTaxMinor: li.taxMinor,

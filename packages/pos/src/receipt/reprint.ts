@@ -7,6 +7,7 @@ import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-li
 import { receiptMethodTitle, receiptPayBack, receiptRounding } from './build-receipt-data';
 import { carriedRows } from './carried-rows';
 import { receiptCustomerTaxIds } from './customer-tax-ids';
+import { type ReceiptAddresses, receiptCustomerName } from './receipt-customer';
 import type { ReceiptConfig, ReceiptData, ReceiptLineItem } from './types';
 import { DEFAULT_SOFTWARE_NAME, RECEIPT_SCHEMA_VERSION } from './types';
 import { wooGrossMinor } from './woo-gross';
@@ -15,8 +16,9 @@ import { wooGrossMinor } from './woo-gross';
  * The blocks every reprint shares with `buildReceiptData`. `fiscal.reprint_count` is this reprint's ordinal, starting
  * at 1: the app passes `fiscal: { reprint_count: n }` for its n-th reprint.
  */
-function reprintBlocks(config: ReceiptConfig, customer: { name?: string; email?: string; taxIds?: readonly CustomerTaxId[] } | null) {
-  const name = customer?.name || customer?.email;
+function reprintBlocks(config: ReceiptConfig, customer: { name?: string; email?: string; taxIds?: readonly CustomerTaxId[] } | null,
+  addresses: ReceiptAddresses | null | undefined) {
+  const name = receiptCustomerName(customer, addresses);
   const customerTaxIds = receiptCustomerTaxIds(customer?.taxIds);
   return {
     schemaVersion: RECEIPT_SCHEMA_VERSION,
@@ -39,7 +41,7 @@ const sum = (amounts: number[]) => amounts.reduce((total, amount) => total + amo
  * is one row, `Order discount`, in the display mode when lines were converted. Without `display`, a converted line's discount is in its own mode.
  */
 export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptConfig): ReceiptData {
-  const { header, ...blocks } = reprintBlocks(config, order.customer);
+  const { header, ...blocks } = reprintBlocks(config, order.customer, order.customer);
   const { display, taxRounding: rounding } = order;
   const exempt = order.taxExempt === true && (display ? display.taxMinor : order.taxMinor) === 0;
   const payBack = receiptPayBack(order, config);
@@ -120,7 +122,9 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
 
 /** Receipt data for reprinting an order read from the store with `getOrders`/`listOrders` (ADR-081). */
 export function buildReceiptDataFromStoreOrder(order: StoreOrder, config: ReceiptConfig): ReceiptData {
-  const { header, ...blocks } = reprintBlocks(config, order.customer);
+  const { header, ...blocks } = reprintBlocks(config, order.customer, {
+    billing: order.billingAddress, shipping: order.shippingAddress,
+  });
   const exempt = order.taxExempt === true && order.taxMinor === 0 && order.taxLines.every((line) => line.amountMinor === 0);
   const gross = (net: number, tax: number) => order.pricesIncludeTax ? net + tax : net;
   const lineItems = order.lines.map((line): ReceiptLineItem => {
