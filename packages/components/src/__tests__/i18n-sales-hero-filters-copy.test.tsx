@@ -35,9 +35,13 @@ const fr = { fr: {
   'filters_bar.all_registers': 'Toutes les caisses',
   'filters_bar.everyone': 'Tout le monde',
   'hero.average_order': 'Panier moyen',
+  'hero.by_day': 'Par jour',
+  'hero.by_hour': 'Par heure',
+  'hero.chart_mode': 'Graphique',
   'hero.items': 'Articles',
   'hero.no_comparison': 'Pas de comparaison',
   'hero.orders': 'Commandes',
+  'hero.running_total': 'Cumul',
   'hero.vs_last_weekday': 'vs {weekday} dernier',
   'hero.vs_month_before': 'vs le mois précédent',
   'hero.vs_week_before': 'vs la semaine précédente',
@@ -67,6 +71,9 @@ describe('SalesHero translations', () => {
     for (const name of ['Commandes', 'Panier moyen', 'Articles']) expect(screen.getByText(name)).toBeTruthy();
     expect(screen.getByTestId('hero-delta').getAttribute('aria-label')).toBe('Pas de comparaison');
     expect(text('hero-compare')).toBe('vs hier');
+    expect(text('hero-chart-toggle-period')).toBe('Par jour');
+    expect(text('hero-chart-toggle-running')).toBe('Cumul');
+    expect(screen.getByTestId('hero-chart-toggle').getAttribute('aria-label')).toBe('Graphique');
     press('hero-compare');
     expect(screen.getByRole('radio', { name: 'vs hier' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'vs mercredi dernier' })).toBeTruthy();

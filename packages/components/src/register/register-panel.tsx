@@ -5,7 +5,7 @@ import type { ApprovalNeeded, MovementType, useRegisterSession } from '@tallyui/
 import { countVariance } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog';
@@ -108,6 +108,7 @@ export function RegisterPanel({
   refusedMovementIds,
 }: RegisterPanelProps) {
   const t = useT();
+  const locale = useIntlLocale();
   const formatMoney = useFormatMoney();
   const { session, expected, salesCount, blind, movements, lastClosure, approvalNeeded, actions, terms } = register;
   const side = presentation === 'side';
@@ -143,7 +144,7 @@ export function RegisterPanel({
   if (lastClosure) {
     closureParts.push(t('register.closure_n', { n: lastClosure.number }));
     const date = new Date(lastClosure.closed_at);
-    if (!Number.isNaN(date.getTime())) closureParts.push(date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+    if (!Number.isNaN(date.getTime())) closureParts.push(date.toLocaleDateString(locale, { day: 'numeric', month: 'short' }));
     const cash = lastClosure.counted.cash;
     if (!blind && typeof cash === 'number') {
       const varianceMinor = lastClosure.variance.cash ?? countVariance(cash, lastClosure.expected.cash ?? 0);
@@ -186,7 +187,10 @@ export function RegisterPanel({
             </IconButton>
           </DialogClose>
         </View>
-        {!step && <Text testID="register-panel-sales-count">{t('register_panel.sales_this_session', { count: salesCount })}</Text>}
+        {/* v2 register.jpg shows the count only in the session line when it is visible. */}
+        {!step && !(side && !blind && terms) && (
+          <Text testID="register-panel-sales-count">{t('register_panel.sales_this_session', { count: salesCount })}</Text>
+        )}
         <ScrollView testID="register-panel-body" keyboardShouldPersistTaps="handled" className="flex-1" contentContainerClassName={side ? 'gap-4' : 'gap-3'}>
           {step && movementType ? (
             <MovementSheet

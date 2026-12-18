@@ -33,6 +33,8 @@ export interface DisplaySettingsProps {
   settings: Pick<AppSettings, 'ui.theme' | 'ui.scale' | 'ui.font' | 'ui.icons'>;
   setSetting: ReturnType<typeof useAppSettings>['setSetting'];
   className?: string;
+  /** `card` (default) boxes each section in its own bordered card. `flat` draws v2's page: no box around a section, a rule between sections, and the controls start at the section title's left edge. Use it when the host already draws the page card. */
+  variant?: 'card' | 'flat';
 }
 
 const THEME_OPTIONS: Record<UiTheme, { label: string; description: string }> = {
@@ -71,14 +73,15 @@ function iconLabel(id: IconSetting, t: ReturnType<typeof useT>): string {
 interface OptionRowProps {
   id: string;
   testID: string;
+  flat: boolean;
   label: string;
   onSelect: () => void;
   right?: JSX.Element;
 }
 
-function OptionRow({ id, testID, label, onSelect, right }: OptionRowProps): JSX.Element {
+function OptionRow({ id, testID, flat, label, onSelect, right }: OptionRowProps): JSX.Element {
   return (
-    <View className="flex-row items-center gap-3 px-4 py-3">
+    <View testID={`${testID}-row`} className={flat ? 'flex-row items-center gap-3 py-3' : 'flex-row items-center gap-3 px-4 py-3'}>
       <RadioGroupItem value={id} testID={testID} aria-label={label} />
       <View className="flex-1 gap-0.5">
         <Text className="text-sm font-medium text-foreground" onPress={onSelect}>{label}</Text>
@@ -88,7 +91,7 @@ function OptionRow({ id, testID, label, onSelect, right }: OptionRowProps): JSX.
   );
 }
 
-export function DisplaySettings({ settings, setSetting, className }: DisplaySettingsProps): JSX.Element {
+export function DisplaySettings({ settings, setSetting, className, variant = 'card' }: DisplaySettingsProps): JSX.Element {
   const t = useT();
   const save = <K extends AppSettingKey>(key: K, value: AppSettings[K]) => {
     setSetting(key, value).catch((error: unknown) => console.error('Failed to save display setting', error));
@@ -99,11 +102,24 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
   const font = FONT_SETTINGS.find((id) => id === settings['ui.font']) ?? 'auto';
   const icons = ICON_SETTINGS.find((id) => id === settings['ui.icons']) ?? 'auto';
   const isWeb = Platform.OS === 'web';
+  const flat = variant === 'flat';
+  const divider = flat ? 'border-t border-border pt-2' : undefined;
 
   return (
-    <View className={cn('gap-6', className)}>
-      <SettingsGroup title={t('display_settings.theme')}>
-        <RadioGroupPrimitive.Root value={theme} onValueChange={(value) => save('ui.theme', value as UiTheme)} aria-label={t('display_settings.theme')} className="flex-row gap-2 p-3">
+    <View className={cn(flat ? 'gap-4' : 'gap-6', className)}>
+      <SettingsGroup
+        variant={variant}
+        testID="display-settings-theme"
+        title={t('display_settings.theme')}
+        description={t('display_settings.theme_description')}
+        status={theme === 'system'
+          ? t('display_settings.following_system_theme')
+          : t('display_settings.current_theme', { theme: t(THEME_OPTIONS[theme].label) })}
+      >
+        <RadioGroupPrimitive.Root
+          value={theme} onValueChange={(value) => save('ui.theme', value as UiTheme)} aria-label={t('display_settings.theme')}
+          className={flat ? 'flex-row gap-2 py-3' : 'flex-row gap-2 p-3'}
+        >
           {UI_THEMES.map((id) => {
             const Glyph = THEME_GLYPHS[id];
             const label = t(THEME_OPTIONS[id].label);
@@ -125,8 +141,15 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
         </RadioGroupPrimitive.Root>
       </SettingsGroup>
 
-      <SettingsGroup title={t('display_settings.scale')} description={t('display_settings.scale_description')}>
-        <View className="items-start p-3">
+      <SettingsGroup
+        variant={variant}
+        testID="display-settings-scale"
+        className={divider}
+        title={t('display_settings.scale')}
+        description={t('display_settings.scale_description')}
+        status={t('display_settings.current_scale', { scale: t(SCALE_LABELS[scale]) })}
+      >
+        <View testID="settings-scale-box" className={flat ? 'items-start py-3' : 'items-start p-3'}>
           <ToggleGroup
             type="single" attached value={scale} aria-label={t('display_settings.scale')} className="max-w-full"
             onValueChange={(value) => { if (value) save('ui.scale', value as UiScale); }}
@@ -141,13 +164,18 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
       </SettingsGroup>
 
       <SettingsGroup
+        variant={variant}
+        testID="display-settings-fonts"
+        className={divider}
         title={t('display_settings.fonts')}
         description={t('display_settings.fonts_description')}
+        status={t('display_settings.current_fonts', { fonts: fontLabel(font, t) })}
       >
         <RadioGroup value={font} onValueChange={(value) => save('ui.font', value)} aria-label={t('display_settings.fonts')} className="gap-0">
           {FONT_SETTINGS.map((id) => (
             <OptionRow
               key={id} id={id} testID={`settings-fonts-${id}`} label={fontLabel(id, t)}
+              flat={flat}
               onSelect={() => save('ui.font', id)}
               right={(
                 <Text className="text-lg text-foreground" style={id === 'auto' ? undefined : fontFamilyStyle(TYPE_SETS[id].body, isWeb)}>
@@ -160,13 +188,18 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
       </SettingsGroup>
 
       <SettingsGroup
+        variant={variant}
+        testID="display-settings-icons"
+        className={divider}
         title={t('display_settings.icons')}
         description={t('display_settings.icons_description')}
+        status={t('display_settings.current_icons', { icons: iconLabel(icons, t) })}
       >
         <RadioGroup value={icons} onValueChange={(value) => save('ui.icons', value)} aria-label={t('display_settings.icons')} className="gap-0">
           {ICON_SETTINGS.map((id) => (
             <OptionRow
               key={id} id={id} testID={`settings-icons-${id}`} label={iconLabel(id, t)}
+              flat={flat}
               onSelect={() => save('ui.icons', id)}
               right={(
                 <IconSetProvider set={ICON_SETS[resolveIconSet(id)]}>

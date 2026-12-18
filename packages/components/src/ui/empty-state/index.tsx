@@ -22,6 +22,9 @@ type EmptyStateProps = {
   testID?: string; className?: string;
 };
 
+// Matches v2's EmptyState Icon size="3xl" (size-8, 32 px).
+const GLYPH_SIZE = 32;
+
 const KINDS = {
   empty: { glyph: InfoCircleIcon, glyphClass: 'text-muted-foreground' },
   'no-results': { glyph: SearchIcon, glyphClass: 'text-muted-foreground' },
@@ -44,7 +47,7 @@ export function EmptyState({ kind = 'empty', title, description, action, icon, c
     >
       {icon !== null && (
         <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Glyph size={48} className={KINDS[kind].glyphClass} />
+          <Glyph size={GLYPH_SIZE} className={KINDS[kind].glyphClass} />
         </View>
       )}
       <Text testID={id('title')} role="heading" aria-level={3} className="text-center text-base font-medium text-foreground">{title}</Text>

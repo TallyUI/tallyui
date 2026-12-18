@@ -25,10 +25,13 @@ import { useShortcut } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
 import { DiscardPayBack } from './discard-pay-back';
 
+// v2's empty cart draws its cart glyph at Icon size 3xl (size-8, 32 px).
+const EMPTY_ICON_SIZE = 32;
+
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
 export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = false, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
   lineCommit = 'apply', onRemoved, onOpenParked, columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false, skuMaxLength,
-  emptyIcon = <ShoppingCartIcon size={48} />, emptyText }:
+  emptyIcon = <ShoppingCartIcon size={EMPTY_ICON_SIZE} />, emptyText }:
   { sale: ReturnType<typeof useSale>;
     /** v2's Undo toast: called after one of the Cart's own controls removed a line, fee or shipping row (Remove, the strip's swipe, the popover's Remove or trash, − or a quantity of 0), with the row as it was just before. Pass it to `sale.restore()` to put the row back. Not called when the sale refused the remove, nor for removes the host makes itself. */
     onRemoved?: (removal: SaleRemoval) => void;
@@ -109,7 +112,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     /** The store's shipping methods, passed to ChargeForm's `shippingMethods`: Add charge › Shipping and a shipping line's
      * edit form show the Shipping Method select, and the chosen id goes on the line as `methodId`. */
     shippingMethods?: ReadonlyArray<{ id: string; label: string }>;
-    /** The empty cart's icon, centred above `emptyText` and hidden from screen readers. Default: v2's cart icon in the
+    /** The empty cart's icon, centred above `emptyText` and hidden from screen readers. Default: v2's cart icon at 32 × 32 in the
      * muted colour. Pass `null` for no icon. */
     emptyIcon?: ReactNode;
     /** The empty cart's line. Default: v2's "Tap a product to start a sale". */

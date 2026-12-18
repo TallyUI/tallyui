@@ -31,16 +31,16 @@ export default function DisplaySettingsScreen() {
       <SettingsLayout
         navSlot={({ closeNav }) => (
           <View testID="settings-nav" className="flex-1 gap-1 bg-muted p-3">
-            {sections.map(({ id, label, href }) => (
+            {sections.map(({ id, label, href }) => id === 'theme' || href ? (
               <Pressable
                 key={id}
                 testID={`settings-nav-${id}`}
                 role="button"
                 aria-current={id === 'theme' ? 'page' : undefined}
-                onPress={id === 'theme' || href ? () => {
+                onPress={() => {
                   closeNav();
                   if (href) router.push(href);
-                } : undefined}
+                }}
                 className={cn(
                   'rounded-lg px-3 py-2.5',
                   id === 'theme' ? 'bg-card shadow-sm' : 'web:hover:bg-card/60',
@@ -48,6 +48,10 @@ export default function DisplaySettingsScreen() {
               >
                 <Text className="text-sm text-foreground">{label}</Text>
               </Pressable>
+            ) : (
+              <View key={id} testID={`settings-nav-${id}`} className="rounded-lg px-3 py-2.5">
+                <Text className="text-sm text-foreground">{label}</Text>
+              </View>
             ))}
           </View>
         )}
@@ -58,7 +62,7 @@ export default function DisplaySettingsScreen() {
                 <Text role="heading" className="text-lg font-semibold text-foreground">Theme</Text>
               </View>
               <View className="p-4">
-                <DisplaySettings settings={settings} setSetting={setSetting} />
+                <DisplaySettings settings={settings} setSetting={setSetting} variant="flat" />
               </View>
             </View>
           </ScrollView>

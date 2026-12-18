@@ -26,6 +26,25 @@ describe('SettingsGroup', () => {
     expect(screen.getByText('Basic settings')).toBeDefined();
   });
 
+  it('renders a muted status without a description', () => {
+    render(<SettingsGroup title="Scale" status="Current scale: Auto">{null}</SettingsGroup>);
+    const classes = screen.getByText('Current scale: Auto').getAttribute('data-class')?.split(' ');
+    expect(classes).toContain('mt-2');
+    expect(classes).toContain('text-muted-foreground');
+  });
+
+  it('renders only the title and description when status is absent', () => {
+    render(<SettingsGroup title="General" description="Basic settings">{null}</SettingsGroup>);
+    const header = screen.getByText('General').parentElement;
+    expect(header?.childElementCount).toBe(2);
+    expect(header?.querySelectorAll('[data-class~="text-xs"]')).toHaveLength(1);
+  });
+
+  it('merges statusClassName after the default status classes', () => {
+    render(<SettingsGroup title="Scale" status="Current scale: Auto" statusClassName="text-sm">{null}</SettingsGroup>);
+    expect(screen.getByText('Current scale: Auto').getAttribute('data-class')?.split(' ')).toContain('text-sm');
+  });
+
   it('renders children', () => {
     render(<SettingsGroup title="General"><Text>Setting Row</Text></SettingsGroup>);
     expect(screen.getByText('Setting Row')).toBeDefined();

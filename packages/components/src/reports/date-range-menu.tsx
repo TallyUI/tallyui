@@ -38,11 +38,11 @@ const format = (day: string, locale: string, options: Intl.DateTimeFormatOptions
   new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 /** A store day in the app's language, in v2's fixed day-month order (`10 Nov`). */
 export const dayLabel = (day: string, locale: string): string =>
-  `${format(day, locale, { day: 'numeric' })} ${format(day, locale, { month: 'short' })}`;
+  `${String(Number(day.slice(8, 10)))} ${format(day, locale, { month: 'short' })}`;
 /** A range in the app's language, in v2's fixed order (`10 Nov`, `3–10 Nov` or `28 Oct – 3 Nov`). */
 export function rangeLabel({ from, to }: DayRange, locale: string): string {
   if (from === to) return dayLabel(from, locale);
-  if (from.slice(0, 7) === to.slice(0, 7)) return `${format(from, locale, { day: 'numeric' })}–${dayLabel(to, locale)}`;
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${String(Number(from.slice(8, 10)))}–${dayLabel(to, locale)}`;
   return `${dayLabel(from, locale)} – ${dayLabel(to, locale)}`;
 }
 

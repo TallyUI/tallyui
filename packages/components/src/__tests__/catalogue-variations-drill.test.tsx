@@ -236,6 +236,18 @@ it("C5: the default 'list' style draws no Products crumb", () => {
   expect(screen.queryByTestId('products-breadcrumb')).toBeNull();
 });
 
+it("C6: in the tiles browse the footer tally counts a drill's options, then the level's products", () => {
+  const filedTee = { ...tee, categories: [{ id: 7, name: 'Clothing' }] };
+  render(<Catalogue products={[filedTee]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null}
+    variationsStyle="drill" showCategoryNav categoryBrowse="tiles" />, { wrapper });
+  press('category-tile-7');
+  expect(screen.getByTestId('category-browse-footer').textContent).toBe('Showing 1 of 1');
+  press('product-tile-Tee');
+  expect(screen.getByTestId('category-browse-footer').textContent).toBe('3 options');
+  press('variations-parent-tile');
+  expect(screen.getByTestId('category-browse-footer').textContent).toBe('Showing 1 of 1');
+});
+
 // 4.1c: the drill's stacked tile (v2 product-tile.tsx:54,76) and each variant's in-cart count (v2 variation-tile.tsx:176-177).
 const solo = { ...tee, id: 100, name: 'Solo', variation_docs: [{ ...tee.variation_docs[0], id: 101 }] };
 const stackIds = (name: string) => [`product-tile-${name}-stack`, `product-tile-${name}-stack-far`, `product-tile-${name}-stack-near`];

@@ -87,8 +87,8 @@ const fr = { fr: {
   'pos_sale.update_unsendable_message': 'Mettez à jour le module, puis appuyez sur Réessayer.',
 } };
 const LOCALES = [
-  { name: 'French reaches each site', wrap: (children: ReactNode) => <I18nProvider locale="fr" resources={fr}>{children}</I18nProvider>, copy: fr.fr as Record<string, string> },
-  { name: 'English is unchanged without a provider', wrap: (children: ReactNode) => <>{children}</>, copy: TABLE },
+  { name: 'French reaches each site', locale: 'fr', wrap: (children: ReactNode) => <I18nProvider locale="fr" resources={fr}>{children}</I18nProvider>, copy: fr.fr as Record<string, string> },
+  { name: 'English is unchanged without a provider', locale: 'en', wrap: (children: ReactNode) => <>{children}</>, copy: TABLE },
 ];
 function order(id: string, overrides: Partial<PosOrder> = {}): PosOrder {
   const createdAt = '2026-09-25T10:00:00.000Z';
@@ -102,7 +102,7 @@ function order(id: string, overrides: Partial<PosOrder> = {}): PosOrder {
   };
 }
 
-describe.each(LOCALES)('$name', ({ wrap, copy }) => {
+describe.each(LOCALES)('$name', ({ locale, wrap, copy }) => {
   const show = (props: OrderSyncNoticesProps) => render(wrap(<OrderSyncNotices {...props} />)).container.textContent;
   const rejected = (code: string) => order('r', { syncStatus: 'rejected', error: { code, message: 'store message' } });
   it.each(['invalid_payload', 'unsupported_version', 'idempotency_mismatch', 'store_configuration', 'platform_error', 'internal_error', 'insufficient_stock',
@@ -142,6 +142,6 @@ describe.each(LOCALES)('$name', ({ wrap, copy }) => {
   ] as const)('shows the stuck line for %s with firstFailedAt %s', (reason, firstFailedAt, key) => {
     const sale = order('parked');
     const stuck = { commandIds: [sale.commandId], since, reason, orders: [{ commandId: sale.commandId, since, firstFailedAt, reason }] };
-    expect(show({ order: sale, stuck })).toBe(copy[key].replace('{time}', shortTime(firstFailedAt ?? since)));
+    expect(show({ order: sale, stuck })).toBe(copy[key].replace('{time}', shortTime(firstFailedAt ?? since, locale)));
   });
 });

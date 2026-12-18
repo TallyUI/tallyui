@@ -23,7 +23,9 @@ export interface I18nProviderProps {
 const NS = 'components';
 
 /** `fr_CA` or `fr-CA` → `fr`, then English. */
-function fallbackLng(code: string): string[] {
+function fallbackLng(code: string | undefined): string[] {
+  // i18next calls this with no code when the language is empty (locale="").
+  if (!code) return ['en'];
   const parts = code.split(/[-_]/);
   return parts.length > 1 ? [parts[0].toLowerCase(), 'en'] : ['en'];
 }
@@ -77,7 +79,7 @@ export function useT(): TFunction {
   return useTranslation(NS, options).t;
 }
 
-/** The provider's language as a BCP 47 tag for Intl (`fr_CA` → `fr-CA`); `en` when Intl does not know it. */
+/** The provider's language as a BCP 47 tag for Intl (`fr_CA` → `fr-CA`). If Intl rejects it, try the base language, then `en`. */
 export function useIntlLocale(): string {
   const i18n = React.useContext(I18nContext);
   const options = React.useMemo(() => ({ i18n }), [i18n]);
@@ -85,6 +87,10 @@ export function useIntlLocale(): string {
   try {
     return Intl.getCanonicalLocales(language.replace(/_/g, '-'))[0] ?? 'en';
   } catch {
-    return 'en';
+    try {
+      return Intl.getCanonicalLocales(language.split(/[-_]/)[0])[0] ?? 'en';
+    } catch {
+      return 'en';
+    }
   }
 }

@@ -1,6 +1,6 @@
 import { ScrollView, View } from 'react-native';
 
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { shortTime } from '../sale/since-text';
 import { Button } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
@@ -67,6 +67,7 @@ function validNumber(value: number | string | undefined | null): number | string
  */
 export function RegisterPicker({ registers, onPick, switchHint, unreachable, onRetry, onOpenGuide, className }: RegisterPickerProps) {
   const t = useT();
+  const locale = useIntlLocale();
   const showRows = !unreachable && registers.length > 0;
   return (
     <View testID="register-picker" className={className}>
@@ -108,7 +109,7 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
             let variant: 'ok' | 'warning' | 'muted' | undefined;
             if (status === 'open') {
               const when = validWhen(openedAt);
-              label = when === undefined ? t('register.status_open') : t('register.status_open_since', { time: shortTime(when) });
+              label = when === undefined ? t('register.status_open') : t('register.status_open_since', { time: shortTime(when, locale) });
               detail = actor;
               variant = 'ok';
             } else if (status === 'counting') {
@@ -122,8 +123,8 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
               const when = validWhen(lastClosure?.closedAt);
               if (n !== undefined) {
                 detail = when === undefined ? t('register.status_last_closure', { n }) : t('register.status_last_closure_on', {
-                  n, date: new Date(when).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
-                  time: shortTime(when),
+                  n, date: new Date(when).toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
+                  time: shortTime(when, locale),
                 });
               }
             } else {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeSession, type ApprovalNeeded, type DrawerTerms, type RegisterSession } from '@tallyui/pos';
 import { I18nProvider, useT } from '../i18n';
@@ -41,8 +41,8 @@ const fr = { fr: {
   'register_side.print_x_report': 'Imprimer le rapport X',
   'register_side.in_the_drawer': 'dans le tiroir',
   'register_side.session_sales': 'Ventes de la session',
-  'register_side.sales_line_one': '{amount} · {count} vente',
-  'register_side.sales_line_other': '{amount} · {count} ventes',
+  'register_side.sales_count_one': '{count} vente',
+  'register_side.sales_count_other': '{count} ventes',
   'register_side.float': 'Fonds de caisse',
   'register_side.cash_sales': 'Ventes en espèces',
   'register_side.cash_refunds': 'Remboursements en espèces',
@@ -128,17 +128,16 @@ describe('register views in French', () => {
     )}</RegisterHarness>;
     const view = render(side(), { wrapper });
     expect((await screen.findByTestId('register-panel-description')).textContent).toBe(`ouverte depuis ${time} – 15 min – Caissier`);
-    expect(await screen.findByText('€10.00 · 1 vente')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('register-panel-session-sales').textContent).toBe('Ventes de la session €10.00 – 1 vente'));
     expect(screen.getByTestId('register-panel-amount').textContent).toBe('Caisse');
     expect(screen.getByText('dans le tiroir')).toBeTruthy();
-    expect(screen.getByText('Ventes de la session')).toBeTruthy();
     expect(button('Fermer la caisse')).toBe(screen.getByTestId('register-panel-close'));
     fireEvent.click(button('Imprimer le rapport X'));
     expect((await screen.findByTestId('register-panel-print-error')).textContent).toBe('Échec de l’impression. Réessayez.');
     view.rerender(side({ name: 'Ada Lovelace' }));
     expect(screen.getByTestId('register-panel-opened-by').textContent).toBe(`ouverte à ${time} parAL`);
     await seedSale('sale-2');
-    expect(await screen.findByText('€20.00 · 2 ventes')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('register-panel-session-sales').textContent).toBe('Ventes de la session €20.00 – 2 ventes'));
   });
 
   it.each([false, true])('labels the close action when interrupted is %s', async (interrupted) => {
@@ -172,6 +171,7 @@ it('describes a closed session with its age and named opener', () => {
 
 it('labels every visible ledger row and its count', () => {
   render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />, { wrapper });
+  fireEvent.click(screen.getByTestId('register-panel-other-tenders-toggle'));
   expect(screen.getByText('Carte (1)')).toBeTruthy();
   fireEvent.click(screen.getByTestId('register-panel-expected'));
   for (const label of ['Fonds de caisse', 'Ventes en espèces (1)', 'Remboursements en espèces (2)', 'Remboursements tardifs (3)',

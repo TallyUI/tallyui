@@ -1,9 +1,9 @@
 // Port of WCPOS v2 (monorepo main) screens/main/customers/index.tsx and row.tsx: the Customers screen's search and list; MIT, WCPOS.
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import type { Customer } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { SearchInput } from '../input/search-input';
 import { MinTargetBand } from '../scale/min-target';
 import { Avatar, avatarInitials } from '../ui/avatar';
@@ -30,11 +30,10 @@ const AVATAR_FLEX = 1;
 // The actions column is fixed at 56; the rest share the width by these weights.
 const OPEN_WIDTH = 56;
 const COLUMNS = [['common.first_name', 1], ['common.last_name', 1], ['common.email', 2], ['common.billing_address', 2], ['common.date_created', 1]] as const;
-const DAY = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 /** Keeps an unparseable value as is, as OrdersList does, since `Intl` throws on an invalid date. */
-const dayOf = (createdAt: string) => {
+const dayOf = (createdAt: string, day: Intl.DateTimeFormat) => {
   const date = new Date(createdAt);
-  return Number.isNaN(date.getTime()) ? createdAt : DAY.format(date);
+  return Number.isNaN(date.getTime()) ? createdAt : day.format(date);
 };
 const CELL = 'justify-center px-3 py-2';
 
@@ -61,7 +60,7 @@ export interface CustomersListProps {
   actions?: ReactNode;
   /** `'auto'` (default) draws v2's table when the list is at least 768 wide, else the rows; `'table'` and `'list'` force one. */
   layout?: 'auto' | 'table' | 'list';
-  /** The Date created cell's text. Default: the device's short weekday, day and month in its time zone. The host passes its
+  /** The Date created cell's text. Default: short weekday, day and month in the app's language and device time zone. The host passes its
    * own to use the store's time zone or format, as OrderTable leaves the day to the host. */
   formatCreated?: (createdAt: string) => string;
   className?: string;
@@ -72,8 +71,11 @@ export interface CustomersListProps {
 /** v2's Customers screen list: a search field, then one row per customer, drawn from props. The app owns the search,
  * paging, the route and the editor. */
 export function CustomersList({ customers, query, onQueryChange, onOpen, onEndReached, total, onSync, loading = false, error, actions, layout = 'auto',
-  formatCreated = dayOf, className, testID = 'customers-list' }: CustomersListProps) {
+  formatCreated: formatCreatedProp, className, testID = 'customers-list' }: CustomersListProps) {
   const t = useT();
+  const locale = useIntlLocale();
+  const day = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }), [locale]);
+  const formatCreated = formatCreatedProp ?? ((createdAt: string) => dayOf(createdAt, day));
   const [width, setWidth] = useState<number>();
   const table = layout === 'table' || (layout === 'auto' && width !== undefined && width >= TABLE_MIN_WIDTH);
   // v2's onEndReachedThreshold={0.1}, CustomerDropdown's own test (customer-dropdown.tsx:113-116).

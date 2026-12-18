@@ -8,8 +8,8 @@ const PHONES = [
 ];
 const WIDE = { width: 1280, height: 800 };
 const SCALE_IDS = ['auto', 'compact', 'regular', 'spacious'] as const;
-// The wrapper View's p-3 padding.
-const PADDING = 12;
+// The flat variant's Scale wrapper has no side padding.
+const PADDING = 0;
 const TOLERANCE = 0.5;
 
 async function open(page: Page) {

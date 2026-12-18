@@ -19,6 +19,8 @@ The hero shows the gross total with its percentage change beneath it, and Orders
 
 The comparison label follows the period: “vs the week before” for a week, “vs the month before” for a month. The label sits in a pill below the figures. For a single day the pill opens two choices, “vs yesterday” and “vs last” followed by the weekday, and choosing the other one calls `onFiltersChange` with a new `compare` value; for a longer period the pill is dimmed and does not open. [SalesRoom](./sales-room) renders the hero between its filters and its cards.
 
+The chart toggle sits opposite the comparison pill on a wide window and below it on a window under 768 wide. Switch from “By hour” or “By day” to “Running total” to see each series accumulate from the start of its period. Only the chart changes. The hero manages the mode unless you pass `chartMode`.
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -27,5 +29,7 @@ The comparison label follows the period: “vs the week before” for a week, �
 | `filters` | `SalesFilters` | required | The current filters; the preset and range pick the comparison label |
 | `onFiltersChange` | `(next: SalesFilters) => void` | required | Called with the new `compare` value when a single-day comparison is chosen |
 | `currency` | `string` | required | Currency of the figures' minor units |
+| `chartMode` | `'period' \| 'running'` | `'period'` | Controls whether the chart shows each hour's or day's gross or the running total |
+| `onChartModeChange` | `(mode: 'period' \| 'running') => void` | — | Called when the user selects a different chart mode |
 
 See [`SalesFilters`](./sales-filters-bar#salesfilters) for the filter shape.

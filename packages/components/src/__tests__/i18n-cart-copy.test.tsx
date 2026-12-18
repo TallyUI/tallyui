@@ -93,7 +93,7 @@ const TABLE: Record<string, string> = {
   'pos_cart.hide_hidden_fields': 'Hide hidden fields', 'pos_cart.show_hidden_fields': 'Show hidden fields',
   'pos_cart.custom_fields_read_only': "Custom fields can't change once payment has started.",
   'pos_cart.new_field_key': 'New field key', 'pos_cart.new_field_value': 'New field value',
-  'common.add': 'Add', 'pos_cart.add_custom_field': 'Add custom field',
+  'common.add': 'Add',
   // Slice 5e, the price and discount forms: reused keys (price_for and cancel are above), v2's key and English, then the new keys.
   'common.apply': 'Apply', 'pos_cart.discount_percent': 'Discount ({percent}%)',
   'pos_cart.enter_price': 'Enter a price.', 'pos_cart.enter_number': 'Enter a number.', 'pos_cart.enter_price_min': 'Enter a price of 0 or more.',
@@ -442,7 +442,7 @@ const noteFr = { fr: {
   'common.hidden_fields': 'Champs masqués', 'pos_cart.fields_count_one': '{count} champ', 'pos_cart.fields_count_other': '{count} champs',
   'common.show': 'Afficher', 'common.hide': 'Masquer', 'pos_cart.show_hidden_fields': 'Afficher les champs masqués',
   'pos_cart.hide_hidden_fields': 'Masquer les champs masqués', 'pos_cart.custom_fields_read_only': 'Lecture seule après le paiement.',
-  'pos_cart.add_custom_field': 'Ajouter un champ', 'pos_cart.new_field_key': 'Clé du nouveau champ',
+  'pos_cart.new_field_key': 'Clé du nouveau champ',
   'pos_cart.new_field_value': 'Valeur du nouveau champ', 'common.key': 'Clé', 'common.value': 'Valeur', 'common.cancel': 'Annuler',
   'common.add': 'Ajouter', 'pos_cart.custom_field_exists': 'Ce champ « {key} » existe déjà.',
 } };
@@ -451,7 +451,7 @@ const FR = { title: 'Détails de la commande', close: 'Fermer', note: 'Note clie
   reasonRequired: 'Motif (obligatoire)', reason: 'Motif', certificate: 'N° de certificat (facultatif)', notSent: 'Reste sur cette caisse.',
   customFields: 'Champs personnalisés', remove: 'Supprimer', removeGift: 'Supprimer le champ Gift', hidden: 'Champs masqués',
   one: '1 champ', two: '2 champs', show: 'Afficher', hide: 'Masquer', showName: 'Afficher les champs masqués',
-  hideName: 'Masquer les champs masqués', readOnly: 'Lecture seule après le paiement.', addField: 'Ajouter un champ', field: 'Champ personnalisé',
+  hideName: 'Masquer les champs masqués', readOnly: 'Lecture seule après le paiement.', field: 'Champ personnalisé',
   newKey: 'Clé du nouveau champ', newValue: 'Valeur du nouveau champ', key: 'Clé', value: 'Valeur', cancel: 'Annuler', add: 'Ajouter',
   exists: 'Ce champ « Gift » existe déjà.' };
 const EN: typeof FR = { title: 'Order details', close: 'Close', note: 'Customer note', addNote: 'Add customer note',
@@ -460,7 +460,7 @@ const EN: typeof FR = { title: 'Order details', close: 'Close', note: 'Customer 
   notSent: 'This store cannot receive the reason yet. It stays on this till only.', customFields: 'Custom fields', remove: 'Remove',
   removeGift: 'Remove Gift', hidden: 'Hidden fields', one: '1 field', two: '2 fields', show: 'Show', hide: 'Hide',
   showName: 'Show hidden fields', hideName: 'Hide hidden fields', readOnly: "Custom fields can't change once payment has started.",
-  addField: 'Add custom field', field: 'Custom field', newKey: 'New field key', newValue: 'New field value', key: 'Key', value: 'Value', cancel: 'Cancel',
+  field: 'Custom field', newKey: 'New field key', newValue: 'New field value', key: 'Key', value: 'Value', cancel: 'Cancel',
   add: 'Add', exists: 'This sale already has a custom field named "Gift".' };
 const LOCALES: Array<[string, (node: ReactNode) => ReactNode, typeof FR]> = [
   ['in French', (node) => <I18nProvider locale="fr" resources={noteFr}>{node}</I18nProvider>, FR],
@@ -512,7 +512,7 @@ describe.each(LOCALES)('OrderNoteSheet %s', (_, wrap, c) => {
     expect(screen.getByRole('button', { name: c.showName }).textContent).toBe(c.show);
     fireEvent.click(screen.getByTestId('order-hidden-fields-toggle'));
     expect(screen.getByRole('button', { name: c.hideName }).textContent).toBe(c.hide);
-    expect(screen.getByRole('button', { name: c.addField })).toBe(screen.getByTestId('order-custom-field-add'));
+    expect(screen.getByRole('button', { name: c.field })).toBe(screen.getByTestId('order-custom-field-add'));
     expect(screen.getByTestId('order-custom-field-add').textContent).toBe(c.field);
     fireEvent.click(screen.getByTestId('order-custom-field-add'));
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: c.newKey }).placeholder).toBe(c.key);

@@ -187,6 +187,15 @@ describe('CustomersList table', () => {
     act(() => root.__reactLayoutHandler({ nativeEvent: { layout: { x: 0, y: 0, width, height: 600 } } }));
   };
 
+  it('formats the creation date in the app language by default', () => {
+    render(<I18nProvider locale="de"><CustomersList {...props({ customers: [dan], layout: 'table' })} /></I18nProvider>);
+    const date = new Date(dan.createdAt!);
+    const options = { weekday: 'short', day: 'numeric', month: 'short' } as const;
+    const created = screen.getByTestId('customers-list-created-dan').textContent;
+    expect(created).toBe(new Intl.DateTimeFormat('de', options).format(date));
+    expect(created).not.toBe(new Intl.DateTimeFormat('en', options).format(date));
+  });
+
   it('T1: layout="table" draws the five header labels and a row of first, last, email, address lines and date', () => {
     render(<CustomersList {...props({ customers: [dan], layout: 'table' })} />);
     expect(Array.from(head()!.querySelectorAll('[role="columnheader"]')).map((node) => node.textContent))

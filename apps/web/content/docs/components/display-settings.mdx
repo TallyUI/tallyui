@@ -33,3 +33,4 @@ Each choice calls `setSetting` at once. A failed save is logged to the console; 
 | `settings` | `Pick<AppSettings, 'ui.theme' \| 'ui.scale' \| 'ui.font' \| 'ui.icons'>` | required | The current values, from `useAppSettings` |
 | `setSetting` | `ReturnType<typeof useAppSettings>['setSetting']` | required | Saves one setting |
 | `className` | `string` | --- | Override container styles |
+| `variant` | `'card' \| 'flat'` | `'card'` | `flat` draws no box around each section and a rule between sections, for a host that already draws the page card |

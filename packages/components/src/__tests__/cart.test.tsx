@@ -925,7 +925,8 @@ describe('Cart empty state (v2)', () => {
     const empty = screen.getByTestId('cart-empty');
     expect(within(empty).getByTestId('cart-empty-text').textContent).toBe('Tap a product to start a sale');
     const svg = empty.querySelector('svg');
-    expect(svg?.getAttribute('width')).toBe('48');
+    expect(svg?.getAttribute('width')).toBe('32');
+    expect(svg?.getAttribute('height')).toBe('32');
     expect(svg?.closest('[aria-hidden="true"]')).toBeTruthy();
     // #1882c: the icon arrives as a slot, so on web its svg takes the muted class from the context.
     expect((svg?.getAttribute('class') ?? '').split(/\s+/)).toContain('text-muted-foreground');

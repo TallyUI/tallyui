@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney, type Correction, type StoreClosure } from '@tallyui/core';
 import type { StoreClosureState } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
+import { I18nProvider } from '../i18n';
 import { ClosurePanel, type ClosurePanelProps } from '../reports';
 
 const closure: StoreClosure = {
@@ -37,6 +38,18 @@ function setup(value: StoreClosureState, props: Partial<ClosurePanelProps> = {})
 afterEach(cleanup);
 
 describe('ClosurePanel', () => {
+  it('formats correction dates in the app language', () => {
+    const correction = recount(1, { cash: 10000 });
+    render(<I18nProvider locale="de">
+      <ClosurePanel state={state({ ...closure, corrections: [correction] })} currency="EUR" online onClose={vi.fn()} />
+      <PortalHost />
+    </I18nProvider>);
+    const date = new Date(correction.created_at);
+    const options = { dateStyle: 'medium', timeStyle: 'short' } as const;
+    expect(screen.getByText(new Intl.DateTimeFormat('de', options).format(date))).toBeTruthy();
+    expect(screen.queryByText(new Intl.DateTimeFormat('en', options).format(date))).toBeNull();
+  });
+
   it('titles the panel with the closure number and shows the scope', () => {
     setup(state(closure), { scope: 'Front counter · 10:00' });
     expect(text('title')).toBe('Closure #7');

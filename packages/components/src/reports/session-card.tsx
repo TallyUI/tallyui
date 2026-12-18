@@ -1,7 +1,7 @@
 import { useState, type JSX } from 'react';
 import { View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { Button } from '../ui/button';
 import { ListRow } from '../ui/list-row';
 import { statusDotVariants } from '../ui/status-badge';
@@ -30,13 +30,14 @@ export interface SessionCardProps {
  */
 export function SessionCard({ session, currency, timezone, blind, cashierId, onPrintXReport }: SessionCardProps): JSX.Element | null {
   const t = useT();
+  const locale = useIntlLocale();
   const formatMoney = useFormatMoney();
   const [printing, setPrinting] = useState(false);
   const [failed, setFailed] = useState(false);
   if ((session.status !== 'open' && session.status !== 'counting') ||
     (cashierId !== undefined && cashierId !== session.openedBy)) return null;
 
-  const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     ...(timezone === 'device' ? {} : { timeZone: timezone }) });
   const since = t('session_card.since', { time: time.format(new Date(session.openedAt)), cashier: session.openedByName ?? t('session_card.cashier_fallback') });
   const print = async () => {

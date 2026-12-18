@@ -138,3 +138,26 @@ it('PF4 shows Close then the host actions on a phone with actions but no Print',
   fireEvent.click(within(footer).getByTestId('order-note-close'));
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
+
+it('PF5 the wide Print draws the printer glyph before its word', () => {
+  renderSheet({ onPrint: vi.fn(), actions });
+  const footer = screen.getByTestId('order-note-footer');
+  const print = within(footer).getByTestId('order-note-print');
+  const icon = within(print).getByTestId('order-note-print-icon');
+  expect(icon).toBeTruthy();
+  expect(icon.getAttribute('aria-hidden')).toBe('true');
+  expect(icon.compareDocumentPosition(within(print).getByText('Print')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const close = within(footer).getByTestId('order-note-close');
+  expect(within(close).queryByTestId('order-note-print-icon')).toBeNull();
+});
+
+it('PF6 the phone Print draws the printer glyph before its word', () => {
+  Object.assign(dimensions, phone);
+  renderSheet({ onPrint: vi.fn() });
+  const footer = screen.getByTestId('order-note-footer');
+  const print = within(footer).getByTestId('order-note-print');
+  const icon = within(print).getByTestId('order-note-print-icon');
+  expect(icon).toBeTruthy();
+  expect(icon.getAttribute('aria-hidden')).toBe('true');
+  expect(icon.compareDocumentPosition(within(print).getByText('Print')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

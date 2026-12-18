@@ -156,6 +156,18 @@ describe('OrderFilterBar', () => {
     expect(menu.queryAllByTestId(/-box$/)).toHaveLength(0);
   });
 
+  it("the customer search sits in v2's bordered field", () => {
+    setup();
+    press('order-filter-customer');
+    const field = screen.getByTestId('order-filter-customer-search-field');
+    expect(field.contains(screen.getByTestId('order-filter-customer-search'))).toBe(true);
+    const classes = renderedClassName(field)?.split(' ');
+    expect(classes).toContain('rounded-lg');
+    expect(classes).toContain('border-border');
+    expect(classes).toContain('h-[46px]');
+    expect(classes).not.toContain('border-b');
+  });
+
   it('hands customer search text to onCustomerSearch when given, keeping the list as passed', () => {
     const onCustomerSearch = vi.fn();
     setup({ onCustomerSearch });

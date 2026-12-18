@@ -2,7 +2,7 @@ import { Fragment, useState, type JSX, type ReactNode } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { minorUnitDigits, useFormatMoney } from '@tallyui/core';
 import { presetRange, settledOf, varianceText } from '@tallyui/pos';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { varianceWord } from '../register/register-count';
 import { Badge, badgeTextVariants } from '../ui/badge';
 import { Card } from '../ui/card';
@@ -38,6 +38,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
   sessionRows, scopeFrom, scopeTo, scopeDay, status, footer, showEmpty = true, unknown,
   filter: controlledFilter, onFilterChange, onSelect }: ClosureListProps): JSX.Element {
   const t = useT();
+  const locale = useIntlLocale();
   const [localFilter, setLocalFilter] = useState<ClosureFilter>('all');
   const filter = controlledFilter ?? localFilter;
   const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
@@ -47,8 +48,8 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
   const inPeriod = !scopeFrom || !scopeTo || (scopeFrom <= today && today <= scopeTo);
   const openCount = inPeriod ? openSessions : 0;
   const count = rows.length + openCount;
-  const date = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  const date = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     ...(timezone === 'device' ? {} : { timeZone: timezone }) });
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';

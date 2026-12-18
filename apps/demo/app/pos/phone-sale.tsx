@@ -1,13 +1,17 @@
 // The phone sale screen (N3): v2's Products / Cart bottom tabs, both panes mounted, the cart's count on its tab. The cart
 // ends in v2's checkout foot (⋮ and "Checkout €X", no Total row) with the open-sale tabs under it, over a real drafts
 // collection so + parks the sale and a tab switches back; Checkout opens the tender pane, then the receipt, as the phone body.
+// v2's register bar (menu, Store · Register, cashier) heads the screen inside the demo's AppShell so the menu opens
+// the phone drawer.
+import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { Cart, Catalogue, OpenSaleTabs, POSLayout, Receipt, ScaleProvider, Tender, Text } from '@tallyui/components';
+import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
+import { AppShell, Cart, Catalogue, OpenSaleTabs, POSLayout, Receipt, RegisterBar, ScaleProvider, Tender, Text } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, openSales, taxProviderProps, useParkedSales, useSale } from '@tallyui/pos';
-import { useDemoRegister, type DemoRegisterDb } from '../../lib/use-demo-register';
+import { DEMO_NAV } from '../../lib/demo-nav';
+import { DEMO_ACTOR, useDemoRegister, type DemoRegisterDb } from '../../lib/use-demo-register';
 
 const traits = medusaConnector.traits.product;
 const settings: StoreSettings = {
@@ -18,7 +22,7 @@ const products = [
   { id: 'mug', title: 'Mug', status: 'published', variants: [{ id: 'mug-white', title: 'White', sku: 'MUG', prices: [{ amount: 8, currency_code: 'eur' }] }] },
 ];
 
-function Sale({ db }: { db: DemoRegisterDb }) {
+function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', drafts: db.order_drafts, capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   const { parked } = useParkedSales(db.order_drafts);
   const cartCount = sale.order.lineItems.reduce((sum, line) => sum + line.quantity, 0);
@@ -31,6 +35,7 @@ function Sale({ db }: { db: DemoRegisterDb }) {
     </ScrollView>
     : stage.kind === 'tender' ? () => <ScrollView className="flex-1"><Tender sale={sale} /></ScrollView> : undefined;
   return <POSLayout layout="stacked" tabBar="bottom" cartCount={cartCount} renderCheckout={renderCheckout}
+    headerSlot={header}
     cartSlot={<View className="flex-1">
       <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} noteSheet={{}} />
       <OpenSaleTabs sales={openSales(sale.order, parked)} currency="EUR" onSelect={(id) => void sale.switchSale(id)}
@@ -43,13 +48,29 @@ function Sale({ db }: { db: DemoRegisterDb }) {
 export default function PhoneSaleScreen() {
   const { scale: param } = useLocalSearchParams<{ scale?: string }>();
   const scale = (['compact', 'regular', 'spacious'] as const).find((step) => step === param);
-  const { db } = useDemoRegister();
+  // The demo sale rings without a register session, so sessions are off and the bar draws no 'Register closed' pill, like v2's phone bar.
+  const { db, register } = useDemoRegister({ enabled: false });
+  const [active, setActive] = useState('pos');
+  const navigation = useNavigation();
+  useEffect(() => {
+    // v2's drawer screens draw no navigator header, so the root stack's `pos` header is hidden while the shell shows.
+    const parent = navigation.getParent();
+    parent?.setOptions({ headerShown: false });
+    return () => parent?.setOptions({ headerShown: true });
+  }, [navigation]);
+  const header = (
+    <RegisterBar register={register} registerId="demo-register" online multiRegister
+      storeName="Demo Store" registerName="Front counter" cashier={{ name: DEMO_ACTOR.name }}
+      onOpenPanel={() => {}} className="border-b-0" />
+  );
   return (
     <ConnectorProvider connector={medusaConnector}>
-      <Stack.Screen options={{ title: 'Phone sale' }} />
-      <TaxProvider {...taxProviderProps(settings)}>
-        {!db ? <Text>Loading…</Text> : scale ? <ScaleProvider scale={scale}><Sale db={db} /></ScaleProvider> : <Sale db={db} />}
-      </TaxProvider>
+      <Stack.Screen options={{ title: 'Phone sale', headerShown: false }} />
+      <AppShell navItems={DEMO_NAV} activeId={active} onNavigate={setActive}>
+        <TaxProvider {...taxProviderProps(settings)}>
+          {!db ? <Text>Loading…</Text> : scale ? <ScaleProvider scale={scale}><Sale db={db} header={header} /></ScaleProvider> : <Sale db={db} header={header} />}
+        </TaxProvider>
+      </AppShell>
     </ConnectorProvider>
   );
 }

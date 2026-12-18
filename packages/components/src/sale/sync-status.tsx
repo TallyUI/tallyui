@@ -3,7 +3,7 @@ import { AccessibilityInfo, Platform, Text, View } from 'react-native';
 import type { SyncNotice } from '@tallyui/core';
 import type { OutboxState } from '@tallyui/pos';
 import { needsAdminReasonOf } from '@tallyui/pos';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { shortTime } from './since-text';
 
 /**
@@ -48,6 +48,7 @@ export function syncStatusQuiet({ state, registerState, pullNotice }:
 export function SyncStatus({ state, registerState, pluginName, pullNotice }:
   { state: OutboxState; registerState?: OutboxState; pluginName?: string; pullNotice?: SyncNotice }) {
   const t = useT();
+  const locale = useIntlLocale();
   const plugin = pluginName ?? t('sync_status.default_plugin_name');
   const updates = registerState?.pending ?? 0;
   // The outbox whose sending and retrying text is shown (and whose countdown ticks): the register's when only till updates wait.
@@ -74,11 +75,11 @@ export function SyncStatus({ state, registerState, pluginName, pullNotice }:
   // The line instead when no sale waits but till updates do, and its "since" variant once registerState.stuck is set.
   const backendMissingText = state.pending === 0 && updates > 0
     ? !tillStuck ? t('sync_status.till_updates_missing') : tillStuck.firstFailedAt === undefined
-      ? t('sync_status.till_updates_missing_since_about', { time: shortTime(tillStuck.since) })
-      : t('sync_status.till_updates_missing_since', { time: shortTime(tillStuck.firstFailedAt) })
+      ? t('sync_status.till_updates_missing_since_about', { time: shortTime(tillStuck.since, locale) })
+      : t('sync_status.till_updates_missing_since', { time: shortTime(tillStuck.firstFailedAt, locale) })
     : !stuck ? t('sync_status.backend_missing') : stuck.firstFailedAt === undefined
-      ? t('sync_status.backend_missing_since_about', { time: shortTime(stuck.since) })
-      : t('sync_status.backend_missing_since', { time: shortTime(stuck.firstFailedAt) });
+      ? t('sync_status.backend_missing_since_about', { time: shortTime(stuck.since, locale) })
+      : t('sync_status.backend_missing_since', { time: shortTime(stuck.firstFailedAt, locale) });
   const upToDate = state.pending === 0 && updates === 0;
   // The sentence shows with the store missing, or once the waiting sales (with none waiting, the till updates) are stuck, then as
   // its "since" variant, unless a parked sale needs a manager; no reason code is shown.

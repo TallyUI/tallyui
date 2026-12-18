@@ -10,7 +10,7 @@ import { Button } from '../ui/button';
 import { DialogDescription, DialogTitle } from '../ui/dialog';
 import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
-import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
+import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { PrinterIcon } from '../ui/icon/printer-icon';
 import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
@@ -92,7 +92,7 @@ export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose
   const t = useT();
   const { width, height } = useWindowDimensions();
   const phone = width < WIDE_MIN_WIDTH || height < WIDE_MIN_HEIGHT;
-  const buttonClass = phone ? 'min-h-11 w-full' : 'min-h-11';
+  const buttonClass = phone ? 'min-h-14 w-full px-6' : 'min-h-14 px-6';
   const [printing, setPrinting] = useState(false);
   const [failed, setFailed] = useState(false);
   const print = async (run: () => void | Promise<void>) => {
@@ -108,12 +108,12 @@ export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose
   };
   const cancel = (
     <Button testID="register-panel-cancel" variant="outline" className={buttonClass} onPress={onCancel}>
-      <Text>{t('common.cancel')}</Text>
+      <Text className="text-lg">{t('common.cancel')}</Text>
     </Button>
   );
   const close = (
     <Button testID="register-panel-close" className={buttonClass} disabled={!canClose} onPress={onClose}>
-      <Text>{t('common.close_register')}</Text>
+      <Text className="text-lg">{t('common.close_register')}</Text>
     </Button>
   );
   return (
@@ -129,8 +129,8 @@ export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose
             disabled={!canPrint || printing}
             onPress={() => void print(onPrintXReport)}
           >
-            <PrinterIcon size={16} />
-            <Text>{t('register_side.print_x_report')}</Text>
+            <PrinterIcon size={18} />
+            <Text className="text-lg">{t('register_side.print_x_report')}</Text>
           </Button>
         )}
         {phone ? cancel : close}
@@ -141,10 +141,25 @@ export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose
 
 function Line({ label, amount }: { label: string; amount?: string }) {
   return (
-    <View className="min-h-11 flex-row items-center justify-between gap-2 border-b border-border">
+    <View className="min-h-11 flex-row items-center justify-between gap-2 border-b border-border px-2.5">
       <Text>{label}</Text>
       {amount !== undefined && <Text className="tabular-nums">{amount}</Text>}
     </View>
+  );
+}
+
+function ToggleRow({ testID, label, amount, open, onPress }: {
+  testID: string; label: string; amount: string; open: boolean; onPress: () => void;
+}) {
+  return (
+    <Button variant="ghost" testID={testID} aria-expanded={open} onPress={onPress}
+      className="h-auto min-h-11 w-full flex-row items-center justify-between gap-2 rounded-none px-2.5">
+      <Text className="flex-1 text-base font-normal web:whitespace-normal">{label}</Text>
+      <View className="flex-row items-center gap-2">
+        <Text className="tabular-nums text-base font-normal web:whitespace-normal">{amount}</Text>
+        {open ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
+      </View>
+    </Button>
   );
 }
 
@@ -168,12 +183,13 @@ export function RegisterSideHero({ terms, blind, currency, salesCount }: Figures
         </Text>
       </View>
       {shown && (
-        <View testID="register-panel-session-sales" className="flex-row flex-wrap gap-2">
-          <Text className="text-muted-foreground">{t('register_side.session_sales')}</Text>
-          <Text className="font-semibold tabular-nums">
-            {t('register_side.sales_line', { amount: formatMoney({ amount: shown.sessionSalesMinor, currency }), count: salesCount })}
+        <Text testID="register-panel-session-sales" className="text-muted-foreground">
+          {t('register_side.session_sales')}{' '}
+          <Text className="font-semibold text-foreground tabular-nums">
+            {formatMoney({ amount: shown.sessionSalesMinor, currency })}
           </Text>
-        </View>
+          {t('common.detail_separator')}{t('register_side.sales_count', { count: salesCount })}
+        </Text>
       )}
     </View>
   );
@@ -187,6 +203,7 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
   const [open, setOpen] = useState(false);
+  const [othersOpen, setOthersOpen] = useState(false);
   if (blind || !terms) return null;
   const money = (amount: number) => formatMoney({ amount, currency }) ?? '';
   const rows = [
@@ -201,14 +218,8 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
   return (
     <>
       <View testID="register-panel-ledger">
-        <Button variant="ghost" testID="register-panel-expected" aria-expanded={open} onPress={() => setOpen(!open)}
-          className="h-auto min-h-11 w-full flex-row items-center justify-between gap-2 rounded-none border-b border-border px-0">
-          <Text className="flex-1 text-base font-semibold web:whitespace-normal">{t('register_panel.expected_in_drawer')}</Text>
-          <View className="flex-row items-center gap-2">
-            <Text className="tabular-nums text-base font-semibold web:whitespace-normal">{money(terms.expected.cash ?? 0)}</Text>
-            {open ? <ChevronUpIcon size={16} /> : <ChevronDownIcon size={16} />}
-          </View>
-        </Button>
+        <ToggleRow testID="register-panel-expected" label={t('register_panel.expected_in_drawer')}
+          amount={money(terms.expected.cash ?? 0)} open={open} onPress={() => setOpen(!open)} />
         {open && <View testID="register-panel-ledger-lines">
           <Line label={t('register_side.float')} amount={money(terms.floatMinor)} />
           {rows.map(({ labelKey, term, sign }) => (
@@ -219,10 +230,14 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
       </View>
       {others.length > 0 && (
         <View testID="register-panel-other-tenders">
-          <Text className="text-muted-foreground text-sm font-semibold">{t('register_panel.other_tenders')}</Text>
-          {others.map(([method, term]) => (
-            <Line key={method} label={t('register.label_count', { label: tenderText(method, t), number: term.count })} amount={money(term.amountMinor)} />
-          ))}
+          <ToggleRow testID="register-panel-other-tenders-toggle" label={t('register_panel.other_tenders')}
+            amount={money(others.reduce((sum, [, term]) => sum + term.amountMinor, 0))}
+            open={othersOpen} onPress={() => setOthersOpen(!othersOpen)} />
+          {othersOpen && <View testID="register-panel-other-tenders-lines">
+            {others.map(([method, term]) => (
+              <Line key={method} label={t('register.label_count', { label: tenderText(method, t), number: term.count })} amount={money(term.amountMinor)} />
+            ))}
+          </View>}
         </View>
       )}
       {terms.cardsToCheck && terms.cardsToCheck.count > 0 && <View testID="register-panel-cards-to-check">

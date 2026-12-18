@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useProductStock } from '@tallyui/core';
 import type { StockStatus } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { Text, HStack, type HStackProps } from '../ui';
 
 export interface ProductStockBadgeProps extends Omit<HStackProps, 'children'> {
@@ -52,11 +52,11 @@ const STATUS_STYLES: Record<StockStatus, { badge: string; dot: string; text: str
 };
 
 /** Local HH:MM when `iso` is today, otherwise a short local date. */
-function formatAsOf(iso: string): string {
+function formatAsOf(iso: string, locale: string): string {
   const date = new Date(iso);
   return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    ? date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
+    : date.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
 }
 
 /**
@@ -72,6 +72,7 @@ function formatAsOf(iso: string): string {
  */
 export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, label, variant = 'pill', className, ...props }: ProductStockBadgeProps) {
   const t = useT();
+  const locale = useIntlLocale();
   const { status, quantity, asOf } = useProductStock(doc);
   const word = label ?? t(STOCK_STATUS_KEYS[status] ?? STOCK_STATUS_KEYS.unknown);
   const styles = STATUS_STYLES[status] ?? STATUS_STYLES.unknown;
@@ -86,7 +87,7 @@ export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, 
       <Text className={cn(variant === 'plain' ? 'text-sm font-normal' : 'text-xs font-semibold', styles.text)}>
         {word}
         {status !== 'out_of_stock' && showQuantity && quantity != null ? ` (${quantity})` : ''}
-        {asOf && showAsOf ? <Text className="text-xs font-normal text-muted-foreground">{`${t('common.detail_separator')}${t('pos_products.stock_as_of', { time: formatAsOf(asOf) })}`}</Text> : null}
+        {asOf && showAsOf ? <Text className="text-xs font-normal text-muted-foreground">{`${t('common.detail_separator')}${t('pos_products.stock_as_of', { time: formatAsOf(asOf, locale) })}`}</Text> : null}
       </Text>
     </HStack>
   );

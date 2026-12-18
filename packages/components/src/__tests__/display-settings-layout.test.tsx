@@ -16,6 +16,38 @@ const display = <DisplaySettings settings={settings} setSetting={vi.fn<DisplaySe
 
 afterEach(cleanup);
 
+it('keeps each section in its own card by default', () => {
+  render(display);
+  for (const id of ['theme', 'scale', 'fonts', 'icons']) {
+    expect(screen.getByTestId(`display-settings-${id}`).getAttribute('data-class')?.split(' ')).not.toContain('border-t');
+  }
+  expect(screen.getByRole('radiogroup', { name: 'Theme' }).getAttribute('data-class')?.split(' ')).toContain('p-3');
+  expect(screen.getByTestId('settings-scale-box').getAttribute('data-class')?.split(' ')).toContain('p-3');
+  for (const id of ['fonts', 'icons']) {
+    expect(screen.getByTestId(`settings-${id}-auto-row`).getAttribute('data-class')?.split(' ')).toContain('px-4');
+  }
+});
+
+it("flat draws v2's ruled sections with no side padding", () => {
+  render(<DisplaySettings settings={settings} setSetting={vi.fn<DisplaySettingsProps['setSetting']>()} variant="flat" />);
+  expect(screen.getByTestId('display-settings-theme').getAttribute('data-class')?.split(' ')).not.toContain('border-t');
+  for (const id of ['scale', 'fonts', 'icons']) {
+    const classes = screen.getByTestId(`display-settings-${id}`).getAttribute('data-class')?.split(' ');
+    expect(classes).toContain('border-t');
+    expect(classes).toContain('border-border');
+  }
+  for (const control of [screen.getByRole('radiogroup', { name: 'Theme' }), screen.getByTestId('settings-scale-box')]) {
+    const classes = control.getAttribute('data-class')?.split(' ');
+    expect(classes).toContain('py-3');
+    expect(classes).not.toContain('p-3');
+  }
+  const rows = screen.getAllByTestId(/^settings-(fonts|icons)-.+-row$/);
+  expect(rows).toHaveLength(10);
+  for (const row of rows) {
+    expect(row.getAttribute('data-class')?.split(' ')).not.toContain('px-4');
+  }
+});
+
 it('outlines only the selected theme card', () => {
   render(display);
   const light = screen.getByTestId('settings-theme-light').getAttribute('data-class')?.split(' ');

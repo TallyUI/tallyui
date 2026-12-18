@@ -35,6 +35,43 @@ test.describe('CashierSheet demo wiring', () => {
     await expect(page.getByText('Finish the payment first', { exact: true })).toBeVisible();
   });
 
+  test('E6: Another account… reaches the app', async ({ page }) => {
+    await page.getByTestId('cashier-sheet-another-account').click();
+    await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Another account');
+  });
+
+  test("E7: the foot's WordPress Admin link reaches the app", async ({ page }) => {
+    await expect(page.getByTestId('cashier-sheet-foot').getByTestId('cashier-sheet-foot-admin')).toBeVisible();
+    await expect(page.getByTestId('cashier-sheet-foot').getByTestId('cashier-sheet-foot-desktop')).toBeVisible();
+    await page.getByTestId('cashier-sheet-foot-admin').click();
+    await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: WordPress Admin');
+  });
+
+  test("E8: the foot's Desktop App link reaches the app", async ({ page }) => {
+    await page.getByTestId('cashier-sheet-foot-desktop').click();
+    await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Desktop App');
+  });
+
+  test.describe('1280×560', () => {
+    test.use({ viewport: { width: 1280, height: 560 } });
+    test('E9: on a short window the body scrolls and the Register row is reachable', async ({ page }) => {
+      const bodyScrollTop = () => page.evaluate(() => document.querySelector('[data-testid="cashier-sheet-body"]')!.scrollTop);
+      // The wheel, not the click, proves the user can scroll: Playwright's click scrolls its target into view by script.
+      expect(await bodyScrollTop()).toBe(0);
+      await page.getByTestId('cashier-sheet-body').hover();
+      await page.mouse.wheel(0, 400);
+      await expect.poll(bodyScrollTop).toBeGreaterThan(0);
+      await page.getByTestId('cashier-sheet-register-switch').click();
+      await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Switch register');
+      const { footBottom, innerHeight } = await page.evaluate(() => ({
+        footBottom: document.querySelector('[data-testid="cashier-sheet-foot"]')!.getBoundingClientRect().bottom,
+        innerHeight: window.innerHeight,
+      }));
+      // The foot stayed on screen.
+      expect(footBottom).toBeLessThanOrEqual(innerHeight);
+    });
+  });
+
   // v2's footer (dialog/index.tsx:308-380): Sign out left of Close from 640 px, Close above Sign out on a phone.
   // `test.use` sets each viewport before the beforeEach opens the sheet. Both boxes are read in one frame, as the sheet may still be sliding in.
   const boxes = (page: Page) => page.evaluate(() => {
