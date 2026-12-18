@@ -18,7 +18,7 @@ export interface EscPosSink {
 export interface EscPosTransportOptions {
   sink: EscPosSink;
   profile: PrinterProfile;
-  format?: Pick<ReceiptTemplateOptions, 'formatMoney' | 'formatDate' | 'paymentLabel'>;
+  format?: Pick<ReceiptTemplateOptions, 'formatMoney' | 'formatDate' | 'paymentLabel' | 'locale'>;
 }
 
 export function createEscPosTransport({ sink, profile, format }: EscPosTransportOptions): PrintTransport {
