@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { roundRatio, useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
-import { priceRefund, refundableLines, refundSelectionKey, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine, type RefundSelection, type UnroundedRefundBasis } from '@tallyui/pos';
+import { priceRefund, refundableLines, refundSelectionKey, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine, type RefundQuote, type RefundSelection, type UnroundedRefundBasis } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { errorText } from '../lib/error-text';
@@ -79,6 +79,17 @@ export interface RefundFormProps {
    * The caller prices the selection through the store and passes the result back as `quote` (#2736).
    */
   onSelectionChange?: (selection: RefundSelection) => void;
+  /**
+   * The store's refund quote for a selection from onSelectionChange (#2736). A `ready` quote whose selectionKey matches the current
+   * selection and whose totalMinor is a safe integer replaces the form's figures: each line shows the quote line's netMinor + taxMinor,
+   * the total and the sent `totalMinor` are the quote's totalMinor, and `extra.tax` is the quote's tax. Any other quote shows
+   * priceRefund's figure marked Estimate and disables confirming; a matching `refused` quote shows its message and a matching `failed`
+   * one offers Retry. With a quote the local "at most" check is skipped, and a ready quote whose lines are all stock-only confirms at 0.
+   * Omit it and the form prices as before.
+   */
+  quote?: RefundQuote;
+  /** Called by the Retry button a failed quote shows. */
+  onRetry?: () => void;
   /** Called once per confirmation with the payload and the refund's tax by rate (ADR-097), which the caller passes to submitOrderRefund and which never joins the payload; the form stays busy until a returned promise settles. */
   onConfirm: (refund: RefundFormValue, extra: { tax?: PosRefundTax }) => void | Promise<unknown>;
   onCancel: () => void;
@@ -97,7 +108,7 @@ export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
   refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
   refundVersion = 1,
-  error, onSelectionChange, onConfirm, onCancel,
+  error, onSelectionChange, quote, onRetry, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
   const t = useT();
   const formatMoney = useFormatMoney();
@@ -164,7 +175,13 @@ export function RefundForm({
     const { selection: current, onSelectionChange: notify } = selectionChange.current;
     if (current) notify?.(current);
   }, [selectionKey]);
-  const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;
+  const matching = quote !== undefined && selectionKey !== undefined && quote.selectionKey === selectionKey ? quote : undefined;
+  const ready = matching?.status === 'ready' && Number.isSafeInteger(matching.totalMinor) ? matching : undefined;
+  const estimate = quote !== undefined && ready === undefined;
+  const stockOnly = ready !== undefined && ready.totalMinor === 0 && ready.lines !== undefined && ready.lines.length > 0
+    && ready.lines.every((line) => line.stockOnly);
+  const shownTotalMinor = ready !== undefined ? ready.totalMinor as number : totalMinor;
+  const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof shownTotalMinor === 'number' && shownTotalMinor > 0 && shownTotalMinor % cashIncrementMinor! !== 0;
   const invalid = basisRefused ? t('refund_form.invalid_basis')
     : unroundedBasis !== undefined && remainderMinor !== 0 ? t('refund_form.invalid_basis')
     : ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')
@@ -174,12 +191,12 @@ export function RefundForm({
     : missingSoldFigures ? t('refund_form.invalid_update_plugin', { name: lines.find((line) => line.id === missingSoldFigures.orderLineId)!.name })
     : shippingMinor > refundableShippingMinor ? t('refund_form.invalid_shipping_max', { amount: fmt(refundableShippingMinor) })
     : priced.lines.length === 0 && shippingMinor === 0 && adjustmentMinor === 0 ? t('refund_form.invalid_nothing')
-    : totalMinor! <= 0 ? t('refund_form.invalid_not_positive')
-    : totalMinor! > orderTotalMinor - refundedMinor ? t('refund_form.invalid_too_much', { amount: fmt(orderTotalMinor - refundedMinor) })
+    : !stockOnly && shownTotalMinor! <= 0 ? t('refund_form.invalid_not_positive')
+    : quote === undefined && totalMinor! > orderTotalMinor - refundedMinor ? t('refund_form.invalid_too_much', { amount: fmt(orderTotalMinor - refundedMinor) })
     : reason.trim() === '' ? t('refund_form.invalid_reason') : null;
-  const disabled = !!invalid || online === false || busy || (ownPaymentOnly && !originalMethod!.available);
+  const disabled = !!invalid || online === false || busy || (ownPaymentOnly && !originalMethod!.available) || estimate;
   const confirm = async () => {
-    if (invalid || online === false || busyRef.current || (ownPaymentOnly && !originalMethod!.available)) return;
+    if (invalid || online === false || busyRef.current || (ownPaymentOnly && !originalMethod!.available) || estimate) return;
     busyRef.current = true;
     setBusy(true);
     setThrown('');
@@ -189,13 +206,13 @@ export function RefundForm({
       shippingMinor: shippingMinor as number,
       adjustmentMinor: refundVersion === 2 ? adjustmentMinor as number : (adjustmentMinor as number) + roundingShareMinor,
       ...(refundVersion === 2 && roundingShareMinor !== 0 ? { cashRoundingMinor: roundingShareMinor } : {}),
-      totalMinor: totalMinor!,
+      totalMinor: shownTotalMinor!,
       destination,
       reason: reason.trim(),
     };
     // ADR-097: the refund's tax by rate, for the record only; the payload stays as the wire defines it.
     // #2029: the remainder share's split by rate is the platform's, so its refund carries no tax record and the Z flags that tax partial.
-    try { const tax = remainderMinor !== 0 ? undefined : refundTaxOf({
+    try { const tax = ready !== undefined ? ready.tax : remainderMinor !== 0 ? undefined : refundTaxOf({
       lines, refunds, request,
       ...(unroundedBasis ? { unrounded: unroundedBasis } : {}),
       ...(orderTaxLines ? { orderTaxLines } : {}),
@@ -227,6 +244,7 @@ export function RefundForm({
         </View>
         {lines.map(({ id, name, quantity, totalMinor, taxMinor, soldTotalMinor, soldTaxMinor }, index) => {
           const { refundableQuantity } = available[index];
+          const quoteLine = ready?.lines?.find((line) => line.orderLineId === id);
           // Unit price with tax, like v2's formatRefundUnitPrice; sold figures win because live totals can shrink on return.
           const unitMinor = quantity > 0
             ? Number(roundRatio(BigInt((soldTotalMinor ?? totalMinor) + (soldTaxMinor ?? taxMinor)), BigInt(quantity), 'half_up')) : 0;
@@ -237,7 +255,10 @@ export function RefundForm({
             <QuantityStepper testID={`refund-qty-${id}`} min={0} max={refundableQuantity}
               quantity={Math.min(quantities[id] ?? 0, refundableQuantity)}
               onChangeQuantity={(quantity) => setQuantities((current) => ({ ...current, [id]: quantity }))} />
-            <Text testID={`refund-line-amount-${id}`}>{fmt(priced.priced.find((line) => line.orderLineId === id)?.totalMinor ?? 0)}</Text>
+            <Text testID={`refund-line-amount-${id}`} className={estimate ? 'text-muted-foreground' : undefined}>
+              {fmt(ready !== undefined ? (quoteLine ? quoteLine.netMinor + quoteLine.taxMinor : 0)
+                : priced.priced.find((line) => line.orderLineId === id)?.totalMinor ?? 0)}
+            </Text>
             <Checkbox testID={`refund-restock-${id}`} accessibilityLabel={t('refund_form.restock_line', { name })}
               checked={restock[id] ?? defaultRestock}
               onCheckedChange={(checked) => setRestock((current) => ({ ...current, [id]: checked }))} />
@@ -288,25 +309,34 @@ export function RefundForm({
           <Text>{t('refund_form.remainder')}</Text><Text testID="refund-remainder">{fmt(remainderMinor)}</Text>
         </View>}
         <View className="flex-row justify-between gap-2">
-          <Text className="font-semibold">{t('refund_form.refund_total')}</Text>
-          <Text testID="refund-total" className="font-semibold">{fmt(totalMinor ?? 0)}</Text>
+          {estimate ? <Text testID="refund-estimate-label" className="text-muted-foreground">{t('refund_form.estimate')}</Text>
+            : <Text className="font-semibold">{t('refund_form.refund_total')}</Text>}
+          <Text testID="refund-total" className={estimate ? 'text-muted-foreground' : 'font-semibold'}>{fmt(shownTotalMinor ?? 0)}</Text>
         </View>
         {cashStep && <Text testID="refund-cash-step" className="text-muted-foreground">
-          {t('refund_form.cash_step', { amount: fmt(totalMinor), step: fmt(cashIncrementMinor!) })}
+          {t('refund_form.cash_step', { amount: fmt(shownTotalMinor), step: fmt(cashIncrementMinor!) })}
         </Text>}
+        {stockOnly && <Text testID="refund-stock-only" className="text-muted-foreground">{t('refund_form.stock_only')}</Text>}
       </ScrollView>
       {online === false && <Text testID="refund-offline-reason" className="text-muted-foreground">{t('refund_form.offline')}</Text>}
       {invalid && online !== false && <Text testID="refund-invalid" className="text-muted-foreground">{invalid}</Text>}
+      {matching?.status === 'refused' && <Text testID="refund-quote-refused" className="text-destructive">{matching.message ?? t('refund_form.quote_refused')}</Text>}
+      {matching?.status === 'failed' && <View className="flex-row flex-wrap items-center gap-2">
+        <Text testID="refund-quote-failed" className="text-destructive">{t('refund_form.quote_failed')}</Text>
+        {onRetry && <Button testID="refund-quote-retry" variant="outline" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>}
+      </View>}
       {!!(error ?? thrown) && <Text testID="refund-error" className="text-destructive">{error ?? thrown}</Text>}
       {!confirming ? <View className="flex-row gap-2">
         <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
         <Button testID="refund-submit" disabled={disabled} onPress={() => setConfirming(true)}>
           <Text>{disabled ? t('refund_form.process')
-            : t(destination === 'cash' ? 'refund_form.submit_cash' : 'refund_form.submit_method', { amount: fmt(totalMinor ?? 0) })}</Text>
+            : stockOnly ? t('refund_form.submit_stock_only')
+            : t(destination === 'cash' ? 'refund_form.submit_cash' : 'refund_form.submit_method', { amount: fmt(shownTotalMinor ?? 0) })}</Text>
         </Button>
       </View> : <>
         <Text className="font-semibold">{t('refund_form.confirm_title')}</Text>
-        <Text testID="refund-confirm-text">{t('refund_form.confirm_text', { amount: fmt(totalMinor ?? 0), reference: orderReference })}</Text>
+        <Text testID="refund-confirm-text">{stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
+          : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference })}</Text>
         <View className="flex-row gap-2">
           <Button testID="refund-confirm" variant="destructive" disabled={disabled} onPress={confirm}>
             <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>

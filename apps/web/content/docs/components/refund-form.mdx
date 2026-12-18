@@ -43,6 +43,18 @@ import { RefundForm } from '@tallyui/components';
 - Confirmation stays disabled while the promise returned by `onConfirm` is pending.
 - The form displays the `error` prop in preference to a caught confirmation error.
 
+## Store quote
+
+- `onSelectionChange` reports the selection on mount and whenever its key changes. It waits while the shipping or adjustment text cannot be parsed.
+- `refundSelectionKey` from `@tallyui/pos` generates the key from the lines, shipping, adjustment, cash rounding and destination. Pass the selection's `selectionKey` back on the store's `quote`.
+- A matching `ready` quote with a safe integer `totalMinor` supplies the displayed and submitted total. Each line shows `netMinor + taxMinor`, or `0` for a missing line. The form sends the quote's `tax` as `extra.tax` when present.
+- Any other quote, including `loading` or a quote for a different key, shows the local `priceRefund` figures in muted text labelled Estimate and disables confirmation.
+- A matching `refused` quote shows the store's message or “The store refused this refund.” if the store supplied none.
+- A matching `failed` quote shows a failure message and offers Retry when you supply `onRetry`.
+- A matching `ready` quote at `0` can be confirmed when it has at least one line and every line has `stockOnly` set to `true`. The form explains that no money goes back.
+- With a `quote`, the form skips the local “at most” check against `orderTotalMinor - refundedMinor`.
+- Omit `quote` to keep the local pricing, validation and submission behaviour described above.
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -65,6 +77,9 @@ import { RefundForm } from '@tallyui/components';
 | `defaultRestock` | `boolean` | `true` | Starting restock choice for each line |
 | `online` | `boolean` | `true` | Whether confirmation is enabled, subject to validation and busy state |
 | `error` | `string` | --- | Caller-supplied refusal displayed above the actions |
+| `onSelectionChange` | `(selection: RefundSelection) => void` | --- | Reports the current selection for the store to price |
+| `quote` | `RefundQuote` | --- | Store quote for a selection identified by `selectionKey` |
+| `onRetry` | `() => void` | --- | Called when the cashier selects Retry after a failed quote |
 | `onConfirm` | `(refund: RefundFormValue, extra: { tax?: PosRefundTax }) => void \| Promise<unknown>` | --- | Required callback invoked on confirmation |
 | `onCancel` | `() => void` | --- | Required callback for Cancel before the confirmation step |
 
