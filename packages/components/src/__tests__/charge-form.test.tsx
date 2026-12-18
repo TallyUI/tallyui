@@ -922,3 +922,44 @@ describe('ChargeForm reads the store money format (#1086)', () => {
     });
   });
 });
+
+describe('ChargeForm native labels', () => {
+  it.each([
+    ['fee', 'inline'],
+    ['fee', 'dialog'],
+    ['shipping', 'inline'],
+    ['shipping', 'dialog'],
+    ['custom', 'inline'],
+    ['custom', 'dialog'],
+  ] as const)('NL1: the %s name input matches its visible label in the %s layout', (kind, layout) => {
+    render(<ChargeForm currency="EUR" kind={kind} layout={layout} onApply={vi.fn()} onClose={vi.fn()} />);
+    const name = screen.getByRole('textbox', { name: NAME_LABEL[kind] });
+    expect(name.getAttribute('aria-label')).toBe(NAME_LABEL[kind]);
+  });
+
+  it('NL2: the name input label follows the selected kind', () => {
+    render(<ChargeForm currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('textbox', { name: NAME_LABEL.fee }).getAttribute('aria-label')).toBe(NAME_LABEL.fee);
+    click('Shipping');
+    expect(screen.getByRole('textbox', { name: NAME_LABEL.shipping }).getAttribute('aria-label')).toBe(NAME_LABEL.shipping);
+    click('Custom item');
+    expect(screen.getByRole('textbox', { name: NAME_LABEL.custom }).getAttribute('aria-label')).toBe(NAME_LABEL.custom);
+  });
+
+  it('NL3: the amount input is labelled Amount', () => {
+    render(<ChargeForm currency="EUR" kind="fee" onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('textbox', { name: 'Amount' }).getAttribute('aria-label')).toBe('Amount');
+  });
+
+  it('NL4: the SKU input is labelled SKU', () => {
+    render(<ChargeForm currency="EUR" kind="custom" sku initial={{ name: 'Bag', amountMinor: 100, sku: 'X' }}
+      onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByTestId('charge-form-sku-input').getAttribute('aria-label')).toBe('SKU');
+  });
+
+  it('NL5: the method trigger is labelled Shipping Method', () => {
+    const methods = [{ id: 'flat_rate', label: 'Flat rate' }, { id: 'local_pickup', label: 'Local pickup' }];
+    render(<><ChargeForm currency="EUR" kind="shipping" shippingMethods={methods} onApply={vi.fn()} onClose={vi.fn()} /><PortalHost /></>);
+    expect(screen.getByTestId('charge-form-method').getAttribute('aria-label')).toBe('Shipping Method');
+  });
+});
