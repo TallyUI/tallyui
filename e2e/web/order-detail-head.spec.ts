@@ -45,6 +45,9 @@ test('(h3) the meta names the cashier who rang it up, not the customer, as v2', 
   await customer.getByRole('button', { name: 'Guest', exact: true }).click();
   await customer.getByTestId('order-edit-form-customer-save').click();
   await expect(customer.getByTestId('order-edit-form-customer-value')).toHaveText('Guest');
+  // The View re-reads the order after the save: wait until the store's answer, with no customer, is shown.
+  await page.getByRole('tab', { name: 'JSON' }).click();
+  await expect(page.getByTestId('record-tabs-panel-json')).toContainText('"customer": null');
   await page.getByRole('tab', { name: 'View' }).click();
   await expect(meta).toHaveText('Today · 14:30 · US Store · Brenda Walsh');
 });
