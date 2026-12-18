@@ -121,6 +121,7 @@ const renderPicker = ({ onSelect, disabled }: { onSelect: (next: OrderEditCustom
 
 export default function OrderDetailScreen() {
   const router = useRouter();
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/pos'));
   const { edit: editParam } = useLocalSearchParams<{ edit?: string }>();
   const [initial] = useState(() => structuredClone(order));
   const result = useOrderEdit({ connector: editParam === 'off' ? viewOnly : connector, context, orderId: '35895', order: initial, lock });
@@ -149,7 +150,7 @@ export default function OrderDetailScreen() {
       <ScrollView testID="order-detail-page" className="flex-1 bg-background" contentContainerClassName="p-4">
         <View className="w-full max-w-[560px] self-end border-l border-border bg-background" style={{ height: 760 }}>
           {/* Stubs: the demo deletes and re-opens nothing; each shows a note. */}
-          <RecordTabs json={shown} copyText={copyText} footer={
+          <RecordTabs title="Order #35895" onClose={close} json={shown} copyText={copyText} footer={
             <OrderDetailActions orderNumber="Order #35895"
               onDelete={() => setActionNote('Deleted Order #35895 (demo: nothing was sent)')}
               onRefund={() => setRefundOpen(true)}
@@ -157,7 +158,7 @@ export default function OrderDetailScreen() {
               onSync={() => {}}
               syncDisabled={editParam === 'off'}
               onReopen={() => setActionNote('Re-opened Order #35895 (demo: nothing was sent)')}
-              onClose={() => (router.canGoBack() ? router.back() : router.replace('/pos'))}
+              onClose={close}
             />
           } tabs={[{
             value: 'view',
@@ -165,6 +166,7 @@ export default function OrderDetailScreen() {
             content: (
               <OrderDetail
                 orderNumber="Order #35895"
+                showOrderNumber={false}
                 status={shownStatus(shown.status)}
                 meta={['Today · 14:30', { text: 'US Store', emphasis: true }, CASHIER]}
                 lineItems={[

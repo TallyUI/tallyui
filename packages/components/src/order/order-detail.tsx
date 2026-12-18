@@ -32,6 +32,9 @@ export type OrderDetailMetaPart = string | { text: string; emphasis?: boolean };
 
 export interface OrderDetailProps extends Omit<ViewProps, 'children'>, Omit<OrderDetailActionsProps, 'orderNumber'> {
   orderNumber: string;
+  /** Default true. Pass false when the host titles the order itself, as RecordTabs' `title`, so the number is not drawn
+   * twice; the head then holds only the status. `orderNumber` still names the order in the actions row's delete confirmation. */
+  showOrderNumber?: boolean;
   status: OrderStatus;
   lineItems: OrderDetailLineItem[];
   subtotal: string;
@@ -64,6 +67,7 @@ export interface OrderDetailProps extends Omit<ViewProps, 'children'>, Omit<Orde
 
 export function OrderDetail({
   orderNumber,
+  showOrderNumber = true,
   status,
   lineItems,
   subtotal,
@@ -108,7 +112,7 @@ export function OrderDetail({
       <View className="gap-4 p-4">
         {/* As in WCPOS v2, the status sits alone on its own line at the left. */}
         <View testID="order-detail-head" className="gap-2">
-          <Text className="text-lg font-bold text-foreground">{orderNumber}</Text>
+          {showOrderNumber ? <Text className="text-lg font-bold text-foreground">{orderNumber}</Text> : null}
           <OrderStatusBadge testID="order-detail-status" status={status} />
         </View>
         {draws(metaAccessory) ? (

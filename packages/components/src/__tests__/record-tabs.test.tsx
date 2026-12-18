@@ -210,4 +210,44 @@ describe('RecordTabs', () => {
     const fiber = findFiber(node, (fiber) => typeof fiber.memoizedProps?.contentContainerClassName === 'string');
     expect(fiber?.memoizedProps?.contentContainerClassName).toBe('py-4');
   });
+
+  it('(j) draws no title row without title or onClose', () => {
+    render(<RecordTabs json={order} tabs={[]} />);
+    expect(screen.queryByTestId('record-tabs-header')).toBeNull();
+  });
+
+  it('(k) draws the title above the tab row, and keeps it on the JSON tab', () => {
+    render(<RecordTabs title="Order #35895" json={order} tabs={[{ value: 'view', label: 'View', content: <Text>V</Text> }]} />);
+    const header = screen.getByTestId('record-tabs-header');
+    const title = screen.getByTestId('record-tabs-title');
+    expect(title.textContent).toBe('Order #35895');
+    expect(header.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.closest('[role="tabpanel"]')).toBeNull();
+    fireEvent.click(screen.getByTestId('record-tabs-tab-json'));
+    expect(document.body.contains(title)).toBe(true);
+    expect(title.closest('[role="tabpanel"]')).toBeNull();
+    expect(screen.queryByTestId('record-tabs-close')).toBeNull();
+  });
+
+  it('(l) draws the ✕ with onClose and calls it on press', () => {
+    const onClose = vi.fn();
+    render(<RecordTabs title="Order #35895" onClose={onClose} json={order} tabs={[]} />);
+    const close = screen.getByTestId('record-tabs-close');
+    expect(close.getAttribute('aria-label')).toBe('Close');
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('(m) onClose alone draws the row with only the ✕', () => {
+    render(<RecordTabs onClose={vi.fn()} json={order} tabs={[]} />);
+    expect(screen.getByTestId('record-tabs-header').contains(screen.getByTestId('record-tabs-close'))).toBe(true);
+    expect(screen.queryByTestId('record-tabs-title')).toBeNull();
+  });
+
+  it('(n) insets the title row by 16 px like the tab row, and inset={false} runs it flush', () => {
+    const { rerender } = render(<RecordTabs title="Order #35895" json={order} tabs={[]} />);
+    expect(ownClassName(screen.getByTestId('record-tabs-header')).split(' ')).toContain('mx-4');
+    rerender(<RecordTabs title="Order #35895" json={order} tabs={[]} inset={false} />);
+    expect(ownClassName(screen.getByTestId('record-tabs-header')).split(' ')).not.toContain('mx-4');
+  });
 });

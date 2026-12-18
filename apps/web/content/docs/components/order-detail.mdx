@@ -38,11 +38,15 @@ To show the order's record beside the view, as WCPOS v2's order dialog does, wra
 
 ```tsx
 <RecordTabs
+  title={orderNumber}
+  onClose={close}
   json={order}
   footer={<OrderDetailActions orderNumber={orderNumber} onReceipt={printReceipt} onClose={close} />}
-  tabs={[{ value: 'view', label: 'View', content: <OrderDetail {...detailProps} /> }]}
+  tabs={[{ value: 'view', label: 'View', content: <OrderDetail {...detailProps} showOrderNumber={false} /> }]}
 />
 ```
+
+v2 titles its order dialog above the tabs, so the number stays in place on View, Edit and JSON: pass it as RecordTabs' `title` and `showOrderNumber={false}` to `OrderDetail` so it is not drawn twice.
 
 v2's order dialog keeps its footer outside the tabs, so Close and the order's actions stay in place on every tab. To do the same, pass the action callbacks to [OrderDetailActions](/docs/components/order-detail-actions) as RecordTabs' `footer`, and not to `OrderDetail`. Action callbacks passed to `OrderDetail` itself draw the row inside the View tab only.
 
@@ -53,6 +57,7 @@ A host that does not want the JSON tab keeps `OrderDetail` alone.
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `orderNumber` | `string` | required | Display label for the order |
+| `showOrderNumber` | `boolean` | `true` | Pass `false` when the host titles the order itself, as RecordTabs' `title`; the head then holds only the status |
 | `status` | `OrderStatus` | required | Status value passed to `OrderStatusBadge` |
 | `lineItems` | `OrderDetailLineItem[]` | required | Array of line items |
 | `subtotal` | `string` | required | Formatted subtotal |
