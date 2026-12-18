@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { parityShot } from './parity-shot';
 
 /** POSLayout's column crossfade (pos-layout.tsx useColumnFade, CROSSFADE) has reached full opacity, and every cart row's
  *  add pulse (cart-row-motion.tsx, the green tint over a row the picker sits in) has gone back to clear, so a parity
@@ -32,7 +33,7 @@ test.describe('Split sale at 1280x800', () => {
     expect(columnBox!.x + columnBox!.width).toBeLessThanOrEqual(ledgerBox!.x + 1);
 
     await settled(page);
-    await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-checkout-column.png' });
+    await page.screenshot({ path: parityShot('docs/v2-parity/screens/tallyui/tender-checkout-column.png') });
   });
 
   // The demo's settings: EUR, prices exclude tax, 25% default rate. Shirt is €12.50 net, so two Shirts are €25.00 net plus
@@ -66,7 +67,7 @@ test.describe('Split sale at 1280x800', () => {
   test('pays a split sale by item', async ({ page }) => {
     await pickOneShirt(page);
     await settled(page);
-    await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-split-picker/after-light.png' });
+    await page.screenshot({ path: parityShot('docs/v2-parity/screens/tallyui/tender-split-picker/after-light.png') });
 
     // A card entry one cent under the pick is refused; the exact chip takes it.
     await page.getByTestId('tender-method-external').click();
@@ -115,7 +116,7 @@ test.describe('Split sale at 1280x800', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await pickOneShirt(page);
     await settled(page);
-    await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-split-picker/after-dark.png' });
+    await page.screenshot({ path: parityShot('docs/v2-parity/screens/tallyui/tender-split-picker/after-dark.png') });
   });
 });
 
@@ -147,7 +148,7 @@ test.describe('Split sale on a phone (390x844)', () => {
     await expect(list.locator('[data-testid^="cart-line-"][data-testid$="-pick-units"]')).toHaveText(['1 of 2', '0 of 1']);
     await expect(pane.getByTestId('tender-entry-amount')).toHaveText('€15.62');
     // No settled(page): the stacked layout draws no column fade (pos-layout.tsx checkout('stacked')).
-    await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-pick-items-phone.png' });
+    await page.screenshot({ path: parityShot('docs/v2-parity/screens/tallyui/tender-pick-items-phone.png') });
 
     await toggle.click();
     await expect(pane.getByTestId('tender-keypad')).toBeVisible();

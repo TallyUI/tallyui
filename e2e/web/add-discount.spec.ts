@@ -1,5 +1,5 @@
-import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { parityShot } from './parity-shot';
 
 const DIR = 'docs/v2-parity/screens/tallyui/add-discount';
 let errors: string[] = [];
@@ -53,7 +53,6 @@ test('(c2) an unknown typed code is refused inline and the dialog stays open', a
 });
 
 test('(shots) the refused coupon, light and dark', async ({ page }) => {
-  mkdirSync(DIR, { recursive: true });
   for (const colorScheme of ['light', 'dark'] as const) {
     // Dark is set before a fresh load: switching a loaded page leaves parts of it light.
     await page.emulateMedia({ colorScheme });
@@ -61,7 +60,7 @@ test('(shots) the refused coupon, light and dark', async ({ page }) => {
     await refuseNope(page);
     // The dialog fade is not a Web Animation, so there is nothing to wait on.
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `${DIR}/tallyui-coupon-refused-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
+    await page.screenshot({ path: parityShot(`${DIR}/tallyui-coupon-refused-${colorScheme}.jpg`), type: 'jpeg', quality: 70 });
   }
 });
 
@@ -292,7 +291,6 @@ test('(E15) the Quick discount field starts 12 px after its 128 px Amount key', 
 });
 
 test('(shots) the empty Coupon tab, light and dark', async ({ page }) => {
-  mkdirSync(DIR, { recursive: true });
   for (const colorScheme of ['light', 'dark'] as const) {
     // Dark is set before a fresh load: switching a loaded page leaves parts of it light.
     await page.emulateMedia({ colorScheme });
@@ -301,6 +299,6 @@ test('(shots) the empty Coupon tab, light and dark', async ({ page }) => {
     await expect(page.getByTestId('add-coupon-combobox')).toHaveText('Select coupon...');
     // The dialog fade is not a Web Animation, so there is nothing to wait on.
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `${DIR}/tallyui-coupon-empty-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
+    await page.screenshot({ path: parityShot(`${DIR}/tallyui-coupon-empty-${colorScheme}.jpg`), type: 'jpeg', quality: 70 });
   }
 });

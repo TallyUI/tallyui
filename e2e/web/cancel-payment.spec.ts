@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { parityShot } from './parity-shot';
 
 // Row 514: Back on a sale that took money opens WCPOS v2's cancel-payment view (ADR-072 d3, amended 2026-11-22). It lists the
 // cash to return, Keep taking payment closes it, and Cancel and void voids the leg and returns to the cart, the leg kept as voided.
@@ -38,7 +39,7 @@ test.describe('Cancel payment at 1280x800', () => {
     for (const tint of await page.locator('[data-testid^="cart-row-"][data-testid$="-added"]').all()) {
       await expect(tint).toHaveCSS('opacity', '0');
     }
-    await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-cancel-payment.png' });
+    await page.screenshot({ path: parityShot('docs/v2-parity/screens/tallyui/tender-cancel-payment.png') });
     await page.getByTestId('tender-cancel-confirm').click();
     await expect(column).toBeHidden();
     await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();

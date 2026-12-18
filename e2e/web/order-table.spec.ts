@@ -1,5 +1,6 @@
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
+import { parityShot, RETAKE_PARITY_SHOTS } from './parity-shot';
 
 const SCREENS = 'docs/v2-parity/screens';
 const rows = (page: Page) => page.getByTestId(/^order-table-row-/);
@@ -82,8 +83,7 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expectRows(page, ['ord_1009']);
     await expect(page.getByTestId('orders-filter-clear-all')).toBeVisible();
     const dir = `${SCREENS}/tallyui/order-table`;
-    mkdirSync(dir, { recursive: true });
-    await page.screenshot({ path: `${dir}/demo-order-table-filtered-light.jpg`, type: 'jpeg' });
+    await page.screenshot({ path: parityShot(`${dir}/demo-order-table-filtered-light.jpg`), type: 'jpeg' });
     await page.getByTestId('orders-filter-clear-all').click();
     await expect(rows(page)).toHaveCount(8);
     await expect(page.getByTestId('orders-filter-clear-all')).toHaveCount(0);
@@ -161,8 +161,7 @@ test.describe('OrderTable (v2 orders list)', () => {
 
   test('saves the parity screenshot beside v2', async ({ page }) => {
     const dir = `${SCREENS}/tallyui/order-table`;
-    mkdirSync(dir, { recursive: true });
-    await page.screenshot({ path: `${dir}/demo-order-table-light.jpg`, type: 'jpeg' });
-    if (existsSync(`${SCREENS}/v2/orders.jpg`)) copyFileSync(`${SCREENS}/v2/orders.jpg`, `${dir}/v2-order-table-light.jpg`);
+    await page.screenshot({ path: parityShot(`${dir}/demo-order-table-light.jpg`), type: 'jpeg' });
+    if (RETAKE_PARITY_SHOTS && existsSync(`${SCREENS}/v2/orders.jpg`)) copyFileSync(`${SCREENS}/v2/orders.jpg`, `${dir}/v2-order-table-light.jpg`);
   });
 });

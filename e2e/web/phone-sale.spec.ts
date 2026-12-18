@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { parityShot } from './parity-shot';
 
 // The phone sale screen: v2's Products / Cart bottom tab bar (pos-phone-tab-bar.tsx), both panes kept mounted.
 test.describe('Phone sale at 390x844', () => {
@@ -23,6 +24,6 @@ test.describe('Phone sale at 390x844', () => {
     await expect(tile).toBeAttached();
     await expect(tile).toBeHidden();
 
-    await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/sale-phone.png' });
+    await page.screenshot({ path: parityShot('docs/v2-parity/screens/tallyui/sale-phone.png') });
   });
 });
