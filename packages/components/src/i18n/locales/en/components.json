@@ -881,6 +881,7 @@
 	"pos_cart.edit_note": "Edit note: {note}",
 	"pos_cart.add_label": "Add {label}",
 	"pos_cart.tax_exempt_hint": "Removes all tax from this order, including fees and shipping.",
+	"common.custom_field": "Custom field",
 	"common.custom_fields": "Custom fields",
 	"common.hidden_fields": "Hidden fields",
 	"common.hide": "Hide",

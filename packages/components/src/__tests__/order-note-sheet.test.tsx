@@ -37,6 +37,15 @@ describe('OrderNoteSheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('X1 the header ✕ is named Close and closes', { timeout: 20_000 }, () => {
+    const onOpenChange = vi.fn();
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={onOpenChange} /><PortalHost /></>);
+    const close = screen.getByTestId('order-note-sheet-close');
+    expect(close.getAttribute('aria-label')).toBe('Close');
+    fireEvent.click(close);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("takes the platform's label", () => {
     render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} label="Order note" /><PortalHost /></>);
     const field = screen.getByRole('textbox', { name: 'Order note' }) as HTMLTextAreaElement;
@@ -180,6 +189,29 @@ describe('OrderNoteSheet', () => {
     expect(onDismissError).toHaveBeenCalledTimes(1);
   });
 
+  it('CF14 the add button reads Custom field with a plus icon and is named Add custom field', { timeout: 20_000 }, () => {
+    render(sheet({ entries: [], onSet: vi.fn() }));
+    const addButton = screen.getByRole('button', { name: 'Add custom field' });
+    expect(addButton).toBe(screen.getByTestId('order-custom-field-add'));
+    expect(addButton.textContent).toBe('Custom field');
+    expect(within(addButton).getByTestId('order-custom-field-add-icon')).toBeTruthy();
+    expect(ownClassName(addButton)).toContain('h-9');
+    expect(ownClassName(addButton)).not.toContain('w-full');
+  });
+
+  it('CF15 the Custom fields heading shows only over a public field or a draft', { timeout: 20_000 }, () => {
+    const onSet = vi.fn();
+    const { rerender } = render(sheet({ entries: [], onSet }));
+    expect(screen.queryByTestId('order-custom-fields-heading')).toBeNull();
+    rerender(sheet({ entries: [{ key: '_private', value: '1' }], onSet }));
+    expect(screen.queryByTestId('order-custom-fields-heading')).toBeNull();
+    rerender(sheet({ entries: [gift], onSet }));
+    expect(screen.getByTestId('order-custom-fields-heading').textContent).toBe('Custom fields');
+    rerender(sheet({ entries: [], onSet }));
+    press('add');
+    expect(screen.getByTestId('order-custom-fields-heading').textContent).toBe('Custom fields');
+  });
+
   const hidden = [{ key: 'gift', value: 'yes' }, { key: '_wcpos_till', value: 'T1' }, { key: '_pos_user', value: '7' }];
   const text = (id: string) => screen.getByTestId(id).textContent;
   const toggleHidden = () => fireEvent.click(screen.getByTestId('order-hidden-fields-toggle'));
@@ -243,6 +275,12 @@ describe('OrderNoteSheet', () => {
     expect(screen.queryByTestId('order-custom-field-key-1')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Remove gift' }));
     expect(onSet).toHaveBeenCalledWith('gift', null);
+  });
+
+  it('H7 the Hidden fields toggle is a primary link', { timeout: 20_000 }, () => {
+    render(sheet({ entries: [{ key: '_private', value: '1' }], onSet: vi.fn() }));
+    const toggle = screen.getByTestId('order-hidden-fields-toggle');
+    expect(ownClassName(within(toggle).getByText('Show'))).toContain('text-primary');
   });
 
   it('J1 draws no tabs without json', { timeout: 20_000 }, () => {
