@@ -92,7 +92,11 @@ export interface BarcodeScanningSettingsProps {
   };
 }
 
-const FIELD = 'h-11 w-28';
+const FIELD = 'h-11 w-28 lg:w-80';
+// v2's regular-weight label has a fixed 288px column; the row's 12px gap puts the field 300px in.
+// Use lg rather than md: beside SettingsLayout's w-64 nav, 288 + 12 + 320 px won't fit below about 940 px.
+const LABEL_COLUMN = 'lg:w-72 lg:flex-none';
+const LABEL = 'font-normal';
 
 /**
  * A whole number ≥ 0, as v2's `z.coerce.number().int().min(0)` count field: digits only. While the text is empty it
@@ -148,19 +152,19 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
   const avg = analysis ? Math.round(analysis.avgGapMs) : 0;
   return (<>
     <SettingsGroup title={t('barcode_scanning.scanning')} className={className}>
-      <SettingsRow label={t(THRESHOLD)} action={(
+      <SettingsRow label={t(THRESHOLD)} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
         <CountField testID="settings-barcode-threshold" label={t(THRESHOLD)} value={values.threshold}
           onValue={(threshold) => onChange({ threshold })} />
       )} />
-      <SettingsRow label={t(MIN_CHARS)} action={(
+      <SettingsRow label={t(MIN_CHARS)} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
         <CountField testID="settings-barcode-min-chars" label={t(MIN_CHARS)} value={values.minChars}
           onValue={(minChars) => onChange({ minChars })} />
       )} />
-      <SettingsRow label={t(PREFIX)} action={(
+      <SettingsRow label={t(PREFIX)} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
         <TextField testID="settings-barcode-prefix" label={t(PREFIX)} value={values.prefix}
           onValue={(prefix) => onChange({ prefix })} />
       )} />
-      <SettingsRow label={t(SUFFIX)} action={(
+      <SettingsRow label={t(SUFFIX)} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
         <TextField testID="settings-barcode-suffix" label={t(SUFFIX)} value={values.suffix}
           onValue={(suffix) => onChange({ suffix })} />
       )} />

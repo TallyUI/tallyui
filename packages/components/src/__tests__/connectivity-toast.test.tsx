@@ -1,12 +1,22 @@
+import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AccessibilityInfo, Platform } from 'react-native';
 import { I18nProvider } from '../i18n';
 import { ConnectivityToast } from '../shell/connectivity-toast';
 
+// react-native-web atomizes className into hashed classes, so copy it to a data attribute.
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+});
+
 const DESCRIPTION = 'Nothing to do — keep selling. Changes send automatically when the connection returns.';
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 const toast = () => screen.queryByTestId('connectivity-toast');
+const classes = (el: Element) => (el.getAttribute('data-class') ?? '').split(' ');
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); cleanup(); });
@@ -44,6 +54,52 @@ describe('ConnectivityToast', () => {
       announce.mockRestore();
       Object.assign(Platform, { OS: os });
     }
+  });
+
+  it("(c6) offline draws v2's amber card: one triangle glyph, warning ink, compact padding", () => {
+    const { rerender } = render(<ConnectivityToast state="online" />);
+    rerender(<ConnectivityToast state="offline" />);
+    advance(5_000);
+    const card = screen.getByTestId('connectivity-toast');
+    expect(card.querySelectorAll('svg')).toHaveLength(1);
+    expect(classes(card)).toEqual(expect.arrayContaining(['bg-warning-bg', 'border-warning/45', 'p-4', 'pr-8', 'gap-3']));
+    for (const token of ['p-6', 'bg-background', 'gap-4']) expect(classes(card)).not.toContain(token);
+    expect(classes(screen.getByText('Device went offline'))).toContain('text-warning-text');
+    expect(classes(screen.getByText(DESCRIPTION))).toContain('text-warning-text');
+    expect(card.querySelector('[data-class~="bg-warning/15"]')).toBeNull();
+  });
+
+  it('(c7) degraded draws the same amber card and glyph', () => {
+    const { rerender } = render(<ConnectivityToast state="online" />);
+    rerender(<ConnectivityToast state="degraded" />);
+    advance(5_000);
+    const card = screen.getByTestId('connectivity-toast');
+    expect(card.querySelectorAll('svg')).toHaveLength(1);
+    expect(classes(card)).toContain('bg-warning-bg');
+    expect(classes(screen.getByText('Website is unreachable'))).toContain('text-warning-text');
+  });
+
+  it('(c8) online keeps the success wash and draws no glyph, with the compact padding', () => {
+    const { rerender } = render(<ConnectivityToast state="online" />);
+    rerender(<ConnectivityToast state="offline" />);
+    advance(5_000 + 4_000);
+    rerender(<ConnectivityToast state="online" />);
+    advance(5_000);
+    const card = screen.getByTestId('connectivity-toast');
+    expect(card.querySelectorAll('svg')).toHaveLength(0);
+    expect(classes(card)).toEqual(expect.arrayContaining(['border-success', 'p-4']));
+    expect(classes(card)).not.toContain('p-6');
+    expect(card.querySelector('[data-class~="bg-success/15"]')).not.toBeNull();
+    expect(classes(screen.getByText('Connection restored'))).not.toContain('text-warning-text');
+  });
+
+  it('(c9) the warning glyph is decorative: it sits inside aria-hidden', () => {
+    const { rerender } = render(<ConnectivityToast state="online" />);
+    rerender(<ConnectivityToast state="offline" />);
+    advance(5_000);
+    const svg = screen.getByTestId('connectivity-toast').querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.closest('[aria-hidden="true"]')).toBeTruthy();
   });
 
   it('shows nothing on mount', () => {

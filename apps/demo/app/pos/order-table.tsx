@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import { OrderFilterBar, OrderTable, SearchInput, Text, useStoreOrderColumns } from '@tallyui/components';
+import { OrderFilterBar, OrderTable, SearchInput, Text, useStoreOrderColumns, useT } from '@tallyui/components';
 import type { OrderFilterField, StoreOrder, StoreOrderPayment } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
 
@@ -78,6 +78,7 @@ function matchesQuery(o: StoreOrder, query: string): boolean {
 }
 
 export default function OrderTableScreen() {
+  const t = useT();
   const [opened, setOpened] = useState<string>();
   const [filter, setFilter] = useState<OrderFilterValue>({});
   const [query, setQuery] = useState('');
@@ -90,7 +91,8 @@ export default function OrderTableScreen() {
     <View className="flex-1 bg-background" testID="order-table-screen">
       <Stack.Screen options={{ title: 'OrderTable' }} />
       <View className="gap-2 p-3">
-        <SearchInput value={query} onChangeText={setQuery} placeholder="Search Orders" accessibilityLabel="Search orders"
+        <SearchInput value={query} onChangeText={setQuery} placeholder={t('order_table.search_orders')}
+          accessibilityLabel={t('order_table.search_orders_label')}
           testID="orders-search" className="max-w-xl" />
         <OrderFilterBar value={filter} onChange={setFilter} fields={FILTER_FIELDS} options={filterOptions} timezone="UTC"
           now={() => DEMO_NOW} />
@@ -102,7 +104,9 @@ export default function OrderTableScreen() {
       </View>
       <View className="flex-row items-center justify-between p-3">
         <Text testID="order-table-opened" className="text-sm text-muted-foreground">{opened ? `Opened ${opened}` : 'No order opened'}</Text>
-        <Text testID="orders-showing" className="text-sm text-muted-foreground">Showing {items.length} of {orders.length}</Text>
+        <Text testID="orders-showing" className="text-sm text-muted-foreground">
+          {t('common.showing_of', { shown: items.length, total: orders.length })}
+        </Text>
       </View>
     </View>
   );

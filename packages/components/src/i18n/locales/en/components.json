@@ -474,6 +474,8 @@
 	"order_filter_bar.yesterday": "Yesterday",
 	"order_table.loading": "Loading",
 	"order_table.open_order": "Open order",
+	"order_table.search_orders": "Search Orders",
+	"order_table.search_orders_label": "Search orders",
 	"order_table.sort_by": "Sort by {column}",
 	"order_status.pending": "Pending",
 	"order_status.processing": "Processing",

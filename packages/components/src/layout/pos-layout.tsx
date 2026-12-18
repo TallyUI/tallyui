@@ -115,7 +115,7 @@ export function POSLayout({
               </Animated.View>
             )}
           </View>
-          <View className="flex-[2] border-l border-border">{cartSlot}</View>
+          <View testID="pos-cart-column" className="flex-[2] border-l border-border bg-card">{cartSlot}</View>
         </View>
       ) : renderCheckout ? (
         checkout('stacked')

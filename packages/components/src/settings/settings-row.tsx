@@ -12,15 +12,17 @@ export interface SettingsRowProps extends Omit<ViewProps, 'children'> {
   className?: string;
   /** Classes merged after the default label text classes. */
   labelClassName?: string;
+  /** Classes merged after the label column's defaults (`flex-1 gap-0.5`), e.g. a fixed width for a form-style row. */
+  labelColumnClassName?: string;
   /** Classes merged after the default description text classes. */
   descriptionClassName?: string;
 }
 
-export function SettingsRow({ label, description, action, className, labelClassName, descriptionClassName, ...viewProps }: SettingsRowProps) {
+export function SettingsRow({ label, description, action, className, labelClassName, labelColumnClassName, descriptionClassName, ...viewProps }: SettingsRowProps) {
   const flat = useContext(SettingsFlatContext);
   return (
     <View className={cn('flex-row items-center gap-3 py-3', flat ? undefined : 'px-4', className)} {...viewProps}>
-      <View className="flex-1 gap-0.5">
+      <View className={cn('flex-1 gap-0.5', labelColumnClassName)}>
         <Text className={cn('text-sm font-medium text-foreground', labelClassName)}>{label}</Text>
         {description ? <Text className={cn('text-xs text-muted-foreground', descriptionClassName)}>{description}</Text> : null}
       </View>

@@ -229,6 +229,6 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
           onPress={() => { if (leaving.current) return; total.current?.focus(); settle(false); }}><XIcon size={16} /></Button> : null}
       </View>
     </Animated.View>
-    <Animated.View ref={body} {...pan.current.panHandlers} className={dragging ? 'web:select-none bg-background' : 'bg-background'}>{children(wrapTotal)}</Animated.View>
+    <Animated.View ref={body} {...pan.current.panHandlers} testID="cart-line-body" className={dragging ? 'web:select-none bg-card' : 'bg-card'}>{children(wrapTotal)}</Animated.View>
   </View>;
 }
