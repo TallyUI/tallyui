@@ -55,15 +55,19 @@ test.describe('CashierSheet demo wiring', () => {
   test.describe('1280×560', () => {
     test.use({ viewport: { width: 1280, height: 560 } });
     test('E9: on a short window the body scrolls and the Register row is reachable', async ({ page }) => {
+      const bodyScrollTop = () => page.evaluate(() => document.querySelector('[data-testid="cashier-sheet-body"]')!.scrollTop);
+      // The wheel, not the click, proves the user can scroll: Playwright's click scrolls its target into view by script.
+      expect(await bodyScrollTop()).toBe(0);
+      await page.getByTestId('cashier-sheet-body').hover();
+      await page.mouse.wheel(0, 400);
+      await expect.poll(bodyScrollTop).toBeGreaterThan(0);
       await page.getByTestId('cashier-sheet-register-switch').click();
       await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Switch register');
-      const { scrollTop, footBottom, innerHeight } = await page.evaluate(() => ({
-        scrollTop: document.querySelector('[data-testid="cashier-sheet-body"]')!.scrollTop,
+      const { footBottom, innerHeight } = await page.evaluate(() => ({
         footBottom: document.querySelector('[data-testid="cashier-sheet-foot"]')!.getBoundingClientRect().bottom,
         innerHeight: window.innerHeight,
       }));
-      // The click scrolled the body itself, not the page or the sheet, and the foot stayed on screen.
-      expect(scrollTop).toBeGreaterThan(0);
+      // The foot stayed on screen.
       expect(footBottom).toBeLessThanOrEqual(innerHeight);
     });
   });
