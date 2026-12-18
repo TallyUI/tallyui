@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 
 import { useT } from '../i18n';
@@ -87,7 +87,7 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
   return (
     <Dialog open onOpenChange={onOpenChange}>
       {/* v2's dialog surface is bg-card (dialog/index.tsx:221). */}
-      <DialogContent side="right" testID="cashier-sheet" className="flex-col bg-card">
+      <DialogContent side="right" testID="cashier-sheet" className="flex-col overflow-hidden bg-card">
         <DialogHeader className="flex-row items-center gap-3">
           {/* As with customer avatars, the name follows the avatar. */}
           <Avatar size="xs" tone="primary" testID="cashier-sheet-avatar" aria-hidden src={cashier.avatar} alt={cashier.name} fallback={avatarInitials(cashier.name)} />
@@ -98,7 +98,7 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
           {/* v2's h-ctl gives the control a 44 px touch target. */}
           {showHeaderClose && <DialogClose asChild><IconButton variant="ghost" size="sm" className="h-11 w-11" testID="cashier-sheet-x" accessibilityLabel={t('common.close')}><XIcon size={18} /></IconButton></DialogClose>}
         </DialogHeader>
-        <View className="flex-1">
+        <ScrollView testID="cashier-sheet-body" className="flex-1">
           {salesToday && (
             <View testID="cashier-sheet-sales-today" className="flex-row items-center justify-between px-3 py-2.5">
               <View>
@@ -121,7 +121,7 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
             {store && <PlaceRow id="store" label={t('cashier_sheet.store')} place={store} paying={paying} />}
             {register && <PlaceRow id="register" label={t('cashier_sheet.register')} place={register} paying={paying} />}
           </View>}
-        </View>
+        </ScrollView>
         {foot != null && foot !== false && <View testID="cashier-sheet-foot" className="flex-row flex-wrap items-center gap-4 border-t border-border px-3 py-2">{foot}</View>}
         <DialogFooter bordered className="gap-2">
           <Button variant="outline" className="border-destructive sm:mr-auto" testID="cashier-sheet-sign-out" disabled={signOutDisabled} onPress={onSignOut}>
