@@ -194,6 +194,14 @@ describe('CashierSheet', () => {
     });
     const text = (testID: string) => screen.getByTestId(testID).textContent;
 
+    it("T-glyph: the door's disc draws v2's cash-register glyph", () => {
+      show({ drawer: openDrawer() });
+      const svg = screen.getByTestId('cashier-sheet-drawer').querySelector('svg');
+      expect(svg).not.toBeNull();
+      expect(svg?.querySelector('rect')).toBeNull();
+      expect(svg?.querySelector('path')?.getAttribute('d')?.startsWith('M21 15h-2.5')).toBe(true);
+    });
+
     it('T1: is not drawn without drawer', () => {
       show();
       expect(screen.queryByTestId('cashier-sheet-drawer')).toBeNull();

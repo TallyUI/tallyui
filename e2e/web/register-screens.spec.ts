@@ -180,6 +180,16 @@ for (const size of sizes) {
       await expect(row).toHaveCount(0);
     });
 
+    test("RegisterPanel side sheet head draws v2's cash-register glyph", async ({ page }) => {
+      await page.goto('/pos/register/panel?side=1');
+      const mark = page.getByTestId('register-panel-mark');
+      await expect(mark).toBeVisible();
+      await expect(page.getByTestId('register-panel-title')).toHaveText('Front counter');
+      await expect(mark.locator('svg rect')).toHaveCount(0);
+      await expect(mark.locator('svg path')).toHaveCount(2);
+      await shoot(page, 'side-glyph', size.label);
+    });
+
     test('RegisterColumn offers Close register when overdue with an empty cart', async ({ page }) => {
       await page.goto('/pos/register/column');
       await expect(page.getByTestId('register-column-overdue')).toBeVisible();
