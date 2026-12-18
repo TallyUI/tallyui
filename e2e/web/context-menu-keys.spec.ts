@@ -62,6 +62,7 @@ test('E3 Shift+F10 and the Menu key open the menu where a long press does; Escap
   const menu = page.getByRole('menu').filter({ hasText: 'Select All' });
   await longPress(page, trigger);
   await expect(menu).toBeVisible();
+  await expect(menu).toHaveCSS('opacity', '1');
   const pressed = (await menu.boundingBox())!;
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
@@ -70,6 +71,7 @@ test('E3 Shift+F10 and the Menu key open the menu where a long press does; Escap
   await page.keyboard.press('Shift+F10');
   await expect(menu).toBeVisible();
   await expect(menu).toBeFocused();
+  await expect(menu).toHaveCSS('opacity', '1');
   const keyed = (await menu.boundingBox())!;
   expect(Math.abs(keyed.x - pressed.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(keyed.y - pressed.y)).toBeLessThanOrEqual(1);
