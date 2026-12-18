@@ -1,5 +1,11 @@
 # @tallyui/core
 
+## 6.47.0
+
+### Minor Changes
+
+- 8129bd0: With an unrounded basis, `priceRefund` and `RefundForm` now cap each line at its remaining paid amount when every earlier refund line includes `totalMinor` (#2705). Any excess is split by weight across the selected lines, preserving the order refund total. If any earlier amount is missing, the split stays unchanged.
+
 ## 6.46.0
 
 ### Minor Changes

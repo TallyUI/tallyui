@@ -1,5 +1,7 @@
 # @tallyui/theme
 
+## 6.47.0
+
 ## 6.46.0
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @tallyui/pos
 
+## 6.47.0
+
+### Minor Changes
+
+- 5202412: RefundForm and RefundModal can take the store's refund quote (#2736). `onSelectionChange` reports the cashier's selection with a `selectionKey` from the new `refundSelectionKey` in `@tallyui/pos`. The caller prices it through the store and passes the result back as `quote`. A matching ready quote supplies the shown and submitted total, the line figures and the tax by rate. A loading, stale, refused or failed quote shows the local figure marked Estimate, and Confirm stays off. A failed quote offers Retry through `onRetry`. A ready quote whose lines are all stock-only confirms at 0. Without these props both components behave as before. `@tallyui/pos` gains the `RefundSelection`, `RefundQuote` and `RefundQuoteLine` types and `refundSelectionKey`.
+
+### Patch Changes
+
+- 94b0ae5: The catalogue's search row, filter pills, breadcrumb, product grid and category grid share one 12 px gutter, as v2 does, and the auto column count allows for the grid's wider padding. The search field text, filter pill labels and pill picker rows are 14 px (`text-base`), as v2's.
+- Updated dependencies [8129bd0]
+  - @tallyui/core@6.47.0
+
 ## 6.46.0
 
 ### Patch Changes
