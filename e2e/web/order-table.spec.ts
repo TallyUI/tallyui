@@ -172,6 +172,13 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(page.getByTestId('order-filter-status')).toHaveText('Status');
   });
 
+  test('(e12) Date Created reads Today or Yesterday and a 24-hour time, as v2', async ({ page }) => {
+    await expect(page.getByTestId('order-table-row-ord_1010')).toContainText('Today · 15:10');
+    await expect(page.getByTestId('order-table-row-ord_9')).toContainText('Yesterday · 09:12');
+    await expect(page.getByTestId('order-table-day-2026-12-02')).toHaveText('Today');
+    await expect(page.getByTestId('order-table-day-2026-12-01')).toHaveText('Yesterday');
+  });
+
   test('saves the parity screenshot beside v2', async ({ page }) => {
     const dir = `${SCREENS}/tallyui/order-table`;
     await page.screenshot({ path: parityShot(`${dir}/demo-order-table-light.jpg`), type: 'jpeg' });
