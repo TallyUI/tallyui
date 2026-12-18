@@ -120,15 +120,16 @@ export default function SalesRoomScreen() {
           registerOptions={REGISTERS}
           allLeftOut={periodOrders.length > 0 && periodOrders.every((order) => leftOut.has(order.id))}
           cashierName={cashierName} onOpenCard={setOpened}
+          // Actions are 44 px tall like the adjacent filter chips, as on v2's Reports screen.
           actions={<View className="flex-row items-center gap-2">
             {wide
-              ? <Button testID="sales-print-summary" variant="outline" size="sm" accessibilityLabel="Print summary" onPress={printSummary}>
+              ? <Button testID="sales-print-summary" variant="outline" size="sm" className="min-h-11" accessibilityLabel="Print summary" onPress={printSummary}>
                   <PrinterIcon size={16} className="text-foreground" /><ButtonText>Print summary</ButtonText>
                 </Button>
-              : <IconButton testID="sales-print-summary" variant="outline" size="sm" accessibilityLabel="Print summary" onPress={printSummary}>
+              : <IconButton testID="sales-print-summary" variant="outline" size="sm" className="h-11 w-11" accessibilityLabel="Print summary" onPress={printSummary}>
                   <PrinterIcon size={16} className="text-foreground" />
                 </IconButton>}
-            <Button testID="sales-export" variant="outline" size="sm" onPress={() => setExported('sales-summary.csv')}><ButtonText>Export CSV</ButtonText></Button>
+            <Button testID="sales-export" variant="outline" size="sm" className="min-h-11" onPress={() => setExported('sales-summary.csv')}><ButtonText>Export CSV</ButtonText></Button>
           </View>} />
         {opened && !panel && <Text className="text-sm text-muted-foreground">{`Opened ${opened}`}</Text>}
         {exported && <Text className="text-sm text-muted-foreground">{`Exported ${exported}`}</Text>}

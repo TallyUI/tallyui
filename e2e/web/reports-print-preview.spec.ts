@@ -34,6 +34,15 @@ test.describe('Sales room print preview', () => {
     const summary = page.getByTestId('sales-print-summary');
     await expect(summary).toHaveText('Print summary');
     await expect(summary.locator('svg')).toHaveCount(1);
+    const summaryBox = await summary.boundingBox();
+    const exportBox = await page.getByTestId('sales-export').boundingBox();
+    const cashierBox = await page.getByTestId('sales-filter-cashier').boundingBox();
+    expect(summaryBox).not.toBeNull();
+    expect(exportBox).not.toBeNull();
+    expect(cashierBox).not.toBeNull();
+    expect(cashierBox?.height).toBeCloseTo(44, 0);
+    expect(summaryBox?.height).toBeCloseTo(44, 0);
+    expect(exportBox?.height).toBeCloseTo(44, 0);
     await summary.click();
 
     await expect(page.getByTestId('receipt-dialog')).toBeVisible();
@@ -57,6 +66,11 @@ test.describe('Sales room print preview', () => {
     const summary = page.getByTestId('sales-print-summary');
     await expect(summary).toHaveAttribute('aria-label', 'Print summary');
     await expect(summary.locator('svg')).toHaveCount(1);
+    const summaryBox = await summary.boundingBox();
+    const exportBox = await page.getByTestId('sales-export').boundingBox();
+    expect(summaryBox?.width).toBeCloseTo(44, 0);
+    expect(summaryBox?.height).toBeCloseTo(44, 0);
+    expect(exportBox?.height).toBeCloseTo(44, 0);
     await expect(summary.getByText('Print summary')).toHaveCount(0);
     await expect(page.getByTestId('sales-export')).toBeVisible();
     await summary.click();
