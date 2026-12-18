@@ -5,6 +5,7 @@ import { medusaConnector, medusaProductTraits, medusaTaxClassLabels } from '@tal
 import { PortalHost } from '@tallyui/primitives';
 import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { ProductEditSheet } from '../product/product-edit-sheet';
+import { ownClassName, renderedProp } from './fiber';
 
 const ID = 'product-edit-sheet';
 const doc = { id: 'mug', title: 'Mug', status: 'published', categories: [{ id: 'c1', name: 'Cups' }], variants: [{ id: 'grey', title: 'Grey',
@@ -45,14 +46,6 @@ const press = (part: string) => act(() => { fireEvent.click(byId(part)); });
 const type = (part: string, value: string) => fireEvent.change(byId(part), { target: { value } });
 const valueOf = (part: string) => (byId(part) as HTMLInputElement).value;
 const pick = (value: string) => { fireEvent.click(byId('status-select')); fireEvent.click(byId(`status-select-${value}`)); };
-
-function ownClassName(node: Element) {
-  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
-  return fiber?.memoizedProps.className ?? '';
-}
 
 afterEach(cleanup);
 
@@ -262,12 +255,7 @@ describe('ProductEditSheet', () => {
       'inline-flex', 'items-center', 'justify-center', 'h-auto', 'flex-row', 'rounded-none', 'border-b', 'border-border', 'bg-transparent', 'p-0', 'mx-4',
     ];
     expect([...row].sort()).toEqual([...INSET_ROW].sort());
-    const node = byId('tabs-json');
-    const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-    type Fiber = { memoizedProps: { contentContainerClassName?: string }; return?: Fiber };
-    let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-    while (fiber && typeof fiber.memoizedProps.contentContainerClassName !== 'string') fiber = fiber.return;
-    expect(fiber?.memoizedProps.contentContainerClassName).toBe('p-4');
+    expect(renderedProp(byId('tabs-json'), 'contentContainerClassName')).toBe('p-4');
   });
 
   it('ES14 disables every Save while the cell is saving', () => {

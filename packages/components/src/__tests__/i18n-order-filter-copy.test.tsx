@@ -102,5 +102,17 @@ describe('OrderFilterBar with a French catalogue', () => {
     expect(screen.getByTestId('order-filter-date-thisWeek').textContent).toBe('Cette semaine');
     expect(screen.getByTestId('order-filter-date-calendar-prev').getAttribute('aria-label')).toBe('Mois précédent');
     expect(screen.getByTestId('order-filter-date-calendar-next').getAttribute('aria-label')).toBe('Mois suivant');
+    expect(screen.getByTestId('order-filter-date-calendar-title').textContent).toBe('novembre 2026');
+  });
+
+  it('falls back to English dates when Intl rejects the language tag', () => {
+    render(<I18nProvider locale="sr@latin" resources={fr}>
+      <OrderFilterBar value={{ dateRange: { from: '2026-10-28', to: '2026-11-03' } }} onChange={vi.fn()}
+        fields={ALL} options={OPTIONS} timezone="Australia/Sydney" now={now} />
+      <PortalHost />
+    </I18nProvider>);
+    expect(screen.getByTestId('order-filter-date').textContent).toBe('28 Oct – 3 Nov');
+    press('order-filter-date');
+    expect(screen.getByTestId('order-filter-date-calendar-title').textContent).toBe('November 2026');
   });
 });
