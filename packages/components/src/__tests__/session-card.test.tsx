@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../i18n';
 import { SessionCard, type OpenSessionRow, type SessionCardProps } from '../reports';
 
 vi.mock('react-native', async (importOriginal) => {
@@ -21,6 +22,15 @@ const setup = (props: Partial<SessionCardProps> = {}) => render(<SessionCard {..
 const button = () => screen.getByTestId('reports-session-print');
 
 describe('SessionCard', () => {
+  it('formats the opening time in the app language and store time zone', () => {
+    render(<I18nProvider locale="ar_EG"><SessionCard {...defaults} /></I18nProvider>);
+    const date = new Date(session.openedAt);
+    const options = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: defaults.timezone } as const;
+    const since = screen.getByText(/^since /).textContent;
+    expect(since).toBe(`since ${new Intl.DateTimeFormat('ar-EG', options).format(date)} · Ana · 3 sales`);
+    expect(since).not.toContain(new Intl.DateTimeFormat('en', options).format(date));
+  });
+
   it('keeps expected hidden for blind cashiers but retains the opener and sales count', () => {
     const print = vi.fn();
     setup({ blind: true, onPrintXReport: print });

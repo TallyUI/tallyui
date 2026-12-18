@@ -6,7 +6,7 @@ import { adminRejected, canCancelOnStore, canPayRestOnStore, canReverseOnStore, 
 import { orderReference } from './order-reference';
 import { shortTime } from './since-text';
 import { ConfirmDialog } from '../ui/confirm-dialog';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { Skeleton } from '../ui/skeleton';
 
 /** One order from the store's own history (ADR-052 amendment 1), mapped by the app from its platform. */
@@ -58,9 +58,9 @@ const REOPEN_REFUSAL_KEY_BY_REASON: Record<ReopenRefusal, string> = {
 const REOPEN_REFUSAL_KEYS = new Map<string, string>(Object.entries(REOPEN_REFUSAL_KEY_BY_REASON));
 
 /** Keeps an unparseable value as is, like medusapos's date util, since `Intl` throws on an invalid date. */
-function defaultFormatDate(iso: string) {
+function defaultFormatDate(iso: string, locale: string) {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
 export type OrderSyncNoticesProps = {
@@ -248,7 +248,7 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
  * the store (`canPayRestOnStore`, #1101 slice 3), asked in a confirm dialog naming each leg to record (no money is taken):
  * the app wires `useOrderOutbox`'s `payRestOnStore`. A pay still `sending` is finished with no dialog. With it, a row
  * with money recorded on the store offers no Retry. */
-export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, footer, stuck, history, historyLoading = false, onOpen, onReopen, onResume, onCancelOnStore, onPayRestOnStore, onReverseOnStore, openSessionId }: {
+export function OrdersList({ orders, onRetry, formatDate: formatDateProp, footer, stuck, history, historyLoading = false, onOpen, onReopen, onResume, onCancelOnStore, onPayRestOnStore, onReverseOnStore, openSessionId }: {
   orders: PosOrder[]; onRetry(orderIds: string[]): Promise<number>; formatDate?: (iso: string) => string; footer?: ReactNode;
   stuck?: OutboxState['stuck'];
   history?: OrderHistoryRow[];
@@ -263,6 +263,8 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
   onReverseOnStore?: (order: PosOrder) => Promise<SettleOutcome | { kind: 'not_offered' }>;
 }) {
   const t = useT();
+  const locale = useIntlLocale();
+  const formatDate = formatDateProp ?? ((iso: string) => defaultFormatDate(iso, locale));
   const formatMoney = useFormatMoney();
   const discountsAreTaxedRows = useOptionalConnector()?.discountsAreTaxedRows === true;
   const hintId = useId();

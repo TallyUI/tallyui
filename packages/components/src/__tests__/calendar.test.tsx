@@ -25,7 +25,12 @@ describe('Calendar', () => {
     rerender(<Calendar mode="single" today="2026-11-11" value="2026-11-04" onChange={onChange} />);
     expect(selected('2026-11-04')).toBe('true');
     expect(selected('2026-11-05')).toBe('false');
-    expect(day('2026-11-04').getAttribute('aria-label')).toMatch(/^Wednesday,? 4 November 2026$/);
+    expect(day('2026-11-04').getAttribute('aria-label')).toBe('Wednesday 4 November 2026');
+  });
+
+  it('keeps weekday, day, month and year in that order for en', () => {
+    render(<Calendar mode="single" locale="en" today="2026-11-11" value={null} onChange={vi.fn()} />);
+    expect(day('2026-11-04').getAttribute('aria-label')).toBe('Wednesday 4 November 2026');
   });
 
   it('reports a one-day range on the first tap and the ordered range on the second, inside days selected', () => {

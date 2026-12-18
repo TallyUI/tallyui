@@ -8,7 +8,7 @@ import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { View } from 'react-native';
 import type { PairingError, PairingPhase, TillDisplayEntry, TillDisplayStatus } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -29,7 +29,7 @@ export interface CustomerDisplaySettingsProps {
   onForget: (displayId: string) => void;
   /** Where the display page lives (its address, a Copy or Open action): the host's own block, drawn above "Pair a display". Nothing is drawn when it is absent, `null`, a boolean, `0`, `NaN` or `''`. */
   displayPageSlot?: ReactNode;
-  /** Formats the code's expiry; default: the device's locale, hours and minutes. */
+  /** Formats the code's expiry; default: hours and minutes in the app's language. */
   formatTime?: (iso: string) => string;
   className?: string;
 }
@@ -54,7 +54,7 @@ type CodePhase = Extract<PairingPhase, { phase: 'code' }>;
 const MISMATCH = 'customer_display_settings.mismatch';
 const bare = (code: string) => code.replace(/\s/g, '');
 
-const defaultFormatTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const defaultFormatTime = (iso: string, locale: string) => new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 
 function stateOf({ display, link }: TillDisplayEntry): string {
   if (link === 'open') return 'customer_display_settings.state_connected';
@@ -83,9 +83,11 @@ function DisplayRow({ entry, onForget }: { entry: TillDisplayEntry; onForget: (d
 }
 
 export function CustomerDisplaySettings({
-  pairing, displays, onStartPairing, onConfirm, onDecline, onCancelPairing, onForget, displayPageSlot, formatTime = defaultFormatTime, className,
+  pairing, displays, onStartPairing, onConfirm, onDecline, onCancelPairing, onForget, displayPageSlot, formatTime: formatTimeProp, className,
 }: CustomerDisplaySettingsProps): JSX.Element {
   const t = useT();
+  const locale = useIntlLocale();
+  const formatTime = formatTimeProp ?? ((iso: string) => defaultFormatTime(iso, locale));
   const { phase, forgetError } = pairing;
   // `confirming` carries only the claim id, so the code and its claims stay on screen from the last `code` phase.
   const lastCode = useRef<CodePhase | null>(null);

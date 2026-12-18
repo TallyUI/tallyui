@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider, formatMoney, type TallyConnector } from '@tallyui/core';
 import { UPDATE_UNSENDABLE_MESSAGE, type PosOrder } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { OrdersList, type OrderHistoryRow } from '../sale/orders-list';
 import { orderReference } from '../sale/order-reference';
 
@@ -249,6 +250,16 @@ describe('OrdersList reopened sale (ADR-090 W4c)', () => {
 });
 
 describe('OrdersList', () => {
+  it('formats order dates in the app language by default', () => {
+    const sale = order('sale');
+    render(<I18nProvider locale="de"><OrdersList orders={[sale]} onRetry={async () => 0} /></I18nProvider>);
+    const date = new Date(sale.createdAt);
+    const options = { dateStyle: 'medium', timeStyle: 'short' } as const;
+    const shown = within(screen.getByTestId('order-row-sale')).getByText(/Waiting to sync/).textContent?.split(' · ')[0];
+    expect(shown).toBe(new Intl.DateTimeFormat('de', options).format(date));
+    expect(shown).not.toBe(new Intl.DateTimeFormat('en', options).format(date));
+  });
+
   it('says there are no sales yet when the list is empty', () => {
     render(<OrdersList orders={[]} onRetry={async () => 0} />);
     expect(headers()).toEqual(['Recent']);

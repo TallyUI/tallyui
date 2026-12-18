@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { View } from 'react-native';
 import { ConnectorProvider } from '@tallyui/core';
+import { I18nProvider } from '../i18n';
 import { ProductStockBadge } from '../product/product-stock-badge';
 import { findFiber, renderedClasses, type Fiber } from './fiber';
 import { createTestConnector, wooDoc, medusaDoc } from './helpers';
@@ -135,6 +136,20 @@ describe('ProductStockBadge', () => {
         <ProductStockBadge doc={vendureDoc} showQuantity {...props} />
       </ConnectorProvider>
     ).container.textContent;
+
+    it('formats the stock confirmation date in the app language', () => {
+      const old = '2020-01-02T12:00:00.000Z';
+      const { container } = render(
+        <I18nProvider locale="de">
+          <ConnectorProvider connector={createVendureConnector()} stockOverlay={overlay} stockOverlayAsOf={old}>
+            <ProductStockBadge doc={vendureDoc} showQuantity />
+          </ConnectorProvider>
+        </I18nProvider>,
+      );
+      const options = { day: 'numeric', month: 'short' } as const;
+      expect(container.textContent).toBe(`In Stock (12) · as of ${new Intl.DateTimeFormat('de', options).format(new Date(old))}`);
+      expect(container.textContent).not.toContain(new Intl.DateTimeFormat('en', options).format(new Date(old)));
+    });
 
     it('shows the overlay quantity and when it was confirmed', () => {
       const today = new Date().toISOString();

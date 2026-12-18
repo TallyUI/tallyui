@@ -2,6 +2,7 @@ import * as React from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney, type StoreClosure } from '@tallyui/core';
+import { I18nProvider } from '../i18n';
 import { ClosureList, type ClosureListProps, type ClosureRow } from '../reports';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
@@ -31,6 +32,24 @@ const classes = (id: string) => get(id).getAttribute('data-class')?.split(' ');
 const clickTab = (name: string) => fireEvent.click(get(`closures-filter-${name}`));
 
 describe('ClosureList', () => {
+  it('formats day headings and row times in the app language', () => {
+    const item = row('a', older);
+    const list = <ClosureList {...defaults} rows={[item]} />;
+    const view = render(<I18nProvider locale="de">{list}</I18nProvider>);
+    const date = new Date(`${older}T00:00:00Z`);
+    const options = { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' } as const;
+    const heading = within(get(`closure-day-${older}`));
+    expect(heading.getByText(new Intl.DateTimeFormat('de', options).format(date))).toBeTruthy();
+    expect(heading.queryByText(new Intl.DateTimeFormat('en', options).format(date))).toBeNull();
+
+    view.rerender(<I18nProvider locale="ar_EG">{list}</I18nProvider>);
+    const times = within(get('closure-row-a')).getByText(/→/).textContent?.split(' · ')[0];
+    const time = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: defaults.timezone } as const;
+    const dates = [new Date(item.closure.openedAt), new Date(item.closure.closedAt)];
+    expect(times).toBe(dates.map(new Intl.DateTimeFormat('ar-EG', time).format).join(' → '));
+    expect(times).not.toBe(dates.map(new Intl.DateTimeFormat('en', time).format).join(' → '));
+  });
+
   it("renders today's rows under today's heading when a later day exists", () => {
     const later = '2026-12-04';
     setup([row('now'), row('later', later)]);
