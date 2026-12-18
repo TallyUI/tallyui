@@ -56,6 +56,22 @@ describe('ProductTable', () => {
     }
   });
 
+  it('the Category column stays on one line with an ellipsis, as v2', () => {
+    render(table({
+      items: [items[0], items[1]],
+      traits: { ...connector.traits.product,
+        getCategoryNames: (doc) => doc.id === 1 ? ['Clothing', 'Hoodies & Sweatshirts', 'Accessories', 'Sale'] : [],
+      },
+    }));
+    const categories = within(screen.getByTestId('product-row-1')).getByTestId('product-table-categories');
+    expect(categories.textContent).toBe('Clothing, Hoodies & Sweatshirts, Accessories, Sale');
+    expect(getComputedStyle(categories).textOverflow).toBe('ellipsis');
+    expect(getComputedStyle(categories).whiteSpace).toBe('nowrap');
+    const empty = within(screen.getByTestId('product-row-2')).getByTestId('product-table-categories');
+    expect(empty.textContent).toBe('—');
+    expect(getComputedStyle(empty).whiteSpace).toBe('nowrap');
+  });
+
   it("uses a traits prop in place of the provider's for the Category column and its sort", () => {
     render(table({
       items: [{ ...items[0], categories: [{ name: 'Alpha' }] }, { ...items[1], categories: [{ name: 'Zeta' }] }],

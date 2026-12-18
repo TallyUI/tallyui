@@ -129,7 +129,7 @@ export function defaultProductColumns(
     { id: 'barcode', header: t('common.barcode'), flex: 1, render: (doc) => <Text>{traits.getBarcode(doc) ?? '—'}</Text> },
     { id: 'price', header: t('common.price'), flex: 1, align: 'right', render: (doc) => <ProductPrice doc={doc} currencySymbol={options?.currencySymbol} /> },
     { id: 'stock', header: t('common.stock'), flex: 1, render: (doc) => <ProductStockBadge doc={doc} showQuantity showAsOf={false} /> },
-    { id: 'category', header: t('common.category'), flex: 2, render: (doc) => <Text>{traits.getCategoryNames(doc).join(', ') || '—'}</Text> },
+    { id: 'category', header: t('common.category'), flex: 2, render: (doc) => <Text testID="product-table-categories" numberOfLines={1}>{traits.getCategoryNames(doc).join(', ') || '—'}</Text> },
   ];
   return columns.map((column) => ({
     ...column, sortValue: (doc) => productSortValue(doc, column.id, traits, context),

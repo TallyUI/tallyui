@@ -35,7 +35,7 @@ export function posProductColumns(
         <VStack space="none">
           <ProductTitle doc={doc} numberOfLines={2} />
           {underName.stock ? <ProductStockBadge doc={doc} showQuantity showAsOf={false} testID="pos-product-under-stock" /> : null}
-          {categories ? <Text testID="pos-product-under-categories" className="text-xs text-muted-foreground">{categories}</Text> : null}
+          {categories ? <Text testID="pos-product-under-categories" className="text-xs text-muted-foreground" numberOfLines={1}>{categories}</Text> : null}
           {sku ? <Text testID="pos-product-under-sku" className="text-xs text-muted-foreground">{sku}</Text> : null}
           {barcode ? <Text testID="pos-product-under-barcode" className="text-xs text-muted-foreground">{barcode}</Text> : null}
         </VStack>
@@ -44,7 +44,7 @@ export function posProductColumns(
     { id: 'sku', header: t('common.sku'), render: (doc) => <Text>{traits.getSku(doc) || '—'}</Text> },
     { id: 'barcode', header: t('common.barcode'), render: (doc) => <Text>{traits.getBarcode(doc) || '—'}</Text> },
     { id: 'type', header: t('common.type'), render: (doc) => <Text>{traits.getType(doc) || '—'}</Text> },
-    { id: 'category', header: t('common.categories'), render: (doc) => <Text>{traits.getCategoryNames(doc).join(', ') || '—'}</Text> },
+    { id: 'category', header: t('common.categories'), render: (doc) => <Text testID="pos-product-categories" numberOfLines={1}>{traits.getCategoryNames(doc).join(', ') || '—'}</Text> },
     { id: 'stock', header: t('common.stock'), align: 'center', render: (doc) => <ProductStockBadge doc={doc} showQuantity className="self-center" /> },
     { id: 'price', header: t('common.price'), align: 'right', render: (doc) => <ProductPrice doc={doc} currencySymbol={options?.currencySymbol} /> },
   ];
