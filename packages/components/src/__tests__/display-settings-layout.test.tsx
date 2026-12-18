@@ -37,6 +37,11 @@ it('keeps each section in its own card by default', () => {
   }
   expect(screen.getByRole('radiogroup', { name: 'Theme' }).getAttribute('data-class')?.split(' ')).toContain('p-3');
   expect(screen.getByTestId('settings-scale-box').getAttribute('data-class')?.split(' ')).toContain('p-3');
+  expect(classesOf(screen.getByRole('radiogroup', { name: 'Theme' }))).not.toContain('pt-5');
+  expect(classesOf(screen.getByTestId('settings-scale-box'))).not.toContain('pt-5');
+  for (const name of ['Fonts', 'Icons']) {
+    expect(classesOf(screen.getByRole('radiogroup', { name }))).not.toContain('pt-2');
+  }
   for (const id of ['fonts', 'icons']) {
     expect(screen.getByTestId(`settings-${id}-auto-row`).getAttribute('data-class')?.split(' ')).toContain('px-4');
   }
@@ -50,7 +55,7 @@ it("flat draws v2's ruled sections with no side padding", () => {
   for (const id of ['theme', 'scale', 'fonts', 'icons']) {
     const group = screen.getByTestId(`display-settings-${id}`);
     const header = classesOf(group.children[0]!);
-    expect(header).toContain('py-2');
+    expect(header).not.toContain('py-2');
     expect(header).not.toContain('px-4');
     const box = classesOf(group.children[1]!);
     expect(box).not.toContain('rounded-lg');
@@ -62,11 +67,18 @@ it("flat draws v2's ruled sections with no side padding", () => {
     const classes = screen.getByTestId(`display-settings-${id}`).getAttribute('data-class')?.split(' ');
     expect(classes).toContain('border-t');
     expect(classes).toContain('border-border');
+    expect(classes).toContain('pt-4');
+    expect(classes).not.toContain('pt-2');
   }
   for (const control of [screen.getByRole('radiogroup', { name: 'Theme' }), screen.getByTestId('settings-scale-box')]) {
     const classes = control.getAttribute('data-class')?.split(' ');
-    expect(classes).toContain('py-3');
+    expect(classes).toContain('pt-5');
+    expect(classes).toContain('pb-3');
+    expect(classes).not.toContain('py-3');
     expect(classes).not.toContain('p-3');
+  }
+  for (const name of ['Fonts', 'Icons']) {
+    expect(classesOf(screen.getByRole('radiogroup', { name }))).toContain('pt-2');
   }
   const rows = screen.getAllByTestId(/^settings-(fonts|icons)-.+-row$/);
   expect(rows).toHaveLength(10);

@@ -3,7 +3,8 @@ import { ScrollView, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { draws } from '../lib/draws';
-import { MinTargetBand } from '../scale/min-target';
+import { MinTargetBand, useMinTarget } from '../scale/min-target';
+import { usePointer } from '../scale/use-pointer';
 import { IconButton } from '../ui/icon-button';
 import { XIcon } from '../ui/icon/x-icon';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
@@ -32,7 +33,8 @@ export interface RecordTabsProps {
   /** v2's RecordDialog title, e.g. "Order #35895", drawn in a row above the tabs so every tab, JSON too, is titled.
    * Absent or '': no title row is drawn (unless onClose is passed). */
   title?: string;
-  /** Draws v2's ✕ at the right of the title row and calls this on press; the row is drawn for it even without a title. */
+  /** Draws v2's ✕ at the right of the title row and calls this on press; the row is drawn for it even without a title.
+   * Under a coarse pointer the close slot holds the full touch band inside the header (v2's 48 px at Regular) so the tabs start below it. */
   onClose?: () => void;
   /** Default true: the tab row and the JSON tab keep a 16 px side gutter, for hosts whose panels pad themselves
    * (OrderDetail, ProductEditSheet's rows). Pass false when the host already pads the body, as OrderNoteSheet inside
@@ -51,6 +53,8 @@ const TAB_TRIGGER = 'flex-1 -mb-px rounded-none border-b-2 bg-transparent py-2.5
 /** v2's RecordDialog body without its dialog chrome: the record's tabs, then JSON. */
 export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTab, footer, title, onClose, inset = true, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
   const t = useT();
+  const coarse = usePointer() === 'coarse';
+  const minTarget = useMinTarget();
   const [value, setValue] = useState(() =>
     initialTab === JSON_TAB || tabs.some(tab => tab.value === initialTab) ? (initialTab as string) : tabs[0]?.value ?? JSON_TAB);
   // A selected tab the host has since removed falls back to the first tab, as initialTab does (#1669 review S1).
@@ -63,14 +67,17 @@ export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTa
     <Tabs value={active} onValueChange={setValue}>
       <View testID={testID} className={cn('min-h-0 flex-1', className)}>
         {title || onClose ? (
-          // z-10: the close's coarse-pointer band overflows the row, and the tab row drawn after it would cover the band.
-          <View testID={`${testID}-header`} className={cn('z-10 flex-row items-center gap-2 pt-3', inset && 'mx-4')}>
+          // Under a coarse pointer the close slot is the band's height, keeping it inside the header (v2's 48 px at Regular).
+          // The tabs start below it. z-10 keeps the tab row drawn later from covering the close's band.
+          <View testID={`${testID}-header`} className={cn('z-10 flex-row items-center gap-2', coarse && onClose ? 'pt-1' : 'pt-3', inset && 'mx-4')}>
             {title ? <Text testID={`${testID}-title`} role="heading" numberOfLines={1} className="min-w-0 flex-1 text-lg font-semibold text-foreground">{title}</Text> : <View className="flex-1" />}
             {onClose ? (
-              <IconButton variant="ghost" size="sm" testID={`${testID}-close`} accessibilityLabel={t('common.close')} onPress={onClose}>
-                <XIcon size={18} />
-                <MinTargetBand square />
-              </IconButton>
+              <View testID={`${testID}-close-slot`} className="justify-center" style={coarse ? { minHeight: minTarget } : undefined}>
+                <IconButton variant="ghost" size="sm" testID={`${testID}-close`} accessibilityLabel={t('common.close')} onPress={onClose}>
+                  <XIcon size={18} />
+                  <MinTargetBand square />
+                </IconButton>
+              </View>
             ) : null}
           </View>
         ) : null}

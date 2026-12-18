@@ -69,7 +69,7 @@ describe('SettingsGroup', () => {
 
   it('(SG2) flat header has no side padding', () => {
     const { rerender } = render(<SettingsGroup title="General" variant="flat">{null}</SettingsGroup>);
-    expect(screen.getByText('General').parentElement?.getAttribute('data-class')).not.toContain('px-4');
+    expect(screen.getByText('General').parentElement?.getAttribute('data-class') ?? '').not.toContain('px-4');
     rerender(<SettingsGroup title="General" variant="card">{null}</SettingsGroup>);
     expect(screen.getByText('General').parentElement?.getAttribute('data-class')).toContain('px-4');
   });
@@ -114,9 +114,9 @@ describe('SettingsGroup', () => {
     expect(description).not.toContain('text-xs');
   });
 
-  it('(SG7) the flat and card headers differ only in side padding', () => {
+  it('(SG7) the flat header has no padding and the card header keeps px-4 py-2', () => {
     const { rerender } = render(<SettingsGroup title="General" variant="flat">{null}</SettingsGroup>);
-    expect(screen.getByText('General').parentElement?.getAttribute('data-class')).toBe('py-2');
+    expect(screen.getByText('General').parentElement?.getAttribute('data-class')).toBeNull();
     rerender(<SettingsGroup title="General" variant="card">{null}</SettingsGroup>);
     expect(screen.getByText('General').parentElement?.getAttribute('data-class')).toBe('px-4 py-2');
   });

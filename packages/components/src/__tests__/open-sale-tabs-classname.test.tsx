@@ -28,3 +28,26 @@ it('merges className onto the root, after the default classes', () => {
   expect(classes).toContain('border-t-0');
   expect(classes).not.toContain('border-t');
 });
+
+it('is v2\'s 52 px strip (h-13), not h-14', () => {
+  const classes = barClass().split(/\s+/);
+  expect(classes).toContain('h-13');
+  expect(classes).not.toContain('h-14');
+});
+
+it('gives every tab and the + cell v2\'s hover and press fill, and the open tab no resting fill', () => {
+  const sales = [
+    { id: 'a', itemCount: 1, totalMinor: 100, paidMinor: 0, balanceDueMinor: 100, current: true },
+    { id: 'b', itemCount: 1, totalMinor: 100, paidMinor: 0, balanceDueMinor: 100, current: false },
+  ];
+  render(<OpenSaleTabs sales={sales} currency="EUR" onSelect={vi.fn()} onNew={vi.fn()} />);
+  for (const id of ['open-sale-tab-a', 'open-sale-tab-b', 'new-sale-tab']) {
+    const classes = (screen.getByTestId(id).getAttribute('data-class') ?? '').split(/\s+/);
+    expect(classes).toContain('web:hover:bg-accent');
+    expect(classes).toContain('active:bg-accent');
+    if (id === 'open-sale-tab-a') {
+      expect(classes.some((token) => token.startsWith('bg-'))).toBe(false);
+      expect(classes).toContain('border-primary');
+    }
+  }
+});

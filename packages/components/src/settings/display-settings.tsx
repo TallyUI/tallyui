@@ -106,7 +106,8 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
   const icons = ICON_SETTINGS.find((id) => id === settings['ui.icons']) ?? 'auto';
   const isWeb = Platform.OS === 'web';
   const flat = variant === 'flat';
-  const divider = flat ? 'border-t border-border pt-2' : undefined;
+  // The flat SettingsGroup header has no padding (v2's SectionHeading), so the rule pads 16 px to the title and each section's content keeps the 8 px under the status line.
+  const divider = flat ? 'border-t border-border pt-4' : undefined;
 
   return (
     <View className={cn(flat ? 'gap-4' : 'gap-6', className)}>
@@ -121,7 +122,7 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
       >
         <RadioGroupPrimitive.Root
           value={theme} onValueChange={(value) => save('ui.theme', value as UiTheme)} aria-label={t('display_settings.theme')}
-          className={flat ? 'flex-row gap-2 py-3' : 'flex-row gap-2 p-3'}
+          className={flat ? 'flex-row gap-2 pt-5 pb-3' : 'flex-row gap-2 p-3'}
         >
           {UI_THEMES.map((id) => {
             const Glyph = THEME_GLYPHS[id];
@@ -152,7 +153,7 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
         description={t('display_settings.scale_description')}
         status={t('display_settings.current_scale', { scale: t(SCALE_LABELS[scale]) })}
       >
-        <View testID="settings-scale-box" className={flat ? 'items-start py-3' : 'items-start p-3'}>
+        <View testID="settings-scale-box" className={flat ? 'items-start pt-5 pb-3' : 'items-start p-3'}>
           <ToggleGroup
             type="single" attached value={scale} aria-label={t('display_settings.scale')} className="max-w-full"
             onValueChange={(value) => { if (value) save('ui.scale', value as UiScale); }}
@@ -174,7 +175,7 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
         description={t('display_settings.fonts_description')}
         status={t('display_settings.current_fonts', { fonts: fontLabel(font, t) })}
       >
-        <RadioGroup value={font} onValueChange={(value) => save('ui.font', value)} aria-label={t('display_settings.fonts')} className="gap-0">
+        <RadioGroup value={font} onValueChange={(value) => save('ui.font', value)} aria-label={t('display_settings.fonts')} className={flat ? 'gap-0 pt-2' : 'gap-0'}>
           {FONT_SETTINGS.map((id) => (
             <OptionRow
               key={id} id={id} testID={`settings-fonts-${id}`} label={fontLabel(id, t)}
@@ -198,7 +199,7 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
         description={t('display_settings.icons_description')}
         status={t('display_settings.current_icons', { icons: iconLabel(icons, t) })}
       >
-        <RadioGroup value={icons} onValueChange={(value) => save('ui.icons', value)} aria-label={t('display_settings.icons')} className="gap-0">
+        <RadioGroup value={icons} onValueChange={(value) => save('ui.icons', value)} aria-label={t('display_settings.icons')} className={flat ? 'gap-0 pt-2' : 'gap-0'}>
           {ICON_SETTINGS.map((id) => (
             <OptionRow
               key={id} id={id} testID={`settings-icons-${id}`} label={iconLabel(id, t)}

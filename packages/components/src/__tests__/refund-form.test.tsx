@@ -582,6 +582,36 @@ describe('versioned cash rounding', () => {
       expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
     });
 
+    const pairWithBasis = {
+      ...pair, orderTotalMinor: 236, refundVersion: 2, originalMethod: onlyAvailable,
+      unroundedBasis: { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor: '2.36' }] },
+    } as const;
+
+    it.each([-1, 1])('T1 refuses a basis with share %s on the emptying refund', (share) => {
+      renderForm({ ...pairWithBasis, remainderShareMinor: share });
+      plus('a');
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.getByTestId('refund-invalid').textContent).toBe("The store's refund figures for this order do not match its totals.");
+      expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('T2 refunds the paid figure with a basis and zero share', () => {
+      renderForm({ ...pairWithBasis, remainderShareMinor: 0 });
+      plus('a');
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.queryByTestId('refund-invalid')).toBeNull();
+      expect(screen.getByTestId('refund-total').textContent).toBe(eur(236));
+    });
+
+    it('T3 allows a basis with a non-zero share on a partial refund', () => {
+      renderForm({ ...pairWithBasis, remainderShareMinor: -1 });
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.queryByTestId('refund-invalid')).toBeNull();
+    });
+
     // #2029: priceRefund adds net and tax, so a 236 gross line is 200 net + 36 tax at 18%.
     const taxed = { ...pair, lines: [{ id: 'a', name: 'Mug', quantity: 2, totalMinor: 200, taxMinor: 36,
       taxLines: [{ code: 'VAT', ratePpm: 180_000, amountMinor: 36 }] }] };
@@ -936,5 +966,53 @@ describe('Price column', () => {
     const header = screen.getByText('Product').parentElement!;
     expect(Array.from(header.children, (cell) => cell.textContent))
       .toStrictEqual(['Product', 'Price', 'Qty', 'Refund Qty', 'Refund Amount', 'Restock']);
+  });
+});
+
+describe('unrounded basis', () => {
+  const order = {
+    lines: [{
+      id: 'a', name: 'Shirt', quantity: 10, totalMinor: 990, taxMinor: 188,
+      taxLines: [{ code: 'VAT', ratePpm: 190000, amountMinor: 188 }],
+    }],
+    refunds: [], refundedMinor: 0, orderTotalMinor: 1178, currency: 'EUR',
+  };
+  const basis = { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor: '11.781' }] };
+
+  it("without the prop prices the first unit at today's figure", async () => {
+    const { onConfirm } = renderForm(order);
+    plus('a');
+    expect(screen.getByTestId('refund-line-amount-a').textContent).toBe(eur(118));
+    expect(screen.getByTestId('refund-total').textContent).toBe(eur(118));
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+    expect(onConfirm.mock.calls[0][0].totalMinor).toBe(118);
+    expect(onConfirm.mock.calls[0][1]).toStrictEqual({
+      tax: { taxMinor: 19, rates: [{ code: 'VAT', ratePpm: 190000, netMinor: 99, taxMinor: 19 }] },
+    });
+  });
+
+  it('with the prop prices the first unit under the unrounded floor', async () => {
+    const { onConfirm } = renderForm({ ...order, unroundedBasis: basis });
+    plus('a');
+    expect(screen.getByTestId('refund-line-amount-a').textContent).toBe(eur(117));
+    expect(screen.getByTestId('refund-total').textContent).toBe(eur(117));
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+    expect(onConfirm.mock.calls[0][0].totalMinor).toBe(117);
+    expect(onConfirm.mock.calls[0][1]).toStrictEqual({
+      tax: { taxMinor: 19, rates: [{ code: 'VAT', ratePpm: 190000, netMinor: 98, taxMinor: 19 }] },
+    });
+  });
+
+  it('refuses an implausible basis without throwing', () => {
+    const unroundedBasis = { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor: '1178.1' }] };
+    expect(() => renderForm({ ...order, unroundedBasis })).not.toThrow();
+    expect(screen.getByTestId('refund-invalid').textContent).toBe("The store's refund figures for this order do not match its totals.");
+    plus('a');
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+    expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
   });
 });

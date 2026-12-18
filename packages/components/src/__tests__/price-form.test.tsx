@@ -1,9 +1,20 @@
+import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { formatMoney, MoneyFormatProvider } from '@tallyui/core';
 import { parsePrice, PriceForm } from '../sale/price-form';
 
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), Pressable: withClass(rn.Pressable),
+    Animated: { ...rn.Animated, View: withClass(rn.Animated.View) } };
+});
+
 afterEach(() => cleanup());
+
+const classes = (element: HTMLElement) => element.getAttribute('data-class')!.split(/\s+/);
 
 describe('parsePrice', () => {
   it.each([
@@ -81,6 +92,19 @@ describe('PriceForm', () => {
     fireEvent.click(screen.getByTestId('price-discount-10'));
     fireEvent.click(screen.getByTestId('price-apply'));
     expect(onApply).toHaveBeenCalledExactlyOnceWith(1125, undefined);
+  });
+
+  it('PF4: the inline form draws the unflushed quick keys (hairlines top and bottom, rounded 44 px keys)', () => {
+    render(<PriceForm lineName="Shirt" currency="EUR" currentMinor={1250} quickDiscounts={[5, 10, 15]}
+      onApply={vi.fn()} onClose={vi.fn()} />);
+    const row = classes(screen.getByTestId('price-quick-discounts'));
+    expect(row).toEqual(expect.arrayContaining(['border-y', 'py-1']));
+    for (const token of ['border-b']) expect(row).not.toContain(token);
+    for (const percent of [5, 10, 15]) {
+      const key = classes(screen.getByTestId(`price-discount-${percent}`));
+      expect(key).toEqual(expect.arrayContaining(['min-h-11', 'rounded-md', 'px-3', 'py-2']));
+      for (const token of ['h-12', 'px-0', 'web:focus-visible:ring-inset']) expect(key).not.toContain(token);
+    }
   });
 
   it('typing after a key starts over with the typed price', () => {

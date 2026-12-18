@@ -94,6 +94,16 @@ it('(OV6) content measured before the layout waits for the layout', () => {
 
 const sales = [{ ...sale('a'), current: false }, sale('b'), { ...sale('c'), current: false }];
 
+it('(OV-fill) the count cell takes v2\'s hover and press fill and keeps bg-muted while showing all', () => {
+  render(<OpenSaleTabs {...props} onShowAll={vi.fn()} showingAll />);
+  layout(300);
+  content(500);
+  const classes = renderedClassName(screen.getByTestId('open-sales-count'));
+  expect(classes).toContain('web:hover:bg-accent');
+  expect(classes).toContain('active:bg-accent');
+  expect(classes).toContain('bg-muted');
+});
+
 it('(CC1) hides the count before measurement and while the tabs fit', () => {
   render(<OpenSaleTabs {...props} sales={sales} onShowAll={vi.fn()} />);
   expect(screen.queryByTestId('open-sales-count')).toBeNull();

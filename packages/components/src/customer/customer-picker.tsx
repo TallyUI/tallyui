@@ -105,7 +105,7 @@ export function CustomerPicker({ search, browse, create, selected, onSelect, onE
     {selected && <View className="gap-2">
       <View testID="customer-picker-chosen"
         className="min-h-11 min-w-0 shrink flex-row items-center gap-1.5 self-start rounded-full border border-border bg-card px-3">
-        <Avatar tone="primary" className="h-6 w-6 shrink-0" fallback={avatarInitials(selected.name)} aria-hidden />
+        <Avatar tone="primary" size="xs" className="shrink-0" fallback={avatarInitials(selected.name)} aria-hidden />
         <Text numberOfLines={1} className="min-w-0 shrink text-foreground">{selected.name}</Text>
       </View>
       <Pressable accessibilityRole="button" className="items-center rounded-lg border border-border px-4 py-3" onPress={() => onSelect(null)}><Text className="text-sm font-semibold text-foreground">{t('customer_picker.remove_customer')}</Text></Pressable>

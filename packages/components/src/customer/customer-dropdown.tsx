@@ -50,7 +50,7 @@ export interface CustomerDropdownProps {
   disabledReason?: string;
 }
 
-/** v2's GuestAvatar: the Guest is not a person, so a neutral glyph on a muted circle, never initials. The dropdown row uses xs. */
+/** v2's GuestAvatar: the Guest is not a person, so a neutral glyph on a muted circle, never initials. The chip and the dropdown row use xs. */
 export function GuestGlyph({ size }: { size?: 'xs' } = {}) {
   return <View className={cn(size === 'xs' ? 'h-5 w-5' : 'h-6 w-6', 'shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground')}>
     <UserIcon size={size === 'xs' ? 12 : 14} className="text-muted-foreground" />
@@ -87,7 +87,7 @@ export function CustomerDropdown({ search, browse, selected, addresses, onSelect
     className={split ? 'min-w-0 shrink flex-row items-center gap-1.5 rounded-l-full px-3 web:hover:bg-accent'
       : cn('min-h-11 min-w-0 shrink flex-row items-center gap-1.5 rounded-full border border-border px-3', open ? 'border-primary/30 bg-primary/10' : 'bg-card')}>
     {open ? <><View className="text-muted-foreground"><UserIcon size={16} className="text-muted-foreground" /></View><Text className="text-foreground">{t('customer_dropdown.select_customer')}</Text></>
-      : <>{personName !== undefined ? <Avatar tone="primary" className="h-6 w-6 shrink-0" fallback={avatarInitials(personName)} aria-hidden /> : <GuestGlyph />}
+      : <>{personName !== undefined ? <Avatar tone="primary" size="xs" className="shrink-0" fallback={avatarInitials(personName)} aria-hidden /> : <GuestGlyph size="xs" />}
         <Text numberOfLines={1} className="min-w-0 shrink text-foreground">{name}</Text></>}
   </Popover.Trigger>;
   // With a reason and no address there is nothing to edit or remove, so the pin is disabled; with an address it opens the
@@ -114,7 +114,8 @@ export function CustomerDropdown({ search, browse, selected, addresses, onSelect
         {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
         <Popover.Overlay testID="customer-dropdown-overlay" style={StyleSheet.absoluteFill}
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
-        <Popover.Content testID="customer-dropdown" align="start" sideOffset={4} className="z-50 w-80 rounded-md border border-border bg-popover p-2 shadow-md outline-none">
+        {/* v2 centres the panel under the chip (ComboboxContent sets no align). Collision handling keeps it on screen. */}
+        <Popover.Content testID="customer-dropdown" align="center" sideOffset={4} className="z-50 w-80 rounded-md border border-border bg-popover p-2 shadow-md outline-none">
           <Panel chip={chip} onClose={() => openChange(false)}>
             {/* v2's dropdown field uses one 2 px primary border as in SearchInput (SEARCH-CLEAR-X) instead of the shared Input's offset ring. */}
             <Input className={cn('mb-2 h-[46px]', searchFocused ? 'border-2 border-primary px-[11px] ring-0 ring-offset-0' : 'border border-input px-3')}>
