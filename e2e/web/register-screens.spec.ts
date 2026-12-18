@@ -199,6 +199,12 @@ for (const size of sizes) {
       await expect(mark.locator('svg rect')).toHaveCount(0);
       await expect(mark.locator('svg path')).toHaveCount(2);
       await expect(mark.locator('svg path').first()).toHaveAttribute('d', /^M21 15h-2\.5/);
+      // The sheet slides in from the right, so wait for it to arrive before taking the shot.
+      const sheet = page.getByTestId('register-panel');
+      await expect.poll(async () => {
+        const box = (await sheet.boundingBox())!;
+        return Math.abs(box.x + box.width - size.width);
+      }, { message: 'side sheet right edge' }).toBeLessThanOrEqual(1);
       await shoot(page, 'side-glyph', size.label);
     });
 
