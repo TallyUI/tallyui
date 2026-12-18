@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
-import { VariantTile } from '../product/variant-tile';
+import { Text } from 'react-native';
+import { VariantParentTile, VariantTile } from '../product/variant-tile';
 import { renderedClasses } from './fiber';
 
 // vendurepos gap 9.9c: the drill's variant tile follows the grid's Tile Fields (v2 variation-tile.tsx:136,180).
@@ -111,6 +112,16 @@ describe('VariantTile poster', () => {
     expect(renderedClasses(screen.getByText('€20.00'))).not.toContain('font-bold');
   });
 
+  it('VP3b: the poster price is 14 px (text-base); the card price stays text-sm semibold', () => {
+    mount({ poster: true });
+    const poster = renderedClasses(screen.getByText('€20.00'));
+    expect(poster).toEqual(expect.arrayContaining(['text-base', 'font-bold']));
+    expect(poster).not.toContain('text-sm');
+    cleanup();
+    mount();
+    expect(renderedClasses(screen.getByText('€20.00'))).toEqual(expect.arrayContaining(['text-sm', 'font-semibold']));
+  });
+
   it('VP4: a poster with every field off has no words and a card has no poster face', () => {
     mount({ poster: true, fields: { name: false, price: false, sku: false, barcode: false, stock: false } });
     expect(screen.getByTestId('vt-face')).toBeTruthy();
@@ -126,5 +137,21 @@ describe('VariantTile poster', () => {
     expect(screen.getByTestId('vt-in-cart').textContent).toBe('2');
     fireEvent.click(tile());
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('VariantParentTile back badge', () => {
+  it('VB1: draws the category back badge (card disc, border, chevron svg), not a text glyph on a grey disc', () => {
+    render(<VariantParentTile doc={{}} poster onPress={vi.fn()}><Text>Hoodie</Text></VariantParentTile>);
+    const back = screen.getByTestId('variations-parent-tile-back');
+    expect(renderedClasses(back)).toEqual(expect.arrayContaining(['bg-card', 'border', 'border-border', 'rounded-full', 'size-6']));
+    expect(back.getAttribute('aria-hidden')).toBe('true');
+    expect(back.querySelector('svg')).not.toBeNull();
+    const parent = screen.getByTestId('variations-parent-tile');
+    expect(parent.textContent).not.toContain('‹');
+    expect(parent.getAttribute('aria-label')).toBe('Back');
+    for (const node of [parent, ...Array.from(parent.querySelectorAll('*'))]) {
+      expect(renderedClasses(node)).not.toContain('bg-foreground/12');
+    }
   });
 });

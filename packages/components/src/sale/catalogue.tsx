@@ -968,8 +968,8 @@ function TileWords<Doc>({ doc, traits, fields, options, poster = false }: { doc:
     ['categories', fields.categories ? traits.getCategoryNames(doc).join(', ') : ''],
   ].filter(([, text]) => text);
   return <>
-    {fields.name ? <ProductTitle doc={doc} className={poster ? 'text-sm font-bold' : 'text-sm'} numberOfLines={2} /> : null}
-    {fields.price ? <ProductPrice doc={doc} {...(fields.onSale ? {} : { showWas: false })} {...(poster ? { className: 'font-bold text-foreground' } : {})} /> : null}
+    {fields.name ? <ProductTitle doc={doc} className={poster ? 'text-base leading-tight font-bold' : 'text-sm'} numberOfLines={2} /> : null}
+    {fields.price ? <ProductPrice doc={doc} {...(fields.onSale ? {} : { showWas: false })} {...(poster ? { className: 'text-base font-bold text-foreground' } : {})} /> : null}
     {/* v2 pos/product-panel/variations.mdx: "from $60.00 and 15 options"; the count has no Tile Field. */}
     {options !== undefined && options > 1 ? <Text numberOfLines={1} className={cn(poster ? 'text-left' : 'text-center', 'text-xs text-muted-foreground')}>{t('pos_products.n_options', { count: options })}</Text> : null}
     {facts.map(([key, text]) => <Text key={key} numberOfLines={1} className={cn(poster ? 'text-left' : 'text-center', 'text-xs text-muted-foreground')}>{text}</Text>)}

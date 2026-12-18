@@ -77,6 +77,23 @@ describe('tints (v2 tintOf)', () => {
     expect(renderedClassName(screen.getByTestId('category-tile-face'))).toContain(expected);
   });
 
+  it('T11: a tinted face has a transparent border; photo and plain faces keep border-border', () => {
+    render(<CategoryTile name="Clothing" tintKey="a" />);
+    const tinted = renderedClassName(screen.getByTestId('category-tile-face'))?.split(/\s+/);
+    expect(tinted).toEqual(expect.arrayContaining(['border', 'border-transparent']));
+    expect(tinted).not.toContain('border-border');
+    cleanup();
+    render(<CategoryTile name="Clothing" tintKey="a" imageUrl="https://example.test/clothing.jpg" />);
+    const photo = renderedClassName(screen.getByTestId('category-tile-face'))?.split(/\s+/);
+    expect(photo).toContain('border-border');
+    expect(photo).not.toContain('border-transparent');
+    cleanup();
+    render(<CategoryTile name="Clothing" />);
+    const plain = renderedClassName(screen.getByTestId('category-tile-face'))?.split(/\s+/);
+    expect(plain).toContain('border-border');
+    expect(plain).not.toContain('border-transparent');
+  });
+
   it('T10: a mixed key uses the sum of its UTF-16 code units', () => {
     render(<CategoryTile name="Clothing" tintKey="12a" />);
     expect(renderedClassName(screen.getByTestId('category-tile-face'))).toContain('bg-tile-tint-4');
