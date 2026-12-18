@@ -183,4 +183,98 @@ describe('DropdownMenuSub arrow keys (MENU-SUBMENU-ARROWS)', () => {
     expect(document.activeElement).toBe(slack);
     expect(share.getAttribute('aria-expanded')).toBe('true');
   });
+
+  describe('DropdownMenuSub Escape focus (SUBMENU-ESCAPE-FOCUS)', () => {
+    function controlled(open: boolean, onOpenChange?: (open: boolean) => void, subOpen?: boolean) {
+      return (
+        <>
+          <button>Outside</button>
+          <button>Other</button>
+          <DropdownMenu open={open} onOpenChange={onOpenChange}>
+            <DropdownMenuContent>
+              <DropdownMenuItem><Text>Cut</Text></DropdownMenuItem>
+              <DropdownMenuItem><Text>Copy</Text></DropdownMenuItem>
+              <DropdownMenuSub open={subOpen}>
+                <DropdownMenuSubTrigger><Text>Share</Text></DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem><Text>Email</Text></DropdownMenuItem>
+                  <DropdownMenuItem><Text>Slack</Text></DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <PortalHost />
+        </>
+      );
+    }
+
+    it('A12 Escape closes only the sub menu and returns focus to Share', () => {
+      const onOpenChange = vi.fn();
+      const share = fixture({ onOpenChange });
+      fireEvent.keyDown(share, { key: 'ArrowRight' });
+      const email = item('Email');
+      expect(document.activeElement).toBe(email);
+      fireEvent.keyDown(email, { key: 'Escape' });
+      expect(screen.queryByText('Email')).toBeNull();
+      expect(screen.queryByText('Slack')).toBeNull();
+      expect(item('Cut')).toBeTruthy();
+      expect(share.getAttribute('aria-expanded')).toBe('false');
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+      expect(document.activeElement).toBe(share);
+    });
+
+    it('A13 Escape closes only the inner sub menu and returns focus to More', () => {
+      const share = fixture({ nested: true });
+      fireEvent.keyDown(share, { key: 'ArrowRight' });
+      const more = item('More');
+      more.focus();
+      fireEvent.keyDown(more, { key: 'ArrowRight' });
+      const print = item('Print');
+      expect(document.activeElement).toBe(print);
+      fireEvent.keyDown(print, { key: 'Escape' });
+      expect(screen.queryByText('Print')).toBeNull();
+      expect(item('Email')).toBeTruthy();
+      expect(document.activeElement).toBe(more);
+    });
+
+    it('A14 two Escapes return focus to Share and then Outside', () => {
+      const { rerender } = render(controlled(false));
+      const outside = screen.getByText('Outside');
+      outside.focus();
+      rerender(controlled(true, (open) => rerender(controlled(open))));
+      const share = item('Share');
+      share.focus();
+      fireEvent.keyDown(share, { key: 'ArrowRight' });
+      const email = item('Email');
+      expect(document.activeElement).toBe(email);
+      fireEvent.keyDown(email, { key: 'Escape' });
+      expect(document.activeElement).toBe(share);
+      fireEvent.keyDown(share, { key: 'Escape' });
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it('A15 closing the root with Email focused returns focus to Outside', () => {
+      const { rerender } = render(controlled(false));
+      const outside = screen.getByText('Outside');
+      outside.focus();
+      rerender(controlled(true));
+      const share = item('Share');
+      share.focus();
+      fireEvent.keyDown(share, { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(item('Email'));
+      rerender(controlled(false));
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it('A16 closing the sub menu leaves focus on Other', () => {
+      const { rerender } = render(controlled(true, undefined, true));
+      expect(item('Email')).toBeTruthy();
+      const other = screen.getByText('Other');
+      other.focus();
+      rerender(controlled(true, undefined, false));
+      expect(screen.queryByText('Email')).toBeNull();
+      expect(document.activeElement).toBe(other);
+    });
+  });
 });
