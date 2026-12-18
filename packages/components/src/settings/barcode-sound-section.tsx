@@ -50,7 +50,7 @@ export function BarcodeSoundSection({ values, onChange, onTest }: BarcodeSoundPr
               </View>
             ))}
           </RadioGroup>
-          <SettingsRow label={t('barcode_sound.volume')} labelColumnClassName={`pl-4 ${BARCODE_LABEL_COLUMN}`} labelClassName={BARCODE_LABEL}
+          <SettingsRow label={t('barcode_sound.volume')} labelColumnClassName={`flex-none pl-4 sm:flex-1 ${BARCODE_LABEL_COLUMN}`} labelClassName={BARCODE_LABEL}
             actionClassName="flex-1 flex-row items-center gap-3" action={
               <>
                 <View className="flex-1 lg:max-w-80">

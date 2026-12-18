@@ -99,7 +99,9 @@ describe('BarcodeScanningSettings row layout', () => {
     }} />);
     expect(screen.getByText('Sound theme').getAttribute('data-class')?.split(' ')).toContain('pl-8');
     const column = screen.getByText('Volume').parentElement;
-    expect(column?.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['pl-4', 'lg:w-72', 'lg:flex-none']));
+    const tokens = column?.getAttribute('data-class')?.split(' ');
+    expect(tokens).toEqual(expect.arrayContaining(['flex-none', 'pl-4', 'sm:flex-1', 'lg:w-72', 'lg:flex-none']));
+    expect(tokens).not.toContain('flex-1');
     const wrapper = screen.getByTestId('barcode-sound-volume').parentElement?.closest('[data-class~="lg:max-w-80"]');
     const action = wrapper?.parentElement;
     expect(action?.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'flex-row']));
