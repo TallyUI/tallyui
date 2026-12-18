@@ -164,12 +164,12 @@ function HandTo({ handTo, paying }: { handTo: CashierSheetHandTo; paying: boolea
         {handTo.counting && !paying && <Text testID="cashier-sheet-count-hold" className="text-sm font-medium">{t('cashier_sheet.finish_count_first')}</Text>}
       </View>
       {handTo.cashiers.map(({ id, name, avatar, openCarts = 0 }) => (
-        <Pressable key={id} testID={`cashier-sheet-hand-to-${id}`} accessibilityRole="button" disabled={disabled} onPress={() => handTo.onHandTo(id)} className="flex-row items-center gap-3 px-3 py-2.5">
+        <Pressable key={id} testID={`cashier-sheet-hand-to-${id}`} accessibilityRole="button" disabled={disabled} onPress={() => handTo.onHandTo(id)} className="min-h-11 flex-row items-center gap-2 px-2.5 py-1.5">
           {({ pressed }) => <>
             {/* v2's md (36 px) on the primary disc. */}
             <Avatar size="md" tone="primary" className="h-9 w-9" testID={`cashier-sheet-hand-to-${id}-avatar`} aria-hidden src={avatar} alt={name} fallback={avatarInitials(name)} />
             <View className="min-w-0 flex-1">
-              <Text className="font-medium" numberOfLines={1}>{name}</Text>
+              <Text numberOfLines={1}>{name}</Text>
               {openCarts > 0 && <Text testID={`cashier-sheet-open-carts-${id}`} className="text-sm text-muted-foreground">{t('cashier_sheet.open_carts', { count: openCarts })}</Text>}
             </View>
             <PressVeil pressed={pressed} />

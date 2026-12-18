@@ -5,7 +5,7 @@ import { formatMoney } from '@tallyui/core';
 import type { OpenSale } from '@tallyui/pos';
 import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
 import { OpenSaleTabs } from '../sale/open-sale-tabs';
-import { renderedClassName } from './fiber';
+import { findFiber, renderedClassName, renderedClasses } from './fiber';
 
 const sale = (id: string, extra: Partial<OpenSale> = {}): OpenSale => ({
   id, itemCount: 1, totalMinor: 2250, paidMinor: 0, balanceDueMinor: 2250, current: false, ...extra,
@@ -31,6 +31,22 @@ describe('OpenSaleTabs', () => {
     expect(screen.getByTestId('open-sale-tab-a-who').textContent).toBe('Jane Doe');
     expect(screen.getByTestId('open-sale-tab-b-who').textContent).toBe('Jane Doe');
     expect(screen.getByTestId('open-sale-tab-c-who').textContent).toBe('Alice');
+  });
+
+  it('NC1: the tab is min-w-0 and its name is capped at max-w-52', () => {
+    // v2 cart/tabs.tsx: TAB has min-w-0 and the who Text is max-w-52 with numberOfLines={1}.
+    renderTabs([sale('a', { billingName: 'Alexandra Montgomery-Fitzwilliam', current: true }), sale('b', { billingName: 'Alexandra Montgomery-Fitzwilliam' })]);
+    for (const id of ['a', 'b']) {
+      const tab = screen.getByTestId(`open-sale-tab-${id}`);
+      const whoNode = screen.getByTestId(`open-sale-tab-${id}-who`);
+      expect(findFiber(tab, (fiber) => typeof fiber.type !== 'string' && fiber.memoizedProps?.testID === `open-sale-tab-${id}`)?.memoizedProps?.className).toContain('min-w-0');
+      const who = findFiber(whoNode, (fiber) => typeof fiber.type !== 'string' && fiber.memoizedProps?.testID === `open-sale-tab-${id}-who`);
+      expect(String(who?.memoizedProps?.className).split(/\s+/)).toContain('max-w-52');
+      expect(renderedClasses(whoNode)).toContain('max-w-52');
+      expect(who?.memoizedProps?.numberOfLines).toBe(1);
+      // RN-web's one-line maxWidth 100% outranks the class on web, so the cap is inline too.
+      expect(whoNode.style.maxWidth).toBe('208px');
+    }
   });
 
   it("labels each tab by its customer or contents, with the sale's total", () => {

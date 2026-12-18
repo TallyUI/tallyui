@@ -68,13 +68,24 @@ export function ProductPrice({ doc, currency, locale, currencySymbol = '$', clas
   const applyFormatFrom = formatFrom ?? (fromLabel !== undefined ? (price: string) => `${fromLabel} ${price}` : (price: string) => t('pos_products.from_price', { price }));
 
   if (range && range.min.amount !== range.max.amount) {
+    const price = format(range.min);
+    const text = applyFormatFrom(price);
+    const at = text.indexOf(price);
+    // v2 tile-words.tsx draws "from" as its own small muted Text, gap-x-1.5 from the bold price; the text content stays
+    // `text`. The 2 px margin and the space make about v2's 6 px gap on web.
+    const label = (words: string, side: string) => words ? <Text className={`text-xs font-normal text-muted-foreground ${side}`}>{words}</Text> : null;
+    const before = at === -1 ? '' : text.slice(0, at);
+    const after = at === -1 ? '' : text.slice(at + price.length);
+    const afterWords = after.trimStart();
     return (
       <Text
         className={cn('text-sm font-medium text-price', className)}
         {...textProps}
         style={[{ fontVariant: ['tabular-nums'] }, textProps.style]}
       >
-        {applyFormatFrom(format(range.min))}
+        {at === -1 ? text : <>
+          {label(before.trimEnd(), 'mr-0.5')}{before.slice(before.trimEnd().length)}{price}{after.slice(0, after.length - afterWords.length)}{label(afterWords, 'ml-0.5')}
+        </>}
       </Text>
     );
   }
