@@ -189,10 +189,11 @@ describe('OrderNoteSheet', () => {
     expect(onDismissError).toHaveBeenCalledTimes(1);
   });
 
-  it('CF14 the add button reads Custom field with a plus icon and is named Add custom field', { timeout: 20_000 }, () => {
+  it('CF14 the add button reads Custom field with a plus icon and is named by its visible text', { timeout: 20_000 }, () => {
     render(sheet({ entries: [], onSet: vi.fn() }));
-    const addButton = screen.getByRole('button', { name: 'Add custom field' });
+    const addButton = screen.getByRole('button', { name: 'Custom field' });
     expect(addButton).toBe(screen.getByTestId('order-custom-field-add'));
+    expect(screen.queryByRole('button', { name: 'Add custom field' })).toBeNull();
     expect(addButton.textContent).toBe('Custom field');
     expect(within(addButton).getByTestId('order-custom-field-add-icon')).toBeTruthy();
     expect(ownClassName(addButton)).toContain('h-9');
@@ -283,6 +284,13 @@ describe('OrderNoteSheet', () => {
     expect(renderedClasses(within(toggle).getByText('Show'))).toContain('text-primary');
   });
 
+  it('H8 the Hidden fields toggle is small', { timeout: 20_000 }, () => {
+    render(sheet({ entries: hidden, onSet: vi.fn() }));
+    const toggle = screen.getByTestId('order-hidden-fields-toggle');
+    expect(ownClassName(toggle)).toContain('h-9');
+    expect(ownClassName(toggle)).not.toContain('h-10');
+  });
+
   it('J1 draws no tabs without json', { timeout: 20_000 }, () => {
     render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} /><PortalHost /></>);
     expect(screen.queryByTestId('order-note-tabs-tab-form')).toBeNull();
@@ -338,5 +346,10 @@ describe('OrderNoteSheet', () => {
     const ids = Array.from(footer.querySelectorAll('[data-testid]')).map((node) => node.getAttribute('data-testid'))
       .filter((id) => id === 'order-note-close' || id === 'order-note-print');
     expect(ids).toEqual(['order-note-close', 'order-note-print']);
+  });
+
+  it('P4 Print keeps its name Print with the glyph', { timeout: 20_000 }, () => {
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} onPrint={vi.fn()} /><PortalHost /></>);
+    expect(screen.getByRole('button', { name: 'Print' })).toBe(screen.getByTestId('order-note-print'));
   });
 });

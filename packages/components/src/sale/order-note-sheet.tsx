@@ -11,6 +11,7 @@ import { useT } from '../i18n';
 import { RecordTabs } from '../record/record-tabs';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { PlusIcon } from '../ui/icon/plus-icon';
+import { PrinterIcon } from '../ui/icon/printer-icon';
 import { Textarea } from '../ui/textarea';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -33,7 +34,7 @@ export interface OrderNoteSheetProps {
   taxExemptReason?: { required: boolean; text: string; certificateId: string;
     onChange: (next: { text: string; certificateId: string }) => void; notSent?: boolean; error?: string | null };
   /** v2's Order details custom fields (MetaDataForm): the order meta as key · value rows with Remove.
-   * The add button reads "+ Custom field" (accessible name "Add custom field").
+   * The add button reads "+ Custom field" and takes its accessible name from its visible text, as v2's PropertyAdd does.
    * The "Custom fields" heading shows only over public fields or an open draft.
    * `onSet` is `useSale().setMeta`: a value sets the field, null removes it, false means refused. Keys starting with "_" are private:
    * drawn read-only behind a Hidden fields row (v2 lets them be edited; TallyUI refuses `_` writes), still counted toward
@@ -85,13 +86,23 @@ function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children
       {onPrint || actions ? phone ?
         // v2's DialogFooter phone branch (MIT, WCPOS): full-width Print above Close, Void last, set apart by 28 px and a rule.
         <View testID="order-note-footer" className="gap-2">
-          {onPrint ? <Button variant="outline" className="w-full" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}><Text>{t('common.print')}</Text></Button> : null}
+          {onPrint ? <Button variant="outline" className="w-full" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}>
+            <View testID="order-note-print-icon" aria-hidden className="text-foreground">
+              <PrinterIcon size={16} className="text-foreground" />
+            </View>
+            <Text>{t('common.print')}</Text>
+          </Button> : null}
           <Button variant="outline" className="w-full" testID="order-note-close" onPress={onClose}><Text>{t('common.close')}</Text></Button>
           {actions ? <View testID="order-note-actions" className="mt-5 gap-2 border-t border-border pt-7">{actions}</View> : null}
         </View> : <View testID="order-note-footer" className="flex-row flex-wrap justify-end gap-2">
         {actions ? <View testID="order-note-actions" className="mr-auto flex-row flex-wrap gap-2">{actions}</View> : null}
         <Button variant="outline" testID="order-note-close" onPress={onClose}><Text>{t('common.close')}</Text></Button>
-        {onPrint ? <Button variant="outline" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}><Text>{t('common.print')}</Text></Button> : null}
+        {onPrint ? <Button variant="outline" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}>
+          <View testID="order-note-print-icon" aria-hidden className="text-foreground">
+            <PrinterIcon size={16} className="text-foreground" />
+          </View>
+          <Text>{t('common.print')}</Text>
+        </Button> : null}
       </View> : <Button testID="order-note-close" onPress={onClose}>
         <Text>{t('common.close')}</Text>
       </Button>}
@@ -189,7 +200,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
             </View>
           </View> : customFields.entries.length < ORDER_META_MAX ?
             <Button variant="outline" size="sm" className="self-start" testID="order-custom-field-add"
-              accessibilityLabel={t('pos_cart.add_custom_field')} onPress={() => setDraft({ key: '', value: '' })}>
+              onPress={() => setDraft({ key: '', value: '' })}>
               <View testID="order-custom-field-add-icon" aria-hidden className="text-foreground">
                 <PlusIcon size={16} className="text-foreground" />
               </View>
