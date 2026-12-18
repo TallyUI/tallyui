@@ -189,8 +189,8 @@ describe('with the unrounded basis', () => {
       return [netMinor, taxMinor, totalMinor, cumulative];
     });
     expect(steps).toStrictEqual([
-      [98, 19, 117, 117], [99, 19, 118, 235], [100, 18, 118, 353], [99, 19, 118, 471], [99, 19, 118, 589],
-      [98, 19, 117, 706], [99, 19, 118, 824], [100, 18, 118, 942], [99, 19, 118, 1060], [99, 19, 118, 1178],
+      [98, 19, 117, 117], [99, 19, 118, 235], [100, 18, 118, 353], [99, 19, 118, 471], [98, 19, 117, 588],
+      [99, 19, 118, 706], [99, 19, 118, 824], [100, 18, 118, 942], [99, 19, 118, 1060], [99, 19, 118, 1178],
     ]);
   });
 
@@ -304,10 +304,10 @@ describe('with the unrounded basis', () => {
     const result = priceRefund([c, d], [], tie, {
       currency: 'EUR', lines: [{ orderLineId: 'c', grossMajor: '1.01' }, { orderLineId: 'd', grossMajor: '1.01' }],
     });
-    expect(result.totalMinor).toBe(101);
+    expect(result.totalMinor).toBe(99);
     expect(result.priced).toStrictEqual([
-      { orderLineId: 'd', quantity: 1, netMinor: 51, taxMinor: 0, totalMinor: 51 },
-      { orderLineId: 'c', quantity: 1, netMinor: 50, taxMinor: 0, totalMinor: 50 },
+      { orderLineId: 'd', quantity: 1, netMinor: 50, taxMinor: 0, totalMinor: 50 },
+      { orderLineId: 'c', quantity: 1, netMinor: 49, taxMinor: 0, totalMinor: 49 },
     ]);
   });
 
@@ -327,7 +327,8 @@ describe('with the unrounded basis', () => {
 
   it('keeps decimal precision immediately below a minor-unit boundary', () => {
     const lines = [{ orderLineId: 'a', grossMajor: '11.79999999999999999999' }];
-    expect(priceRefund([a], [], [oneA], { currency: 'EUR', lines }).totalMinor).toBe(117);
+    const line = { ...a, totalMinor: 1000, taxMinor: 180 };
+    expect(priceRefund([line], [], [oneA], { currency: 'EUR', lines }).totalMinor).toBe(117);
   });
 
   it('splits the final balance equally when all selected weights are zero', () => {
@@ -383,5 +384,145 @@ describe('with the unrounded basis', () => {
     }
     expect(() => priceRefund([{ ...a, totalMinor: -1 }], [], [oneA], basis)).toThrow(RangeError);
     expect(() => priceRefund([{ ...a, taxMinor: -1 }], [], [oneA], basis)).toThrow(RangeError);
+  });
+});
+
+describe('with the paid basis (#2722)', () => {
+  const lines = [
+    { id: 'A', quantity: 1, totalMinor: 50, taxMinor: 10 },
+    { id: 'B', quantity: 1, totalMinor: 50, taxMinor: 10 },
+    { id: 'C', quantity: 1, totalMinor: 70, taxMinor: 13 },
+  ];
+  const values = {
+    currency: 'EUR',
+    lines: [
+      { orderLineId: 'A', grossMajor: '0.595' },
+      { orderLineId: 'B', grossMajor: '0.595' },
+      { orderLineId: 'C', grossMajor: '0.833' },
+    ],
+  };
+  const requests = lines.map(({ id }) => [{ ...oneA, orderLineId: id }]);
+
+  it('prices against the order paid figure and deducts the excess', () => {
+    const refunds: EarlierRefund[] = [];
+    const steps = requests.map((request) => {
+      const step = priceRefund(lines, refunds, request, { ...values, paidMinor: 202 });
+      refunds.push({ lines: request });
+      return step;
+    });
+    expect(steps.map((step) => step.priced)).toStrictEqual([
+      [{ orderLineId: 'A', quantity: 1, netMinor: 49, taxMinor: 10, totalMinor: 59 }],
+      [{ orderLineId: 'B', quantity: 1, netMinor: 49, taxMinor: 10, totalMinor: 59 }],
+      [{ orderLineId: 'C', quantity: 1, netMinor: 71, taxMinor: 13, totalMinor: 84 }],
+    ]);
+    expect(steps.reduce((sum, step) => sum + step.totalMinor, 0)).toBe(202);
+  });
+
+  it('falls back to the line sum when paidMinor is absent', () => {
+    const refunds: EarlierRefund[] = [];
+    const totals = requests.map((request) => {
+      const { totalMinor } = priceRefund(lines, refunds, request, values);
+      refunds.push({ lines: request });
+      return totalMinor;
+    });
+    expect(totals).toStrictEqual([59, 60, 84]);
+    expect(totals.reduce((sum, total) => sum + total, 0)).toBe(203);
+  });
+
+  it('prices the same with paidMinor equal to the line sum', () => {
+    const refunds: EarlierRefund[] = [];
+    for (let k = 0; k < a.quantity; k++) {
+      expect(priceRefund([a], refunds, [oneA], { ...basis, paidMinor: 1178 }).totalMinor)
+        .toBe(priceRefund([a], refunds, [oneA], basis).totalMinor);
+      refunds.push(earlierA);
+    }
+  });
+
+  it('gives the last refund what is left of paidMinor', () => {
+    const paid = { ...basis, paidMinor: 1179 };
+    const nine = [{ ...oneA, quantity: 9 }];
+    expect([
+      priceRefund([a], [], nine, paid).totalMinor,
+      priceRefund([a], [{ lines: nine }], [oneA], paid).totalMinor,
+    ]).toStrictEqual([1060, 119]);
+  });
+
+  it('clamps the cumulative at zero below the excess', () => {
+    const t = { id: 't', quantity: 4, totalMinor: 4, taxMinor: 0 };
+    const request = [{ ...oneA, orderLineId: 't' }];
+    const eur = { currency: 'EUR', lines: [{ orderLineId: 't', grossMajor: '0.0799' }] };
+    const refunds: EarlierRefund[] = [];
+    const totals = Array.from({ length: t.quantity }, () => {
+      const { totalMinor } = priceRefund([t], refunds, request, eur);
+      refunds.push({ lines: request });
+      return totalMinor;
+    });
+    expect(totals).toStrictEqual([0, 0, 2, 2]);
+    expect(totals.reduce((sum, total) => sum + total, 0)).toBe(4);
+  });
+
+  it('rejects refundedMinor above paidMinor', () => {
+    expect(() => priceRefund(lines, [], requests[0], { ...values, paidMinor: 202, refundedMinor: 203 })).toThrow(RangeError);
+  });
+
+  it('rejects an implausible paidMinor', () => {
+    for (const paidMinor of [-1, 1.5, NaN, 199, 207]) {
+      expect(() => priceRefund(lines, [], requests[0], { ...values, paidMinor })).toThrow(RangeError);
+    }
+    for (const paidMinor of [200, 206]) {
+      expect(() => priceRefund(lines, [], requests[0], { ...values, paidMinor })).not.toThrow();
+    }
+    expect(() => priceRefund(lines, [], [], { ...values, paidMinor: 207 })).toThrow(RangeError);
+  });
+
+  it('keeps every running total within paid less the exact value kept', () => {
+    let seed = 2722;
+    const draw = (min: number, max: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return min + Math.floor(seed / 2 ** 32 * (max - min + 1));
+    };
+    // Each quantity divides 60, so fractions of a thousandth stay exact.
+    const denominator = 60n;
+    for (let i = 0; i < 2000; i++) {
+      const order = Array.from({ length: draw(1, 3) }, (_, index) => {
+        const quantity = draw(1, 5);
+        const totalMinor = draw(0, 500);
+        const taxMinor = draw(0, 100);
+        const gross = Math.max(0, (totalMinor + taxMinor) * 1000 + draw(-quantity * 1000, quantity * 1000));
+        return { id: String(index), quantity, totalMinor, taxMinor, gross };
+      });
+      const units = order.reduce((sum, line) => sum + line.quantity, 0);
+      const lineSum = order.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0);
+      const eur = {
+        currency: 'EUR',
+        lines: order.map(({ id, gross }) => ({
+          orderLineId: id, grossMajor: `${Math.floor(gross / 100000)}.${String(gross % 100000).padStart(5, '0')}`,
+        })),
+        ...(i % 2 === 0 ? {} : { paidMinor: Math.max(0, lineSum + draw(-units, units)) }),
+      };
+      const paid = BigInt(eur.paidMinor ?? lineSum);
+      const kept = order.map((line) => ({ ...line, remaining: line.quantity }));
+      const refunds: EarlierRefund[] = [];
+      let running = 0n;
+      while (kept.length > 0) {
+        const index = draw(0, kept.length - 1);
+        const line = kept[index];
+        const quantity = draw(1, line.remaining);
+        const request = [{ ...oneA, orderLineId: line.id, quantity }];
+        const step = priceRefund(order, refunds, request, eur);
+        expect(step.totalMinor).toBeGreaterThanOrEqual(0);
+        running += BigInt(step.totalMinor);
+        refunds.push({ lines: request });
+        line.remaining -= quantity;
+        if (line.remaining === 0) kept.splice(index, 1);
+        if (kept.length > 0) {
+          const exactKept = kept.reduce((sum, item) =>
+            sum + BigInt(item.gross) * BigInt(item.remaining) * denominator / BigInt(item.quantity), 0n);
+          const bound = paid * 1000n * denominator - exactKept;
+          expect(running * 1000n * denominator).toBeLessThanOrEqual(bound > 0n ? bound : 0n);
+        }
+      }
+      expect(running).toBe(paid);
+    }
   });
 });

@@ -20,6 +20,8 @@ export interface UnroundedRefundBasis {
   lines: ReadonlyArray<{ orderLineId: string; grossMajor: string }>;
   /** What earlier refunds already took on the order's lines (line amounts only: no shipping, adjustment or cash rounding), in minor units. Pass it whenever earlier refunds were priced any other way (old figures, by hand, or by the store). Absent: the earlier refunds are taken to be T(before), what this rule gives their quantities, and no refund gets the one-minor-unit minimum, so the running total never passes the paid figure. */
   refundedMinor?: number;
+  /** The order's line money in minor units: what the customer paid less shipping and fees, rounded once for the order (TallyUI#2722). Absent: the sum of the lines' net plus tax. When it is below the lines' exact unrounded gross, the difference is deducted before flooring, so a refund is what was paid less the exact value of the units kept. Must be within one minor unit per unit of that sum. */
+  paidMinor?: number;
 }
 
 /** Remaining quantities and amounts, with earlier refund magnitudes capped at the line quantity. */
@@ -126,6 +128,7 @@ export function priceRefund(
 
   // Use the least common denominator of unit values so only the order-wide sum is floored.
   let paid = 0n;
+  let totalQuantity = 0n;
   let denominator = 1n;
   const units = new Map<string, { numerator: bigint; denominator: bigint }>();
   for (const line of lines) {
@@ -134,6 +137,7 @@ export function priceRefund(
     if (net < 0 || tax < 0) throw new RangeError('Refund basis net and tax must be non-negative');
     const linePaid = BigInt(net) + BigInt(tax);
     paid += linePaid;
+    totalQuantity += BigInt(line.quantity);
     const value = gross.get(line.id) ?? { numerator: linePaid, denominator: 1n };
     const divisor = value.denominator * BigInt(line.quantity);
     if (gross.has(line.id)) {
@@ -147,7 +151,14 @@ export function priceRefund(
     while (remainder !== 0n) [gcd, remainder] = [remainder, gcd % remainder];
     denominator = denominator / gcd * divisor;
   }
-  const { refundedMinor } = unrounded;
+  const { paidMinor, refundedMinor } = unrounded;
+  if (paidMinor !== undefined) {
+    if (!Number.isSafeInteger(paidMinor) || paidMinor < 0
+      || BigInt(paidMinor) < paid - totalQuantity || BigInt(paidMinor) > paid + totalQuantity) {
+      throw new RangeError('Paid line money must be a safe integer within one minor unit per unit of the lines\' paid figures');
+    }
+    paid = BigInt(paidMinor);
+  }
   if (refundedMinor !== undefined && (!Number.isSafeInteger(refundedMinor) || refundedMinor < 0 || BigInt(refundedMinor) > paid)) {
     throw new RangeError('Earlier line refunds must be a safe integer between zero and the paid amount');
   }
@@ -156,6 +167,7 @@ export function priceRefund(
   const quantities = new Map(result.priced.map((line) => [line.orderLineId, line.quantity]));
   const weights = new Map<string, bigint>();
   let before = 0n;
+  let exactGross = 0n;
   let last = true;
   for (const { orderLineId, refundedQuantity, refundableQuantity } of available) {
     const unit = units.get(orderLineId);
@@ -164,18 +176,20 @@ export function priceRefund(
     const quantity = quantities.get(orderLineId) ?? 0;
     before += BigInt(refundedQuantity) * scaled;
     weights.set(orderLineId, BigInt(quantity) * scaled);
+    exactGross += BigInt(refundedQuantity + refundableQuantity) * scaled;
     if (quantity !== refundableQuantity) last = false;
   }
   const selected = [...weights.values()].reduce((sum, weight) => sum + weight, 0n);
+  const excess = exactGross > paid * denominator ? exactGross - paid * denominator : 0n;
   // A nonempty selection means at least one unit was outstanding before this refund.
-  const beforeFloor = before / denominator;
+  const beforeFloor = (before > excess ? before - excess : 0n) / denominator;
   const already = refundedMinor === undefined ? (beforeFloor < paid ? beforeFloor : paid) : BigInt(refundedMinor);
   const remaining = paid - already;
   let refund = remaining;
   if (!last) {
     // Without refundedMinor the earlier refunds are taken to be T(before), so a minimum would pay past it (#2686).
     const minimum = refundedMinor !== undefined && selected > 0n && remaining > 0n ? 1n : 0n;
-    const difference = (before + selected) / denominator - already;
+    const difference = (before + selected > excess ? before + selected - excess : 0n) / denominator - already;
     refund = difference < minimum ? minimum : difference > remaining ? remaining : difference;
   }
 
