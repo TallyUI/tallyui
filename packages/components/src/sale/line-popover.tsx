@@ -20,7 +20,7 @@ import { saleErrorText } from './sale-error-text';
 const FOCUSABLE = 'button, [href], input, [tabindex]:not([tabindex="-1"])';
 const button = 'min-h-11 flex-1 items-center justify-center rounded-md border border-border px-3 py-2';
 // v2's flat keypad cell for the stepper row.
-const stepCell = 'min-h-11 flex-1 items-center justify-center rounded-md px-3 py-2 web:hover:bg-accent active:bg-accent';
+const stepCell = 'h-12 flex-1 items-center justify-center px-0 web:hover:bg-accent active:bg-accent';
 // v2's sizeFor steps down after five characters.
 const qtySize = (display: string) => (display.length <= 5 ? 'text-lg' : 'text-xs');
 
@@ -81,6 +81,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   const title = price ? t('pos_cart.price_for', { name: lineName }) : t('pos_cart.quantity_for', { name: lineName });
   const rows = decimalRows(t, places);
   const close = commit === 'close';
+  const compact = close && !price;
   const shown = typeof draft === 'number' ? draft : value;
   const text = buffer || format(shown);
   // v2's trash: at 1 or less, − removes the line when the host can; without onRemove it stops at 1.
@@ -142,25 +143,27 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
       <Popover.Content forceMount testID={`${kind}-popover`} align={price ? 'end' : 'start'} sideOffset={4}
         aria-label={title} aria-labelledby={undefined} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
         pointerEvents={open ? 'auto' : 'none'}>
-        <Animated.View className="w-64 rounded-md border border-border bg-popover p-4 shadow-md"
+        <Animated.View testID={`${kind}-popover-panel`}
+          className={compact ? 'w-[146px] overflow-hidden rounded-md border border-border bg-popover shadow-md'
+            : 'w-64 rounded-md border border-border bg-popover p-4 shadow-md'}
           style={{ opacity: panel, transform: Platform.OS === 'web' ? [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] : undefined }}
           pointerEvents={open ? 'auto' : 'none'}>
-        <Panel onKey={onKey} active={open}>
-          {!(close && !price) ? <View className="items-end">
+        <Panel onKey={onKey} active={open} className={compact ? 'gap-0' : undefined}>
+          {!compact ? <View className="items-end">
             {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
               className="text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
             {percent !== undefined ? <Text className="text-sm text-muted-foreground">{`${format(value)} −${percent}%`}</Text> : null}
             <Text testID={`${kind}-popover-value`} numberOfLines={1} className="max-w-full text-2xl font-semibold tabular-nums text-popover-foreground">
               {text}</Text>
           </View> : null}
-          {close && !price ? <View testID="quantity-popover-steppers" className="flex-row items-center gap-2 border-b border-border pb-1 -mx-4 px-4">
+          {compact ? <View testID="quantity-popover-steppers" className="flex-row items-center border-b border-border">
             {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_line')}
               onPress={remove} className={stepCell}><TrashIcon size={20} className="text-destructive" /></Pressable>
               : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
                 disabled={shown <= 1} accessibilityState={{ disabled: shown <= 1 }} onPress={() => { if (shown > 1) step(shown - 1); }}
                 className={cn(stepCell, shown <= 1 && 'opacity-50')}><Text className="text-lg text-popover-foreground">−</Text></Pressable>}
             {/* The quantity shows only between − and + (v2 line-quantity.jpg has no value line). */}
-            <View testID="quantity-popover-qty" className="min-h-11 min-w-0 flex-1 items-center justify-center overflow-hidden px-0 py-2">
+            <View testID="quantity-popover-qty" className="h-12 min-w-0 flex-1 items-center justify-center overflow-hidden px-0">
               <Text testID="quantity-popover-qty-value" numberOfLines={1}
                 className={cn('max-w-full font-semibold tabular-nums text-popover-foreground', qtySize(text))}>{text}</Text>
             </View>
@@ -168,9 +171,9 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
               onPress={() => step(shown + 1)} className={stepCell}><Text className="text-lg text-popover-foreground">+</Text></Pressable>
           </View> : null}
           {keys.length ? <QuickDiscountKeys keys={keys} percent={percent} onPress={quick} /> : null}
-          <Keypad testID={`${kind}-popover-keypad`} face="cell" rows={rows} onPress={press} />
-          {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
-          {actions?.length ? <View className="flex-row flex-wrap gap-2">
+          <Keypad testID={`${kind}-popover-keypad`} face="cell" flush={compact} rows={rows} onPress={press} />
+          {error ? <Text accessibilityRole="alert" className={cn('text-destructive', compact && 'px-2 py-1')}>{saleErrorText(t, error)}</Text> : null}
+          {actions?.length ? <View className={cn('flex-row flex-wrap gap-2', compact && 'p-2')}>
             {actions.map((action) => <Pressable key={action.id} testID={`${kind}-popover-action-${action.id}`}
               accessibilityRole="button" accessibilityLabel={t('pos_cart.line_action', { action: action.label, name: lineName })}
               onPress={() => { setOpen(false); action.onPress(); }} className={`${button} bg-card`}>
@@ -179,7 +182,8 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
           </View> : null}
           {close ? <View className="flex-row">
             <Pressable testID={`${kind}-popover-done`} accessibilityRole="button" accessibilityLabel={t('common.done')}
-              onPress={apply} className="min-h-11 flex-1 items-center justify-center rounded-md px-3 py-2 web:hover:bg-accent active:bg-accent">
+              onPress={apply} className={compact ? stepCell
+                : 'min-h-11 flex-1 items-center justify-center rounded-md px-3 py-2 web:hover:bg-accent active:bg-accent'}>
               <CheckIcon size={20} className="text-primary" /></Pressable>
           </View> : <View className="flex-row gap-2">
             <Pressable testID={`${kind}-popover-apply`} accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
@@ -195,10 +199,10 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
 }
 
 /** The open panel. Web: focus moves into it and back to where it was on close; keys go to `onKey` (nav-drawer's pattern). */
-function Panel({ onKey, active, children }: { onKey: (key: string) => void; active: boolean; children: ReactNode }) {
+function Panel({ onKey, active, className, children }: { onKey: (key: string) => void; active: boolean; className?: string; children: ReactNode }) {
   const panel = useRef<View>(null);
   useKeys(panel, onKey, active);
-  return <View ref={panel} className="gap-3">{children}</View>;
+  return <View ref={panel} className={cn('gap-3', className)}>{children}</View>;
 }
 
 function useKeys(panel: RefObject<View | null>, onKey: (key: string) => void, active: boolean) {
