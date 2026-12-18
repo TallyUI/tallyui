@@ -113,6 +113,23 @@ it('an action closes the popover, then calls its onPress, and writes nothing', (
   expect(onApply).not.toHaveBeenCalled();
 });
 
+it('commit="close": a quantity draws no value line; typed digits show in the row', () => {
+  open({ kind: 'quantity', value: 3, commit: 'close' });
+  expect(screen.queryByTestId('quantity-popover-value')).toBeNull();
+  keys('1', '2');
+  expect(screen.getByTestId('quantity-popover-qty').textContent).toBe('12');
+  cleanup();
+  open({ kind: 'quantity', value: 3, commit: 'close' });
+  keys('0');
+  expect(screen.getByTestId('quantity-popover-qty').textContent).toBe('0');
+  cleanup();
+  open({ kind: 'price', commit: 'close' });
+  expect(screen.getByTestId('price-popover-value')).toBeTruthy();
+  cleanup();
+  open({ kind: 'quantity' });
+  expect(screen.getByTestId('quantity-popover-value')).toBeTruthy();
+});
+
 it('commit="close": − and + write the quantity at once, with no Apply or Cancel drawn', () => {
   const onApply = vi.fn((_value: number): string | null => null);
   const ui = (value: number) => <><LinePopover kind="quantity" lineName="Shirt" currency="EUR" value={value} onApply={onApply}
@@ -122,7 +139,7 @@ it('commit="close": − and + write the quantity at once, with no Apply or Cance
   fireEvent.click(screen.getByTestId('quantity-popover-step-up'));
   expect(onApply).toHaveBeenCalledExactlyOnceWith(4);
   rerender(ui(4));
-  expect(screen.getByTestId('quantity-popover-value').textContent).toBe('4');
+  expect(screen.getByTestId('quantity-popover-qty').textContent).toBe('4');
   fireEvent.click(screen.getByRole('button', { name: 'One fewer' }));
   expect(onApply.mock.calls).toEqual([[4], [3]]);
   expect(screen.getByRole('dialog')).toBeTruthy();
@@ -182,7 +199,7 @@ it('commit="close": a refused step shows the refusal and the stored quantity aga
   expect(onApply).toHaveBeenCalledExactlyOnceWith(7);
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByRole('alert').textContent).toBe('No more stock');
-  expect(screen.getByTestId('quantity-popover-value').textContent).toBe('2');
+  expect(screen.getByTestId('quantity-popover-qty').textContent).toBe('2');
 });
 
 it('without commit, Apply and Cancel are drawn and there is no stepper row or Done', () => {

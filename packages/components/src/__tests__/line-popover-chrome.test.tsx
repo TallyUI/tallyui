@@ -45,16 +45,24 @@ it('the quantity stepper row draws v2\'s flat cells under a hairline', () => {
   const row = classes(screen.getByTestId('quantity-popover-steppers'));
   expect(row).toContain('border-b');
   expect(row).toContain('border-border');
+  expect(row).toContain('-mx-4');
+  expect(row).toContain('px-4');
   for (const cell of ['step-down', 'qty', 'step-up']) {
     const face = classes(screen.getByTestId(`quantity-popover-${cell}`));
     for (const token of ['border', 'border-input', 'border-border', 'bg-card']) expect(face).not.toContain(token);
-    if (cell !== 'qty') expect(face).toContain('active:bg-accent');
+    if (cell !== 'qty') {
+      expect(face).toContain('min-h-11');
+      expect(face).toContain('web:hover:bg-accent');
+      expect(face).toContain('active:bg-accent');
+    }
   }
 });
 
 it('at 1 the trash cell is flat too', () => {
   open({ kind: 'quantity', commit: 'close', value: 1, onRemove: () => {} });
   const face = classes(screen.getByTestId('quantity-popover-remove'));
+  expect(face).toContain('min-h-11');
+  expect(face).toContain('web:hover:bg-accent');
   expect(face).toContain('active:bg-accent');
   for (const token of ['border', 'border-border', 'bg-card']) expect(face).not.toContain(token);
 });
@@ -65,6 +73,8 @@ it('quick keys rest as plain primary text between hairlines; the lit one is fill
   const five = screen.getByTestId('price-discount-5');
   const ten = screen.getByTestId('price-discount-10');
   const face = classes(five);
+  expect(face).toContain('web:hover:bg-accent');
+  expect(face).not.toContain('web:hover:bg-primary');
   expect(face).not.toContain('bg-card');
   expect(face).not.toContain('bg-primary');
   expect(face).not.toContain('border');
@@ -73,6 +83,9 @@ it('quick keys rest as plain primary text between hairlines; the lit one is fill
   expect(ink).not.toContain('text-primary-foreground');
   fireEvent.click(ten);
   expect(classes(ten)).toContain('bg-primary');
+  expect(classes(ten)).toContain('web:hover:bg-primary');
+  expect(classes(ten)).toContain('active:bg-primary');
+  expect(classes(ten)).not.toContain('web:hover:bg-accent');
   expect(classes(within(ten).getByText('−10%'))).toContain('text-primary-foreground');
   expect(classes(five)).not.toContain('bg-primary');
 });
