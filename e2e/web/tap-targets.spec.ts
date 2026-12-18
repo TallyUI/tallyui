@@ -84,7 +84,7 @@ test.describe('tap targets under a coarse pointer', () => {
 
     test(`a tap at the record JSON tab's top edge selects JSON, and the tab row starts under the close's band at ${scale}`, async ({ page }) => {
       await open(page, scale);
-      const { header, json, band } = await page.evaluate(() => {
+      const { header, json, band, title, close } = await page.evaluate(() => {
         const row = document.querySelector('[data-testid="tap-targets-record-header"]')!;
         row.scrollIntoView({ block: 'nearest' });
         const tab = document.querySelector('[data-testid="tap-targets-record-tab-json"]')!;
@@ -93,9 +93,13 @@ test.describe('tap targets under a coarse pointer', () => {
           header: row.getBoundingClientRect().toJSON(),
           json: tab.getBoundingClientRect().toJSON(),
           band: target.getBoundingClientRect().toJSON(),
+          title: document.querySelector('[data-testid="tap-targets-record-title"]')!.getBoundingClientRect().toJSON(),
+          close: document.querySelector('[data-testid="tap-targets-record-close"]')!.getBoundingClientRect().toJSON(),
         };
       });
       expect(json.top).toBeGreaterThanOrEqual(band.bottom - 0.5);
+      expect(band.top).toBeGreaterThanOrEqual(header.top - 0.5);
+      expect(Math.abs(close.top + close.height / 2 - (title.top + title.height / 2))).toBeLessThanOrEqual(1);
       if (scale === 'regular') {
         expect(json.top - header.top).toBeGreaterThanOrEqual(47.5);
         expect(json.top - header.top).toBeLessThanOrEqual(48.5);
