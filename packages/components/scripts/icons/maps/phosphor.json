@@ -1,6 +1,7 @@
 {
   "alert": "warning-circle",
   "address": "map-pin",
+  "calendar": "calendar",
   "card": "credit-card",
   "cart": "shopping-cart",
   "cartDone": "shopping-cart-simple",

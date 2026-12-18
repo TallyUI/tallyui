@@ -37,14 +37,15 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(() => { expect(errors).toEqual([]); });
 
+// 40 px: with the demo's eight columns at 1280 px, Total has about 65 px above its minimum.
 test('E1: only the last flexible column gives up width, without sorting', async ({ page }) => {
   const status = statusHead(page), last = lastHead(page);
   const middle = page.getByTestId('order-table-head-customer');
   const start = await width(status), end = await width(last), between = await width(middle);
-  await drag(page, 80);
-  await near(status, start + 80);
-  await near(await cellUnder(page, status), start + 80);
-  await near(last, end - 80);
+  await drag(page, 40);
+  await near(status, start + 40);
+  await near(await cellUnder(page, status), start + 40);
+  await near(last, end - 40);
   await near(middle, between);
   await expect(page.getByTestId('order-table-sort-date_created-desc')).toBeVisible();
   await expect(page.getByTestId(/^order-table-sort-status-/)).toHaveCount(0);
@@ -64,8 +65,8 @@ test('E3: ArrowRight widens the focused column by 16 px', async ({ page }) => {
 
 test('E4: reload restores the initial width', async ({ page }) => {
   const start = await width(statusHead(page));
-  await drag(page, 80);
-  await near(statusHead(page), start + 80);
+  await drag(page, 40);
+  await near(statusHead(page), start + 40);
   await page.reload();
   await expect(page.getByTestId(/^order-table-row-/)).toHaveCount(8);
   await near(statusHead(page), start);
@@ -76,8 +77,8 @@ test('E5: the last flexible head and the Actions head have no resize handle', as
   const actions = page.getByRole('columnheader', { name: 'Actions' });
   await expect(actions).toHaveCount(1);
   await expect(actions.getByRole('separator')).toHaveCount(0);
-  // The seven default columns: every one but Total, the last flexible one, has a handle.
-  await expect(page.getByRole('separator')).toHaveCount(6);
+  // The demo's eight columns: every one but Total, the last flexible one, has a handle.
+  await expect(page.getByRole('separator')).toHaveCount(7);
 });
 
 test('E6: the last flexible head keeps its minimum and fits when the viewport narrows', async ({ page }) => {
