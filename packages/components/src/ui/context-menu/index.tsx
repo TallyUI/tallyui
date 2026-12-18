@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { ContextMenu as ContextMenuPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useShortcutBlock } from '../../shell/shortcuts';
@@ -8,7 +8,6 @@ const ContextMenu = ContextMenuPrimitive.Root;
 const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
 const ContextMenuGroup = ContextMenuPrimitive.Group;
 const ContextMenuPortal = ContextMenuPrimitive.Portal;
-const ContextMenuSub = ContextMenuPrimitive.Sub;
 const ContextMenuRadioGroup = ContextMenuPrimitive.RadioGroup;
 
 // zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer: without it the overlay stacks under an open
@@ -26,6 +25,55 @@ const ContextMenuContent = React.forwardRef<
 >(function ContextMenuContent({ className, overlay = true, overlayTestID, ...props }, ref) {
   const { open } = ContextMenuPrimitive.useRootContext();
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
+  // The web keyboard model matches DropdownMenu's (WAI-ARIA menu pattern, as in v2's Radix menu).
+  const contentRef = React.useRef<HTMLElement | null>(null);
+  // The portal host mounts the node after the menu opens.
+  const [mounted, setMounted] = React.useState(false);
+  const setContentRef = React.useCallback((node: React.ComponentRef<typeof ContextMenuPrimitive.Content> | null) => {
+    contentRef.current = node as unknown as HTMLElement | null;
+    setMounted(node !== null);
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  }, [ref]);
+
+  React.useEffect(() => {
+    const node = contentRef.current;
+    if (Platform.OS !== 'web' || !open || !mounted || !node) return;
+    const returnTarget = document.activeElement;
+    node.focus({ preventScroll: true });
+    return () => {
+      const active = document.activeElement;
+      if (returnTarget instanceof HTMLElement && returnTarget.isConnected &&
+          (active === document.body || !active || node.contains(active))) {
+        returnTarget.focus({ preventScroll: true });
+      }
+    };
+  }, [open, mounted]);
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
+    if (event.defaultPrevented || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const node = event.currentTarget;
+    const menu = (event.target as HTMLElement).closest('[role="menu"]');
+    if (!menu || !node.contains(menu)) return;
+    const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"],[role="checkbox"],[role="radio"]'))
+      .filter((item) => item.closest('[role="menu"]') === menu && item.getAttribute('aria-disabled') !== 'true');
+    if (!items.length) return;
+    event.preventDefault();
+    const i = items.findIndex((item) => item === document.activeElement);
+    const last = items.length - 1;
+    switch (event.key) {
+      case 'ArrowDown': items[Math.min(i + 1, last)].focus(); break;
+      case 'ArrowUp': items[i < 0 ? last : Math.max(i - 1, 0)].focus(); break;
+      case 'Home': items[0].focus(); break;
+      case 'End': items[last].focus(); break;
+    }
+  };
+  const onContextMenu = (event: React.MouseEvent<HTMLElement>) => {
+    (props as { onContextMenu?: React.MouseEventHandler }).onContextMenu?.(event);
+    // The Menu key's contextmenu can arrive after focus moves into our menu. Keep the browser's menu from opening over it.
+    event.preventDefault();
+  };
   return (
     <ContextMenuPrimitive.Portal>
       {overlay ? (
@@ -34,12 +82,13 @@ const ContextMenuContent = React.forwardRef<
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
       ) : null}
       <ContextMenuPrimitive.Content
-        ref={ref}
+        ref={Platform.OS === 'web' ? setContentRef : ref}
         className={cn(
-          'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
+          'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md web:outline-none',
           className,
         )}
         {...props}
+        {...(Platform.OS === 'web' && { tabIndex: -1 as const, onKeyDown, onContextMenu })}
       />
     </ContextMenuPrimitive.Portal>
   );
@@ -129,20 +178,60 @@ const ContextMenuSeparator = React.forwardRef<
 });
 ContextMenuSeparator.displayName = 'ContextMenuSeparator';
 
+const SubFocusContext = React.createContext<{
+  trigger: React.MutableRefObject<HTMLElement | null>;
+  content: React.MutableRefObject<HTMLElement | null>;
+  focusFirst: React.MutableRefObject<boolean>;
+} | null>(null);
+
+function ContextMenuSub(props: React.ComponentProps<typeof ContextMenuPrimitive.Sub>) {
+  const trigger = React.useRef<HTMLElement | null>(null);
+  const content = React.useRef<HTMLElement | null>(null);
+  const focusFirst = React.useRef(false);
+  const value = React.useMemo(() => ({ trigger, content, focusFirst }), []);
+  return <SubFocusContext.Provider value={value}><ContextMenuPrimitive.Sub {...props} /></SubFocusContext.Provider>;
+}
+ContextMenuSub.displayName = 'ContextMenuSub';
+
+function firstItem(menu: HTMLElement): HTMLElement | undefined {
+  return Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"],[role="checkbox"],[role="radio"]'))
+    .find((item) => item.closest('[role="menu"]') === menu && item.getAttribute('aria-disabled') !== 'true');
+}
+
+// ArrowRight opens a sub menu into its first item and ArrowLeft closes it back to its trigger, the WAI-ARIA menu pattern v2's Radix menu follows.
 const ContextMenuSubTrigger = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.SubTrigger>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.SubTrigger> & { inset?: boolean }
 >(function ContextMenuSubTrigger({ className, inset, children, ...props }, ref) {
+  const { trigger, content, focusFirst } = React.useContext(SubFocusContext)!;
+  const { open, onOpenChange } = ContextMenuPrimitive.useSubContext();
+  const setTriggerRef = React.useCallback((node: View | null) => {
+    trigger.current = node as unknown as HTMLElement | null;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  }, [ref, trigger]);
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
+    if (event.defaultPrevented || event.key !== 'ArrowRight' || props.disabled) return;
+    event.preventDefault();
+    if (open && content.current) {
+      firstItem(content.current)?.focus({ preventScroll: true });
+    } else if (!open) {
+      focusFirst.current = true;
+      onOpenChange(true);
+    }
+  };
   return (
     <TextClassContext.Provider value="select-none text-sm">
       <ContextMenuPrimitive.SubTrigger
-        ref={ref}
+        ref={Platform.OS === 'web' ? setTriggerRef : ref}
         className={cn(
           'flex cursor-default select-none flex-row items-center rounded-sm px-2 py-1.5 text-sm outline-none web:focus:bg-accent',
           inset && 'pl-8',
           className,
         )}
         {...props}
+        {...(Platform.OS === 'web' && { onKeyDown })}
       >
         {children}
       </ContextMenuPrimitive.SubTrigger>
@@ -155,14 +244,48 @@ const ContextMenuSubContent = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.SubContent>
 >(function ContextMenuSubContent({ className, ...props }, ref) {
+  const { trigger, content, focusFirst } = React.useContext(SubFocusContext)!;
+  const { open, onOpenChange } = ContextMenuPrimitive.useSubContext();
+  const setContentRef = React.useCallback((node: View | null) => {
+    content.current = node as unknown as HTMLElement | null;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  }, [ref, content]);
+  React.useEffect(() => {
+    const node = content.current;
+    if (Platform.OS !== 'web' || !open || !node || !focusFirst.current) return;
+    focusFirst.current = false;
+    firstItem(node)?.focus({ preventScroll: true });
+  }, [open, content, focusFirst]);
+  // The primitives capture Escape, so return focus on close unless the root has removed the trigger.
+  React.useEffect(() => {
+    const node = content.current;
+    if (Platform.OS !== 'web' || !open || !node) return;
+    return () => {
+      const { current: target } = trigger;
+      const active = document.activeElement;
+      if (target?.isConnected && (active === document.body || !active || node.contains(active))) {
+        target.focus({ preventScroll: true });
+      }
+    };
+  }, [open, content, trigger]);
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
+    if (event.defaultPrevented || event.key !== 'ArrowLeft') return;
+    if ((event.target as HTMLElement).closest('[role="menu"]') !== event.currentTarget) return;
+    event.preventDefault();
+    onOpenChange(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
   return (
     <ContextMenuPrimitive.SubContent
-      ref={ref}
+      ref={Platform.OS === 'web' ? setContentRef : ref}
       className={cn(
         'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg',
         className,
       )}
       {...props}
+      {...(Platform.OS === 'web' && { onKeyDown })}
     />
   );
 });
