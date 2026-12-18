@@ -112,7 +112,7 @@ describe('PrintingSettings', () => {
   });
 
   // The variant is read from the Button's class copied to `data-class` (mock above): default `bg-primary`, outline `border-input`.
-  it('with only the Print Dialog, shows the empty state and a primary Add Printer', () => {
+  it('with only the Print Dialog, shows the empty state and a primary Add printer', () => {
     const { onAdd } = show({ printers: [dialog] });
     expect(text('printers-empty-state')).toContain('No printers configured');
     const emptyIcon = screen.getByTestId('printers-empty-icon');
@@ -125,13 +125,13 @@ describe('PrintingSettings', () => {
     const addButton = screen.getByTestId('printing-add-printer-button');
     const addIcon = screen.getByTestId('printing-add-printer-icon');
     expect(addButton.contains(addIcon)).toBe(true);
-    expect(addIcon.compareDocumentPosition(screen.getByText('Add Printer')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(addIcon.compareDocumentPosition(screen.getByText('Add printer')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(variantClass('printing-add-printer-icon')).toContain('text-primary-foreground');
     fireEvent.click(addButton);
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
-  it('with a hardware printer, Add Printer is outline', () => {
+  it('with a hardware printer, Add printer is outline', () => {
     show({ printers: [dialog, bluetooth] });
     expect(screen.queryByTestId('printers-empty-state')).toBeNull();
     expect(screen.queryByTestId('printers-empty-icon')).toBeNull();
@@ -224,7 +224,7 @@ describe('PrintingSettings report and help link', () => {
     expect(screen.queryByTestId('printing-having-trouble')).toBeNull();
   });
 
-  it('P6: the link comes after the Add Printer button', () => {
+  it('P6: the link comes after the Add printer button', () => {
     show({ onOpenHelp: vi.fn() });
     const add = screen.getByTestId('printing-add-printer-button');
     const help = screen.getByTestId('printing-having-trouble');
@@ -283,7 +283,7 @@ describe('PrintingSettings template routing', () => {
   it('P1: without templates draws no routing and no delete description', () => {
     show();
     expect(document.querySelector('[data-testid^="template-row-"]')).toBeNull();
-    expect(screen.queryByText('Receipt Templates')).toBeNull();
+    expect(screen.queryByText('Receipt templates')).toBeNull();
     openDelete();
     expect(screen.getByText('Delete Front counter?')).toBeTruthy();
     expect(screen.queryByText(/Receipts routed/)).toBeNull();
@@ -291,7 +291,7 @@ describe('PrintingSettings template routing', () => {
 
   it('P2: sections run receipt, report, closure, rows in the given order, an empty kind says so', () => {
     show({ templates: [html, report, thermal80] });
-    const titles = ['Printers', 'Receipt Templates', 'Report templates', 'Closure templates'];
+    const titles = ['Printers', 'Receipt templates', 'Report templates', 'Closure templates'];
     const nodes = titles.map((title) => screen.getByText(title));
     for (let i = 1; i < nodes.length; i++) {
       expect(nodes[i - 1].compareDocumentPosition(nodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -439,7 +439,7 @@ describe('PrintingSettings help link spacing', () => {
     }
   });
 
-  it('LS4: Add Printer and its wrapper carry no z-index, as Having trouble? draws no band under it, in both variants', () => {
+  it('LS4: Add printer and its wrapper carry no z-index, as Having trouble? draws no band under it, in both variants', () => {
     for (const variant of [undefined, 'flat'] as const) {
       show({ printers: [dialog], onOpenHelp: vi.fn(), variant });
       const add = screen.getByTestId('printing-add-printer-button');
@@ -449,7 +449,7 @@ describe('PrintingSettings help link spacing', () => {
     }
   });
 
-  it('LS5: flat spacing: the guide link sits mt-1 under the hint and Having trouble? pt-0.5 under Add Printer', () => {
+  it('LS5: flat spacing: the guide link sits mt-1 under the hint and Having trouble? pt-0.5 under Add printer', () => {
     show({ printers: [dialog], onOpenHelp: vi.fn(), variant: 'flat' });
     expect(screen.getByTestId('printers-empty-guide-link').parentElement?.getAttribute('data-class')).toContain('mt-1');
     expect(screen.getByTestId('printing-having-trouble').parentElement?.getAttribute('data-class')).toContain('pt-0.5');

@@ -27,7 +27,7 @@ const [editing, setEditing] = useState<PrinterProfile | 'new' | null>(null);
     onTest={testPrinter} onSetDefault={setDefaultPrinter} onDelete={deletePrinter} />
   <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
     <DialogContent className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>
-      <DialogHeader><DialogTitle>{editing === 'new' ? 'Add Printer' : 'Edit Printer'}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{editing === 'new' ? 'Add printer' : 'Edit printer'}</DialogTitle></DialogHeader>
       <ScrollView className="flex-1">{editing !== null && (
         <PrinterForm key={editing === 'new' ? 'new' : editing.id}
           printer={editing === 'new' ? undefined : editing} onCancel={() => setEditing(null)}
