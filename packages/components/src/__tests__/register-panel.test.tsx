@@ -583,8 +583,8 @@ it('OT1: Other tenders nets a refunded tender into its total and toggles its lin
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   const lines = screen.getByTestId('register-panel-other-tenders-lines');
-  expect(lines.textContent).toContain('Card€9.52');
-  expect(lines.textContent).toContain('Bacs-€5.00');
+  expect(lines.textContent).toContain('Card · 1€9.52');
+  expect(lines.textContent).toContain('Bacs · 1-€5.00');
   expect(screen.queryByTestId('register-panel-ledger-lines')).toBeNull();
 
   fireEvent.click(toggle);
@@ -608,7 +608,7 @@ it('ZM1: a method whose net is zero is left out of Other tenders (v2)', () => {
   const toggle = screen.getByTestId('register-panel-other-tenders-toggle');
   expect(toggle.textContent).toBe('Other tenders€9.52');
   fireEvent.click(toggle);
-  expect(screen.getByTestId('register-panel-other-tenders-lines').textContent).toBe('Card€9.52');
+  expect(screen.getByTestId('register-panel-other-tenders-lines').textContent).toBe('Card · 1€9.52');
 });
 
 it('ZM2: Other tenders is not drawn when every method nets to zero', () => {
@@ -657,7 +657,7 @@ it('no card payments to check line when there are none', () => {
   expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
 });
 
-it('side: lists Other tenders by label, with no count (v2)', async () => {
+it('side: lists Other tenders with their count', async () => {
   await db.pos_orders.insert({
     id: 'card-sale', commandId: 'command-card-sale', createdAt: '2026-09-20T10:00:00.000Z', updatedAt: '2026-09-20T10:00:00.000Z',
     currency: 'EUR', pricesIncludeTax: false, lines: [], subtotalMinor: 952, discountMinor: 0, taxMinor: 0,
@@ -668,7 +668,7 @@ it('side: lists Other tenders by label, with no count (v2)', async () => {
   await renderSide();
   await waitFor(() => expect(screen.getByTestId('register-panel-other-tenders').textContent).toBe('Other tenders€9.52'));
   fireEvent.click(screen.getByTestId('register-panel-other-tenders-toggle'));
-  expect(screen.getByTestId('register-panel-other-tenders').textContent).toBe('Other tenders€9.52Card€9.52');
+  expect(screen.getByTestId('register-panel-other-tenders').textContent).toBe('Other tenders€9.52Card · 1€9.52');
 });
 
 it('side: blind shows a dash in the hero and no ledger, session sales or Other tenders', async () => {
