@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import { Button, ProductEditSheet, ProductTable, Text, useProductsScreenColumns, type ProductTableColumn } from '@tallyui/components';
+import { Button, ChevronRightIcon, IconButton, ProductEditSheet, ProductTable, Text, useProductsScreenColumns, type ProductTableColumn } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, decideProductEdit, type Cashier, type ProductEdit, type ProductEditSnapshot } from '@tallyui/core';
 import { useProductEdit } from '@tallyui/pos';
@@ -93,13 +93,13 @@ function Table() {
   const sheetEdit = useProductEdit({ productEdit, context, cashier, targetOf: productTargetOf });
   const columns = useProductsScreenColumns({ edit: edit ?? undefined });
   const [editing, setEditing] = useState<Product | null>(null);
-  // The edit column is a button, so the row stays a plain table row (no onSelect).
+  // v2's muted chevron is the one control that opens the product; the row stays a plain table row (no onSelect).
   const editColumn: ProductTableColumn<Product> = {
-    id: 'edit', header: 'Edit', hideHeader: true,
+    id: 'edit', header: 'Edit', hideHeader: true, width: 56, align: 'center',
     render: (doc) => (
-      <Button variant="outline" size="sm" testID={'products-edit-open-' + doc.id} accessibilityLabel={'Edit ' + doc.title} onPress={() => setEditing(doc)}>
-        <Text>Edit</Text>
-      </Button>
+      <IconButton testID={'products-edit-open-' + doc.id} accessibilityLabel={'Edit ' + doc.title} onPress={() => setEditing(doc)}>
+        <View className="text-muted-foreground"><ChevronRightIcon size={18} className="text-muted-foreground" /></View>
+      </IconButton>
     ),
   };
   return (
