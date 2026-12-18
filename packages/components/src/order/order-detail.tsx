@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ScrollView, Text, View, type ViewProps } from 'react-native';
 
+import { Image } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { draws } from '../lib/draws';
@@ -12,6 +13,12 @@ export interface OrderDetailLineItem {
   name: string;
   quantity: number;
   total: string;
+  /** The line's SKU, in a chip under the name. */
+  sku?: string;
+  /** Formatted unit price, drawn muted in the Price column. */
+  unitPrice?: string;
+  /** The product image, a 32 px thumbnail beside the name. */
+  imageUrl?: string;
 }
 
 /** One tax rate's share, drawn indented under the Tax row (v2: "US 10%  $9.20"). */
@@ -87,6 +94,7 @@ export function OrderDetail({
   ...viewProps
 }: OrderDetailProps) {
   const t = useT();
+  const showPrice = lineItems.some(item => item.unitPrice);
   const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
   const separator = t('common.detail_separator');
   const metaLine = parts?.length ? (
@@ -106,21 +114,61 @@ export function OrderDetail({
           <View testID="order-detail-meta-row" className="flex-row items-center gap-2">{metaLine}{metaAccessory}</View>
         ) : metaLine}
 
-        {draws(customerSlot) ? <View className="border-b border-border pb-3">{customerSlot}</View> : null}
+        {draws(customerSlot) ? <View>{customerSlot}</View> : null}
 
-        <View className="gap-1">
-          <Text className="text-xs font-semibold text-muted-foreground">{t('order_detail.items')}</Text>
+        <View testID="order-detail-items" className="-mx-4 border-t border-border px-4 pt-3">
+          <Text className="text-sm font-semibold text-foreground">{t('order_detail.items')}</Text>
+          <View testID="order-detail-items-head" role="row" className="-mx-4 mt-2 flex-row border-b border-border px-4 pb-2">
+            <View role="columnheader" className="w-10">
+              <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_qty')}</Text>
+            </View>
+            <View role="columnheader" className="min-w-0 flex-1 px-2">
+              <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_item')}</Text>
+            </View>
+            {showPrice ? (
+              <View role="columnheader" className="w-20 items-end">
+                <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_price')}</Text>
+              </View>
+            ) : null}
+            <View role="columnheader" className="w-20 items-end">
+              <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_total')}</Text>
+            </View>
+          </View>
           {lineItems.map((item, i) => (
-            <View key={i} className="flex-row items-center justify-between py-1">
-              <Text className="flex-1 text-sm text-foreground">
-                {item.name} x{item.quantity}
-              </Text>
-              <Text className="text-sm text-foreground">{item.total}</Text>
+            <View key={i} testID={`order-detail-line-${i}`} className="flex-row items-center py-2">
+              <View className="w-10">
+                <Text className="text-sm text-foreground">{item.quantity}</Text>
+              </View>
+              <View className="min-w-0 flex-1 flex-row items-center gap-2 px-2">
+                {item.imageUrl ? (
+                  <Image.Root testID={`order-detail-line-image-${i}`} source={{ uri: item.imageUrl }} alt="" contentFit="cover"
+                    className="rounded border border-border" style={{ width: 32, height: 32 }} />
+                ) : null}
+                <View className="min-w-0 flex-1 items-start gap-1">
+                  <Text className="text-sm font-medium text-foreground">{item.name}</Text>
+                  {item.sku ? (
+                    <View testID={`order-detail-line-sku-${i}`} className="rounded bg-primary/10 px-1.5 py-0.5">
+                      <Text className="text-xs font-medium text-primary">{item.sku}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+              {showPrice ? (
+                <View className="w-20 items-end">
+                  {item.unitPrice ? (
+                    <Text testID={`order-detail-line-price-${i}`} className="text-sm text-muted-foreground">{item.unitPrice}</Text>
+                  ) : null}
+                </View>
+              ) : null}
+              <View className="w-20 items-end">
+                <Text testID={`order-detail-line-total-${i}`} className="text-sm font-bold text-foreground">{item.total}</Text>
+              </View>
             </View>
           ))}
         </View>
 
-        <View className="gap-1 border-t border-border pt-3">
+        <View testID="order-detail-totals" className="-mx-4 gap-1 border-t border-border px-4 pt-3">
+          <Text className="text-sm font-semibold text-foreground">{t('order_detail.totals')}</Text>
           <View className="flex-row items-center justify-between">
             <Text className="text-sm text-muted-foreground">{t('common.subtotal')}</Text>
             <Text className="text-sm text-foreground">{subtotal}</Text>
@@ -180,8 +228,8 @@ export function OrderDetail({
           </View>
         </View>
 
-        {draws(paymentSlot) ? <View className="border-t border-border pt-3">{paymentSlot}</View> : null}
-        {draws(footerSlot) ? <View className="border-t border-border pt-3">{footerSlot}</View> : null}
+        {draws(paymentSlot) ? <View className="-mx-4 border-t border-border px-4 pt-3">{paymentSlot}</View> : null}
+        {draws(footerSlot) ? <View className="-mx-4 border-t border-border px-4 pt-3">{footerSlot}</View> : null}
       </View>
     </ScrollView>
   );

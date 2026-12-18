@@ -88,8 +88,13 @@ interface OrderDetailLineItem {
   name: string;
   quantity: number;
   total: string;
+  sku?: string; // SKU chip under the name
+  unitPrice?: string; // Formatted unit price in muted text
+  imageUrl?: string; // 32 px thumbnail beside the name
 }
 ```
+
+The Price column appears only when at least one line has a non-empty `unitPrice`.
 
 ### OrderDetailTaxLine
 

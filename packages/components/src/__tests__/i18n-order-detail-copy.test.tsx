@@ -9,6 +9,11 @@ import { OrderTable, type OrderTableColumn } from '../order/order-table';
 
 const fr = { fr: {
   'order_detail.items': 'Articles',
+  'order_detail.col_qty': 'Qté',
+  'order_detail.col_item': 'Article',
+  'order_detail.col_price': 'Prix',
+  'order_detail.col_total': 'Montant',
+  'order_detail.totals': 'Totaux',
   'order_detail.fees': 'Frais',
   'order_detail.exemption_reason': "Motif d'exonération",
   'order_detail.certificate': 'Certificat',
@@ -37,11 +42,12 @@ afterEach(cleanup);
 describe('French order copy', () => {
   it('labels the items, totals and tax exemption details', () => {
     render(<I18nProvider locale="fr" resources={fr}>
-      <OrderDetail orderNumber="#1042" status="completed" lineItems={[{ name: 'Widget', quantity: 2, total: '20.00' }]}
+      <OrderDetail orderNumber="#1042" status="completed" lineItems={[{ name: 'Widget', quantity: 2, unitPrice: '10.00', total: '20.00' }]}
         subtotal="20.00" tax="2.00" total="22.00" discount="-$2.00" shipping="$5.00" fees="$1.50"
         taxExemptReason={{ text: 'Charity', certificateId: 'ST5-0042', notSent: true }} />
     </I18nProvider>);
-    for (const label of ['Articles', 'Sous-total', 'Remise', 'Livraison', 'Frais', 'Taxe', 'Total TTC',
+    for (const label of ['Articles', 'Qté', 'Article', 'Prix', 'Montant', 'Totaux',
+      'Sous-total', 'Remise', 'Livraison', 'Frais', 'Taxe', 'Total TTC',
       "Motif d'exonération", 'Certificat', 'Conservée sur cette caisse ; non envoyée à la boutique.']) {
       expect(screen.getByText(label)).toBeDefined();
     }
