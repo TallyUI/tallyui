@@ -567,6 +567,16 @@ describe('with earlier line amounts (#2705)', () => {
     ]);
   });
 
+  it('spills by unequal weight', () => {
+    const P = { id: 'P', quantity: 1, totalMinor: 20, taxMinor: 0 };
+    const Q = { id: 'Q', quantity: 1, totalMinor: 80, taxMinor: 0 };
+    const request = [{ ...oneA, orderLineId: 'P' }, { ...oneB, orderLineId: 'Q' }];
+    expect(priceRefund([P, Q], [], request, { ...eur, paidMinor: 102 }).priced).toStrictEqual([
+      { orderLineId: 'P', quantity: 1, netMinor: 20, taxMinor: 0, totalMinor: 20 },
+      { orderLineId: 'Q', quantity: 1, netMinor: 82, taxMinor: 0, totalMinor: 82 },
+    ]);
+  });
+
   it('counts negative line amounts by magnitude', () => {
     const negative = [{ lines: [{ ...req[0], quantity: -1, totalMinor: -1 }, { ...req[1], quantity: -1, totalMinor: 0 }] }];
     expect(priceRefund([A, B], negative, req, eur).priced).toStrictEqual(second);
