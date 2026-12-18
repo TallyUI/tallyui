@@ -1,0 +1,78 @@
+import { expect, test } from '@playwright/test';
+import { parityShot } from './parity-shot';
+
+const ROUTE = '/pos/barcode-scanning-settings';
+let errors: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+});
+test.afterEach(() => {
+  expect(errors).toEqual([]);
+});
+
+test.describe('at 1280x800', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('F1: the section list sits beside the Barcode Scanning card', async ({ page }) => {
+    await page.goto(ROUTE);
+    await expect(page.getByTestId('settings-barcode-threshold')).toBeVisible();
+    const nav = page.getByTestId('settings-nav');
+    const card = page.getByTestId('settings-card');
+    await expect(nav.getByTestId('settings-nav-barcode-scanning')).toHaveAttribute('aria-current', 'page');
+    await expect(nav.getByTestId('settings-nav-theme')).not.toHaveAttribute('aria-current');
+    await expect(card.getByRole('heading', { name: 'Barcode Scanning', exact: true })).toBeVisible();
+
+    const navBox = await nav.boundingBox();
+    const cardBox = await card.boundingBox();
+    expect(navBox!.x + navBox!.width).toBeLessThanOrEqual(cardBox!.x);
+    await page.screenshot({
+      path: parityShot('docs/v2-parity/screens/tallyui/barcode-settings-frame/demo-settings-barcode-light.png'),
+    });
+  });
+
+  test('F2: it starts as v2 does, sound off and the Scanner section empty', async ({ page }) => {
+    await page.goto(ROUTE);
+    const sound = page.getByTestId('barcode-sound-enabled');
+    const options = page.getByTestId('barcode-sound-options');
+    await expect(sound).toBeVisible();
+    await expect(options).toHaveCount(0);
+    await expect(page.getByTestId('barcode-input-sources')).toBeVisible();
+    await expect(page.getByTestId('scanner-no-setup-needed')).toBeVisible();
+    await expect(page.getByTestId('scanner-direct-none')).toBeVisible();
+    await expect(page.getByTestId('scanner-setup-guide-link')).toBeVisible();
+    await expect(page.getByTestId(/^scanner-profile-/)).toHaveCount(0);
+    await sound.click();
+    await expect(options).toBeVisible();
+  });
+
+  test('F3: ?sources=1 adds the fixture scanners', async ({ page }) => {
+    await page.goto(`${ROUTE}?sources=1`);
+    await expect(page.getByTestId('scanner-profile-hid-pos:1504:4608')).toBeVisible();
+    await expect(page.getByTestId('scanner-no-setup-needed')).toHaveCount(0);
+  });
+
+  test('F4: Theme opens the display settings', async ({ page }) => {
+    await page.goto(ROUTE);
+    await page.getByTestId('settings-nav-theme').click();
+    await expect(page).toHaveURL(/\/pos\/display-settings/);
+    await expect(page.getByTestId('settings-nav-theme')).toHaveAttribute('aria-current', 'page');
+  });
+});
+
+test.describe('at 375x667', () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  test('F5: Menu lists the sections and Barcode Scanning returns to the settings', async ({ page }) => {
+    await page.goto(ROUTE);
+    const threshold = page.getByTestId('settings-barcode-threshold');
+    const nav = page.getByTestId('settings-nav');
+    await expect(threshold).toBeVisible();
+    await expect(nav).toHaveCount(0);
+    await page.getByText('Menu', { exact: true }).click();
+    await page.getByTestId('settings-nav-barcode-scanning').click();
+    await expect(threshold).toBeVisible();
+    await expect(nav).toHaveCount(0);
+  });
+});

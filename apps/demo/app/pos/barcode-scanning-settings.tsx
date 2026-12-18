@@ -1,11 +1,12 @@
-// The Barcode Scanning Test panel is a live capture field unless `?verdict=scan|near|typing` asks for a fixture.
+// The Barcode Scanning Test is live unless `?verdict=scan|near|typing` selects a fixture. `?sources=1` adds scanners.
 import { useEffect, useRef, useState } from 'react';
 import {
-  ScrollView, Text, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData,
+  Text, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData,
 } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { BarcodeScanningSettings, type BarcodeScanningValues, type BarcodeSoundValues } from '@tallyui/components';
 import { analyzeScanTrace, type ScannerProfile, type TraceAnalysis, type TraceKey } from '@tallyui/pos';
+import { SettingsFrame } from '../../lib/settings-frame';
 
 // WCPOS v2's defaults. The app would save each patch to its settings; the demo keeps the values in state.
 const DEFAULTS: BarcodeScanningValues = { threshold: 24, minChars: 8, prefix: '', suffix: '' };
@@ -107,27 +108,30 @@ function useLiveTest(values: BarcodeScanningValues) {
 
 export default function BarcodeScanningSettingsScreen() {
   const [values, setValues] = useState(DEFAULTS);
+  // v2 starts with "Play a sound on scan" off.
   const [sound, setSound] = useState<BarcodeSoundValues>({
-    enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true,
+    enabled: false, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true,
   });
   const { verdict, sources } = useLocalSearchParams<{ verdict?: string; sources?: string }>();
-  const [profiles, setProfiles] = useState([HID, SERIAL]);
-  const [hidConnected, setHidConnected] = useState(true);
+  // The Scanner section shows v2's empty state by default. `?sources=1` adds the two fixture scanners.
+  const [profiles, setProfiles] = useState(sources === '1' ? [HID, SERIAL] : []);
+  const [hidConnected, setHidConnected] = useState(sources === '1');
   const [serialConnected, setSerialConnected] = useState(false);
   const live = useLiveTest(values);
   return (
     <>
       <Stack.Screen options={{ title: 'BarcodeScanningSettings' }} />
-      <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-3 p-4">
+      <SettingsFrame active="barcode-scanning" title="Barcode Scanning">
         <BarcodeScanningSettings values={values}
           sound={{
             values: sound,
             onChange: (patch) => setSound((current) => ({ ...current, ...patch })),
             onTest: (theme, kind) => console.log('Barcode sound preview', theme, kind),
           }}
-          inputSources={sources === '1' ? {
+          inputSources={{
             profiles, onRemove: (profile) => setProfiles((current) => current.filter((item) => item.deviceKey !== profile.deviceKey)),
             onAddProfile: (profile) => setProfiles((current) => [...current, profile]),
+            onOpenGuide: () => console.log('Scanner setup guide'),
             controls: {
               hid: {
                 available: true, connected: hidConnected, connectedDeviceKey: hidConnected ? HID.deviceKey : null,
@@ -138,7 +142,7 @@ export default function BarcodeScanningSettingsScreen() {
                 connect: async () => setSerialConnected(true), disconnect: async () => setSerialConnected(false),
               },
             },
-          } : undefined}
+          }}
           test={verdict === 'scan' || verdict === 'near' || verdict === 'typing' ? {
             analysis: FIXTURES[verdict], keys: KEYS[verdict],
             history: [FIXTURES[verdict], ...Object.values(FIXTURES).filter((entry) => entry !== FIXTURES[verdict])],
@@ -148,7 +152,7 @@ export default function BarcodeScanningSettingsScreen() {
           {`Saved: threshold ${values.threshold} ms · minimum length ${values.minChars} · prefix ${
             JSON.stringify(values.prefix)} · suffix ${JSON.stringify(values.suffix)}`}
         </Text>
-      </ScrollView>
+      </SettingsFrame>
     </>
   );
 }
