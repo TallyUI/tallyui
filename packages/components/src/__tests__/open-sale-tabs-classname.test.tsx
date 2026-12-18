@@ -51,3 +51,17 @@ it('gives every tab and the + cell v2\'s hover and press fill, and the open tab 
     }
   }
 });
+
+it('gives the blank cart\'s + cell, its active tab, no resting fill: only the hover and press fill and the underline', () => {
+  const sales = [
+    { id: 'a', itemCount: 1, totalMinor: 100, paidMinor: 0, balanceDueMinor: 100, current: false },
+  ];
+  render(<OpenSaleTabs sales={sales} currency="EUR" onSelect={vi.fn()} onNew={vi.fn()} />);
+  const cell = screen.getByTestId('new-sale-tab');
+  expect(cell.getAttribute('aria-selected')).toBe('true');
+  const classes = (cell.getAttribute('data-class') ?? '').split(/\s+/);
+  expect(classes).toContain('web:hover:bg-accent');
+  expect(classes).toContain('active:bg-accent');
+  expect(classes).toContain('border-primary');
+  expect(classes.some((token) => token.startsWith('bg-'))).toBe(false);
+});
