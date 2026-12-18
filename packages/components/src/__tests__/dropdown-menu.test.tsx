@@ -2,9 +2,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { View } from 'react-native';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
-import { DropdownMenu, DropdownMenuContent } from '../ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '../ui/dropdown-menu';
 import { Text } from '../ui/text';
-import { fiberPath } from './fiber';
+import { fiberPath, renderedClassName } from './fiber';
 
 afterEach(cleanup);
 
@@ -83,5 +83,75 @@ describe('DropdownMenuContent overlay (#2025)', () => {
     expect(overlay).not.toBeNull();
     fireEvent.click(overlay as Element);
     expect(screen.queryByTestId('plain-menu')).toBeNull();
+  });
+});
+
+describe('DropdownMenuContent keyboard (CUST-SYNC-MENU-A11Y)', () => {
+  const fixture = (open: boolean, onOpenChange?: (open: boolean) => void) => (
+    <>
+      <button>Outside</button>
+      <button>Other</button>
+      <DropdownMenu open={open} onOpenChange={onOpenChange}>
+        <DropdownMenuContent>
+          <DropdownMenuItem><Text>First</Text></DropdownMenuItem>
+          <DropdownMenuItem disabled><Text>Second</Text></DropdownMenuItem>
+          <DropdownMenuItem><Text>Third</Text></DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <PortalHost />
+    </>
+  );
+
+  it('K1 opening moves the focus to the menu itself', () => {
+    const { rerender } = render(fixture(false));
+    screen.getByText('Outside').focus();
+    rerender(fixture(true));
+    expect(document.activeElement).toBe(screen.getByRole('menu'));
+  });
+
+  it('K2 ArrowDown, ArrowUp, Home and End walk the enabled items without wrapping', () => {
+    render(fixture(true));
+    const content = screen.getByRole('menu');
+    const [first, , third] = screen.getAllByRole('menuitem');
+    for (const [key, target] of [
+      ['ArrowDown', first], ['ArrowDown', third], ['ArrowDown', third],
+      ['ArrowUp', first], ['ArrowUp', first], ['End', third], ['Home', first],
+    ] as const) {
+      expect(fireEvent.keyDown(content, { key })).toBe(false);
+      expect(document.activeElement).toBe(target);
+    }
+  });
+
+  it('K3 ArrowUp from the menu itself focuses the last item', () => {
+    render(fixture(true));
+    expect(fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowUp' })).toBe(false);
+    expect(document.activeElement).toBe(screen.getAllByRole('menuitem')[2]);
+  });
+
+  it('K4 closing returns the focus to the element focused before the menu opened', () => {
+    const { rerender } = render(fixture(false));
+    const outside = screen.getByText('Outside');
+    outside.focus();
+    rerender(fixture(true, (open) => rerender(fixture(open))));
+    expect(document.activeElement).toBe(screen.getByRole('menu'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('K5 closing leaves the focus alone when the user moved it out', () => {
+    const { rerender } = render(fixture(false));
+    screen.getByText('Outside').focus();
+    rerender(fixture(true));
+    expect(document.activeElement).toBe(screen.getByRole('menu'));
+    const other = screen.getByText('Other');
+    other.focus();
+    rerender(fixture(false));
+    expect(document.activeElement).toBe(other);
+  });
+
+  it('K6 an item lays out its icon and label with gap-2', () => {
+    render(fixture(true));
+    expect(renderedClassName(screen.getAllByRole('menuitem')[0])).toContain('gap-2');
   });
 });

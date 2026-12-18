@@ -1,6 +1,6 @@
 // Port of WCPOS v2 (monorepo main) screens/main/customers/index.tsx and row.tsx: the Customers screen's search and list; MIT, WCPOS.
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import type { Customer } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
@@ -106,6 +106,12 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
     event.preventDefault();
     openSyncMenu();
   } : undefined;
+  const onKeyDown = Platform.OS === 'web' ? (event: KeyboardEvent) => {
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault();
+      openSyncMenu();
+    }
+  } : undefined;
 
   const openLabel = (customer: Customer) => `${t('customers.open_customer')}: ${customer.name}`;
   const tableRow = (customer: Customer) => {
@@ -193,7 +199,13 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         <Tooltip>
           <TooltipTrigger asChild>
             <IconButton variant="ghost" className="h-6 w-6" testID={`${testID}-sync`} accessibilityLabel={syncLabel} aria-busy={syncing}
-              onPress={() => onSync()} {...(onClearAndSync ? { onLongPress: openSyncMenu, onContextMenu } : {})}>
+              onPress={() => onSync()} {...(onClearAndSync ? {
+                onLongPress: openSyncMenu, onContextMenu, onKeyDown,
+                accessibilityActions: [{ name: 'clearAndRefresh', label: t('common.clear_and_refresh') }],
+                onAccessibilityAction: ({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
+                  if (actionName === 'clearAndRefresh') onClearAndSync();
+                },
+              } : {})}>
               <View testID={`${testID}-sync-glyph`} className={cn('text-muted-foreground', syncing && 'animate-spin')}>
                 <RefreshIcon size={16} className="text-muted-foreground" />
               </View>
