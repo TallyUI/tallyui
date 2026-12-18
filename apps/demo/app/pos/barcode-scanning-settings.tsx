@@ -96,7 +96,7 @@ function useLiveTest(values: BarcodeScanningValues) {
   };
 
   const capture = (
-    <View className="gap-1.5 px-4 pt-4">
+    <View className="gap-1.5 pt-1">
       <Text className="text-sm text-muted-foreground">Keypress Event</Text>
       <TextInput testID="demo-barcode-capture" accessibilityLabel="Barcode test input" placeholder="Scan a barcode here"
         className="h-11 rounded-md border border-input bg-background px-3 text-foreground"
@@ -148,7 +148,7 @@ export default function BarcodeScanningSettingsScreen() {
             history: [FIXTURES[verdict], ...Object.values(FIXTURES).filter((entry) => entry !== FIXTURES[verdict])],
           } : live}
           onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
-        <Text testID="demo-barcode-saved" className="px-4 text-xs text-muted-foreground">
+        <Text testID="demo-barcode-saved" className="text-xs text-muted-foreground">
           {`Saved: threshold ${values.threshold} ms · minimum length ${values.minChars} · prefix ${
             JSON.stringify(values.prefix)} · suffix ${JSON.stringify(values.suffix)}`}
         </Text>
