@@ -130,8 +130,12 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
     ? t('pos_products.product_filter_not_in_variations') : undefined;
   const iconFor = (id: string, on: boolean, node: ReactElement | null | undefined) =>
     node ? <PillIcon testID={`chip-icon-${id}`} on={on}>{node}</PillIcon> : null;
+  const drilled = level === 'variations';
   // v2 filter-bar.tsx:514 dims all but In Stock in a product's variations, including saved quick filters. Dim the app's accessory as one inert block (no focus, press, assistive tech or tooltip).
-  const markInert = (node: unknown) => { if (Platform.OS === 'web' && node instanceof HTMLElement) node.setAttribute('inert', ''); };
+  // The wrapper is drawn at both levels so the app's accessory keeps its state across a drill; a new ref each render resets inert on Back.
+  const markInert = (node: unknown) => {
+    if (Platform.OS === 'web' && node instanceof HTMLElement) { if (drilled) node.setAttribute('inert', ''); else node.removeAttribute('inert'); }
+  };
   // See reasonDisabledProps for why dimmed pills omit disabled and onPress.
   const dimmedPill = (id: string, on: boolean, pressed: boolean | undefined, label: string, icon: ReactElement | null | undefined) => (
     <Tooltip key={id}><TooltipTrigger asChild>
@@ -184,11 +188,11 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
         )}</ChipMenu>
       ))}
       {reason ? <Text id={hintId} className="hidden">{reason}</Text> : null}
-      {accessory != null && typeof accessory !== 'boolean' && accessory !== '' ? level === 'variations' ? (
-        <View ref={markInert} testID="product-filter-bar-accessory" aria-disabled pointerEvents="none"
-          accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-          className={cn('flex-row gap-2 opacity-45', wrap && 'flex-wrap')}>{accessory}</View>
-      ) : accessory : null}
+      {accessory != null && typeof accessory !== 'boolean' && accessory !== '' ? (
+        <View ref={markInert} testID="product-filter-bar-accessory" aria-disabled={drilled || undefined} pointerEvents={drilled ? 'none' : 'auto'}
+          accessibilityElementsHidden={drilled} importantForAccessibility={drilled ? 'no-hide-descendants' : 'auto'}
+          className={cn('flex-row gap-2', wrap && 'flex-wrap', drilled && 'opacity-45')}>{accessory}</View>
+      ) : null}
     </>
   );
   return wrap ? <View testID="product-filter-bar" className={cn('flex-row flex-wrap gap-2', className)}>{children}</View>

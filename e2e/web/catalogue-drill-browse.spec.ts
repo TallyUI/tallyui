@@ -44,22 +44,22 @@ test('the quick filter accessory is dimmed and inert in the drill and live outsi
   const accessory = page.getByTestId('product-filter-bar-accessory');
   await pill.click();
   await expect(pill).toHaveAttribute('aria-pressed', 'true');
-  await pill.click();
-  await expect(pill).toHaveAttribute('aria-pressed', 'false');
-  await expect(accessory).toHaveCount(0);
+  await expect(accessory).not.toHaveAttribute('inert');
   await page.getByTestId('product-tile-Tee').click();
   await expect(accessory).toHaveAttribute('inert', '');
   await expect(accessory).toHaveAttribute('aria-disabled', 'true');
+  await expect(pill).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('filter-chip-inStock').focus();
   await page.keyboard.press('Tab');
   await expect(pill).not.toBeFocused();
   await pill.click({ force: true });
-  await expect(pill).toHaveAttribute('aria-pressed', 'false');
+  await expect(pill).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({ path: testInfo.outputPath('drill-accessory-1280.png') });
   await page.getByTestId('products-breadcrumb-back').click();
-  await expect(accessory).toHaveCount(0);
-  await pill.click();
+  await expect(accessory).not.toHaveAttribute('inert');
   await expect(pill).toHaveAttribute('aria-pressed', 'true');
+  await pill.click();
+  await expect(pill).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('a dimmed pill shows its reason on hover and on keyboard focus, and a press changes nothing', async ({ page }, testInfo) => {

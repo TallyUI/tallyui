@@ -88,11 +88,11 @@ it('VP2: a drill left open when the view switches to table puts the pills back a
 
 it('VP3: drilled in, the filter bar accessory is dimmed; back out, it is live', () => {
   mount({ variationsStyle: 'drill', showFilterBar: true, filterBarAccessory: <span data-testid="bar-accessory">Saved</span> });
-  expect(screen.queryByTestId('product-filter-bar-accessory')).toBeNull();
+  expect(screen.getByTestId('product-filter-bar-accessory').hasAttribute('inert')).toBe(false);
   press('product-tile-Tee');
   expect(screen.getByTestId('product-filter-bar-accessory').getAttribute('inert')).toBe('');
   press('variations-parent-tile');
-  expect(screen.queryByTestId('product-filter-bar-accessory')).toBeNull();
+  expect(screen.getByTestId('product-filter-bar-accessory').hasAttribute('inert')).toBe(false);
   expect(screen.getByTestId('bar-accessory')).toBeTruthy();
 }, 20_000);
 
