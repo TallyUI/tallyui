@@ -503,10 +503,10 @@ async function captureTally(app) {
   });
   await page.setViewportSize(WIDE);
   await sec('search', async (p) => {
-    await p.getByPlaceholder(/Search or scan/).first().fill(cfg.search);
+    await p.getByPlaceholder(/Search products|Search or scan/).first().fill(cfg.search);
     await settle(p, 2500);
   });
-  await page.getByPlaceholder(/Search or scan/).first().fill('').catch(() => {});
+  await page.getByPlaceholder(/Search products|Search or scan/).first().fill('').catch(() => {});
   await sec('categories', async (p) => {
     await p.locator('[data-testid^="category-nav-"]').nth(1).click();
     await settle(p);
@@ -651,7 +651,7 @@ async function captureTally(app) {
     await ctx.browser.setOffline(true);
     await settle(p, 4000);
     await p.locator(tid('sync-now')).click({ timeout: 1000 }).catch(() => {});
-    await p.getByPlaceholder(/Search or scan/).first().fill(cfg.search).catch(() => {});
+    await p.getByPlaceholder(/Search products|Search or scan/).first().fill(cfg.search).catch(() => {});
     await settle(p, 2500);
   });
   await ctx.browser.setOffline(false);

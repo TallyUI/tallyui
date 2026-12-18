@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View, Pressable, Text, ScrollView, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { View, Pressable, Text, ScrollView, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Combobox as ComboboxPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useShortcutBlock } from '../../shell/shortcuts';
@@ -30,15 +30,20 @@ const ComboboxInput = React.forwardRef<
   React.ComponentRef<typeof ComboboxPrimitive.Input>,
   React.ComponentPropsWithoutRef<typeof ComboboxPrimitive.Input>
 >(function ComboboxInput({ className, style, ...props }, ref) {
+  // As in the #1581 note below, the primitive renders a TextInput despite its View props.
+  const placeholderProps: Pick<TextInputProps, 'placeholderTextColorClassName'> = {
+    placeholderTextColorClassName: 'accent-muted-foreground',
+  };
   return (
     <ComboboxPrimitive.Input
       ref={ref}
       // The primitive's Input is typed as a View but renders a TextInput, so its style is a text style (#1581).
       style={useFontStyle(className, style as StyleProp<TextStyle>) as StyleProp<ViewStyle>}
       className={cn(
-        'flex-1 text-sm text-foreground web:outline-none placeholder:text-muted-foreground',
+        'flex-1 text-sm text-foreground web:outline-none',
         className,
       )}
+      {...placeholderProps}
       {...props}
     />
   );

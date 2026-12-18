@@ -37,7 +37,7 @@ function mount(props: Partial<ComponentProps<typeof Catalogue<Product>>> = {}) {
       statusText="2 products" lastSyncedAt={null} {...props} {...overrides} />
   </ConnectorProvider>;
   const view = render(catalogue());
-  const input = () => screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
+  const input = () => screen.getByPlaceholderText('Search products') as HTMLInputElement;
   return { input, onSelect, onQueryChange, unmount: view.unmount, rerender: (next: typeof props) => view.rerender(catalogue(next)) };
 }
 

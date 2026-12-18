@@ -137,7 +137,7 @@ describe('Catalogue category browse', () => {
 
   it('searches every product from the root', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" />);
-    fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'hat' } });
+    fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value: 'hat' } });
     expect(screen.queryByTestId('category-browse')).toBeNull();
     expect(within(screen.getByTestId('grid')).getAllByTestId(/^product-tile-/).map((tile) => tile.getAttribute('data-testid')))
       .toEqual(['product-tile-Blue Hat', 'product-tile-Hat and Shirt']);
@@ -298,7 +298,7 @@ describe('Catalogue category browse', () => {
   });
 
   const tileIds = () => within(screen.getByTestId('grid')).getAllByTestId(/^product-tile-/).map((tile) => tile.getAttribute('data-testid'));
-  const search = (value: string) => fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value } });
+  const search = (value: string) => fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value } });
 
   it('L1: a level opens on its own category as a back poster, then its products', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" />);
@@ -367,6 +367,7 @@ describe('Catalogue category browse', () => {
   });
 
   const cap = { ...products[0], id: 'cap', title: 'Green Cap', variants: [{ ...products[0].variants[0], id: 'cap-one', sku: 'CAP', barcode: '333' }] };
+  const draftHat = { ...products[0], id: 'draft-hat', title: 'Draft Hat', status: 'draft', variants: [{ ...products[0].variants[0], id: 'draft-hat-one', sku: 'DRAFT', barcode: '444' }] };
   const supplied = [...products, cap];
 
   it('I1: a category level draws only its supplied items and tallies against the supplied list', () => {
@@ -387,6 +388,21 @@ describe('Catalogue category browse', () => {
   it('I3: chips mode draws supplied items as given in a chosen category', () => {
     render(<Catalogue {...props} items={supplied} />);
     fireEvent.click(screen.getByTestId('category-pcat_hats'));
+    expect(tileIds()).toEqual(['product-tile-Blue Hat', 'product-tile-Red Shirt', 'product-tile-Hat and Shirt', 'product-tile-Green Cap']);
+  });
+
+  it('I4: the level tally counts only sellable supplied items', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" items={[...supplied, draftHat]} />);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(tileIds()).toEqual(['product-tile-Blue Hat', 'product-tile-Hat and Shirt', 'product-tile-Green Cap']);
+    expect(screen.getByTestId('category-browse-footer').textContent).toBe('Showing 3 of 4');
+  });
+
+  it('I5: results follow a switch from the tiles browse to chips', () => {
+    const { rerender } = render(<Catalogue {...props} categoryBrowse="tiles" items={supplied} />);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(tileIds()).toEqual(['product-tile-Blue Hat', 'product-tile-Hat and Shirt', 'product-tile-Green Cap']);
+    rerender(<Catalogue {...props} categoryBrowse="chips" items={supplied} />);
     expect(tileIds()).toEqual(['product-tile-Blue Hat', 'product-tile-Red Shirt', 'product-tile-Hat and Shirt', 'product-tile-Green Cap']);
   });
 });

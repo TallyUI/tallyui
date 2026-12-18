@@ -5,6 +5,7 @@ import { ConnectorProvider, type ProductTerm } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { wooProductTraits } from '@tallyui/connector-woocommerce';
+import { I18nProvider } from '../i18n';
 import { Catalogue, formatStockSyncTime } from '../sale/catalogue';
 import type { CategoryNavProps, ProductGrid, ProductStockBadge, ProductTableProps, ViewToggleProps } from '../product';
 
@@ -97,7 +98,7 @@ function mount(items = products, lastSyncedAt: Date | null = null, lastStockChec
   render(<Catalogue products={items} traits={traits} currency="EUR" onSelect={onSelect} statusText="Synced"
     lastSyncedAt={lastSyncedAt} lastStockCheckAt={lastStockCheckAt} hour12={hour12} minCodeLength={minCodeLength} onCodeMiss={onCodeMiss}
     codePrefix={affixes.codePrefix} codeSuffix={affixes.codeSuffix} />);
-  const input = screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
+  const input = screen.getByPlaceholderText('Search products') as HTMLInputElement;
   return { input, onSelect };
 }
 
@@ -160,6 +161,17 @@ describe('Catalogue', () => {
     mount(products, time, null, false);
     fireEvent.click(screen.getByTestId('product-tile-Red Shirt'));
     expect(within(screen.getByLabelText('Choose variant')).getByText(`In Stock · as of ${expected24}`)).toBeTruthy();
+  });
+  it('formats the previous stock sync in the app language in the variant chooser', () => {
+    const time = new Date(2025, 1, 12, 10, 42);
+    render(<I18nProvider locale="fr">
+      <Catalogue products={products} traits={traits} currency="EUR" onSelect={vi.fn()} statusText="Synced"
+        lastSyncedAt={time} lastStockCheckAt={null} hour12={false} />
+    </I18nProvider>);
+    fireEvent.click(screen.getByTestId('product-tile-Red Shirt'));
+    const chooser = within(screen.getByLabelText('Choose variant'));
+    expect(chooser.getByText(`In Stock · as of ${formatStockSyncTime(time, 'fr', false)}`)).toBeTruthy();
+    expect(chooser.queryByText(`In Stock · as of ${formatStockSyncTime(time, 'en', false)}`)).toBeNull();
   });
   it('dates stock by the later of the catalogue sync and the persisted stock check, checked later', () => {
     const synced = new Date('2026-09-24T09:15:00Z');
@@ -622,7 +634,7 @@ describe('Catalogue', () => {
         <Catalogue products={[overlayDoc]} traits={traits} currency="EUR" onSelect={onSelect} lastSyncedAt={null} />
       </ConnectorProvider>,
     );
-    const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
+    const input = screen.getByPlaceholderText('Search products');
     fireEvent.change(input, { target: { value: 'LARGE-CODE' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
@@ -724,7 +736,7 @@ describe('code scan of an unsellable product', { timeout: 20_000 }, () => {
     const product = { id: 1, name: 'Draft', type: 'simple', status: 'draft', sku: 'WOO-DRAFT', regular_price: '5', stock_status: 'instock' };
     const onSelect = vi.fn(), onCodeMiss = vi.fn();
     render(<Catalogue products={[product]} traits={wooProductTraits} currency="EUR" onSelect={onSelect} onCodeMiss={onCodeMiss} lastSyncedAt={null} />);
-    const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
+    const input = screen.getByPlaceholderText('Search products');
     fireEvent.change(input, { target: { value: 'WOO-DRAFT' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ product }));
@@ -826,7 +838,7 @@ describe('Catalogue category nav', () => {
   it('searches within Hats and keeps the no-match message', () => {
     render(<Catalogue {...props} showCategoryNav />);
     fireEvent.click(screen.getByTestId('category-pcat_hats'));
-    fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'Shirt' } });
+    fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value: 'Shirt' } });
     expect(screen.queryAllByTestId(/^product-tile-/)).toHaveLength(0);
     expect(within(screen.getByTestId('catalogue-empty')).getByText('No products match "Shirt".')).toBeTruthy();
   });
@@ -864,7 +876,7 @@ describe('Catalogue category nav', () => {
     const onSelect = vi.fn();
     render(<Catalogue {...props} showCategoryNav onSelect={onSelect} />);
     fireEvent.click(screen.getByTestId('category-pcat_hats'));
-    const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
+    const input = screen.getByPlaceholderText('Search products');
     fireEvent.change(input, { target: { value: '222' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSelect).toHaveBeenCalledExactlyOnceWith({ product: shirt, variant: traits.getVariants!(shirt)[0] });
@@ -937,7 +949,7 @@ describe('Catalogue view state', () => {
     it('C2: reports a narrower search only when its count changes', () => {
       const onResultsChange = vi.fn();
       render(<Catalogue {...props} onResultsChange={onResultsChange} />);
-      const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
+      const input = screen.getByPlaceholderText('Search products');
       fireEvent.change(input, { target: { value: 'red' } });
       expect(onResultsChange.mock.calls).toEqual([[products.length], [1]]);
       fireEvent.change(input, { target: { value: 'red sh' } });
@@ -951,7 +963,7 @@ describe('Catalogue view state', () => {
       rerender(<Catalogue {...props} onResultsChange={next} />);
       expect(first.mock.calls).toEqual([[products.length]]);
       expect(next.mock.calls).toEqual([]);
-      fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'red' } });
+      fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value: 'red' } });
       expect(first.mock.calls).toEqual([[products.length]]);
       expect(next.mock.calls).toEqual([[1]]);
     });
@@ -977,7 +989,7 @@ describe('Catalogue view state', () => {
     it('C6: shows the same matching status with and without the callback', () => {
       for (const onResultsChange of [vi.fn(), undefined]) {
         const { unmount } = render(<Catalogue {...props} statusText="Synced" onResultsChange={onResultsChange} />);
-        fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'red' } });
+        fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value: 'red' } });
         expect(screen.getByText('Synced · 1 matching')).toBeTruthy();
         unmount();
       }
@@ -1022,7 +1034,7 @@ describe('Catalogue view state', () => {
     const accessory = <span data-testid="search-accessory">Settings</span>;
     const { rerender } = render(<Catalogue {...props} showViewToggle searchAccessory={accessory} />);
     const row = within(screen.getByTestId('catalogue-search-row'));
-    const search = row.getByPlaceholderText('Search or scan barcode / SKU');
+    const search = row.getByPlaceholderText('Search products');
     const toggle = row.getByTestId('view-toggle');
     expect(toggle.getAttribute('data-variant')).toBe('icon');
     const extra = row.getByTestId('search-accessory');
@@ -1039,7 +1051,7 @@ describe('Catalogue view state', () => {
     for (const empty of [false, null, undefined, '']) {
       const { unmount } = render(<Catalogue {...props} searchAccessory={empty} />);
       expect(screen.queryByTestId('catalogue-search-row')).toBeNull();
-      expect(screen.getByPlaceholderText('Search or scan barcode / SKU')).toBeTruthy();
+      expect(screen.getByPlaceholderText('Search products')).toBeTruthy();
       unmount();
     }
   });
@@ -1186,7 +1198,7 @@ describe('Catalogue view state', () => {
     for (const body of ['grid', 'table']) {
       const slot = screen.getByTestId('catalogue-rows');
       expect(slot.textContent).toBe('Price check only');
-      const search = screen.getByPlaceholderText('Search or scan barcode / SKU');
+      const search = screen.getByPlaceholderText('Search products');
       expect(search.compareDocumentPosition(slot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(slot.compareDocumentPosition(screen.getByTestId(body))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       rerender(<Catalogue {...props} rowsSlot={rows} viewState={{ ...gridState, view: 'table' }} />);
@@ -1208,7 +1220,7 @@ describe('Catalogue view state', () => {
     const items = [products[1], products[0]];
     const { rerender } = render(<Catalogue {...props} items={items} onQueryChange={onQueryChange}
       defaultViewState={{ sort: { field: 'name', dir: 'asc' } }} />);
-    fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'hat' } });
+    fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value: 'hat' } });
     expect(onQueryChange.mock.calls).toEqual([['hat']]);
     expect(screen.getAllByTestId(/^product-tile-/).map((tile) => tile.getAttribute('data-testid')))
       .toEqual(['product-tile-Red Shirt', 'product-tile-Blue Hat']);
@@ -1241,7 +1253,7 @@ describe('Catalogue view state', () => {
     fireEvent.click(screen.getByTestId('table-row-shirt'));
     fireEvent.click(within(screen.getByLabelText('Choose variant')).getByText('Small'));
     expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ variant: expect.objectContaining({ id: 'small' }) }));
-    const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
+    const input = screen.getByPlaceholderText('Search products');
     fireEvent.change(input, { target: { value: '111' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ variant: expect.objectContaining({ id: 'hat-one' }) }));
@@ -1255,7 +1267,7 @@ describe('Catalogue with app-filtered items', () => {
     const onSelect = vi.fn();
     const onQueryChange = vi.fn();
     render(<Catalogue {...props} onSelect={onSelect} onQueryChange={onQueryChange} />);
-    const input = screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
+    const input = screen.getByPlaceholderText('Search products') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '111' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onQueryChange).toHaveBeenLastCalledWith('');
@@ -1269,7 +1281,7 @@ describe('Catalogue with app-filtered items', () => {
   ])('retains the query when the code is $reason', ({ code, minCodeLength }) => {
     const onQueryChange = vi.fn();
     render(<Catalogue {...props} minCodeLength={minCodeLength} onQueryChange={onQueryChange} />);
-    const input = screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
+    const input = screen.getByPlaceholderText('Search products') as HTMLInputElement;
     fireEvent.change(input, { target: { value: code } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onQueryChange).toHaveBeenLastCalledWith(code);
@@ -1283,7 +1295,7 @@ describe('Catalogue with app-filtered items', () => {
       const onQueryChange = vi.fn();
       render(<Catalogue {...props} searchDebounceMs={250} codePrefix="#" codeSuffix="!" onCodeMiss={onCodeMiss}
         onQueryChange={onQueryChange} />);
-      const input = screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
+      const input = screen.getByPlaceholderText('Search products') as HTMLInputElement;
       fireEvent.change(input, { target: { value: '#Red!' } });
       fireEvent.keyDown(input, { key: 'Enter' });
       act(() => { vi.advanceTimersByTime(300); });
@@ -1304,7 +1316,7 @@ describe('Catalogue with app-filtered items', () => {
 
   it('names the typed query instead of the picked filters', () => {
     render(<Catalogue {...props} items={[]} />);
-    fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'hat' } });
+    fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value: 'hat' } });
     expect(within(screen.getByTestId('catalogue-empty')).getByText('No products match "hat".')).toBeTruthy();
   });
 
@@ -1382,7 +1394,7 @@ describe('Catalogue Any picks (#495)', () => {
     const onSelect = vi.fn();
     render(<Catalogue products={[product]} traits={wooProductTraits} currency="EUR" onSelect={onSelect}
       lastSyncedAt={null} pickAnyOptions />);
-    const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
+    const input = screen.getByPlaceholderText('Search products');
     fireEvent.change(input, { target: { value: 'TEE-BLACK' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSelect).toHaveBeenCalledExactlyOnceWith({ product, variant });
@@ -1391,7 +1403,7 @@ describe('Catalogue Any picks (#495)', () => {
 
   it('opens the picker from a scanned code too', () => {
     const { onSelect, product, variant } = mountTee(true);
-    const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
+    const input = screen.getByPlaceholderText('Search products');
     fireEvent.change(input, { target: { value: 'TEE-BLACK' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSelect).not.toHaveBeenCalled();

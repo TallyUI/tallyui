@@ -708,13 +708,14 @@ describe('Cart', () => {
     expect(footer.getAllByText('Discount')).toHaveLength(1);
   });
 
-  it("centres the empty cart's icon and line in the cart, as v2 does", () => {
+  it("centres the empty cart's icon and line in the cart, with v2's EmptyState title", () => {
     render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     expect(screen.getByTestId('cart-empty-text').textContent).toBe('Tap a product to start a sale');
     const here = dirname(fileURLToPath(import.meta.url));
     const source = readFileSync(join(here, '../sale/cart.tsx'), 'utf8');
-    expect(source).toContain('testID="cart-empty" className="flex-1 items-center justify-center gap-3 px-3 py-6"');
-    expect(source).toContain('testID="cart-empty-text" className="text-center text-muted-foreground"');
+    expect(source).toContain('testID="cart-empty" className="flex-1 items-center justify-center gap-2 p-6"');
+    expect(source).toContain('testID="cart-empty-text" className="text-foreground text-center font-medium"');
+    expect(source).not.toContain('text-center text-muted-foreground">{emptyText');
   });
 
   it('has no Cash or Card terminal on an empty cart, and enabled ones once it has lines', () => {
@@ -956,6 +957,12 @@ describe('Cart empty state (v2)', () => {
     const empty = () => screen.getByTestId('cart-empty');
     expect(within(empty()).getByTestId('cart-empty-text').textContent).toBe('Scan to begin');
     expect(within(empty()).getByTestId('my-icon')).toBeTruthy();
+    const mine = within(empty()).getByTestId('my-icon');
+    expect(mine.getAttribute('aria-hidden')).toBeNull();
+    const hidden = mine.closest('[aria-hidden="true"]');
+    expect(hidden).toBeTruthy();
+    expect(hidden).not.toBe(mine);
+    expect(empty().contains(hidden)).toBe(true);
     expect(empty().querySelector('svg')).toBeNull();
     rerender(<SaleHarness>{(sale) => <Cart sale={sale} emptyIcon={null} />}</SaleHarness>);
     expect(within(empty()).getByTestId('cart-empty-text').textContent).toBe('Tap a product to start a sale');

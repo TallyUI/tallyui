@@ -46,6 +46,8 @@ export function ColumnResizeHandle({ label, range, onResize, onDragChange, testI
 }) {
   const web = Platform.OS === 'web';
   const [dragging, setDragging] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const drag = useRef({ range, onResize, onDragChange, active: false, base: 0, min: 0, max: 0 });
   Object.assign(drag.current, { range, onResize, onDragChange });
   useEffect(() => () => {
@@ -87,9 +89,12 @@ export function ColumnResizeHandle({ label, range, onResize, onDragChange, testI
       aria-label={label} aria-valuemin={value?.min} aria-valuemax={value?.max} aria-valuenow={value?.now}
       accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={value}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={onAccessibilityAction}
+      onPointerEnter={() => { if (web) setHovered(true); }} onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
       style={{ width: HANDLE_WIDTH }} className="absolute bottom-0 right-0 top-0 w-3 items-center justify-center web:cursor-col-resize"
       {...{ onKeyDown, 'aria-orientation': 'vertical' } /* RN's View types lack both; react-native-web passes them to the div. */}>
-      <View testID={testID + '-bar'} className={cn('h-4 w-px', dragging ? 'bg-primary' : 'bg-border')} />
+      {/* v2's headers draw no divider at rest, so web shows the bar only on hover, focus or drag. Native has no hover and keeps the bar. */}
+      <View testID={testID + '-bar'} className={cn('h-4 w-px', dragging ? 'bg-primary' : hovered || focused || !web ? 'bg-border' : 'bg-transparent')} />
     </View>
   );
 }

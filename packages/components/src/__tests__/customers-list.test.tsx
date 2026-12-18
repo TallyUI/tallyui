@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Customer } from '@tallyui/core';
+import { PortalHost } from '@tallyui/primitives';
 import { CustomersList, type CustomersListProps } from '../customer/customers-list';
 import { I18nProvider } from '../i18n';
 import { renderedClassName, renderedProp } from './fiber';
@@ -369,5 +370,55 @@ describe('CustomersList card and caption', () => {
     render(<CustomersList {...props({ customers: [], loading: false, query: '', onSync: vi.fn() })} />);
     expect(screen.getByTestId('customers-list-sync')).toBeDefined();
     expect(count()).toBeNull();
+  });
+
+  it('S4: syncing turns the refresh glyph and marks the button busy; not syncing, it rests', () => {
+    const onSync = vi.fn();
+    const { rerender } = render(<CustomersList {...props({ onSync })} syncing />);
+    expect(renderedClassName(screen.getByTestId('customers-list-sync-glyph'))).toContain('animate-spin');
+    expect(screen.getByTestId('customers-list-sync').getAttribute('aria-busy')).toBe('true');
+    rerender(<CustomersList {...props({ onSync })} syncing={false} />);
+    expect(renderedClassName(screen.getByTestId('customers-list-sync-glyph'))).not.toContain('animate-spin');
+  });
+
+  it('S5: without onClearAndSync a right-click opens no menu and the name stays Sync', () => {
+    render(<><CustomersList {...props({ onSync: vi.fn() })} /><PortalHost /></>);
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Sync' }));
+    expect(screen.queryByTestId('customers-list-sync-menu')).toBeNull();
+  });
+
+  it('S6: with onClearAndSync the button is named for the long press, a press syncs and opens no menu', () => {
+    const onSync = vi.fn();
+    const onClearAndSync = vi.fn();
+    render(<><CustomersList {...props({ onSync, onClearAndSync })} /><PortalHost /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Press to sync, long press for more options' }));
+    expect(onSync).toHaveBeenCalledTimes(1);
+    expect(onClearAndSync).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('customers-list-sync-menu')).toBeNull();
+  });
+
+  it('S7: a right-click opens Sync and Clear and Refresh; each item calls its own handler', () => {
+    const onSync = vi.fn();
+    const onClearAndSync = vi.fn();
+    render(<><CustomersList {...props({ onSync, onClearAndSync })} /><PortalHost /></>);
+    fireEvent.contextMenu(screen.getByTestId('customers-list-sync'));
+    const menu = screen.getByTestId('customers-list-sync-menu');
+    expect(menu.textContent).toContain('Sync');
+    expect(menu.textContent).toContain('Clear and Refresh');
+    fireEvent.click(screen.getByTestId('customers-list-sync-menu-clear'));
+    expect(onClearAndSync).toHaveBeenCalledTimes(1);
+    expect(onSync).not.toHaveBeenCalled();
+    fireEvent.contextMenu(screen.getByTestId('customers-list-sync'));
+    fireEvent.click(screen.getByTestId('customers-list-sync-menu-sync'));
+    expect(onSync).toHaveBeenCalledTimes(1);
+    expect(onClearAndSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('S8: with onClearAndSync the button wires a long press', () => {
+    const onSync = vi.fn();
+    const { rerender } = render(<CustomersList {...props({ onSync, onClearAndSync: vi.fn() })} />);
+    expect(renderedProp(screen.getByTestId('customers-list-sync'), 'onLongPress')).toBeTypeOf('function');
+    rerender(<CustomersList {...props({ onSync })} />);
+    expect(renderedProp(screen.getByTestId('customers-list-sync'), 'onLongPress')).toBeUndefined();
   });
 });

@@ -70,7 +70,7 @@ function mount(props: Partial<ComponentProps<typeof Catalogue<Product>>> = {}) {
   return { onQueryChange, rerender: (next: typeof props) => view.rerender(catalogue(next)) };
 }
 
-const input = () => screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
+const input = () => screen.getByPlaceholderText('Search products') as HTMLInputElement;
 const listed = () => ['Shirt', 'Mug'].filter((name) => screen.queryByTestId(`product-tile-${name}`) !== null);
 const type = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } });
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });

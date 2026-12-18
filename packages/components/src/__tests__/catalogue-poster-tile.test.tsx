@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider, type TallyConnector } from '@tallyui/core';
@@ -12,8 +12,8 @@ import { renderedClasses } from './fiber';
 // a marker so a drawn picture is visible, and the cap has a thumbnail.
 vi.mock('../product', async () => ({
   ...await vi.importActual<typeof import('../product')>('../product'),
-  ProductGrid: ({ items, renderItem, emptyState }: ComponentProps<typeof ProductGrid>) => (
-    <div data-testid="grid">
+  ProductGrid: ({ items, renderItem, emptyState, numColumns }: ComponentProps<typeof ProductGrid>) => (
+    <div data-testid="grid" data-columns={numColumns}>
       {items.length ? items.map((item: { id: string }, index: number) => <div key={item.id}>{renderItem(item, index)}</div>) : emptyState}
     </div>
   ),
@@ -47,7 +47,7 @@ const products = [
   ] },
 ];
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 function mount(tileLayout?: 'card' | 'poster', tileFields?: Partial<TileFields>, onSelect = vi.fn()) {
   render(
@@ -73,11 +73,18 @@ describe('Catalogue tileLayout="poster"', () => {
     }
   });
 
-  it('L2: a product with an image draws a square face holding the picture, with no fallback', () => {
+  it('L2: a product with an image draws a square picture and a 48 px band under it', () => {
     mount('poster');
+    const square = screen.getByTestId('product-tile-Sale Cap-square');
+    const band = screen.getByTestId('product-tile-Sale Cap-band');
     expect(tile('Sale Cap').contains(face('Sale Cap'))).toBe(true);
-    expect(renderedClasses(face('Sale Cap'))).toContain('aspect-square');
-    expect(face('Sale Cap').contains(screen.getByTestId('image-cap'))).toBe(true);
+    expect(renderedClasses(face('Sale Cap'))).not.toContain('aspect-square');
+    expect(renderedClasses(square)).toContain('aspect-square');
+    expect(face('Sale Cap').contains(square)).toBe(true);
+    expect(square.contains(screen.getByTestId('image-cap'))).toBe(true);
+    expect(face('Sale Cap').contains(band)).toBe(true);
+    expect(square.nextElementSibling).toBe(band);
+    expect(band.style.height).toBe('48px');
     expect(screen.queryByTestId('product-tile-Sale Cap-fallback')).toBeNull();
   });
 
@@ -85,6 +92,10 @@ describe('Catalogue tileLayout="poster"', () => {
     mount('poster');
     const fallback = screen.getByTestId('product-tile-Plain Mug-fallback');
     expect(face('Plain Mug').contains(fallback)).toBe(true);
+    expect(screen.getByTestId('product-tile-Plain Mug-square').contains(fallback)).toBe(true);
+    expect(renderedClasses(face('Plain Mug'))).toContain('bg-primary/10');
+    expect(renderedClasses(face('Sale Cap'))).toContain('bg-card');
+    expect(renderedClasses(face('Sale Cap'))).not.toContain('bg-primary/10');
     expect(fallback.textContent).toBe('P');
     expect(screen.queryByTestId('image-mug')).toBeNull();
   });
@@ -147,17 +158,39 @@ describe('Catalogue tileLayout="poster"', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
-  it('L8: the loading skeleton draws square tiles with no band; the card keeps its 83 px band', () => {
+  it('L8: loading posters have a square and a 48 px band, and cards keep their 83 px band', () => {
     const mountLoading = (tileLayout?: 'poster') =>
       render(<Catalogue products={[]} traits={traits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} tileLayout={tileLayout} />);
     mountLoading('poster');
     const tiles = screen.getAllByTestId('catalogue-loading-tile');
     expect(tiles.length).toBeGreaterThan(0);
-    for (const loadingTile of tiles) expect(renderedClasses(loadingTile)).toContain('aspect-square');
+    for (const loadingTile of tiles) {
+      expect(renderedClasses(loadingTile)).not.toContain('aspect-square');
+      expect(Array.from(loadingTile.children).some((child) => renderedClasses(child).includes('aspect-square'))).toBe(true);
+      expect(within(loadingTile).getByTestId('catalogue-loading-poster-band').style.height).toBe('48px');
+    }
     expect(screen.queryByTestId('catalogue-loading-band')).toBeNull();
     cleanup();
     mountLoading();
     expect(screen.getAllByTestId('catalogue-loading-band')[0].style.height).toBe('83px');
+  });
+
+  it('L8b: the poster skeleton counts rows using the column width plus the 48 px band', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(808);
+    render(<Catalogue products={[]} traits={traits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} tileLayout="poster" />);
+    const grid = screen.getByTestId('grid');
+    const pane = grid.parentElement as HTMLElement & {
+      __reactLayoutHandler: (event: { nativeEvent: { layout: { width: number } } }) => void;
+    };
+    const loading = screen.getByTestId('catalogue-loading') as HTMLElement & {
+      __reactLayoutHandler: (event: { nativeEvent: { layout: { height: number } } }) => void;
+    };
+    act(() => pane.__reactLayoutHandler({ nativeEvent: { layout: { width: 808 } } }));
+    act(() => loading.__reactLayoutHandler({ nativeEvent: { layout: { height: 900 } } }));
+    const columns = Number(grid.getAttribute('data-columns'));
+    const rows = screen.getAllByTestId('catalogue-loading-tile').length / columns;
+    expect(rows).toBe(Math.ceil(900 / ((808 - 8) / columns + 48)));
+    expect(rows).not.toBe(Math.ceil(900 / ((808 - 8) / columns)));
   });
 
   it('L9: the fallback initial is hidden from screen readers', () => {

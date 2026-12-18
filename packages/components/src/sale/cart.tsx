@@ -115,7 +115,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     /** The empty cart's icon, centred above `emptyText` and hidden from screen readers. Default: v2's cart icon at 32 × 32 in the
      * muted colour. Pass `null` for no icon. */
     emptyIcon?: ReactNode;
-    /** The empty cart's line. Default: v2's "Tap a product to start a sale". */
+    /** The empty cart's line is drawn as v2's EmptyState title (foreground, medium weight, centred).
+     * Default: v2's "Tap a product to start a sale". */
     emptyText?: string;
   }) {
   const t = useT();
@@ -307,10 +308,10 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     <CartLineStripGroup>
     {(closeOpen) => <CartPanel onLinesScroll={closeOpen} items={order.lineItems} renderItem={renderItem} pulseKey={(line) => line.quantity} identity={order.id}
     footerClassName="px-2 py-2"
-    emptyState={empty ? <View testID="cart-empty" className="flex-1 items-center justify-center gap-3 px-3 py-6">
+    emptyState={empty ? <View testID="cart-empty" className="flex-1 items-center justify-center gap-2 p-6">
       {emptyIcon === null ? null : <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
         className="text-muted-foreground"><TextClassContext.Provider value="text-muted-foreground">{emptyIcon}</TextClassContext.Provider></View>}
-      <Text testID="cart-empty-text" className="text-center text-muted-foreground">{emptyText ?? t('pos_cart.empty_cart_hint')}</Text>
+      <Text testID="cart-empty-text" className="text-foreground text-center font-medium">{emptyText ?? t('pos_cart.empty_cart_hint')}</Text>
       {/* The footer is gone, so a resume or coupon message on an empty cart shows here. */}
       {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
     </View> : undefined}

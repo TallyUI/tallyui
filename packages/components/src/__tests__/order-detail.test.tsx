@@ -48,6 +48,14 @@ describe('OrderDetail', () => {
     expect(status.textContent).toBe('Completed');
   });
 
+  it('showOrderNumber={false} leaves the number out of the head and keeps the status', () => {
+    render(<OrderDetail {...base} showOrderNumber={false} />);
+    const head = screen.getByTestId('order-detail-head');
+    expect(head.children).toHaveLength(1);
+    expect(head.children[0]).toBe(screen.getByTestId('order-detail-status'));
+    expect(screen.queryByText('#1042')).toBeNull();
+  });
+
   it('renders line items', () => {
     render(
       <OrderDetail orderNumber="#1042" status="completed" lineItems={lineItems} subtotal="20.00" tax="2.00" total="22.00" />,

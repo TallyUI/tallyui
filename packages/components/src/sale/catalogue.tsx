@@ -21,7 +21,7 @@ import { CategoryBrowseGrid } from './category-browse';
 import { DealCell, DealStage } from './category-deal';
 import { Breadcrumb } from './breadcrumb';
 import { CategoryTile, TileStack } from '../product/category-tile';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { SearchInput } from '../input';
 import { useShortcut, useShortcutBlock } from '../shell/shortcuts';
@@ -46,6 +46,9 @@ const WIDE_MIN_HEIGHT = 480;
 // rows are text-sm's 20 px line, and the badge's 19 is what is left of the measured 75. A fact row (SKU, barcode,
 // categories) is text-xs's 16 px line, from the type scale, not measured.
 const TILE_IMAGE = 80;
+// v2's PosterBand under a poster's square (poster-tile/scrim-stops.ts POSTER_BAND, 48 px on the owner's board):
+// the tile is the square plus this band, about 170×218 at v2's four columns.
+const POSTER_BAND = 48;
 // The stock statuses the In Stock filter drops; v2's pill keeps backorders only when asked. Module constants, so the
 // memos that depend on them do not rerun on every render.
 const IN_STOCK_HIDES: readonly string[] = ['out_of_stock', 'backorder'];
@@ -354,6 +357,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const validOverlayAsOf = parsedOverlayAsOf && !isNaN(parsedOverlayAsOf.getTime()) ? parsedOverlayAsOf : undefined;
   const stockAsOf = laterOf(laterOf(lastStockCheckAt, validOverlayAsOf), lastSyncedAt);
   const t = useT();
+  const locale = useIntlLocale();
   const header = useRef<View>(null);
   function focusSearch() {
     if (Platform.OS === 'web') (header.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="searchbox"]')?.focus();
@@ -681,9 +685,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   }, [emptyAnnouncement]);
   const poster = tileLayout === 'poster';
   const parentOptions = variationsStyle === 'drill' && drillEntries.length > 0 ? entryCounts.get(traits.getId(drillEntries[0].product)) : undefined;
-  // A poster row is a square the column's width, less the loading container's 8 px of horizontal padding (its p-1);
+  // A poster row is the column's width (after the loading container's 8 px of horizontal padding) plus the band;
   // before the first layout (width 0) the card's row stands in.
-  const loadingRow = poster && width > 0 ? Math.max(1, width - 8) / gridColumns : tileRow(fields);
+  const loadingRow = poster && width > 0 ? Math.max(1, width - 8) / gridColumns + POSTER_BAND : tileRow(fields);
   const emptyState = showLoading && state.view !== 'table' ? (
     <View accessibilityLabel={loadingText} aria-busy testID="catalogue-loading" className="flex-1 overflow-hidden p-1"
       onLayout={(event) => setLoadingHeight(event.nativeEvent.layout.height)}>
@@ -691,7 +695,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         <View key={row} className="flex-row">
           {Array.from({ length: gridColumns }, (_, column) => (
             <View key={column} style={{ width: `${100 / gridColumns}%` }} className="p-1">
-              {poster ? <View testID="catalogue-loading-tile" aria-busy className="aspect-square rounded-lg bg-muted" /> : (
+              {poster ? <View testID="catalogue-loading-tile" aria-busy className="overflow-hidden rounded-lg bg-muted">
+                <View className="aspect-square" />
+                <View testID="catalogue-loading-poster-band" style={{ height: POSTER_BAND }} />
+              </View> : (
               <View testID="catalogue-loading-tile" aria-busy className="items-center rounded-lg border border-transparent bg-muted p-3">
                 <View style={{ width: TILE_IMAGE, height: TILE_IMAGE }} />
                 <View testID="catalogue-loading-band" style={{ height: tileBand(fields) }} />
@@ -803,7 +810,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
                 <Text className="font-semibold text-foreground">{entry.variant.title}</Text>
                 <Text className="text-muted-foreground">{entry.variant.sku}</Text>
                 <Text className="text-foreground">{variantPriceLabel(entry.variant, currency)}</Text>
-                <Text className="text-muted-foreground">{t('pos_products.variant_stock_line', { stock: t(STOCK_STATUS_KEYS[entry.variant.stock.status] ?? STOCK_STATUS_KEYS.unknown), synced: stockAsOf ? t('pos_products.stock_as_of', { time: formatStockSyncTime(stockAsOf, undefined, hour12) }) : t('pos_products.stock_not_yet_synced') })}</Text>
+                <Text className="text-muted-foreground">{t('pos_products.variant_stock_line', { stock: t(STOCK_STATUS_KEYS[entry.variant.stock.status] ?? STOCK_STATUS_KEYS.unknown), synced: stockAsOf ? t('pos_products.stock_as_of', { time: formatStockSyncTime(stockAsOf, locale, hour12) }) : t('pos_products.stock_not_yet_synced') })}</Text>
               </Pressable>
             ))}
             <Pressable accessibilityRole="button" onPress={() => setChooserId(null)} className="rounded-md border border-border bg-card px-4 py-3">
@@ -924,17 +931,21 @@ function PosterFace<Doc>({ doc, traits, fields, options, testID }: {
   doc: Doc; traits: ProductTraits<Doc>; fields: TileFields; options?: number; testID: string;
 }) {
   const stacked = (options ?? 0) > 1;
+  const image = traits.getImageUrl(doc);
   return (
-    // v2's poster, as CategoryTile: the picture or the initial fills the square, the words over its foot.
-    <View testID={`${testID}-face`} className="aspect-square overflow-hidden rounded-lg border border-border bg-card">
-      {traits.getImageUrl(doc) ? (
-        <ProductImage doc={doc} className="absolute inset-0 rounded-none border-0" style={{ width: '100%', height: '100%' }} />
-      ) : (
-        <View testID={`${testID}-fallback`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 items-center justify-center bg-primary/10">
-          <Text className="text-3xl font-semibold text-primary">{traits.getName(doc).trim().charAt(0).toUpperCase() || '?'}</Text>
-        </View>
-      )}
-      {/* No words, no band: an empty band would cover the picture's foot. */}
+    // v2's poster, as CategoryTile, has a square picture or initial and a band under it, with words over the foot.
+    <View testID={`${testID}-face`} className={cn('overflow-hidden rounded-lg border border-border', image ? 'bg-card' : 'bg-primary/10')}>
+      <View testID={`${testID}-square`} className="aspect-square">
+        {image ? (
+          <ProductImage doc={doc} className="absolute inset-0 rounded-none border-0" style={{ width: '100%', height: '100%' }} />
+        ) : (
+          <View testID={`${testID}-fallback`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 items-center justify-center">
+            <Text className="text-3xl font-semibold text-primary">{traits.getName(doc).trim().charAt(0).toUpperCase() || '?'}</Text>
+          </View>
+        )}
+      </View>
+      <View testID={`${testID}-band`} style={{ height: POSTER_BAND }} />
+      {/* Without words, leave the band uncovered. */}
       {fields.name || fields.price || fields.sku || fields.barcode || fields.categories || fields.stock || stacked ? (
         <View testID={`${testID}-words`} className="absolute inset-x-0 bottom-0 max-h-full gap-0.5 overflow-hidden bg-card/80 px-2.5 py-2">
           <TileWords doc={doc} traits={traits} fields={fields} options={options} poster />

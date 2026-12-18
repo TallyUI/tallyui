@@ -166,6 +166,20 @@ describe('mark (v2 poster-tile Mark)', () => {
 });
 
 describe('CategoryTile', () => {
+  it.each([{ imageUrl: 'https://example.test/clothing.jpg' }, { tintKey: 'a' }])('draws a square and a 48 px band under it with %o', (props) => {
+    render(<CategoryTile name="Clothing" {...props} />);
+    const face = screen.getByTestId('category-tile-face');
+    const square = screen.getByTestId('category-tile-square');
+    const band = screen.getByTestId('category-tile-band');
+    expect(renderedClassName(face)).not.toContain('aspect-square');
+    expect(renderedClassName(square)).toContain('aspect-square');
+    expect(face.contains(square)).toBe(true);
+    if (props.imageUrl) expect(square.contains(screen.getByTestId('category-tile-image'))).toBe(true);
+    expect(face.contains(band)).toBe(true);
+    expect(square.nextElementSibling).toBe(band);
+    expect(band.style.height).toBe('48px');
+  });
+
   it('renders the category photo', () => {
     const onPress = vi.fn();
     const { container } = render(<CategoryTile name="Clothing" imageUrl="https://example.test/clothing.jpg" count={12} onPress={onPress} />);

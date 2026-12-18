@@ -66,14 +66,14 @@ describe('Catalogue camera scan', () => {
 
   it('makes the search row the band\'s height under a coarse pointer', () => {
     renderCatalogue({ cameraScan: true, cameraScanner: { viewfinder: FakeViewfinder, onDetected: vi.fn() } });
-    expect(searchRow().contains(screen.getByPlaceholderText('Search or scan barcode / SKU'))).toBe(true);
+    expect(searchRow().contains(screen.getByPlaceholderText('Search products'))).toBe(true);
     expect(searchRow().style.minHeight).toBe('44px');
   });
 
   it('leaves the search row unsized under a fine pointer', () => {
     finePointer();
     renderCatalogue({ cameraScan: true, cameraScanner: { viewfinder: FakeViewfinder, onDetected: vi.fn() } });
-    expect(searchRow().contains(screen.getByPlaceholderText('Search or scan barcode / SKU'))).toBe(true);
+    expect(searchRow().contains(screen.getByPlaceholderText('Search products'))).toBe(true);
     expect(searchRow().style.minHeight).toBe('');
   });
 });

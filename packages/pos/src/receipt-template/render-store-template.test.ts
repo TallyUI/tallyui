@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import type { ReceiptTemplate } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
 import { renderStoreReceiptTemplate, type PrintableSale, type StoreTemplateContext } from './render-store-template';
@@ -43,6 +43,15 @@ describe('renderStoreReceiptTemplate', () => {
     expect(html).toContain('Total $22.00');
     expect(html).toContain('[]');
     expect(html).not.toContain('<receipt>');
+  });
+
+  it('prints the tallyui order date in the store locale', () => {
+    const order = sale();
+    assert(order.kind === 'sent');
+    const selected = template({ dataModel: 'tallyui', body: '<p>{{order.date}}</p>' });
+    const html = renderStoreReceiptTemplate(selected, order, { ...context, store: { locale: 'fr_FR' } });
+    const date = new Date(order.order.createdAt);
+    expect(html).toContain(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(date));
   });
 
   it('throws for a report template', () => {

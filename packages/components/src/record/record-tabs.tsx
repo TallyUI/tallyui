@@ -3,6 +3,8 @@ import { ScrollView, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { draws } from '../lib/draws';
+import { IconButton } from '../ui/icon-button';
+import { XIcon } from '../ui/icon/x-icon';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { Text } from '../ui/text';
 import { JsonTree, type JsonTreeProps } from './json-tree';
@@ -26,6 +28,11 @@ export interface RecordTabsProps {
   initialTab?: string;
   /** Drawn under the panels on every tab, as v2's RecordDialog footer, e.g. `<OrderDetailActions />`. Nothing is drawn when it is absent, `null`, a boolean, `0`, `NaN` or `''`. */
   footer?: ReactNode;
+  /** v2's RecordDialog title, e.g. "Order #35895", drawn in a row above the tabs so every tab, JSON too, is titled.
+   * Absent or '': no title row is drawn (unless onClose is passed). */
+  title?: string;
+  /** Draws v2's ✕ at the right of the title row and calls this on press; the row is drawn for it even without a title. */
+  onClose?: () => void;
   /** Default true: the tab row and the JSON tab keep a 16 px side gutter, for hosts whose panels pad themselves
    * (OrderDetail, ProductEditSheet's rows). Pass false when the host already pads the body, as OrderNoteSheet inside
    * DialogContent, so the tab row runs the full width of the fields as v2's note.jpg. */
@@ -41,7 +48,7 @@ const TAB_LIST = 'h-auto flex-row rounded-none border-b border-border bg-transpa
 const TAB_TRIGGER = 'flex-1 -mb-px rounded-none border-b-2 bg-transparent py-2.5 shadow-none';
 
 /** v2's RecordDialog body without its dialog chrome: the record's tabs, then JSON. */
-export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTab, footer, inset = true, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
+export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTab, footer, title, onClose, inset = true, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
   const t = useT();
   const [value, setValue] = useState(() =>
     initialTab === JSON_TAB || tabs.some(tab => tab.value === initialTab) ? (initialTab as string) : tabs[0]?.value ?? JSON_TAB);
@@ -54,6 +61,16 @@ export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTa
   return (
     <Tabs value={active} onValueChange={setValue}>
       <View testID={testID} className={cn('min-h-0 flex-1', className)}>
+        {title || onClose ? (
+          <View testID={`${testID}-header`} className={cn('flex-row items-center gap-2 pt-3', inset && 'mx-4')}>
+            {title ? <Text testID={`${testID}-title`} role="heading" numberOfLines={1} className="min-w-0 flex-1 text-lg font-semibold text-foreground">{title}</Text> : <View className="flex-1" />}
+            {onClose ? (
+              <IconButton variant="ghost" size="sm" testID={`${testID}-close`} accessibilityLabel={t('common.close')} onPress={onClose}>
+                <XIcon size={18} />
+              </IconButton>
+            ) : null}
+          </View>
+        ) : null}
         <TabsList className={cn(TAB_LIST, inset && 'mx-4')}>
           {tabs.map(tab => (
             <TabsTrigger key={tab.value} value={tab.value} className={cn(TAB_TRIGGER, active === tab.value ? 'border-primary' : 'border-transparent')} testID={`${testID}-tab-${tab.value}`}>
