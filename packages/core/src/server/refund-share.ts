@@ -136,6 +136,12 @@ export function priceRefund(
     paid += linePaid;
     const value = gross.get(line.id) ?? { numerator: linePaid, denominator: 1n };
     const divisor = value.denominator * BigInt(line.quantity);
+    if (gross.has(line.id)) {
+      const difference = value.numerator - linePaid * value.denominator;
+      if ((difference < 0n ? -difference : difference) > divisor) {
+        throw new RangeError('Unrounded gross must be within one minor unit per unit of the line\'s paid figure');
+      }
+    }
     units.set(line.id, { numerator: value.numerator, denominator: divisor });
     let gcd = denominator, remainder = divisor;
     while (remainder !== 0n) [gcd, remainder] = [remainder, gcd % remainder];

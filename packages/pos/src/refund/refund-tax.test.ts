@@ -372,4 +372,35 @@ describe('refundTaxOf', () => {
       ],
     });
   });
+
+  it('RT21: with the unrounded basis the net rows follow the capped line figure', () => {
+    const A = {
+      id: 'a', quantity: 10, totalMinor: 990, taxMinor: 188,
+      taxLines: [{ code: 'VAT', ratePpm: 190000, amountMinor: 188 }],
+    };
+    const unrounded = { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor: '11.781' }] };
+    const args = { lines: [A], refunds: [], request: [requestA] };
+    expect(refundTaxOf({ ...args, unrounded })).toStrictEqual({
+      taxMinor: 19, rates: [{ code: 'VAT', ratePpm: 190000, netMinor: 98, taxMinor: 19 }],
+    });
+    expect(refundTaxOf(args)).toStrictEqual({
+      taxMinor: 19, rates: [{ code: 'VAT', ratePpm: 190000, netMinor: 99, taxMinor: 19 }],
+    });
+  });
+
+  it('RT22: a basis that caps the line below its tax share keeps the rows on the priced tax', () => {
+    const A2 = {
+      id: 'a', quantity: 10, totalMinor: 990, taxMinor: 188,
+      taxLines: [{ code: 'GST', ratePpm: 100000, amountMinor: 120 }, { code: 'PST', ratePpm: 90000, amountMinor: 68 }],
+    };
+    const refunds = [{ lines: [requestA] }, { lines: [requestA] }, { lines: [requestA] }];
+    const unrounded = { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor: '11.781' }], refundedMinor: 500 };
+    const result = refundTaxOf({ lines: [A2], refunds, request: [requestA], unrounded })!;
+    expect(result.taxMinor).toBe(1);
+    expect(result.rates!.reduce((sum, rate) => sum + rate.taxMinor, 0)).toBe(1);
+    expect(result.rates).toStrictEqual([
+      { code: 'GST', ratePpm: 100000, netMinor: 0, taxMinor: 1 },
+      { code: 'PST', ratePpm: 90000, netMinor: 0, taxMinor: 0 },
+    ]);
+  });
 });

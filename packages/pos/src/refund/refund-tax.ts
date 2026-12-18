@@ -1,4 +1,4 @@
-import { priceRefund, refundableLines, roundRatio, type RefundableOrderLine, type EarlierRefund, type OrderRefundLine, type StoreOrderLine, type StoreOrderCharge } from '@tallyui/core';
+import { priceRefund, refundableLines, roundRatio, type RefundableOrderLine, type EarlierRefund, type OrderRefundLine, type StoreOrderLine, type StoreOrderCharge, type UnroundedRefundBasis } from '@tallyui/core';
 import { apportionSainteLague } from '../order/apportion';
 
 export type PosRefundTaxRate = { code?: string; ratePpm: number; netMinor: number; taxMinor: number };
@@ -10,12 +10,14 @@ export function refundTaxOf(args: {
   lines: ReadonlyArray<RefundableOrderLine & Pick<StoreOrderLine, 'taxLines'>>;
   refunds: readonly EarlierRefund[];
   request: readonly OrderRefundLine[];
+  /** The store's unrounded line values; passed to priceRefund (#2668). */
+  unrounded?: UnroundedRefundBasis;
   /** The order's own per-rate rows (StoreOrder.taxLines), for the single-rate fallback. */
   orderTaxLines?: ReadonlyArray<{ code?: string; ratePpm: number }>;
   shipping?: { lines?: ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' | 'taxMinor' | 'taxLines'>>; refundableMinor: number; amountMinor: number };
 }): PosRefundTax | undefined {
-  const { lines, refunds, request, orderTaxLines, shipping } = args;
-  const priced = priceRefund(lines, refunds, request);
+  const { lines, refunds, request, unrounded, orderTaxLines, shipping } = args;
+  const priced = priceRefund(lines, refunds, request, unrounded);
   let taxMinor = priced.taxMinor;
   const available = refundableLines(lines, refunds);
   const rates = new Map<string, PosRefundTaxRate>();
@@ -41,7 +43,11 @@ export function refundTaxOf(args: {
       const weights = rows.map((row) => BigInt(row.amountMinor));
       const before = apportionSainteLague(weights, cumulative(k), 0);
       const after = apportionSainteLague(weights, cumulative(k + share.quantity), 0);
-      rows.forEach((row, i) => add(row, share.netMinor, after[i] - before[i]));
+      let deltas = rows.map((_, i) => after[i] - before[i]);
+      if (deltas.reduce((sum, delta) => sum + delta, 0) !== share.taxMinor) {
+        deltas = apportionSainteLague(deltas.map(BigInt), share.taxMinor, 0);
+      }
+      rows.forEach((row, i) => add(row, share.netMinor, deltas[i]));
     } else if (basisTax !== 0 && single) add(single, share.netMinor, share.taxMinor);
   }
   if (shipping) {
