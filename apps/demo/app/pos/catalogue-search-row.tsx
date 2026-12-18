@@ -39,7 +39,7 @@ function Sale() {
         } }}
         searchAccessory={<IconButton variant="ghost" testID="demo-product-settings"
           accessibilityLabel="Product settings" onPress={() => undefined}>
-          <View className="text-foreground"><FiltersIcon size={20} className="text-foreground" /></View>
+          <View className="text-muted-foreground"><FiltersIcon size={20} className="text-muted-foreground" /></View>
         </IconButton>} />
     </View>
     {phone ? null : <View className="w-96 border-l border-border"><Cart sale={sale} /></View>}

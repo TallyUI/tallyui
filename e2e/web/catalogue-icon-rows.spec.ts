@@ -28,6 +28,7 @@ test.describe('Catalogue icon rows', () => {
     const scan = row.getByTestId('camera-scan-button');
     const toggle = row.getByTestId('view-toggle-table');
     const settings = row.getByTestId('demo-product-settings');
+    await expect(row.getByRole('button', { name: 'Product settings' })).toBeVisible();
     for (const button of [scan, toggle, settings]) {
       await expect(button).toBeVisible();
       expect(await button.locator('svg').boundingBox()).toMatchObject({ width: 20, height: 20 });
