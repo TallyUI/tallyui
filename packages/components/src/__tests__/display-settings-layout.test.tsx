@@ -34,6 +34,12 @@ it('joins the scale steps into one control', () => {
   expect(scale).toContain('rounded-lg');
   expect(scale).toContain('border');
   expect(scale).not.toContain('flex-wrap');
+  expect(scale).toContain('max-w-full');
+  for (const id of ['auto', 'compact', 'regular', 'spacious']) {
+    const item = screen.getByTestId(`settings-scale-${id}`).getAttribute('data-class')?.split(' ');
+    expect(item).toContain('min-w-0');
+    expect(item).not.toContain('min-w-20');
+  }
   const auto = screen.getByTestId('settings-scale-auto').getAttribute('data-class')?.split(' ');
   expect(auto).not.toContain('bg-selected');
   expect(auto).not.toContain('border-l');

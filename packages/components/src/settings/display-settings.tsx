@@ -128,11 +128,11 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
       <SettingsGroup title={t('display_settings.scale')} description={t('display_settings.scale_description')}>
         <View className="items-start p-3">
           <ToggleGroup
-            type="single" attached value={scale} aria-label={t('display_settings.scale')}
+            type="single" attached value={scale} aria-label={t('display_settings.scale')} className="max-w-full"
             onValueChange={(value) => { if (value) save('ui.scale', value as UiScale); }}
           >
             {UI_SCALES.map((id) => (
-              <ToggleGroupItem key={id} value={id} testID={`settings-scale-${id}`} className="min-w-20 px-4">
+              <ToggleGroupItem key={id} value={id} testID={`settings-scale-${id}`} className="min-w-0 px-3">
                 <Text>{t(SCALE_LABELS[id])}</Text>
               </ToggleGroupItem>
             ))}
