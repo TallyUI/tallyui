@@ -582,6 +582,7 @@ describe('DiscountForm coupon tab', () => {
       const button = screen.getByRole('button', { name: 'New coupon' });
       expect(button).toBe(screen.getByTestId('add-coupon-new'));
       expect(button.getAttribute('aria-disabled')).toBeNull();
+      expect(button.style.cursor).not.toBe('default');
       expect(iconButtonProps.get('add-coupon-new')?.accessibilityHint).toBeUndefined();
       fireEvent.click(button);
       expect(onNewCoupon).toHaveBeenCalledTimes(1);
@@ -596,7 +597,15 @@ describe('DiscountForm coupon tab', () => {
       const button = screen.getByTestId('add-coupon-new');
       expect(button.getAttribute('aria-label')).toBe('New coupon');
       expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.hasAttribute('disabled')).toBe(false);
+      expect(button.getAttribute('tabindex')).not.toBe('-1');
+      expect(button.style.cursor).toBe('default');
+      const props = iconButtonProps.get('add-coupon-new');
+      expect(props?.['aria-disabled']).toBe(true);
+      expect(props?.disabled).toBeUndefined();
+      expect(props?.onPress).not.toBe(onNewCoupon);
       fireEvent.click(button);
+      fireEvent.keyDown(button, { key: 'Enter' });
       expect(onNewCoupon).not.toHaveBeenCalled();
       expect(iconButtonProps.get('add-coupon-new')?.accessibilityHint).toBe(OFFLINE);
     });

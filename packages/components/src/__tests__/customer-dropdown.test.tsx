@@ -447,6 +447,7 @@ describe('CustomerDropdown disabledReason', () => {
     const onEditAddress = vi.fn();
     render(ui(props({ onEditAddress, hasAddress: true, disabledReason: REASON })));
     expect(pin().getAttribute('aria-disabled')).not.toBe('true');
+    expect(pin().style.cursor).not.toBe('default');
     fireEvent.click(pin());
     expect(onEditAddress).toHaveBeenCalledOnce();
     expect(described()).toBe(REASON);
@@ -456,6 +457,9 @@ describe('CustomerDropdown disabledReason', () => {
     const onEditAddress = vi.fn();
     render(ui(props({ onEditAddress, disabledReason: REASON })));
     expect(pin().getAttribute('aria-disabled')).toBe('true');
+    expect(pin().hasAttribute('disabled')).toBe(false);
+    expect(pin().getAttribute('tabindex')).not.toBe('-1');
+    expect(pin().style.cursor).toBe('default');
     fireEvent.click(pin());
     expect(onEditAddress).not.toHaveBeenCalled();
     expect(described()).toBe(REASON);
