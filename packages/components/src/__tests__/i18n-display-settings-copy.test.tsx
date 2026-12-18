@@ -5,6 +5,9 @@ import { DisplaySettings, type DisplaySettingsProps } from '../settings';
 
 const fr = { fr: {
   'display_settings.theme': 'Thème',
+  'display_settings.theme_description': 'Choisissez un thème pour l’app.',
+  'display_settings.following_system_theme': 'Suit le thème du système',
+  'display_settings.current_theme': 'Thème actuel : {theme}',
   'display_settings.theme_system': 'Système',
   'display_settings.theme_system_description': 'Suivre les réglages de l’appareil',
   'display_settings.theme_light': 'Clair',
@@ -13,16 +16,19 @@ const fr = { fr: {
   'display_settings.theme_dark_description': 'Reposant pour les yeux',
   'display_settings.scale': 'Échelle',
   'display_settings.scale_description': 'Automatique suit la taille de la fenêtre.',
+  'display_settings.current_scale': 'Échelle actuelle : {scale}',
   'common.auto': 'Automatique',
   'display_settings.scale_compact': 'Compacte',
   'display_settings.scale_regular': 'Normale',
   'display_settings.scale_spacious': 'Spacieuse',
   'display_settings.fonts': 'Polices',
   'display_settings.fonts_description': 'La police du texte sur cet appareil. « Comme le thème » suit le thème choisi.',
+  'display_settings.current_fonts': 'Polices actuelles : {fonts}',
   'display_settings.font_system': 'Police du système',
   'display_settings.match_theme': 'Comme le thème',
   'display_settings.icons': 'Icônes',
   'display_settings.icons_description': 'La famille d’icônes sur cet appareil. « Comme le thème » suit le thème choisi.',
+  'display_settings.current_icons': 'Icônes actuelles : {icons}',
 } };
 
 const defaults: DisplaySettingsProps['settings'] = { 'ui.theme': 'system', 'ui.scale': 'auto', 'ui.font': 'auto', 'ui.icons': 'auto' };
@@ -41,6 +47,11 @@ afterEach(cleanup);
 
 it('uses French for visible and accessible group titles and descriptions', () => {
   const { container } = setup();
+  expect(screen.getByText('Choisissez un thème pour l’app.')).toBeTruthy();
+  expect(screen.getByText('Suit le thème du système')).toBeTruthy();
+  expect(screen.getByText('Échelle actuelle : Automatique')).toBeTruthy();
+  expect(screen.getByText('Polices actuelles : Comme le thème')).toBeTruthy();
+  expect(screen.getByText('Icônes actuelles : Comme le thème')).toBeTruthy();
   for (const [title, control] of [
     ['Thème', 'settings-theme-light'], ['Échelle', 'settings-scale-auto'],
     ['Polices', 'settings-fonts-system'], ['Icônes', 'settings-icons-auto'],
