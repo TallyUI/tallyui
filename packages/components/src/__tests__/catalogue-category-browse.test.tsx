@@ -278,7 +278,7 @@ describe('Catalogue category browse', () => {
   it('F8: a footer function that draws nothing leaves the root tally at the right', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" footer={() => null} />);
     expect(screen.getByTestId('category-browse-footer').textContent).toBe('2 categories · 3 products');
-    expect(classOf(screen.getByTestId('catalogue-footer'))).toContain('justify-end');
+    expect(renderedClasses(screen.getByTestId('catalogue-footer'))).toContain('justify-end');
     fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
     expect(screen.queryByTestId('catalogue-footer')).toBeNull();
   }, 20_000);
