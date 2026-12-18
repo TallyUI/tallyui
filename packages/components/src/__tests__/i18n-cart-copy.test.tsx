@@ -82,7 +82,8 @@ const TABLE: Record<string, string> = {
   // Slice 5c, the Order details sheet: reused keys, v2's keys and English, then the new keys.
   'common.close': 'Close', 'common.remove': 'Remove', 'common.cancel': 'Cancel',
   'pos_cart.tax_exempt_hint': 'Removes all tax from this order, including fees and shipping.',
-  'common.custom_fields': 'Custom fields', 'common.hidden_fields': 'Hidden fields', 'common.hide': 'Hide', 'common.show': 'Show',
+  'common.custom_field': 'Custom field', 'common.custom_fields': 'Custom fields',
+  'common.hidden_fields': 'Hidden fields', 'common.hide': 'Hide', 'common.show': 'Show',
   'common.key': 'Key', 'common.value': 'Value',
   'pos_cart.custom_field_exists': 'This sale already has a custom field named "{key}".',
   'pos_cart.exemption_reason_required': 'Exemption reason (required)', 'pos_cart.exemption_reason': 'Exemption reason',
@@ -142,7 +143,7 @@ const PATTERNS = [...quoted(WORDS), ...LITERALS];
 // Slice 5c: checked against the Order details sheet only, so these words never scan the cart files above.
 const NOTE_FILE = 'sale/order-note-sheet.tsx';
 const NOTE_PATTERNS = [
-  ...quoted(['Order details', 'Close', 'Tax exempt', 'Custom fields', 'Remove', 'Hidden fields', 'Hide', 'Show', 'Key', 'Value',
+  ...quoted(['Order details', 'Close', 'Tax exempt', 'Custom field', 'Custom fields', 'Remove', 'Hidden fields', 'Hide', 'Show', 'Key', 'Value',
     'Cancel', 'Add', 'Add custom field']),
   ...quoted(['Customer note']), '>Hidden fields ', '`Add ${', '`Remove ${', "'Exemption reason", '>Certificate number', '"Certificate number', '>Removes all tax',
   '>This store cannot', '>Custom fields can', "'1 field'", 'fields`', "'Hide hidden fields'", "'Show hidden fields'",
@@ -436,7 +437,8 @@ const noteFr = { fr: {
   'common.tax_exempt': 'Exonération de taxe', 'pos_cart.tax_exempt_hint': 'Retire toutes les taxes de la commande.',
   'pos_cart.exemption_reason_required': 'Motif (obligatoire)', 'pos_cart.exemption_reason': 'Motif',
   'pos_cart.certificate_number_optional': 'N° de certificat (facultatif)', 'pos_cart.exemption_reason_not_sent': 'Reste sur cette caisse.',
-  'common.custom_fields': 'Champs personnalisés', 'common.remove': 'Supprimer', 'common.remove_2': 'Supprimer le champ {name}',
+  'common.custom_field': 'Champ personnalisé', 'common.custom_fields': 'Champs personnalisés',
+  'common.remove': 'Supprimer', 'common.remove_2': 'Supprimer le champ {name}',
   'common.hidden_fields': 'Champs masqués', 'pos_cart.fields_count_one': '{count} champ', 'pos_cart.fields_count_other': '{count} champs',
   'common.show': 'Afficher', 'common.hide': 'Masquer', 'pos_cart.show_hidden_fields': 'Afficher les champs masqués',
   'pos_cart.hide_hidden_fields': 'Masquer les champs masqués', 'pos_cart.custom_fields_read_only': 'Lecture seule après le paiement.',
@@ -449,7 +451,7 @@ const FR = { title: 'Détails de la commande', close: 'Fermer', note: 'Note clie
   reasonRequired: 'Motif (obligatoire)', reason: 'Motif', certificate: 'N° de certificat (facultatif)', notSent: 'Reste sur cette caisse.',
   customFields: 'Champs personnalisés', remove: 'Supprimer', removeGift: 'Supprimer le champ Gift', hidden: 'Champs masqués',
   one: '1 champ', two: '2 champs', show: 'Afficher', hide: 'Masquer', showName: 'Afficher les champs masqués',
-  hideName: 'Masquer les champs masqués', readOnly: 'Lecture seule après le paiement.', addField: 'Ajouter un champ',
+  hideName: 'Masquer les champs masqués', readOnly: 'Lecture seule après le paiement.', addField: 'Ajouter un champ', field: 'Champ personnalisé',
   newKey: 'Clé du nouveau champ', newValue: 'Valeur du nouveau champ', key: 'Clé', value: 'Valeur', cancel: 'Annuler', add: 'Ajouter',
   exists: 'Ce champ « Gift » existe déjà.' };
 const EN: typeof FR = { title: 'Order details', close: 'Close', note: 'Customer note', addNote: 'Add customer note',
@@ -458,7 +460,7 @@ const EN: typeof FR = { title: 'Order details', close: 'Close', note: 'Customer 
   notSent: 'This store cannot receive the reason yet. It stays on this till only.', customFields: 'Custom fields', remove: 'Remove',
   removeGift: 'Remove Gift', hidden: 'Hidden fields', one: '1 field', two: '2 fields', show: 'Show', hide: 'Hide',
   showName: 'Show hidden fields', hideName: 'Hide hidden fields', readOnly: "Custom fields can't change once payment has started.",
-  addField: 'Add custom field', newKey: 'New field key', newValue: 'New field value', key: 'Key', value: 'Value', cancel: 'Cancel',
+  addField: 'Add custom field', field: 'Custom field', newKey: 'New field key', newValue: 'New field value', key: 'Key', value: 'Value', cancel: 'Cancel',
   add: 'Add', exists: 'This sale already has a custom field named "Gift".' };
 const LOCALES: Array<[string, (node: ReactNode) => ReactNode, typeof FR]> = [
   ['in French', (node) => <I18nProvider locale="fr" resources={noteFr}>{node}</I18nProvider>, FR],
@@ -510,7 +512,8 @@ describe.each(LOCALES)('OrderNoteSheet %s', (_, wrap, c) => {
     expect(screen.getByRole('button', { name: c.showName }).textContent).toBe(c.show);
     fireEvent.click(screen.getByTestId('order-hidden-fields-toggle'));
     expect(screen.getByRole('button', { name: c.hideName }).textContent).toBe(c.hide);
-    expect(screen.getByTestId('order-custom-field-add').textContent).toBe(c.addField);
+    expect(screen.getByRole('button', { name: c.addField })).toBe(screen.getByTestId('order-custom-field-add'));
+    expect(screen.getByTestId('order-custom-field-add').textContent).toBe(c.field);
     fireEvent.click(screen.getByTestId('order-custom-field-add'));
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: c.newKey }).placeholder).toBe(c.key);
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: c.newValue }).placeholder).toBe(c.value);

@@ -74,11 +74,11 @@ it('R5 warns before payment when the store cannot receive the reason', { timeout
 it('R6 Pay directs staff to Order details until the required reason is entered', { timeout: 20_000 }, () => {
   const onCheckout = seed('required'); openDetails(); toggle();
   expect(screen.getByRole('textbox', { name: 'Exemption reason (required)' })).toBe(screen.getByTestId(reasonId));
-  click('Close'); pay();
+  fireEvent.click(screen.getByTestId('order-note-close')); pay();
   expect(onCheckout).not.toHaveBeenCalled();
   expect(screen.getByTestId(alertId).textContent).toBe('Add the exemption reason in Order details before payment.');
   fireEvent.click(screen.getByTestId('cart-tax-exempt-reason-details'));
-  change(reasonId, 'Charity'); click('Close');
+  change(reasonId, 'Charity'); fireEvent.click(screen.getByTestId('order-note-close'));
   expect(screen.queryByTestId(alertId)).toBeNull();
   pay(); expect(onCheckout).toHaveBeenCalledTimes(1);
 });
@@ -91,7 +91,7 @@ it('R7 a non-exempt sale pays without a required reason', { timeout: 20_000 }, (
 
 it('R8 the cart outside the sheet never shows the staff-only values', { timeout: 20_000 }, () => {
   seed('optional'); openDetails(); toggle();
-  change(reasonId, 'Charity'); change(certificateId, 'ST5-0042'); click('Close');
+  change(reasonId, 'Charity'); change(certificateId, 'ST5-0042'); fireEvent.click(screen.getByTestId('order-note-close'));
   expect(screen.queryByTestId('order-note-sheet')).toBeNull();
   expect(document.body.textContent).not.toContain('Charity');
   expect(document.body.textContent).not.toContain('ST5-0042');
@@ -103,7 +103,7 @@ it.each(['Cash', 'Card terminal'])('%s also refuses payment until the required r
   click(button);
   expect(sale.stage.kind).toBe('cart');
   expect(screen.getByTestId(alertId)).toBeTruthy();
-  click('Order details'); change(reasonId, 'Charity'); click('Close'); click(button);
+  click('Order details'); change(reasonId, 'Charity'); fireEvent.click(screen.getByTestId('order-note-close')); click(button);
   expect(sale.stage.kind).toBe('tender');
 });
 
@@ -146,7 +146,7 @@ it('R10b hides the previous refusal when Order details is reopened', { timeout: 
   seed('optional'); const sheet = openDetails(); toggle();
   change(reasonId, 'Charity'); change(certificateId, 'ST5-0042'); change(reasonId, '');
   expect(sheet.getByTestId('order-tax-exempt-reason-error').getAttribute('role')).toBe('alert');
-  click('Close');
+  fireEvent.click(screen.getByTestId('order-note-close'));
   const reopened = openDetails();
   expect(sale.error).toBe(TAX_EXEMPT_REASON_NEEDS_TEXT);
   expect(reopened.queryByTestId('order-tax-exempt-reason-error')).toBeNull();
@@ -164,11 +164,11 @@ it('R11 opens Order details with the saved reason and certificate', { timeout: 2
 });
 
 it('R12 clearing a previously supplied reason waits for Pay to show the alert again', { timeout: 20_000 }, () => {
-  seed('required'); openDetails(); toggle(); click('Close'); pay();
+  seed('required'); openDetails(); toggle(); fireEvent.click(screen.getByTestId('order-note-close')); pay();
   expect(screen.getByTestId(alertId)).toBeTruthy();
-  fireEvent.click(screen.getByTestId('cart-tax-exempt-reason-details')); change(reasonId, 'Charity'); click('Close');
+  fireEvent.click(screen.getByTestId('cart-tax-exempt-reason-details')); change(reasonId, 'Charity'); fireEvent.click(screen.getByTestId('order-note-close'));
   expect(screen.queryByTestId(alertId)).toBeNull();
-  openDetails(); change(reasonId, ''); click('Close');
+  openDetails(); change(reasonId, ''); fireEvent.click(screen.getByTestId('order-note-close'));
   expect(screen.queryByTestId(alertId)).toBeNull();
   pay(); expect(screen.getByTestId(alertId)).toBeTruthy();
 });
