@@ -136,7 +136,7 @@ export function CameraScannerPanel({ onClose, height: heightProp = SCANNER_DEFAU
         {flashing ? <View className="border-success pointer-events-none absolute inset-0 rounded-md border-4"
           testID="camera-scanner-flash" /> : null}
         <View className="absolute top-1 right-1">
-          <IconButton size="sm" onPress={onClose} accessibilityLabel={t('pos_products.camera_scan_close')} testID="camera-scanner-close">
+          <IconButton size="sm" className="web:hover:bg-white/20 active:bg-white/20" onPress={onClose} accessibilityLabel={t('pos_products.camera_scan_close')} testID="camera-scanner-close">
             <View className="text-white"><XIcon size={16} className="text-white" /></View>
           </IconButton>
         </View>
