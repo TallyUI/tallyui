@@ -157,4 +157,30 @@ describe('DropdownMenuSub arrow keys (MENU-SUBMENU-ARROWS)', () => {
     expect(item('Slack')).toBeTruthy();
     expect(share.getAttribute('aria-expanded')).toBe('true');
   });
+
+  it('A10 Space after an ArrowRight and ArrowLeft round trip leaves focus on Share', () => {
+    const share = fixture();
+    fireEvent.keyDown(share, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(item('Email'));
+    fireEvent.keyDown(item('Email'), { key: 'ArrowLeft' });
+    expect(screen.queryByText('Email')).toBeNull();
+    expect(document.activeElement).toBe(share);
+    fireEvent.keyDown(share, { key: ' ' });
+    expect(item('Email')).toBeTruthy();
+    expect(document.activeElement).toBe(share);
+  });
+
+  it('A11 a consumer preventDefault on ArrowLeft keeps the sub menu open', () => {
+    const contentKeyDown = vi.fn((event: React.KeyboardEvent) => {
+      if (event.key === 'ArrowLeft') event.preventDefault();
+    });
+    const share = fixture({ defaultOpen: true, contentKeyDown });
+    const slack = item('Slack');
+    slack.focus();
+    fireEvent.keyDown(slack, { key: 'ArrowLeft' });
+    expect(contentKeyDown).toHaveBeenCalledTimes(1);
+    expect(item('Slack')).toBeTruthy();
+    expect(document.activeElement).toBe(slack);
+    expect(share.getAttribute('aria-expanded')).toBe('true');
+  });
 });
