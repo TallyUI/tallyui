@@ -15,9 +15,9 @@ import { SalesHero } from '@tallyui/components';
 <SalesHero figures={figures} filters={filters} onFiltersChange={setFilters} currency="NZD" />
 ```
 
-The hero shows the gross total and its percentage change, then Orders, Average order and Items, each with its own change. A change shows `—` when there is no comparison period or it has no orders. The chart draws a bar per day, or per hour when `figures.hourly` is set, with the comparison period's bar beside each one. The bars use theme token classes, so the chart takes its colours from the theme.
+The hero shows the gross total with its percentage change beneath it, and Orders, Average order and Items, each with its own change, on the same row (below the total on a window under 768 wide). A change shows `—` when there is no comparison period or it has no orders. The chart draws a bar per day, or per hour when `figures.hourly` is set, with the comparison period's bar beside each one. The bars use theme token classes, so the chart takes its colours from the theme.
 
-The comparison label follows the period: “vs the week before” for a week, “vs the month before” for a month. For a single day the hero offers two choices, “vs yesterday” and “vs last” followed by the weekday, and pressing one calls `onFiltersChange` with a new `compare` value. [SalesRoom](./sales-room) renders the hero between its filters and its cards.
+The comparison label follows the period: “vs the week before” for a week, “vs the month before” for a month. The label sits in a pill below the figures. For a single day the pill opens two choices, “vs yesterday” and “vs last” followed by the weekday, and choosing the other one calls `onFiltersChange` with a new `compare` value; for a longer period the pill is dimmed and does not open. [SalesRoom](./sales-room) renders the hero between its filters and its cards.
 
 ## Props
 

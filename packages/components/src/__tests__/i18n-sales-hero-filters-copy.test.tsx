@@ -62,10 +62,12 @@ function renderHero(value: SalesFilters) {
 }
 
 describe('SalesHero translations', () => {
-  it('translates the companions, missing comparison label and daily radios with a French weekday', () => {
+  it('translates the companions, missing comparison label and daily compare pill with a French weekday', () => {
     renderHero(filters);
     for (const name of ['Commandes', 'Panier moyen', 'Articles']) expect(screen.getByText(name)).toBeTruthy();
     expect(screen.getByTestId('hero-delta').getAttribute('aria-label')).toBe('Pas de comparaison');
+    expect(text('hero-compare')).toBe('vs hier');
+    press('hero-compare');
     expect(screen.getByRole('radio', { name: 'vs hier' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'vs mercredi dernier' })).toBeTruthy();
   });

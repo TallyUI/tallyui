@@ -333,11 +333,13 @@ describe('SalesRoom filters', () => {
     expect(text('hero-compare')).toBe(label);
   });
 
-  it('gives a one-day custom range the one-day comparison toggle, as for Today', () => {
+  it('gives a one-day custom range the one-day comparison pill, as for Today', () => {
     setup(salesFigures({ orders, range: day, compare: yesterday, timezone: 'UTC' }), { filters: { ...filters, preset: 'custom' } });
+    expect(text('hero-compare')).toBe('vs yesterday');
+    expect(screen.queryByTestId('hero-compare-previous')).toBeNull();
+    fireEvent.click(screen.getByTestId('hero-compare'));
     expect(text('hero-compare-previous')).toBe('vs yesterday');
     expect(text('hero-compare-week')).toBe('vs last Wednesday');
-    expect(screen.queryByTestId('hero-compare')).toBeNull();
   });
 
   it('calls back with the status, cashier and register chosen, and null for everyone', () => {
