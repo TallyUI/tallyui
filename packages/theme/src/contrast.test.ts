@@ -174,6 +174,8 @@ function over(fg: string, bg: string, alpha: number): string {
 
 describe.each([['light', light], ['dark', dark]] as const)('%s toast ink', (_, colors) => {
   // ToastTitle, ToastDescription and ToastClose share ink across Toast variants, AddedToCartToast, ConnectivityToast and SaleWarningToast.
+  // The ✕ glyph shares the words' ink on every surface, so the 4.5:1 rows cover it, and the words are
+  // painted at full opacity (pinned by TI7 in packages/components/src/__tests__/toast-ink.test.tsx).
   const pairs = [
     ['default', colors.foreground, colors.background],
     ['add to cart and online', colors.foreground, over(colors.success, colors.background, 0.15)],
@@ -184,10 +186,6 @@ describe.each([['light', light], ['dark', dark]] as const)('%s toast ink', (_, c
 
   it.each(pairs)('%s words meet 4.5:1', (_, ink, surface) => {
     expect(contrast(ink, surface)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it.each(pairs)('%s ✕ meets 3:1 (WCAG 1.4.11)', (_, ink, surface) => {
-    expect(contrast(ink, surface)).toBeGreaterThanOrEqual(3);
   });
 });
 
