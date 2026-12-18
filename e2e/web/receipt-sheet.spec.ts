@@ -149,3 +149,57 @@ test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
     });
   }
 });
+
+test.describe('ReceiptSheet edges (receipt.jpg)', () => {
+  for (const size of [{ width: 1280, height: 800 }, { width: 360, height: 740 }]) {
+    test(`edges as v2 at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/pos/receipt-sheet?open=1');
+      const sheet = page.getByTestId('receipt-dialog');
+      await expect(page.getByTestId('receipt-footer')).toBeVisible();
+      await expect.poll(async () => {
+        const box = (await sheet.boundingBox())!;
+        return Math.abs(box.x + box.width - size.width);
+      }, { message: 'right edge' }).toBeLessThanOrEqual(1);
+      const m = await page.evaluate(() => {
+        const box = (element: Element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return { x, y, width, height };
+        };
+        const sheet = document.querySelector('[data-testid="receipt-dialog"]')!;
+        const part = (id: string) => sheet.querySelector(`[data-testid="${id}"]`)!;
+        const title = Array.from(sheet.querySelectorAll('*')).find(
+          (child) => child.childElementCount === 0 && child.textContent === 'Receipt',
+        )!;
+        const footer = part('receipt-footer');
+        return {
+          sheet: box(sheet), title: box(title), template: box(part('print-sheet-template')), well: box(part('receipt-preview')),
+          templateSelect: box(part('receipt-template-select')), printerSelect: box(part('receipt-printer-select')),
+          footer: box(footer), print: box(part('receipt-print-button')),
+          buttons: Array.from(footer.querySelectorAll('[role="button"]')).map(box),
+        };
+      });
+      const s = m.sheet;
+      const left = (b: typeof s) => b.x - s.x;
+      const right = (b: typeof s) => s.x + s.width - (b.x + b.width);
+      for (const b of [m.title, m.template, m.well]) expect(Math.abs(left(b) - 16)).toBeLessThanOrEqual(2);
+      expect(Math.abs(right(m.well) - 16)).toBeLessThanOrEqual(2);
+      expect(Math.abs(m.footer.x - s.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(m.footer.width - s.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(right(m.print) - 16)).toBeLessThanOrEqual(2);
+      expect(m.buttons).toHaveLength(4);
+      if (size.width < 640) {
+        // Below 640 px the footer stacks its buttons full width.
+        for (const b of m.buttons) {
+          expect(Math.abs(left(b) - 16)).toBeLessThanOrEqual(2);
+          expect(Math.abs(right(b) - 16)).toBeLessThanOrEqual(2);
+        }
+      }
+      const lowest = Math.max(...m.buttons.map((b) => b.y + b.height));
+      expect(Math.abs(s.y + s.height - lowest - 16)).toBeLessThanOrEqual(2);
+      for (const b of m.buttons) expect(Math.abs(b.height - 44)).toBeLessThanOrEqual(1);
+      expect(Math.abs(m.printerSelect.y - (m.templateSelect.y + m.templateSelect.height) - 8)).toBeLessThanOrEqual(2);
+    });
+  }
+});

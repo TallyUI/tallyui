@@ -79,7 +79,7 @@ function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children
   side: 'left' | 'right'; actions?: ReactNode; children: ReactNode }): JSX.Element {
   const t = useT();
   return (
-    <DialogContent side={side} testID="order-note-sheet" showClose closeLabel={t('common.close')}>
+    <DialogContent side={side} testID="order-note-sheet" className="p-4" showClose closeLabel={t('common.close')}>
       <DialogTitle>{t('pos_cart.order_details')}</DialogTitle>
       {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} inset={false} tabs={[{ value: 'form', label: t('common.form'),
         content: <ScrollView className="flex-1" contentContainerClassName="gap-4 pt-4">{children}</ScrollView> }]} />}
@@ -94,10 +94,10 @@ function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children
           </Button> : null}
           <Button variant="outline" className="w-full" testID="order-note-close" onPress={onClose}><Text>{t('common.close')}</Text></Button>
           {actions ? <View testID="order-note-actions" className="mt-5 gap-2 border-t border-border pt-7">{actions}</View> : null}
-        </View> : <View testID="order-note-footer" className="flex-row flex-wrap justify-end gap-2">
+        </View> : <View testID="order-note-footer" className="-mx-4 flex-row flex-wrap justify-end gap-2 border-t border-border px-4 pt-4">
         {actions ? <View testID="order-note-actions" className="mr-auto flex-row flex-wrap gap-2">{actions}</View> : null}
-        <Button variant="outline" testID="order-note-close" onPress={onClose}><Text>{t('common.close')}</Text></Button>
-        {onPrint ? <Button variant="outline" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}>
+        <Button variant="outline" className="h-11" testID="order-note-close" onPress={onClose}><Text>{t('common.close')}</Text></Button>
+        {onPrint ? <Button variant="outline" className="h-11" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}>
           <View testID="order-note-print-icon" aria-hidden className="text-foreground">
             <PrinterIcon size={16} className="text-foreground" />
           </View>

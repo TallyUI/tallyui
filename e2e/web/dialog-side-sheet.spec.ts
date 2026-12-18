@@ -52,3 +52,53 @@ for (const size of SIZES) {
     });
   });
 }
+
+test.describe('Order details footer as v2', () => {
+  for (const size of [{ width: 1280, height: 800 }, { width: 360, height: 740 }]) {
+    test(`Order details footer as v2 at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/pos/sale-note');
+      await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+      await page.getByTestId('cart-foot-more').click();
+      const sheet = page.getByTestId('order-note-sheet');
+      await expect(page.getByTestId('order-note-print')).toBeVisible();
+      await expect.poll(async () => Math.abs((await sheet.boundingBox())!.x), { message: 'left edge' }).toBeLessThanOrEqual(1);
+      const m = await page.evaluate(() => {
+        const box = (element: Element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return { x, y, width, height };
+        };
+        const sheet = document.querySelector('[data-testid="order-note-sheet"]')!;
+        const part = (id: string) => sheet.querySelector(`[data-testid="${id}"]`)!;
+        const title = Array.from(sheet.querySelectorAll('*')).find(
+          (child) => child.childElementCount === 0 && child.textContent === 'Order details',
+        )!;
+        const footer = part('order-note-footer');
+        return {
+          sheet: box(sheet), title: box(title), footer: box(footer), rule: getComputedStyle(footer).borderTopWidth,
+          close: box(part('order-note-close')), print: box(part('order-note-print')),
+        };
+      });
+      const s = m.sheet;
+      const left = (b: typeof s) => b.x - s.x;
+      const right = (b: typeof s) => s.x + s.width - (b.x + b.width);
+      expect(Math.abs(left(m.title) - 16)).toBeLessThanOrEqual(2);
+      if (size.width === 1280) {
+        expect(Math.abs(m.footer.x - s.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(m.footer.width - s.width)).toBeLessThanOrEqual(1);
+        expect(m.rule).toBe('1px');
+        expect(Math.abs(m.close.height - 44)).toBeLessThanOrEqual(1);
+        expect(Math.abs(m.print.height - 44)).toBeLessThanOrEqual(1);
+        expect(Math.abs(right(m.print) - 16)).toBeLessThanOrEqual(2);
+        expect(Math.abs(s.y + s.height - (m.print.y + m.print.height) - 16)).toBeLessThanOrEqual(2);
+      } else {
+        // The phone footer stacks Print and Close full width; no rule is asserted.
+        for (const b of [m.close, m.print]) {
+          expect(Math.abs(left(b) - 16)).toBeLessThanOrEqual(2);
+          expect(Math.abs(right(b) - 16)).toBeLessThanOrEqual(2);
+        }
+      }
+    });
+  }
+});

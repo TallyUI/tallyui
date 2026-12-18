@@ -68,3 +68,41 @@ test('(shots) the footer, light and dark', async ({ page }) => {
     });
   }
 });
+
+for (const size of [{ width: 1280, height: 800 }, { width: 360, height: 740 }]) {
+  test(`(a5) Delete and Refund read neutral inside a red border; footer buttons are 44 px at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/pos/order-detail');
+    await expect(page.getByTestId('order-detail-actions')).toBeVisible();
+    const actions = ['delete', 'refund', 'sync', 'close', 'receipt', 'reopen'];
+    const m = await page.evaluate((ids) => {
+      const box = (element: Element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      const button = (id: string) => document.querySelector(`[data-testid="order-detail-${id}"]`)!;
+      const ink = (id: string) => getComputedStyle(Array.from(button(id).querySelectorAll('*')).find(
+        (child) => child.childElementCount === 0 && (child.textContent ?? '').trim() !== '',
+      )!).color;
+      // The demo's sheet is the bordered panel RecordTabs sits in.
+      let sheet = document.querySelector('[data-testid="record-tabs"]')!.parentElement!;
+      while (getComputedStyle(sheet).borderLeftWidth !== '1px') sheet = sheet.parentElement!;
+      const footer = document.querySelector('[data-testid="order-detail-actions"]')!;
+      return {
+        sheet: box(sheet), footer: box(footer), rule: getComputedStyle(footer).borderTopWidth,
+        heights: ids.map((id) => box(button(id)).height),
+        deleteInk: ink('delete'), refundInk: ink('refund'), syncInk: ink('sync'),
+        deleteBorder: getComputedStyle(button('delete')).borderTopColor,
+        refundBorder: getComputedStyle(button('refund')).borderTopColor,
+      };
+    }, actions);
+    for (const height of m.heights) expect(Math.abs(height - 44)).toBeLessThanOrEqual(1);
+    expect(m.deleteInk).toBe(m.syncInk);
+    expect(m.refundInk).toBe(m.syncInk);
+    expect(m.deleteInk).not.toBe(m.deleteBorder);
+    expect(m.refundInk).not.toBe(m.refundBorder);
+    expect(m.rule).toBe('1px');
+    expect(Math.abs(m.footer.x - m.sheet.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.footer.width - m.sheet.width)).toBeLessThanOrEqual(1);
+  });
+}

@@ -298,12 +298,12 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
   const onEmailPress = email ? () => { setSent(null); setEmailOpen((was) => !was); } : onEmail;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent side="right" testID="receipt-dialog" className="flex-col" showClose closeLabel={t('common.close')}>
+      <DialogContent side="right" testID="receipt-dialog" className="flex-col p-4" showClose closeLabel={t('common.close')}>
         <DialogHeader>
           {/* v2 titles a refund document "Refund receipt"; TallyUI's app passes `title` for that. */}
           <DialogTitle>{title ?? t('common.receipt')}</DialogTitle>
         </DialogHeader>
-        <View>
+        <View className="gap-2">
           {templates.length === 0 ? null : (
             <KeyRow testID="print-sheet-template" label={t('print_sheet.template')}>
               <TemplateValue templates={templates} templateId={templateId} onTemplateChange={onTemplateChange} />
@@ -321,21 +321,21 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
         {email && emailOpen ? <ReceiptEmailForm email={email} onDone={(queued) => { setEmailOpen(false); setSent(queued ? 'queued' : 'sent'); }} /> : null}
         {email && sent ? <EmailSentLine queued={sent === 'queued'} /> : null}
         {/* v2's footer also has Sync order, which TallyUI does not have. `email` draws v2's form above, and the app sends. Download PDF is drawn when `onDownloadPdf` is given. */}
-        <DialogFooter bordered className="gap-2" testID="receipt-footer">
+        <DialogFooter bordered className="-mx-4 gap-2 px-4" testID="receipt-footer">
           <DialogClose asChild>
-            <Button variant="outline" testID="receipt-close-button"><Text>{t('common.close')}</Text></Button>
+            <Button variant="outline" className="h-11" testID="receipt-close-button"><Text>{t('common.close')}</Text></Button>
           </DialogClose>
           {onEmailPress ? (
-            <Button variant="outline" testID="receipt-email-button" onPress={onEmailPress}><Text>{t('receipt.email_receipt')}</Text></Button>
+            <Button variant="outline" className="h-11" testID="receipt-email-button" onPress={onEmailPress}><Text>{t('receipt.email_receipt')}</Text></Button>
           ) : null}
           {onDownloadPdf ? (
-            <Button variant="outline" testID="receipt-download-pdf-button" onPress={onDownloadPdf} disabled={downloadingPdf}
+            <Button variant="outline" className="h-11" testID="receipt-download-pdf-button" onPress={onDownloadPdf} disabled={downloadingPdf}
               accessibilityState={{ disabled: downloadingPdf, busy: downloadingPdf }}>
               {downloadingPdf ? <Loader size="sm" /> : null}
               <Text>{t('receipt.download_pdf')}</Text>
             </Button>
           ) : null}
-          <Button testID="receipt-print-button" onPress={onPrint} disabled={printing}
+          <Button className="h-11" testID="receipt-print-button" onPress={onPrint} disabled={printing}
             accessibilityState={{ disabled: printing, busy: printing }}>
             {printing ? <Loader size="sm" /> : <PrinterIcon size={16} className="text-primary-foreground" />}
             <Text>{printed ? t('receipt.print_again') : printLabel ?? t('receipt.print_receipt')}</Text>

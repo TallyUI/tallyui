@@ -5,6 +5,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
+import { renderedClasses } from './fiber';
 
 const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
 vi.mock('react-native', async (importOriginal) => {
@@ -166,4 +167,23 @@ it('PF6 the phone Print draws the printer glyph before its word', () => {
   expect(within(close).queryByTestId('order-note-print-icon')).toBeNull();
   expect(close.querySelector('svg')).toBeNull();
   expect(print.querySelector('svg')).not.toBeNull();
+});
+
+it('F1: the wide footer sits under a full-width rule with 44 px Close and Print', () => {
+  renderSheet({ onPrint: vi.fn() });
+  expect(classes(screen.getByTestId('order-note-footer'))).toEqual(expect.arrayContaining(['-mx-4', 'px-4', 'pt-4', 'border-t']));
+  expect(renderedClasses(screen.getByTestId('order-note-close'))).toContain('h-11');
+  expect(renderedClasses(screen.getByTestId('order-note-print'))).toContain('h-11');
+  const sheet = renderedClasses(screen.getByTestId('order-note-sheet'));
+  expect(sheet).toContain('p-4');
+  expect(sheet).not.toContain('p-6');
+});
+
+it('F2: the phone footer keeps its classes', () => {
+  Object.assign(dimensions, { width: 360, height: 740 });
+  renderSheet({ onPrint: vi.fn() });
+  const footer = classes(screen.getByTestId('order-note-footer'));
+  expect(footer).not.toContain('border-t');
+  expect(footer).not.toContain('-mx-4');
+  expect(renderedClasses(screen.getByTestId('order-note-close'))).not.toContain('h-11');
 });
