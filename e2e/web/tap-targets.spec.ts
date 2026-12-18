@@ -82,6 +82,28 @@ test.describe('tap targets under a coarse pointer', () => {
       }
     });
 
+    test(`a tap at the record JSON tab's top edge selects JSON, and the tab row starts under the close's band at ${scale}`, async ({ page }) => {
+      await open(page, scale);
+      const { header, json, band } = await page.evaluate(() => {
+        const row = document.querySelector('[data-testid="tap-targets-record-header"]')!;
+        row.scrollIntoView({ block: 'nearest' });
+        const tab = document.querySelector('[data-testid="tap-targets-record-tab-json"]')!;
+        const target = document.querySelector('[data-testid="tap-targets-record-close"] [data-testid="min-target-band"]')!.firstElementChild!;
+        return {
+          header: row.getBoundingClientRect().toJSON(),
+          json: tab.getBoundingClientRect().toJSON(),
+          band: target.getBoundingClientRect().toJSON(),
+        };
+      });
+      expect(json.top).toBeGreaterThanOrEqual(band.bottom - 0.5);
+      if (scale === 'regular') {
+        expect(json.top - header.top).toBeGreaterThanOrEqual(47.5);
+        expect(json.top - header.top).toBeLessThanOrEqual(48.5);
+      }
+      await page.touchscreen.tap(json.right - 8, json.top + 1);
+      await expect(page.getByTestId('tap-targets-record-tab-json')).toHaveAttribute('aria-selected', 'true');
+    });
+
     test(`the dialog close's hit extent is at least 44 px both ways at ${scale}`, async ({ page }) => {
       await open(page, scale);
       await page.getByTestId('tap-targets-dialog-open').tap();
