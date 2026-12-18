@@ -37,11 +37,13 @@ describe('RegisterSideHeader', () => {
     expect(classes).not.toContain('w-9');
   });
 
-  it('the disc carries the register glyph at 18 px', () => {
+  it("the disc carries v2's cash-register glyph at 18 px", () => {
     const svg = screen.getByTestId('register-panel-mark').querySelector('svg');
     expect(svg?.getAttribute('width')).toBe('18');
     expect(svg?.getAttribute('height')).toBe('18');
-    expect(svg?.querySelector('rect')).not.toBeNull();
+    expect(svg?.querySelector('rect')).toBeNull();
+    expect(svg?.querySelectorAll('path')).toHaveLength(2);
+    expect(svg?.querySelector('path')?.getAttribute('d')?.startsWith('M21 15h-2.5')).toBe(true);
   });
 
   it('the title still names the register', () => {

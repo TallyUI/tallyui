@@ -1,7 +1,6 @@
 import { render } from '@testing-library/react';
 import type { SvgProps } from 'react-native-svg';
 import { expect, it } from 'vitest';
-import { RegisterIcon } from '../register/register-side-sheet';
 import {
   ActivityHeartbeatIcon, AlertCircleIcon, AlertTriangleIcon, CashRegisterIcon, ChartLineIcon, CheckIcon,
   ChevronDownIcon, ChevronRightIcon, DiscountIcon, GiftIcon, GripIcon, InfoCircleIcon, MessageQuestionIcon,
@@ -42,7 +41,7 @@ it("under a provider each built-in glyph draws its set's component for its name"
     [MessageQuestionIcon, 'support'], [PencilIcon, 'edit'], [PlusIcon, 'plus'], [PrinterIcon, 'print'],
     [ReceiptIcon, 'receipt'], [ScanIcon, 'scan'], [SearchIcon, 'search'], [SettingsIcon, 'settings'],
     [ShoppingCartIcon, 'cart'], [StickyNoteIcon, 'note'], [UserIcon, 'customer'], [UsersIcon, 'customers'],
-    [ViewGridIcon, 'viewGrid'], [ViewListIcon, 'viewList'], [XIcon, 'close'], [RegisterIcon, 'register'],
+    [ViewGridIcon, 'viewGrid'], [ViewListIcon, 'viewList'], [XIcon, 'close'],
   ] as const;
   for (const [Component, name] of pairs) {
     const { container } = render(<IconSetProvider set={full}><Component /></IconSetProvider>);

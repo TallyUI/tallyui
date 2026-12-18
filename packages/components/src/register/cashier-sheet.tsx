@@ -7,12 +7,12 @@ import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
+import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { XIcon } from '../ui/icon/x-icon';
 import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
-import { RegisterIcon } from './register-side-sheet';
 
 export type CashierSheetDrawer = {
   /** The door was pressed: the app opens its register panel. */ onOpen: () => void;
@@ -199,7 +199,7 @@ function DrawerDoor({ drawer }: { drawer: CashierSheetDrawer }) {
     <Pressable testID="cashier-sheet-drawer" accessibilityRole="button" disabled={drawer.disabled} onPress={drawer.onOpen} className="mx-3 rounded-lg border border-border">
       {({ pressed }) => <>
         <View className="flex-row items-center gap-3 px-3 py-2.5">
-          <ToneDisc tone="muted" icon={RegisterIcon} size="sm" />
+          <ToneDisc tone="muted" icon={CashRegisterIcon} size="sm" />
           <View className="min-w-0 flex-1">
             <Text className="font-medium">{t('cashier_sheet.in_the_drawer')}</Text>
             {open && <View className="flex-row items-center gap-1">
