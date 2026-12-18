@@ -72,3 +72,18 @@ test('T7: the table sits in a bordered card with Showing under it', async ({ pag
   const showingBox = await page.getByTestId('products-showing').boundingBox();
   expect(showingBox!.y).toBeGreaterThanOrEqual(cardBox!.y + cardBox!.height - 1);
 });
+
+test('T8: the tee shows its Size line and "5 variations" with the chevron after', async ({ page }) => {
+  const tee = page.getByTestId('product-row-tee');
+  await expect(tee.getByTestId('product-variant-option')).toHaveText('Size: XS, S, M, L, XL');
+  const count = tee.getByTestId('product-variation-count');
+  await expect(count).toHaveText('5 variations');
+  const variations = tee.getByTestId('product-variations');
+  await expect(variations).toBeVisible();
+  const chevron = variations.locator('svg');
+  await expect(chevron).toBeVisible();
+  const countBox = await count.boundingBox();
+  const chevronBox = await chevron.boundingBox();
+  expect(chevronBox!.x).toBeGreaterThan(countBox!.x + countBox!.width - 1);
+  await expect(page.getByTestId('product-row-beanie').getByTestId('product-variant-option')).toHaveCount(0);
+});

@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import type { TFunction } from 'i18next';
-import { useProductTraits, useTraitContext, type ProductTraits, type TraitContext } from '@tallyui/core';
+import { useProductTraits, useTraitContext, type ProductTraits, type TraitContext, type VariantOptionGroup } from '@tallyui/core';
 import { productSortValue } from '@tallyui/pos';
 import type { ProductEditController } from '@tallyui/pos';
 import { View } from 'react-native';
 import { useT } from '../i18n';
 import en from '../i18n/locales/en/components.json';
-import { HStack, Switch, Text, VStack } from '../ui';
+import { ChevronRightIcon, HStack, Switch, Text, VStack } from '../ui';
 import { ProductImage } from './product-image';
 import { ProductTitle } from './product-title';
 import { ProductPrice } from './product-price';
@@ -19,9 +19,22 @@ const IMAGE_SIZE = 48;
 // The ids productSortValue knows (PRODUCT_SORT_FIELDS); image and stockStatus stay unsortable.
 const SORTABLE = new Set(['name', 'stock', 'category', 'price']);
 
-function VariationCount({ count }: { count: number }) {
+function VariationCount({ count, groups }: { count: number; groups: VariantOptionGroup[] }) {
   const t = useT();
-  return <Text testID="product-variation-count" className="text-xs text-muted-foreground">{t('products.n_variations', { count })}</Text>;
+  return (
+    <>
+      {groups.map((group) => group.values.length > 0 ? (
+        <Text key={group.id ?? group.name} testID="product-variant-option" className="text-xs">
+          <Text className="text-muted-foreground">{group.name + ': '}</Text>
+          {group.values.join(', ')}
+        </Text>
+      ) : null)}
+      <HStack space="none" testID="product-variations" className="mt-1 items-center gap-1">
+        <Text testID="product-variation-count" className="text-xs text-muted-foreground">{t('products.n_variations', { count })}</Text>
+        <ChevronRightIcon size={14} className="text-muted-foreground" />
+      </HStack>
+    </>
+  );
 }
 
 function ReadOnlyStock({ quantity }: { quantity: number | undefined }) {
@@ -59,7 +72,7 @@ export function productsScreenColumns(
       return (
         <VStack space="none">
           <ProductTitle doc={doc} numberOfLines={2} />
-          {traits.hasVariants(doc) ? <VariationCount count={count} /> : null}
+          {traits.hasVariants(doc) ? <VariationCount count={count} groups={traits.getVariantOptions?.(doc) ?? []} /> : null}
         </VStack>
       );
     } },
