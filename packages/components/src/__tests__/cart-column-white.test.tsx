@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { Text, View } from 'react-native';
+import { PanResponder, Text, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CartLineStrip } from '../cart/cart-line-strip';
 import { POSLayout } from '../layout/pos-layout';
@@ -16,8 +16,11 @@ afterEach(cleanup);
 
 function renderedClassName(node: Element) {
   const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  const propsKey = Object.keys(node).find((name) => name.startsWith('__reactProps$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber; alternate?: Fiber };
   let fiber = (node as unknown as Record<string, Fiber>)[key];
+  // After an update the alternate may be the fiber whose props the node holds.
+  if (fiber.memoizedProps !== (node as unknown as Record<string, unknown>)[propsKey]) fiber = fiber.alternate!;
   while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
   return fiber.memoizedProps?.className;
 }
@@ -31,9 +34,15 @@ describe('cart column and row styling', () => {
 
   it('the stacked layouts have no white cart column', () => {
     for (const tabBar of ['top', 'bottom'] as const) {
-      const { unmount } = render(<POSLayout layout="stacked" tabBar={tabBar} browseSlot={<Text>Products</Text>} cartSlot={<Text>Cart items</Text>} />);
+      const { container, unmount } = render(<POSLayout layout="stacked" tabBar={tabBar} browseSlot={<Text>Products</Text>} cartSlot={<Text>Cart items</Text>} />);
       fireEvent.click(screen.getByText('Cart'));
       expect(screen.queryByTestId('pos-cart-column')).toBeNull();
+      const root = container.firstElementChild!;
+      for (let el = screen.getByText('Cart items'); ; el = el.parentElement!) {
+        expect(renderedClassName(el)?.split(' ')).not.toContain('bg-card');
+        if (el === root) break;
+      }
+      expect(renderedClassName(root)?.split(' ')).toContain('bg-background');
       unmount();
     }
   });
@@ -43,6 +52,31 @@ describe('cart column and row styling', () => {
     const classes = renderedClassName(screen.getByTestId('cart-line-body'))?.split(' ');
     expect(classes).toContain('bg-card');
     expect(classes).not.toContain('bg-background');
+  });
+
+  it('the line body stays white while it is dragged', async () => {
+    const spy = vi.spyOn(PanResponder, 'create');
+    try {
+      render(<CartLineStrip name="Bag" onRemove={vi.fn()}>{(wrapTotal) => <View>{wrapTotal(<Text>€1.20</Text>)}</View>}</CartLineStrip>);
+      await act(async () => {});
+      const pan = spy.mock.calls[0]![0];
+      const body = screen.getByTestId('cart-line-body');
+      Object.assign(body, { setPointerCapture: vi.fn(), hasPointerCapture: vi.fn(() => true), releasePointerCapture: vi.fn() });
+      const event = { touchHistory: { mostRecentTimeStamp: 0 } } as unknown as GestureResponderEvent;
+      const gesture = { dx: 0, dy: 0, vx: 0, vy: 0, stateID: 0, moveX: 0, moveY: 0, x0: 0, y0: 0,
+        numberActiveTouches: 1, _accountsForMovesUpTo: 0 } as PanResponderGestureState;
+      act(() => pan.onPanResponderGrant!(event, gesture));
+      const dragging = renderedClassName(body)?.split(' ');
+      expect(dragging).toContain('web:select-none');
+      expect(dragging).toContain('bg-card');
+      expect(dragging).not.toContain('bg-background');
+      act(() => pan.onPanResponderTerminate!(event, gesture));
+      const ended = renderedClassName(body)?.split(' ');
+      expect(ended).not.toContain('web:select-none');
+      expect(ended).toContain('bg-card');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('each cart line is a white row with a rule under it', () => {
