@@ -101,11 +101,12 @@ describe('CashierSheet', () => {
     expect(classes).not.toContain('bg-background');
   });
 
-  it('S2: the header ✕ is a 44 px control', () => {
+  it('S2: the header ✕ is a 44 px control with no resting fill', () => {
     show();
     const classes = renderedClassName(screen.getByTestId('cashier-sheet-x'))!.split(/\s+/);
     expect(classes).toContain('h-11');
     expect(classes).toContain('w-11');
+    expect(classes).not.toContain('bg-accent');
   });
 
   it('S3: the header avatar is hidden from screen readers', () => {
@@ -274,6 +275,13 @@ describe('CashierSheet', () => {
       show({ drawer: openDrawer({ opener: { name: 'Ada Byron' } }) });
       expect(renderedClassName(screen.getByText('AB'))!.split(/\s+/)).toContain('text-primary-foreground');
     });
+
+    it("T10: the opener's avatar stays readable (not aria-hidden)", () => {
+      show({ drawer: openDrawer() });
+      const avatar = screen.getByTestId('cashier-sheet-drawer-opener').nextElementSibling;
+      expect(avatar).not.toBeNull();
+      expect(avatar!.getAttribute('aria-hidden')).toBeNull();
+    });
   });
 
   describe('hand the till to and hold notices', () => {
@@ -411,6 +419,11 @@ describe('CashierSheet', () => {
       expect(classes).not.toContain('h-10');
       expect(avatar.getAttribute('aria-hidden')).toBe('true');
       expect(renderedClassName(screen.getByText('AR'))!.split(/\s+/)).toContain('text-primary-foreground');
+    });
+
+    it('T10: a hand-to row is a button named by the cashier', () => {
+      show({ handTo: handTo({ cashiers: [{ id: 'ana', name: 'Ana Ruiz' }] }) });
+      expect(screen.getByRole('button', { name: /Ana Ruiz/ })).toBe(screen.getByTestId('cashier-sheet-hand-to-ana'));
     });
   });
 

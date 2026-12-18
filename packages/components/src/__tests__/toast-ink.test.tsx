@@ -64,14 +64,14 @@ describe('toast ink', () => {
     ['default', {}],
     ['destructive', { variant: 'destructive' }],
     ['success', { variant: 'success' }],
-  ] as const)('(TI7) %s description and title carry no opacity class', (_, props) => {
+  ] as const)('(TI7) %s root, title and description carry no opacity class', (_, props) => {
     render(
-      <Toast {...props}>
+      <Toast {...props} testID="toast-root">
         <ToastTitle>Title</ToastTitle>
         <ToastDescription>Description</ToastDescription>
       </Toast>,
     );
-    for (const el of [screen.getByText('Title'), screen.getByText('Description')]) {
+    for (const el of [screen.getByTestId('toast-root'), screen.getByText('Title'), screen.getByText('Description')]) {
       expect(classes(el)).not.toContainEqual(expect.stringMatching(/(^|:)opacity-/));
     }
   });
