@@ -52,6 +52,8 @@
       "entry": ["src/**/*.web.{ts,tsx}"]
     },
     "packages/components": {
+      // Read by scripts/icons/build-sets.mjs through require.resolve.
+      "ignoreDependencies": ["@iconify-json/hugeicons", "@iconify-json/ph", "@iconify-json/tabler"],
       // The jsdom stand-in for uniwind, loaded only through the vitest.config.ts alias (#1686).
       "entry": ["src/__tests__/uniwind-stub.ts"]
     }
