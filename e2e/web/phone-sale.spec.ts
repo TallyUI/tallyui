@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { parityShot } from './parity-shot';
 
-// The phone sale screen: v2's Products / Cart bottom tab bar (pos-phone-tab-bar.tsx), both panes kept mounted; the cart
-// ends in v2's checkout foot with the open-sale tabs under it (sale-phone.jpg), and Checkout is the whole phone body.
+// v2's register bar heads the phone sale screen. The Products / Cart bottom tab bar (pos-phone-tab-bar.tsx)
+// keeps both panes mounted. The cart ends in v2's checkout foot with the open-sale tabs under it (sale-phone.jpg),
+// and Checkout is the whole phone body.
 test.describe('Phone sale at 390x844', () => {
   test('bottom tabs switch between the catalogue and the cart', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -12,6 +13,18 @@ test.describe('Phone sale at 390x844', () => {
     await expect(bar).toBeVisible();
     const box = await bar.boundingBox();
     expect(Math.abs(box!.y + box!.height - 844)).toBeLessThanOrEqual(2);
+
+    const registerBar = page.getByTestId('register-bar');
+    await expect(registerBar).toBeVisible();
+    const registerBox = await registerBar.boundingBox();
+    expect(Math.abs(registerBox!.y)).toBeLessThanOrEqual(2);
+    await expect(page.getByTestId('register-bar-name')).toHaveText('Demo Store · Front counter');
+    await expect(page.getByTestId('register-bar-cashier')).toBeVisible();
+    await expect(page.getByTestId('register-bar-pill')).toHaveCount(0);
+    await page.getByTestId('register-bar-menu').click();
+    await expect(page.getByTestId('nav-drawer-panel')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('nav-drawer')).toHaveCount(0);
 
     await expect(page.getByTestId('pos-tab-products')).toHaveAttribute('aria-selected', 'true');
     const tile = page.getByTestId('product-tile-Shirt');
