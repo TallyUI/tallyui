@@ -61,10 +61,10 @@ it('the quantity stepper row draws v2\'s flat cells under a hairline', () => {
   }
 });
 
-it("the compact quantity panel is v2's 144 px edge-to-edge keypad", () => {
+it("the compact quantity panel is v2's 146 px edge-to-edge keypad", () => {
   open({ kind: 'quantity', commit: 'close', value: 3 });
   const panel = classes(screen.getByTestId('quantity-popover-panel'));
-  expect(panel).toContain('w-36');
+  expect(panel).toContain('w-[146px]');
   expect(panel).not.toContain('w-64');
   expect(panel).not.toContain('p-4');
   const key = classes(screen.getByTestId('quantity-popover-keypad-key-5'));
