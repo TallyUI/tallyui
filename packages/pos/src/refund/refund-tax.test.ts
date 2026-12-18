@@ -403,4 +403,31 @@ describe('refundTaxOf', () => {
       { code: 'PST', ratePpm: 90000, netMinor: 0, taxMinor: 0 },
     ]);
   });
+
+  it('RT23: a capped refund over three unequal rows splits its tax by Sainte-Laguë, not largest remainders', () => {
+    const line = { id: 'a', quantity: 10, totalMinor: 1000, taxMinor: 84, taxLines: [
+      { code: 'ST', ratePpm: 40000, amountMinor: 4 },
+      { code: 'CO', ratePpm: 10000, amountMinor: 14 },
+      { code: 'CI', ratePpm: 20000, amountMinor: 66 },
+    ] };
+    const refunds = [{ lines: [requestA] }, { lines: [requestA] }, { lines: [requestA] }];
+    expect(refundTaxOf({ lines: [line], refunds, request: [requestA] })).toStrictEqual({
+      taxMinor: 9,
+      rates: [
+        { code: 'ST', ratePpm: 40000, netMinor: 100, taxMinor: 1 },
+        { code: 'CO', ratePpm: 10000, netMinor: 100, taxMinor: 2 },
+        { code: 'CI', ratePpm: 20000, netMinor: 100, taxMinor: 6 },
+      ],
+    });
+    const unrounded = { currency: 'EUR', lines: [], refundedMinor: 426 };
+    // Largest remainders would give 1 / 1 / 5 here.
+    expect(refundTaxOf({ lines: [line], refunds, request: [requestA], unrounded })).toStrictEqual({
+      taxMinor: 7,
+      rates: [
+        { code: 'ST', ratePpm: 40000, netMinor: 0, taxMinor: 1 },
+        { code: 'CO', ratePpm: 10000, netMinor: 0, taxMinor: 2 },
+        { code: 'CI', ratePpm: 20000, netMinor: 0, taxMinor: 4 },
+      ],
+    });
+  });
 });
