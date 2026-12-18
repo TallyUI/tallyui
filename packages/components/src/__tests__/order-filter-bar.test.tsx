@@ -156,6 +156,16 @@ describe('OrderFilterBar', () => {
     expect(menu.queryAllByTestId(/-box$/)).toHaveLength(0);
   });
 
+  it("customer rows are v2's 44 px rows without a checkbox gap", () => {
+    setup();
+    press('order-filter-customer');
+    const classes = renderedClassName(screen.getByTestId('order-filter-customer-12'))?.split(' ');
+    expect(classes).toContain('min-h-11');
+    expect(classes).toContain('px-3');
+    expect(classes).not.toContain('px-2');
+    expect(classes).not.toContain('gap-2');
+  });
+
   it("the customer search sits in v2's bordered field", () => {
     setup();
     press('order-filter-customer');
@@ -163,8 +173,10 @@ describe('OrderFilterBar', () => {
     expect(field.contains(screen.getByTestId('order-filter-customer-search'))).toBe(true);
     const classes = renderedClassName(field)?.split(' ');
     expect(classes).toContain('rounded-lg');
+    expect(classes).toContain('border');
     expect(classes).toContain('border-border');
     expect(classes).toContain('h-[46px]');
+    expect(classes).not.toContain('border-2');
     expect(classes).not.toContain('border-b');
   });
 
