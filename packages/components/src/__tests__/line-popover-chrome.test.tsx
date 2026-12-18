@@ -78,6 +78,16 @@ it("the compact quantity panel is v2's 146 px edge-to-edge keypad", () => {
   expect(classes(screen.getByTestId('quantity-popover-done'))).toContain('h-12');
 });
 
+it('the compact quantity panel draws its cells\' focus ring inset', () => {
+  open({ kind: 'quantity', commit: 'close', onRemove: () => {} });
+  for (const cell of ['remove', 'step-up', 'done']) {
+    expect(classes(screen.getByTestId(`quantity-popover-${cell}`))).toContain('web:focus-visible:ring-inset');
+  }
+  cleanup();
+  open({ kind: 'price', commit: 'close' });
+  expect(classes(screen.getByTestId('price-popover-done'))).not.toContain('web:focus-visible:ring-inset');
+});
+
 it('the price panel and the apply quantity panel keep their padded size', () => {
   for (const props of [{ kind: 'price', commit: 'close' }, { kind: 'quantity' }] as const) {
     open(props);

@@ -2,6 +2,9 @@
 import { Pressable, Text, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 
+// The panel's overflow-hidden clips an outset ring, so compact cells draw it inset.
+const insetFocus = 'web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-inset web:focus-visible:ring-ring';
+
 export interface KeypadKey {
   /** What a press reports: a digit, `decimal`, `backspace`, or the caller's own key. */
   name: string;
@@ -36,7 +39,7 @@ export function Keypad({ rows, onPress, testID, className, face = 'key', flush }
       {row.map(({ name, label, text, span }) => <Pressable key={name} testID={testID && `${testID}-key-${name}`} accessibilityRole="button"
         accessibilityLabel={label} onPress={() => onPress(name)} style={{ flex: span ?? 1 }}
         className={cn(flush ? 'h-12 items-center justify-center' : 'min-h-11 items-center justify-center px-4 py-2',
-          cell ? 'rounded-md web:hover:bg-accent active:bg-accent' : 'rounded-lg bg-muted active:opacity-70')}>
+          cell ? 'rounded-md web:hover:bg-accent active:bg-accent' : 'rounded-lg bg-muted active:opacity-70', flush && insetFocus)}>
         <Text className={cell ? 'text-lg font-semibold text-popover-foreground' : 'text-xl font-semibold text-foreground'}>{text ?? label}</Text>
       </Pressable>)}
     </View>)}

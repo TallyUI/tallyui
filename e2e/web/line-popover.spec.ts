@@ -78,6 +78,21 @@ test.describe('Line price keypad over the till', () => {
 
 test.describe('Line quantity keypad, commit="close"', () => {
   const SUBPIXEL = 1;
+  test("an edge cell's keyboard focus ring is drawn inside the compact panel", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/pos/sale-charges?editor=popover&commit=close');
+    await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+    await page.getByTestId('quantity-popover-trigger').click();
+    await expect(page.getByTestId('quantity-popover')).toBeVisible();
+    await page.keyboard.press('Tab');
+    const focus = await page.evaluate(() => {
+      const el = document.activeElement!;
+      return { inside: !!el.closest('[data-testid="quantity-popover-panel"]'), shadow: getComputedStyle(el).boxShadow };
+    });
+    expect(focus.inside).toBe(true);
+    expect(focus.shadow).toContain('inset');
+  });
+
   for (const { width, height } of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     test(`a 13-digit quantity stays inside its cell at ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });

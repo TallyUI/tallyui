@@ -19,8 +19,10 @@ import { saleErrorText } from './sale-error-text';
 /** nav-drawer.tsx's focus targets. */
 const FOCUSABLE = 'button, [href], input, [tabindex]:not([tabindex="-1"])';
 const button = 'min-h-11 flex-1 items-center justify-center rounded-md border border-border px-3 py-2';
+// The panel's overflow-hidden clips an outset ring, so compact cells draw it inset.
+const insetFocus = 'web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-inset web:focus-visible:ring-ring';
 // v2's flat keypad cell for the stepper row.
-const stepCell = 'h-12 flex-1 items-center justify-center px-0 web:hover:bg-accent active:bg-accent';
+const stepCell = `h-12 flex-1 items-center justify-center px-0 web:hover:bg-accent active:bg-accent ${insetFocus}`;
 // v2's sizeFor steps down after five characters.
 const qtySize = (display: string) => (display.length <= 5 ? 'text-lg' : 'text-xs');
 
@@ -130,11 +132,12 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
 
   return <Popover.Root open={open} onOpenChange={openChange}>
     {/* Rests as v2's quiet price cell (a ghost Button): no border, a wash on hover and press. */}
+    {/* v2's button fills the 72 px Price cell with 4 px bleed per side and clips one line so long prices ellipsize before the item name. */}
     <Popover.Trigger testID={`${kind}-popover-trigger`} accessibilityLabel={kind === 'price' ? t('pos_cart.edit_price_of', { name: lineName }) : t('pos_cart.edit_quantity_of', { name: lineName })}
       className={cn('min-h-11 justify-center rounded-md px-1 web:transition-colors web:hover:bg-accent active:bg-accent',
-        kind === 'quantity' && 'max-w-11')}>
-      <Text testID={`${kind}-popover-trigger-value`} numberOfLines={kind === 'quantity' ? 1 : undefined}
-        className={cn('text-sm tabular-nums text-foreground', textClassName, kind === 'quantity' && 'max-w-full')}>{format(value)}</Text>
+        price ? '-mx-1 self-stretch items-end' : 'max-w-11')}>
+      <Text testID={`${kind}-popover-trigger-value`} numberOfLines={1}
+        className={cn('text-sm tabular-nums text-foreground', textClassName, 'max-w-full')}>{format(value)}</Text>
     </Popover.Trigger>
     {mounted ? <Popover.Portal forceMount>
       {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
