@@ -225,8 +225,10 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
               <View testID={`hero-bar-compare-${i}`} className="flex-1 rounded-sm bg-muted-foreground opacity-30"
                 style={{ height: height(compareValues[i]) }} />
             )}
-            {values[i] !== undefined && (
+            {values[i] !== undefined ? (
               <View testID={`hero-bar-${i}`} className="flex-1 rounded-sm bg-primary" style={{ height: height(values[i]) }} />
+            ) : (
+              <View testID={`hero-bar-slot-${i}`} className="flex-1" />
             )}
           </View>
         ))}

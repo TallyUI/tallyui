@@ -126,10 +126,16 @@ describe('SalesHero layout and comparison', () => {
     expect(screen.queryByTestId('hero-bar-23')).toBeNull();
     expect(get('hero-bar-compare-10')).toBeTruthy();
     expect(get('hero-bar-compare-23')).toBeTruthy();
+    expect(get('hero-bar-slot-10')).toBeTruthy();
+    expect(get('hero-bar-slot-10').parentElement).toBe(get('hero-bar-compare-10').parentElement);
+    expect(screen.queryByTestId('hero-bar-slot-9')).toBeNull();
     fireEvent.click(get('hero-chart-toggle-running'));
     expect(get('hero-bar-9')).toBeTruthy();
     expect(screen.queryByTestId('hero-bar-10')).toBeNull();
     expect(screen.queryByTestId('hero-bar-23')).toBeNull();
+    expect(get('hero-bar-slot-10')).toBeTruthy();
+    expect(get('hero-bar-slot-10').parentElement).toBe(get('hero-bar-compare-10').parentElement);
+    expect(screen.queryByTestId('hero-bar-slot-9')).toBeNull();
     expect(get('hero-bar-9').style.height).toBe('75%');
   });
 
