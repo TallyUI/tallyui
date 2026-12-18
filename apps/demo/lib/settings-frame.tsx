@@ -57,7 +57,7 @@ export function SettingsFrame(props: {
         <ScrollView className="flex-1 bg-background" contentContainerClassName="p-3">
           <View testID="settings-card" className="w-full max-w-4xl self-center rounded-lg border border-border bg-card">
             <View className="border-b border-border px-4 py-3">
-              <Text role="heading" className="text-lg font-semibold text-foreground">{title}</Text>
+              <Text role="heading" aria-level={1} className="text-lg font-semibold text-foreground">{title}</Text>
             </View>
             <View className="gap-3 p-4">{children}</View>
           </View>

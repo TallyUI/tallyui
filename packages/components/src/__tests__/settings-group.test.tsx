@@ -130,4 +130,18 @@ describe('SettingsGroup', () => {
     rerender(<SettingsGroup title="General" variant="card">{null}</SettingsGroup>);
     expect(screen.getByText('General').getAttribute('data-class')).toBe('text-sm font-semibold text-foreground');
   });
+
+  it('(SG8) the title is a level-2 heading on both variants', () => {
+    const { rerender } = render(<SettingsGroup title="General" variant="card">{null}</SettingsGroup>);
+    expect(screen.getByRole('heading', { name: 'General' }).getAttribute('aria-level')).toBe('2');
+    rerender(<SettingsGroup title="General" variant="flat">{null}</SettingsGroup>);
+    expect(screen.getByRole('heading', { name: 'General' }).getAttribute('aria-level')).toBe('2');
+  });
+
+  it('(SG9) the description and status are not headings', () => {
+    render(<SettingsGroup title="General" description="Basic settings" status="Current scale: Auto">{null}</SettingsGroup>);
+    const headings = screen.getAllByRole('heading');
+    expect(headings).toHaveLength(1);
+    expect(headings[0].textContent).toBe('General');
+  });
 });
