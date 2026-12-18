@@ -1,8 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
 import { VariantTile } from '../product/variant-tile';
+import { renderedClasses } from './fiber';
 
 // vendurepos gap 9.9c: the drill's variant tile follows the grid's Tile Fields (v2 variation-tile.tsx:136,180).
 afterEach(() => cleanup());
@@ -73,5 +74,57 @@ describe('VariantTile fields', () => {
     mount({ fields: { stock: true }, stockStatus: 'out_of_stock' });
     expect(text()).toContain('Out of Stock');
     expect(text()).not.toContain('Sold out');
+  });
+});
+
+describe('VariantTile poster', () => {
+  it('VP1: the photo fills the square above the band and the words include both chips', () => {
+    mount({ poster: true, imageUrl: 'https://example.test/tee.jpg' });
+    const face = screen.getByTestId('vt-face');
+    expect(renderedClasses(face)).toContain('bg-card');
+    const square = within(face).getByTestId('vt-square');
+    expect(renderedClasses(square)).toContain('aspect-square');
+    expect(within(square).getByTestId('vt-photo')).toBeTruthy();
+    expect(screen.queryByTestId('vt-fallback')).toBeNull();
+    const band = within(face).getByTestId('vt-band');
+    expect(square.nextElementSibling).toBe(band);
+    expect(band.style.height).toBe('48px');
+    const words = within(within(face).getByTestId('vt-words'));
+    expect(words.getByText('Tee')).toBeTruthy();
+    expect(words.getByTestId('vt-chips').textContent).toBe('RedL');
+    expect(words.getByText('€20.00')).toBeTruthy();
+  });
+
+  it('VP2: without an image the initial sits on a tint with no scrim', () => {
+    mount({ poster: true });
+    expect(screen.getByTestId('vt-fallback').textContent).toBe('T');
+    expect(renderedClasses(screen.getByTestId('vt-face'))).toContain('bg-primary/10');
+    expect(screen.queryByTestId('vt-photo')).toBeNull();
+    expect(screen.queryByTestId('vt-words-plateau')).toBeNull();
+  });
+
+  it('VP3: only the poster price is bold', () => {
+    mount({ poster: true });
+    expect(renderedClasses(screen.getByText('€20.00'))).toEqual(expect.arrayContaining(['font-bold', 'text-foreground']));
+    cleanup();
+    mount();
+    expect(renderedClasses(screen.getByText('€20.00'))).not.toContain('font-bold');
+  });
+
+  it('VP4: a poster with every field off has no words and a card has no poster face', () => {
+    mount({ poster: true, fields: { name: false, price: false, sku: false, barcode: false, stock: false } });
+    expect(screen.getByTestId('vt-face')).toBeTruthy();
+    expect(screen.queryByTestId('vt-words')).toBeNull();
+    cleanup();
+    mount();
+    expect(screen.queryByTestId('vt-face')).toBeNull();
+  });
+
+  it('VP5: a poster shows the in-cart count and handles a press once', () => {
+    const onPress = vi.fn();
+    mount({ poster: true, inCart: 2, onPress });
+    expect(screen.getByTestId('vt-in-cart').textContent).toBe('2');
+    fireEvent.click(tile());
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 });

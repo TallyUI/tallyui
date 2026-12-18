@@ -81,6 +81,20 @@ describe('OrderFilterBar', () => {
       'Select Customer', 'Select Cashier', 'Created via', 'Select register', 'Date range']);
   });
 
+  it('SC1: select pills draw no chevron, off or on', () => {
+    const ids = ['order-filter-status', 'order-filter-payment-method', 'order-filter-store', 'order-filter-register'];
+    setup();
+    for (const id of ids) {
+      expect(screen.getByTestId(id).querySelector('svg')).toBeNull();
+    }
+    cleanup();
+    setup({ value: { status: 'completed', paymentMethod: 'stripe', storeId: '2', registerId: 'reg-1' } });
+    for (const id of ids) {
+      expect(screen.getByTestId(id).querySelector('svg')).toBeNull();
+      expect(screen.getByTestId(`${id}-remove`)).toBeTruthy();
+    }
+  });
+
   it('hides a pill whose field the connector does not support, and shows only the store groups it supports', () => {
     setup({ fields: ['status', 'createdVia', 'dateRange'] });
     expect(chipIds()).toEqual(['order-filter-status', 'order-filter-store', 'order-filter-date']);

@@ -21,6 +21,12 @@ const columns = [
 const table = (props: Partial<ProductTableProps> = {}) => render(<ProductTable items={items} columns={columns} resizableColumns {...props} />);
 const head = (id: string) => screen.getByTestId('product-table-head-' + id);
 const handle = () => screen.getByTestId('product-table-resize-a');
+// jsdom's focus events do not move :focus-visible, so a test says whether the focus is keyboard focus.
+const focusVisible = (visible: boolean) => {
+  const node = handle();
+  Object.defineProperty(node, 'matches', { configurable: true,
+    value: (selector: string) => selector === ':focus-visible' ? visible : Element.prototype.matches.call(node, selector) });
+};
 const press = (key: string) => !fireEvent.keyDown(handle(), { key });
 function layout() {
   act(() => {
@@ -222,7 +228,7 @@ it('W5: every skeleton row respects the fixed column width', () => {
   }
 });
 
-it('C-bar: the bar is hidden at rest on the web and shows on hover, focus and drag', () => {
+it('C-bar: the bar is hidden at rest on the web, shows on hover and keyboard focus, and drag wins over both', () => {
   table();
   layout();
   const bar = screen.getByTestId('product-table-resize-a-bar');
@@ -234,13 +240,34 @@ it('C-bar: the bar is hidden at rest on the web and shows on hover, focus and dr
   fireEvent.pointerLeave(handle());
   expect(bar.getAttribute('data-class')).toContain('bg-transparent');
 
+  focusVisible(true);
   fireEvent.focus(handle());
   expect(bar.getAttribute('data-class')).toContain('bg-border');
   fireEvent.blur(handle());
   expect(bar.getAttribute('data-class')).toContain('bg-transparent');
 
+  fireEvent.pointerEnter(handle());
+  focusVisible(true);
+  fireEvent.focus(handle());
   grant();
   expect(bar.getAttribute('data-class')).toContain('bg-primary');
+  expect(bar.getAttribute('data-class')).not.toContain('bg-border');
   release(0);
+  expect(bar.getAttribute('data-class')).toContain('bg-border');
+  fireEvent.pointerLeave(handle());
+  fireEvent.blur(handle());
+  expect(bar.getAttribute('data-class')).toContain('bg-transparent');
+});
+
+it('C-bar2: a mouse focus leaves the bar hidden until a key is pressed', () => {
+  table();
+  layout();
+  const bar = screen.getByTestId('product-table-resize-a-bar');
+  focusVisible(false);
+  fireEvent.focus(handle());
+  expect(bar.getAttribute('data-class')).toContain('bg-transparent');
+  press('ArrowRight');
+  expect(bar.getAttribute('data-class')).toContain('bg-border');
+  fireEvent.blur(handle());
   expect(bar.getAttribute('data-class')).toContain('bg-transparent');
 });

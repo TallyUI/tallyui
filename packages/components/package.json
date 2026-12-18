@@ -50,6 +50,9 @@
     "@tallyui/pos": "workspace:*"
   },
   "devDependencies": {
+    "@iconify-json/hugeicons": "1.2.35",
+    "@iconify-json/ph": "1.2.2",
+    "@iconify-json/tabler": "1.2.42",
     "@tallyui/connector-medusa": "workspace:*",
     "@tallyui/connector-vendure": "workspace:*",
     "@tallyui/connector-woocommerce": "workspace:*",

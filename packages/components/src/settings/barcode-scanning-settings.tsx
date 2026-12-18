@@ -4,6 +4,7 @@
  * Port of WCPOS v2 `packages/core/src/screens/main/settings/barcode-scanning/settings.tsx`, its first section;
  * the labels are v2's English strings from core.json. Props-only: the app passes the values and saves each patch,
  * as v2 saves every change at once (there is no Save button).
+ * As in v2's `SettingsSection`, the sections are flat with a rule between them.
  *
  * The optional `sound` prop draws v2's Sound section while the app plays the sounds and stores the values.
  * Left out, each a later row: Android registration, manual Bluetooth UUID entry, the Electron device chooser, Bluetooth LE connections,
@@ -21,7 +22,7 @@ import { Input } from '../ui/input';
 import { Notice } from '../ui/notice';
 import { Text } from '../ui/text';
 import { BarcodeInputSources } from './barcode-input-sources';
-import { BARCODE_LABEL_COLUMN as LABEL_COLUMN, BARCODE_LABEL as LABEL } from './barcode-row-classes';
+import { BARCODE_LABEL_COLUMN as LABEL_COLUMN, BARCODE_LABEL as LABEL, BARCODE_SECTION_DIVIDER } from './barcode-row-classes';
 import { BarcodeSoundSection } from './barcode-sound-section';
 import { BarcodeTestHistory, BarcodeTimingChart } from './barcode-test-history';
 import { SettingsGroup } from './settings-group';
@@ -148,7 +149,7 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
   const analysis = test?.analysis;
   const avg = analysis ? Math.round(analysis.avgGapMs) : 0;
   return (<>
-    <SettingsGroup title={t('barcode_scanning.scanning')} className={className}>
+    <SettingsGroup title={t('barcode_scanning.scanning')} variant="flat" className={className}>
       <SettingsRow label={t(THRESHOLD)} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
         <CountField testID="settings-barcode-threshold" label={t(THRESHOLD)} value={values.threshold}
           onValue={(threshold) => onChange({ threshold })} />
@@ -169,11 +170,11 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
     {sound && <BarcodeSoundSection {...sound} />}
     {inputSources && <BarcodeInputSources {...inputSources} />}
     {test && (
-      <SettingsGroup title={t('barcode_scanning.test_title')}>
+      <SettingsGroup title={t('barcode_scanning.test_title')} variant="flat" className={BARCODE_SECTION_DIVIDER} testID="barcode-test">
         {test.capture}
         {analysis && test.keys && <BarcodeTimingChart analysis={analysis} keys={test.keys} threshold={values.threshold} />}
         {analysis && (
-          <View testID="barcode-test-verdict" className="gap-3 p-4">
+          <View testID="barcode-test-verdict" className="gap-3 py-4">
             {analysis.detectedAsScan ? (
               <>
                 <View className="flex-row items-center gap-2">
@@ -219,7 +220,7 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
         )}
         {test.history && test.history.length > 0 && <BarcodeTestHistory history={test.history} />}
         {test.onOpenTroubleshooting && (
-          <View className="px-4 pb-4">
+          <View className="pb-4">
             <Button testID="barcode-test-troubleshooting-link" variant="link" size="sm" role="link" className="h-11 self-start gap-1 px-0"
               onPress={test.onOpenTroubleshooting}>
               <Text className="text-xs">{t('barcode_scanning.troubleshooting')}</Text>

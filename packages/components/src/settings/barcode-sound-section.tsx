@@ -5,7 +5,7 @@ import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import { Slider } from '../ui/slider';
 import { Switch } from '../ui/switch';
 import { Text } from '../ui/text';
-import { BARCODE_LABEL_COLUMN, BARCODE_LABEL } from './barcode-row-classes';
+import { BARCODE_LABEL_COLUMN, BARCODE_LABEL, BARCODE_SECTION_DIVIDER } from './barcode-row-classes';
 import type { BarcodeSoundProps, BarcodeSoundTheme } from './barcode-scanning-settings';
 import { SettingsGroup } from './settings-group';
 import { SettingsRow } from './settings-row';
@@ -24,18 +24,18 @@ const THEMES = [
 export function BarcodeSoundSection({ values, onChange, onTest }: BarcodeSoundProps) {
   const t = useT();
   return (
-    <SettingsGroup title={t('barcode_sound.title')} testID="barcode-sound">
+    <SettingsGroup title={t('barcode_sound.title')} variant="flat" className={BARCODE_SECTION_DIVIDER} testID="barcode-sound">
       <SettingsRow label={t('barcode_sound.play_on_scan')} labelColumnClassName={BARCODE_LABEL_COLUMN} labelClassName={BARCODE_LABEL} action={
         <Switch testID="barcode-sound-enabled" accessibilityLabel={t('barcode_sound.play_on_scan')} checked={values.enabled}
           onCheckedChange={(enabled) => onChange({ enabled })} />
       } />
       {values.enabled && (
         <View testID="barcode-sound-options">
-          <Text className="pl-8 pr-4 pt-3 text-sm font-medium text-foreground">{t('barcode_sound.theme')}</Text>
+          <Text className="pl-4 pt-3 text-sm font-medium text-foreground">{t('barcode_sound.theme')}</Text>
           <RadioGroup className="gap-0" aria-label={t('barcode_sound.theme')} value={values.theme}
             onValueChange={(theme) => onChange({ theme: theme as BarcodeSoundTheme })}>
             {THEMES.map(({ theme, labelKey, descriptionKey }) => (
-              <View key={theme} className="flex-row items-center gap-3 px-4 py-3">
+              <View key={theme} className="flex-row items-center gap-3 pl-4 py-3">
                 <RadioGroupItem value={theme} testID={`barcode-sound-theme-${theme}`} aria-label={t(labelKey)} />
                 <View className="flex-1 gap-0.5">
                   <Text className="text-sm font-medium text-foreground" onPress={() => {

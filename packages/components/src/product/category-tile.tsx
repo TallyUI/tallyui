@@ -7,9 +7,8 @@ import { CategoryIcon } from '../ui/icon/category-icon';
 import { ChevronLeftIcon } from '../ui/icon/chevron-left-icon';
 import { ViewGridIcon } from '../ui/icon/view-grid-icon';
 import { useT } from '../i18n';
+import { POSTER_BAND, PosterWords } from './poster-words';
 
-// v2's POSTER_BAND (48 px) matches the Catalogue's poster band.
-const POSTER_BAND = 48;
 // Literal classes, so the stylesheet keeps them (v2 poster-tile/style.ts TINTS).
 const TINTS = ['bg-tile-tint-0', 'bg-tile-tint-1', 'bg-tile-tint-2', 'bg-tile-tint-3', 'bg-tile-tint-4', 'bg-tile-tint-5'] as const;
 /** Modulo six, a digits-only key counts as its number (as v2 does for numeric ids); other keys use the sum of their UTF-16 code units. */
@@ -93,10 +92,10 @@ export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, s
           )}
         </View>
         <View testID={`${id}-band`} style={{ height: POSTER_BAND }} />
-        <View className={cn('absolute inset-x-0 bottom-0 px-2.5 py-2', photo && 'bg-card/80')}>
+        <PosterWords scrim={!!photo} testID={`${id}-words`}>
           <Text className={cn('font-bold', filled ? 'text-primary-foreground' : 'text-foreground')} numberOfLines={2}>{name}</Text>
           {count !== undefined && count > 0 ? <Text className={cn('text-xs', filled ? 'text-primary-foreground' : tinted ? 'text-foreground' : 'text-muted-foreground')}>{t('pos_products.n_products', { count })}</Text> : null}
-        </View>
+        </PosterWords>
         {mark ? (
           <View testID={`${id}-mark`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
             className={cn('absolute top-2 left-2', photo && 'size-6 items-center justify-center rounded-full border border-border bg-card')}>

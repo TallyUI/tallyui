@@ -1,28 +1,23 @@
 // Generates the ready-made icon sets in src/ui/icon/sets from Iconify collections.
 // Ported from WCPOS v2 packages/components/scripts/icons/build-sets.mjs (MIT, WCPOS), without svgr.
-// Run with `pnpm --filter @tallyui/components icons:build` (needs the npm registry); commit the output.
-import { execFileSync } from 'node:child_process';
+// `pnpm --filter @tallyui/components icons:build` reads pinned devDependencies (no network).
+// build-sets.test.ts fails when the committed sets differ from a fresh build.
 import fs from 'node:fs';
-import os from 'node:os';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// Package pins are WCPOS v2's.
+// WCPOS v2's versions are pinned in packages/components/package.json devDependencies.
 const FAMILIES = {
-  tabler: { pkg: '@iconify-json/tabler@1.2.42', licenseFrom: '@tabler/icons@3.55.0', strokeFrom: '2', strokeTo: '1.5', note: 'Tabler strokes modified from width 2 to 1.5.' },
-  hugeicons: { pkg: '@iconify-json/hugeicons@1.2.35', licenseFrom: '@hugeicons/core-free-icons@4.4.0' },
-  phosphor: { pkg: '@iconify-json/ph@1.2.2', licenseFrom: '@phosphor-icons/core@2.1.1' },
+  tabler: { pkg: '@iconify-json/tabler', licenseFrom: '@tabler/icons@3.55.0', strokeFrom: '2', strokeTo: '1.5', note: 'Tabler strokes modified from width 2 to 1.5.' },
+  hugeicons: { pkg: '@iconify-json/hugeicons', licenseFrom: '@hugeicons/core-free-icons@4.4.0' },
+  phosphor: { pkg: '@iconify-json/ph', licenseFrom: '@phosphor-icons/core@2.1.1' },
 };
 const elements = { g: 'G', path: 'Path', circle: 'Circle', ellipse: 'Ellipse', line: 'Line', polyline: 'Polyline', polygon: 'Polygon', rect: 'Rect' };
 const scripts = path.dirname(fileURLToPath(import.meta.url));
 const iconDir = path.resolve(scripts, '../../src/ui/icon');
 const sets = path.join(iconDir, 'sets');
-const source = fs.readFileSync(path.join(iconDir, 'icon-set.tsx'), 'utf8');
-const literal = source.match(/ICON_NAMES = \[([\s\S]*?)\] as const/)?.[1] ?? '';
-const names = Array.from(literal.matchAll(/'([^']+)'/g), (match) => match[1]);
-if (!names.length) throw new Error('No ICON_NAMES found in icon-set.tsx');
-const licenses = ['# Icon sets', ''];
-const licenseSections = [];
+const require = createRequire(import.meta.url);
 const capitalize = (name) => name[0].toUpperCase() + name.slice(1);
 
 function bodyToJsx(body, label, used) {
@@ -48,24 +43,29 @@ function bodyToJsx(body, label, used) {
   return lines.join('\n');
 }
 
-for (const [family, { pkg, licenseFrom, strokeFrom, strokeTo, note }] of Object.entries(FAMILIES)) {
-  if (!licenseFrom) throw new Error(`${family}: missing licenseFrom`);
-  const licenseFile = path.join(scripts, 'licenses', `${family}.txt`);
-  if (!fs.existsSync(licenseFile)) throw new Error(`${family}: missing scripts/icons/licenses/${family}.txt`);
-  licenseSections.push('', `## ${family}`, '', `Licence text from ${licenseFrom}:`, '', fs.readFileSync(licenseFile, 'utf8').trimEnd());
-  const map = JSON.parse(fs.readFileSync(path.join(scripts, 'maps', `${family}.json`), 'utf8'));
-  const missing = names.filter((name) => !Object.hasOwn(map, name));
-  const extra = Object.keys(map).filter((name) => !names.includes(name));
-  if (missing.length || extra.length) throw new Error(`${family} map: missing [${missing}], extra [${extra}]`);
+export function buildSets() {
+  const source = fs.readFileSync(path.join(iconDir, 'icon-set.tsx'), 'utf8');
+  const literal = source.match(/ICON_NAMES = \[([\s\S]*?)\] as const/)?.[1] ?? '';
+  const names = Array.from(literal.matchAll(/'([^']+)'/g), (match) => match[1]);
+  if (!names.length) throw new Error('No ICON_NAMES found in icon-set.tsx');
+  const licenses = ['# Icon sets', ''];
+  const licenseSections = [];
+  const files = {};
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tallyui-icons-'));
-  try {
-    const stdout = execFileSync('npm', ['pack', pkg, '--silent', '--pack-destination', tmp, '--cache', path.join(tmp, 'cache')]);
-    const tarball = path.join(tmp, stdout.toString().trim().split('\n').at(-1).trim());
-    execFileSync('tar', ['-xzf', tarball, '-C', tmp]);
-    const readJson = (file) => JSON.parse(fs.readFileSync(path.join(tmp, 'package', file), 'utf8'));
+  for (const [family, { pkg: packageName, licenseFrom, strokeFrom, strokeTo, note }] of Object.entries(FAMILIES)) {
+    if (!licenseFrom) throw new Error(`${family}: missing licenseFrom`);
+    const licenseFile = path.join(scripts, 'licenses', `${family}.txt`);
+    if (!fs.existsSync(licenseFile)) throw new Error(`${family}: missing scripts/icons/licenses/${family}.txt`);
+    licenseSections.push('', `## ${family}`, '', `Licence text from ${licenseFrom}:`, '', fs.readFileSync(licenseFile, 'utf8').trimEnd());
+    const map = JSON.parse(fs.readFileSync(path.join(scripts, 'maps', `${family}.json`), 'utf8'));
+    const missing = names.filter((name) => !Object.hasOwn(map, name));
+    const extra = Object.keys(map).filter((name) => !names.includes(name));
+    if (missing.length || extra.length) throw new Error(`${family} map: missing [${missing}], extra [${extra}]`);
+
+    const readJson = (file) => JSON.parse(fs.readFileSync(require.resolve(`${packageName}/${file}`), 'utf8'));
     const collection = readJson('icons.json');
     const manifest = readJson('package.json');
+    const pkg = `${manifest.name}@${manifest.version}`;
     const info = collection.info ?? readJson(manifest.iconSet.info);
     function iconData(key) {
       const alias = collection.aliases?.[key];
@@ -104,15 +104,17 @@ export const ${family}IconSet: Required<IconSet> = {
 ${names.map((name) => `  ${name}: ${functionName(name)},`).join('\n')}
 };
 `;
-    fs.mkdirSync(sets, { recursive: true });
-    fs.writeFileSync(path.join(sets, `${family}.tsx`), output);
+    files[`${family}.tsx`] = output;
     const licenseUrl = info.license.url ? ` (${info.license.url})` : '';
     licenses.push(`- ${family}: ${info.name} by ${info.author.name}, ${info.license.title}${licenseUrl}, from ${pkg}.`);
     if (note) licenses.push(`  - ${note}`);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
   }
+  licenses.push('', 'Generated by packages/components/scripts/icons/build-sets.mjs, ported from WCPOS v2 (MIT, WCPOS).', ...licenseSections, '');
+  // A LICENSE* file in `files` stops pnpm pack from copying the root LICENSE.
+  return { ...files, 'NOTICE.md': licenses.join('\n') };
 }
-licenses.push('', 'Generated by packages/components/scripts/icons/build-sets.mjs, ported from WCPOS v2 (MIT, WCPOS).', ...licenseSections, '');
-// A LICENSE* file in `files` stops pnpm pack from copying the root LICENSE.
-fs.writeFileSync(path.join(sets, 'NOTICE.md'), licenses.join('\n'));
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  fs.mkdirSync(sets, { recursive: true });
+  for (const [file, contents] of Object.entries(buildSets())) fs.writeFileSync(path.join(sets, file), contents);
+}

@@ -12,7 +12,7 @@ import { createSvgIcon } from '../ui/icon/svg-icon';
 import { IconButton } from '../ui/icon-button';
 import { Input } from '../ui/input';
 import { Text } from '../ui/text';
-import { BARCODE_LABEL_COLUMN, BARCODE_LABEL } from './barcode-row-classes';
+import { BARCODE_LABEL_COLUMN, BARCODE_LABEL, BARCODE_SECTION_DIVIDER } from './barcode-row-classes';
 import type { BarcodeScanningSettingsProps } from './barcode-scanning-settings';
 import { SettingsGroup } from './settings-group';
 import { SettingsRow } from './settings-row';
@@ -75,10 +75,11 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
     }
   }
   return (
-    <SettingsGroup title={t('barcode_sources.title')} testID="barcode-input-sources" description={empty
+    <SettingsGroup title={t('barcode_sources.title')} variant="flat" className={BARCODE_SECTION_DIVIDER}
+      testID="barcode-input-sources" description={empty
       ? t('barcode_sources.empty_description')
       : undefined}>
-      {empty && <Text testID="scanner-no-setup-needed" className="px-4 py-3 text-sm text-muted-foreground">{t('barcode_sources.no_setup_hint')}</Text>}
+      {empty && <Text testID="scanner-no-setup-needed" className="py-3 text-sm font-medium text-foreground">{t('barcode_sources.no_setup_hint')}</Text>}
       {profiles.map((profile) => {
         const { connectionType, deviceKey, vendorId, productId, serviceUuid } = profile;
         const id = `scanner-profile-${deviceKey}`;
@@ -88,7 +89,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
         const connected = connectionType !== 'keyboard' && (deviceKey === hid.connectedDeviceKey || deviceKey === serial.connectedDeviceKey);
         const status = scannerStatusLabel(connectionType, connected, t);
         return (
-          <View key={deviceKey} testID={id} className="gap-3 px-4 py-3 sm:flex-row sm:items-center">
+          <View key={deviceKey} testID={id} className="gap-3 py-3 sm:flex-row sm:items-center">
             <View className="flex-1 gap-0.5">
               <Text className="text-sm font-medium text-foreground">{profile.name || profile.deviceName || typeLabel}</Text>
               <Text testID={`${id}-detail`} className="text-xs text-muted-foreground">
@@ -113,11 +114,11 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
           </View>
         );
       })}
-      {!empty && <Text testID="scanner-registered-hint" className="px-4 py-3 text-xs text-muted-foreground">
+      {!empty && <Text testID="scanner-registered-hint" className="py-3 text-xs text-muted-foreground">
         {t('barcode_sources.registered_description')}
       </Text>}
       {onOpenGuide && (
-        <View className="px-4 pb-4">
+        <View className="pb-4">
           <Button testID="scanner-setup-guide-link" variant="link" size="sm" role="link" className="h-11 self-start gap-1 px-0" onPress={onOpenGuide}>
             <Text className="text-xs">{t('barcode_sources.guide')}</Text>
             <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
