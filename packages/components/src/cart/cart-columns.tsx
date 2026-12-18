@@ -126,7 +126,7 @@ export function CartColumnHeads({ showPrice = true, columns, picking = false, cl
   return (
     <View role="row" className={cn('flex-row border-b border-border', className)} {...props}>
       {cartColumnSlots(columns, { showPrice }).map((id) => id === 'fill' ? <View key={id} className="flex-1" /> : (
-        <View key={id} role="columnheader" className={cn('h-9 justify-center', (picking && id === 'quantity' ? CART_PICKING_QUANTITY : CART_COLUMNS[id]).head)}>
+        <View key={id} role="columnheader" className={cn('h-11 justify-center', (picking && id === 'quantity' ? CART_PICKING_QUANTITY : CART_COLUMNS[id]).head)}>
           {label(id) ? <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{label(id)}</Text> : null}
         </View>
       ))}
