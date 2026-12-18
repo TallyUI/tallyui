@@ -59,7 +59,7 @@ export default function PrintingSettingsScreen() {
       {/* The form scrolls inside the dialog on short screens, as the address editor in customer-dropdown. */}
       <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
         <DialogContent testID="printer-form-dialog" className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>
-          <DialogHeader><DialogTitle>{editing === 'new' ? 'Add Printer' : 'Edit Printer'}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{editing === 'new' ? 'Add printer' : 'Edit printer'}</DialogTitle></DialogHeader>
           <ScrollView className="flex-1" testID="printer-form-body">{editing !== null && (
             <PrinterForm key={editing === 'new' ? 'new' : editing.id} printer={editing === 'new' ? undefined : editing}
               onCancel={() => setEditing(null)} onSave={(draft) => {

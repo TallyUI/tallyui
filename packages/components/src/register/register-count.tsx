@@ -270,162 +270,162 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
     <View testID="register-count" className={cn('bg-card flex-1 rounded-md', className)}>
       {/* A host shorter than header + list minimum + footer scrolls the whole count; a tall host leaves header and footer pinned. */}
       <ScrollView testID="count-frame" className="flex-1" contentContainerClassName="flex-grow" keyboardShouldPersistTaps="handled">
-      {/* Pinned above the scroll, as the footer is below it: the way back stays in view while the tiles scroll (v2's dialog header). */}
-      <View testID="count-header" className="min-h-11 flex-row items-center gap-3 border-b border-border px-4 py-3">
-        <IconButton testID="count-back" variant="ghost" size="lg" accessibilityLabel={t('register_count.back_to_selling')} disabled={busy}
-          onPress={() => attempt(() => saving(actions.backToSelling))}>
-          <ChevronLeftIcon size={18} />
-        </IconButton>
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-muted">
-          <CashRegisterIcon size={18} />
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text testID="count-title" role="heading" aria-level={2} className="text-lg font-semibold" numberOfLines={1}>{registerName ? t('register_count.title_close', { name: registerName }) : t('register_count.title')}</Text>
-          {!!description && <Text testID="count-description" className="text-sm text-muted-foreground" numberOfLines={1}>{description}</Text>}
-        </View>
-      </View>
-      <ScrollView testID="count-scroll" className="flex-1 basis-0 min-h-32" contentContainerClassName="gap-3 p-4" nestedScrollEnabled>
-        <Label testID="count-amount-label" nativeID={AMOUNT_LABEL_ID}>
-          {t('register_count.cash_counted')}
-        </Label>
-        {/* The region: a blur leaving the field or a key for a target outside it collapses the keypad. */}
-        <View ref={regionRef} testID="count-entry" className="gap-3" onBlur={leaveRegion}>
-        {/* v2's count: the amount is a hero figure typed in place, its currency symbol in the field. */}
-        <Input className="h-16">
-          <Input.Left>
-            <Text testID="count-amount-symbol" className="text-2xl text-muted-foreground tabular-nums">
-              {currencySymbol(currency)}
-            </Text>
-          </Input.Left>
-          <Input.Field
-            testID="count-amount"
-            className="text-4xl font-bold tabular-nums pl-1.5 placeholder:font-normal"
-            placeholder={moneyInputText(0, currency, format)}
-            value={displayAmount}
-            onChangeText={(value) => {
-              // Typing clears the tiles, and a later tile tap replaces the typed amount (LEDGER 65).
-              setPieces({});
-              setCashText(value);
-            }}
-            keyboardType="decimal-pad"
-            accessibilityLabel={t('register_count.cash_counted')}
-            accessibilityLabelledBy={AMOUNT_LABEL_ID}
-            onBlur={leaveRegion}
-            onFocus={() => setKeypadOpen(true)}
-            onPressIn={() => setKeypadOpen(true)}
-          />
-        </Input>
-        {keypadOpen ? (
-          <View testID="count-keypad">
-            <Keypad testID="count" rows={decimalRows(t, digits, separator)} onPress={pressKey} />
+        {/* Above the tile list, as the footer is below it: on a tall host the way back stays in view while the tiles scroll (v2's dialog header). */}
+        <View testID="count-header" className="min-h-11 flex-row items-center gap-3 border-b border-border px-4 py-3">
+          <IconButton testID="count-back" variant="ghost" size="lg" accessibilityLabel={t('register_count.back_to_selling')} disabled={busy}
+            onPress={() => attempt(() => saving(actions.backToSelling))}>
+            <ChevronLeftIcon size={18} />
+          </IconButton>
+          <View className="h-9 w-9 items-center justify-center rounded-full bg-muted">
+            <CashRegisterIcon size={18} />
           </View>
-        ) : (
-          <Text testID="count-tap-to-change" className="text-muted-foreground">{t('register_count.tap_to_edit')}</Text>
-        )}
-        </View>
-        {/* v2's result box: Expected, then a tinted band with the word and the unsigned amount. */}
-        {!blind && valid && (
-          <View testID="count-result" className="overflow-hidden rounded-lg border border-border">
-            <View className="min-h-11 flex-row items-center justify-between px-3">
-              <Text className="text-muted-foreground">{t('register_count.expected')}</Text>
-              <Text testID="count-expected" className="tabular-nums">{formatMoney({ amount: expected.cash ?? 0, currency })}</Text>
-            </View>
-            <View testID="count-band" className={cn('min-h-11 flex-row items-center justify-between px-3', BAND[tone].band)}>
-              <Text testID="count-result-word" className={cn('font-semibold', BAND[tone].text)}>{t(BAND[tone].wordKey)}</Text>
-              <Text testID="count-variance" className="font-semibold tabular-nums">{formatMoney({ amount: Math.abs(variance), currency })}</Text>
-            </View>
+          <View className="min-w-0 flex-1">
+            <Text testID="count-title" role="heading" aria-level={2} className="text-lg font-semibold" numberOfLines={1}>{registerName ? t('register_count.title_close', { name: registerName }) : t('register_count.title')}</Text>
+            {!!description && <Text testID="count-description" className="text-sm text-muted-foreground" numberOfLines={1}>{description}</Text>}
           </View>
-        )}
-        {/* v2's count note, blind or not; the store keeps a blank one as null. */}
-        {/* Caps input at the count note's wire limit (#1218); the till still cuts at 1000 code points before sending. */}
-        <Label testID="count-note-label" nativeID="count-note-label">{t('register_count.note')}</Label>
-        <Input>
-          <Input.Field
-            testID="count-note"
-            maxLength={COUNT_NOTE_MAX_CODE_POINTS}
-            placeholder={t('register_count.note_placeholder')}
-            value={note}
-            onChangeText={setNote}
-            accessibilityLabelledBy="count-note-label"
-          />
-        </Input>
-        <Button
-          testID="count-denominations"
-          variant="ghost"
-          className="min-h-11 flex-row justify-start gap-2 self-start px-0"
-          aria-expanded={notesOpen}
-          onPress={() => setNotesOpen(!notesOpen)}
-        >
-          <View className="text-muted-foreground">{notesOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
-          <Text>{t('register_count.by_notes_and_coins')}</Text>
-        </Button>
-        {notesOpen && (
-        <View testID="count-denomination-tiles" className="gap-2">
-          <DenominationGrid currency={currency} pieces={pieces} onAdd={addPieces} />
+        </View>
+        <ScrollView testID="count-scroll" className="flex-1 basis-0 min-h-32" contentContainerClassName="gap-3 p-4" nestedScrollEnabled>
+          <Label testID="count-amount-label" nativeID={AMOUNT_LABEL_ID}>
+            {t('register_count.cash_counted')}
+          </Label>
+          {/* The region: a blur leaving the field or a key for a target outside it collapses the keypad. */}
+          <View ref={regionRef} testID="count-entry" className="gap-3" onBlur={leaveRegion}>
+          {/* v2's count: the amount is a hero figure typed in place, its currency symbol in the field. */}
+          <Input className="h-16">
+            <Input.Left>
+              <Text testID="count-amount-symbol" className="text-2xl text-muted-foreground tabular-nums">
+                {currencySymbol(currency)}
+              </Text>
+            </Input.Left>
+            <Input.Field
+              testID="count-amount"
+              className="text-4xl font-bold tabular-nums pl-1.5 placeholder:font-normal"
+              placeholder={moneyInputText(0, currency, format)}
+              value={displayAmount}
+              onChangeText={(value) => {
+                // Typing clears the tiles, and a later tile tap replaces the typed amount (LEDGER 65).
+                setPieces({});
+                setCashText(value);
+              }}
+              keyboardType="decimal-pad"
+              accessibilityLabel={t('register_count.cash_counted')}
+              accessibilityLabelledBy={AMOUNT_LABEL_ID}
+              onBlur={leaveRegion}
+              onFocus={() => setKeypadOpen(true)}
+              onPressIn={() => setKeypadOpen(true)}
+            />
+          </Input>
+          {keypadOpen ? (
+            <View testID="count-keypad">
+              <Keypad testID="count" rows={decimalRows(t, digits, separator)} onPress={pressKey} />
+            </View>
+          ) : (
+            <Text testID="count-tap-to-change" className="text-muted-foreground">{t('register_count.tap_to_edit')}</Text>
+          )}
+          </View>
+          {/* v2's result box: Expected, then a tinted band with the word and the unsigned amount. */}
+          {!blind && valid && (
+            <View testID="count-result" className="overflow-hidden rounded-lg border border-border">
+              <View className="min-h-11 flex-row items-center justify-between px-3">
+                <Text className="text-muted-foreground">{t('register_count.expected')}</Text>
+                <Text testID="count-expected" className="tabular-nums">{formatMoney({ amount: expected.cash ?? 0, currency })}</Text>
+              </View>
+              <View testID="count-band" className={cn('min-h-11 flex-row items-center justify-between px-3', BAND[tone].band)}>
+                <Text testID="count-result-word" className={cn('font-semibold', BAND[tone].text)}>{t(BAND[tone].wordKey)}</Text>
+                <Text testID="count-variance" className="font-semibold tabular-nums">{formatMoney({ amount: Math.abs(variance), currency })}</Text>
+              </View>
+            </View>
+          )}
+          {/* v2's count note, blind or not; the store keeps a blank one as null. */}
+          {/* Caps input at the count note's wire limit (#1218); the till still cuts at 1000 code points before sending. */}
+          <Label testID="count-note-label" nativeID="count-note-label">{t('register_count.note')}</Label>
+          <Input>
+            <Input.Field
+              testID="count-note"
+              maxLength={COUNT_NOTE_MAX_CODE_POINTS}
+              placeholder={t('register_count.note_placeholder')}
+              value={note}
+              onChangeText={setNote}
+              accessibilityLabelledBy="count-note-label"
+            />
+          </Input>
           <Button
-            testID="count-clear"
+            testID="count-denominations"
             variant="ghost"
-            className="min-h-11 self-end"
-            onPress={() => {
-              setPieces({});
-              setCashText(moneyInputText(0, currency, format));
-            }}
+            className="min-h-11 flex-row justify-start gap-2 self-start px-0"
+            aria-expanded={notesOpen}
+            onPress={() => setNotesOpen(!notesOpen)}
           >
-            <Text>{t('register_count.clear')}</Text>
+            <View className="text-muted-foreground">{notesOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
+            <Text>{t('register_count.by_notes_and_coins')}</Text>
+          </Button>
+          {notesOpen && (
+          <View testID="count-denomination-tiles" className="gap-2">
+            <DenominationGrid currency={currency} pieces={pieces} onAdd={addPieces} />
+            <Button
+              testID="count-clear"
+              variant="ghost"
+              className="min-h-11 self-end"
+              onPress={() => {
+                setPieces({});
+                setCashText(moneyInputText(0, currency, format));
+              }}
+            >
+              <Text>{t('register_count.clear')}</Text>
+            </Button>
+          </View>
+          )}
+          {/* Deviation from v2: v2 shows this toggle even when there is no other tender to open. */}
+          {otherMethods.length > 0 && (
+          <Button
+            testID="count-other-tenders"
+            variant="ghost"
+            className="min-h-11 flex-row justify-start gap-2 self-start px-0"
+            aria-expanded={tendersOpen}
+            onPress={() => setTendersOpen(!tendersOpen)}
+          >
+            <View className="text-muted-foreground">{tendersOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
+            <Text>{t('register_count.other_tenders')}</Text>
+          </Button>
+          )}
+          {tendersOpen && otherMethods.map((method) => {
+            const label = t('register_count.tender_counted', { tender: tenderText(method, t), symbol: currencySymbol(currency) });
+            return (
+              <TenderAmountField
+                key={method}
+                testID={`count-tender-${method}`}
+                label={label}
+                value={others[method] ?? ''}
+                onChangeText={(value) => setOthers((previous) => ({ ...previous, [method]: value }))}
+              />
+            );
+          })}
+          {/* v2's notices after the fold rows (#1959): the host's pending-records and open-carts Notices. */}
+          {draws(notices) && <View testID="count-notices" className="gap-2">{notices}</View>}
+          {!!refusal && (
+            <Text testID="count-manager-line" className="text-warning-text min-h-11">
+              {refusal}
+            </Text>
+          )}
+          {!!error && (
+            <Text testID="count-error" className="text-destructive min-h-11">
+              {error}
+            </Text>
+          )}
+        </ScrollView>
+        {/* Below the tile list, not inside it: at phone height the tiles alone can push these past the fold,
+            and the Front desk asked for Close to stay reachable without hunting; a host too short for both scrolls the frame. */}
+        <View className="flex-row justify-end gap-2 border-t border-border p-4">
+          {onCancel && <Button testID="count-cancel" variant="outline" className="min-h-14" disabled={busy} onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>}
+          <Button
+            testID="count-close"
+            className="min-h-14"
+            disabled={!valid || otherTendersInvalid || busy}
+            onPress={onClose}
+          >
+            <Text>{busy ? t('register_count.closing') : onPrint ? t('register_count.close_and_print') : t('common.close_register')}</Text>
           </Button>
         </View>
-        )}
-        {/* Deviation from v2: v2 shows this toggle even when there is no other tender to open. */}
-        {otherMethods.length > 0 && (
-        <Button
-          testID="count-other-tenders"
-          variant="ghost"
-          className="min-h-11 flex-row justify-start gap-2 self-start px-0"
-          aria-expanded={tendersOpen}
-          onPress={() => setTendersOpen(!tendersOpen)}
-        >
-          <View className="text-muted-foreground">{tendersOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
-          <Text>{t('register_count.other_tenders')}</Text>
-        </Button>
-        )}
-        {tendersOpen && otherMethods.map((method) => {
-          const label = t('register_count.tender_counted', { tender: tenderText(method, t), symbol: currencySymbol(currency) });
-          return (
-            <TenderAmountField
-              key={method}
-              testID={`count-tender-${method}`}
-              label={label}
-              value={others[method] ?? ''}
-              onChangeText={(value) => setOthers((previous) => ({ ...previous, [method]: value }))}
-            />
-          );
-        })}
-        {/* v2's notices after the fold rows (#1959): the host's pending-records and open-carts Notices. */}
-        {draws(notices) && <View testID="count-notices" className="gap-2">{notices}</View>}
-        {!!refusal && (
-          <Text testID="count-manager-line" className="text-warning-text min-h-11">
-            {refusal}
-          </Text>
-        )}
-        {!!error && (
-          <Text testID="count-error" className="text-destructive min-h-11">
-            {error}
-          </Text>
-        )}
-      </ScrollView>
-      {/* Pinned below the scroll, not inside it: at phone height the tiles alone can push these
-          past the fold, and the Front desk asked for Close to stay reachable without hunting. */}
-      <View className="flex-row justify-end gap-2 border-t border-border p-4">
-        {onCancel && <Button testID="count-cancel" variant="outline" className="min-h-14" disabled={busy} onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>}
-        <Button
-          testID="count-close"
-          className="min-h-14"
-          disabled={!valid || otherTendersInvalid || busy}
-          onPress={onClose}
-        >
-          <Text>{busy ? t('register_count.closing') : onPrint ? t('register_count.close_and_print') : t('common.close_register')}</Text>
-        </Button>
-      </View>
       </ScrollView>
     </View>
   );
