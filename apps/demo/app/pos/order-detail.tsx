@@ -103,6 +103,9 @@ const viewOnly = { getOrders };
 const context: SyncContext = { connectorId: 'demo', baseUrl: 'https://demo.invalid', headers: {} };
 const lock = { online: true, storageDegraded: false, rows: [] };
 
+/** The staff member who rang the order up: v2's header meta names the cashier, not the customer. A StoreOrder carries no cashier, so the demo states it. */
+const CASHIER = 'Brenda Walsh';
+
 /** The statuses the fake can produce; any other shows as pending. */
 const SHOWN_STATUSES: readonly OrderStatus[] = ['pending', 'on-hold'];
 const shownStatus = (status: string): OrderStatus => SHOWN_STATUSES.find((known) => known === status) ?? 'pending';
@@ -163,7 +166,7 @@ export default function OrderDetailScreen() {
               <OrderDetail
                 orderNumber="Order #35895"
                 status={shownStatus(shown.status)}
-                meta={['Today · 14:30', { text: 'US Store', emphasis: true }, shown.customer?.name ?? 'Guest']}
+                meta={['Today · 14:30', { text: 'US Store', emphasis: true }, CASHIER]}
                 lineItems={[
                   { name: 'Dash Digital Watch', quantity: 1, sku: '24-MG02', unitPrice: '$92.00', total: '$92.00', imageUrl: watchThumb },
                   { name: 'Affirm Water Bottle', quantity: 2, sku: '24-UG06', unitPrice: '$7.00', total: '$14.00', imageUrl: bottleThumb },
