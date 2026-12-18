@@ -9,6 +9,9 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     await page.getByTestId('category-tile-15').click();
     await page.getByTestId('product-tile-Tee').click();
     await expect(page.getByTestId('variation-tile-81-photo')).toBeVisible();
+    await expect(page.getByTestId('variation-tile-81-square')).toBeVisible();
+    await expect(page.getByTestId('variation-tile-81-band')).toBeVisible();
+    await expect(page.getByTestId('variation-tile-81-words-fade')).toHaveCSS('background-image', /linear-gradient/);
     await expect(page.getByTestId('variations-parent-tile-face')).toBeVisible();
     await expect(page.getByTestId('variations-parent-tile-stack')).toBeAttached();
     // Like its variants, the parent tile shows the price in the store currency and the stock status.

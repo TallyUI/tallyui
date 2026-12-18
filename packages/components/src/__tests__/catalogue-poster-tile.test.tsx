@@ -110,6 +110,12 @@ describe('Catalogue tileLayout="poster"', () => {
     expect(words.textContent).toContain('Plain Mug');
   });
 
+  it('L4b: only a poster with a picture has a scrim', () => {
+    mount('poster');
+    expect(screen.getByTestId('product-tile-Sale Cap-words-plateau')).toBeTruthy();
+    expect(screen.queryByTestId('product-tile-Plain Mug-words-plateau')).toBeNull();
+  });
+
   it('L5: the price is bold in the foreground colour, with the struck was-price kept', () => {
     mount('poster');
     const mugPrice = renderedClasses(within(tile('Plain Mug')).getByText(/5\.00/));

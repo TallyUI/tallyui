@@ -11,6 +11,7 @@ import { ProductVariantPicker } from '../product/product-variant-picker';
 import { STOCK_STATUS_KEYS } from '../product/product-stock-badge';
 import { VariationPicker } from '../product/variation-picker';
 import { InCartBadge } from '../product/in-cart-badge';
+import { POSTER_BAND, PosterWords } from '../product/poster-words';
 import { PressVeil } from '../product/press-veil';
 import { VariantParentTile, VariantTile } from '../product/variant-tile';
 import { Popover } from '@tallyui/primitives';
@@ -46,9 +47,6 @@ const WIDE_MIN_HEIGHT = 480;
 // rows are text-sm's 20 px line, and the badge's 19 is what is left of the measured 75. A fact row (SKU, barcode,
 // categories) is text-xs's 16 px line, from the type scale, not measured.
 const TILE_IMAGE = 80;
-// v2's PosterBand under a poster's square (poster-tile/scrim-stops.ts POSTER_BAND, 48 px on the owner's board):
-// the tile is the square plus this band, about 170×218 at v2's four columns.
-const POSTER_BAND = 48;
 // The stock statuses the In Stock filter drops; v2's pill keeps backorders only when asked. Module constants, so the
 // memos that depend on them do not rerun on every render.
 const IN_STOCK_HIDES: readonly string[] = ['out_of_stock', 'backorder'];
@@ -847,6 +845,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         items={[{ id: 'parent' }, ...drillEntries.map((entry) => ({ id: `variant-${entry.variant.id}`, entry }))]}
         renderItem={({ entry }: { entry?: CatalogueEntry<Doc> }) => entry
           ? <VariantTile doc={entry.product} testID={`variation-tile-${entry.variant.id}`} name={traits.getName(entry.product)} chips={chipsOf(entry)}
+            poster={poster} imageUrl={traits.getImageUrl(entry.product)}
             price={variantPriceLabel(entry.variant, currency)} stockStatus={entry.variant.stock.status} onPress={() => select(entry)}
             fields={fields} sku={entry.variant.sku} barcode={entry.variant.barcode}
             inCart={variantQuantities.get(entry.variant.id) ?? 0} />
@@ -947,9 +946,9 @@ function PosterFace<Doc>({ doc, traits, fields, options, testID }: {
       <View testID={`${testID}-band`} style={{ height: POSTER_BAND }} />
       {/* Without words, leave the band uncovered. */}
       {fields.name || fields.price || fields.sku || fields.barcode || fields.categories || fields.stock || stacked ? (
-        <View testID={`${testID}-words`} className="absolute inset-x-0 bottom-0 max-h-full gap-0.5 overflow-hidden bg-card/80 px-2.5 py-2">
+        <PosterWords scrim={!!image} testID={`${testID}-words`}>
           <TileWords doc={doc} traits={traits} fields={fields} options={options} poster />
-        </View>
+        </PosterWords>
       ) : null}
     </View>
   );
