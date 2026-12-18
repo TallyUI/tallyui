@@ -17,7 +17,7 @@ export interface OrderDetailLineItem {
   sku?: string;
   /** Formatted unit price, drawn muted in the Price column. */
   unitPrice?: string;
-  /** The product image, a 32 px thumbnail beside the name. */
+  /** The product image, in a 28 px muted thumbnail box beside the name. */
   imageUrl?: string;
 }
 
@@ -123,7 +123,7 @@ export function OrderDetail({
         {draws(customerSlot) ? <View>{customerSlot}</View> : null}
 
         <View testID="order-detail-items" className="-mx-4 border-t border-border px-4 pt-3">
-          <Text className="text-sm font-semibold text-foreground">{t('order_detail.items')}</Text>
+          <Text className="text-base font-semibold text-foreground">{t('order_detail.items')}</Text>
           <View testID="order-detail-items-head" role="row" className="-mx-4 mt-2 flex-row border-b border-border px-4 pb-2">
             <View role="columnheader" className="w-10">
               <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_qty')}</Text>
@@ -141,17 +141,20 @@ export function OrderDetail({
             </View>
           </View>
           {lineItems.map((item, i) => (
-            <View key={i} testID={`order-detail-line-${i}`} className="flex-row items-center py-2">
+            <View key={i} testID={`order-detail-line-${i}`}
+              className={cn('flex-row items-center py-2.5', i < lineItems.length - 1 && 'border-b border-border/60')}>
               <View className="w-10">
                 <Text className="text-sm text-foreground">{item.quantity}</Text>
               </View>
               <View className="min-w-0 flex-1 flex-row items-center gap-2 px-2">
-                {item.imageUrl ? (
-                  <Image.Root testID={`order-detail-line-image-${i}`} source={{ uri: item.imageUrl }} alt="" contentFit="cover"
-                    className="rounded border border-border" style={{ width: 32, height: 32 }} />
-                ) : null}
+                <View testID={`order-detail-line-thumb-${i}`} className="h-7 w-7 overflow-hidden rounded bg-muted">
+                  {item.imageUrl ? (
+                    <Image.Root testID={`order-detail-line-image-${i}`} source={{ uri: item.imageUrl }} alt="" contentFit="cover"
+                      style={{ width: 28, height: 28 }} />
+                  ) : null}
+                </View>
                 <View className="min-w-0 flex-1 items-start gap-1">
-                  <Text className="text-sm font-medium text-foreground">{item.name}</Text>
+                  <Text className="text-base font-medium text-foreground">{item.name}</Text>
                   {item.sku ? (
                     <View testID={`order-detail-line-sku-${i}`} className="rounded bg-primary/10 px-1.5 py-0.5">
                       <Text className="text-xs font-medium text-primary">{item.sku}</Text>
@@ -167,14 +170,14 @@ export function OrderDetail({
                 </View>
               ) : null}
               <View className="w-20 items-end">
-                <Text testID={`order-detail-line-total-${i}`} className="text-sm font-bold text-foreground">{item.total}</Text>
+                <Text testID={`order-detail-line-total-${i}`} className="text-base font-bold text-foreground">{item.total}</Text>
               </View>
             </View>
           ))}
         </View>
 
         <View testID="order-detail-totals" className="-mx-4 gap-1 border-t border-border px-4 pt-3">
-          <Text className="text-sm font-semibold text-foreground">{t('order_detail.totals')}</Text>
+          <Text className="text-base font-semibold text-foreground">{t('order_detail.totals')}</Text>
           <View className="flex-row items-center justify-between">
             <Text className="text-sm text-muted-foreground">{t('common.subtotal')}</Text>
             <Text className="text-sm text-foreground">{subtotal}</Text>

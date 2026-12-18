@@ -15,6 +15,13 @@ describe('CartLine', () => {
     expect(screen.getByTestId('cart-line-price')).toBeDefined();
   });
 
+  it('LN1: draws the name in regular weight, as v2', () => {
+    render(<CartLine name="Coffee" quantity={1} unitPrice={eur(850)} lineTotal={eur(850)} locale="en" />);
+    const classes = renderedClassName(screen.getByText('Coffee'))?.split(' ');
+    expect(classes).toContain('text-sm');
+    expect(classes).not.toContain('font-medium');
+  });
+
   it('without a slot, the quantity clips to one line inside its cell', () => {
     render(<CartLine name="Coffee" quantity={1234567890123} unitPrice={eur(850)} lineTotal={eur(1049382706604550)} locale="en" />);
     const value = screen.getByTestId('cart-line-quantity-value');
