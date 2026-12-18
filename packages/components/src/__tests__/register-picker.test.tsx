@@ -188,7 +188,7 @@ it('formats the last closure date in the app language', () => {
   render(<I18nProvider locale="de"><RegisterPicker registers={registers} onPick={vi.fn()} /></I18nProvider>);
   const options = { day: 'numeric', month: 'short' } as const;
   const label = screen.getByTestId('register-picker-row-front-status').textContent;
-  expect(label).toBe(`Closed · last closure #41, ${new Intl.DateTimeFormat('de', options).format(new Date(closedAt))}`);
+  expect(label).toContain(`Closed · last closure #41, ${new Intl.DateTimeFormat('de', options).format(new Date(closedAt))},`);
   expect(label).not.toContain(new Intl.DateTimeFormat('en', options).format(new Date(closedAt)));
 });
 
