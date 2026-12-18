@@ -49,7 +49,9 @@ export interface ReceiptTemplateOptions {
    * The default money format then prints the ISO code where the page cannot print the currency symbol, as `encodeEscPos` does.
    * A `formatMoney` you pass is used as given. */
   escposCodePage?: string;
-  /** Default: Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  /** Locale for the default formatDate (`en_US` or `en-US`); an invalid or absent one uses the device default. */
+  locale?: string;
+  /** Default: Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
    * an unparseable date is returned as given. */
   formatDate?: (iso: string) => string;
   /** Called with each leg's `method`; its return is the label. Default: 'cash' → 'Cash', 'external' → 'Card terminal', then the leg's
@@ -61,10 +63,20 @@ export interface ReceiptTemplateOptions {
 export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTemplateOptions = {}): ReceiptTemplateData {
   const formatter = options.formatMoney ?? (options.escposCodePage !== undefined ? escposMoney(resolveCodePage(options.escposCodePage)) : undefined);
   const money = (minor: number) => formatter ? formatter(minor, receipt.currency) : formatMoney({ amount: minor, currency: receipt.currency }) ?? '';
+  let dateFormatter: Intl.DateTimeFormat;
+  if (!options.formatDate) {
+    const styles = { dateStyle: 'medium', timeStyle: 'short' } as const;
+    try {
+      dateFormatter = new Intl.DateTimeFormat(options.locale?.replace(/_/g, '-'), styles);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      dateFormatter = new Intl.DateTimeFormat(undefined, styles);
+    }
+  }
   const date = options.formatDate ?? ((iso: string) => {
     const parsed = new Date(iso);
     return Number.isNaN(parsed.getTime()) ? iso
-      : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
+      : dateFormatter.format(parsed);
   });
   const humanise = (method: string) => { if (!/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(method)) return method; const text = method.replace(/[-_]/g, ' '); return text.charAt(0).toUpperCase() + text.slice(1); };
   const paymentLabel = (payment: ReceiptData['payments'][number]) => options.paymentLabel ? options.paymentLabel(payment.method)

@@ -21,7 +21,7 @@ import { CategoryBrowseGrid } from './category-browse';
 import { DealCell, DealStage } from './category-deal';
 import { Breadcrumb } from './breadcrumb';
 import { CategoryTile, TileStack } from '../product/category-tile';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { SearchInput } from '../input';
 import { useShortcut, useShortcutBlock } from '../shell/shortcuts';
@@ -357,6 +357,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const validOverlayAsOf = parsedOverlayAsOf && !isNaN(parsedOverlayAsOf.getTime()) ? parsedOverlayAsOf : undefined;
   const stockAsOf = laterOf(laterOf(lastStockCheckAt, validOverlayAsOf), lastSyncedAt);
   const t = useT();
+  const locale = useIntlLocale();
   const header = useRef<View>(null);
   function focusSearch() {
     if (Platform.OS === 'web') (header.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="searchbox"]')?.focus();
@@ -809,7 +810,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
                 <Text className="font-semibold text-foreground">{entry.variant.title}</Text>
                 <Text className="text-muted-foreground">{entry.variant.sku}</Text>
                 <Text className="text-foreground">{variantPriceLabel(entry.variant, currency)}</Text>
-                <Text className="text-muted-foreground">{t('pos_products.variant_stock_line', { stock: t(STOCK_STATUS_KEYS[entry.variant.stock.status] ?? STOCK_STATUS_KEYS.unknown), synced: stockAsOf ? t('pos_products.stock_as_of', { time: formatStockSyncTime(stockAsOf, undefined, hour12) }) : t('pos_products.stock_not_yet_synced') })}</Text>
+                <Text className="text-muted-foreground">{t('pos_products.variant_stock_line', { stock: t(STOCK_STATUS_KEYS[entry.variant.stock.status] ?? STOCK_STATUS_KEYS.unknown), synced: stockAsOf ? t('pos_products.stock_as_of', { time: formatStockSyncTime(stockAsOf, locale, hour12) }) : t('pos_products.stock_not_yet_synced') })}</Text>
               </Pressable>
             ))}
             <Pressable accessibilityRole="button" onPress={() => setChooserId(null)} className="rounded-md border border-border bg-card px-4 py-3">

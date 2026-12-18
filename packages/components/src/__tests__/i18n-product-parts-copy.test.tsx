@@ -420,7 +420,7 @@ describe('a French catalogue reaches each product part', () => {
     const synced = new Date('2026-10-06T10:00:00Z');
     render(french(medusa(<Catalogue {...props} lastSyncedAt={synced} />)));
     fireEvent.click(screen.getByTestId('product-tile-Red Shirt'));
-    expect(within(screen.getByLabelText('Choose variant')).getByText(`En stock, à ${formatStockSyncTime(synced)}`)).toBeTruthy();
+    expect(within(screen.getByLabelText('Choose variant')).getByText(`En stock, à ${formatStockSyncTime(synced, 'fr')}`)).toBeTruthy();
   }, 20_000);
 });
 
