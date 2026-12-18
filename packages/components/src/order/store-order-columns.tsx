@@ -1,5 +1,6 @@
 // WCPOS v2's orders columns for StoreOrder rows. Ids, headers and the default set: v2
 // initial-settings.json:375-490; sort fields: v2 collection-map.ts:512-565 (customer sorts by name, not id).
+import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { minorUnitDigits, moneyToMajor, useFormatMoney, type Money, type StoreOrder } from '@tallyui/core';
 import { addressLines } from '../customer/address-lines';
@@ -37,9 +38,7 @@ export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTa
   const orderStatusLabel = useOrderStatusLabel();
   const { formatDate, onFilterStatus, onFilterCustomer, registerLabel, cashierLabel, locale } = options;
   const visible: readonly string[] = options.visible ?? DEFAULT_STORE_ORDER_COLUMNS;
-  const formatMoney = useFormatMoney();
-  const customerName = ({ customer }: StoreOrder) => customer?.name ?? customer?.email ?? (customer?.id ? t('store_order_columns.customer_id', { id: customer.id }) : undefined);
-  const money = (m: Money) => formatMoney(m, locale) ?? moneyToMajor(m).toFixed(minorUnitDigits(m.currency));
+  const { customerName, total } = useOrderCells(locale);
   const columns: OrderTableColumn<StoreOrder>[] = [
     { id: 'status', header: t('store_order_columns.status'), flex: 1.6, sortValue: (o) => o.status, render: (o) => {
       const badge = <OrderStatusBadge status={o.status as OrderStatus} />;
@@ -78,7 +77,19 @@ export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTa
     { id: 'register', header: t('store_order_columns.register'),
       render: (o) => <Text>{(o.registerId && registerLabel?.(o.registerId)) || o.registerId || ''}</Text> },
     { id: 'payment_method', header: t('store_order_columns.payment_method'), render: (o) => <Text>{paymentText(o)}</Text>, sortValue: paymentText },
-    { id: 'total', header: t('common.total'), align: 'right', sortValue: (o) => o.totalMinor, render: (o) => {
+    { id: 'total', header: t('common.total'), align: 'right', sortValue: (o) => o.totalMinor, render: total },
+  ];
+  return columns.filter((column) => visible.includes(column.id));
+}
+
+function useOrderCells(locale?: string) {
+  const t = useT();
+  const formatMoney = useFormatMoney();
+  const customerName = ({ customer }: StoreOrder) => customer?.name ?? customer?.email ?? (customer?.id ? t('store_order_columns.customer_id', { id: customer.id }) : undefined);
+  const money = (m: Money) => formatMoney(m, locale) ?? moneyToMajor(m).toFixed(minorUnitDigits(m.currency));
+  return {
+    customerName,
+    total(o: StoreOrder) {
       // v2 cells/total.tsx:40-52: the refunds' sum under the total, in the destructive-text ink (AA on rows, theme contrast.test.ts).
       const refunded = o.refunds.reduce((sum, r) => sum + r.amountMinor, 0);
       return (
@@ -91,7 +102,36 @@ export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTa
           ) : null}
         </>
       );
-    } },
-  ];
-  return columns.filter((column) => visible.includes(column.id));
+    },
+  };
+}
+
+export interface StoreOrderListRowOptions extends Pick<StoreOrderColumnsOptions, 'formatDate' | 'locale'> {
+  /** The day alone, for a phone row (v2 row.tsx shows `day()` on a phone). Default: `formatDate`. */
+  formatDay?(iso: string): string;
+}
+
+/** v2's coarse orders row (orders/row.tsx) for `StoreOrder`: pass the result as OrderTable's `listRow`. */
+export function useStoreOrderListRow(options: StoreOrderListRowOptions): { body(o: StoreOrder): ReactNode; trailing(o: StoreOrder): ReactNode } {
+  const t = useT();
+  const { formatDay, formatDate, locale } = options;
+  const { customerName, total } = useOrderCells(locale);
+  return {
+    body(o) {
+      const parts = [(formatDay ?? formatDate)(o.placedAt), paymentText(o)].filter(Boolean).map((p) => ' · ' + p).join('');
+      return (
+        <>
+          <View className="flex-row items-center gap-1">
+            <Text>{o.reference}</Text>
+            <Text testID={'store-order-list-customer-' + o.id} numberOfLines={1} className="min-w-0 shrink">{'· ' + (customerName(o) ?? t('common.guest'))}</Text>
+          </View>
+          <View className="flex-row items-center gap-1">
+            <OrderStatusBadge status={o.status as OrderStatus} />
+            <Text testID={'store-order-list-meta-' + o.id} numberOfLines={1} className="min-w-0 shrink text-sm text-muted-foreground">{parts}</Text>
+          </View>
+        </>
+      );
+    },
+    trailing: (o) => <View className="items-end">{total(o)}</View>,
+  };
 }

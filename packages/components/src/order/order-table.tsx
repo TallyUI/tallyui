@@ -6,8 +6,11 @@ import { ColumnResizeHandle, useColumnWidths } from '../lib/column-resize';
 import { useT } from '../i18n';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, Button, ChevronDownIcon, ChevronRightIcon, Skeleton,
   skeletonCount } from '../ui';
+import { ListRow } from '../ui/list-row';
 import { useRowKeyboard } from './use-row-keyboard';
 
+// CustomersList's TABLE_MIN_WIDTH (Tailwind md) keeps a wide touch till in table mode. v2 switches on the pointer instead.
+const LIST_MAX_WIDTH = 768;
 // v2's orders actions column (initial-settings `actions` width 56): a 40 px icon button centred with 8 px either side.
 const OPEN_WIDTH = 56;
 // v2 orders/index.tsx:89-92: the orders screen opens sorted by date created, newest first.
@@ -49,6 +52,11 @@ export type OrderTableSort = { field: string; dir: 'asc' | 'desc' };
 export interface OrderTableProps<Row> {
   items: readonly Row[];
   columns: OrderTableColumn<Row>[];
+  /** v2's coarse orders row (orders/row.tsx): the body lines and what goes before the chevron. With it, `layout` can draw a list. */
+  listRow?: { body(row: Row): ReactNode; trailing?(row: Row): ReactNode };
+  /** `'auto'` (default) draws the list when `listRow` is set and the table is under 768 wide, else the table; `'table'` and
+   * `'list'` force one. Without `listRow` the table is always drawn. Before the first layout, `'auto'` draws the table. */
+  layout?: 'auto' | 'table' | 'list';
   getRowId(row: Row): string;
   /** Controlled when defined. */
   sort?: OrderTableSort;
@@ -82,10 +90,13 @@ const columnStyle = (column: { flex?: number; width?: number }) =>
 /** WCPOS v2's orders table: a header that toggles each sortable column asc ↔ desc, rows from host columns, and an
  * optional trailing "Open order" chevron. Presentational: rows are any host type and every cell comes from `columns`. */
 export function OrderTable<Row>({
+  listRow, layout = 'auto',
   items, columns, getRowId, sort, defaultSort = DEFAULT_SORT, onSortChange, sortItems = true, onOpen,
   onEndReached, footer, emptyState, dayOf, dayColumn = 'date_created', loading, resizableColumns = false, testID = 'order-table',
 }: OrderTableProps<Row>): JSX.Element {
   const t = useT();
+  const [width, setWidth] = useState<number>();
+  const list = listRow !== undefined && (layout === 'list' || (layout === 'auto' && width !== undefined && width < LIST_MAX_WIDTH));
   // Only flexible columns resize; the last of them takes what is left.
   const flexIds = useMemo(() => columns.filter((column) => column.width === undefined).map((column) => column.id), [columns]);
   const columnWidths = useColumnWidths(flexIds);
@@ -136,8 +147,8 @@ export function OrderTable<Row>({
   };
 
   return (
-    <Table className={cn('flex-1', resizing && 'web:select-none')} testID={testID}>
-      <TableHeader>
+    <Table className={cn('flex-1', resizing && 'web:select-none')} testID={testID} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {list ? null : <TableHeader>
         <TableRow>
           {columns.map((column) => {
             const active = column.sortValue !== undefined && activeSort.field === column.id;
@@ -171,19 +182,19 @@ export function OrderTable<Row>({
           })}
           {onOpen ? <TableHead aria-label={t('common.actions')} style={{ width: OPEN_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
         </TableRow>
-      </TableHeader>
+      </TableHeader>}
       {loading && items.length === 0 ? (
         <TableBody className="flex-1 overflow-hidden" accessibilityLabel={t('order_table.loading')} aria-busy
           onLayout={(event) => setSkeletonHeight(event.nativeEvent.layout.height)}>
           {Array.from({ length: skeletonCount(skeletonHeight, SKELETON_ROW_HEIGHT) }, (_, row) => (
             <TableRow key={row} testID={`${testID}-skeleton-row`} style={{ minHeight: SKELETON_ROW_HEIGHT }}>
-              {columns.map((column) => (
+              {list ? <Skeleton shape="line" className="w-full self-center" /> : columns.map((column) => (
                 <TableCell key={column.id} style={styleOf(column)}
                   className={cn('justify-center px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}>
                   <Skeleton shape="line" className="w-3/4" />
                 </TableCell>
               ))}
-              {onOpen ? <TableCell style={{ width: OPEN_WIDTH }} className="flex-none px-0 py-1.5" /> : null}
+              {!list && onOpen ? <TableCell style={{ width: OPEN_WIDTH }} className="flex-none px-0 py-1.5" /> : null}
             </TableRow>
           ))}
         </TableBody>
@@ -209,21 +220,29 @@ export function OrderTable<Row>({
             );
             const id = getRowId(item);
             const focused = keys !== undefined && keys.focusId === id;
+            const RowWrapper = list ? View : TableRow;
             return (
-              <TableRow testID={`${testID}-row-${id}`} {...(keys ? {
+              <RowWrapper testID={`${testID}-row-${id}`} {...(keys ? {
                 dataSet: { orderRow: id }, tabIndex: focused ? 0 : -1, onFocus: () => keys.focusFrom(id),
                 ref: (node: View | null) => keys.focusRow(id, node),
                 // The ring marks keyboard focus only: a click focuses the row too. Uniwind has no `focus-visible:`, so the hook decides.
                 className: cn(focused && keys.ring && 'web:outline-2 web:outline-primary web:-outline-offset-2'),
               } : {})}>
-                {columns.map((column) => (
+                {list ? (
+                  <ListRow testID={`${testID}-list-row-${id}`} bodyClassName="gap-1" onPress={onOpen ? () => onOpen(item) : undefined}
+                    trailing={<>{listRow.trailing?.(item)}{onOpen ? (
+                      <View className="text-muted-foreground"><ChevronRightIcon size={18} className="text-muted-foreground" /></View>
+                    ) : null}</>}>
+                    {listRow.body(item)}
+                  </ListRow>
+                ) : columns.map((column) => (
                   <TableCell key={column.id} style={styleOf(column)}
                     className={cn('justify-center px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align],
                       column.align === 'right' && 'tabular-nums')}>
                     {column.render(item)}
                   </TableCell>
                 ))}
-                {onOpen ? (
+                {!list && onOpen ? (
                   <TableCell style={{ width: OPEN_WIDTH }} className="flex-none items-center justify-center px-0 py-1.5">
                     <Button variant="ghost" size="icon" accessibilityLabel={t('order_table.open_order')} testID={`${testID}-open-${id}`}
                       onPress={() => onOpen(item)}>
@@ -231,7 +250,7 @@ export function OrderTable<Row>({
                     </Button>
                   </TableCell>
                 ) : null}
-              </TableRow>
+              </RowWrapper>
             );
           }}
         />

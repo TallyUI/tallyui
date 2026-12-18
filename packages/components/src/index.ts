@@ -204,6 +204,8 @@ export {
   useStoreOrderColumns,
   DEFAULT_STORE_ORDER_COLUMNS,
   type StoreOrderColumnsOptions,
+  useStoreOrderListRow,
+  type StoreOrderListRowOptions,
   useRowKeyboard,
   type RowKeyboard,
 } from './order';

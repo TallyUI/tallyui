@@ -1,11 +1,12 @@
 // WCPOS v2's orders table: eight columns, with v2's Cashier pills, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
 // in a bordered card below the search field and filter pills, with a Showing count under the card.
+// On a phone the screen draws v2's two-line order rows.
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import {
   CalendarIcon, CreditCardIcon, DEFAULT_STORE_ORDER_COLUMNS, OrderFilterBar, type OrderFilterPill, OrderTable,
-  SearchInput, ShoppingCartCheckIcon, Text, UserIcon, useStoreOrderColumns, useT,
+  SearchInput, ShoppingCartCheckIcon, Text, UserIcon, useStoreOrderColumns, useStoreOrderListRow, useT,
 } from '@tallyui/components';
 import type { OrderFilterField, StoreOrder, StoreOrderPayment } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
@@ -121,10 +122,12 @@ export default function OrderTableScreen() {
     key: o.placedAt.slice(0, 10),
     label: relativeDay(o.placedAt) ?? dayFormat.format(new Date(o.placedAt)),
   });
+  const formatDate = (iso: string) => `${relativeDay(iso) ?? shortDayFormat.format(new Date(iso))} · ${timeFormat.format(new Date(iso))}`;
+  const listRow = useStoreOrderListRow({ formatDate, formatDay: (iso) => relativeDay(iso) ?? shortDayFormat.format(new Date(iso)) });
   const columns = useStoreOrderColumns({
     visible: [...DEFAULT_STORE_ORDER_COLUMNS, 'cashier'],
     cashierLabel: (id) => CASHIERS[id],
-    formatDate: (iso) => `${relativeDay(iso) ?? shortDayFormat.format(new Date(iso))} · ${timeFormat.format(new Date(iso))}`,
+    formatDate,
     onFilterStatus: (status) => setFilter((f) => ({ ...f, status })),
     onFilterCustomer: (customer) => setFilter((f) => ({ ...f, customerId: customer.id })),
   });
@@ -142,7 +145,7 @@ export default function OrderTableScreen() {
       {/* v2 places the orders table inside a bordered card. */}
       <View testID="orders-card" className="mx-3 flex-1 overflow-hidden rounded-lg border border-border bg-card">
         <OrderTable items={items} columns={columns} getRowId={(o) => o.id} dayOf={dayOf} onOpen={(o) => setOpened(o.id)}
-          resizableColumns />
+          listRow={listRow} resizableColumns />
       </View>
       <View className="flex-row items-center justify-between p-3">
         <Text testID="order-table-opened" className="text-sm text-muted-foreground">{opened ? `Opened ${opened}` : 'No order opened'}</Text>

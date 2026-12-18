@@ -5,6 +5,7 @@ import type { StoreOrder } from '@tallyui/core';
 import { OrderTable, type OrderTableProps } from '../order/order-table';
 import {
   DEFAULT_STORE_ORDER_COLUMNS, useStoreOrderColumns, type StoreOrderColumnsOptions,
+  useStoreOrderListRow, type StoreOrderListRowOptions,
 } from '../order/store-order-columns';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
@@ -35,6 +36,44 @@ const classesOf = (el: Element) => el.getAttribute('data-class')?.split(' ') ?? 
 const all = ['status', 'number', 'customer', 'billing', 'date_created', 'date_paid', 'created_via', 'cashier', 'register', 'payment_method', 'total'];
 
 afterEach(() => cleanup());
+
+describe('useStoreOrderListRow', () => {
+  function List({ items, formatDay }: { items: StoreOrder[]; formatDay?: StoreOrderListRowOptions['formatDay'] }) {
+    const listRow = useStoreOrderListRow({ ...baseOptions, formatDay });
+    return <Table items={items} layout="list" listRow={listRow} />;
+  }
+
+  it('(R1) pairs the reference with the customer name or Guest on the first line', () => {
+    render(<List items={[order({ id: 'a' }), order({ id: 'g', customer: null })]} />);
+    const customer = screen.getByTestId('store-order-list-customer-a');
+    expect(customer.textContent).toBe('· Na');
+    expect(customer.parentElement).toBe(screen.getByText('#a').parentElement);
+    expect(screen.getByTestId('store-order-list-customer-g').textContent).toBe('· Guest');
+  });
+
+  it('(R2) joins the date or day with the payment titles, omitting missing payments', () => {
+    const paid = order({ id: 'a', payments: [
+      { method: 'pos_cash', title: 'Cash', amountMinor: 750 }, { method: 'pos_card', title: 'Card', amountMinor: 250 },
+    ] });
+    const items = [paid, order({ id: 'b' })];
+    const { rerender } = render(<List items={items} />);
+    expect(screen.getByTestId('store-order-list-meta-a').textContent).toBe(' · D:' + paid.placedAt + ' · Cash + Card');
+    rerender(<List items={items} formatDay={() => 'DAY'} />);
+    expect(screen.getByTestId('store-order-list-meta-a').textContent).toBe(' · DAY · Cash + Card');
+    expect(screen.getByTestId('store-order-list-meta-b').textContent).toBe(' · DAY');
+  });
+
+  it('(R3) puts the status badge on the second line', () => {
+    render(<List items={[order({ id: 'a' })]} />);
+    expect(screen.getByTestId('store-order-list-meta-a').parentElement!.contains(screen.getByText('Completed'))).toBe(true);
+  });
+
+  it('(R4) shows the total with refunds underneath', () => {
+    render(<List items={[order({ id: 'a', refunds: [{ id: 'r1', amountMinor: 500 }] })]} />);
+    expect(screen.getByText('$10.00').parentElement!.textContent).toBe('$10.00−$5.00');
+    expect(screen.getByText('−$5.00')).toBeDefined();
+  });
+});
 
 describe('useStoreOrderColumns', () => {
   it('(s1) gives each column its sortValue', () => {

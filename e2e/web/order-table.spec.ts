@@ -185,3 +185,26 @@ test.describe('OrderTable (v2 orders list)', () => {
     if (RETAKE_PARITY_SHOTS && existsSync(`${SCREENS}/v2/orders.jpg`)) copyFileSync(`${SCREENS}/v2/orders.jpg`, `${dir}/v2-order-table-light.jpg`);
   });
 });
+
+test.describe('OrderTable on a phone (390)', () => {
+  test.use({ hasTouch: true });
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/pos/order-table');
+    await expect(rows(page)).toHaveCount(8);
+  });
+
+  test('fits day headings and two-line orders on the phone and opens the tapped row', async ({ page }) => {
+    await expect(page.getByRole('columnheader')).toHaveCount(0);
+    const row = page.getByTestId('order-table-row-ord_1002');
+    for (const text of ['#1002', 'Chloé Martin', 'Yesterday', 'Cash + Card']) await expect(row).toContainText(text);
+    await expect(row).not.toContainText('16:30');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await expect(page.getByRole('rowheader', { name: /^today$/i })).toBeVisible();
+    await expect(page.getByRole('rowheader', { name: /^yesterday$/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open order', exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('order-table-list-row-ord_1002')).toHaveAccessibleName(/1002/);
+    await page.getByTestId('order-table-list-row-ord_1002').tap();
+    await expect(page.getByTestId('order-table-opened')).toHaveText('Opened ord_1002');
+  });
+});
