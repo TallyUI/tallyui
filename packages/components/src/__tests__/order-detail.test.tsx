@@ -12,7 +12,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: ElementType) => forwardRef((props: { className?: string }, ref) =>
     <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, Text: withClass(rn.Text) };
+  return { ...rn, Text: withClass(rn.Text), View: withClass(rn.View) };
 });
 
 describe('OrderDetail', () => {
@@ -87,12 +87,15 @@ describe('OrderDetail', () => {
     render(<OrderDetail {...base} lineItems={[
       { name: 'Watch', quantity: 1, unitPrice: '$92.00', total: '$92.00' },
       { name: 'Bottle', quantity: 2, total: '$14.00' },
+      { name: 'Cup', quantity: 2, unitPrice: '$7.00', total: '$14.00' },
     ]} />);
     expect(within(screen.getByTestId('order-detail-items-head')).getByText('Price')).toBeDefined();
     const price = screen.getByTestId('order-detail-line-price-0');
     expect(price.textContent).toBe('$92.00');
     expect(price.dataset.class?.split(' ')).toContain('text-muted-foreground');
     expect(screen.queryByTestId('order-detail-line-price-1')).toBeNull();
+    expect(screen.getByTestId('order-detail-line-price-2').textContent).toBe('$7.00');
+    expect(screen.getByTestId('order-detail-line-total-2').textContent).toBe('$14.00');
   });
 
   it('(IT3) draws the line total bold', () => {
@@ -120,6 +123,20 @@ describe('OrderDetail', () => {
       expect(classes).toContain('font-semibold');
       expect(classes).toContain('text-foreground');
       expect(classes).not.toContain('text-muted-foreground');
+    }
+  });
+
+  it('(IT6) runs the Items rule, the head rule and the Totals rule full width', () => {
+    render(<OrderDetail {...base} />);
+    for (const [testID, border] of [
+      ['order-detail-items', 'border-t'],
+      ['order-detail-items-head', 'border-b'],
+      ['order-detail-totals', 'border-t'],
+    ] as const) {
+      const classes = screen.getByTestId(testID).dataset.class?.split(' ');
+      expect(classes).toContain('-mx-4');
+      expect(classes).toContain('px-4');
+      expect(classes).toContain(border);
     }
   });
 
