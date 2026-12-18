@@ -5,6 +5,7 @@ import { createRxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { appSettingCollection, readAppSettings, useAppSettings, type AppSettingCollection } from '@tallyui/pos';
+import { FontProvider } from '../fonts';
 import { DisplaySettings, type DisplaySettingsProps } from '../settings';
 import { ICON_SET_IDS, ICON_SETS, IconSetProvider, ShoppingCartIcon } from '../ui';
 import { SunIcon } from '../ui/icon/sun-icon';
@@ -154,6 +155,22 @@ describe('DisplaySettings', () => {
       if (id === 'manrope') expect((samples[0] as HTMLElement).style.fontFamily).toContain('Manrope');
       if (id === 'instrument') expect((samples[1] as HTMLElement).style.fontFamily).toContain('JetBrains Mono');
     }
+  });
+
+  it("draws Match theme's samples in the app's active set, under the screen's FontProvider, and each other row in its own", () => {
+    render(
+      <FontProvider font="auto" autoTypeSet="fraunces">
+        <DisplaySettings settings={defaults} setSetting={vi.fn(() => Promise.resolve())} />
+      </FontProvider>,
+    );
+    const auto = screen.getByTestId('settings-fonts-auto-samples').children[2] as HTMLElement;
+    const system = screen.getByTestId('settings-fonts-system-samples').children[2] as HTMLElement;
+    const grotesk = screen.getByTestId('settings-fonts-grotesk-samples').children[2] as HTMLElement;
+    expect(auto.style.fontFamily).toContain('Fraunces');
+    expect(auto.getAttribute('data-class')?.split(' ').includes('italic')).toBe(true);
+    expect(system.style.fontFamily).toBe('');
+    expect(system.getAttribute('data-class')?.split(' ').includes('italic')).toBe(false);
+    expect(grotesk.style.fontFamily).toContain('Space Grotesk');
   });
 
   it("selects a font or icon set from its row's trailing slot, as v2's RadioGroupOption", () => {

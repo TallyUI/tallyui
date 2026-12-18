@@ -439,12 +439,12 @@ describe('PrintingSettings help link spacing', () => {
     }
   });
 
-  it('LS4: Add Printer\'s wrapper sits above the Having trouble? band (z-10) in both variants', () => {
+  it('LS4: Add Printer and its wrapper carry no z-index, as Having trouble? draws no band under it, in both variants', () => {
     for (const variant of [undefined, 'flat'] as const) {
       show({ printers: [dialog], onOpenHelp: vi.fn(), variant });
       const add = screen.getByTestId('printing-add-printer-button');
-      expect(add.parentElement?.getAttribute('data-class')).toContain('z-10');
-      expect(variantClass('printing-add-printer-button')).not.toMatch(/\bz-10\b/);
+      expect(add.parentElement?.getAttribute('data-class') ?? '').not.toMatch(/\bz-\d+\b/);
+      expect(variantClass('printing-add-printer-button')).not.toMatch(/\bz-\d+\b/);
       cleanup();
     }
   });
