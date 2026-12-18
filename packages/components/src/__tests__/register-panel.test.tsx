@@ -860,6 +860,31 @@ it('side: renders a right-hand sheet, its footer outside the scrolling body', as
   expect(screen.getByTestId('register-panel-footer').contains(screen.getByTestId('register-panel-print'))).toBe(true);
 });
 
+// v2 register.jpg: content 16 px in, the footer rule the full sheet width, the ✕ a 44 px corner target.
+it('side E1: the side sheet sets its own insets, not the shared p-6', async () => {
+  contentClasses.length = 0;
+  await renderSide();
+  const sheet = (contentClasses.at(-1) ?? '').split(/\s+/);
+  expect(sheet).toEqual(expect.arrayContaining(['p-0', 'gap-0']));
+  expect(sheet).not.toContain('p-6');
+  expect(String(scrollProps.get('register-panel-body')?.contentContainerClassName).split(/\s+/)).toEqual(expect.arrayContaining(['px-4', 'pb-4']));
+  const header = renderedClasses(screen.getByTestId('register-panel-dismiss').parentElement!);
+  expect(header).toEqual(expect.arrayContaining(['relative', 'pl-4', 'pr-14']));
+});
+
+it('side E2: the ✕ is a 44 px corner target', async () => {
+  await renderSide();
+  expect(renderedClasses(screen.getByTestId('register-panel-dismiss'))).toEqual(expect.arrayContaining(['absolute', 'right-1', 'top-1', 'h-11', 'w-11']));
+});
+
+it('centred keeps its insets', async () => {
+  contentClasses.length = 0;
+  await renderPanel();
+  expect((contentClasses.at(-1) ?? '').split(/\s+/)).not.toContain('p-0');
+  expect(renderedClasses(screen.getByTestId('register-panel-dismiss'))).not.toContain('absolute');
+  expect(String(scrollProps.get('register-panel-body')?.contentContainerClassName)).toBe('gap-3');
+});
+
 it('the default presentation renders no side-sheet hero', async () => {
   await seedSideFixture();
   await renderPanel();

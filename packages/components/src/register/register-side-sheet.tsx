@@ -117,7 +117,7 @@ export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose
     </Button>
   );
   return (
-    <View testID="register-panel-footer" className="gap-2 border-t border-border pt-4">
+    <View testID="register-panel-footer" className="gap-2 border-t border-border px-4 pt-4 pb-4">
       {failed && <Text testID="register-panel-print-error" className="text-destructive">{t('register_side.print_failed')}</Text>}
       <View className={phone ? 'flex-col gap-2' : 'flex-row justify-end gap-2'}>
         {phone ? close : cancel}

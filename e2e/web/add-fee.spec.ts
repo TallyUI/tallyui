@@ -90,6 +90,35 @@ test('(F5) Cancel closes the sheet without adding a fee', async ({ page }) => {
   await expect(page.getByTestId('add-fee-applied')).toHaveText('No fee added');
 });
 
+// v2 fee.jpg: the Fee Name input and the Amount box are min-h-11 (44 px), level with the $/% buttons.
+async function inputHeights(page: Page) {
+  const dialog = await openSheet(page);
+  const measure = () => dialog.evaluate(panel => {
+    const height = (element: Element) => element.getBoundingClientRect().height;
+    const field = (label: string) => panel.querySelector(`input[aria-label="${label}"]`)!;
+    return {
+      name: height(field('Fee Name')), amount: height(field('Amount').parentElement!),
+      unit: height(panel.querySelector('[data-testid="charge-form-unit-amount"]')!),
+    };
+  });
+  await expect.poll(async () => Math.round((await measure()).name), { message: 'Fee Name laid out' }).toBe(44);
+  const { name, amount, unit } = await measure();
+  expect(Math.abs(name - 44)).toBeLessThanOrEqual(1);
+  expect(Math.abs(amount - 44)).toBeLessThanOrEqual(1);
+  expect(Math.abs(unit - amount)).toBeLessThanOrEqual(1);
+}
+
+test('(F6) Name and Amount are 44 px, level with the unit buttons', async ({ page }) => {
+  await inputHeights(page);
+});
+
+test.describe('360×740', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+  test('(F6) Name and Amount are 44 px, level with the unit buttons', async ({ page }) => {
+    await inputHeights(page);
+  });
+});
+
 test('(shots) the Add Fee sheet, light and dark', async ({ page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
