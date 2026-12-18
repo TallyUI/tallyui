@@ -64,6 +64,28 @@ describe('CartColumnHeads columns', () => {
     expect(heads()).toEqual(['', 'Item', 'SKU', 'Price', 'Total']);
   });
 
+  it("(h11) every head is v2's 44 px (h-11), not h-9", () => {
+    render(<CartColumnHeads columns={{ image: { show: true }, sku: { show: true }, quantity: { show: false } }} />);
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers).toHaveLength(5);
+    for (const node of headers) {
+      const classes = node.getAttribute('data-class')!.split(/\s+/);
+      expect(classes).toContain('h-11');
+      expect(classes).not.toContain('h-9');
+    }
+  });
+
+  it('(h11) the picking "This payment" head is h-11 too', () => {
+    render(<CartColumnHeads picking />);
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers).toHaveLength(4);
+    for (const node of headers) {
+      const classes = node.getAttribute('data-class')!.split(/\s+/);
+      expect(classes).toContain('h-11');
+      expect(classes).not.toContain('h-9');
+    }
+  });
+
   it('heads the quantity column "This payment" with picking, and leaves it alone without', () => {
     render(<CartColumnHeads picking />);
     expect(heads()).toEqual(['This payment', 'Item', 'Price', 'Total']);
