@@ -80,7 +80,7 @@ export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, s
   return (
     <Pressable testID={testID} role="button" accessibilityLabel={accessibilityLabel ?? name} onPress={onPress} className={className}>
       {stacked ? <TileStack id={id} /> : null}
-      <View testID={`${id}-face`} className={cn('overflow-hidden rounded-lg border border-border', filled ? 'bg-primary border-transparent' : photo ? 'bg-card' : tinted ? tintOf(tintKey) : 'bg-primary/10')}>
+      <View testID={`${id}-face`} className={cn('overflow-hidden rounded-lg border border-border', filled ? 'bg-primary border-transparent' : photo ? 'bg-card' : tinted ? cn(tintOf(tintKey), 'border-transparent') : 'bg-primary/10')}>
         <View testID={`${id}-square`} className="aspect-square">
           {photo ? (
             <Image.Root key={photo} testID={`${id}-image`} source={{ uri: photo }} alt="" contentFit="cover"

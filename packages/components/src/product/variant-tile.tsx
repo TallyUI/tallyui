@@ -6,6 +6,8 @@ import { Image } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { VStack } from '../ui';
+import { Icon } from '../ui/icon';
+import { ChevronLeftIcon } from '../ui/icon/chevron-left-icon';
 import { TileStack } from './category-tile';
 import { InCartBadge } from './in-cart-badge';
 import { POSTER_BAND, PosterWords } from './poster-words';
@@ -42,7 +44,7 @@ export function VariantTile({ doc, name, chips, price, stockStatus, onPress, tes
         ))}
       </View>
     </> : null}
-    {showPrice ? <Text className={poster ? 'text-sm font-bold text-foreground' : 'text-sm font-semibold text-foreground'}>{price}</Text> : null}
+    {showPrice ? <Text className={poster ? 'text-base font-bold text-foreground' : 'text-sm font-semibold text-foreground'}>{price}</Text> : null}
     {facts.map((fact, index) => <Text key={index} className="text-xs text-muted-foreground" numberOfLines={1}>{fact}</Text>)}
     {showStock
       ? <Text className="text-xs text-muted-foreground">{fields.stock ? t(STOCK_STATUS_KEYS[stockStatus] ?? STOCK_STATUS_KEYS.unknown) : t('pos_products.sold_out')}</Text>
@@ -94,9 +96,9 @@ export function VariantParentTile({ doc, onPress, children, poster = false, stac
           {children}
         </VStack>}
         <PressVeil pressed={pressed} className="rounded-lg" />
-        <View aria-hidden pointerEvents="none"
-          className="absolute right-2 top-2 h-6 w-6 items-center justify-center rounded-full bg-foreground/12">
-          <Text className="text-base leading-none text-foreground">‹</Text>
+        <View testID="variations-parent-tile-back" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
+          className="absolute top-2 right-2 size-6 items-center justify-center rounded-full border border-border bg-card">
+          <Icon size="sm" className="text-muted-foreground"><ChevronLeftIcon size={16} /></Icon>
         </View>
       </>}
     </Pressable>

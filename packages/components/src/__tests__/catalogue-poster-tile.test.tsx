@@ -137,6 +137,19 @@ describe('Catalogue tileLayout="poster"', () => {
     expect(nameClasses()).not.toContain('font-bold');
   });
 
+  it('L5c: the poster name and price are 14 px (text-base) as v2 tile-words; the card name stays text-sm', () => {
+    mount('poster');
+    const name = renderedClasses(within(tile('Plain Mug')).getByText('Plain Mug'));
+    expect(name).toEqual(expect.arrayContaining(['text-base', 'leading-tight', 'font-bold']));
+    expect(name).not.toContain('text-sm');
+    const price = renderedClasses(within(tile('Plain Mug')).getByText(/5\.00/));
+    expect(price).toEqual(expect.arrayContaining(['text-base', 'font-bold', 'text-foreground']));
+    expect(price).not.toContain('text-sm');
+    cleanup();
+    mount('card');
+    expect(renderedClasses(within(tile('Plain Mug')).getByText('Plain Mug'))).toContain('text-sm');
+  });
+
   it('L6: tileFields still chooses the words; with every field off there is no band', () => {
     mount('poster', { name: false, sku: true });
     expect(screen.getByTestId('product-tile-Sale Cap-words').textContent).not.toContain('Sale Cap');
