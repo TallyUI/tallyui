@@ -88,6 +88,10 @@ test.describe('Line quantity keypad, commit="close"', () => {
       await page.keyboard.type('1234567890123');
       const value = page.getByTestId('quantity-popover-qty-value');
       await expect(value).toHaveText('1234567890123');
+      // The popover mounts at x = 0 and moves beside its trigger a few frames later: measure once it has.
+      const trigger = (await page.getByTestId('quantity-popover-trigger').first().boundingBox())!;
+      await expect.poll(async () => Math.abs((await page.getByTestId('quantity-popover').boundingBox())!.x - trigger.x))
+        .toBeLessThanOrEqual(SUBPIXEL);
       const text = (await value.boundingBox())!;
       const cell = (await page.getByTestId('quantity-popover-qty').boundingBox())!;
       const down = (await page.getByTestId('quantity-popover-step-down').boundingBox())!;
