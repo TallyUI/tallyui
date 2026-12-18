@@ -6,6 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { appSettingCollection, readAppSettings, useAppSettings, type AppSettingCollection } from '@tallyui/pos';
 import { DisplaySettings, type DisplaySettingsProps } from '../settings';
 import { ICON_SET_IDS, ICON_SETS, IconSetProvider, ShoppingCartIcon } from '../ui';
+import { SunIcon } from '../ui/icon/sun-icon';
 
 const defaults: DisplaySettingsProps['settings'] = { 'ui.theme': 'system', 'ui.scale': 'auto', 'ui.font': 'auto', 'ui.icons': 'auto' };
 
@@ -44,6 +45,29 @@ describe('DisplaySettings', () => {
     expect(checked('settings-fonts-auto')).toBe('false');
     expect(checked('settings-icons-hugeicons')).toBe('true');
     expect(checked('settings-icons-auto')).toBe('false');
+  });
+
+  it('draws a different glyph on each theme card', () => {
+    setup();
+    const glyphs = ['system', 'light', 'dark'].map((id) => {
+      const icons = screen.getByTestId(`settings-theme-${id}`).querySelectorAll('svg');
+      expect(icons).toHaveLength(1);
+      return icons[0]!.outerHTML;
+    });
+    expect(new Set(glyphs).size).toBe(3);
+  });
+
+  it('draws the theme glyphs in the chosen icon family', () => {
+    render(
+      <IconSetProvider set={ICON_SETS.phosphor}>
+        <DisplaySettings settings={defaults} setSetting={vi.fn<DisplaySettingsProps['setSetting']>()} />
+      </IconSetProvider>,
+    );
+    const light = screen.getByTestId('settings-theme-light').querySelector('svg')!.outerHTML;
+    const sun = <SunIcon size={18} className="text-foreground" />;
+    const { container } = render(<IconSetProvider set={ICON_SETS.phosphor}>{sun}</IconSetProvider>);
+    expect(light).toBe(container.querySelector('svg')!.outerHTML);
+    expect(light).not.toBe(render(sun).container.querySelector('svg')!.outerHTML);
   });
 
   it('shows Auto for a font that is not offered', () => {

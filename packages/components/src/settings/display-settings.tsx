@@ -7,14 +7,18 @@
 import { Platform, View } from 'react-native';
 import type { JSX } from 'react';
 import { UI_SCALES, UI_THEMES, type AppSettingKey, type AppSettings, type UiScale, type UiTheme, type useAppSettings } from '@tallyui/pos';
+import { RadioGroup as RadioGroupPrimitive } from '@tallyui/primitives';
 import { FONT_SETTINGS, TYPE_SETS, cn, fontFamilyStyle } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { CheckIcon } from '../ui/icon/check-icon';
+import { DesktopIcon } from '../ui/icon/desktop-icon';
 import { IconSetProvider } from '../ui/icon/icon-set';
 import { ICON_SETS, ICON_SETTINGS, resolveIconSet } from '../ui/icon/icon-sets';
+import { MoonIcon } from '../ui/icon/moon-icon';
 import { SearchIcon } from '../ui/icon/search-icon';
 import { SettingsIcon } from '../ui/icon/settings-icon';
 import { ShoppingCartIcon } from '../ui/icon/shopping-cart-icon';
+import { SunIcon } from '../ui/icon/sun-icon';
 import { ViewGridIcon } from '../ui/icon/view-grid-icon';
 import { ViewListIcon } from '../ui/icon/view-list-icon';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
@@ -36,6 +40,8 @@ const THEME_OPTIONS: Record<UiTheme, { label: string; description: string }> = {
   light: { label: 'display_settings.theme_light', description: 'display_settings.theme_light_description' },
   dark: { label: 'display_settings.theme_dark', description: 'display_settings.theme_dark_description' },
 };
+
+const THEME_GLYPHS: Record<UiTheme, typeof DesktopIcon> = { system: DesktopIcon, light: SunIcon, dark: MoonIcon };
 
 const SCALE_LABELS: Record<UiScale, string> = {
   auto: 'common.auto', compact: 'display_settings.scale_compact', regular: 'display_settings.scale_regular', spacious: 'display_settings.scale_spacious',
@@ -66,18 +72,16 @@ interface OptionRowProps {
   id: string;
   testID: string;
   label: string;
-  description?: string;
   onSelect: () => void;
   right?: JSX.Element;
 }
 
-function OptionRow({ id, testID, label, description, onSelect, right }: OptionRowProps): JSX.Element {
+function OptionRow({ id, testID, label, onSelect, right }: OptionRowProps): JSX.Element {
   return (
     <View className="flex-row items-center gap-3 px-4 py-3">
       <RadioGroupItem value={id} testID={testID} aria-label={label} />
       <View className="flex-1 gap-0.5">
         <Text className="text-sm font-medium text-foreground" onPress={onSelect}>{label}</Text>
-        {description && <Text className="text-xs text-muted-foreground">{description}</Text>}
       </View>
       {right}
     </View>
@@ -99,27 +103,41 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
   return (
     <View className={cn('gap-6', className)}>
       <SettingsGroup title={t('display_settings.theme')}>
-        <RadioGroup value={theme} onValueChange={(value) => save('ui.theme', value as UiTheme)} aria-label={t('display_settings.theme')} className="gap-0">
-          {UI_THEMES.map((id) => (
-            <OptionRow
-              key={id} id={id} testID={`settings-theme-${id}`} label={t(THEME_OPTIONS[id].label)}
-              description={t(THEME_OPTIONS[id].description)} onSelect={() => save('ui.theme', id)}
-            />
-          ))}
-        </RadioGroup>
+        <RadioGroupPrimitive.Root value={theme} onValueChange={(value) => save('ui.theme', value as UiTheme)} aria-label={t('display_settings.theme')} className="flex-row gap-2 p-3">
+          {UI_THEMES.map((id) => {
+            const Glyph = THEME_GLYPHS[id];
+            const label = t(THEME_OPTIONS[id].label);
+            const description = t(THEME_OPTIONS[id].description);
+            return (
+              <RadioGroupPrimitive.Item
+                key={id} value={id} testID={`settings-theme-${id}`} aria-label={label}
+                className={cn(
+                  'flex-1 items-center gap-1 rounded-lg border px-2 py-3 web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring',
+                  theme === id ? 'border-primary bg-selected' : 'border-border bg-card web:hover:bg-accent',
+                )}
+              >
+                <Glyph size={18} className="text-foreground" />
+                <Text className="text-center text-sm font-semibold text-foreground">{label}</Text>
+                <Text className="text-center text-xs text-muted-foreground">{description}</Text>
+              </RadioGroupPrimitive.Item>
+            );
+          })}
+        </RadioGroupPrimitive.Root>
       </SettingsGroup>
 
       <SettingsGroup title={t('display_settings.scale')} description={t('display_settings.scale_description')}>
-        <ToggleGroup
-          type="single" variant="outline" value={scale} aria-label={t('display_settings.scale')} className="flex-wrap justify-start p-3"
-          onValueChange={(value) => { if (value) save('ui.scale', value as UiScale); }}
-        >
-          {UI_SCALES.map((id) => (
-            <ToggleGroupItem key={id} value={id} testID={`settings-scale-${id}`} className={cn(scale === id && 'bg-accent')}>
-              <Text>{t(SCALE_LABELS[id])}</Text>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <View className="items-start p-3">
+          <ToggleGroup
+            type="single" attached value={scale} aria-label={t('display_settings.scale')}
+            onValueChange={(value) => { if (value) save('ui.scale', value as UiScale); }}
+          >
+            {UI_SCALES.map((id) => (
+              <ToggleGroupItem key={id} value={id} testID={`settings-scale-${id}`} className="min-w-20 px-4">
+                <Text>{t(SCALE_LABELS[id])}</Text>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </View>
       </SettingsGroup>
 
       <SettingsGroup

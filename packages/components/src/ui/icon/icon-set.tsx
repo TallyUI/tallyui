@@ -8,8 +8,8 @@ import type { SvgProps } from 'react-native-svg';
 export const ICON_NAMES = [
   'alert', 'address', 'card', 'cart', 'cartDone', 'cash', 'cashier', 'category', 'check', 'chevronDown', 'chevronLeft', 'chevronRight',
   'chevronUp',
-  'close', 'copy', 'customer', 'customers', 'discount', 'dragHandle', 'edit', 'gift', 'health', 'info', 'menu', 'more',
-  'note', 'openExternal', 'plus', 'print', 'receipt', 'register', 'reports', 'scan', 'search', 'settings', 'support',
+  'close', 'copy', 'customer', 'customers', 'desktop', 'discount', 'dragHandle', 'edit', 'gift', 'health', 'info', 'menu', 'moon', 'more',
+  'note', 'openExternal', 'plus', 'print', 'receipt', 'register', 'reports', 'scan', 'search', 'settings', 'sun', 'support',
   'trash', 'viewGrid', 'viewList', 'warning',
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
