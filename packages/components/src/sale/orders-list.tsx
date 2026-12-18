@@ -80,6 +80,7 @@ export type OrderSyncNoticesProps = {
 /** The per-sale sync notices OrdersList shows under each order, for an app's own order screen. */
 export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSyncNoticesProps) {
   const t = useT();
+  const locale = useIntlLocale();
   const formatMoney = useFormatMoney();
   // The order's own stuck entry: its clock and latest reason, not the earliest across all stuck orders.
   const stuckEntry = order.syncStatus === 'pending' ? stuck?.orders.find((entry) => entry.commandId === order.commandId) : undefined;
@@ -157,7 +158,7 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
       {/* #1280: only session_closed guarantees the store holds no order. */}
       {needsAdminReason !== undefined
         ? needsAdminReason === 'session_closed' ? t('orders.needs_admin_session_closed') : t('orders.needs_admin_sale')
-        : stuckEntry.firstFailedAt === undefined ? t('orders.not_reached_since_about', { time: shortTime(stuckEntry.since) }) : t('orders.not_reached_since', { time: shortTime(stuckEntry.firstFailedAt) })}
+        : stuckEntry.firstFailedAt === undefined ? t('orders.not_reached_since_about', { time: shortTime(stuckEntry.since, locale) }) : t('orders.not_reached_since', { time: shortTime(stuckEntry.firstFailedAt, locale) })}
     </Text> : null}
     {/* The code's sentence alone: the cashier sees no error code and never the store's message. */}
     {sentence && !settled ? <Text className="text-destructive">{sentence}</Text> : null}

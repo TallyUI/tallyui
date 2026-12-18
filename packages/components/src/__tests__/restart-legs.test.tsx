@@ -66,7 +66,7 @@ it('T2: release requires checking the amount and recorded time', timing, async (
   expect(screen.getByTestId(`${dialog}-charged`).textContent).toBe('If the customer was charged, refund the charge with the card provider first, then release it here.');
   const label = screen.getByTestId(`${dialog}-tick`).getAttribute('aria-label');
   expect(label).toContain('12.50');
-  expect(label).toContain(shortTime(at));
+  expect(label).toContain(shortTime(at, 'en'));
   await press(`${dialog}-confirm`);
   expect(release).not.toHaveBeenCalled();
   expect(screen.getByTestId(dialog)).toBeTruthy();

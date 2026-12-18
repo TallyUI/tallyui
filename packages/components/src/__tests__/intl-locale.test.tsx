@@ -10,9 +10,14 @@ function Probe() {
   return <Text>{useIntlLocale()}</Text>;
 }
 
-it.each([['pt_PT_ao90', 'pt'], ['fr_CA', 'fr-CA']])('resolves %s to %s for Intl', (locale, expected) => {
+it.each([['pt_PT_ao90', 'pt'], ['fr_CA', 'fr-CA'], ['x_FR', 'en']])('resolves %s to %s for Intl', (locale, expected) => {
   const { container } = render(<I18nProvider locale={locale}><Probe /></I18nProvider>);
   expect(container.textContent).toBe(expected);
+});
+
+it('an empty locale renders English instead of throwing', () => {
+  const { container } = render(<I18nProvider locale=""><Probe /></I18nProvider>);
+  expect(container.textContent).toBe('en');
 });
 
 it('uses English without a provider', () => {

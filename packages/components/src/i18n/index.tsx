@@ -23,7 +23,9 @@ export interface I18nProviderProps {
 const NS = 'components';
 
 /** `fr_CA` or `fr-CA` → `fr`, then English. */
-function fallbackLng(code: string): string[] {
+function fallbackLng(code: string | undefined): string[] {
+  // i18next calls this with no code when the language is empty (locale="").
+  if (!code) return ['en'];
   const parts = code.split(/[-_]/);
   return parts.length > 1 ? [parts[0].toLowerCase(), 'en'] : ['en'];
 }

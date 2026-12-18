@@ -6,6 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { defaultPaymentMethods, formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { canVoidLeg, createOrderBuilder, NOTHING_DUE, orderDraftSchema, SIMULATED_PROVIDER, TaxProvider, taxProviderProps, useSale, writeOrderDraft, type Order, type Payment } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
+import { I18nProvider } from '../i18n';
 import { Cart } from '../sale/cart';
 import { Tender } from '../sale/tender';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
@@ -16,8 +17,8 @@ const settings = { ...pricing, taxRatesPpm: { default: 0 } };
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' }) ?? '';
 const text = (testID: string) => screen.getByTestId(testID).textContent;
 const leg = (index: number) => sale.order.payments[index].id;
-function start(priceMinor: number, methods?: PaymentMethodDescriptor[]) {
-  render(<SaleHarness settings={settings}>{(sale) => <><Tender sale={sale} ledger={false} methods={methods} /><Cart sale={sale} showTotal={false} tenderLedger={{ methods }} /></>}</SaleHarness>);
+function start(priceMinor: number, methods?: PaymentMethodDescriptor[], wrapper?: React.ComponentType<{ children: React.ReactNode }>) {
+  render(<SaleHarness settings={settings}>{(sale) => <><Tender sale={sale} ledger={false} methods={methods} /><Cart sale={sale} showTotal={false} tenderLedger={{ methods }} /></>}</SaleHarness>, { wrapper });
   act(() => sale.add(blue, traits));
   act(() => sale.setUnitPrice(sale.order.lineItems[0].id, priceMinor));
   act(() => sale.startTender('cash'));
@@ -224,8 +225,8 @@ describe('TenderLedger held legs (desk 2026-11-21)', () => {
 describe('TenderLedger leg times', () => {
   let db: RxDatabase<{ pos_drafts: RxCollection }> | undefined;
   afterEach(async () => { vi.useRealTimers(); cleanup(); await db?.remove(); db = undefined; });
-  /** The device's short time, written out as the ledger must render it. */
-  const clock = (t: string | undefined) => new Date(t!).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  /** Short time in the app's language (English without a provider), as the ledger must render it. */
+  const clock = (t: string | undefined) => new Date(t!).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
   /**
    * A sale (€50 unless `priceMinor` says otherwise) resumed from a draft. Its legs are reopened unless `reopened` is
    * false, so startTender keeps them; a leg without `takenAt` is one from before the field. A captured or voided leg
@@ -262,6 +263,16 @@ describe('TenderLedger leg times', () => {
     expect(takenAt).toBeDefined();
     expect(takenAt).toBe(new Date(2026, 10, 21, 9, 42).toISOString());
     expect(text(`tender-leg-${leg(0)}-time`)).toBe(clock(takenAt));
+  });
+
+  it('P7 leg time and Paid in full follow the app language', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 21, 15, 42));
+    start(5000, undefined, ({ children }) => <I18nProvider locale="de">{children}</I18nProvider>);
+    act(() => { sale.addTender({ method: 'cash', amountMinor: 5000 }); });
+    const time = new Date(2026, 10, 21, 15, 42).toLocaleTimeString('de', { hour: 'numeric', minute: '2-digit' });
+    expect(text(`tender-leg-${leg(0)}-time`)).toBe(time);
+    expect(text('tender-ledger-lead')).toBe(`Paid in full · ${time}`);
   });
 
   it('P6 Paid in full names the settled leg\'s time when a later leg in order.payments does not count', async () => {

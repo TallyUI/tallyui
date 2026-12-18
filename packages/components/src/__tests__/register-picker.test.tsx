@@ -152,9 +152,9 @@ it('leaves out the retry and guide controls it has no callback for', () => {
 
 const openedAt = '2026-12-11T15:12:00Z';
 const closedAt = '2026-12-10T22:00:00Z';
-const time = new Date(openedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const time = new Date(openedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
 const date = new Date(closedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-const closedTime = new Date(closedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const closedTime = new Date(closedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
 
 it.each<[Partial<RegisterPickerRegister>, string, string?]>([
   [{ status: 'open', openedAt, actor: 'Brenda' }, `Open since ${time} · Brenda`, 'bg-success'],
@@ -190,6 +190,14 @@ it('formats the last closure date in the app language', () => {
   const label = screen.getByTestId('register-picker-row-front-status').textContent;
   expect(label).toContain(`Closed · last closure #41, ${new Intl.DateTimeFormat('de', options).format(new Date(closedAt))},`);
   expect(label).not.toContain(new Intl.DateTimeFormat('en', options).format(new Date(closedAt)));
+  expect(label?.endsWith(`, ${new Date(closedAt).toLocaleTimeString('de', { hour: 'numeric', minute: '2-digit' })}`)).toBe(true);
+});
+
+it('the open-since time follows the app language', () => {
+  const registers: RegisterPickerRegister[] = [{ id: 'front', name: 'Front', status: 'open', openedAt }];
+  render(<I18nProvider locale="de"><RegisterPicker registers={registers} onPick={vi.fn()} /></I18nProvider>);
+  const label = screen.getByTestId('register-picker-row-front-status').textContent;
+  expect(label).toBe(`Open since ${new Date(openedAt).toLocaleTimeString('de', { hour: 'numeric', minute: '2-digit' })}`);
 });
 
 it('the status line follows the locale', () => {
