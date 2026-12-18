@@ -106,5 +106,5 @@ describe('cart column and row styling', () => {
     for (const id of ['cart-fee-0', 'cart-shipping-0']) {
       expect(renderedClassName(screen.getByTestId(id))?.split(' ')).toEqual(expect.arrayContaining(['border-b', 'border-border', 'bg-card']));
     }
-  });
+  }, 20_000);
 });

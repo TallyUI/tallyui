@@ -19,6 +19,8 @@ import { saleErrorText } from './sale-error-text';
 /** nav-drawer.tsx's focus targets. */
 const FOCUSABLE = 'button, [href], input, [tabindex]:not([tabindex="-1"])';
 const button = 'min-h-11 flex-1 items-center justify-center rounded-md border border-border px-3 py-2';
+// v2's flat keypad cell for the stepper row.
+const stepCell = 'min-h-11 flex-1 items-center justify-center rounded-md px-3 py-2 web:hover:bg-accent active:bg-accent';
 
 export interface LinePopoverProps {
   /** `quantity` takes whole numbers only, with no decimal key (decimal quantities need an ADR first, TallyUI#486). */
@@ -146,18 +148,18 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
             <Text testID={`${kind}-popover-value`} numberOfLines={1} className="text-2xl font-semibold tabular-nums text-popover-foreground">
               {buffer || format(shown)}</Text>
           </View>
-          {close && !price ? <View className="flex-row items-center gap-2">
+          {close && !price ? <View testID="quantity-popover-steppers" className="flex-row items-center gap-2 border-b border-border pb-1">
             {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_line')}
-              onPress={remove} className={`${button} bg-card`}><TrashIcon size={20} className="text-destructive" /></Pressable>
+              onPress={remove} className={stepCell}><TrashIcon size={20} className="text-destructive" /></Pressable>
               : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
                 disabled={shown <= 1} accessibilityState={{ disabled: shown <= 1 }} onPress={() => { if (shown > 1) step(shown - 1); }}
-                className={cn(button, 'bg-card', shown <= 1 && 'opacity-50')}><Text className="text-foreground">−</Text></Pressable>}
-            {/* v2's bordered quantity box between − and + (medusapos refill 03a.3). */}
-            <View testID="quantity-popover-qty" className="min-h-11 flex-1 items-center justify-center rounded-md border border-input bg-card px-3 py-2">
-              <Text className="tabular-nums text-popover-foreground">{format(shown)}</Text>
+                className={cn(stepCell, shown <= 1 && 'opacity-50')}><Text className="text-lg text-popover-foreground">−</Text></Pressable>}
+            {/* v2's quantity as plain text between − and + (v2 line-quantity.jpg). */}
+            <View testID="quantity-popover-qty" className="min-h-11 flex-1 items-center justify-center px-3 py-2">
+              <Text className="text-lg font-semibold tabular-nums text-popover-foreground">{format(shown)}</Text>
             </View>
             <Pressable testID="quantity-popover-step-up" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
-              onPress={() => step(shown + 1)} className={`${button} bg-card`}><Text className="text-foreground">+</Text></Pressable>
+              onPress={() => step(shown + 1)} className={stepCell}><Text className="text-lg text-popover-foreground">+</Text></Pressable>
           </View> : null}
           {keys.length ? <QuickDiscountKeys keys={keys} percent={percent} onPress={quick} /> : null}
           <Keypad testID={`${kind}-popover-keypad`} face="cell" rows={rows} onPress={press} />
