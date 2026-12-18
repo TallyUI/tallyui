@@ -85,14 +85,14 @@ describe('Catalogue category browse', () => {
     expect(screen.queryByTestId('category-browse')).toBeNull();
   });
 
-  it('opens on the tiles: All products first, then each category with its count', () => {
+  it('opens on the tiles: All products first with no count, then each category with its count', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" />);
     expect(screen.queryByTestId('category-nav')).toBeNull();
     expect(screen.queryByTestId('grid')).toBeNull();
     const tiles = within(screen.getByTestId('category-browse')).getAllByRole('button');
     expect(tiles.map((tile) => tile.getAttribute('data-testid')))
       .toEqual(['category-tile-all', 'category-tile-pcat_hats', 'category-tile-pcat_shirts']);
-    expect(within(tiles[0]).getByText('3 products')).toBeTruthy();
+    expect(tiles[0].textContent).toBe('All products');
     expect(within(tiles[1]).getByText('2 products')).toBeTruthy();
     expect(within(tiles[2]).getByText('2 products')).toBeTruthy();
   });
@@ -220,11 +220,11 @@ describe('Catalogue category browse', () => {
     expect(within(footer).getByTestId('host-foot')).toBeTruthy();
   });
 
-  it('F3: opening a category leaves only the host footer', () => {
+  it("F3: a level's tally leads the host footer", () => {
     render(<Catalogue {...props} categoryBrowse="tiles" footer={<span data-testid="host-foot">Showing 3 of 3</span>} />);
     fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
-    expect(screen.queryByTestId('category-browse-footer')).toBeNull();
-    expect(screen.getByTestId('catalogue-footer').textContent).toBe('Showing 3 of 3');
+    expect(screen.getByTestId('category-browse-footer').textContent).toBe('Showing 2 of 3');
+    expect(screen.getByTestId('catalogue-footer').textContent).toBe('Showing 2 of 3 · Showing 3 of 3');
   });
 
   it('F4: chips without a host footer draw neither the row nor the tally', () => {
@@ -233,10 +233,11 @@ describe('Catalogue category browse', () => {
     expect(screen.queryByTestId('category-browse-footer')).toBeNull();
   });
 
-  it('F5: searching from the tiles hides the tally', () => {
+  it('F5: searching from the tiles shows Showing N of M', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" />);
     search('Hat');
-    expect(screen.queryByTestId('category-browse-footer')).toBeNull();
+    expect(screen.getByTestId('category-browse-footer').textContent).toBe(`Showing ${tileIds().length} of 3`);
+    expect(tileIds().length).toBeLessThan(3);
   });
 
   it('F6: the header and footer sit on the page, with no band or rule', () => {
@@ -272,7 +273,7 @@ describe('Catalogue category browse', () => {
     expect(screen.getByTestId('catalogue-footer').textContent).toBe('2 categories · 3 products');
     expect(screen.queryByTestId('category-browse-footer')).toBeNull();
     fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
-    expect(screen.getByTestId('catalogue-footer').textContent).toBe('3 products');
+    expect(screen.getByTestId('catalogue-footer').textContent).toBe('Showing 2 of 3 · 3 products');
   }, 20_000);
 
   it('F8: a footer function that draws nothing leaves the root tally at the right', () => {
@@ -280,8 +281,15 @@ describe('Catalogue category browse', () => {
     expect(screen.getByTestId('category-browse-footer').textContent).toBe('2 categories · 3 products');
     expect(renderedClasses(screen.getByTestId('catalogue-footer'))).toContain('justify-end');
     fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
-    expect(screen.queryByTestId('catalogue-footer')).toBeNull();
+    expect(screen.getByTestId('category-browse-footer').textContent).toBe('Showing 2 of 3');
+    expect(renderedClasses(screen.getByTestId('catalogue-footer'))).toContain('justify-end');
   }, 20_000);
+
+  it('F9: a footer function gets undefined outside the tiles browse', () => {
+    render(<Catalogue {...props} footer={(prefix) => <span>{String(prefix)}</span>} />);
+    expect(screen.getByTestId('catalogue-footer').textContent).toBe('undefined');
+    expect(screen.queryByTestId('category-browse-footer')).toBeNull();
+  });
 
   it('P6: when every supplied category is empty the root is the product grid', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" categories={[{ id: 'pcat_empty', name: 'Empty' }]} />);
@@ -300,6 +308,7 @@ describe('Catalogue category browse', () => {
     expect(parent.getAttribute('aria-label')).toBe('Back');
     expect(within(parent).getByTestId('category-level-parent-back')).toBeTruthy();
     expect(within(parent).getByText('Hats')).toBeTruthy();
+    expect(within(parent).getByText('2 products')).toBeTruthy();
     expect(tileIds()).toEqual(['product-tile-Blue Hat', 'product-tile-Hat and Shirt']);
   });
 
@@ -319,6 +328,7 @@ describe('Catalogue category browse', () => {
     const parent = screen.getByTestId('category-level-parent');
     expect(within(parent).getByText('All products')).toBeTruthy();
     expect(within(parent).getByTestId('category-level-parent-mark')).toBeTruthy();
+    expect(within(parent).queryByText(/^\d+ products?$/)).toBeNull();
     fireEvent.click(parent);
     expect(screen.getByTestId('category-browse')).toBeTruthy();
   });

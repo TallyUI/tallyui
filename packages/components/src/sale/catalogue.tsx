@@ -255,9 +255,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
    * the register is open.", rendered under the header and above the grid, table or category tiles. Default none. */
   rowsSlot?: ReactNode;
   /** Drawn under the grid, table or category tiles, full width and outside the scrolling list (v2's "17 products ⟳" footer).
-   *  At the category tiles, the category count leads the line, followed by " · " and the supplied node.
-   *  A function receives the category count (e.g. "2 categories") at the tiles and `undefined` elsewhere. Its result is the
-   *  whole line so the host can join the count into its own tally as v2's ProductsFooter `prefix` does.
+   *  In the category tiles browse, a tally leads the line, followed by " · " and the supplied node. The tally is the category
+   *  count at the tiles, "{n} options" in a variations drill, or "Showing {drawn} of {all products}" in a level or a search.
+   *  A function receives that tally (e.g. "2 categories" at the tiles) and `undefined` outside the tiles browse. Its result
+   *  is the whole line so the host can join the tally into its own as v2's ProductsFooter `prefix` does.
    *  Default none. An empty node or result draws no host footer. */
   footer?: ReactNode | ((prefix: string | undefined) => ReactNode);
   /** v2's Product settings › Tile Fields: which words a grid tile shows. Merged over DEFAULT_TILE_FIELDS (today's tile:
@@ -409,10 +410,6 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     ? categoryList.filter((category) => (counts.get(category.id) ?? 0) > 0).length : 0;
   const atRoot = rootCategoryCount > 0;
   const terms = atRoot ? t('pos_products.n_categories', { count: rootCategoryCount }) : '';
-  const footerNode = typeof footer === 'function' ? footer(atRoot ? terms : undefined) : footer;
-  const hasFooter = draws(footerNode);
-  // v2 products/footer.tsx `prefix`: a footer function joins the root's category count into its own tally.
-  const ownsTally = typeof footer === 'function' && hasFooter;
   const [scannerOpen, setScannerOpen] = useState(false);
   // The search row is shorter than a control's band at Compact: under a coarse pointer it is the band's height.
   const band = useMinTarget();
@@ -522,6 +519,14 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // A product that leaves the catalogue leaves its drill; so do a new search, a category change and the table view.
   useEffect(() => { if (drillId !== null && drillEntries.length === 0) setDrillId(null); }, [drillId, drillEntries]);
   useEffect(() => { setDrillId(null); }, [query, activeCategory?.id, state.view]);
+  // v2 products/footer.tsx: every browse view has a tally: the root's category count, a drill's options, else "Showing N of M".
+  const tally = !browsing ? undefined : atRoot ? terms
+    : state.view !== 'table' && drillEntries.length > 0 ? t('pos_products.n_options', { count: drillEntries.length })
+    : t('common.showing_of', { shown: results.length.toLocaleString(), total: shown.length.toLocaleString() });
+  const footerNode = typeof footer === 'function' ? footer(tally) : footer;
+  const hasFooter = draws(footerNode);
+  // v2 products/footer.tsx `prefix`: a footer function joins the browse tally into its own.
+  const ownsTally = typeof footer === 'function' && hasFooter;
   // The variant's option values in the product's group order, then any other options; the title when it has none.
   function chipsOf(entry: CatalogueEntry<Doc>) {
     const options = entry.variant.options ?? {};
@@ -810,7 +815,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       <Text testID="catalogue-status" accessibilityLiveRegion="polite" pointerEvents="none"
         className="absolute h-px w-px overflow-hidden opacity-0">{emptyAnnouncement}</Text>
       {draws(rowsSlot) ? <View testID="catalogue-rows" className="gap-4 p-4">{rowsSlot}</View> : null}
-      <DealStage>{(deal) => atRoot ? <CategoryBrowseGrid categories={categoryList} counts={counts} total={shown.length} columns={gridColumns}
+      <DealStage>{(deal) => atRoot ? <CategoryBrowseGrid categories={categoryList} counts={counts} columns={gridColumns}
         onOpen={(id, node) => deal.open(node, () => { setCrumbFocus(true); if (id === null) setAllOpen(true); else changeState({ type: 'setCategory', categoryId: id }); }, id)} /> : <LevelWrap level={!!level} onBack={() => deal.back(() => latestBack.current())}>
       {level && drillEntries.length === 0 ? <Breadcrumb testID="category-crumb" phone={phone} autoFocus={crumbFocus}
         parents={[{ label: t('common.categories'), testID: 'category-crumb-root', onPress: () => deal.back(() => latestBack.current()) }]} here={activeCategory?.name ?? t('pos_products.browse_all_products')} /> : null}
@@ -845,10 +850,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       </LevelWrap>
       : <ProductGrid items={levelItems} numColumns={gridColumns}
         renderItem={dealt((product: Doc) => {
+          // v2's All products tile has no count, so its back tile has none either.
           if (product === LEVEL_PARENT) return <CategoryTile testID="category-level-parent" back stacked accessibilityLabel={t('common.back')}
             {...(activeCategory ? { tintKey: activeCategory.id } : { filled: true })}
             name={activeCategory?.name ?? t('pos_products.browse_all_products')} imageUrl={activeCategory?.imageUrl}
-            mark={activeCategory ? 'folder' : 'all'} count={results.length} onPress={() => deal.back(() => latestBack.current())} />;
+            mark={activeCategory ? 'folder' : 'all'} count={activeCategory ? results.length : undefined} onPress={() => deal.back(() => latestBack.current())} />;
           const id = traits.getId(product);
           const groups = variationsStyle === 'popover' ? popoverGroupsOf(product) : [];
           const tileTestID = `product-tile-${traits.getName(product)}`;
@@ -898,10 +904,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         })}
         emptyState={emptyState} />}
       </LevelWrap>}</DealStage>
-      {atRoot && !ownsTally ? (
+      {tally !== undefined && !ownsTally ? (
         <View testID="catalogue-footer" className={cn('flex-row items-center gap-1 px-4 py-2', !hasFooter && 'justify-end')}>
           <Text testID="category-browse-footer" className="text-sm text-muted-foreground">
-            {hasFooter ? terms : t('pos_products.root_tally', { terms, products: t('pos_products.n_products', { count: shown.length }) })}
+            {hasFooter || !atRoot ? tally : t('pos_products.root_tally', { terms, products: t('pos_products.n_products', { count: shown.length }) })}
           </Text>
           {hasFooter ? <>
             <Text aria-hidden className="text-sm text-muted-foreground">{' · '}</Text>

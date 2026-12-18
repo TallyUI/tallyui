@@ -6,8 +6,8 @@ import { CROSSFADE, EASE } from '../lib/motion';
 import { useCategoryDeal } from './category-deal';
 import { useT } from '../i18n';
 
-export function CategoryBrowseGrid({ categories, counts, total, columns, onOpen }: {
-  categories: ProductCategory[]; counts: ReadonlyMap<string, number>; total: number; columns: number;
+export function CategoryBrowseGrid({ categories, counts, columns, onOpen }: {
+  categories: ProductCategory[]; counts: ReadonlyMap<string, number>; columns: number;
   onOpen: (id: string | null, node: View | undefined) => void;
 }) {
   const t = useT();
@@ -30,7 +30,8 @@ export function CategoryBrowseGrid({ categories, counts, total, columns, onOpen 
     <ScrollView testID="category-browse" className="flex-1" contentContainerClassName="flex-row flex-wrap p-2">
       <View className="p-1" style={{ width: `${100 / columns}%` }}>
         <Animated.View {...box(null)}>
-          <CategoryTile testID="category-tile-all" name={t('pos_products.browse_all_products')} count={total} filled stacked mark="all" onPress={() => open(null)} />
+          {/* v2's All products tile draws no count. */}
+          <CategoryTile testID="category-tile-all" name={t('pos_products.browse_all_products')} filled stacked mark="all" onPress={() => open(null)} />
         </Animated.View>
       </View>
       {shown.map((category) => (
