@@ -180,6 +180,14 @@ function PhosphorEdit(props: SvgProps) {
   );
 }
 
+function PhosphorFilters(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M40 88h33a32 32 0 0 0 62 0h81a8 8 0 0 0 0-16h-81a32 32 0 0 0-62 0H40a8 8 0 0 0 0 16m64-24a16 16 0 1 1-16 16a16 16 0 0 1 16-16m112 104h-17a32 32 0 0 0-62 0H40a8 8 0 0 0 0 16h97a32 32 0 0 0 62 0h17a8 8 0 0 0 0-16m-48 24a16 16 0 1 1 16-16a16 16 0 0 1-16 16" />
+    </Svg>
+  );
+}
+
 function PhosphorGift(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
@@ -264,6 +272,14 @@ function PhosphorReceipt(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
       <Path fill="currentColor" d="M72 104a8 8 0 0 1 8-8h96a8 8 0 0 1 0 16H80a8 8 0 0 1-8-8m8 40h96a8 8 0 0 0 0-16H80a8 8 0 0 0 0 16m152-88v152a8 8 0 0 1-11.58 7.15L192 200.94l-28.42 14.21a8 8 0 0 1-7.16 0L128 200.94l-28.42 14.21a8 8 0 0 1-7.16 0L64 200.94l-28.42 14.21A8 8 0 0 1 24 208V56a16 16 0 0 1 16-16h176a16 16 0 0 1 16 16m-16 0H40v139.06l20.42-10.22a8 8 0 0 1 7.16 0L96 199.06l28.42-14.22a8 8 0 0 1 7.16 0L160 199.06l28.42-14.22a8 8 0 0 1 7.16 0L216 195.06Z" />
+    </Svg>
+  );
+}
+
+function PhosphorRefresh(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M240 56v48a8 8 0 0 1-8 8h-48a8 8 0 0 1 0-16h27.4l-26.59-24.36l-.25-.24a80 80 0 1 0-1.67 114.78a8 8 0 0 1 11 11.63A95.44 95.44 0 0 1 128 224h-1.32a96 96 0 1 1 69.07-164L224 85.8V56a8 8 0 1 1 16 0" />
     </Svg>
   );
 }
@@ -380,6 +396,7 @@ export const phosphorIconSet: Required<IconSet> = {
   discount: PhosphorDiscount,
   dragHandle: PhosphorDragHandle,
   edit: PhosphorEdit,
+  filters: PhosphorFilters,
   gift: PhosphorGift,
   health: PhosphorHealth,
   info: PhosphorInfo,
@@ -391,6 +408,7 @@ export const phosphorIconSet: Required<IconSet> = {
   plus: PhosphorPlus,
   print: PhosphorPrint,
   receipt: PhosphorReceipt,
+  refresh: PhosphorRefresh,
   register: PhosphorRegister,
   reports: PhosphorReports,
   scan: PhosphorScan,

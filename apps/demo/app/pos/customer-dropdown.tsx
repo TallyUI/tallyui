@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import {
-  AddressEditor, Button, CustomerDropdown, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Text, useT,
-  type AddressEditorValue,
+  AddressEditor, Button, CustomerDropdown, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, FiltersIcon,
+  IconButton, PlusIcon, Text, useT, type AddressEditorValue,
 } from '@tallyui/components';
 import type { Customer } from '@tallyui/core';
 
@@ -40,6 +40,7 @@ export default function CustomerDropdownScreen() {
   const [addresses, setAddresses] = useState<AddressEditorValue>({});
   const [editing, setEditing] = useState(false);
   const [addRequested, setAddRequested] = useState(false);
+  const [settingsRequested, setSettingsRequested] = useState(false);
   // v2 customer.tsx:52: the pin is lit once billing has an address.
   const hasAddress = !!(addresses.billing?.address1 || addresses.billing?.city || addresses.billing?.postcode);
   // v2 use-add-customer.ts:56-67: picking a customer replaces the sale's addresses with theirs (the demo's have none).
@@ -50,18 +51,28 @@ export default function CustomerDropdownScreen() {
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="p-4 gap-6" testID="customer-dropdown-screen">
       <Stack.Screen options={{ title: 'CustomerDropdown' }} />
-      {/* v2's cart head row. */}
+      {/* v2's cart head row: the chip, then the add and cart-settings buttons at the far right (cart-header.tsx). */}
       <View className="max-w-md rounded-lg border border-border bg-card">
         <View className="flex-row items-center gap-2 border-b border-border px-2 py-2">
-          <CustomerDropdown search={search} browse={browse} selected={selected} onSelect={pick} online
-            onEditAddress={() => setEditing(true)} hasAddress={hasAddress} disabledReason={disabledReason} />
-          <Pressable testID="customer-dropdown-demo-add" accessibilityRole="button" accessibilityLabel="Add customer"
-            className="h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card" onPress={() => setAddRequested(true)}>
-            <Text className="text-lg text-foreground">+</Text>
-          </Pressable>
+          <View className="min-w-0 flex-1 flex-row items-center">
+            <CustomerDropdown search={search} browse={browse} selected={selected} onSelect={pick} online
+              onEditAddress={() => setEditing(true)} hasAddress={hasAddress} disabledReason={disabledReason} />
+          </View>
+          {/* v2's add and cart-settings icon buttons sit side by side at the row's end. */}
+          <View className="shrink-0 flex-row items-center">
+          <IconButton variant="ghost" testID="customer-dropdown-demo-add"
+            accessibilityLabel="Add customer" onPress={() => setAddRequested(true)}>
+            <View className="text-muted-foreground"><PlusIcon size={20} strokeWidth={1.5} className="text-muted-foreground" /></View>
+          </IconButton>
+          <IconButton variant="ghost" testID="customer-dropdown-demo-settings"
+            accessibilityLabel="Cart settings" onPress={() => setSettingsRequested(true)}>
+            <View className="text-muted-foreground"><FiltersIcon size={20} strokeWidth={1.5} className="text-muted-foreground" /></View>
+          </IconButton>
+          </View>
         </View>
       </View>
       {addRequested ? <Text testID="customer-dropdown-demo-add-requested" className="text-foreground">Add customer pressed: a host opens its new-customer form here.</Text> : null}
+      {settingsRequested ? <Text testID="customer-dropdown-demo-settings-requested" className="text-foreground">Cart settings pressed: a host opens its cart display settings here.</Text> : null}
       {/* v2's edit-cart-customer dialog: the editor scrolls, the footer stays. */}
       <Dialog open={editing} onOpenChange={setEditing}>
         <DialogContent testID="address-editor-dialog" className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>

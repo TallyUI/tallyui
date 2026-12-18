@@ -336,7 +336,7 @@ describe('CustomersList card and caption', () => {
 
   it('C7: the caption keeps v2\'s 12 px bottom gutter (pb-3) clear of the screen edge, 4 px above it', () => {
     render(<CustomersList {...props({ customers: ten, total: 25 })} />);
-    const classes = renderedClassName(count()!)!.split(/\s+/);
+    const classes = renderedClassName(screen.getByTestId('customers-list-caption'))!.split(/\s+/);
     expect(classes).toContain('pb-3');
     expect(classes).toContain('pt-1');
     expect(classes).not.toContain('py-1');
@@ -347,5 +347,27 @@ describe('CustomersList card and caption', () => {
     const classes = renderedClassName(screen.getByTestId('customers-list-card'))!.split(/\s+/);
     expect(classes).toContain('mt-1');
     expect(classes).toContain('mx-2');
+  });
+
+  it('S1: without onSync the caption draws no sync button', () => {
+    render(<CustomersList {...props({ customers: ten, total: 25 })} />);
+    expect(screen.queryByTestId('customers-list-sync')).toBeNull();
+  });
+
+  it('S2: with onSync the caption ends with a Sync button that calls it once', () => {
+    const onSync = vi.fn();
+    render(<CustomersList {...props({ customers: ten, total: 25, onSync })} />);
+    const sync = screen.getByRole('button', { name: 'Sync' });
+    expect(sync.getAttribute('data-testid')).toBe('customers-list-sync');
+    expect(screen.getByTestId('customers-list-caption').contains(sync)).toBe(true);
+    expect(count()!.compareDocumentPosition(sync) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(sync);
+    expect(onSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('S3: with onSync and no rows the sync button still draws, the count does not', () => {
+    render(<CustomersList {...props({ customers: [], loading: false, query: '', onSync: vi.fn() })} />);
+    expect(screen.getByTestId('customers-list-sync')).toBeDefined();
+    expect(count()).toBeNull();
   });
 });

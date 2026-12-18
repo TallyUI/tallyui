@@ -19,6 +19,9 @@ test('a long customer name truncates, keeping the address pin clear of the + bes
   const add = (await page.getByTestId('customer-dropdown-demo-add').boundingBox())!;
   expect(pinBox.x + pinBox.width).toBeLessThanOrEqual(add.x);
   expect(add.x + add.width).toBeLessThanOrEqual(360);
+  const settings = (await page.getByTestId('customer-dropdown-demo-settings').boundingBox())!;
+  expect(add.x + add.width).toBeLessThanOrEqual(settings.x);
+  expect(settings.x + settings.width).toBeLessThanOrEqual(360);
   expect(pinBox.x + pinBox.width).toBeLessThanOrEqual(360);
   expect(pinBox.x).toBeGreaterThanOrEqual(chipBox.x + chipBox.width - 1);
 

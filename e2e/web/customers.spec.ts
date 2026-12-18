@@ -74,9 +74,15 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   await expect(count).toBeVisible();
   await expect(count).toHaveText(`Showing 10 of ${TOTAL}`);
   expect((await count.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
-  expect(await count.evaluate((el) => getComputedStyle(el).paddingBottom)).toBe('12px');
+  expect(await page.getByTestId('customers-list-caption').evaluate((el) => getComputedStyle(el).paddingBottom)).toBe('12px');
   const countBox = (await count.boundingBox())!;
   expect(countBox.y + countBox.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  const sync = page.getByTestId('customers-list-sync');
+  await expect(sync).toBeVisible();
+  await expect(sync).toHaveAccessibleName('Sync');
+  const syncBox = (await sync.boundingBox())!;
+  expect(syncBox.x).toBeGreaterThanOrEqual(countBox.x + countBox.width);
+  expect(Math.abs(syncBox.y + syncBox.height / 2 - (countBox.y + countBox.height / 2))).toBeLessThanOrEqual(3);
 });
 
 test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits at the row\'s right end', async ({ page }) => {
