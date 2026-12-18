@@ -102,6 +102,25 @@ describe('CashierSheet', () => {
     expect(renderedClassName(screen.getByText('Sign out'))!.split(/\s+/)).toContain('text-destructive');
   });
 
+  it('S1: the sheet is drawn on the card surface', () => {
+    show();
+    const classes = renderedClassName(screen.getByTestId('cashier-sheet'))!.split(/\s+/);
+    expect(classes).toContain('bg-card');
+    expect(classes).not.toContain('bg-background');
+  });
+
+  it('S2: the header ✕ is a 44 px control', () => {
+    show();
+    const classes = renderedClassName(screen.getByTestId('cashier-sheet-x'))!.split(/\s+/);
+    expect(classes).toContain('h-11');
+    expect(classes).toContain('w-11');
+  });
+
+  it('S3: the header avatar is hidden from screen readers', () => {
+    show();
+    expect(screen.getByTestId('cashier-sheet-avatar').getAttribute('aria-hidden')).toBe('true');
+  });
+
   it("H1: the header avatar is v2's 20 px primary disc", () => {
     show();
     const classes = renderedClassName(screen.getByTestId('cashier-sheet-avatar'))!.split(/\s+/);
@@ -258,6 +277,11 @@ describe('CashierSheet', () => {
       fireEvent.click(screen.getByTestId('cashier-sheet-drawer'));
       expect(blocked).not.toHaveBeenCalled();
     });
+
+    it("T9: the opener's avatar is on the primary disc", () => {
+      show({ drawer: openDrawer({ opener: { name: 'Ada Byron' } }) });
+      expect(renderedClassName(screen.getByText('AB'))!.split(/\s+/)).toContain('text-primary-foreground');
+    });
   });
 
   describe('hand the till to and hold notices', () => {
@@ -384,6 +408,17 @@ describe('CashierSheet', () => {
     it('T8: an empty cashier list draws no section', () => {
       show({ handTo: handTo({ cashiers: [] }) });
       expect(screen.queryByTestId('cashier-sheet-hand-to')).toBeNull();
+    });
+
+    it("T9: a hand-to row's avatar is v2's 36 px primary disc, hidden from screen readers", () => {
+      show({ handTo: handTo({ cashiers: [{ id: 'ana', name: 'Ana Ruiz' }] }) });
+      const avatar = screen.getByTestId('cashier-sheet-hand-to-ana-avatar');
+      const classes = renderedClassName(avatar)!.split(/\s+/);
+      expect(classes).toContain('h-9');
+      expect(classes).toContain('w-9');
+      expect(classes).not.toContain('h-10');
+      expect(avatar.getAttribute('aria-hidden')).toBe('true');
+      expect(renderedClassName(screen.getByText('AR'))!.split(/\s+/)).toContain('text-primary-foreground');
     });
   });
 
