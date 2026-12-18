@@ -93,6 +93,15 @@ describe('ConnectivityToast', () => {
     expect(classes(screen.getByText('Connection restored'))).not.toContain('text-warning-text');
   });
 
+  it('(c9) the warning glyph is decorative: it sits inside aria-hidden', () => {
+    const { rerender } = render(<ConnectivityToast state="online" />);
+    rerender(<ConnectivityToast state="offline" />);
+    advance(5_000);
+    const svg = screen.getByTestId('connectivity-toast').querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.closest('[aria-hidden="true"]')).toBeTruthy();
+  });
+
   it('shows nothing on mount', () => {
     render(<ConnectivityToast state="offline" />);
     advance(10_000);
