@@ -80,7 +80,7 @@ describe('every sentence refusal the other pos files export has a catalogue key 
       cleanup();
       const form = createElement(ChargeForm, { currency: 'EUR', onApply: () => pos.ADDRESS_ZONE_UNKNOWN, onClose: () => {} });
       render(wrap ? wrap(form) : form);
-      fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Bag' } });
+      fireEvent.change(screen.getByRole('textbox', { name: 'Fee Name' }), { target: { value: 'Bag' } });
       fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1' } });
       fireEvent.click(screen.getByRole('button', { name: 'Add to Cart' }));
       return screen.getByRole('alert').textContent;

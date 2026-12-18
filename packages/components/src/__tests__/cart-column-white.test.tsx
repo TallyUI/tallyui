@@ -7,6 +7,7 @@ import { Cart } from '../sale/cart';
 import { renderedClassName } from './fiber';
 import { blue, click, SaleHarness, sale, traits } from './sale-harness';
 
+const NAME_LABEL = { Fee: 'Fee Name', Shipping: 'Shipping Method Title', 'Custom item': 'Name' } as const;
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 vi.mock('react-native', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-native')>()),
@@ -86,10 +87,10 @@ describe('cart column and row styling', () => {
   it('each fee and shipping line is a white row with a rule under it', () => {
     render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => sale.add(blue, traits));
-    for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40']]) {
+    for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40']] as const) {
       click('Add charge');
       click(kind);
-      fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: name } });
+      fireEvent.change(screen.getByRole('textbox', { name: NAME_LABEL[kind] }), { target: { value: name } });
       fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: amount } });
       click('Add to Cart');
     }
