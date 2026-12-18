@@ -67,6 +67,26 @@ test.describe('flex-1 ScrollViews on a short landscape screen (640x360)', () => 
     await expectScrollRegionUnclipped(page, 'count-scroll', 'RegisterCount');
   });
 
+  test('RegisterCount in the register column keeps a visible count list and a reachable Close', async ({ page }) => {
+    await page.goto('/pos/register/column');
+    await page.getByTestId('register-column-close-overdue').click();
+    await expect(page.getByTestId('register-count')).toBeVisible();
+    const list = await page.getByTestId('count-scroll').boundingBox();
+    expect(list!.height, 'the count list collapsed below its 128 px minimum').toBeGreaterThanOrEqual(127.5);
+    await page.getByTestId('count-close').scrollIntoViewIfNeeded();
+    const count = (await page.getByTestId('register-count').boundingBox())!;
+    const close = (await page.getByTestId('count-close').boundingBox())!;
+    expect(close.y, 'Close starts above the count').toBeGreaterThanOrEqual(count.y - 0.5);
+    expect(close.x, 'Close starts left of the count').toBeGreaterThanOrEqual(count.x - 0.5);
+    expect(close.y + close.height, 'Close ends below the count').toBeLessThanOrEqual(count.y + count.height + 0.5);
+    expect(close.x + close.width, 'Close ends right of the count').toBeLessThanOrEqual(count.x + count.width + 0.5);
+    await expect(page.getByTestId('count-close')).toBeInViewport();
+    const frameScrollTop = await page.getByTestId('count-frame').evaluate((el) => el.scrollTop);
+    expect(frameScrollTop, 'the count frame did not scroll to reach Close').toBeGreaterThan(0);
+    await page.getByTestId('count-back').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('count-back')).toBeInViewport();
+  });
+
   test('RefundForm in RefundModal keeps its form below the region top', async ({ page }) => {
     await page.goto('/pos/order-detail');
     await page.getByTestId('order-detail-refund').click();
@@ -79,5 +99,24 @@ test.describe('flex-1 ScrollViews on a short landscape screen (640x360)', () => 
     await page.goto('/pos/cart-panel?lines=0');
     await expect(page.getByTestId('empty-state')).toBeVisible();
     await expectScrollRegionUnclipped(page, 'empty-state', 'CartPanel (empty)');
+  });
+});
+
+test.describe('RegisterCount on a tall host keeps header and footer pinned (1280x800)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+  });
+
+  test('the count frame does not scroll and Close sits at the bottom of the count', async ({ page }) => {
+    await page.goto('/pos/register/column');
+    await page.getByTestId('register-column-close-overdue').click();
+    await expect(page.getByTestId('register-count')).toBeVisible();
+    const frame = await page.getByTestId('count-frame').evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+    expect(frame.scrollHeight, 'the count frame overflows on a tall host').toBeLessThanOrEqual(frame.clientHeight + 1);
+    const count = (await page.getByTestId('register-count').boundingBox())!;
+    const close = (await page.getByTestId('count-close').boundingBox())!;
+    expect(count.y + count.height - (close.y + close.height), 'Close is not pinned to the bottom of the count').toBeLessThanOrEqual(16.5);
+    const list = (await page.getByTestId('count-scroll').boundingBox())!;
+    expect(list.height, 'the count list does not fill the middle').toBeGreaterThan(300);
   });
 });

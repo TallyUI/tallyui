@@ -268,6 +268,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
 
   return (
     <View testID="register-count" className={cn('bg-card flex-1 rounded-md', className)}>
+      {/* A host shorter than header + list minimum + footer scrolls the whole count; a tall host leaves header and footer pinned. */}
+      <ScrollView testID="count-frame" className="flex-1" contentContainerClassName="flex-grow" keyboardShouldPersistTaps="handled">
       {/* Pinned above the scroll, as the footer is below it: the way back stays in view while the tiles scroll (v2's dialog header). */}
       <View testID="count-header" className="min-h-11 flex-row items-center gap-3 border-b border-border px-4 py-3">
         <IconButton testID="count-back" variant="ghost" size="lg" accessibilityLabel={t('register_count.back_to_selling')} disabled={busy}
@@ -282,7 +284,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           {!!description && <Text testID="count-description" className="text-sm text-muted-foreground" numberOfLines={1}>{description}</Text>}
         </View>
       </View>
-      <ScrollView testID="count-scroll" className="flex-1" contentContainerClassName="gap-3 p-4">
+      <ScrollView testID="count-scroll" className="flex-1 basis-0 min-h-32" contentContainerClassName="gap-3 p-4" nestedScrollEnabled>
         <Label testID="count-amount-label" nativeID={AMOUNT_LABEL_ID}>
           {t('register_count.cash_counted')}
         </Label>
@@ -424,6 +426,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           <Text>{busy ? t('register_count.closing') : onPrint ? t('register_count.close_and_print') : t('common.close_register')}</Text>
         </Button>
       </View>
+      </ScrollView>
     </View>
   );
 }

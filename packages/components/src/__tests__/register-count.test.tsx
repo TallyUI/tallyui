@@ -161,6 +161,20 @@ it('pins the header outside the scroll, so Back to selling stays in view', async
   expect(screen.getByTestId('count-scroll').contains(header)).toBe(false);
 });
 
+it('frames header, list and footer in one scroll, so a short host scrolls to Close', async () => {
+  await renderCounting();
+  const frame = screen.getByTestId('count-frame');
+  const header = screen.getByTestId('count-header');
+  const list = screen.getByTestId('count-scroll');
+  const close = screen.getByTestId('count-close');
+  expect(screen.getByTestId('register-count').contains(frame)).toBe(true);
+  expect(frame.contains(header)).toBe(true);
+  expect(frame.contains(list)).toBe(true);
+  expect(frame.contains(close)).toBe(true);
+  expect(header.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(list.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 it('titles the count as a heading', async () => {
   await renderCounting();
   expect(screen.getByTestId('count-title').getAttribute('role')).toBe('heading');
