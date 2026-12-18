@@ -37,6 +37,7 @@
 	"barcode_sources.connect_usb": "Connect over USB",
 	"barcode_sources.direct_connection": "Direct connection",
 	"barcode_sources.direct_description": "A direct connection identifies scans by the device itself instead of by typing speed. The scanner must first be switched out of keyboard mode using a barcode from its manual.",
+	"barcode_sources.direct_none": "None",
 	"barcode_sources.disconnect_serial": "Disconnect Bluetooth serial scanner",
 	"barcode_sources.disconnect_usb": "Disconnect USB scanner",
 	"barcode_sources.empty_description": "Almost all barcode scanners pair as a Bluetooth or USB keyboard. Pair it in your device’s settings, then scan into the POS — the POS recognises the scan automatically.",

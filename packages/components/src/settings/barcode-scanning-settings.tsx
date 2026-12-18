@@ -21,6 +21,7 @@ import { Input } from '../ui/input';
 import { Notice } from '../ui/notice';
 import { Text } from '../ui/text';
 import { BarcodeInputSources } from './barcode-input-sources';
+import { BARCODE_LABEL_COLUMN as LABEL_COLUMN, BARCODE_LABEL as LABEL } from './barcode-row-classes';
 import { BarcodeSoundSection } from './barcode-sound-section';
 import { BarcodeTestHistory, BarcodeTimingChart } from './barcode-test-history';
 import { SettingsGroup } from './settings-group';
@@ -93,10 +94,6 @@ export interface BarcodeScanningSettingsProps {
 }
 
 const FIELD = 'h-11 w-28 lg:w-80';
-// v2's regular-weight label has a fixed 288px column; the row's 12px gap puts the field 300px in.
-// Use lg rather than md: beside SettingsLayout's w-64 nav, 288 + 12 + 320 px won't fit below about 940 px.
-const LABEL_COLUMN = 'lg:w-72 lg:flex-none';
-const LABEL = 'font-normal';
 
 /**
  * A whole number ≥ 0, as v2's `z.coerce.number().int().min(0)` count field: digits only. While the text is empty it

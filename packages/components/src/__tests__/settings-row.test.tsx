@@ -83,4 +83,14 @@ describe('SettingsRow', () => {
     render(<SettingsRow label="Language" />);
     expect(screen.getByText('Language').parentElement?.getAttribute('data-class')).toBe('flex-1 gap-0.5');
   });
+
+  it('(SR9) actionClassName lands on the action wrapper', () => {
+    render(<SettingsRow label="Language" actionClassName="lg:flex-1" action={<Text testID="row-action">x</Text>} />);
+    expect(screen.getByTestId('row-action').parentElement?.getAttribute('data-class')).toBe('lg:flex-1');
+  });
+
+  it('(SR10) without it, the action wrapper has no class', () => {
+    render(<SettingsRow label="Language" action={<Text testID="row-action">x</Text>} />);
+    expect(screen.getByTestId('row-action').parentElement?.getAttribute('data-class') ?? '').toBe('');
+  });
 });
