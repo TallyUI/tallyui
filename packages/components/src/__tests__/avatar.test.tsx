@@ -19,6 +19,18 @@ const fallback = (text: string) => {
 };
 
 describe('Avatar', () => {
+  it('draws xs at 20 px with smaller initials', () => {
+    render(<Avatar size="xs" fallback="BR" />);
+    const size = screen.getByText('BR').parentElement!.parentElement!.getAttribute('data-class');
+    expect(size).toContain('h-5');
+    expect(size).toContain('w-5');
+    const { text } = fallback('BR');
+    expect(text).toContain('text-[10px]');
+    expect(text).not.toContain('text-sm');
+    render(<Avatar size="lg" fallback="AL" />);
+    expect(fallback('AL').text).toContain('text-sm');
+  });
+
   it('draws the fallback muted by default', () => {
     render(<Avatar fallback="AL" />);
     const { text, circle } = fallback('AL');

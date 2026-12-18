@@ -77,8 +77,11 @@ describe('CashierSheet', () => {
     expect(onSignOut).not.toHaveBeenCalled();
   });
 
-  it('C2: no header ✕ by default', () => {
+  it('C2: the header ✕ shows by default and showHeaderClose={false} hides it', () => {
     show();
+    expect(screen.getByTestId('cashier-sheet-x')).toBeTruthy();
+    cleanup();
+    show({ showHeaderClose: false });
     expect(screen.queryByTestId('cashier-sheet-x')).toBeNull();
   });
 
@@ -97,6 +100,31 @@ describe('CashierSheet', () => {
     expect(classes).toContain('sm:mr-auto');
     expect(classes).not.toContain('bg-destructive');
     expect(renderedClassName(screen.getByText('Sign out'))!.split(/\s+/)).toContain('text-destructive');
+  });
+
+  it("H1: the header avatar is v2's 20 px primary disc", () => {
+    show();
+    const classes = renderedClassName(screen.getByTestId('cashier-sheet-avatar'))!.split(/\s+/);
+    expect(classes).toContain('h-5');
+    expect(classes).toContain('w-5');
+    expect(renderedClassName(screen.getByText('SL'))!.split(/\s+/)).toContain('text-primary-foreground');
+  });
+
+  it('H2: "Your sales today" is a muted regular label', () => {
+    show({ salesToday: { amountMinor: 100, currency: 'EUR' } });
+    const classes = renderedClassName(screen.getByText('Your sales today'))!.split(/\s+/);
+    expect(classes).toContain('text-sm');
+    expect(classes).toContain('text-muted-foreground');
+    expect(classes).not.toContain('font-medium');
+  });
+
+  it('H3: "Hand the till to" is an uppercase tracked caption', () => {
+    show({ handTo: { cashiers: [{ id: 'ana', name: 'Ana Ruiz' }], onHandTo: vi.fn() } });
+    const classes = renderedClassName(screen.getByText('Hand the till to'))!.split(/\s+/);
+    expect(classes).toContain('uppercase');
+    expect(classes).toContain('tracking-wide');
+    expect(classes).toContain('text-xs');
+    expect(classes).toContain('text-muted-foreground');
   });
 
   it("shows the cashier's name and the header line", () => {
