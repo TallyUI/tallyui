@@ -3,6 +3,7 @@ import { ScrollView, useWindowDimensions } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, PrinterForm, PrintingSettings } from '@tallyui/components';
 import type { PrinterProfile } from '@tallyui/pos';
+import { SettingsFrame } from '../../lib/settings-frame';
 
 const PRINT_DIALOG: PrinterProfile = { id: 'print-dialog', name: 'Print Dialog', connectionType: 'system', isBuiltIn: true, isDefault: true };
 const HARDWARE: PrinterProfile[] = [
@@ -46,14 +47,14 @@ export default function PrintingSettingsScreen() {
   return (
     <>
       <Stack.Screen options={{ title: 'PrintingSettings' }} />
-      <ScrollView className="flex-1 bg-background" contentContainerClassName="p-4">
+      <SettingsFrame active="printing" title="Printing">
         <PrintingSettings
           printers={printers} testingIds={testingIds}
           onTest={onTest} onEdit={setEditing} onSetDefault={onSetDefault} onDelete={onDelete} onAdd={onAdd}
           onOpenHelp={onOpenHelp}
           templates={TEMPLATES} routing={routing} onRoutingChange={onRoutingChange}
         />
-      </ScrollView>
+      </SettingsFrame>
       {/* The form scrolls inside the dialog on short screens, as the address editor in customer-dropdown. */}
       <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
         <DialogContent testID="printer-form-dialog" className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>

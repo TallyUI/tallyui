@@ -17,7 +17,7 @@ const SECTIONS: { id: string; label: string; href?: Href }[] = [
 
 export function SettingsFrame(props: {
   /** The section this screen shows: its nav row is raised and marked aria-current="page". */
-  active: 'theme' | 'barcode-scanning';
+  active: 'theme' | 'barcode-scanning' | 'printing';
   /** The settings card's header. */
   title: string;
   children: ReactNode;
