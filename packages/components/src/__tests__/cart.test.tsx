@@ -289,7 +289,8 @@ describe('Cart', () => {
     expect(screen.getByTestId('price-form')).toBeTruthy();
   });
 
-  it("lineEditor popover: the quantity keypad sets the quantity and the price one's quick key goes through the price path", () => {
+  // Multi-form jsdom render near 5 s on a loaded CI runner (CI flake #1691): 20 s like the other multi-form cart tests.
+  it("lineEditor popover: the quantity keypad sets the quantity and the price one's quick key goes through the price path", { timeout: 20_000 }, () => {
     const onPriceChange = vi.fn();
     render(<><SaleHarness>{(sale) => <Cart sale={sale} canEditPrice lineEditor="popover" quickDiscounts={[5, 10, 15]}
       onPriceChange={onPriceChange} />}</SaleHarness><PortalHost /></>);
