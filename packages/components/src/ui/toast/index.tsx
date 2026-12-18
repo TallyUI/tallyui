@@ -45,7 +45,8 @@ function ToastTitle({ className, ...props }: React.ComponentPropsWithoutRef<type
 
 function ToastDescription({ className, ...props }: React.ComponentPropsWithoutRef<typeof Text>) {
   const ink = React.useContext(ToastInkContext);
-  return <Text className={cn('text-sm opacity-90', ink, className)} {...props} />;
+  // Use full ink because opacity-90 put the destructive description below AA 4.5:1.
+  return <Text className={cn('text-sm', ink, className)} {...props} />;
 }
 
 function ToastClose({
