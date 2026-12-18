@@ -76,7 +76,8 @@ test('E5: the last flexible head and the Actions head have no resize handle', as
   const actions = page.getByRole('columnheader', { name: 'Actions' });
   await expect(actions).toHaveCount(1);
   await expect(actions.getByRole('separator')).toHaveCount(0);
-  await expect(page.getByRole('separator')).toHaveCount(5);
+  // The seven default columns: every one but Total, the last flexible one, has a handle.
+  await expect(page.getByRole('separator')).toHaveCount(6);
 });
 
 test('E6: the last flexible head keeps its minimum and fits when the viewport narrows', async ({ page }) => {

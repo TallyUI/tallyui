@@ -2,6 +2,7 @@
 // initial-settings.json:375-490; sort fields: v2 collection-map.ts:512-565 (customer sorts by name, not id).
 import { Pressable, View } from 'react-native';
 import { minorUnitDigits, moneyToMajor, useFormatMoney, type Money, type StoreOrder } from '@tallyui/core';
+import { addressLines } from '../customer/address-lines';
 import { useT } from '../i18n';
 import { Text } from '../ui';
 import { OrderStatusBadge, useOrderStatusLabel, type OrderStatus } from './order-status-badge';
@@ -16,13 +17,13 @@ export interface StoreOrderColumnsOptions {
   onFilterCustomer?(customer: { id: string; name?: string }): void;
   registerLabel?(registerId: string): string | undefined;
   cashierLabel?(cashierId: string): string | undefined;
-  /** Column ids to return, in the fixed order below; default the six of DEFAULT_STORE_ORDER_COLUMNS. */
+  /** Column ids to return, in the fixed order below; default the seven of DEFAULT_STORE_ORDER_COLUMNS. */
   visible?: readonly string[];
   locale?: string;
 }
 
-/** The default visible columns: v2's defaults without created_via and cashier (Tally Woo's set; both can be turned on with `visible`). */
-export const DEFAULT_STORE_ORDER_COLUMNS = ['status', 'number', 'customer', 'date_created', 'payment_method', 'total'] as const;
+/** The seven default visible columns: v2's defaults without created_via and cashier (Tally Woo's set; both can be turned on with `visible`). */
+export const DEFAULT_STORE_ORDER_COLUMNS = ['status', 'number', 'customer', 'billing', 'date_created', 'payment_method', 'total'] as const;
 
 const paymentText = (o: StoreOrder) => o.payments.map((p) => p.title ?? p.method).join(' + ');
 
@@ -56,6 +57,14 @@ export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTa
         <Pressable accessibilityRole="button" accessibilityLabel={t('store_order_columns.filter_by', { name })} testID={'store-order-customer-' + o.id}
           className="max-w-full self-start" onPress={() => onFilterCustomer({ id, name: o.customer?.name })}>{chip}</Pressable>
       ) : chip;
+    } },
+    // v2 orders/cells/address.tsx renders FormatAddress with showName false and nothing without an address.
+    { id: 'billing', header: t('common.billing_address'), flex: 2, render: (o) => {
+      const lines = o.billingAddress ? addressLines(o.billingAddress, { showName: false }) : [];
+      if (lines.length === 0) return null;
+      return <View testID={'store-order-billing-' + o.id}>
+        {lines.map((line, index) => <Text key={index}>{line}</Text>)}
+      </View>;
     } },
     { id: 'date_created', header: t('common.date_created'), render: (o) => <Text>{formatDate(o.placedAt)}</Text>,
       sortValue: (o) => Date.parse(o.placedAt) },

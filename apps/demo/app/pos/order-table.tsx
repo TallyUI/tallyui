@@ -1,4 +1,4 @@
-// WCPOS v2's orders table: six columns, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
+// WCPOS v2's orders table: seven columns, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
 // in a bordered card below the search field and filter pills, with a Showing count under the card.
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -21,12 +21,19 @@ const orders: StoreOrder[] = [
   demoOrder({ id: 'ord_9', reference: '#9', status: 'completed', customer: { id: 'cus_1', name: 'Ana Silva' },
     placedAt: '2026-12-01T09:12:00Z', payments: [cash(1250)], totalMinor: 1250 }),
   demoOrder({ id: 'ord_10', reference: '#10', status: 'refunded', customer: { id: 'cus_2', name: 'Ben Okafor' },
+    billingAddress: { firstName: 'Ben', lastName: 'Okafor', address1: '42 Westwood Close', city: 'Adelaide',
+      state: 'SA', postcode: '5183', country: 'AU' },
     placedAt: '2026-12-01T11:40:00Z', payments: [card(4800)], totalMinor: 4800, refunds: [{ id: 'ref_1', amountMinor: 4800 }] }),
   demoOrder({ id: 'ord_1001', reference: '#1001', status: 'completed', customer: null,
+    billingAddress: { country: 'US' },
     placedAt: '2026-12-01T14:05:00Z', payments: [cash(899)], totalMinor: 899 }),
   demoOrder({ id: 'ord_1002', reference: '#1002', status: 'on-hold', customer: { id: 'cus_3', name: 'Chloé Martin' },
+    billingAddress: { firstName: 'Chloé', lastName: 'Martin', company: 'Atelier Martin', address1: '12 rue de la Paix',
+      postcode: '75002', city: 'Paris', country: 'FR' },
     placedAt: '2026-12-01T16:30:00Z', payments: [cash(5600), card(10000)], totalMinor: 15600 }),
   demoOrder({ id: 'ord_1004', reference: '#1004', status: 'processing', customer: { id: 'cus_4', name: 'Dev Patel' },
+    billingAddress: { firstName: 'Dev', lastName: 'Patel', address1: '770 Spring Court', address2: 'Apt 4',
+      city: 'Santa Fe', state: 'NM', postcode: '87595', country: 'US' },
     placedAt: '2026-12-02T08:55:00Z', payments: [card(2347)], totalMinor: 2347 }),
   demoOrder({ id: 'ord_1007', reference: '#1007', status: 'pos-open', customer: { id: 'cus_5', name: 'Ema Novak' },
     placedAt: '2026-12-02T10:20:00Z', payments: [cash(450)], totalMinor: 450 }),
