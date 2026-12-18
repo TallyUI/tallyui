@@ -95,3 +95,10 @@ test('E6: the last flexible head keeps its minimum and fits when the viewport na
   await page.setViewportSize({ width: 1280, height: 800 });
   await near(status, before);
 });
+
+test('E7: the bar is invisible at rest and shows on hover', async ({ page }) => {
+  const bar = page.getByTestId('order-table-resize-status-bar');
+  await expect.poll(() => bar.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  await handle(page).hover();
+  await expect.poll(() => bar.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+});
