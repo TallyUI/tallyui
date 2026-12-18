@@ -27,6 +27,12 @@ test.describe('Display settings at 1280x800', () => {
       await expect(rows.nth(index)).toHaveAttribute('data-testid', `settings-nav-${id}`);
       await expect(rows.nth(index)).toBeVisible();
     }
+    for (const id of ['general', 'tax', 'card-readers', 'customer-display']) {
+      await expect(nav.getByTestId(`settings-nav-${id}`)).not.toHaveAttribute('role', 'button');
+    }
+    for (const id of ['printing', 'barcode-scanning', 'theme']) {
+      await expect(nav.getByTestId(`settings-nav-${id}`)).toHaveAttribute('role', 'button');
+    }
     await expect(nav.getByTestId('settings-nav-theme')).toHaveAttribute('aria-current', 'page');
     await expect(nav.getByTestId('settings-nav-general')).not.toHaveAttribute('aria-current');
     await expect(card.getByRole('heading', { name: 'Theme', exact: true })).toBeVisible();
@@ -34,6 +40,9 @@ test.describe('Display settings at 1280x800', () => {
     const navBox = await nav.boundingBox();
     const cardBox = await card.boundingBox();
     expect(navBox!.x + navBox!.width).toBeLessThanOrEqual(cardBox!.x);
+    const themeBox = await page.getByRole('radiogroup', { name: 'Theme' }).boundingBox();
+    const descriptionBox = await card.getByText('Choose a theme for the app.').boundingBox();
+    expect(Math.abs(themeBox!.x - descriptionBox!.x)).toBeLessThanOrEqual(0.5);
     await page.screenshot({
       path: parityShot('docs/v2-parity/screens/tallyui/settings-demo-nav/demo-settings-display-light.png'),
     });
