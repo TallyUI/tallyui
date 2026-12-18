@@ -93,6 +93,20 @@ it('PT3: with every field off, the poster parent tile keeps a words band for its
   expect(screen.getByTestId('variations-parent-tile-words').textContent).toContain('3 options');
 }, 20_000);
 
+it('PT4: each drill variant has a poster face and band only in poster layout', () => {
+  for (const tileLayout of ['poster', undefined] as const) {
+    mount({ variationsStyle: 'drill', tileLayout });
+    press('product-tile-Tee');
+    for (const { id } of tee.variation_docs) {
+      const tile = within(screen.getByTestId(`variation-tile-${id}`));
+      for (const part of ['face', 'band']) {
+        expect(!!tile.queryByTestId(`variation-tile-${id}-${part}`)).toBe(tileLayout === 'poster');
+      }
+    }
+    cleanup();
+  }
+}, 20_000);
+
 const mixed = { ...tee, variation_docs: [
   tee.variation_docs[0],
   { ...tee.variation_docs[1], stock_status: 'outofstock' },

@@ -71,7 +71,7 @@ function Sale({ initialCap }: { initialCap: number }) {
         </Pressable>
       </View>
       <View className="self-start rounded-md border border-border bg-card px-2 py-2">
-        <CustomerDropdown search={search} browse={browse} selected={selected} online
+        <CustomerDropdown search={search} browse={browse} selected={selected} addresses={sale.addresses} online
           onSelect={(picked) => sale.setCustomer(picked ? { id: picked.id, name: picked.name, email: picked.email } : null)}
           onEditAddress={() => open()} hasAddress={!!(sale.addresses.billing || sale.addresses.shipping)} disabledReason={reason ?? undefined} />
       </View>

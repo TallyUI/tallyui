@@ -166,6 +166,14 @@ describe('mark (v2 poster-tile Mark)', () => {
 });
 
 describe('CategoryTile', () => {
+  it('T9: the words have a scrim over a photo and none over a tint', () => {
+    const { rerender } = render(<CategoryTile name="Clothing" imageUrl="https://example.test/clothing.jpg" />);
+    expect(screen.getByTestId('category-tile-words').contains(screen.getByTestId('category-tile-words-plateau'))).toBe(true);
+    rerender(<CategoryTile name="Clothing" tintKey="a" />);
+    expect(screen.getByTestId('category-tile-words').textContent).toBe('Clothing');
+    expect(screen.queryByTestId('category-tile-words-plateau')).toBeNull();
+  });
+
   it.each([{ imageUrl: 'https://example.test/clothing.jpg' }, { tintKey: 'a' }])('draws a square and a 48 px band under it with %o', (props) => {
     render(<CategoryTile name="Clothing" {...props} />);
     const face = screen.getByTestId('category-tile-face');
