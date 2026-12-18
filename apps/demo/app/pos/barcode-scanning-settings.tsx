@@ -143,10 +143,14 @@ export default function BarcodeScanningSettingsScreen() {
               },
             },
           }}
-          test={verdict === 'scan' || verdict === 'near' || verdict === 'typing' ? {
-            analysis: FIXTURES[verdict], keys: KEYS[verdict],
-            history: [FIXTURES[verdict], ...Object.values(FIXTURES).filter((entry) => entry !== FIXTURES[verdict])],
-          } : live}
+          test={{
+            ...(verdict === 'scan' || verdict === 'near' || verdict === 'typing' ? {
+              analysis: FIXTURES[verdict], keys: KEYS[verdict],
+              history: [FIXTURES[verdict], ...Object.values(FIXTURES).filter((entry) => entry !== FIXTURES[verdict])],
+            } : live),
+            // The app opens its scanner troubleshooting help; the demo has no docs to open, so the link only shows.
+            onOpenTroubleshooting: () => {},
+          }}
           onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
         <Text testID="demo-barcode-saved" className="text-xs text-muted-foreground">
           {`Saved: threshold ${values.threshold} ms · minimum length ${values.minChars} · prefix ${

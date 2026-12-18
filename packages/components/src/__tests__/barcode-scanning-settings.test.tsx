@@ -7,8 +7,10 @@ import { BarcodeScanningSettings, type BarcodeScanningValues, type BarcodeSoundV
 import type { BarcodeScanningSettingsProps } from '../settings/barcode-scanning-settings';
 import { scannerStatusLabel } from '../settings/barcode-input-sources';
 import { historyResult, keyGlyph } from '../settings/barcode-test-history';
+import { Button } from '../ui/button';
 import { ICON_NAMES, IconSetProvider, type IconSet } from '../ui/icon/icon-set';
 import { Text } from '../ui/text';
+import { findFiber } from './fiber';
 
 vi.mock('../ui/text', { spy: true });
 
@@ -661,5 +663,38 @@ describe('test chart and history', () => {
     panel({ analysis: { ...scan, gaps: [0, 90, 0.4] }, keys: ['a', 'b', 'c'] });
     const bars = screen.getAllByTestId(/^barcode-test-bar-\d+$/);
     expect(bars.map((bar) => (bar.firstElementChild as HTMLElement).style.height)).toEqual(['3px', '60px', '3px']);
+  });
+});
+
+function finePointer() {
+  window.matchMedia = vi.fn((media: string) => ({
+    media, matches: media === '(pointer: fine)' || media === '(hover: hover)',
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+}
+
+describe('troubleshooting link height', () => {
+  it('TG1: under a coarse pointer the Troubleshooting guide link is h-11', () => {
+    render(<BarcodeScanningSettings values={VALUES} onChange={vi.fn()} test={{ analysis: null, onOpenTroubleshooting: vi.fn() }} />);
+    const el = screen.getByTestId('barcode-test-troubleshooting-link');
+    const className = findFiber(el, (f) => f.type === Button)?.memoizedProps?.className;
+    expect(className).toMatch(/\bh-11\b/);
+    expect(className).not.toContain('h-auto');
+    expect(className).not.toMatch(/\bpy-0\b/);
+  });
+
+  it('TG2: under a fine pointer the Troubleshooting guide link is text height', () => {
+    const matchMedia = window.matchMedia;
+    try {
+      finePointer();
+      render(<BarcodeScanningSettings values={VALUES} onChange={vi.fn()} test={{ analysis: null, onOpenTroubleshooting: vi.fn() }} />);
+      const el = screen.getByTestId('barcode-test-troubleshooting-link');
+      const className = findFiber(el, (f) => f.type === Button)?.memoizedProps?.className;
+      expect(className).toContain('h-auto');
+      expect(className).toMatch(/\bpy-0\b/);
+      expect(className).not.toMatch(/\bh-11\b/);
+    } finally {
+      window.matchMedia = matchMedia;
+    }
   });
 });
