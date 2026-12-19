@@ -269,6 +269,15 @@ describe('OpenSaleTabs age', () => {
     expect(screen.queryByTestId('open-sale-tab-d-age')).toBeNull();
   });
 
+  it('shows the age at exactly the threshold, as OpenSalesList', () => {
+    renderTabs([
+      sale('a', { openedAt: '2026-11-17T11:00:00Z' }),
+      sale('b', { openedAt: '2026-11-17T11:00:01Z' }),
+    ]);
+    expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe('1 h');
+    expect(screen.queryByTestId('open-sale-tab-b-age')).toBeNull();
+  });
+
   it('ages a tab from when the sale was opened, not when it was parked (v2 date_created)', async () => {
     renderTabs([
       sale('a', { openedAt: '2026-11-17T10:00:00Z', parkedAt: '2026-11-17T11:50:00Z' }),
