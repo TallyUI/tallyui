@@ -558,8 +558,8 @@ wired into `TenderPane` b032c993 #1706, demo `terminal-sale.tsx`). v2's layout i
 The sale completing when paid is done as an opt-in: `TenderPane`'s
 `completeOnPaid` calls `sale.complete()` once a leg leaves nothing due (dc60e9c3,
 #2124; `packages/components/src/sale/tender-pane.tsx:74`). It defaults to off,
-so Complete sale stays a second press unless the host turns it on; the demo
-does not pass it yet.
+so Complete sale stays a second press unless the host turns it on; the wide and phone sale demos
+(`apps/demo/app/pos/wide-sale.tsx`, `phone-sale.tsx`) pass it, so a cash Take that pays in full goes straight to the receipt there.
 
 Ruled on 4 Dec 2026, from review 1725 of the tile availability work:
 - N1, done: unavailable tiles leave the grid and go into the collapsed
