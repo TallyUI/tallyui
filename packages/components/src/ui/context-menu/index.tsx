@@ -4,6 +4,7 @@ import { ContextMenu as ContextMenuPrimitive, TextClassContext, useControllableS
 import { cn } from '@tallyui/theme';
 import { useSubMenuHover } from '../../lib/sub-menu-hover';
 import { useShortcutBlock } from '../../shell/shortcuts';
+import { CheckIcon } from '../icon/check-icon';
 import { ChevronRightIcon } from '../icon/chevron-right-icon';
 
 const ContextMenu = ContextMenuPrimitive.Root;
@@ -143,23 +144,31 @@ const ContextMenuItem = React.forwardRef<
 });
 ContextMenuItem.displayName = 'ContextMenuItem';
 
+// v2 menu-row/index.tsx:72-79 reserves the leading slot for checks and the checkbox BOX at :106-110.
 const ContextMenuCheckboxItem = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.CheckboxItem>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.CheckboxItem>
 >(function ContextMenuCheckboxItem({ className, children, checked, ...props }, ref) {
-  // v2 MenuRow (menu-row/index.tsx:60,69) with pl-8 reserved for the indicator.
   const row = (
     <ContextMenuPrimitive.CheckboxItem
       ref={ref}
       checked={checked}
       className={cn(
-        'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 pl-8 pr-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+        'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 px-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
         props.disabled && 'opacity-45',
         className,
       )}
       {...props}
     >
-      {children}
+      {props.asChild ? children : (state) => (
+        <>
+          <View aria-hidden
+            className={cn('size-5 items-center justify-center rounded-sm border', checked ? 'border-primary bg-primary' : 'border-border bg-card')}>
+            {checked ? <CheckIcon size={12} className="text-primary-foreground" /> : null}
+          </View>
+          {typeof children === 'function' ? children(state) : children}
+        </>
+      )}
     </ContextMenuPrimitive.CheckboxItem>
   );
   return <TextClassContext.Provider value="select-none text-base">{row}</TextClassContext.Provider>;
@@ -170,18 +179,24 @@ const ContextMenuRadioItem = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.RadioItem>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.RadioItem>
 >(function ContextMenuRadioItem({ className, children, ...props }, ref) {
-  // v2 MenuRow (menu-row/index.tsx:60,69) with pl-8 reserved for the indicator.
   const row = (
     <ContextMenuPrimitive.RadioItem
       ref={ref}
       className={cn(
-        'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 pl-8 pr-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+        'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 px-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
         props.disabled && 'opacity-45',
         className,
       )}
       {...props}
     >
-      {children}
+      {props.asChild ? children : (state) => (
+        <>
+          <View aria-hidden className="w-5 items-center">
+            <ContextMenuPrimitive.ItemIndicator><CheckIcon size={16} /></ContextMenuPrimitive.ItemIndicator>
+          </View>
+          {typeof children === 'function' ? children(state) : children}
+        </>
+      )}
     </ContextMenuPrimitive.RadioItem>
   );
   return <TextClassContext.Provider value="select-none text-base">{row}</TextClassContext.Provider>;

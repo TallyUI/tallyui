@@ -266,7 +266,8 @@ describe('Menu rows at v2 MenuRow size (MENU-ROW-44)', () => {
     const { getByTestId, getByText } = fixture();
     for (const [id, name] of [['row-check', 'Check'], ['row-radio', 'Radio']] as const) {
       const row = renderedClasses(getByTestId(id));
-      expect(row).toEqual(expect.arrayContaining(['min-h-11', 'pl-8', 'pr-2.5', 'rounded-md', 'text-base', 'gap-2']));
+      expect(row).toEqual(expect.arrayContaining(['min-h-11', 'px-2.5', 'rounded-md', 'text-base', 'gap-2']));
+      expect(row).not.toContain('pl-8');
       expect(row).not.toContain('pr-2');
       expect(row).not.toContain('text-sm');
       const text = renderedClasses(getByText(name));
