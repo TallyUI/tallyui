@@ -111,6 +111,35 @@ test('a dimmed pill shows its reason on hover and on keyboard focus, and a press
   await expect(page.getByTestId('filter-chip-featured')).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('the sync button opens Sync and Clear and Refresh above itself, and Clear and Refresh clears the search', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/catalogue-drill-browse');
+  const sync = page.getByTestId('catalogue-sync');
+  await expect(sync).toBeVisible();
+  await expect(sync).toHaveAccessibleName('Press to sync, long press for more options');
+  await page.getByRole('searchbox').fill('tee');
+
+  await sync.click({ button: 'right' });
+  const menu = page.getByTestId('catalogue-sync-menu');
+  await expect(menu).toBeVisible();
+  await expect(page.getByTestId('catalogue-sync-menu-sync')).toBeVisible();
+  await expect(page.getByTestId('catalogue-sync-menu-clear')).toBeVisible();
+  const syncBox = (await sync.boundingBox())!;
+  // The dropdown's first frame can sit unpositioned at (0, 0); wait for align="end" to line its right edge up with the button's.
+  await expect.poll(async () => {
+    const box = await menu.boundingBox();
+    return box ? Math.round(box.x + box.width) : null;
+  }).toBe(Math.round(syncBox.x + syncBox.width));
+  const menuBox = (await menu.boundingBox())!;
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(syncBox.y);
+
+  await page.getByTestId('catalogue-sync-menu-clear').click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  await sync.click();
+  await expect(menu).toHaveCount(0);
+});
+
 // FILTER-PILL-GLYPHS (v2 sale-wide.jpg, search.jpg): each pill draws v2's glyph, hidden from assistive tech as decoration.
 test("each filter pill draws v2's glyph before its label", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
