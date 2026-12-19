@@ -9,6 +9,7 @@ import { SALE_SAVING, SPLIT_FIXED_DISCOUNT } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
 import { I18nProvider } from '../i18n';
+import { renderedClassName } from './fiber';
 import { blue, click, discount, pricing, SaleHarness, sale, totals, traits } from './sale-harness';
 
 // jsdom has no window size; the Cart sees a tablet so its Price column shows, unless a test sets a phone.
@@ -324,6 +325,15 @@ describe('Cart', () => {
   // The actions a line's open popover lists, by their accessible names.
   const popoverActions = (dialog: string) => within(screen.getByRole('dialog', { name: dialog })).getAllByRole('button')
     .map((button) => button.getAttribute('aria-label')).filter((name) => / Shirt$/.test(name ?? ''));
+
+  it('lineEditor popover: the price uses body text and the quantity stays small', () => {
+    render(<><SaleHarness>{(sale) => <Cart sale={sale} canEditPrice lineEditor="popover" />}</SaleHarness><PortalHost /></>);
+    act(() => sale.add(blue, traits));
+    const price = renderedClassName(screen.getByTestId('price-popover-trigger-value'))?.split(' ');
+    expect(price).toContain('text-base');
+    expect(price).not.toContain('text-sm');
+    expect(renderedClassName(screen.getByTestId('quantity-popover-trigger-value'))).toContain('text-sm');
+  });
 
   it('lineEditor popover: the line is one row, and the quantity popover removes it', () => {
     render(<><SaleHarness>{(sale) => <Cart sale={sale} canEditPrice lineEditor="popover" />}</SaleHarness><PortalHost /></>);

@@ -18,10 +18,11 @@ const ToggleGroup = React.forwardRef<
   React.ComponentRef<typeof ToggleGroupPrimitive.Root>,
   ToggleGroupProps
 >(function ToggleGroup({ className, variant, size, attached, children, ...props }, ref) {
+  // v2 segmented-control/index.tsx:90,134 uses 14 px labels and a 44 px minimum including the border so wrapped labels can grow the group.
   return (
     <ToggleGroupPrimitive.Root
       ref={ref}
-      className={cn(attached ? 'flex flex-row items-stretch gap-0 rounded-lg border border-border bg-card overflow-hidden' : 'flex flex-row items-center justify-center gap-1', className)}
+      className={cn(attached ? 'flex flex-row items-stretch min-h-ctl gap-0 rounded-lg border border-border bg-card overflow-hidden' : 'flex flex-row items-center justify-center gap-1', className)}
       {...props}
     >
       <ToggleGroupContext.Provider value={{ variant, size, attached }}>
@@ -50,7 +51,7 @@ const ToggleGroupItem = React.forwardRef<
       value={cn(toggleTextVariants({
         variant: variant || context.variant,
         size: size || context.size,
-      }), context.attached && (pressed ? 'text-selected-foreground' : 'text-muted-foreground'))}
+      }), context.attached && 'text-base', context.attached && (pressed ? 'text-selected-foreground' : 'text-muted-foreground'))}
     >
       <ToggleGroupPrimitive.Item
         ref={ref}
@@ -59,7 +60,7 @@ const ToggleGroupItem = React.forwardRef<
             variant: variant || context.variant,
             size: size || context.size,
           }),
-          context.attached && 'flex-1 rounded-none border-0',
+          context.attached && 'flex-1 rounded-none border-0 h-auto py-1.5',
           // The group's overflow-hidden clips an outset ring, so attached items draw it inset.
           context.attached && 'web:focus-visible:ring-inset web:focus-visible:ring-offset-0',
           context.attached && index > 0 && 'border-l border-border',

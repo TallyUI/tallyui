@@ -66,8 +66,8 @@ export function DatePresetList({ testID, selected, onChoose, className, layout =
         return (
           <Pressable key={preset} testID={`${testID}-${preset}`} accessibilityRole="button"
             accessibilityState={{ selected: active }} aria-selected={active} onPress={() => onChoose(preset)}
-            className={cn('min-h-11 justify-center rounded-full border px-3 active:opacity-80', active ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
-            <Text className={cn('text-base', active ? 'font-medium text-primary' : 'text-foreground')}>{t(PRESET_KEYS[preset])}</Text>
+            className={cn('min-h-11 justify-center rounded-full border px-3 active:opacity-80', active ? 'border-selected bg-selected' : 'border-border bg-card')}>
+            <Text className={cn('text-base', active ? 'font-medium text-selected-foreground' : 'text-foreground')}>{t(PRESET_KEYS[preset])}</Text>
           </Pressable>
         );
       })}

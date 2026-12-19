@@ -45,8 +45,8 @@ function QuickFilterPill() {
   const [on, setOn] = useState(false);
   return (
     <Pressable testID="demo-quick-filter" role="button" aria-pressed={on} onPress={() => setOn((value) => !value)}
-      className={`min-h-11 flex-row items-center rounded-full border px-3 ${on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card'}`}>
-      <Text className={`text-sm ${on ? 'text-primary' : 'text-foreground'}`}>Summer tees</Text>
+      className={`min-h-11 flex-row items-center rounded-full border px-3 ${on ? 'border-selected bg-selected' : 'border-border bg-card'}`}>
+      <Text className={`text-sm ${on ? 'text-selected-foreground' : 'text-foreground'}`}>Summer tees</Text>
     </Pressable>
   );
 }

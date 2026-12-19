@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, type ProductTermFilter } from '../sale/product-filter-bar';
 import { ComboboxTrigger } from '../ui/combobox';
-import { findFiber, renderedClassName, renderedProp } from './fiber';
+import { findFiber, renderedClasses, renderedClassName, renderedProp } from './fiber';
 
 afterEach(() => cleanup());
 
@@ -71,6 +71,22 @@ describe('ProductFilterBar', () => {
       expect((container.firstChild as HTMLElement).innerHTML).toBe(expected);
       unmount();
     }
+  });
+
+  it('PE1: In Stock draws its edge in the selected fill colour only when on', () => {
+    const { rerender } = render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
+    const on = renderedClasses(screen.getByTestId('filter-chip-inStock'));
+    expect(on).toContain('border-selected');
+    expect(on).toContain('bg-selected');
+    expect(on).not.toContain('border-primary/30');
+    expect(on).not.toContain('bg-primary/10');
+    expect(on).not.toContain('border-border');
+
+    rerender(<ProductFilterBar value={{ ...DEFAULT_PRODUCT_FILTERS, inStock: false }} onChange={vi.fn()} />);
+    const off = renderedClasses(screen.getByTestId('filter-chip-inStock'));
+    expect(off).toContain('border-border');
+    expect(off).toContain('bg-card');
+    expect(off).not.toContain('border-selected');
   });
 
   it('toggles a chip into the filters passed out', () => {
@@ -601,27 +617,28 @@ describe('groupIcon', () => {
     expect(screen.getByTestId('chip-icon-group-brand')).toBeTruthy();
   });
 
-  it('G7: colours the group glyph primary once the group has a pick', () => {
+  it('G7: draws the group glyph in selected ink once the group has a pick', () => {
     const { unmount } = render(<ProductFilterBar {...props} groupIcon={() => <span />} />);
     const unpicked = renderedClassName(screen.getByTestId('chip-icon-group-brand'))?.split(' ');
     expect(unpicked).toContain('text-foreground');
-    expect(unpicked).not.toContain('text-primary');
+    expect(unpicked).not.toContain('text-selected-foreground');
     unmount();
 
     const pickedGroups = termGroups.map((group) => group.id === 'brand' ? { ...group, value: 'acme' } : group);
     render(<ProductFilterBar {...props} termGroups={pickedGroups} groupIcon={() => <span />} />);
     const picked = renderedClassName(screen.getByTestId('chip-icon-group-brand'))?.split(' ');
-    expect(picked).toContain('text-primary');
+    expect(picked).toContain('text-selected-foreground');
+    expect(picked).not.toContain('text-primary');
     expect(picked).not.toContain('text-foreground');
   });
 });
 
 // #1882b: on web an icon's own class beats the colour it would inherit from its parent, so the pill's X carries its colour.
 describe('filter pill remove X colour', () => {
-  it("the picked term's X draws in text-primary", () => {
+  it("the picked term's X draws in text-selected-foreground", () => {
     withTag({ value: 't2' });
     const svg = screen.getByTestId('filter-chip-tag-remove').querySelector('svg');
-    expect((svg?.getAttribute('class') ?? '').split(/\s+/)).toContain('text-primary');
+    expect((svg?.getAttribute('class') ?? '').split(/\s+/)).toContain('text-selected-foreground');
   });
 });
 
@@ -819,6 +836,17 @@ describe('FILTER-TEXT-BASE: pill labels and picker rows are text-base (14 px), a
   it('a toggle pill label', () => {
     render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
     isBase(within(screen.getByTestId('filter-chip-featured')).getByText('Featured'));
+  });
+
+  it("PI1: an on pill's label is text-selected-foreground and an off pill's is text-foreground", () => {
+    const { rerender } = render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
+    const on = textClasses(within(screen.getByTestId('filter-chip-inStock')).getByText('In Stock'));
+    expect(on).toContain('text-selected-foreground');
+
+    rerender(<ProductFilterBar value={{ ...DEFAULT_PRODUCT_FILTERS, inStock: false }} onChange={vi.fn()} />);
+    const off = textClasses(within(screen.getByTestId('filter-chip-inStock')).getByText('In Stock'));
+    expect(off).toContain('text-foreground');
+    expect(off).not.toContain('text-selected-foreground');
   });
 
   it('a Chip label and a ComboboxPill option row', () => {

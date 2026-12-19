@@ -30,6 +30,11 @@ test.describe('at 1280x800', () => {
     const navBox = await nav.boundingBox();
     const cardBox = await card.boundingBox();
     expect(navBox!.x + navBox!.width).toBeLessThanOrEqual(cardBox!.x);
+    // v2 navigation-area/index.tsx:116 draws the settings rail at w-56 (224 px).
+    // The rail's 1 px right rule sits outside the nav slot.
+    const railBox = await nav.locator('xpath=..').boundingBox();
+    expect(railBox!.width).toBe(224);
+    expect(navBox!.width).toBe(223);
     await page.screenshot({
       path: parityShot('docs/v2-parity/screens/tallyui/barcode-settings-frame/demo-settings-barcode-light.png'),
     });

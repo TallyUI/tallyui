@@ -38,17 +38,17 @@ export function CartChargeLine({ name, price, total, showPrice = true, columns, 
     quantity: <View key="quantity" className={(picking ? CART_PICKING_QUANTITY : CART_COLUMNS.quantity).cell}>{wrap('quantity', null)}</View>,
     image: <View key="image" className={CART_COLUMNS.image.cell}>{wrap('image', null)}</View>,
     name: <View key="name" className={CART_COLUMNS.name.cell}>
-      {wrap('name', <Text className="text-sm" numberOfLines={2}>{name}</Text>)}
+      {wrap('name', <Text className="text-base" numberOfLines={2}>{name}</Text>)}
     </View>,
     sku: <View key="sku" className={CART_COLUMNS.sku.cell}>{wrap('sku', null)}</View>,
     regularPrice: <View key="regularPrice" className={CART_COLUMNS.regularPrice.cell}>{wrap('regularPrice', null)}</View>,
     subtotal: <View key="subtotal" className={CART_COLUMNS.subtotal.cell}>{wrap('subtotal', null)}</View>,
     price: <View key="price" className={CART_COLUMNS.price.cell}>
-      {wrap('price', <Text testID="cart-charge-price" className="text-right text-sm tabular-nums text-muted-foreground">
+      {wrap('price', <Text testID="cart-charge-price" className="text-right text-base tabular-nums text-muted-foreground">
         {percent !== undefined ? `${new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(percent)}%` : formatMoney(price, locale) ?? '—'}</Text>)}
     </View>,
     total: <View key="total" className={CART_COLUMNS.total.cell}>
-      {wrap('total', <Text testID="cart-charge-total" className="text-right text-sm tabular-nums">{formatMoney(total, locale) ?? '—'}</Text>)}
+      {wrap('total', <Text testID="cart-charge-total" className="text-right text-base tabular-nums">{formatMoney(total, locale) ?? '—'}</Text>)}
     </View>,
   };
   return (

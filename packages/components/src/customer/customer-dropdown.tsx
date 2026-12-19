@@ -85,7 +85,7 @@ export function CustomerDropdown({ search, browse, selected, addresses, onSelect
   // the left cell of v2's split chip, the pill frame on the wrapper below.
   const trigger = <Popover.Trigger ref={chip} testID={testID} accessibilityLabel={t('customer_dropdown.chip_label', { name })}
     className={split ? 'min-w-0 shrink flex-row items-center gap-1.5 rounded-l-full px-3 web:hover:bg-accent'
-      : cn('min-h-11 min-w-0 shrink flex-row items-center gap-1.5 rounded-full border border-border px-3', open ? 'border-primary/30 bg-primary/10' : 'bg-card')}>
+      : cn('min-h-11 min-w-0 shrink flex-row items-center gap-1.5 rounded-full border border-border px-3', open ? 'border-selected bg-selected' : 'bg-card')}>
     {open ? <><View className="text-muted-foreground"><UserIcon size={16} className="text-muted-foreground" /></View><Text className="text-foreground">{t('customer_dropdown.select_customer')}</Text></>
       : <>{personName !== undefined ? <Avatar tone="primary" size="xs" className="shrink-0" fallback={avatarInitials(personName)} aria-hidden /> : <GuestGlyph size="xs" />}
         <Text numberOfLines={1} className="min-w-0 shrink text-foreground">{name}</Text></>}

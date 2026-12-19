@@ -50,19 +50,31 @@ describe('amount columns grow to their figure', () => {
     if (id !== 'total') expect(head).toEqual(cell);
   });
 
-  it('uses the same reduced padding for the Price head and cell', () => {
+  it('keeps 8 px between the Price figure and Total', () => {
     const { head, cell } = CART_COLUMNS.price;
-    expect(cell.split(' ')).toContain('px-1');
+    expect(cell.split(' ')).toContain('pl-1');
+    expect(cell.split(' ')).toContain('pr-2');
+    expect(cell.split(' ')).not.toContain('px-1');
     expect(cell.split(' ')).not.toContain('px-2');
     expect(cell).toBe(head);
   });
 
-  it('trims the right padding of the Item head and cell', () => {
+  it('trims the left and right padding of the Item head and cell', () => {
     const { head, cell } = CART_COLUMNS.name;
-    expect(cell.split(' ')).toContain('pr-2');
-    expect(cell.split(' ')).toContain('pl-3');
+    expect(cell.split(' ')).toContain('pr-1');
+    expect(cell.split(' ')).not.toContain('pr-2');
+    expect(cell.split(' ')).toContain('pl-2');
+    expect(cell.split(' ')).not.toContain('pl-3');
     expect(cell.split(' ')).not.toContain('px-3');
     expect(cell).toBe(head);
+  });
+
+  it('gives the Total head and cell no left padding, as v2 does', () => {
+    for (const classes of [CART_COLUMNS.total.head.split(' '), CART_COLUMNS.total.cell.split(' ')]) {
+      expect(classes).toContain('pl-0');
+      expect(classes).toContain('pr-3');
+      expect(classes).not.toContain('pl-2');
+    }
   });
 
   it('applies the Price classes to the rendered head and cell for €123,456.00', () => {

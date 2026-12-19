@@ -6,7 +6,7 @@ import type { OrderFilterValue } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderFilterBar, type OrderFilterBarProps, type OrderFilterPill } from '../order/order-filter-bar';
 import { rangeLabel } from '../reports/date-range-menu';
-import { renderedClassName } from './fiber';
+import { renderedClasses, renderedClassName } from './fiber';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 let dimensions = tablet;
@@ -95,6 +95,24 @@ describe('OrderFilterBar', () => {
       'order-filter-cashier', 'order-filter-store', 'order-filter-register', 'order-filter-date']);
     expect(chipIds().map((id) => screen.getByTestId(id!).textContent)).toEqual(['Status', 'Payment Method',
       'Select Customer', 'Select Cashier', 'Created via', 'Select register', 'Date range']);
+  });
+
+  it('PE2: only a set pill draws its frame in the selected fill colour', () => {
+    setup({ value: { status: 'completed' } });
+    const [on, off] = ['order-filter-status', 'order-filter-payment-method'].map((id) => {
+      let frame = screen.getByTestId(id).parentElement;
+      while (frame && frame !== document.documentElement) {
+        const classes = renderedClasses(frame);
+        if (classes.includes('rounded-full')) return classes;
+        frame = frame.parentElement;
+      }
+      throw new Error(`Missing pill frame for ${id}`);
+    });
+    expect(on).toContain('border-selected');
+    expect(on).toContain('bg-selected');
+    expect(on).not.toContain('border-primary/30');
+    expect(off).toContain('border-border');
+    expect(off).not.toContain('border-selected');
   });
 
   it('SC1: select pills draw no chevron, off or on', () => {
@@ -374,19 +392,19 @@ describe('OrderFilterBar pill icons', () => {
     expect(chipIds().map((id) => screen.getByTestId(id!).textContent)).toEqual(LABELS);
   });
 
-  it('P5: colours a set pill\'s icon primary and an unset one as the label', () => {
+  it('P5: draws a set pill\'s icon in selected ink and an unset one as the label', () => {
     setup({ value: { status: 'completed' }, pillIcon: () => <span /> });
     const on = renderedClassName(screen.getByTestId('pill-icon-status'))?.split(' ');
     const off = renderedClassName(screen.getByTestId('pill-icon-paymentMethod'))?.split(' ');
-    expect(on).toContain('text-primary');
-    expect(off).not.toContain('text-primary');
+    expect(on).toContain('text-selected-foreground');
+    expect(off).not.toContain('text-selected-foreground');
     expect(off).toContain('text-foreground');
   });
 
-  it('P5b: colours the store icon primary when only createdVia is set, and the date icon when a range is set', () => {
+  it('P5b: draws the store icon in selected ink when only createdVia is set, and the date icon when a range is set', () => {
     setup({ value: { createdVia: 'checkout', dateRange: { from: '2026-11-09', to: '2026-11-09' } }, pillIcon: () => <span /> });
-    expect(renderedClassName(screen.getByTestId('pill-icon-store'))?.split(' ')).toContain('text-primary');
-    expect(renderedClassName(screen.getByTestId('pill-icon-date'))?.split(' ')).toContain('text-primary');
+    expect(renderedClassName(screen.getByTestId('pill-icon-store'))?.split(' ')).toContain('text-selected-foreground');
+    expect(renderedClassName(screen.getByTestId('pill-icon-date'))?.split(' ')).toContain('text-selected-foreground');
   });
 
   it('P6: keeps the glyph out of the accessible name', () => {

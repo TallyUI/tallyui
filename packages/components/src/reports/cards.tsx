@@ -29,9 +29,8 @@ export interface SalesCardsProps {
   allLeftOut?: boolean;
 }
 
-// v2 reports/cards/taxes.tsx:10: the chart palette in row order; the Where sold ring (donut.tsx) uses the same --color-c1..c5.
+// v2 reports/cards/donut.tsx:103 uses c5 for Other. taxes.tsx:10 cycles through c1..c5 for every rate.
 const SWATCHES = ['bg-c1', 'bg-c2', 'bg-c3', 'bg-c4', 'bg-c5'];
-const OTHER_SWATCH = 'bg-muted-foreground';
 const LEGEND_ROWS = 5;
 const TOP_PRODUCTS = 4;
 // v2 reports/cards/index.tsx:37-95: the card section measures its own width; 3 columns from 1000 px, 2 from 600 px, else 1.
@@ -98,10 +97,10 @@ function StatGrid({ stats }: { stats: { label: string; value: string; testID?: s
 }
 
 function ProportionalBar({ shares, testID }: { shares: Share[]; testID?: string }): JSX.Element {
-  const positive = shares.filter((share) => share.value > 0);
+  const hasPositive = shares.some((share) => share.value > 0);
   return (
     <View testID={testID} className="h-2 flex-row gap-0.5 overflow-hidden rounded-md">
-      {positive.length ? positive.map((share, i) => (
+      {hasPositive ? shares.map((share, i) => share.value <= 0 ? null : (
         <View key={i} testID={testID ? `${testID}-${i}` : undefined} className={share.swatch} style={{ flex: share.value }} />
       )) : <View className="flex-1 bg-muted" />}
     </View>
@@ -129,7 +128,7 @@ function shares<T>(rows: T[], toShare: (row: T) => Omit<Share, 'swatch'>, otherT
   const rest = rows.slice(LEGEND_ROWS);
   if (!rest.length) return head;
   const total = rest.reduce((sum, row) => sum + toShare(row).value, 0);
-  return [...head, { label: otherLabel, value: total, text: otherText(total), swatch: OTHER_SWATCH }];
+  return [...head, { label: otherLabel, value: total, text: otherText(total), swatch: SWATCHES[SWATCHES.length - 1] }];
 }
 
 export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, allLeftOut }: SalesCardsProps): JSX.Element {
@@ -161,10 +160,11 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
   const cashierShares = shares(cashiers, (row) => ({
     label: (row.key && cashierName?.(row.key)) || t('sales_cards.unknown'), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders, t),
   }), money, otherLabel);
-  const taxShares = shares(taxes, (row) => ({
+  const taxShares = taxes.map((row, i) => ({
     label: taxLabel(row, t), value: row.taxMinor, text: money(row.taxMinor),
     note: row.netMinor === null ? undefined : t('sales_cards.on_net', { amount: money(row.netMinor) }),
-  }), money, otherLabel);
+    swatch: SWATCHES[i % SWATCHES.length],
+  }));
   const card = { onOpen: onOpenCard };
   const shows = (id: SalesCardId) => !hide?.includes(id);
   // Some line carries a cost (marginOf adds only costed lines to these). A store that labels products by brand, or enters costs, expects the Brands card; a store with neither sees no empty card (v2 cards/index.tsx; front desk Q-D, 1 Dec).
@@ -200,7 +200,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
       shows('where-sold') && (<ReportCard key="card-where-sold" id="where-sold" name={t('sales_cards.card_where_sold')} figure={money(whereSoldGross)} {...card}>
         {whereSold.channel.length === 0 ? <Empty testID="card-where-sold-empty">{t('sales_cards.no_sales')}</Empty> : (
           <DonutRing testID="card-where-sold-ring"
-            parts={whereSold.channel.map((row) => ({ key: row.key, value: row.amountMinor }))}
+            parts={whereSoldShares.map(({ value }, i) => ({ key: i < LEGEND_ROWS ? whereSold.channel[i].key : '__other', value }))}
             total={whereSoldGross}
             centre={{ figure: formatWholeMoney({ amount: whereSoldGross, currency }) ?? '', label: t('sales_cards.channels_count', { count: whereSold.channel.length }) }}>
             <Legend testID="card-where-sold-legend" shares={whereSoldShares} />

@@ -356,6 +356,15 @@ describe('Products screen inline editing', () => {
     expect(edit.commit).toHaveBeenCalledWith(target, 'manageStock', 'off');
   });
 
+  it('the regular and sale price inputs stretch across their cells with right-aligned digits', () => {
+    renderEditable();
+    for (const price of [row().getByTestId('product-edit-basePrice'), row().getByTestId('product-edit-salePrice')]) {
+      expect(renderedClasses(price)).toEqual(expect.arrayContaining(['self-stretch', 'min-w-0', 'text-right']));
+      const stack = findFiber(price, (fiber) => fiber.type === VStack);
+      expect(String(stack?.memoizedProps?.className).split(/\s+/)).toContain('self-stretch');
+    }
+  });
+
   it('the stock input stretches across the centred Stock cell with centred digits, and Manage reads text-sm font-medium', () => {
     renderEditable();
     const stock = row().getByTestId('product-edit-stockOnHand');
