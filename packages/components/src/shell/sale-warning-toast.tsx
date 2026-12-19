@@ -55,11 +55,12 @@ export function SaleWarningToast({ warning, testID = 'sale-warning-toast' }: Sal
         accessibilityLiveRegion="polite"
         accessibilityRole="alert"
         // v2's type: 'warning' toast in screens/v2/offline.jpg supplies the amber card, glyph and ink, as in ConnectivityToast.
-        className="max-w-sm gap-3 p-4 pr-8 border-warning/45 bg-warning-bg"
+        // Size, medium title and 16 px glyph with text 40 px in are Sonner 2.0.8's default card, as in ConnectivityToast.
+        className="max-w-[356px] gap-2.5 p-4 pl-[13px] pr-8 border-warning/45 bg-warning-bg"
       >
-        <AlertTriangleIcon size={20} className="text-warning-text" />
+        <AlertTriangleIcon size={16} className="text-warning-text" />
         <View className="flex-1 gap-1">
-          <ToastTitle className="text-warning-text">{title}</ToastTitle>
+          <ToastTitle className="font-medium text-warning-text">{title}</ToastTitle>
         </View>
         <ToastClose iconClassName="text-warning-text" accessibilityLabel={t('common.close')} onPress={() => setShown(null)} />
       </Toast>
