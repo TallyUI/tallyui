@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { resolvePrice, useProductStock, useStockOverlaid, useStockOverlayAsOf, type ProductTraits, type ProductCategory, type VariantSummary } from '@tallyui/core';
 import { catalogueEntries, findEntryByCode, searchProducts, variantPriceLabel, sortProducts, productSortValue, PRODUCT_SORT_FIELDS,
@@ -27,7 +27,9 @@ import { draws } from '../lib/draws';
 import { SearchInput } from '../input';
 import { useShortcut, useShortcutBlock } from '../shell/shortcuts';
 import { VStack, EmptyState, IconButton, PlusIcon, ChevronDownIcon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { RefreshIcon } from '../ui/icon/refresh-icon';
+import { TrashIcon } from '../ui/icon/trash-icon';
 import { skeletonCount } from '../ui/skeleton';
 import { Text as UiText } from '../ui/text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
@@ -111,7 +113,7 @@ function VariationPopoverBlock() {
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, codePrefix, codeSuffix, onCodeMiss,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, query: queryProp, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], filterTerms, onFilterTermPress, inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
-  filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer, onSync, syncing = false,
+  filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer, onSync, syncing = false, onClearAndSync,
   filterChipMenu, filterGroupMenu,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, resizableColumns = false, rowsSlot, tileFields, tileLayout = 'card', searchDebounceMs = 0, searchText }: {
   products: Doc[];
@@ -280,6 +282,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   onSync?: () => void;
   /** True while the app's catalogue sync runs: the sync button's refresh glyph turns and the button is marked busy. Needs `onSync`. Default false. */
   syncing?: boolean;
+  /** v2's "Clear and Refresh": with it, a long press on the sync button (and a right-click, Shift+F10 or the Menu key on web)
+   *  opens a menu of Sync and Clear and Refresh above the button, and the button's name reads "Press to sync, long press for more options".
+   *  Clear and Refresh first clears Catalogue's search and, with showFilterBar, puts the filter bar back to its defaults
+   *  (In Stock on, the term picks and term chips cleared), as v2's footer does, then calls it. Needs `onSync`; ignored without it. */
+  onClearAndSync?: () => void;
   /** v2's Product settings › Tile Fields: which words a grid tile shows. Merged over DEFAULT_TILE_FIELDS (today's tile:
    * name, price with its on-sale strike, stock status). Apps feed it from the `catalogue.tileFields` app setting. The grid
    * tiles, the drill's variant tiles and, in the card layout, the loading skeleton follow it; the table does not. */
@@ -548,20 +555,53 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const hasFooter = draws(footerNode);
   // v2 products/footer.tsx `prefix`: a footer function joins the browse tally into its own.
   const ownsTally = typeof footer === 'function' && hasFooter;
-  const syncLabel = t('common.sync');
+  const syncLabel = onClearAndSync ? t('common.press_to_sync_long_press_for') : t('common.sync');
+  const syncTrigger = useRef<View & { open?: () => void }>(null);
+  const openSyncMenu = () => syncTrigger.current?.open?.();
+  const onContextMenu = Platform.OS === 'web' ? (event: MouseEvent) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    openSyncMenu();
+  } : undefined;
+  const onKeyDown = Platform.OS === 'web' ? (event: KeyboardEvent) => {
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault();
+      openSyncMenu();
+    }
+  } : undefined;
   const syncButton = onSync ? (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <IconButton variant="ghost" className="h-6 w-6" testID="catalogue-sync" accessibilityLabel={syncLabel} aria-busy={syncing}
-          onPress={() => onSync()}>
-          <View testID="catalogue-sync-glyph" className={cn('text-muted-foreground', syncing && 'animate-spin')}>
-            <RefreshIcon size={16} className="text-muted-foreground" />
-          </View>
-          <MinTargetBand square />
-        </IconButton>
-      </TooltipTrigger>
-      <TooltipContent><UiText>{syncLabel}</UiText></TooltipContent>
-    </Tooltip>
+    <View>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <IconButton variant="ghost" className="h-6 w-6" testID="catalogue-sync" accessibilityLabel={syncLabel} aria-busy={syncing}
+            onPress={() => onSync()} {...(onClearAndSync ? {
+              onLongPress: openSyncMenu, onContextMenu, onKeyDown,
+              accessibilityActions: [{ name: 'clearAndRefresh', label: t('common.clear_and_refresh') }],
+              onAccessibilityAction: ({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
+                if (actionName === 'clearAndRefresh') clearAndRefresh();
+              },
+            } : {})}>
+            <View testID="catalogue-sync-glyph" className={cn('text-muted-foreground', syncing && 'animate-spin')}>
+              <RefreshIcon size={16} className="text-muted-foreground" />
+            </View>
+            <MinTargetBand square />
+          </IconButton>
+        </TooltipTrigger>
+        <TooltipContent><UiText>{syncLabel}</UiText></TooltipContent>
+      </Tooltip>
+      {onClearAndSync ? <DropdownMenu>
+        <DropdownMenuTrigger ref={syncTrigger} tabIndex={-1} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+        <DropdownMenuContent testID="catalogue-sync-menu" overlayTestID="catalogue-sync-scrim" side="top" align="end">
+          <DropdownMenuItem testID="catalogue-sync-menu-sync" onPress={() => onSync()}>
+            <RefreshIcon size={16} /><UiText>{t('common.sync')}</UiText>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem testID="catalogue-sync-menu-clear" onPress={() => clearAndRefresh()}>
+            <TrashIcon size={16} className="text-destructive" /><UiText className="text-destructive">{t('common.clear_and_refresh')}</UiText>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu> : null}
+    </View>
   ) : null;
   // The variant's option values in the product's group order, then any other options; the title when it has none.
   function chipsOf(entry: CatalogueEntry<Doc>) {
@@ -745,10 +785,29 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     action={emptyCase === 'query' ? { label: t('pos_products.clear_search'), testID: 'catalogue-clear-search', onPress: clearSearch }
       : emptyCase === 'filters' ? { label: t('pos_products.clear_filters'), testID: 'catalogue-clear-filters', onPress: clearFilters } : undefined} />;
 
-  function clearSearch() {
+  function resetSearch() {
     clearTimeout(pendingQuery.current);
     setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.('');
+  }
+  function clearSearch() {
+    resetSearch();
     focusSearch();
+  }
+  function clearAndRefresh() {
+    if (draft !== '' || query !== '') resetSearch();
+    if (showFilterBar) {
+      if (filters.inStock !== DEFAULT_PRODUCT_FILTERS.inStock || filters.featured !== DEFAULT_PRODUCT_FILTERS.featured
+        || filters.onSale !== DEFAULT_PRODUCT_FILTERS.onSale) changeFilters(DEFAULT_PRODUCT_FILTERS);
+      if (Object.keys(termPicks).length > 0) {
+        if (termPicksProp === undefined) setInternalTermPicks({});
+        onTermPicksChange?.({});
+      }
+      for (const chip of filterChips) {
+        const term = chip === 'category' || chip === 'tag' || chip === 'brand' ? filterTerms?.[chip] : undefined;
+        if (term?.value !== undefined) term.onChange(undefined);
+      }
+    }
+    onClearAndSync?.();
   }
   function clearFilters() {
     if (pickedFilters) {

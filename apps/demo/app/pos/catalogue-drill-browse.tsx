@@ -67,6 +67,7 @@ function Sale() {
         filterTerms={{ category: term('category'), tag: term('tag'), brand: term('brand') }} filterBarWrap={phone}
         filterBarAccessory={<QuickFilterPill />}
         onSync={() => { setSyncing(true); setTimeout(() => setSyncing(false), 1200); }} syncing={syncing}
+        onClearAndSync={() => { setPicks({}); setSyncing(true); setTimeout(() => setSyncing(false), 1200); }}
         variationsStyle="drill" onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
     </View>
     <View className={phone ? 'h-72 border-t border-border' : 'w-96 border-l border-border'}><Cart sale={sale} lineEditor="popover" lineCommit="close" /></View>
