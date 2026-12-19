@@ -286,7 +286,16 @@ it('falls back to the approver id without a name', async () => {
 it('marks the approver "not yet verified" until the store applies the closure with its proof (ADR-082 d9)', async () => {
   await db.addCollections({ register_commands: registerCommandCollection() });
   const commands = (db as unknown as { register_commands: RegisterCommandCollection }).register_commands;
-  const closure = await closeWithCount(9000, {}, { approvedBy: 'mgr-1', approvedByName: 'Morgan Lee' });
+  // The closure must predate the till's commands_since, which the hook stamps from the real clock on mount.
+  // In the same millisecond, reconcile enqueues closure.submit itself and the queued insert below conflicts.
+  let closure: Awaited<ReturnType<typeof closeWithCount>>;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-11-10T11:00:00.000Z'));
+    closure = await closeWithCount(9000, {}, { approvedBy: 'mgr-1', approvedByName: 'Morgan Lee' });
+  } finally {
+    vi.useRealTimers();
+  }
   await renderClosure({ commands, capabilities: { orderCreate: 1, register: 3, registerApproval: { thresholdMinor: 500 } } });
   await waitFor(() => expect(screen.getByTestId('closure-approval-unverified')).toBeTruthy()); // offline: no row yet
   const at = '2026-11-10T12:00:00.000Z';
