@@ -5,8 +5,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Stack } from 'expo-router';
-import { Catalogue, type FilterChipMenuItem, type ProductFilterChip } from '@tallyui/components';
-import { CategoryIcon } from '@tallyui/components/ui/icon/category-icon';
+import { Catalogue, CategoryIcon, type FilterChipMenuItem, type ProductFilterChip } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type ProductTerm, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, taxProviderProps } from '@tallyui/pos';

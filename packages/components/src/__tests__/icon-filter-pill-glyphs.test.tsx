@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
-  CurrencyIcon, FeaturedIcon, IconSetProvider, WarehouseIcon,
+  CategoryIcon, CurrencyIcon, FeaturedIcon, IconSetProvider, WarehouseIcon,
   hugeiconsIconSet, phosphorIconSet, tablerIconSet,
 } from '../ui';
 
@@ -20,6 +20,11 @@ const icons = [
     name: 'currency',
     Icon: CurrencyIcon,
     d: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M14.8 9A2 2 0 0 0 13 8h-2a2 2 0 1 0 0 4h2a2 2 0 1 1 0 4h-2a2 2 0 0 1-1.8-1M12 7v10',
+  },
+  {
+    name: 'category',
+    Icon: CategoryIcon,
+    d: 'M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2',
   },
 ] as const;
 

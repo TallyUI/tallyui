@@ -1,7 +1,6 @@
 // WCPOS v2's product filter-bar pills (packages/core/src/screens/main/components/product/filter-bar/*-pill.tsx).
 import type { ReactElement } from 'react';
-import { CurrencyIcon, FeaturedIcon, type ProductFilterChip, WarehouseIcon } from '@tallyui/components';
-import { CategoryIcon } from '@tallyui/components/ui/icon/category-icon';
+import { CategoryIcon, CurrencyIcon, FeaturedIcon, type ProductFilterChip, WarehouseIcon } from '@tallyui/components';
 
 export function demoFilterChipIcon(chip: ProductFilterChip): ReactElement {
   switch (chip) {
