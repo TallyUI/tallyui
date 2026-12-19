@@ -21,6 +21,23 @@ async function expectRows(page: Page, ids: string[]) {
   }
 }
 
+test.describe('Phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("T-phone: at 390 the products draw as v2's touch rows with every column's data", async ({ page }) => {
+    await expect(page.getByTestId('product-table-list')).toBeVisible();
+    await expect(page.getByTestId('product-table-head-name')).toHaveCount(0);
+    await expectRows(page, ['beanie', 'gift-card', 'mug', 'tee']);
+    const beanie = page.getByTestId('product-row-beanie');
+    await expect(beanie.getByTestId('product-list-sub')).toHaveText('BEANIE · Hats');
+    await expect(beanie.getByText(/18/)).toBeVisible();
+    await expect(beanie.getByText('(52)')).toBeVisible();
+    const tee = page.getByTestId('product-row-tee');
+    await expect(tee.getByTestId('product-list-option')).toHaveText('Size: XS, S, M, L, XL');
+    await expect(tee.getByTestId('product-list-variations')).toHaveText('5 variations');
+  });
+});
+
 test('T1: In Stock is on at load and hides the out-of-stock scarf', async ({ page }) => {
   await expect(page.getByTestId('filter-chip-inStock')).toHaveAttribute('aria-pressed', 'true');
   await expectRows(page, ['beanie', 'gift-card', 'mug', 'tee']);

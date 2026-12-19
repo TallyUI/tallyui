@@ -1,6 +1,6 @@
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
-import { FlatList, Platform, Pressable, View, type ViewProps } from 'react-native';
+import { FlatList, Platform, Pressable, View, useWindowDimensions, type ViewProps } from 'react-native';
 import { useProductTraits, useTraitContext, useStockOverlaid, type ProductTraits, type TraitContext } from '@tallyui/core';
 import { productSortValue, sortProducts, type ProductSort, type ProductSortValue } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -9,7 +9,7 @@ import { draws } from '../lib/draws';
 import { useT } from '../i18n';
 import en from '../i18n/locales/en/components.json';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, VStack, IconButton, PlusIcon, ChevronRightIcon,
-  ChevronDownIcon, ChevronUpIcon, Skeleton, skeletonCount } from '../ui';
+  ChevronDownIcon, ChevronUpIcon, ListRow, Skeleton, skeletonCount } from '../ui';
 import { MinTargetBand } from '../scale/min-target';
 import { usePointer } from '../scale/use-pointer';
 import { ProductImage } from './product-image';
@@ -25,6 +25,8 @@ const INITIAL_ROWS = 8;
 const BATCH_ROWS = 8;
 // Keep nearby rows mounted without rendering the whole 2,000-product catalogue.
 const WINDOW_SIZE = 5;
+// WCPOS v2's useIsPhone and CustomersList: narrower than 768 is a phone.
+const TABLE_MIN_WIDTH = 768;
 
 // v2 PosterThumb sizes: sm (size-10) under a fine pointer, md (size-14) under a coarse one.
 const THUMB_FINE = 40;
@@ -69,6 +71,12 @@ export interface ProductTableProps extends Omit<ViewProps, 'children'> {
   items: any[];
   /** Default: trait columns with a ConnectorProvider, else none. */
   columns?: ProductTableColumn[];
+  /** `'table'` (default) always draws the table. `'auto'` draws WCPOS v2's phone rows while the table is narrower than 768 px,
+   * measured by its own layout and seeded by the window's width on the first frame. `'list'` always draws the rows.
+   * Each row shows a 40 px thumbnail, the name with the SKU and categories under it, option lines and "N variations"
+   * for products with variants, and the price over the stock badge (with the quantity when tracked). Rows read the traits
+   * instead of `columns` and have no header, sort or add button. They are read-only, with `onSelect` for row presses. */
+  layout?: 'auto' | 'table' | 'list';
   /** Controlled sort when not undefined (null = no sort). */
   sort?: ProductSort | null;
   /** Initial sort when uncontrolled; default null. */
@@ -147,7 +155,7 @@ export function useDefaultProductColumns(options?: { currencySymbol?: string }):
 export function ProductTable({
   items, traits: traitsProp, columns, sort, defaultSort = null, onSortChange, sortItems = true, onSelect,
   searchSlot, filterSlot, emptyState, showUnsellable = false, currencySymbol, showThumbnail = false,
-  filterPlacement = 'top',
+  filterPlacement = 'top', layout = 'table',
   showAddButton = false, cartQuantity, isExpanded, onToggleExpand, renderExpanded, variationsButton = false, resizableColumns = false, loading = false, className, ...viewProps
 }: ProductTableProps): JSX.Element {
   const t = useT();
@@ -179,7 +187,11 @@ export function ProductTable({
   const overlaidItems = useStockOverlaid(visibleItems);
   const rows = sortItems ? sortProducts([...overlaidItems], activeSort,
     (doc, field) => resolvedColumns.find((column) => column.id === field)?.sortValue?.(doc)) : overlaidItems;
-  const showTable = rows.length || (loading && items.length === 0);
+  const [width, setWidth] = useState<number>();
+  const window = useWindowDimensions();
+  const list = layout === 'list' || (layout === 'auto' && (width ?? window.width) < TABLE_MIN_WIDTH);
+  const showList = list && rows.length > 0;
+  const showTable = !showList && (rows.length || (loading && items.length === 0));
 
   const changeSort = (id: string) => {
     const next: ProductSort | null = activeSort?.field !== id ? { field: id, dir: 'asc' }
@@ -189,10 +201,53 @@ export function ProductTable({
   };
 
   return (
-    <VStack space="none" className={cn('flex-1', className)} {...viewProps}>
+    <VStack space="none" className={cn('flex-1', className)} {...viewProps}
+      onLayout={layout === 'auto' ? (event) => {
+        setWidth(event.nativeEvent.layout.width);
+        viewProps.onLayout?.(event);
+      } : viewProps.onLayout}>
       {draws(searchSlot) ? <View className="px-3 py-2">{searchSlot}</View> : null}
       {(filterPlacement === 'top' || !showTable) && draws(filterSlot) ? <View className="px-3 pb-2">{filterSlot}</View> : null}
-      {showTable ? (
+      {showList ? (
+        <View testID="product-table-list" className="flex-1">
+          <FlatList
+            data={rows}
+            keyExtractor={(item, index) => String(item.id ?? index)}
+            initialNumToRender={INITIAL_ROWS}
+            maxToRenderPerBatch={BATCH_ROWS}
+            windowSize={WINDOW_SIZE}
+            renderItem={({ item, index }) => {
+              const key = String(item.id ?? index);
+              const sub = traits ? [traits.getSku(item), traits.getCategoryNames(item).join(', ')].filter(Boolean).join(' · ') : '';
+              return (
+                <ListRow testID={'product-row-' + key}
+                  onPress={onSelect ? () => onSelect(item) : undefined}
+                  leading={traits ? <ProductImage doc={item} size={40} showPlaceholder className="rounded-md" /> : null}
+                  trailing={<>
+                    {traits ? <View className="items-end gap-1">
+                      <ProductPrice doc={item} currencySymbol={currencySymbol} />
+                      <ProductStockBadge doc={item} showQuantity showAsOf={false} />
+                    </View> : null}
+                    {onSelect ? <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View> : null}
+                  </>}>
+                  {traits ? <ProductTitle doc={item} numberOfLines={1} /> : null}
+                  {sub ? <Text testID="product-list-sub" numberOfLines={1} className="text-sm text-muted-foreground">{sub}</Text> : null}
+                  {traits?.hasVariants(item) ? <>
+                    {(traits.getVariantOptions?.(item) ?? []).map((group) => group.values.length > 0 ? (
+                      <Text key={group.id ?? group.name} testID="product-list-option" numberOfLines={1} className="text-xs text-muted-foreground">
+                        {group.name + ': ' + group.values.join(', ')}
+                      </Text>
+                    ) : null)}
+                    <Text testID="product-list-variations" className="text-sm font-medium text-muted-foreground">
+                      {t('products.n_variations', { count: traits.getVariantCount(item) })}
+                    </Text>
+                  </> : null}
+                </ListRow>
+              );
+            }}
+          />
+        </View>
+      ) : showTable ? (
         <Table className={cn('flex-1', resizing && 'web:select-none')}>
           <TableHeader>
             <TableRow>
