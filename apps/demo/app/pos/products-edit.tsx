@@ -89,8 +89,6 @@ const productEdit: ProductEdit = {
 const cashier: Cashier = { id: 'demo', name: 'Demo', permissions: ['editProducts'] };
 const context = { connectorId: 'medusa', baseUrl: 'https://demo.invalid', headers: {} };
 
-// Below this width the edit table scrolls sideways so columns keep room for inline inputs, as WCPOS v2 never shrinks a column below its basis.
-const TABLE_MIN_WIDTH = 1024;
 
 function Table() {
   const edit = useProductEdit({ productEdit, context, cashier, targetOf });
@@ -116,8 +114,9 @@ function Table() {
       <Button testID="products-edit-store-rename" onPress={() => { storeRenamesNext = true; }}>
         <Text>Change the store name before the next save</Text>
       </Button>
+      {/* The table keeps its content width (about 1272 px with the edit inputs) and scrolls sideways on a narrower screen instead of squeezing its columns; WCPOS v2's table never shrinks a column below its basis. */}
       <ScrollView horizontal testID="products-edit-scroll" className="flex-1" contentContainerStyle={{ flexGrow: 1 }}>
-        <View style={{ flexGrow: 1, minWidth: TABLE_MIN_WIDTH }}>
+        <View style={{ flexGrow: 1 }}>
           <ProductTable items={products} columns={[...columns, editColumn]} />
         </View>
       </ScrollView>
