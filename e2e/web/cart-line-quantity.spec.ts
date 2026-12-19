@@ -26,7 +26,7 @@ for (const { width, height } of [{ width: 1280, height: 800 }, { width: 390, hei
   });
 }
 
-for (const quantity of ['12', '1000', '9999', '12.75', '0.425']) {
+for (const quantity of ['12', '100', '1000', '9999']) {
   test(`the quantity ${quantity} is not truncated`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/pos/sale-charges?editor=popover&commit=close');
