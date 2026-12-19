@@ -190,4 +190,43 @@ describe('Products screen inline name editing', () => {
     expect(row().queryByRole('textbox', { name: 'Name' })).toBeNull();
     expect(row().getByTestId('product-edit-name').getAttribute('role')).toBe('button');
   });
+
+  it('N16 a pasted line break becomes one space', () => {
+    const { edit } = renderEditable(fresh);
+    const name = input();
+    change(name, 'Two\r\nLines');
+    expect(name.value).toBe('Two Lines');
+    fireEvent.blur(name);
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Two Lines');
+  });
+
+  it('N17 a failed read closes the field back to the button', () => {
+    const { setCell } = renderEditable();
+    setCell({ ...idle, phase: 'reading' });
+    input();
+    setCell(idle);
+    expect(row().queryByRole('textbox', { name: 'Name' })).toBeNull();
+    expect(row().getByTestId('product-edit-name').getAttribute('role')).toBe('button');
+  });
+
+  it("N18 the field's height is measured with the box collapsed", () => {
+    let content = 194;
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLTextAreaElement) {
+        return Math.max(content, (parseFloat(this.style.height) || 0) - 2);
+      },
+    });
+    try {
+      renderEditable(fresh);
+      const name = input();
+      change(name, 'A very long product name '.repeat(30));
+      expect(name.style.height).toBe('194px');
+      content = 20;
+      change(name, 'Hat');
+      expect(name.style.height).toBe('44px');
+    } finally {
+      Reflect.deleteProperty(HTMLTextAreaElement.prototype, 'scrollHeight');
+    }
+  });
 });

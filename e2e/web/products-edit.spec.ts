@@ -29,6 +29,20 @@ test('refuses a blank name from the Product cell', async ({ page }) => {
   await expect(row.getByTestId('product-edit-error')).toHaveText('Enter a name.');
 });
 
+test('a long name shrinks back to one line without losing the screen', async ({ page }) => {
+  const row = page.getByTestId('product-row-beanie');
+  await row.getByTestId('product-edit-name').click();
+  const name = row.getByRole('textbox', { name: 'Name' });
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  expect((await name.boundingBox())!.height).toBe(44);
+  await name.fill('A very long product name '.repeat(30));
+  await expect.poll(async () => (await name.boundingBox())!.height).toBeGreaterThan(150);
+  await name.fill('Hat');
+  await expect.poll(async () => (await name.boundingBox())!.height).toBe(44);
+  await name.press('Enter');
+  await expect(row.getByTestId('product-edit-name')).toHaveText('Hat');
+});
+
 test('saves a regular price and reads it back on focus', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
   const regular = row.getByRole('textbox', { name: 'Regular price' });
