@@ -44,7 +44,7 @@ export function SettingsLayout({
 
       {layout === 'split' ? (
         <View className="flex-1 flex-row">
-          <View className="w-64 border-r border-border">{renderNav(() => {})}</View>
+          <View className="w-56 shrink-0 border-r border-border">{renderNav(() => {})}</View>
           <View className="flex-1">{contentSlot}</View>
         </View>
       ) : (
