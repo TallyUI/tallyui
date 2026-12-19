@@ -17,6 +17,10 @@ const now = () => new Date('2026-11-10T20:00:00Z');
 const today = { preset: 'today' as const, range: { from: '2026-11-11', to: '2026-11-11' } };
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
 const classes = (el: Element) => el.getAttribute('data-class')?.split(' ') ?? [];
+const textBase = (el: Element) => {
+  expect(classes(el)).toContain('text-base');
+  expect(classes(el)).not.toContain('text-sm');
+};
 
 function open(value: DateRangeMenuProps['value'] = today) {
   const onChange = vi.fn();
@@ -27,10 +31,6 @@ function open(value: DateRangeMenuProps['value'] = today) {
 
 describe('DateRangeMenu', () => {
   it('REPORTS-PERIOD-TEXT-BASE: the trigger, rows, hint, Done and phone pills are text-base (14 px), as v2', () => {
-    const textBase = (el: Element) => {
-      expect(classes(el)).toContain('text-base');
-      expect(classes(el)).not.toContain('text-sm');
-    };
     render(<><DateRangeMenu value={today} onChange={vi.fn()} timezone="Pacific/Auckland" now={now} /><PortalHost /></>);
     const trigger = screen.getByTestId('reports-period-preset').parentElement;
     expect(trigger).toBe(screen.getByTestId('reports-period-range').parentElement);
@@ -45,6 +45,21 @@ describe('DateRangeMenu', () => {
     open();
     const pills = within(screen.getByTestId('reports-period-presets'));
     textBase(within(pills.getByTestId('reports-period-yesterday')).getByText('Yesterday', { exact: true }));
+  });
+
+  it('DATE-PRESET-SELECTED-SIZE-TEST: the selected preset row and pill are text-base, as v2', () => {
+    open(today);
+    const row = screen.getByTestId('reports-period-today');
+    expect(row.getAttribute('aria-selected')).toBe('true');
+    textBase(within(row).getByText('Today', { exact: true }));
+
+    cleanup();
+    dimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
+    open();
+    const pills = within(screen.getByTestId('reports-period-presets'));
+    const pill = pills.getByTestId('reports-period-today');
+    expect(pill.getAttribute('aria-selected')).toBe('true');
+    textBase(within(pill).getByText('Today', { exact: true }));
   });
 
   it('DP1: groups all six phone presets in the row without a heading', () => {

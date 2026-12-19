@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync } from 'node:fs';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { parityShot, RETAKE_PARITY_SHOTS } from './parity-shot';
 
 const SCREENS = 'docs/v2-parity/screens';
@@ -8,6 +8,15 @@ const expectRows = async (page: Page, ids: string[]) => {
   await expect(rows(page)).toHaveCount(ids.length);
   for (const id of ids) await expect(page.getByTestId(`order-table-row-${id}`)).toBeVisible();
 };
+
+/** The pill's label Text, found by its own rendered text inside the pill. */
+async function label(pill: Locator): Promise<Locator> {
+  const text = (await pill.innerText()).trim();
+  return pill.getByText(text, { exact: true });
+}
+
+const fontSize = (locator: Locator): Promise<number> =>
+  locator.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 
 test.describe('OrderTable (v2 orders list)', () => {
   test.beforeEach(async ({ page }) => {
@@ -116,6 +125,21 @@ test.describe('OrderTable (v2 orders list)', () => {
     await page.getByTestId('order-filter-date-done').click();
     await expect(page.getByTestId('order-filter-date')).toHaveText('Yesterday');
     await expectRows(page, ['ord_9', 'ord_10', 'ord_1001', 'ord_1002']);
+  });
+
+  test('(e7) the date popover\'s Done and its selected and unselected preset rows are 14 px, as v2', async ({ page }) => {
+    const date = page.getByTestId('order-filter-date');
+    const done = page.getByTestId('order-filter-date-done');
+    await date.click();
+    await page.getByTestId('order-filter-date-calendar-day-2026-12-02').click();
+    await done.click();
+    await expect(date).toHaveText('Today');
+    await date.click();
+    const today = page.getByTestId('order-filter-date-today');
+    await expect(today).toHaveAttribute('aria-selected', 'true');
+    expect(await fontSize(await label(done))).toBe(14);
+    expect(await fontSize(await label(today))).toBe(14);
+    expect(await fontSize(await label(page.getByTestId('order-filter-date-yesterday')))).toBe(14);
   });
 
   test('(e2) shows the refund under the total', async ({ page }) => {
