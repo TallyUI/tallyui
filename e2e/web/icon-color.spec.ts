@@ -74,7 +74,7 @@ test.describe('dark', () => {
   });
 });
 
-test("(E3) in light, an active filter pill's remove X draws in the primary colour, not the foreground", async ({ page }) => {
+test("(E3) in light, an active filter pill's remove X draws in the selected ink, not the foreground", async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/pos/catalogue-terms');
   await expect(page.getByTestId('catalogue-terms-screen')).toBeVisible();
@@ -82,9 +82,10 @@ test("(E3) in light, an active filter pill's remove X draws in the primary colou
   await page.getByTestId('filter-chip-group-brand-acme').click();
   const remove = page.getByTestId('filter-chip-group-brand-remove');
   await expect(remove).toBeVisible();
-  const primary = await themeColour(page, '--color-primary');
-  expect(primary).not.toBe(await themeColour(page, '--color-foreground'));
-  expect(await strokeOf(remove)).toBe(primary);
+  const ink = await themeColour(page, '--color-selected-foreground');
+  expect(ink).not.toBe(await themeColour(page, '--color-foreground'));
+  expect(await strokeOf(remove)).toBe(ink);
+  expect(await strokeOf(remove)).not.toBe(await themeColour(page, '--color-primary'));
 });
 
 // #1882c: icons that arrive as a slot or a component variable take their colour from a context or their own class.

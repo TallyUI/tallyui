@@ -37,6 +37,20 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe('CustomerDropdown', () => {
   const classOf = (node: Element) => renderedClassName(node)?.split(/\s+/);
 
+  it('PE3: opening the chip replaces its base border with the selected fill colour', () => {
+    render(ui(props()));
+    const closed = renderedClasses(chip());
+    expect(closed).toContain('border-border');
+    expect(closed).toContain('bg-card');
+
+    fireEvent.click(chip());
+    const open = renderedClasses(chip());
+    expect(open).toContain('border-selected');
+    expect(open).toContain('bg-selected');
+    expect(open).not.toContain('border-border');
+    expect(open).not.toContain('border-primary/30');
+  });
+
   it("CP1 customer rows carry the 20 px avatar beside the name line; Guest's glyph is 20 px", async () => {
     render(ui(props({ browse: async () => [alice] })));
     fireEvent.click(chip());
