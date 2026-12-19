@@ -9,7 +9,7 @@ import { SALE_SAVING, SPLIT_FIXED_DISCOUNT } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
 import { I18nProvider } from '../i18n';
-import { renderedClassName } from './fiber';
+import { renderedClassName, renderedClasses } from './fiber';
 import { blue, click, discount, pricing, SaleHarness, sale, totals, traits } from './sale-harness';
 
 // jsdom has no window size; the Cart sees a tablet so its Price column shows, unless a test sets a phone.
@@ -326,13 +326,17 @@ describe('Cart', () => {
   const popoverActions = (dialog: string) => within(screen.getByRole('dialog', { name: dialog })).getAllByRole('button')
     .map((button) => button.getAttribute('aria-label')).filter((name) => / Shirt$/.test(name ?? ''));
 
-  it('lineEditor popover: the price uses body text and the quantity stays small', () => {
+  it('lineEditor popover: the price and the quantity both use body text', () => {
     render(<><SaleHarness>{(sale) => <Cart sale={sale} canEditPrice lineEditor="popover" />}</SaleHarness><PortalHost /></>);
     act(() => sale.add(blue, traits));
     const price = renderedClassName(screen.getByTestId('price-popover-trigger-value'))?.split(' ');
     expect(price).toContain('text-base');
     expect(price).not.toContain('text-sm');
-    expect(renderedClassName(screen.getByTestId('quantity-popover-trigger-value'))).toContain('text-sm');
+    const quantity = renderedClasses(screen.getByTestId('quantity-popover-trigger-value'));
+    expect(quantity).toContain('text-base');
+    expect(quantity).toContain('font-semibold');
+    expect(quantity).not.toContain('text-sm');
+    expect(renderedClasses(screen.getByTestId('quantity-popover-trigger'))).toContain('border-border');
   });
 
   it('lineEditor popover: the line is one row, and the quantity popover removes it', () => {

@@ -50,6 +50,20 @@ describe('amount columns grow to their figure', () => {
     if (id !== 'total') expect(head).toEqual(cell);
   });
 
+  it('keeps Qty at 48 px and gives the quantity box 44 px: pl-1 pr-0 in the cell, the head unchanged', () => {
+    const { head, cell } = CART_COLUMNS.quantity;
+    const tokens = cell.split(' ');
+    expect(tokens).toEqual(expect.arrayContaining(['w-12', 'pl-1', 'pr-0']));
+    for (const token of ['w-14', 'pl-3', 'pr-2']) expect(tokens).not.toContain(token);
+    expect(head).toBe('w-12 flex-none items-center pr-1 pl-2');
+    const [headCentre, cellCentre] = [head, cell].map((classes) => {
+      const left = Number(classes.match(/\bpl-(\d+)\b/)![1]) * 4;
+      const right = Number(classes.match(/\bpr-(\d+)\b/)![1]) * 4;
+      return left + (48 - left - right) / 2;
+    });
+    expect(headCentre).toBe(cellCentre);
+  });
+
   it('keeps 8 px between the Price figure and Total', () => {
     const { head, cell } = CART_COLUMNS.price;
     expect(cell.split(' ')).toContain('pl-1');
