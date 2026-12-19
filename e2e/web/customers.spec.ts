@@ -123,9 +123,11 @@ test('(E-SYNC-GAP) each sync menu item keeps 8 px between its icon and its label
   await expect(page.getByTestId('customers-list-sync-menu')).toBeVisible();
   for (const [id, label] of [['sync', 'Sync'], ['clear', 'Clear and Refresh']]) {
     const item = page.getByTestId(`customers-list-sync-menu-${id}`);
-    const icon = (await item.locator('svg').boundingBox())!;
-    const text = (await item.getByText(label, { exact: true }).boundingBox())!;
-    expect(Math.abs(icon.x + icon.width + 8 - text.x)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => {
+      const icon = await item.locator('svg').boundingBox();
+      const text = await item.getByText(label, { exact: true }).boundingBox();
+      return icon && text ? Math.abs(icon.x + icon.width + 8 - text.x) : null;
+    }).toBeLessThanOrEqual(1);
   }
 });
 
