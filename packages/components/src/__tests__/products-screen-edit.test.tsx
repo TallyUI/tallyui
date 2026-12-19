@@ -7,6 +7,8 @@ import { useT } from '../i18n';
 import { ProductTable } from '../product/product-table';
 import { productsScreenColumns, useProductsScreenColumns } from '../product/products-screen-columns';
 import { productEditNoticeText } from '../product/products-screen-edit-cells';
+import { VStack } from '../ui';
+import { findFiber, renderedClasses } from './fiber';
 
 const doc = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{ id: 'grey', title: 'Grey', sku: 'GREY',
   prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
@@ -352,5 +354,16 @@ describe('Products screen inline editing', () => {
     fireEvent.click(toggle);
     expect(edit.commit).toHaveBeenCalledTimes(1);
     expect(edit.commit).toHaveBeenCalledWith(target, 'manageStock', 'off');
+  });
+
+  it('the stock input stretches across the centred Stock cell with centred digits, and Manage reads text-sm', () => {
+    renderEditable();
+    const stock = row().getByTestId('product-edit-stockOnHand');
+    expect(renderedClasses(stock)).toEqual(expect.arrayContaining(['self-stretch', 'text-center']));
+    const stack = findFiber(stock, (fiber) => fiber.type === VStack);
+    expect(String(stack?.memoizedProps?.className).split(/\s+/)).toContain('items-center');
+    const manage = renderedClasses(cellOf(stock).getByText('Manage'));
+    expect(manage).toContain('text-sm');
+    expect(manage).not.toContain('text-xs');
   });
 });

@@ -288,3 +288,17 @@ test.describe('OrderTable on a phone (390)', () => {
     await expect(page.getByTestId('order-table-opened')).toHaveText('ord_1002');
   });
 });
+
+test('the orders search box is 640 px at 1280 and full width at 390', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/order-table');
+  const box = () => page.getByTestId('orders-search').locator('xpath=..').boundingBox();
+  await expect(page.getByTestId('orders-search')).toBeVisible();
+  expect(Math.abs((await box())!.width - 640)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByTestId('orders-search')).toBeVisible();
+  const phone = (await box())!;
+  expect(phone.width).toBeLessThan(390);
+  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 12 - 2);
+});

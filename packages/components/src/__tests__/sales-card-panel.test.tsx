@@ -36,6 +36,7 @@ const branded = figuresOf([order('a', 9000, { lines: [
 ] })]);
 const money = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
 const text = (testID: string) => screen.getByTestId(testID).textContent;
+const classes = (el: Element) => el.getAttribute('data-class')?.split(' ') ?? [];
 const cells = (testID: string) => Array.from(screen.getByTestId(testID).children, (cell) => cell.textContent);
 const head = () => Array.from(screen.getByTestId('detail-panel-table').querySelectorAll('[role="columnheader"]'), (cell) => cell.textContent);
 /** Whether each cell's text carries text-right: the head's cells, or a row's by testID. */
@@ -259,6 +260,19 @@ const rounded = figuresOf([order('r', 1000, { taxMinor: 91, roundingMinor: -2,
   taxes: [{ ratePpm: 100_000, label: 'GST', taxMinor: 91, netMinor: 911 }] })]);
 
 describe('SalesCardPanel printing', () => {
+  it('REPORTS-ACTION-TEXT-SIZE: the footer button labels are text-base (14 px), as v2', () => {
+    setup('payments', payments, { onPrint: vi.fn() });
+    for (const [id, label] of [
+      ['detail-panel-close', 'Close'],
+      ['detail-panel-export', 'Export CSV'],
+      ['detail-panel-print', 'Print report'],
+    ] as const) {
+      const el = within(screen.getByTestId(id)).getByText(label, { exact: true });
+      expect(classes(el)).toContain('text-base');
+      expect(classes(el)).not.toContain('text-sm');
+    }
+  });
+
   it('has no Print button without onPrint', () => {
     setup('payments', payments);
     expect(screen.queryByTestId('detail-panel-print')).toBeNull();

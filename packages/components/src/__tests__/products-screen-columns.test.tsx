@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { ConnectorProvider, type TallyConnector } from '@tallyui/core';
 import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
+import { ProductImage } from '../product/product-image';
 import { ProductTable } from '../product/product-table';
 import { productsScreenColumns, useProductsScreenColumns } from '../product/products-screen-columns';
-import { fiberPath, renderedClasses, type Fiber } from './fiber';
+import { VStack } from '../ui';
+import { fiberPath, findFiber, renderedClasses, type Fiber } from './fiber';
 
 const price = [{ amount: 20, currency_code: 'eur' }];
 const variant = (id: string, stock: Record<string, unknown>) => ({ id, title: id, sku: id.toUpperCase(), prices: price, ...stock });
@@ -20,6 +22,8 @@ const renderTable = (items: object[], connector: TallyConnector = medusaConnecto
   <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}><Table items={items} /></ConnectorProvider>,
 );
 const row = (id: string) => within(screen.getByTestId('product-row-' + id));
+// The className of the VStack the node sits in, found by component type rather than an ancestor prop read.
+const stackClasses = (node: Element) => String(findFiber(node, (fiber) => fiber.type === VStack)?.memoizedProps?.className ?? '').split(/\s+/);
 
 afterEach(() => cleanup());
 
@@ -157,5 +161,32 @@ describe('productsScreenColumns', () => {
     const columns = productsScreenColumns(medusaProductTraits);
     expect(columns.filter((column) => column.sortValue).map((column) => column.id)).toEqual(['name', 'stock', 'category', 'price']);
     expect(columns.find((column) => column.id === 'stock')?.sortValue?.(tracked)).toBe(52);
+  });
+
+  it('the image column is a fixed 104 px, centred, with an 80 px contain thumb', () => {
+    const image = productsScreenColumns(medusaProductTraits).find((column) => column.id === 'image');
+    expect(image).toMatchObject({ width: 104, align: 'center' });
+    expect(image?.flex).toBeUndefined();
+    const { container } = renderTable([{ ...tracked, thumbnail: 'https://example.test/tracked.jpg' }]);
+    const img = container.querySelector('img');
+    expect(img).not.toBeNull();
+    const thumb = findFiber(img!, (fiber) => fiber.type === ProductImage);
+    expect(thumb?.memoizedProps).toMatchObject({ size: 80, contentFit: 'contain' });
+  });
+
+  it('the Stock column is centred, and its quantity and Manage row centre on it', () => {
+    expect(productsScreenColumns(medusaProductTraits).find((column) => column.id === 'stock')?.align).toBe('center');
+    renderTable([tracked]);
+    expect(stackClasses(row('tracked').getByTestId('product-stock-quantity'))).toContain('items-center');
+  });
+
+  it('Manage and the variation count read at text-sm, muted', () => {
+    renderTable([many]);
+    for (const text of [row('many').getByText('Manage'), row('many').getByTestId('product-variation-count')]) {
+      const classes = renderedClasses(text);
+      expect(classes).toContain('text-sm');
+      expect(classes).toContain('text-muted-foreground');
+      expect(classes).not.toContain('text-xs');
+    }
   });
 });

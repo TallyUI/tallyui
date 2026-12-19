@@ -68,6 +68,22 @@ test('edits stock on hand at the snapshot location', async ({ page }) => {
   await expect(stock).toHaveValue('50');
 });
 
+test('stock input spans the centred Stock cell with centred digits', async ({ page }) => {
+  const stock = page.getByTestId('product-edit-stockOnHand').first();
+  await expect(stock).toHaveCSS('text-align', 'center');
+  const cell = stock.locator('xpath=ancestor::*[@role="cell"][1]');
+  const cellBox = (await cell.boundingBox())!;
+  const cellCentre = cellBox.x + cellBox.width / 2;
+  const box = (await stock.boundingBox())!;
+  expect(Math.abs(box.x + box.width / 2 - cellCentre)).toBeLessThanOrEqual(2);
+  expect(box.width).toBeGreaterThanOrEqual(cellBox.width - 2 * 12 - 2);
+  expect(box.width).toBeLessThanOrEqual(cellBox.width - 2 * 12 + 1);
+  const toggle = (await cell.getByTestId('product-manage-stock').boundingBox())!;
+  const label = (await cell.getByText('Manage', { exact: true }).boundingBox())!;
+  const rowCentre = (Math.min(toggle.x, label.x) + Math.max(toggle.x + toggle.width, label.x + label.width)) / 2;
+  expect(Math.abs(rowCentre - cellCentre)).toBeLessThanOrEqual(2);
+});
+
 test('locks a sale price absent from the snapshot', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
   await row.getByRole('textbox', { name: 'Sale price' }).focus();

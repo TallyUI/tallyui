@@ -5,16 +5,18 @@ import { DateRangeMenu, type DateRangeMenuProps } from '../reports/date-range-me
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 let dimensions = tablet;
-vi.mock('react-native', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('react-native')>()),
-  useWindowDimensions: () => dimensions,
-}));
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  return { ...rn, useWindowDimensions: () => dimensions,
+    Text: (props: React.ComponentProps<typeof rn.Text>) => <rn.Text {...props} {...{ dataSet: { class: props.className ?? '' } }} /> };
+});
 afterEach(() => { cleanup(); dimensions = tablet; });
 
 // 09:00 on Wednesday 11 November in Auckland, still the 10th in UTC.
 const now = () => new Date('2026-11-10T20:00:00Z');
 const today = { preset: 'today' as const, range: { from: '2026-11-11', to: '2026-11-11' } };
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
+const classes = (el: Element) => el.getAttribute('data-class')?.split(' ') ?? [];
 
 function open(value: DateRangeMenuProps['value'] = today) {
   const onChange = vi.fn();
@@ -24,6 +26,27 @@ function open(value: DateRangeMenuProps['value'] = today) {
 }
 
 describe('DateRangeMenu', () => {
+  it('REPORTS-PERIOD-TEXT-BASE: the trigger, rows, hint, Done and phone pills are text-base (14 px), as v2', () => {
+    const textBase = (el: Element) => {
+      expect(classes(el)).toContain('text-base');
+      expect(classes(el)).not.toContain('text-sm');
+    };
+    render(<><DateRangeMenu value={today} onChange={vi.fn()} timezone="Pacific/Auckland" now={now} /><PortalHost /></>);
+    const trigger = screen.getByTestId('reports-period-preset').parentElement;
+    expect(trigger).toBe(screen.getByTestId('reports-period-range').parentElement);
+    textBase(trigger!);
+    press('reports-period');
+    textBase(within(screen.getByTestId('reports-period-yesterday')).getByText('Yesterday', { exact: true }));
+    textBase(screen.getByText('Tap a day, or two days for a range.', { exact: true }));
+    textBase(within(screen.getByTestId('reports-period-apply')).getByText('Done', { exact: true }));
+
+    cleanup();
+    dimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
+    open();
+    const pills = within(screen.getByTestId('reports-period-presets'));
+    textBase(within(pills.getByTestId('reports-period-yesterday')).getByText('Yesterday', { exact: true }));
+  });
+
   it('DP1: groups all six phone presets in the row without a heading', () => {
     dimensions = { ...tablet, width: 360, height: 640 };
     open();

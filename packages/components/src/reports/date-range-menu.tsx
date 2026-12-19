@@ -67,7 +67,7 @@ export function DatePresetList({ testID, selected, onChoose, className, layout =
           <Pressable key={preset} testID={`${testID}-${preset}`} accessibilityRole="button"
             accessibilityState={{ selected: active }} aria-selected={active} onPress={() => onChoose(preset)}
             className={cn('min-h-11 justify-center rounded-full border px-3 active:opacity-80', active ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
-            <Text className={cn('text-sm', active ? 'font-medium text-primary' : 'text-foreground')}>{t(PRESET_KEYS[preset])}</Text>
+            <Text className={cn('text-base', active ? 'font-medium text-primary' : 'text-foreground')}>{t(PRESET_KEYS[preset])}</Text>
           </Pressable>
         );
       })}
@@ -81,7 +81,7 @@ export function DatePresetList({ testID, selected, onChoose, className, layout =
           <Pressable key={preset} testID={`${testID}-${preset}`} accessibilityRole="button"
             accessibilityState={{ selected: active }} aria-selected={active} onPress={() => onChoose(preset)}
             className={cn('rounded-md px-2 py-2 active:bg-accent', active && 'bg-muted')}>
-            <Text className={cn('text-sm text-foreground', active && 'font-medium')}>{t(PRESET_KEYS[preset])}</Text>
+            <Text className={cn('text-base text-foreground', active && 'font-medium')}>{t(PRESET_KEYS[preset])}</Text>
           </Pressable>
         );
       })}
@@ -124,7 +124,8 @@ export function DateRangeMenu({
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger testID={testID} accessibilityRole="button"
         className="min-h-11 flex-row items-center gap-1 rounded-md px-1 active:opacity-80">
-        <Text className="text-sm" numberOfLines={1}>
+        {/* v2 parity: 14 px (text-base), as v2's DateButton and preset MenuRows */}
+        <Text className="text-base" numberOfLines={1}>
           {full.startsWith(label) ? <>
             <Text testID={`${testID}-preset`} className="font-semibold text-foreground">{label}</Text>
             <Text testID={`${testID}-range`} className="text-muted-foreground">{full.slice(label.length)}</Text>
@@ -148,10 +149,10 @@ export function DateRangeMenu({
         </View>
         </ScrollView>
         <View className="flex-row items-center gap-2 border-t border-border p-2">
-          <Text className="flex-1 text-sm text-muted-foreground">{t('date_range.hint')}</Text>
+          <Text className="flex-1 text-base text-muted-foreground">{t('date_range.hint')}</Text>
           <Pressable testID={`${testID}-apply`} accessibilityRole="button" onPress={done}
             className="h-10 justify-center rounded-md bg-primary px-4 active:opacity-90">
-            <Text className="text-sm font-medium text-primary-foreground">{t('common.done')}</Text>
+            <Text className="text-base font-medium text-primary-foreground">{t('common.done')}</Text>
           </Pressable>
         </View>
       </PopoverContent>

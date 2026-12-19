@@ -41,3 +41,36 @@ test('1280x800: the filter chips, the compare pill and the status menu rows are 
   await status.click();
   await expect(option).toBeHidden();
 });
+
+test('1280x800: the period trigger, its preset rows, hint and Done, Print summary and both Export CSV buttons are 14 px', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await pinReportsClock(page);
+  await page.goto('/pos/reports/sales');
+  await expect(page.getByTestId('sales-room')).toBeVisible();
+  expect(await fontSize(page.getByTestId('sales-filter-period-preset'))).toBe(14);
+  expect(await fontSize(page.getByTestId('sales-filter-period-range'))).toBe(14);
+  expect(await fontSize(await label(page.getByTestId('sales-print-summary')))).toBe(14);
+  expect(await fontSize(await label(page.getByTestId('sales-export')))).toBe(14);
+
+  await page.getByTestId('sales-filter-period').click();
+  expect(await fontSize(await label(page.getByTestId('sales-filter-period-yesterday')))).toBe(14);
+  expect(await fontSize(page.getByText('Tap a day, or two days for a range.', { exact: true }))).toBe(14);
+  expect(await fontSize(await label(page.getByTestId('sales-filter-period-apply')))).toBe(14);
+  await page.keyboard.press('Escape');
+
+  await page.goto('/pos/reports/closures');
+  const closuresExport = page.getByTestId('closures-export');
+  await expect(closuresExport).toBeVisible();
+  expect(await fontSize(await label(closuresExport))).toBe(14);
+});
+
+test('390x844: the period trigger and its preset pills are 14 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pinReportsClock(page);
+  await page.goto('/pos/reports/sales');
+  await expect(page.getByTestId('sales-room')).toBeVisible();
+  expect(await fontSize(page.getByTestId('sales-filter-period-preset'))).toBe(14);
+  await page.getByTestId('sales-filter-period').click();
+  expect(await fontSize(await label(page.getByTestId('sales-filter-period-yesterday')))).toBe(14);
+  expect(await fontSize(await label(page.getByTestId('sales-export')))).toBe(14);
+});
