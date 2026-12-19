@@ -90,8 +90,8 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
   }
   return <>
     {error ? <Text accessibilityRole="alert" className="text-destructive">{couponRefusalText(t, error, formatAmount)}</Text> : null}
-    {/* v2's PropertyRow: a 128 px key column (w-32), then a 12 px gap before the picker. */}
-    <View className="flex-row items-center gap-3"><Text className="w-32 shrink-0 text-base text-foreground">{t('common.coupon')}</Text>
+    {/* v2's muted 13 px property key in a 128 px column (w-32), then a 12 px gap before the picker. */}
+    <View className="flex-row items-center gap-3"><Text className="w-32 shrink-0 text-sm text-muted-foreground">{t('common.coupon')}</Text>
       <View className="flex-1">
         {/* Always controlled: undefined would hand the primitive its own stale copy of the last pick (aria-selected). '' matches no row. */}
         <Combobox open={open} onOpenChange={setOpen} value={{ value: picked ?? '', label: picked ?? '' }} searchValue={search}
@@ -196,7 +196,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
     {tabs}
     {title === undefined || dialog ? null : <Text className="font-semibold text-foreground">{title}</Text>}
     {dialog ? <View className="flex-row items-center gap-3">
-      <Text className="w-32 shrink-0 text-base text-foreground">{t('common.amount')}</Text>
+      <Text className="w-32 shrink-0 text-sm text-muted-foreground">{t('common.amount')}</Text>
       {field}<View testID="discount-percent-switch" className="flex-row gap-2">{toggle}</View>
     </View> : <View className="flex-row gap-2">{toggle}{field}</View>}
     {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}

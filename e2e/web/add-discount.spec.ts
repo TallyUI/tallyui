@@ -181,18 +181,23 @@ async function couponTab(page: Page) {
 
 test('(E5) the Coupon key column is 128 px and the picker starts after it and the row gap', async ({ page }) => {
   await couponTab(page);
-  const { label, picker } = await page.evaluate(() => {
+  const { label, picker, fontWeight, fontSize, color } = await page.evaluate(() => {
     const dialog = document.querySelector('[data-testid="add-discount-dialog"]')!;
     const segment = dialog.querySelector('[data-testid="add-discount-kind-coupon"]')!;
     // The row's key: the leaf whose text is "Coupon", outside the segmented control.
     const key = [...dialog.querySelectorAll('*')].find((node) => node.childElementCount === 0
       && node.textContent === 'Coupon' && !segment.contains(node))!;
     const box = (node: Element) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; };
-    return { label: box(key), picker: box(dialog.querySelector('[data-testid="add-coupon-combobox"]')!) };
+    const { fontWeight, fontSize, color } = getComputedStyle(key);
+    return { label: box(key), picker: box(dialog.querySelector('[data-testid="add-coupon-combobox"]')!), fontWeight, fontSize, color };
   });
   expect(Math.abs(label.width - 128)).toBeLessThanOrEqual(1);
   // The row is gap-3: 12 px between the key column and the picker.
   expect(Math.abs(picker.left - (label.right + 12))).toBeLessThanOrEqual(1);
+  expect(fontWeight).toBe('400');
+  expect(parseFloat(fontSize)).toBeCloseTo(13, 1);
+  const title = page.getByTestId('add-discount-dialog').getByText('Add Discount', { exact: true });
+  expect(color).not.toBe(await title.evaluate(el => getComputedStyle(el).color));
 });
 
 test('(E6) the coupon trigger ends with a chevron', async ({ page }) => {
