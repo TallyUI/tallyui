@@ -7,17 +7,14 @@ import {
   type CustomersListSort,
 } from '@tallyui/components';
 import type { Customer, CustomerAddress, CustomerInput, CustomerPatch, CustomerTaxId } from '@tallyui/core';
+// The shared helper follows v2's EEE d MMM for older days.
+import { shortDay } from '../../lib/day-label';
 
 /** v2's "Showing 10 of …" page: the list shows this many more each time it reaches its end. */
 const PAGE_SIZE = 10;
 const CREATED_AT = '2026-12-06T09:00:00Z';
 /** Spread the days so the Date created column shows older days, Yesterday and Today. */
 const CREATED_DAYS = ['2026-08-21T10:00:00Z', '2026-09-14T15:30:00Z', '2026-10-03T08:15:00Z', '2026-12-05T12:45:00Z', CREATED_AT];
-// v2's use-store-day-label.ts shows a relative day, else a short weekday, day and month.
-const shortDayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-// v2's date-fns 'EEE d MMM' has no comma. Browsers differ on the en-AU comma, so join the parts with spaces.
-const shortDay = (iso: string) => shortDayFormat.formatToParts(new Date(iso))
-  .filter((part) => part.type !== 'literal').map((part) => part.value).join(' ');
 // The demo's today is the day its Add stamps on a new customer.
 const TODAY = CREATED_AT.slice(0, 10);
 const YESTERDAY = new Date(Date.parse(TODAY) - 86_400_000).toISOString().slice(0, 10);

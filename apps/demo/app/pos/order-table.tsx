@@ -11,6 +11,7 @@ import {
 import type { OrderFilterField, StoreOrder, StoreOrderPayment } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
 import { CaptionSyncButton } from '../../lib/caption-sync-button';
+import { dayHeading, shortDay } from '../../lib/day-label';
 
 type DemoFields = Pick<StoreOrder, 'id' | 'reference' | 'status' | 'customer' | 'placedAt' | 'payments' | 'totalMinor'>
   & Partial<StoreOrder>;
@@ -35,7 +36,7 @@ const createdVia = (word: string) => {
   return undefined;
 };
 
-// Eight orders over two days; '#9' and '#10' show the Order Number sort is natural, not by character.
+// Nine orders: eight over two days and one older; '#9' and '#10' show the Order Number sort is natural, not by character.
 const orders: StoreOrder[] = [
   demoOrder({ id: 'ord_9', reference: '#9', status: 'completed', customer: { id: 'cus_1', name: 'Ana Silva' },
     cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_1', createdVia: 'admin',
@@ -68,12 +69,13 @@ const orders: StoreOrder[] = [
   demoOrder({ id: 'ord_1010', reference: '#1010', status: 'pending', customer: { id: 'cus_7', name: 'Gia Rossi' },
     cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_2',
     placedAt: '2026-12-02T15:10:00Z', payments: [card(3099)], totalMinor: 3099 }),
+  demoOrder({ id: 'ord_11', reference: '#11', status: 'completed', customer: { id: 'cus_4', name: 'Dev Patel' },
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_1',
+    placedAt: '2026-09-14T10:30:00Z', payments: [cash(1500)], totalMinor: 1500 }),
 ];
 
 // v2 use-store-day-label.ts pairs a relative or short day label with a 24-hour time.
 const timeFormat = new Intl.DateTimeFormat('en-AU', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
-const shortDayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-const dayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 // The demo's stand-in for a connector's `orderFilters`, with v2's seven pills.
 const FILTER_FIELDS: readonly OrderFilterField[] = ['status', 'paymentMethod', 'customerId', 'cashierId', 'storeId', 'registerId', 'dateRange'];
@@ -151,10 +153,10 @@ export default function OrderTableScreen() {
   // The demo keys days in UTC; a host keys them in its own zone.
   const dayOf = (o: StoreOrder) => ({
     key: o.placedAt.slice(0, 10),
-    label: relativeDay(o.placedAt) ?? dayFormat.format(new Date(o.placedAt)),
+    label: relativeDay(o.placedAt) ?? dayHeading(o.placedAt),
   });
-  const formatDate = (iso: string) => `${relativeDay(iso) ?? shortDayFormat.format(new Date(iso))} · ${timeFormat.format(new Date(iso))}`;
-  const listRow = useStoreOrderListRow({ formatDate, formatDay: (iso) => relativeDay(iso) ?? shortDayFormat.format(new Date(iso)) });
+  const formatDate = (iso: string) => `${relativeDay(iso) ?? shortDay(iso)} · ${timeFormat.format(new Date(iso))}`;
+  const listRow = useStoreOrderListRow({ formatDate, formatDay: (iso) => relativeDay(iso) ?? shortDay(iso) });
   const columns = useStoreOrderColumns({
     visible: [...DEFAULT_STORE_ORDER_COLUMNS, 'created_via', 'cashier'],
     createdVia,

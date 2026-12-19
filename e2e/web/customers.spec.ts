@@ -201,6 +201,7 @@ test('(E-D1) Date created reads v2 day labels: Today, Yesterday, else a short we
   await expect(page.getByTestId('customers-list-created-eve-carter')).toHaveText('Today');
   await expect(page.getByTestId('customers-list-created-dan-bishop')).toHaveText('Yesterday');
   await expect(page.getByTestId('customers-list-created-ada-abbott')).toHaveText('Fri 21 Aug');
+  await expect(page.getByTestId('customers-list-created-ben-archer')).toHaveText('Mon 14 Sep');
   const cell = (await page.getByTestId('customers-list-created-dan-bishop').boundingBox())!;
   expect(cell.height).toBeLessThanOrEqual(24);
 });
