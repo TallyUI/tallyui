@@ -1,5 +1,19 @@
 # @tallyui/components
 
+## 6.49.1
+
+### Patch Changes
+
+- b8f34d6: Catalogue: Clear and Refresh also drops a stored category whose list has not loaded yet, so it does not reopen when
+  the list arrives. With a `footer` in the category tiles browse, your node now starts the footer line and the tally
+  sits at its right before the sync button, as in WCPOS v2.
+- 0cde2f3: On web, the Add Fee / Add Shipping dialog and the order details sheet keep their wide key rows when an on-screen keyboard opens on a short landscape tablet: their phone check now reads the layout viewport height, as WCPOS v2's useIsPhone does.
+- 90c5b73: The Where sold ring no longer wraps past a full circle when an app adds channel rows (such as storefront web orders) beyond the report's gross: the arcs, the ring's centre and the card's head figure all use the larger of the gross and the channel sum (TU#2847, a #2828 regression).
+  - @tallyui/core@6.49.1
+  - @tallyui/pos@6.49.1
+  - @tallyui/primitives@6.49.1
+  - @tallyui/theme@6.49.1
+
 ## 6.49.0
 
 ### Minor Changes
