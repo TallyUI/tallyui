@@ -74,12 +74,14 @@ type ButtonProps = PressableProps & VariantProps<typeof buttonVariants> & {
 const Button = React.forwardRef<React.ComponentRef<typeof Pressable>, ButtonProps>(
   function Button({ className, variant, size, asChild = false, disabled, onHoverIn, onHoverOut, onPressIn, onPressOut, ...props }, ref) {
     const Component = asChild ? Slot : Pressable;
+    // Only the outline-destructive label reads hover/press state, so other Buttons skip the re-render.
+    const tracksState = variant === 'outline-destructive';
     const [hovered, setHovered] = React.useState(false);
     const [pressed, setPressed] = React.useState(false);
 
     return (
       <TextClassContext.Provider
-        value={buttonTextVariants({ variant, size, hovered: hovered && !disabled, pressed: pressed && !disabled })}
+        value={buttonTextVariants({ variant, size, hovered: tracksState && hovered && !disabled, pressed: tracksState && pressed && !disabled })}
       >
         <Component
           ref={ref}
@@ -91,10 +93,10 @@ const Button = React.forwardRef<React.ComponentRef<typeof Pressable>, ButtonProp
             className,
           )}
           {...props}
-          onHoverIn={(event: HoverEvent) => { setHovered(true); onHoverIn?.(event); }}
-          onHoverOut={(event: HoverEvent) => { setHovered(false); onHoverOut?.(event); }}
-          onPressIn={(event: GestureResponderEvent) => { setPressed(true); onPressIn?.(event); }}
-          onPressOut={(event: GestureResponderEvent) => { setPressed(false); onPressOut?.(event); }}
+          onHoverIn={(event: HoverEvent) => { if (tracksState) setHovered(true); onHoverIn?.(event); }}
+          onHoverOut={(event: HoverEvent) => { if (tracksState) setHovered(false); onHoverOut?.(event); }}
+          onPressIn={(event: GestureResponderEvent) => { if (tracksState) setPressed(true); onPressIn?.(event); }}
+          onPressOut={(event: GestureResponderEvent) => { if (tracksState) setPressed(false); onPressOut?.(event); }}
         />
       </TextClassContext.Provider>
     );
