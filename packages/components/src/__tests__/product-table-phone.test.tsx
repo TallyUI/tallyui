@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider, type TallyConnector } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
@@ -36,6 +37,9 @@ const connector: TallyConnector = {
 type Props = Pick<ProductTableProps, 'layout' | 'onSelect' | 'onLayout'>;
 function Table(props: Props) {
   return <ProductTable testID="products" items={[beanie, tee]} columns={useProductsScreenColumns()} {...props} />;
+}
+function EmptyTable(props: Pick<ProductTableProps, 'emptyState' | 'loading'>) {
+  return <ProductTable testID="products" layout="list" items={[]} columns={useProductsScreenColumns()} {...props} />;
 }
 const renderTable = (props: Props = {}) => render(
   <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}><Table {...props} /></ConnectorProvider>,
@@ -128,5 +132,36 @@ describe('ProductTable phone layout', () => {
     const node = within(row('beanie')).getByText(/18\.00/);
     const price = findFiber(node, (fiber) => fiber.type === ProductPrice);
     expect(price?.memoizedProps?.className).toBe('font-normal text-foreground');
+  });
+
+  it('PP-T10: list with no items draws emptyState, not an empty list', () => {
+    render(
+      <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}>
+        <EmptyTable emptyState={<Text testID="phone-empty">No products</Text>} />
+      </ConnectorProvider>,
+    );
+    expect(screen.getByTestId('phone-empty')).toBeDefined();
+    expect(screen.queryByTestId('product-table-list')).toBeNull();
+  });
+
+  it('PP-T11: list while loading with no items draws the skeleton rows', () => {
+    render(
+      <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}>
+        <EmptyTable loading />
+      </ConnectorProvider>,
+    );
+    expect(screen.getAllByTestId('product-table-skeleton-row').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('product-table-list')).toBeNull();
+  });
+
+  it('PP-T12: auto draws the table at 768 and the list at 767', () => {
+    dimensions.width = 1280; dimensions.height = 800;
+    renderTable({ layout: 'auto' });
+    layoutAt(768);
+    expect(screen.getByTestId('product-table-head-name')).toBeDefined();
+    expect(screen.queryByTestId('product-table-list')).toBeNull();
+    layoutAt(767);
+    expect(screen.getByTestId('product-table-list')).toBeDefined();
+    expect(screen.queryByTestId('product-table-head-name')).toBeNull();
   });
 });
