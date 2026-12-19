@@ -177,7 +177,7 @@ test.describe('the edit sheet', () => {
     await expect(page.getByTestId('product-edit-sheet-busy')).toHaveCount(0);
     await expect(name).toHaveValue('Wool Hat');
     await expect(page.getByTestId('product-edit-sheet-notice-name')).toHaveCount(0);
-    await expect(page.getByTestId('product-row-beanie')).toContainText('Wool Beanie');
+    await expect(page.getByTestId('product-row-beanie').getByTestId('product-edit-name')).toHaveValue('Wool Hat');
     await closeSheet(page);
     await openSheet(page, 'beanie');
     await expect(name).toHaveValue('Wool Hat');
