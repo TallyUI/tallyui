@@ -102,6 +102,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   const day = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }), [locale]);
   const formatCreated = formatCreatedProp ?? ((createdAt: string) => dayOf(createdAt, day));
   const [width, setWidth] = useState<number>();
+  const [hoveredSort, setHoveredSort] = useState<CustomersListSort['field'] | null>(null);
   // The window seeds the first frame; once onLayout reports, the list's own width decides.
   const window = useWindowDimensions();
   const measured = width ?? window.width;
@@ -186,10 +187,11 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
             const active = sortable && sort.field === field;
             const content = sortable ? <>
               <Text numberOfLines={1} className="shrink text-xs uppercase tracking-wide text-muted-foreground">{t(label)}</Text>
+              {/* v2 sort-icon/index.tsx:21 uses the foreground color for the active sort. */}
               {active ? (
-                <View testID={`${testID}-sort-${field}-${sort.dir}`} className="text-muted-foreground"
+                <View testID={`${testID}-sort-${field}-${sort.dir}`} className="text-foreground"
                   style={sort.dir === 'asc' ? { transform: [{ rotate: '180deg' }] } : undefined}>
-                  <ChevronDownIcon size={14} className="text-muted-foreground" />
+                  <ChevronDownIcon size={14} className="text-foreground" />
                 </View>
               ) : null}
             </> : null;
@@ -198,10 +200,18 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
               {!sortable ? <Text numberOfLines={1} className="text-xs uppercase tracking-wide text-muted-foreground">{t(label)}</Text>
                 : onSortChange ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('customers.sort_by', { column: t(label) })}
-                    testID={`${testID}-sort-${field}`} className="flex-row items-center gap-1"
+                    testID={`${testID}-sort-${field}`} className="flex-1 flex-row items-center gap-1 self-stretch"
+                    onHoverIn={() => setHoveredSort(field)}
+                    onHoverOut={() => setHoveredSort((current) => (current === field ? null : current))}
                     onPress={() => onSortChange(sort.field === field
                       ? { field, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { field, dir: 'asc' })}>
                     {content}
+                    {!active && hoveredSort === field ? (
+                      <View testID={`${testID}-sort-${field}-hover`} className="text-muted-foreground"
+                        style={{ transform: [{ rotate: '180deg' }] }}>
+                        <ChevronDownIcon size={14} className="text-muted-foreground" />
+                      </View>
+                    ) : null}
                   </Pressable>
                 ) : <View className="flex-row items-center gap-1">{content}</View>}
             </TableHead>;

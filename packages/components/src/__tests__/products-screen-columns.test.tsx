@@ -180,14 +180,14 @@ describe('productsScreenColumns', () => {
     expect(stackClasses(row('tracked').getByTestId('product-stock-quantity'))).toContain('items-center');
   });
 
-  it('Manage and the variation count read at text-sm, muted; Manage is font-medium, as v2', () => {
+  it('Manage and the variation count read at text-sm, muted and font-medium, as v2', () => {
     renderTable([many]);
     for (const text of [row('many').getByText('Manage'), row('many').getByTestId('product-variation-count')]) {
       const classes = renderedClasses(text);
       expect(classes).toContain('text-sm');
       expect(classes).toContain('text-muted-foreground');
       expect(classes).not.toContain('text-xs');
+      expect(classes).toContain('font-medium');
     }
-    expect(renderedClasses(row('many').getByText('Manage'))).toContain('font-medium');
   });
 });

@@ -17,12 +17,14 @@
   "chevronUp": "caret-up",
   "close": "x",
   "copy": "copy",
+  "currency": "coin",
   "customer": "user",
   "customers": "users",
   "desktop": "monitor",
   "discount": "seal-percent",
   "dragHandle": "dots-six",
   "edit": "pencil",
+  "featured": "star",
   "filters": "sliders-horizontal",
   "gift": "gift",
   "globe": "globe",
@@ -54,6 +56,7 @@
   "trash": "trash",
   "viewGrid": "squares-four",
   "viewList": "list",
+  "warehouse": "warehouse",
   "warning": "warning",
   "wordpress": "tabler:brand-wordpress"
 }

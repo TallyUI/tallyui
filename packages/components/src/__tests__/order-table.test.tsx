@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { forwardRef, useEffect, type ElementType, type ReactNode } from 'react';
 import { FlatList, Text } from 'react-native';
 import { OrderTable, type OrderTableColumn, type OrderTableProps } from '../order/order-table';
+import { renderedClassName } from './fiber';
 
 // react-native-web atomizes className into hashed classes, so copy it to data-class (as avatar.test.tsx does),
 // keeping any dataSet the component gives (the row's data-order-row).
@@ -58,6 +59,39 @@ describe('OrderTable', () => {
       const classes = node.getAttribute('data-class')!.split(/\s+/);
       expect(classes).toContain('h-11');
       expect(classes).not.toContain('h-9');
+    }
+  });
+
+  it('(sh1) hovering an inactive head draws a muted up chevron, leaving removes it, and the active head gets none', () => {
+    render(table());
+    const total = screen.getByTestId('order-table-sort-total');
+    act(() => { fireEvent.pointerEnter(total, { pointerType: 'mouse' }); });
+    const chevron = screen.getByTestId('order-table-sort-total-hover');
+    expect(chevron.style.transform).toContain('rotate(180deg)');
+    expect(chevron.getAttribute('data-class')).toBe('text-muted-foreground');
+    act(() => { fireEvent.pointerLeave(total, { pointerType: 'mouse' }); });
+    expect(screen.queryByTestId('order-table-sort-total-hover')).toBeNull();
+    act(() => { fireEvent.pointerEnter(screen.getByTestId('order-table-sort-date_created'), { pointerType: 'mouse' }); });
+    expect(screen.queryByTestId('order-table-sort-date_created-hover')).toBeNull();
+  });
+
+  it('(sh2) the active chevron is text-foreground', () => {
+    render(table());
+    expect(screen.getByTestId('order-table-sort-date_created-desc').getAttribute('data-class')).toBe('text-foreground');
+  });
+
+  it('(sh3) each Sort by button fills its head and carries the column\'s alignment', () => {
+    render(table());
+    for (const id of ['status', 'number', 'date_created', 'total']) {
+      const classes = renderedClassName(screen.getByTestId(`order-table-sort-${id}`))!.split(/\s+/);
+      expect(classes).toContain('flex-1');
+      expect(classes).toContain('self-stretch');
+      if (id === 'total') expect(classes).toContain('justify-end');
+      if (id === 'number') expect(classes).toContain('justify-center');
+      if (id === 'status') {
+        expect(classes).not.toContain('justify-end');
+        expect(classes).not.toContain('justify-center');
+      }
     }
   });
 

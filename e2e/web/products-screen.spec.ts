@@ -51,6 +51,28 @@ test('T5: the Hats category keeps only the beanie', async ({ page }) => {
   await expect(page.getByTestId('product-row-beanie')).toContainText('Wool Beanie');
 });
 
+test('T5b: the Winter tag keeps the beanie, and the scarf once In Stock is off', async ({ page }) => {
+  await page.getByTestId('filter-chip-tag').click();
+  await page.getByTestId('filter-chip-tag-winter').click();
+  await expectRows(page, ['beanie']);
+  await expect(page.getByTestId('filter-chip-tag')).toHaveText('Winter');
+  await page.getByTestId('filter-chip-inStock').click();
+  await expectRows(page, ['beanie', 'scarf']);
+});
+
+test('T5c: the Tag pill sits right after Category, and its picker lists the three tags by name', async ({ page }) => {
+  const category = (await page.getByTestId('filter-chip-category').boundingBox())!;
+  const tag = page.getByTestId('filter-chip-tag');
+  const box = (await tag.boundingBox())!;
+  expect(box.x).toBeGreaterThan(category.x + category.width - 1);
+  expect(Math.abs(box.y + box.height / 2 - (category.y + category.height / 2))).toBeLessThanOrEqual(2);
+  await expect(tag).toHaveText('Tag');
+  await tag.click();
+  await expect(page.getByTestId('filter-chip-tag-gift-idea')).toBeVisible();
+  await expect(page.getByTestId('filter-chip-tag-organic')).toBeVisible();
+  await expect(page.getByTestId('filter-chip-tag-winter')).toBeVisible();
+});
+
 test('T6: screenshots in the default state, light and dark', async ({ page }) => {
   await expectRows(page, ['beanie', 'gift-card', 'mug', 'tee']);
   test.skip(process.env.TALLYUI_SHOTS !== '1', 'set TALLYUI_SHOTS=1 to retake the tracked screenshots');
@@ -154,6 +176,8 @@ test("T-geom: v2's 80 px centred thumb, centred Stock and text-sm secondary text
   await expect(manage).toHaveCSS('font-size', '13.006px');
   await expect(manage).toHaveCSS('font-weight', '500');
   await expect(page.getByTestId('product-row-tee').getByTestId('product-variation-count')).toHaveCSS('font-size', '13.006px');
+  // v2's count is a ghost Button whose text is font-ui, weight 500.
+  await expect(page.getByTestId('product-row-tee').getByTestId('product-variation-count')).toHaveCSS('font-weight', '500');
 });
 
 test('T10: Sync sits after the count below the card and leaves the count unchanged', async ({ page }) => {

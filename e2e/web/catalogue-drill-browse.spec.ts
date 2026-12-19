@@ -111,6 +111,28 @@ test('a dimmed pill shows its reason on hover and on keyboard focus, and a press
   await expect(page.getByTestId('filter-chip-featured')).toHaveAttribute('aria-pressed', 'false');
 });
 
+// FILTER-PILL-GLYPHS (v2 sale-wide.jpg, search.jpg): each pill draws v2's glyph, hidden from assistive tech as decoration.
+test("each filter pill draws v2's glyph before its label", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/catalogue-drill-browse');
+
+  const folder = 'M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2';
+  for (const [chip, d] of [
+    ['inStock', 'M3 21V8l9-4l9 4v13M13 13h4v8H7v-6h6M13 21v-9a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v3'],
+    ['featured', 'm12 17.75l-6.172 3.245l1.179-6.873l-5-4.867l6.9-1l3.086-6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873z'],
+    ['onSale', 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M14.8 9A2 2 0 0 0 13 8h-2a2 2 0 1 0 0 4h2a2 2 0 1 1 0 4h-2a2 2 0 0 1-1.8-1M12 7v10'],
+    ['category', folder],
+    ['tag', folder],
+    ['brand', folder],
+  ] as const) {
+    const glyph = page.getByTestId(`chip-icon-${chip}`);
+    await expect(glyph.locator('svg')).toBeVisible();
+    await expect(glyph.locator('svg path')).toHaveAttribute('d', d);
+    await expect(glyph).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.getByTestId(`filter-chip-${chip}`).getByTestId(`chip-icon-${chip}`)).toHaveCount(1);
+  }
+});
+
 test('(SYNC) the footer sync button ends the line and a press runs the demo sync', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/pos/catalogue-drill-browse');
