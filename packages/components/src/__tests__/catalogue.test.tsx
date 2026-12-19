@@ -1736,6 +1736,18 @@ describe('Catalogue term pills', { timeout: 20_000 }, () => {
     expect(screen.getByTestId('filter-chip-group-f1').textContent).toBe('Colour');
   });
 
+  it('T-ORDER1: filterBarOrder draws a term group before In Stock', () => {
+    show({ filterChips: ['inStock'], filterBarOrder: ['f1', 'inStock', 'f2'] });
+    expect(screen.getAllByTestId(/^filter-chip-(group-[^-]+|[a-zA-Z]+)$/).map((node) => node.getAttribute('data-testid')))
+      .toEqual(['filter-chip-group-f1', 'filter-chip-inStock', 'filter-chip-group-f2']);
+  });
+
+  it('T-ORDER2: without filterBarOrder In Stock still leads the term groups', () => {
+    show({ filterChips: ['inStock'] });
+    expect(screen.getAllByTestId(/^filter-chip-(group-[^-]+|[a-zA-Z]+)$/).map((node) => node.getAttribute('data-testid')))
+      .toEqual(['filter-chip-inStock', 'filter-chip-group-f2', 'filter-chip-group-f1']);
+  });
+
   it('T3: an array of group ids draws those groups in its order and drops unknown ids', () => {
     show({ termPills: ['f1', 'missing', 'f2'] });
     expect(groupIds()).toEqual(['filter-chip-group-f1', 'filter-chip-group-f2']);

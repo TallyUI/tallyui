@@ -295,6 +295,59 @@ describe('termGroups', () => {
   });
 });
 
+describe('order', () => {
+  const size = { id: '7', label: 'Size', options: [{ value: 's', label: 'Small' }], onChange: vi.fn() };
+  const colour = { id: '3', label: 'Colour', options: [{ value: 'r', label: 'Red' }], onChange: vi.fn() };
+  const props = { value: DEFAULT_PRODUCT_FILTERS, onChange: vi.fn(), onTermPress: vi.fn(), termGroups: [size, colour] };
+
+  it("O1: without order the chips come first, then the groups (today's order)", () => {
+    render(<ProductFilterBar {...props} />);
+    expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale',
+      'filter-chip-category', 'filter-chip-tag', 'filter-chip-brand', 'filter-chip-group-7', 'filter-chip-group-3']);
+  });
+
+  it('O2: an order interleaves groups and chips', () => {
+    render(<ProductFilterBar {...props} chips={['inStock', 'onSale', 'category']} order={['category', '3', 'inStock', '7']} />);
+    expect(chipIds()).toEqual(['filter-chip-category', 'filter-chip-group-3', 'filter-chip-inStock',
+      'filter-chip-group-7', 'filter-chip-onSale']);
+  });
+
+  it("O3: unlisted pills keep today's order after the listed ones; unknown ids are ignored", () => {
+    render(<ProductFilterBar {...props} order={['3', 'missing', 'featured']} />);
+    expect(chipIds()).toEqual(['filter-chip-group-3', 'filter-chip-featured', 'filter-chip-inStock', 'filter-chip-onSale',
+      'filter-chip-category', 'filter-chip-tag', 'filter-chip-brand', 'filter-chip-group-7']);
+  });
+
+  it('O4: order does not show a pill that chips or termGroups leave out', () => {
+    render(<ProductFilterBar {...props} chips={['inStock']} termGroups={[size]} order={['onSale', '3', '7', 'inStock']} />);
+    expect(chipIds()).toEqual(['filter-chip-group-7', 'filter-chip-inStock']);
+  });
+
+  it('O5: a group moved before a chip keeps its own menu, and the accessory stays last', () => {
+    const chip = [{ key: 'hide', label: 'Hide chip', onSelect: vi.fn() }];
+    const group = [{ key: 'hide', label: 'Hide group', onSelect: vi.fn() }];
+    const bar = (order: readonly string[]) => <><ProductFilterBar {...props} chips={['inStock']} termGroups={[size]}
+      order={order} chipMenu={() => chip} groupMenu={() => group} accessory={<Text testID="acc">Saved</Text>} /><PortalHost /></>;
+    const { rerender } = render(bar(['inStock', '7']));
+    rerender(bar(['7', 'inStock']));
+    expect(chipIds()).toEqual(['filter-chip-group-7', 'filter-chip-inStock']);
+    fireEvent.contextMenu(screen.getByTestId('filter-chip-group-7'));
+    expect(screen.getByTestId('chip-menu-group-7')).toBeTruthy();
+    press('chip-menu-group-7-hide');
+    expect(group[0].onSelect).toHaveBeenCalledTimes(1);
+    expect(chip[0].onSelect).not.toHaveBeenCalled();
+    const accessory = screen.getByTestId('product-filter-bar-accessory');
+    expect(screen.getByTestId('filter-chip-inStock').compareDocumentPosition(accessory)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(accessory.parentElement?.lastElementChild).toBe(accessory);
+  });
+
+  it('O6: at variations level the dimmed pills follow the order too', () => {
+    render(<ProductFilterBar {...props} level="variations" chips={['inStock', 'onSale']} termGroups={[size]}
+      order={['7', 'onSale', 'inStock']} />);
+    expect(chipIds()).toEqual(['filter-chip-group-7', 'filter-chip-onSale', 'filter-chip-inStock']);
+  });
+});
+
 describe('level="variations"', () => {
   const termGroups = [{ id: 'colour', label: 'Colour', options: [], onChange: vi.fn() }];
 

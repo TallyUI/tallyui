@@ -53,6 +53,11 @@ export interface ProductFilterBarProps {
   /** Extra term pills after the built-in chips, one per group, in this order (e.g. one per Vendure facet). Each is a
    *  single-select searchable picker like a `terms` entry; `searchPlaceholder` defaults to `Search <label>`. */
   termGroups?: readonly (ProductTermFilter & { id: string; label: string; searchPlaceholder?: string })[];
+  /** One order across the built-in chips and the term group pills, as ids: a `ProductFilterChip` or a `termGroups` id
+   *  (v2's Filter bar list). Pills whose id is listed are drawn first, in this order; the rest follow in today's order
+   *  (chips in `chips` order, then groups). An id that names both a shown chip and a group places both, the chip first.
+   *  Which pills show still comes from `chips` and `termGroups`; unknown ids are ignored. Absent: chips, then groups. */
+  order?: readonly string[];
   /** Opens the app's term picker for a term chip that has no entry in `terms`. */
   onTermPress?: (chip: TermChip) => void;
   /** Drawn at the end of the chip row, after the term pills and inside the same horizontal scroll (or the wrapped row with `wrap`): e.g. the app's
@@ -140,7 +145,7 @@ function isToggle(chip: ProductFilterChip): chip is ToggleChip {
  * `accessory` ends the row with the app's own controls (v2's quick filters and Save as button).
  * `wrap` lets the row wrap (v2 on a phone); `chipIcon` draws the app's glyph before a chip's label; `groupIcon` does the same for a term group pill.
  */
-export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS, terms, termGroups, onTermPress, accessory, wrap, chipIcon, groupIcon, chipMenu, groupMenu, level = 'products', className }: ProductFilterBarProps) {
+export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS, terms, termGroups, order, onTermPress, accessory, wrap, chipIcon, groupIcon, chipMenu, groupMenu, level = 'products', className }: ProductFilterBarProps) {
   const t = useT();
   const hintId = useId();
   const shown = chips.filter((chip) => isToggle(chip) || terms?.[chip] || onTermPress);
@@ -164,39 +169,50 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
       </Pressable>
     </TooltipTrigger><TooltipContent><MenuText>{reason}</MenuText></TooltipContent></Tooltip>
   );
-  const children = (
-    <>
-      {shown.map((chip) => {
-        const term = isToggle(chip) ? undefined : terms?.[chip];
-        if (level === 'variations' && chip !== 'inStock') {
-          const on = isToggle(chip) ? value[chip] : term?.value !== undefined;
-          return dimmedPill(chip, on, isToggle(chip) ? on : undefined,
-            term?.value !== undefined ? labelOf([...term.options], term.value) : t(LABELS[chip]), chipIcon?.(chip));
-        }
-        if (term) {
-          return (
-            <ChipMenu key={chip} id={chip} items={chipMenu?.(chip)}>{(menu) => (
-            <ComboboxPill checks id={`filter-chip-${chip}`} offLabel={t(LABELS[chip])} placeholder={t(SEARCH[chip as TermChip])} {...menu}
-              icon={iconFor(chip, term.value !== undefined, chipIcon?.(chip))}
-              value={term.value} options={[...term.options]} onSearch={term.onSearch} onPick={term.onChange} onClear={() => term.onChange(undefined)} />
-            )}</ChipMenu>
-          );
-        }
-        const on = isToggle(chip) && value[chip];
-        return (
-          <ChipMenu key={chip} id={chip} items={chipMenu?.(chip)}>{(menu) => (
-          <Pressable testID={`filter-chip-${chip}`} role="button" aria-pressed={isToggle(chip) ? on : undefined} {...menu}
-            onPress={() => (isToggle(chip) ? onChange({ ...value, [chip]: !value[chip] }) : onTermPress?.(chip))}
-            className={cn('min-h-11 flex-row items-center gap-1.5 rounded-full border px-3',
-              on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
-            {iconFor(chip, on, chipIcon?.(chip))}
-            <Text className={cn('text-base', on ? 'text-primary' : 'text-foreground')}>{t(LABELS[chip])}</Text>
-            {on && chip === 'inStock' ? <View className="text-primary"><XIcon size={14} className="text-primary" /></View> : null}
-          </Pressable>
-          )}</ChipMenu>
-        );
-      })}
-      {termGroups?.map((group) => level === 'variations' ? dimmedPill(`group-${group.id}`, group.value !== undefined, undefined,
+  const entries = [
+    ...shown.map((chip) => ({ kind: 'chip' as const, id: chip, chip })),
+    ...(termGroups ?? []).map((group) => ({ kind: 'group' as const, id: group.id, group })),
+  ];
+  if (order) {
+    entries.sort((a, b) => {
+      const left = order.indexOf(a.id);
+      const right = order.indexOf(b.id);
+      return (left === -1 ? order.length : left) - (right === -1 ? order.length : right);
+    });
+  }
+  function chipNode(chip: ProductFilterChip) {
+    const term = isToggle(chip) ? undefined : terms?.[chip];
+    if (level === 'variations' && chip !== 'inStock') {
+      const on = isToggle(chip) ? value[chip] : term?.value !== undefined;
+      return dimmedPill(chip, on, isToggle(chip) ? on : undefined,
+        term?.value !== undefined ? labelOf([...term.options], term.value) : t(LABELS[chip]), chipIcon?.(chip));
+    }
+    if (term) {
+      return (
+        <ChipMenu key={chip} id={chip} items={chipMenu?.(chip)}>{(menu) => (
+        <ComboboxPill checks id={`filter-chip-${chip}`} offLabel={t(LABELS[chip])} placeholder={t(SEARCH[chip as TermChip])} {...menu}
+          icon={iconFor(chip, term.value !== undefined, chipIcon?.(chip))}
+          value={term.value} options={[...term.options]} onSearch={term.onSearch} onPick={term.onChange} onClear={() => term.onChange(undefined)} />
+        )}</ChipMenu>
+      );
+    }
+    const on = isToggle(chip) && value[chip];
+    return (
+      <ChipMenu key={chip} id={chip} items={chipMenu?.(chip)}>{(menu) => (
+      <Pressable testID={`filter-chip-${chip}`} role="button" aria-pressed={isToggle(chip) ? on : undefined} {...menu}
+        onPress={() => (isToggle(chip) ? onChange({ ...value, [chip]: !value[chip] }) : onTermPress?.(chip))}
+        className={cn('min-h-11 flex-row items-center gap-1.5 rounded-full border px-3',
+          on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
+        {iconFor(chip, on, chipIcon?.(chip))}
+        <Text className={cn('text-base', on ? 'text-primary' : 'text-foreground')}>{t(LABELS[chip])}</Text>
+        {on && chip === 'inStock' ? <View className="text-primary"><XIcon size={14} className="text-primary" /></View> : null}
+      </Pressable>
+      )}</ChipMenu>
+    );
+  }
+  const groupNode = (group: NonNullable<ProductFilterBarProps['termGroups']>[number]) =>
+    level === 'variations'
+      ? dimmedPill(`group-${group.id}`, group.value !== undefined, undefined,
         group.value !== undefined ? labelOf([...group.options], group.value) : group.label, groupIcon?.(group.id)) : (
         <ChipMenu key={`filter-chip-group-${group.id}`} id={`group-${group.id}`} items={groupMenu?.(group.id)}>{(menu) => (
         <ComboboxPill checks id={`filter-chip-group-${group.id}`} offLabel={group.label} {...menu}
@@ -204,7 +220,10 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
           placeholder={group.searchPlaceholder ?? t('pos_products.search_group', { group: group.label })} value={group.value} options={[...group.options]}
           onSearch={group.onSearch} onPick={group.onChange} onClear={() => group.onChange(undefined)} />
         )}</ChipMenu>
-      ))}
+      );
+  const children = (
+    <>
+      {entries.map((entry) => entry.kind === 'chip' ? chipNode(entry.chip) : groupNode(entry.group))}
       {reason ? <Text id={hintId} className="hidden">{reason}</Text> : null}
       {accessory != null && typeof accessory !== 'boolean' && accessory !== '' ? (
         <View ref={markInert} testID="product-filter-bar-accessory" aria-disabled={drilled || undefined} pointerEvents={drilled ? 'none' : 'auto'}
