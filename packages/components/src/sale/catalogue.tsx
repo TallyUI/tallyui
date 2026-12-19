@@ -285,7 +285,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** v2's "Clear and Refresh": with it, a long press on the sync button (and a right-click, Shift+F10 or the Menu key on web)
    *  opens a menu of Sync and Clear and Refresh above the button, and the button's name reads "Press to sync, long press for more options".
    *  Clear and Refresh first clears Catalogue's search and, with showFilterBar, puts the filter bar back to its defaults
-   *  (In Stock on, the term picks and term chips cleared), as v2's footer does, then calls it. Needs `onSync`; ignored without it. */
+   *  (In Stock on, the term picks and term chips cleared). It also leaves the open category (its level or its chip)
+   *  before calling `onClearAndSync`. Needs `onSync` and is ignored without it. */
   onClearAndSync?: () => void;
   /** v2's Product settings › Tile Fields: which words a grid tile shows. Merged over DEFAULT_TILE_FIELDS (today's tile:
    * name, price with its on-sale strike, stock status). Apps feed it from the `catalogue.tileFields` app setting. The grid
@@ -808,6 +809,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         if (term?.value !== undefined) term.onChange(undefined);
       }
     }
+    // v2's resetFilters baseline has no category, so the open category falls away (data-table/footer.tsx:76).
+    if (level || activeCategory) back();
     onClearAndSync?.();
   }
   function clearFilters() {
