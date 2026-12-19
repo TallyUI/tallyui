@@ -151,4 +151,19 @@ describe('EmptyState', () => {
     render(<EmptyState testID="e" title="Products" action={{ label: 'Clear filters', onPress: vi.fn() }} />);
     expect(classes(screen.getByTestId('e-action'))).toEqual(expect.arrayContaining(['min-h-11', 'mt-2']));
   });
+
+  it('E11: uses muted body text for the description and a 12 px gap between extra controls', () => {
+    render(
+      <EmptyState testID="e" title="t" description="d">
+        <Text testID="x1">a</Text>
+        <Text testID="x2">b</Text>
+      </EmptyState>,
+    );
+    const description = classes(screen.getByTestId('e-description'));
+    expect(description).toEqual(expect.arrayContaining(['text-base', 'text-muted-foreground']));
+    expect(description).not.toContain('text-sm');
+    const row = classes(screen.getByTestId('x1').parentElement!);
+    expect(row).toContain('gap-3');
+    expect(row).not.toContain('gap-4');
+  });
 });

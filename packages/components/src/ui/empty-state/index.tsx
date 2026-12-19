@@ -52,7 +52,7 @@ export function EmptyState({ kind = 'empty', title, description, action, icon, c
       )}
       <Text testID={id('title')} role="heading" aria-level={3} className="text-center text-base font-medium text-foreground">{title}</Text>
       {description ? (
-        <Text testID={id('description')} className="max-w-sm text-center text-sm text-muted-foreground">{description}</Text>
+        <Text testID={id('description')} className="max-w-sm text-center text-base text-muted-foreground">{description}</Text>
       ) : null}
       {action && (
         <Button variant="outline" size="sm" className="mt-2 min-h-11" testID={action.testID ?? id('action')} onPress={action.onPress}>
@@ -60,7 +60,7 @@ export function EmptyState({ kind = 'empty', title, description, action, icon, c
         </Button>
       )}
       {children !== null && children !== undefined && children !== false && (
-        <View className="mt-2 flex-row flex-wrap items-center justify-center gap-4">{children}</View>
+        <View className="mt-2 flex-row flex-wrap items-center justify-center gap-3">{children}</View>
       )}
     </View>
   );
