@@ -212,3 +212,75 @@ test.describe('Phone sale at 360x740', () => {
     await expect(newTab).toHaveAttribute('aria-selected', 'true');
   });
 });
+
+test.describe('Phone cart head', () => {
+  for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
+    test(`the controls stay on one line and open the sale dialogs at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto('/pos/phone-sale');
+      await page.getByTestId('product-tile-Shirt').click();
+      await page.getByTestId('pos-tab-cart').click();
+
+      const row = page.getByTestId('phone-sale-customer-row');
+      const chip = row.getByTestId('customer-dropdown-chip');
+      const pin = row.getByTestId('customer-dropdown-address');
+      const add = row.getByTestId('phone-sale-add');
+      const settings = row.getByTestId('phone-sale-cart-settings');
+      const controls = [chip, pin, add, settings];
+      for (const control of controls) await expect(control).toBeVisible();
+      await expect(chip).toHaveText('Guest');
+      const guestHeight = (await row.boundingBox())!.height;
+      const pinBox = (await pin.boundingBox())!;
+      const addBox = (await add.boundingBox())!;
+      const settingsBox = (await settings.boundingBox())!;
+      expect(pinBox.x + pinBox.width).toBeLessThanOrEqual(addBox.x);
+      expect(addBox.x + addBox.width).toBeLessThanOrEqual(settingsBox.x);
+      expect(settingsBox.x + settingsBox.width).toBeLessThanOrEqual(viewport.width);
+
+      await chip.click();
+      await page.getByTestId('customer-dropdown-option-priya').click();
+      await expect(chip).toContainText('Priya Shah-Ramaswamy Venkataraman-Krishnamurthy');
+      const priyaRow = (await row.boundingBox())!;
+      expect(Math.abs(priyaRow.height - guestHeight)).toBeLessThanOrEqual(1);
+      for (const control of controls) {
+        const box = (await control.boundingBox())!;
+        const centre = box.y + box.height / 2;
+        expect(centre).toBeGreaterThanOrEqual(priyaRow.y);
+        expect(centre).toBeLessThanOrEqual(priyaRow.y + priyaRow.height);
+      }
+      const priyaPin = (await pin.boundingBox())!;
+      expect(priyaPin.x + priyaPin.width).toBeLessThanOrEqual((await add.boundingBox())!.x);
+      await expect(page.getByRole('button', { name: 'Order discount' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Add charge' })).toHaveCount(0);
+
+      await add.click();
+      const menu = page.getByTestId('phone-sale-add-menu');
+      await expect(menu).toBeVisible();
+      for (const id of ['customer', 'misc', 'fee', 'discount', 'shipping']) {
+        await expect(menu.getByTestId(`phone-sale-menu-${id}`)).toBeVisible();
+      }
+      await expect(menu.getByTestId('phone-sale-menu-customer')).toHaveAttribute('aria-disabled', 'true');
+      await menu.getByTestId('phone-sale-menu-fee').click();
+      const addDialog = page.getByTestId('phone-sale-add-dialog');
+      await expect(addDialog.getByText('Add Fee', { exact: true })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(addDialog).toBeHidden();
+
+      await pin.click();
+      const editor = page.getByTestId('address-editor-dialog');
+      await expect(editor).toBeVisible();
+      await editor.getByTestId('address-editor-done').click();
+      await expect(editor).toBeHidden();
+
+      const total = page.getByRole('columnheader', { name: 'Total' });
+      await expect(total).toBeVisible();
+      await settings.click();
+      const settingsDialog = page.getByTestId('phone-sale-cart-settings-dialog');
+      await expect(settingsDialog.getByText('Cart Settings', { exact: true })).toBeVisible();
+      await settingsDialog.getByTestId('cart-columns-total-show').click();
+      await page.keyboard.press('Escape');
+      await expect(settingsDialog).toBeHidden();
+      await expect(total).toHaveCount(0);
+    });
+  }
+});
