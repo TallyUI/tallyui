@@ -4,6 +4,7 @@ import { I18nProvider } from '../i18n';
 import { DisplaySettings, type DisplaySettingsProps } from '../settings';
 
 const fr = { fr: {
+  'display_settings.appearance': 'Apparence',
   'display_settings.theme': 'Thème',
   'display_settings.theme_description': 'Choisissez un thème pour l’app.',
   'display_settings.following_system_theme': 'Suit le thème du système',
@@ -52,13 +53,15 @@ it('uses French for visible and accessible group titles and descriptions', () =>
   expect(screen.getByText('Échelle actuelle : Automatique')).toBeTruthy();
   expect(screen.getByText('Polices actuelles : Comme le thème')).toBeTruthy();
   expect(screen.getByText('Icônes actuelles : Comme le thème')).toBeTruthy();
-  for (const [title, control] of [
-    ['Thème', 'settings-theme-light'], ['Échelle', 'settings-scale-auto'],
-    ['Polices', 'settings-fonts-system'], ['Icônes', 'settings-icons-auto'],
+  // The theme section's visible title is Apparence; its radiogroup keeps the name Thème.
+  for (const [title, name, control] of [
+    ['Apparence', 'Thème', 'settings-theme-light'], ['Échelle', 'Échelle', 'settings-scale-auto'],
+    ['Polices', 'Polices', 'settings-fonts-system'], ['Icônes', 'Icônes', 'settings-icons-auto'],
   ] as const) {
     expect(screen.getByText(title)).toBeTruthy();
-    expect(container.querySelector(`[aria-label="${title}"]`)?.contains(screen.getByTestId(control))).toBe(true);
+    expect(container.querySelector(`[aria-label="${name}"]`)?.contains(screen.getByTestId(control))).toBe(true);
   }
+  expect(screen.queryByText('Thème')).toBeNull();
   for (const description of [fr.fr['display_settings.scale_description'], fr.fr['display_settings.fonts_description'], fr.fr['display_settings.icons_description']]) {
     expect(screen.getByText(description)).toBeTruthy();
   }

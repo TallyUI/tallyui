@@ -1,20 +1,25 @@
 import * as React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { DisplaySettings, type DisplaySettingsProps } from '../settings';
 
+// jsdom's window is 0x0 (a phone); the theme grid tests set a size and afterEach restores it.
+const dimensions = { width: 0, height: 0, scale: 1, fontScale: 1 };
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, Pressable: withClass(rn.Pressable), View: withClass(rn.View), Text: withClass(rn.Text) };
+  return { ...rn, Pressable: withClass(rn.Pressable), View: withClass(rn.View), Text: withClass(rn.Text), useWindowDimensions: () => dimensions };
 });
 
 const settings: DisplaySettingsProps['settings'] = { 'ui.theme': 'light', 'ui.scale': 'compact', 'ui.font': 'auto', 'ui.icons': 'auto' };
 const display = <DisplaySettings settings={settings} setSetting={vi.fn<DisplaySettingsProps['setSetting']>()} />;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  Object.assign(dimensions, { width: 0, height: 0 });
+});
 
 const classesOf = (element: Element) => element.getAttribute('data-class')?.split(' ') ?? [];
 
@@ -145,7 +150,53 @@ it('joins the scale steps into one control', () => {
   }
 });
 
-it('lays the theme cards out in one row', () => {
+// The theme cards in each row, in order, and the row's cell count (empty cells pad a short last row).
+const themeRow = (index: number) => {
+  const row = screen.getByTestId(`settings-theme-row-${index}`);
+  const cards = within(row).queryAllByTestId(/^settings-theme-(system|light|dark)$/).map((card) => card.getAttribute('data-testid'));
+  return { cards, cells: row.children.length };
+};
+
+it("lays the theme cards in v2's five-column tile grid on a wide window", () => {
+  Object.assign(dimensions, { width: 1280, height: 800 });
   render(display);
-  expect(screen.getByRole('radiogroup', { name: 'Theme' }).getAttribute('data-class')?.split(' ')).toContain('flex-row');
+  expect(themeRow(0)).toEqual({ cards: ['settings-theme-system', 'settings-theme-light', 'settings-theme-dark'], cells: 5 });
+  expect(screen.queryByTestId('settings-theme-row-1')).toBeNull();
+  const root = classesOf(screen.getByRole('radiogroup', { name: 'Theme' }));
+  expect(root).not.toContain('flex-row');
+  expect(root).toContain('w-full');
+  expect(root).toContain('gap-2');
+  for (const id of ['system', 'light', 'dark']) {
+    expect(classesOf(screen.getByTestId(`settings-theme-${id}`).parentElement!)).toEqual(['min-w-0', 'flex-1']);
+  }
+});
+
+it('splits the theme cards into two columns on a 360 px phone', () => {
+  Object.assign(dimensions, { width: 360, height: 740 });
+  render(display);
+  expect(themeRow(0)).toEqual({ cards: ['settings-theme-system', 'settings-theme-light'], cells: 2 });
+  expect(themeRow(1)).toEqual({ cards: ['settings-theme-dark'], cells: 2 });
+  expect(classesOf(screen.getByTestId('settings-theme-row-1').children[1]!)).toEqual(['min-w-0', 'flex-1']);
+});
+
+it("takes the theme columns from the grid's measured width once it has laid out", () => {
+  Object.assign(dimensions, { width: 1280, height: 800 });
+  render(display);
+  expect(themeRow(0).cells).toBe(5);
+  // react-native-web keeps a View's onLayout on its node (useElementLayout); jsdom has no ResizeObserver to call it.
+  const grid = screen.getByTestId('settings-theme-grid') as HTMLElement & { __reactLayoutHandler: (event: unknown) => void };
+  act(() => grid.__reactLayoutHandler({ nativeEvent: { layout: { width: 264, height: 0, x: 0, y: 0 } } }));
+  expect(themeRow(0)).toEqual({ cards: ['settings-theme-system', 'settings-theme-light'], cells: 2 });
+  expect(themeRow(1)).toEqual({ cards: ['settings-theme-dark'], cells: 2 });
+});
+
+it("runs the sections in v2's order, Appearance, Scale, Icons, Fonts", () => {
+  render(display);
+  const sections = ['theme', 'scale', 'icons', 'fonts'].map((id) => screen.getByTestId(`display-settings-${id}`));
+  for (const [index, section] of sections.slice(1).entries()) {
+    expect(sections[index]!.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  expect(within(sections[0]!).getByText('Appearance')).toBeTruthy();
+  expect(within(sections[0]!).queryByText('Theme')).toBeNull();
+  expect(sections[0]!.contains(screen.getByRole('radiogroup', { name: 'Theme' }))).toBe(true);
 });
