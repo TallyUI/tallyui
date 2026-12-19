@@ -32,6 +32,66 @@ test.describe('Wide sale (TU#2851)', () => {
       const atTender = (await column.getByTestId('register-bar').boundingBox())!;
       expect(Math.abs(atTender.y)).toBeLessThanOrEqual(1);
     });
+
+    test(`at ${width} the catalogue has v2's search controls, filter pills and live footer tally`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/wide-sale');
+      const shirt = page.getByTestId('product-tile-Shirt');
+      const mug = page.getByTestId('product-tile-Mug');
+      await expect(shirt).toBeVisible();
+      await expect(mug).toBeVisible();
+      const shirtBox = (await shirt.boundingBox())!;
+      const mugBox = (await mug.boundingBox())!;
+      const pillTops: number[] = [];
+      let previousX = -Infinity;
+      for (const chip of ['inStock', 'featured', 'onSale', 'category', 'tag', 'brand']) {
+        const pill = page.getByTestId(`filter-chip-${chip}`);
+        await expect(pill).toBeVisible();
+        const box = (await pill.boundingBox())!;
+        expect(box.x).toBeGreaterThan(previousX);
+        previousX = box.x;
+        pillTops.push(box.y);
+        expect(box.y + box.height).toBeLessThanOrEqual(Math.min(shirtBox.y, mugBox.y));
+      }
+      expect(Math.max(...pillTops) - Math.min(...pillTops)).toBeLessThanOrEqual(1);
+
+      const search = (await page.getByRole('searchbox', { name: 'Search products' }).boundingBox())!;
+      const column = (await page.getByTestId('pos-cart-column').boundingBox())!;
+      for (const id of ['camera-scan-button', 'view-toggle', 'demo-product-settings']) {
+        const control = page.getByTestId(id);
+        await expect(control).toBeVisible();
+        const box = (await control.boundingBox())!;
+        expect(Math.abs(box.y + box.height / 2 - (search.y + search.height / 2))).toBeLessThanOrEqual(4);
+        expect(box.x).toBeGreaterThanOrEqual(search.x + search.width);
+        expect(box.x + box.width).toBeLessThanOrEqual(column.x);
+      }
+
+      const footer = page.getByTestId('catalogue-footer');
+      const tally = footer.getByTestId('sale-catalogue-tally');
+      const sync = footer.getByTestId('catalogue-sync');
+      await expect(page.getByText('2 products', { exact: true })).toHaveCount(1);
+      await expect(tally).toHaveText('2 products');
+      await expect(tally).toBeVisible();
+      await expect(sync).toBeVisible();
+      const tallyBox = (await tally.boundingBox())!;
+      const syncBox = (await sync.boundingBox())!;
+      expect(tallyBox.y).toBeGreaterThanOrEqual(Math.max(shirtBox.y + shirtBox.height, mugBox.y + mugBox.height));
+      expect(syncBox.x).toBeGreaterThanOrEqual(tallyBox.x + tallyBox.width);
+      expect(Math.abs(syncBox.y + syncBox.height / 2 - (tallyBox.y + tallyBox.height / 2))).toBeLessThanOrEqual(1);
+
+      const featured = page.getByTestId('filter-chip-featured');
+      await featured.click();
+      await expect(tally).toHaveText('Showing 1 of 2');
+      await expect(shirt).toBeVisible();
+      await expect(mug).toHaveCount(0);
+      await featured.click();
+      await expect(tally).toHaveText('2 products');
+      await page.getByTestId('filter-chip-tag').click();
+      await page.getByTestId('filter-chip-tag-gift').click();
+      await expect(tally).toHaveText('Showing 1 of 2');
+      await expect(mug).toBeVisible();
+      await expect(shirt).toHaveCount(0);
+    });
   }
 
   // v2 sale-wide.jpg and cart-header.tsx: the cart opens on the Customer row (Guest chip with its address pin, then + and
