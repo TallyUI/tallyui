@@ -22,5 +22,10 @@ No page errors in the run.
 is an editable field and its switch toggles; here both are read-only. v2's Regular Price and Sale Price columns are
 left out: the one Price column shows a sale price with the price it replaces.
 
-v2's Featured, Tags and Brands pills are left out: Medusa has no featured flag or brands, and the fixtures have no
-tags. v2's footer also holds a tax-display switch ("Shop base") and a sync button; the demo has neither.
+v2's Featured and Brands pills are left out: Medusa has no featured flag or brands. The Tag pill is drawn since
+#2817 (the fixtures now carry tags), after these shots. v2's footer also holds a tax-display switch ("Shop base")
+and a sync button; the demo has the sync button since #2800, and still no tax-display switch.
+
+The editable quantity, the Manage switch and the Regular Price and Sale Price columns exist behind
+`useProductsScreenColumns`'s `edit` option (#1511), drawn by the demo's `products-edit` screen; this read-only
+screen does not pass it, so its shots stay as described above.

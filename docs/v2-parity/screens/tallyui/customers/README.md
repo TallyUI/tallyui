@@ -38,7 +38,8 @@ loads unasked and the third page waits for a scroll (`e2e/web/customers-fill.spe
 
 - Both are a table with avatar, First name, Last name, Email, Billing address and Date created columns and a chevron
   (TallyUI's from 768 wide; narrower it keeps one row per customer, name and email stacked, "city, country" at the
-  right). v2's Last name head is sorted, with an arrow; TallyUI's heads do not sort, as the app owns the order. v2 says
+  right). v2's Last name head is sorted, with an arrow; TallyUI's heads now sort the same way through the optional
+  `sort`/`onSortChange`, and the demo opens on Last name ascending (#2803; these shots show it). v2 says
   "Mon 21 Aug"; TallyUI's default is the device's own short day ("Fri, Aug 21" in en-US), and the host can pass its own:
   the demo passes v2's day label, "Today", "Yesterday", else "Fri 21 Aug".
 - Both tables sit in a bordered, rounded card 12 px under the search row. Both avatar columns are weight-1 columns like
@@ -46,8 +47,9 @@ loads unasked and the third page waits for a scroll (`e2e/web/customers-fill.spe
   into TallyUI's, the same share of a card that is wider here, since v2 also has its sidebar.
 - Both billing columns show the whole address on several lines, shaped by its country with
   `localized-address-format`, the country code last.
-- Both draw "Showing 10 of N" at the right under the card. v2's caption ends with a sync button; TallyUI's has none
-  (a separate issue: it needs a new icon in all three icon sets). Both captions sit clear of the screen's bottom edge
+- Both draw "Showing 10 of N" at the right under the card. v2's caption ends with a sync button; TallyUI's now
+  has one too, turning while it syncs, with Clear and Refresh on a long press (#2613, #2642, after these shots).
+  Both captions sit clear of the screen's bottom edge
   with v2's 12 px gutter below them.
 - v2's Add customer is an icon button in the header bar beside the settings and notification icons; TallyUI's is the
   same icon button at the right of the screen's one header bar, above the search row.

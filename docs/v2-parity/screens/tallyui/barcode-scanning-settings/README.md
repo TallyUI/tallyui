@@ -78,6 +78,7 @@ scan's Apply, slow typing, the idle end and the history order. No page errors in
 
 `docs/v2-parity/screens/v2/settings-barcode.jpg` is v2's Settings › Barcode Scanning; its first section, Scanning, is
 the one ported first, with the same four rows, labels and defaults. Its Scanner section is ported as the optional
-`inputSources` prop, without Android registration, manual Bluetooth UUID entry, the Electron device chooser,
-Bluetooth LE and toasts. Its Sound section is ported as the optional `sound` prop; the app plays the sounds and
+`inputSources` prop, without Android registration, the Electron device chooser, Bluetooth LE and toasts. Manual
+Bluetooth UUID entry is done since (#1620, `settings/barcode-input-sources.tsx`, passed by the demo). Its Sound
+section is ported as the optional `sound` prop; the app plays the sounds and
 stores the values.
