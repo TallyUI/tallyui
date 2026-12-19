@@ -48,8 +48,11 @@ describe.each([
   [{ registerId: null, registerList: 'unreachable', awaitingStore: 2 }, 'Offline · 2 sales to send'],
   [{ registerId: null }, 'Choose a register'],
   [{ registerId: null, registerList: undefined, online: false }, 'Choose a register'],
-  [{ registerList: 'unreachable' }, 'Offline'],
+  [{ registerList: 'unreachable' }, null],
   [{ registerList: 'unreachable', sessionsOn: true, sessionStatus: 'closed' }, 'Close not finished'],
+  [{ registerList: 'unreachable', sessionsOn: true, sessionStatus: 'open', overdue: true }, 'Overdue'],
+  [{ registerList: 'unreachable', online: false }, 'Offline'],
+  [{ registerList: 'unreachable', awaitingStore: 2 }, '2 sales awaiting store'],
   [{ registerList: 'empty' }, null],
 ] as const)('register list pill priority %j', (state, pill) => {
   it(`resolves to ${pill}`, () => {

@@ -69,7 +69,7 @@ export function describeRegisterBarPill({
   online: boolean;
   /** Sales taken that the store has still to hear (v2's useAwaitingStoreCount); 0 or omitted counts nothing. */
   awaitingStore?: number;
-  /** The state of the store's register list when it is not a usable list: `unreachable` (it failed to load, as RegisterPicker's `unreachable`) or `empty` (the store has no registers). Omitted means the list loaded with registers. */
+  /** The state of the store's register list when it is not a usable list: `unreachable` (it failed to load, as RegisterPicker's `unreachable`) or `empty` (the store has no registers). Omitted means the list loaded with registers. Read only while no register is chosen. A bound till keeps its session pills, as in v2. */
   registerList?: 'unreachable' | 'empty';
   /** `conflict` and `superseded` (ADR-078 decision 9) get no pill of their own yet; step 3b decides theirs. */
   sessionStatus?: RegisterSession['status'] | null;
@@ -85,7 +85,7 @@ export function describeRegisterBarPill({
     if (registerList !== 'unreachable') return 'Choose a register';
   }
   if (sessionStatus === 'closed' && !closing) return 'Close not finished';
-  if (!online || registerList === 'unreachable') return awaitingStore > 0
+  if (!online || (registerId === null && registerList === 'unreachable')) return awaitingStore > 0
     ? `Offline · ${awaitingStore} ${awaitingStore === 1 ? 'sale' : 'sales'} to send`
     : 'Offline';
   if (sessionStatus === 'counting' && !approvalRequired) return 'Counting';
