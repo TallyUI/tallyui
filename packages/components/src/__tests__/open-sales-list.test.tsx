@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import type { OpenSale } from '@tallyui/pos';
@@ -141,5 +141,18 @@ describe('OpenSalesList', () => {
     expect(screen.getByTestId('open-sales-title').textContent).toBe('Open sales');
     fireEvent.click(screen.getByTestId('open-sales-close'));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('the close holds a square min-target band', () => {
+    renderList([]);
+    const band = within(screen.getByTestId('open-sales-close')).getByTestId('min-target-band');
+    const style = (band.firstElementChild as HTMLElement).style;
+    expect(style.minHeight).toBe('44px');
+    expect(style.minWidth).toBe('44px');
+  });
+
+  it('the title is a heading', () => {
+    renderList([]);
+    expect(screen.getByTestId('open-sales-title').getAttribute('role')).toBe('heading');
   });
 });

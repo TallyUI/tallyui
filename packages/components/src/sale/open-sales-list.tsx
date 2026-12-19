@@ -5,6 +5,7 @@ import type { OpenSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { GuestGlyph } from '../customer/customer-dropdown';
 import { useT } from '../i18n';
+import { MinTargetBand } from '../scale/min-target';
 import { Avatar, avatarInitials, IconButton, ListRow, StatusBadge, Text, XIcon } from '../ui';
 import { AGE_TICK_MS, STALE_AFTER_MS, saleName, saleStatus, useNowMs } from './open-sale-text';
 
@@ -57,9 +58,10 @@ export function OpenSalesList({
   return (
     <View testID={testID} className={cn('flex-1 bg-card', className)}>
       <View className="h-11 flex-row items-center justify-between border-b border-border px-2">
-        <Text testID="open-sales-title">{t('open_sales.title')}</Text>
+        <Text testID="open-sales-title" role="heading">{t('open_sales.title')}</Text>
         <IconButton variant="ghost" size="sm" testID="open-sales-close" accessibilityLabel={t('common.close')} onPress={onClose}>
           <XIcon size={16} />
+          <MinTargetBand square />
         </IconButton>
       </View>
       <ScrollView className="flex-1">
