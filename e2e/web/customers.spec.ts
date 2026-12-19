@@ -213,6 +213,25 @@ test('(E-D1) Date created reads v2 day labels: Today, Yesterday, else a short we
   expect(cell.height).toBeLessThanOrEqual(24);
 });
 
+test.describe('phone 360', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test('(E-PH) at 360 the list runs edge to edge under a 16 px gutter, as v2', async ({ page }) => {
+    const card = page.getByTestId('customers-list-card');
+    const box = (await card.boundingBox())!;
+    expect(Math.abs(box.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.width - 360)).toBeLessThanOrEqual(1);
+    await expect(card).toHaveCSS('border-left-width', '0px');
+    await expect(card).toHaveCSS('border-top-left-radius', '0px');
+    await expect(card).toHaveCSS('border-top-width', '1px');
+    const search = (await page.getByTestId('customers-list-search').locator('..').boundingBox())!;
+    expect(Math.abs(search.x - 16)).toBeLessThanOrEqual(1);
+    const caption = page.getByTestId('customers-list-caption');
+    await expect(caption).toHaveCSS('padding-left', '16px');
+    await expect(caption).toHaveCSS('padding-bottom', '16px');
+  });
+});
+
 test.describe('narrow', () => {
   test.use({ viewport: { width: 600, height: 640 } });
   test('(E2) at 600 wide the list keeps its rows and draws no table head', async ({ page }) => {

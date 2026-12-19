@@ -31,6 +31,21 @@ test("(PRICE-RANGE) the Tee's Price cell reads v2's range once, labelled as one 
 test.describe('Phone 360', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 
+  test('(E-PH) at 360 the list runs edge to edge under a 16 px gutter, as v2', async ({ page }) => {
+    const card = page.getByTestId('products-card');
+    const box = (await card.boundingBox())!;
+    expect(Math.abs(box.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.width - 360)).toBeLessThanOrEqual(1);
+    await expect(card).toHaveCSS('border-left-width', '0px');
+    await expect(card).toHaveCSS('border-top-left-radius', '0px');
+    await expect(card).toHaveCSS('border-top-width', '1px');
+    const search = (await page.getByTestId('products-search').locator('xpath=..').boundingBox())!;
+    expect(Math.abs(search.x - 16)).toBeLessThanOrEqual(1);
+    const footer = page.getByTestId('products-showing').locator('xpath=..');
+    await expect(footer).toHaveCSS('padding-left', '16px');
+    await expect(footer).toHaveCSS('padding-bottom', '16px');
+  });
+
   test("(PHONE-PRICE-RANGE) at 360 the Tee's row reads v2's lowest – highest, not from", async ({ page }) => {
     await expect(page.getByTestId('product-table-list')).toBeVisible();
     const tee = page.getByTestId('product-row-tee');
@@ -261,7 +276,7 @@ test('T-search: the search box is 640 px at 1280 and full width at 390', async (
   await expect(page.getByTestId('products-search')).toBeVisible();
   const phone = (await box())!;
   expect(phone.width).toBeLessThan(390);
-  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 12 - 2);
+  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 16 - 2);
 });
 
 test('T-H1: one header bar: the root "pos" bar is hidden and the screen keeps its own bar', async ({ page }) => {

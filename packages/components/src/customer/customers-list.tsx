@@ -5,6 +5,7 @@ import type { Customer } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
 import { SearchInput } from '../input/search-input';
+import { useIsPhone } from '../lib/use-is-phone';
 import { MinTargetBand } from '../scale/min-target';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
@@ -103,6 +104,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   const formatCreated = formatCreatedProp ?? ((createdAt: string) => dayOf(createdAt, day));
   const [width, setWidth] = useState<number>();
   const [hoveredSort, setHoveredSort] = useState<CustomersListSort['field'] | null>(null);
+  const phone = useIsPhone();
   // The window seeds the first frame; once onLayout reports, the list's own width decides.
   const window = useWindowDimensions();
   const measured = width ?? window.width;
@@ -167,16 +169,15 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
 
   return <View className={cn('flex-1', className)} testID={testID}
     onLayout={layout === 'auto' ? (event) => setWidth(event.nativeEvent.layout.width) : undefined}>
-    <View className="flex-row items-center gap-2 p-3">
+    <View className={cn('flex-row items-center gap-2', phone ? 'p-4' : 'p-3')}>
       {/* v2's search field: the magnifier, at most 640 wide at the row's left; the actions at its right end. */}
       <SearchInput className="max-w-[640px] flex-1" accessibilityLabel={t('common.search_customers')}
         placeholder={t('common.search_customers')} testID={`${testID}-search`} value={query} onChangeText={onQueryChange} />
       {actions ? <View className="ml-auto flex-row items-center gap-2">{actions}</View> : null}
     </View>
     {error ? <Text role="alert" testID={`${testID}-error`} className="px-3 py-2 text-sm text-destructive">{error}</Text> : null}
-    {/* v2's list card: bordered, rounded and filled, its edges in line with the search row's padding.
-        The search row's 12 px bottom padding provides the whole 12 px gap above the card. */}
-    <View testID={`${testID}-card`} className="mx-3 flex-1 overflow-hidden rounded-lg border border-border bg-card">
+    {/* v2's ground.ts uses PHONE p-4 and surface.tsx draws the phone card edge to edge. */}
+    <View testID={`${testID}-card`} className={cn('flex-1 overflow-hidden border-border bg-card', phone ? 'border-t' : 'mx-3 rounded-lg border')}>
     <ScrollView testID={`${testID}-scroll`} onScroll={onScroll} scrollEventThrottle={16}
       onLayout={fill.onLayout} onContentSizeChange={fill.onContentSizeChange}>
       {table ? <Table>
@@ -244,9 +245,10 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         action={{ label: t('customers.clear_search'), onPress: () => onQueryChange(''), testID: `${testID}-clear-search` }} /> : null}
     </ScrollView>
     </View>
-    {/* v2's caption row carries the padding to line up with the cells (card's 12 + cell's 12) and keep a 12 px page gutter below it
+    {/* Off a phone, v2's caption row lines up with the cells (card's 12 + cell's 12) and keeps a 12 px page gutter below it
         (CaptionRowInset's pb-gutter), clear of the bottom edge. The sync button sits at its end (v2's SyncButton in the data-table footer). */}
-    {customers.length > 0 || onSync !== undefined ? <View testID={`${testID}-caption`} className="flex-row items-center justify-end gap-1 px-6 pt-1 pb-3">
+    {customers.length > 0 || onSync !== undefined ? <View testID={`${testID}-caption`}
+      className={cn('flex-row items-center justify-end gap-1 pt-1', phone ? 'px-4 pb-4' : 'px-6 pb-3')}>
       {customers.length > 0 ? <Text testID={`${testID}-count`} className="text-right text-sm text-muted-foreground">{count}</Text> : null}
       {onSync ? <View>
         {/* The hidden trigger comes first, at the button's top edge, so the menu opens above the button (v2 sync-button.tsx). */}
