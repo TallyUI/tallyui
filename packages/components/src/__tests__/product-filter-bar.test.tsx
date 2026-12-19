@@ -892,4 +892,20 @@ describe('SELECTED-INK-UNIT-PINS: selected ink on the term Chip label and the In
     rerender(<ProductFilterBar value={{ ...DEFAULT_PRODUCT_FILTERS, inStock: false }} onChange={vi.fn()} />);
     expect(screen.getByTestId('filter-chip-inStock').querySelector('svg')).toBeNull();
   });
+
+  it("SI3: a dimmed pill's label is text-selected-foreground when on and text-foreground when off", () => {
+    const { rerender } = render(
+      <ProductFilterBar level="variations" value={{ ...DEFAULT_PRODUCT_FILTERS, featured: true }} onChange={vi.fn()} />
+    );
+    const on = textClasses(within(screen.getByTestId('filter-chip-featured')).getByText('Featured'));
+    expect(on).toContain('text-selected-foreground');
+    expect(on).not.toContain('text-primary');
+    expect(on).not.toContain('text-foreground');
+    expect(screen.getByTestId('filter-chip-featured').getAttribute('aria-disabled')).toBe('true');
+
+    rerender(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
+    const off = textClasses(within(screen.getByTestId('filter-chip-featured')).getByText('Featured'));
+    expect(off).toContain('text-foreground');
+    expect(off).not.toContain('text-selected-foreground');
+  });
 });
