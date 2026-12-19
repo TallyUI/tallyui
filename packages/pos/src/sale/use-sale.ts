@@ -274,9 +274,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /** Where `park()` keeps parked carts; create it with `orderDraftSchema` */
   drafts?: RxCollection;
   /**
-   * U3 (b): while the live sale holds a payment leg, keep it in `drafts` under its own id, stamped `live` (never listed as
-   * parked), so a reload can restore it. On by default when `drafts` is given and a session is in force; `false` turns it off.
-   * A write that fails never stops the sale: it logs a `sale-autosave-failed` register fact once per sale.
+   * While a session is in force, save the live sale in `drafts` once it holds a payment, line, fee or shipping charge.
+   * Without a payment this also needs `orders` for the check that restores the cart on start. An empty cart or one
+   * with only a customer or note is never saved. The draft keeps the sale's id and is never listed as parked.
+   * On by default. Pass `false` to turn it off. A failed write logs a `sale-autosave-failed` register fact once
+   * per sale and never stops the sale.
    */
   autosave?: boolean;
   /** #1895: the till's pos_orders. discardAndPayBack() records the pay-back on the refused original here; without it, it refuses DISCARD_PAY_BACK_FAILED. */
@@ -522,6 +524,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const generation = useRef(0);
   const autosaves = useRef<Promise<void>>(Promise.resolve());
   const liveDraftId = useRef<string>(undefined);
+  const waitingCart = useRef<object>(undefined);
   const lastFailure = useRef<string>(undefined);
   function queueAutosave(orderId: string, sessionId: string | undefined, job: () => Promise<void>) {
     autosaves.current = autosaves.current.then(job).catch((error: unknown) => {
@@ -534,6 +537,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return autosaves.current;
   }
   function clearLiveDraft() {
+    waitingCart.current = undefined; // a later add needs its own write after the removal
     const id = liveDraftId.current, drafts = opts.drafts;
     liveDraftId.current = undefined;
     if (id && drafts) queueAutosave(id, legSessionId(), async () => {
@@ -912,10 +916,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /** The session this tender is pinned to, as complete() stamps the order (S3). */
   const legSessionId = () => (tenderSession.current?.session ?? opts.session)?.id;
 
-  const lastAutosaveInputs = useRef<readonly [Order, SaleStage, boolean, boolean] | null>(null);
+  const autosaveNow = useRef({ opts, legSessionId });
+  autosaveNow.current = { opts, legSessionId };
+  const lastAutosaveInputs = useRef<readonly unknown[] | null>(null);
   useEffect(() => {
     // This guard stands in for a deps array, following this file's effect pattern.
-    const inputs = [order, stage, saving, switching] as const;
+    const inputs = [order, stage, saving, switching, ...(order.payments.length ? [] : [opts.drafts, opts.orders, opts.session?.id])];
     if (lastAutosaveInputs.current?.every((value, index) => value === inputs[index])) return;
     lastAutosaveInputs.current = inputs;
     const drafts = opts.drafts;
@@ -925,6 +931,26 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
 
   function queueLiveDraft(drafts: RxCollection) {
     const snapshot = builderNow.current.getSnapshot(), sessionId = legSessionId();
+    const legless = (sale: Order) => !sale.payments.length && (sale.lineItems.length || sale.fees?.length || sale.shipping?.length);
+    if (sessionId && opts.orders && legless(snapshot)) {
+      if (waitingCart.current) return autosaves.current;
+      const token = {};
+      waitingCart.current = token;
+      liveDraftId.current = snapshot.id;
+      return queueAutosave(snapshot.id, sessionId, async () => {
+        if (waitingCart.current !== token) return;
+        waitingCart.current = undefined;
+        if (moving.current > 0 || stageNow.current.kind === 'receipt') return;
+        // A coupon re-price may have changed the generation. Save the latest cart when our turn comes.
+        const { opts: now, legSessionId } = autosaveNow.current;
+        const current = builderNow.current.getSnapshot(), sessionId = legSessionId();
+        if (!now.drafts || !now.orders || now.autosave === false || !sessionId || !legless(current)) return;
+        await writeOrderDraft(now.drafts, draftWithCoupons(current), builderNow.current.getCashRoundingParts(), {
+          restart: restartLegsOf(current.payments, restart.current, canLookUp),
+          live: { sessionId, registerId: now.registerId, at: new Date().toISOString() },
+        });
+      });
+    }
     // Reopened legs are already in the stored order; a draft under that id would block reopen.
     if (!snapshot.payments.some((leg) => leg.reopened !== true) || !sessionId) {
       if (liveDraftId.current === snapshot.id) clearLiveDraft();
@@ -960,12 +986,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setStage(stageNow.current);
   }
 
-  /** park()'s and switchSale()'s draft write: kept codes with no figures (a stopped re-price) park their coupons stale, so the resume prices them (as main does). */
+  // Keep codes with no figures after a stopped re-price so resume can price them.
+  function draftWithCoupons(snapshot: Order, stale = keptCodes() && !snapshot.coupons?.length) {
+    return stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot;
+  }
+
+  /** park()'s and switchSale()'s draft write. */
   async function writeParked(drafts: NonNullable<typeof opts.drafts>, snapshot: Order): Promise<string | null> {
     const stale = keptCodes() && !snapshot.coupons?.length;
     if (stale && liveLeg()) return COUPONS_REPRICING; // a parked live leg would be re-priced on resume (as main refuses)
     await autosaves.current;
-    return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts(), { parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) }).then(() => null);
+    return writeOrderDraft(drafts, draftWithCoupons(snapshot, stale), builderNow.current.getCashRoundingParts(), { parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) }).then(() => null);
   }
   function writeHeld(drafts: NonNullable<typeof opts.drafts>, builder: OrderBuilder) {
     const snapshot = builder.getSnapshot();
@@ -1055,7 +1086,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   const result = {
     order, stage, error,
-    /** U3 (b): set when this sale was restored from its live draft after the till restarted; cleared when the sale changes or dismissRestored() is called. */
+    /** Set when a sale with a payment was restored after restart. Cleared when the sale changes or dismissRestored() is called. */
     restored,
     /** Restored server legs awaiting a store check before completion, or with an unknown outcome that bars local void. */
     restartLegs: restartLegsOf(order.payments, restart.current, canLookUp),
@@ -2455,7 +2486,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (newest && stageNow.current.kind === 'cart' && !cart.lineItems.length && !cart.fees?.length && !cart.shipping?.length && !cart.payments.length &&
         await result.resume(newest.id, { keepParkedPrices: true }) === null) {
         restoredId = newest.id;
-        setRestored({ at: new Date().toISOString() });
+        if (builderNow.current.getSnapshot().payments.length) setRestored({ at: new Date().toISOString() });
         record(newest.id, 'restored');
       }
       for (const { id, data, live } of remaining) {

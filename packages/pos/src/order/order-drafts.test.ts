@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -323,6 +323,23 @@ describe('U3 (b) live draft record', () => {
   const unfinished = { sessionId: 's0', at: '2026-12-16T09:00:00.000Z' };
   const stored = async (id: string) => (await db.order_drafts.findOne(id).exec())!.data;
   const summaries = () => firstValueFrom(parkedOrderSummaries$(db.order_drafts));
+
+  it('P1: emits changed parked rows but stays quiet when a live draft is written or rewritten', async () => {
+    const first = await writeOrderDraft(db.order_drafts, sale());
+    const emissions: string[][] = [];
+    const subscription = parkedOrderSummaries$(db.order_drafts).subscribe(rows => emissions.push(rows.map(row => row.id)));
+    try {
+      await vi.waitFor(() => expect(emissions).toEqual([[first]]));
+      const cart = sale();
+      await writeOrderDraft(db.order_drafts, cart, undefined, { live });
+      await db.order_drafts.find().exec();
+      await writeOrderDraft(db.order_drafts, { ...cart, note: 'Changed' }, undefined, { live });
+      await db.order_drafts.find().exec();
+      expect(emissions).toEqual([[first]]);
+      const second = await writeOrderDraft(db.order_drafts, sale());
+      await vi.waitFor(() => expect(emissions).toEqual([[first], expect.arrayContaining([first, second])]));
+    } finally { subscription.unsubscribe(); }
+  });
 
   it('L1: writes and reads the live record without listing the sale as parked', async () => {
     const id = await writeOrderDraft(db.order_drafts, sale(), undefined, { live });
