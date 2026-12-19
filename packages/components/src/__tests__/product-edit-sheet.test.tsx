@@ -8,7 +8,7 @@ import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { ProductEditSheet } from '../product/product-edit-sheet';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
-import { findFiber, ownClassName, renderedProp } from './fiber';
+import { findFiber, ownClassName, renderedClasses, renderedProp } from './fiber';
 
 const ID = 'product-edit-sheet';
 const doc = { id: 'mug', title: 'Mug', status: 'published', categories: [{ id: 'c1', name: 'Cups' }], variants: [{ id: 'grey', title: 'Grey',
@@ -90,6 +90,13 @@ describe('ProductEditSheet', () => {
     expect(queryId('row-name')).toBeNull();
     expect(queryId('row-categories')).toBeNull();
     expect(valueOf('input-sku')).toBe('GREY');
+  });
+
+  it('text inputs are card-coloured on the white sheet', () => {
+    renderSheet({ name: { value: 'Mug' } });
+    const name = renderedClasses(byId('input-name'));
+    expect(name).toContain('bg-card');
+    expect(name).not.toContain('bg-background');
   });
 
   it('ES4 saves a trimmed name and refuses a blank one', async () => {

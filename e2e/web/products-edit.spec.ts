@@ -111,6 +111,13 @@ test.describe('the edit sheet', () => {
     await expect(sheet(page)).toHaveCount(0);
   }
 
+  test('the name input is the sheet\'s white', async ({ page }) => {
+    await openSheet(page, 'beanie');
+    const fill = await sheet(page).evaluate(el => getComputedStyle(el).backgroundColor);
+    const name = page.getByTestId('product-edit-sheet-input-name');
+    expect(await name.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(fill);
+  });
+
   test('opens the sheet from a row and saves a name', async ({ page }) => {
     await expect(page.getByTestId('products-edit-open-beanie')).toHaveAccessibleName('Edit Wool Beanie');
     await openSheet(page, 'beanie');

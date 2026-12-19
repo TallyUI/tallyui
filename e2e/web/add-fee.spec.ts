@@ -54,6 +54,15 @@ test('(F2) the fields start 12 px after their 128 px keys', async ({ page }) => 
   }
 });
 
+test('(F-fill) the Fee Name and Amount boxes are the sheet\'s white, as v2', async ({ page }) => {
+  const dialog = await openSheet(page);
+  const fill = await dialog.evaluate(el => getComputedStyle(el).backgroundColor);
+  const name = dialog.getByRole('textbox', { name: 'Fee Name' });
+  const amount = dialog.getByRole('textbox', { name: 'Amount' }).locator('xpath=..');
+  expect(await name.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(fill);
+  expect(await amount.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(fill);
+});
+
 test('(F3) the bordered footer sits at the bottom with Cancel then Add to Cart on the right', async ({ page }) => {
   await openSheet(page);
   const { rule, gap, cancelRight, submitLeft, inset } = await page.getByTestId('add-fee-dialog').evaluate(dialog => {

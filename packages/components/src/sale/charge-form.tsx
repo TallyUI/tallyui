@@ -175,7 +175,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       setTaxClass(value.slice('class:'.length));
     }
   }
-  const inputClass = `min-w-0 ${dialog ? 'flex-1 min-h-11 ' : ''}rounded-md border border-border bg-background px-3 py-2 text-foreground`;
+  const inputClass = `min-w-0 ${dialog ? 'flex-1 min-h-11 ' : ''}rounded-md border border-border ${dialog ? 'bg-card' : 'bg-background'} px-3 py-2 text-foreground`;
   const nameLabel = <Label nativeID={NAME_LABEL_ID} className={keyClass}>{t(NAME_LABEL_KEY[kind])}</Label>;
   const nameField = <FontTextInput accessibilityLabelledBy={NAME_LABEL_ID} accessibilityLabel={t(NAME_LABEL_KEY[kind])} value={name} onChangeText={setName}
     placeholder={t(DEFAULT_NAME_KEY[kind])} placeholderTextColorClassName="accent-muted-foreground" className={inputClass} />;
@@ -197,7 +197,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   // v2's Add Fee amount box: with the unit toggle beside it, the box has no symbol of its own, right-aligned digits and a zero placeholder.
   const symbolOnToggle = dialog && showUnit;
   const amountField = (
-    <View className={`flex-row items-center rounded-md border border-border bg-background${dialog ? ' flex-1 min-w-0 min-h-11' : ''}`}>
+    <View className={`flex-row items-center rounded-md border border-border ${dialog ? 'bg-card' : 'bg-background'}${dialog ? ' flex-1 min-w-0 min-h-11' : ''}`}>
       {symbolOnToggle ? null
         : <Text testID="charge-form-currency" className="pl-3 text-muted-foreground">{percentMode ? '%' : currencySymbol(currency)}</Text>}
       <FontTextInput accessibilityLabelledBy={AMOUNT_LABEL_ID} accessibilityLabel={t('common.amount')} value={text} onChangeText={setText} onSubmitEditing={apply}
