@@ -47,6 +47,12 @@ describe('CustomersList', () => {
     expect(row('bo').textContent).toBe('BBo');
   });
 
+  it('CL1b: the location is capped at a third of the row inline, as RN-web\'s one-line maxWidth 100% beats max-w-1/3 (v2 row.tsx)', () => {
+    render(<CustomersList {...props()} />);
+    const location = within(row('ada')).getByText('London, GB');
+    expect(location.style.maxWidth).toBe('33.333%');
+  });
+
   it('CL2: rows open the customer only with onOpen', () => {
     const onOpen = vi.fn();
     render(<CustomersList {...props({ onOpen })} />);

@@ -86,4 +86,54 @@ test.describe('Phone sale at 390x844', () => {
     await expect(page.getByTestId('pos-checkout-column')).toBeVisible();
     await expect(bar).toBeHidden();
   });
+
+  // v2 sale-phone.jpg starts the strip with a count cell while its tabs overflow; v2 cart/tabs.tsx: "The list comes out of
+  // the strip and covers the cart beside it; the strip stays put".
+  test('the open-sale strip shows v2\'s count cell when its tabs overflow, and it opens the open-sales list over the cart', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/pos/phone-sale');
+    const count = page.getByTestId('open-sales-count');
+    const strip = page.getByTestId('open-sale-tabs');
+    const tabs = strip.locator('[data-testid^="open-sale-tab-"][role="tab"]');
+    for (let parked = 1; parked <= 6 && !(await count.isVisible()); parked += 1) {
+      await page.getByTestId('pos-tab-products').click();
+      await page.getByTestId('product-tile-Shirt').click();
+      await page.getByTestId('pos-tab-cart').click();
+      await page.getByTestId('new-sale-tab').click();
+      await expect(tabs).toHaveCount(parked);
+    }
+    await expect(count, '6 parked sales still do not overflow the strip at 390 wide').toBeVisible();
+
+    const stripBox = (await strip.boundingBox())!;
+    const countBox = (await count.boundingBox())!;
+    expect(Math.abs(countBox.x - stripBox.x)).toBeLessThanOrEqual(2);
+    const tabCount = await tabs.count();
+    await expect(page.getByTestId('open-sales-count-pill')).toHaveText(String(tabCount));
+    await expect(count).toHaveAttribute('aria-expanded', 'false');
+    await page.screenshot({ path: 'test-results/phone-sale-count-closed.png' });
+
+    await count.click();
+    const list = page.getByTestId('phone-sale-open-sales');
+    await expect(list).toBeVisible();
+    await expect(count).toHaveAttribute('aria-expanded', 'true');
+    const listBox = (await list.boundingBox())!;
+    const customerBox = (await page.getByTestId('phone-sale-customer-row').boundingBox())!;
+    expect(listBox.y + listBox.height).toBeLessThanOrEqual(stripBox.y + 1);
+    expect(listBox.y).toBeGreaterThanOrEqual(customerBox.y - 1);
+    const rows = list.locator('[data-testid^="phone-sale-open-sale-"]');
+    await expect(rows).toHaveCount(tabCount);
+    await page.screenshot({ path: 'test-results/phone-sale-count-open.png' });
+
+    // On the blank cart every row is a parked sale: pressing one switches to it and closes the list.
+    const id = (await rows.first().getAttribute('data-testid'))!.replace('phone-sale-open-sale-', '');
+    await rows.first().click();
+    await expect(list).toBeHidden();
+    await expect(page.getByTestId(`open-sale-tab-${id}`)).toHaveAttribute('aria-selected', 'true');
+
+    await count.click();
+    await expect(list).toBeVisible();
+    await page.getByTestId('phone-sale-open-sales-close').click();
+    await expect(list).toBeHidden();
+    await expect(count).toHaveAttribute('aria-expanded', 'false');
+  });
 });
