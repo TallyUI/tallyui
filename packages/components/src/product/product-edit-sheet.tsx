@@ -1,11 +1,12 @@
 /** The product edit sheet (ADR-095 d9): v2's product edit modal as a right-hand sheet. Each row saves on its own
  * explicit Save through `edit.commit`, one field per call; the sheet itself writes nothing. Rows, verbs and re-reads
  * follow OrderEditForm (ADR-100): each row keeps `{ seen, base, draft }`, and a dirty draft survives a re-read. */
-import { useEffect, useRef, useState, type Dispatch, type JSX, type ReactNode, type SetStateAction } from 'react';
+import { Fragment, isValidElement, useEffect, useRef, useState, type Dispatch, type JSX, type ReactNode, type SetStateAction } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import type { ProductEditField, ProductEditSnapshot, ProductTraits, TraitContext } from '@tallyui/core';
 import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { RecordTabs } from '../record/record-tabs';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -84,6 +85,14 @@ function Verb({ id, label, disabled, busy, onPress }: { id: string; label: strin
     accessibilityState={{ disabled, busy }} onPress={onPress}>
     <Text>{label}</Text>
   </Button>;
+}
+
+// A footer draws a foot only when something in it draws (lib/draws: not null, undefined, a boolean, '', 0 or NaN).
+// Unlike draws(), an array or fragment counts only by what it holds, at any depth: its ruled foot and Close would draw empty.
+function rendersSomething(node: ReactNode): boolean {
+  if (Array.isArray(node)) return node.some(rendersSomething);
+  if (isValidElement(node) && node.type === Fragment) return rendersSomething((node.props as { children?: ReactNode }).children);
+  return draws(node);
 }
 
 export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, taxClasses, footer, testID = 'product-edit-sheet' }: ProductEditSheetProps): JSX.Element {
@@ -328,8 +337,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
     </Row>);
   }
 
-  // A footer that renders nothing (or a bare 0 / '' that native cannot draw outside Text) draws no foot.
-  const hasFooter = footer !== undefined && footer !== null && typeof footer !== 'boolean' && footer !== '' && footer !== 0;
+  const hasFooter = rendersSomething(footer);
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent side="right" showClose closeLabel={t('common.close')} testID={testID} className="max-w-160 flex-col px-0 pb-0">
