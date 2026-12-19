@@ -60,6 +60,14 @@ describe('CartFoot', () => {
     expect(document.activeElement).toBe(more());
   });
 
+  it('sets the ⋮ and Checkout 8 px apart, as v2', () => {
+    render(<CartFoot total={total} onCheckout={() => {}} actions={[{ label: 'Void', onPress: () => {} }]} />);
+    const row = more().parentElement!;
+    expect(row).toBe(screen.getByTestId('cart-checkout').parentElement);
+    expect(renderedClasses(row)).toContain('gap-2');
+    expect(renderedClasses(row)).not.toContain('gap-3');
+  });
+
   it('activates an item from the keyboard', () => {
     const onVoid = vi.fn();
     render(<CartFoot total={total} onCheckout={() => {}} actions={[{ label: 'Void', onPress: onVoid }]} />);

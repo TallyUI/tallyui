@@ -148,6 +148,12 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
     <Pressable testID="quantity-popover-step-up" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
       onPress={() => step(shown + 1)} className={stepCell}><Text className="text-lg text-popover-foreground">+</Text></Pressable>
   </View> : null;
+  // The price's value row lands the same way (v2's price keypad: the display row over the price's text).
+  const valueRow = (last: boolean) => compact && price ? <View testID="price-popover-value-row"
+    className={cn('h-12 items-end justify-center border-border px-1', last ? 'border-t' : 'border-b')}>
+    <Text testID="price-popover-value" numberOfLines={1}
+      className="max-w-full text-sm font-semibold tabular-nums text-popover-foreground">{text}</Text>
+  </View> : null;
 
   return <Popover.Root open={open} onOpenChange={openChange}>
     {/* The borderless trigger shows a wash on hover and press, like v2's ghost Button. */}
@@ -162,9 +168,9 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
       {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
       <Popover.Overlay testID={`${kind}-popover-overlay`} style={StyleSheet.absoluteFill}
         tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
-      {/* commit="close" quantity: v2's GrowKeypad, centred on the trigger with its stepper row landing on it. */}
-      <GrowFrame active={steppers}>{(frame) =>
-      <Popover.Content forceMount testID={`${kind}-popover`} align={frame ? 'center' : price ? 'end' : 'start'}
+      {/* commit="close": v2's GrowKeypad, its first row landing on the trigger; the quantity centred on it, the price right-aligned. */}
+      <GrowFrame active={compact}>{(frame) =>
+      <Popover.Content forceMount testID={`${kind}-popover`} align={frame ? (price ? 'end' : 'center') : price ? 'end' : 'start'}
         side={frame?.grow === 'up' ? 'top' : 'bottom'} sideOffset={frame?.offset ?? 4} avoidCollisions={!frame}
         aria-label={title} aria-labelledby={undefined} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
         pointerEvents={open ? 'auto' : 'none'}>
@@ -182,10 +188,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
               {text}</Text>
           </View> : null}
           {frame?.grow === 'up' ? null : stepRow(false)}
-          {compact && price ? <View testID="price-popover-value-row" className="h-12 items-end justify-center border-b border-border px-1">
-            <Text testID="price-popover-value" numberOfLines={1}
-              className="max-w-full text-sm font-semibold tabular-nums text-popover-foreground">{text}</Text>
-          </View> : null}
+          {frame?.grow === 'up' ? null : valueRow(false)}
           {keys.length ? <QuickDiscountKeys keys={keys} percent={percent} onPress={quick} flush={compact} /> : null}
           <Keypad testID={`${kind}-popover-keypad`} face="cell" flush={compact} rows={rows} onPress={press} />
           {error ? <Text accessibilityRole="alert" className={cn('text-destructive', compact && 'px-2 py-1')}>{saleErrorText(t, error)}</Text> : null}
@@ -208,6 +211,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
               <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
           </View>}
           {frame?.grow === 'up' ? stepRow(true) : null}
+          {frame?.grow === 'up' ? valueRow(true) : null}
         </Panel>
         </Animated.View>
       </Popover.Content>}</GrowFrame>
