@@ -55,7 +55,7 @@ export function DonutRing({ testID, parts, total, centre, children }: {
           </G>
         </Svg>
         <View className="absolute inset-0 z-10 items-center justify-center">
-          <Text testID={`${testID}-figure`} numberOfLines={1} className="text-sm font-semibold tabular-nums">{centre.figure}</Text>
+          <Text testID={`${testID}-figure`} numberOfLines={1} className="text-sm font-semibold text-foreground tabular-nums">{centre.figure}</Text>
           <Text testID={`${testID}-label`} numberOfLines={1} className="text-xs text-muted-foreground">{centre.label}</Text>
         </View>
       </View>
