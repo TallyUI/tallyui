@@ -13,7 +13,7 @@ vi.mock('react-native', async (importOriginal) => {
   const withClass = (Base: React.ElementType) => React.forwardRef((props: { className?: string }, ref) =>
     <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
   return { ...rn, useWindowDimensions: () => dimensions, View: withClass(rn.View),
-    Text: withClass(rn.Text), Pressable: withClass(rn.Pressable) };
+    Text: withClass(rn.Text), Pressable: withClass(rn.Pressable), ScrollView: withClass(rn.ScrollView) };
 });
 afterEach(() => { cleanup(); dimensions = tablet; });
 
@@ -142,6 +142,25 @@ describe('SalesFiltersBar choice lists (REPORTS-CHIP-POPOVER)', () => {
     expect(classes(chip)).toEqual(expect.arrayContaining(['rounded-full', 'min-h-11']));
     expect(chip.firstElementChild).toBe(get(`${id}-icon`));
     expect(chip.textContent).toBe(label);
+  });
+
+  it.each([
+    ['sales-filter-cashier', true],
+    ['sales-filter-register', true],
+    ['sales-filter-status', false],
+  ] as const)('%s has bounded menu height: %s', (id, bounded) => {
+    setup();
+    fireEvent.click(get(id));
+    expect(classes(get(`${id}-menu`).children[0]).includes('max-h-96')).toBe(bounded);
+  });
+
+  it.each([
+    ['r1', 'r1'],
+    ['unknown', 'all'],
+  ])('opens register %s with focus on option %s', (registerId, option) => {
+    setup({ filters: { ...filters, registerId } });
+    fireEvent.click(get('sales-filter-register'));
+    expect(document.activeElement).toBe(get(`sales-filter-register-option-${option}`));
   });
 
   it('checks only the current status and cashier', () => {

@@ -1,12 +1,31 @@
 /** Port of WCPOS v2 `screens/main/reports/menu-chip.tsx`. */
-import { useRef, useState, type JSX, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { PillIcon } from '../filter/filter-pills';
 import { spacePressProps } from '../lib/space-press';
 import { CheckIcon } from '../ui/icon/check-icon';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
 export interface MenuChipOption { value: string; label: string }
+
+function MenuList({ scroll, children }: { scroll: boolean; children: ReactNode }) {
+  const ref = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || !ref.current) return;
+    const list = ref.current as unknown as HTMLElement;
+    const row = list.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+      ?? list.querySelector<HTMLElement>('[role="radio"]');
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    const overflow = row.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+    if (overflow > 0) list.scrollTop += overflow;
+  }, []);
+  return (
+    <ScrollView ref={ref} className={scroll ? 'max-h-96' : undefined} scrollEnabled={scroll}>
+      {children}
+    </ScrollView>
+  );
+}
 
 export function MenuChip({
   testID, menuTestID, optionTestID, label, icon, value, options, onChange, scroll = false,
@@ -35,7 +54,7 @@ export function MenuChip({
         <Text className="text-base text-foreground">{label}</Text>
       </PopoverTrigger>
       <PopoverContent testID={menuTestID} align="start" className="w-80 max-w-full rounded-lg bg-card p-2" onEscapeKeyDown={focusTrigger}>
-        <ScrollView className={scroll ? 'max-h-96' : undefined} scrollEnabled={scroll}>
+        <MenuList scroll={scroll}>
           <View role="radiogroup" accessibilityRole="radiogroup">
             {options.map((option) => {
               const selected = option.value === value;
@@ -56,7 +75,7 @@ export function MenuChip({
               );
             })}
           </View>
-        </ScrollView>
+        </MenuList>
       </PopoverContent>
     </Popover>
   );

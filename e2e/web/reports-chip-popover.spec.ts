@@ -16,6 +16,7 @@ for (const [width, height] of [[1280, 800], [360, 640]]) {
       const heroY = (await hero.boundingBox())!.y;
       await chip.click();
       await expect(menu).toBeVisible();
+      await expect(menu.getByRole('radio', { checked: true })).toBeFocused();
       await testInfo.attach(`reports-chip-popover-${width}-${id}.png`, {
         body: await page.screenshot(), contentType: 'image/png',
       });

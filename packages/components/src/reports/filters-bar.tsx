@@ -91,7 +91,7 @@ export function SalesFiltersBar({
       )}
       {accessory}
       <MenuChip testID={registerId} menuTestID={`${registerId}-menu`} optionTestID={(v) => `${registerId}-option-${v}`}
-        label={registers.find((o) => o.value === register)?.label ?? register} value={register} options={registers}
+        label={registers.find((o) => o.value === register)?.label ?? register} value={register} options={registers} scroll
         icon={<CashRegisterIcon size={16} />}
         onChange={(value) => onFiltersChange({ ...filters, registerId: value === ALL ? null : value })} />
     </View>
