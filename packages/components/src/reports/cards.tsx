@@ -171,7 +171,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
   const showsBrands = shows('brands') && (brands.length > 0 || costed);
 
   const visible = [
-      shows('orders') && (<ReportCard id="orders" name={t('sales_cards.card_orders')} figure={String(totals.orderCount)} {...card}>
+      shows('orders') && (<ReportCard key="card-orders" id="orders" name={t('sales_cards.card_orders')} figure={String(totals.orderCount)} {...card}>
         {totals.orderCount === 0 ? <Empty testID="card-orders-empty">{allLeftOut ? t('sales_cards.every_order_left_out') : t('sales_cards.no_orders')}</Empty> : (
           <View className="gap-2">
             <StatGrid stats={[
@@ -191,12 +191,12 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
           </View>
         )}
       </ReportCard>),
-      shows('payments') && (<ReportCard id="payments" name={t('sales_cards.card_payments')} figure={money(totals.grossMinor)} {...card}>
+      shows('payments') && (<ReportCard key="card-payments" id="payments" name={t('sales_cards.card_payments')} figure={money(totals.grossMinor)} {...card}>
         {payments.rows.length === 0 ? <Empty testID="card-payments-empty">{t('sales_cards.no_payments')}</Empty> : (
           <><ProportionalBar shares={paymentShares} /><Legend testID="card-payments-legend" shares={paymentShares} /></>
         )}
       </ReportCard>),
-      shows('where-sold') && (<ReportCard id="where-sold" name={t('sales_cards.card_where_sold')} figure={money(totals.grossMinor)} {...card}>
+      shows('where-sold') && (<ReportCard key="card-where-sold" id="where-sold" name={t('sales_cards.card_where_sold')} figure={money(totals.grossMinor)} {...card}>
         {whereSold.channel.length === 0 ? <Empty testID="card-where-sold-empty">{t('sales_cards.no_sales')}</Empty> : (
           <DonutRing testID="card-where-sold-ring"
             parts={whereSold.channel.map((row) => ({ key: row.key, value: row.amountMinor }))}
@@ -206,7 +206,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
           </DonutRing>
         )}
       </ReportCard>),
-      shows('products') && (<ReportCard id="products" name={t('sales_cards.card_products')} figure={String(totals.items)} {...card}>
+      shows('products') && (<ReportCard key="card-products" id="products" name={t('sales_cards.card_products')} figure={String(totals.items)} {...card}>
         {products.length === 0 ? <Empty testID="card-products-empty">{t('sales_cards.no_sales')}</Empty> : (
           <View className="gap-2">
             {products.slice(0, TOP_PRODUCTS).map((row) => {
@@ -227,22 +227,22 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
           </View>
         )}
       </ReportCard>),
-      shows('categories') && (<ReportCard id="categories" name={t('sales_cards.card_categories')} figure={money(categoryNet)} {...card}>
+      shows('categories') && (<ReportCard key="card-categories" id="categories" name={t('sales_cards.card_categories')} figure={money(categoryNet)} {...card}>
         {categories.length === 0 ? <Empty testID="card-categories-empty">{t('sales_cards.no_sales')}</Empty> : (
           <><ProportionalBar shares={categoryShares} /><Legend shares={categoryShares} /></>
         )}
       </ReportCard>),
-      showsBrands && (<ReportCard id="brands" name={t('sales_cards.card_brands')} figure={money(brandNet)} {...card}>
+      showsBrands && (<ReportCard key="card-brands" id="brands" name={t('sales_cards.card_brands')} figure={money(brandNet)} {...card}>
         {brands.length === 0 ? <Empty testID="card-brands-empty">{t('sales_cards.no_brands')}</Empty> : (
           <><ProportionalBar shares={brandShares} /><Legend testID="card-brands-legend" shares={brandShares} /></>
         )}
       </ReportCard>),
-      shows('cashiers') && (<ReportCard id="cashiers" name={t('sales_cards.card_cashiers')} figure={String(cashiers.length)} {...card}>
+      shows('cashiers') && (<ReportCard key="card-cashiers" id="cashiers" name={t('sales_cards.card_cashiers')} figure={String(cashiers.length)} {...card}>
         {cashiers.length === 0 ? <Empty testID="card-cashiers-empty">{t('sales_cards.no_sales')}</Empty> : (
           <><ProportionalBar shares={cashierShares} /><Legend testID="card-cashiers-legend" shares={cashierShares} /></>
         )}
       </ReportCard>),
-      shows('taxes') && (<ReportCard id="taxes" name={t('sales_cards.card_taxes')} figure={money(totals.taxMinor)} {...card}>
+      shows('taxes') && (<ReportCard key="card-taxes" id="taxes" name={t('sales_cards.card_taxes')} figure={money(totals.taxMinor)} {...card}>
         {taxes.length === 0 ? <Empty testID="card-taxes-empty">{t('sales_cards.none_in_period')}</Empty> : (
           <>
             <ProportionalBar shares={taxShares} /><Legend shares={taxShares} />
@@ -255,7 +255,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
           </>
         )}
       </ReportCard>),
-      shows('refunds') && (<ReportCard id="refunds" name={t('sales_cards.card_refunds')} figure={money(refunds.amountMinor)} {...card}>
+      shows('refunds') && (<ReportCard key="card-refunds" id="refunds" name={t('sales_cards.card_refunds')} figure={money(refunds.amountMinor)} {...card}>
         {refunds.count === 0 ? <Empty testID="card-refunds-none">{t('sales_cards.none_in_period')}</Empty> : (
           <StatGrid stats={[
             { label: t('sales_cards.refunded'), value: money(refunds.amountMinor) },
@@ -272,11 +272,11 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
     <View testID="sales-cards" className="gap-4" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {Array.from({ length: Math.ceil(visible.length / columns) }, (_, row) => (
         <View key={row} testID={`sales-cards-row-${row}`} className="flex-row gap-4">
-          {Array.from({ length: columns }, (_, cell) => (
-            <View key={cell} testID={`sales-cards-cell-${row}-${cell}`} className="min-w-0 flex-1">
-              {visible[row * columns + cell]}
-            </View>
-          ))}
+          {/* Key cells by card so column changes never hand one card's node to another. Key empty cells by position. */}
+          {Array.from({ length: columns }, (_, cell) => {
+            const item = visible[row * columns + cell];
+            return <View key={item?.key ?? `empty-${cell}`} testID={`sales-cards-cell-${row}-${cell}`} className="min-w-0 flex-1">{item}</View>;
+          })}
         </View>
       ))}
     </View>

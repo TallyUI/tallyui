@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { LayoutChangeEvent } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { salesFigures, type ReportOrder } from '@tallyui/pos';
@@ -88,5 +88,26 @@ describe('Sales cards columns (v2)', () => {
     const card = classes(screen.getByTestId('card-orders'));
     expect(card).toContain('flex-1');
     expect(card).not.toContain('min-w-72');
+  });
+
+  it("C6: a column change keeps each card's node", () => {
+    render(<SalesCards figures={figures} currency="EUR" />);
+    layout(1280);
+    const node = screen.getByTestId('card-products');
+    layout(700);
+    expect(node.getAttribute('data-testid')).toBe('card-products');
+    expect(screen.getByTestId('card-products')).toBe(node);
+    expect(cardIn(cells(1)[1])).toBe('card-products');
+  });
+
+  it("C7: a press on a card's head after a column change opens that card", () => {
+    const onOpenCard = vi.fn();
+    render(<SalesCards figures={figures} currency="EUR" onOpenCard={onOpenCard} />);
+    layout(1280);
+    const head = screen.getByTestId('card-products-open');
+    layout(700);
+    fireEvent.click(head);
+    expect(onOpenCard).toHaveBeenCalledTimes(1);
+    expect(onOpenCard).toHaveBeenCalledWith('products');
   });
 });
