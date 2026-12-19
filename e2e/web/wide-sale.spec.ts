@@ -95,6 +95,27 @@ test.describe('Wide sale (TU#2851)', () => {
     });
   }
 
+  // As in v2's sale-wide.jpg, the cart body (pos-layout.tsx, min-h-0 flex-1) fills the column under the register bar,
+  // so the strip ends at the screen's foot.
+  for (const [width, height] of [[1280, 800], [1024, 768]] as const) {
+    test(`at ${width} the cart body fills the column, so the open-sale strip sits on the column's foot`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/wide-sale');
+      const column = page.getByTestId('pos-cart-column');
+      const strip = page.getByTestId('open-sale-tabs');
+      await expect(strip).toBeVisible();
+      const columnBox = (await column.boundingBox())!;
+      let stripBox = (await strip.boundingBox())!;
+      expect(Math.abs(stripBox.y + stripBox.height - (columnBox.y + columnBox.height))).toBeLessThanOrEqual(1);
+
+      await page.getByTestId('product-tile-Shirt').click();
+      stripBox = (await strip.boundingBox())!;
+      const checkoutBox = (await page.getByTestId('cart-checkout').boundingBox())!;
+      expect(checkoutBox.y + checkoutBox.height).toBeLessThanOrEqual(stripBox.y + 1);
+      expect(checkoutBox.y).toBeGreaterThan(columnBox.y + columnBox.height / 2);
+    });
+  }
+
   test('at 1280 the open-sale strip\'s count cell opens the open-sales list over the cart, as v2', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/pos/wide-sale');

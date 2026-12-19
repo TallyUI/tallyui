@@ -33,7 +33,7 @@ On a phone, `tabBar="bottom"` puts WCPOS v2's Products / Cart tab bar at the foo
 />
 ```
 
-On a wide screen, put the register bar in `cartHeadSlot` so the catalogue starts at the top of the screen. The bar stays above the cart at tender. On a phone, use `headerSlot` for the bar.
+On a wide screen, put the register bar in `cartHeadSlot` so the catalogue starts at the top of the screen. The bar stays above the cart at tender. On a phone, use `headerSlot` for the bar. If your host shows the bar on wide screens, keep `cartHeadSlot` filled because switching between nothing and a node remounts the cart in a different place and clears local state such as an open form or scroll position.
 
 ```tsx
 <POSLayout
