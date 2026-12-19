@@ -315,6 +315,27 @@ describe('useStoreOrderColumns', () => {
     expect(screen.getByTestId('store-order-created-via-c').querySelector('svg')!.innerHTML).not.toBe(plain);
   });
 
+  it('(f4) the created_via help glyph uses the muted foreground tone', () => {
+    render(<Table options={{ visible: ['created_via'] }} items={[order({ id: 'c', createdVia: 'checkout' })]} />);
+    const classes = screen.getByTestId('store-order-created-via-c').querySelector('svg')!.classList;
+    expect(classes).toContain('text-muted-foreground');
+    expect(classes).not.toContain('text-foreground');
+  });
+
+  it('(f5) the help glyph\'s tooltip shows the word after 150 ms of hover', () => {
+    vi.useFakeTimers();
+    try {
+      render(<><Table options={{ visible: ['created_via'] }} items={[order({ id: 'c', createdVia: 'checkout' })]} /><PortalHost /></>);
+      fireEvent.pointerEnter(screen.getByTestId('store-order-created-via-c'));
+      act(() => { vi.advanceTimersByTime(149); });
+      expect(screen.queryByText('checkout')).toBeNull();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(screen.getByText('checkout')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('(g) the created_via head draws no text and is named Created Via', () => {
     render(<Table layout="table" options={{ visible: ['date_created', 'created_via', 'cashier'] }} items={[order({ id: 'a' })]} />);
     const head = screen.getByTestId('order-table-head-created_via');
