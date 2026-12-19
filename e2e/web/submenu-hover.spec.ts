@@ -26,8 +26,7 @@ test.describe('DropdownMenu', () => {
 
   test('E2 a diagonal move from Share to Copy Link keeps the sub menu open', async ({ page }) => {
     const share = page.getByRole('menuitem', { name: 'Share via...' });
-    const box = (await share.boundingBox())!;
-    await page.mouse.move(box.x + 10, box.y + box.height / 2);
+    await share.hover({ position: { x: 10, y: 14 } });
     await expect(page.getByRole('menuitem', { name: 'Email' })).toBeVisible();
     const link = page.getByRole('menuitem', { name: 'Copy Link' });
     const target = (await link.boundingBox())!;
@@ -72,8 +71,7 @@ test.describe('ContextMenu', () => {
 
   test('E6 a diagonal move from More Tools to Print keeps the sub menu open', async ({ page }) => {
     const more = page.getByRole('menuitem', { name: 'More Tools', exact: true });
-    const box = (await more.boundingBox())!;
-    await page.mouse.move(box.x + 10, box.y + box.height / 2);
+    await more.hover({ position: { x: 10, y: 14 } });
     await expect(page.getByRole('menuitem', { name: 'Save As...', exact: true })).toBeVisible();
     const print = page.getByRole('menuitem', { name: 'Print', exact: true });
     const target = (await print.boundingBox())!;
