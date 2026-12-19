@@ -23,6 +23,7 @@ async function openRefund(page: Page) {
 
 const rows: {
   name: string;
+  maxLines?: number;
   open(page: Page, width: number): Promise<void>;
   row(page: Page): Locator;
 }[] = [
@@ -33,6 +34,8 @@ const rows: {
   },
   {
     name: 'tender-tiles',
+    // Tiles are Pressables, not Buttons; tender-tiles-phone.spec.ts allows their captions two lines on a phone.
+    maxLines: 2,
     async open(page, width) {
       await openCart(page, width);
       await page.getByTestId('cart-checkout').click();
@@ -84,8 +87,8 @@ const rows: {
 
 for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
   const { width, height } = size;
-  for (const { name, open, row } of rows) {
-    test(`(fit) ${name} at ${width}x${height}: every label on one line, none cut off`, async ({ page }) => {
+  for (const { name, open, row, maxLines = 1 } of rows) {
+    test(`(fit) ${name} at ${width}x${height}: ${maxLines === 1 ? 'every label on one line' : `labels on ${maxLines} lines at most`}, none cut off`, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, width);
       const target = row(page);
@@ -120,7 +123,8 @@ for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) 
       expect(leaves.length).toBeGreaterThan(0);
       for (const leaf of leaves) {
         const message = `${leaf.button} "${leaf.text}"`;
-        expect(leaf.lines, message).toBe(1);
+        expect(leaf.lines, message).toBeGreaterThanOrEqual(1);
+        expect(leaf.lines, message).toBeLessThanOrEqual(maxLines);
         expect(leaf.cut, message).toBe(false);
       }
     });
