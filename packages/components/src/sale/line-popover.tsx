@@ -173,7 +173,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
             : 'w-64 rounded-md border border-border bg-popover p-4 shadow-md'}
           style={{ opacity: panel, transform: Platform.OS === 'web' ? [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [frame?.grow === 'up' ? 6 : -6, 0] }) }] : undefined }}
           pointerEvents={open ? 'auto' : 'none'}>
-        <Panel onKey={onKey} active={open} className={compact ? 'gap-0' : undefined}>
+        <Panel onKey={onKey} active={open} grow={frame?.grow} className={compact ? 'gap-0' : undefined}>
           {!compact ? <View className="items-end">
             {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
               className="text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
@@ -231,13 +231,13 @@ function GrowFrame({ active, children }: { active: boolean; children: (frame: Fr
 }
 
 /** The open panel. Web: focus moves into it and back to where it was on close; keys go to `onKey` (nav-drawer's pattern). */
-function Panel({ onKey, active, className, children }: { onKey: (key: string) => void; active: boolean; className?: string; children: ReactNode }) {
+function Panel({ onKey, active, grow, className, children }: { onKey: (key: string) => void; active: boolean; grow?: string; className?: string; children: ReactNode }) {
   const panel = useRef<View>(null);
-  useKeys(panel, onKey, active);
+  useKeys(panel, onKey, active, grow);
   return <View ref={panel} className={cn('gap-3', className)}>{children}</View>;
 }
 
-function useKeys(panel: RefObject<View | null>, onKey: (key: string) => void, active: boolean) {
+function useKeys(panel: RefObject<View | null>, onKey: (key: string) => void, active: boolean, grow?: string) {
   const latest = useRef(onKey);
   latest.current = onKey;
   useEffect(() => {
@@ -251,4 +251,10 @@ function useKeys(panel: RefObject<View | null>, onKey: (key: string) => void, ac
       previous?.focus?.();
     };
   }, [panel, active]);
+  // A first open that settles to grow up remounts the stepper row (now last), dropping the focus the effect above gave it.
+  useEffect(() => {
+    if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const element = panel.current as unknown as HTMLElement | null;
+    if (element && !element.contains(document.activeElement)) element.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+  }, [panel, active, grow]);
 }

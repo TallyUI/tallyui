@@ -164,6 +164,8 @@ test.describe('Line quantity keypad, commit="close"', () => {
       const steppers = page.getByTestId('quantity-popover-steppers');
       // Measure once the open motion has settled: the stepper row's centre on the trigger's.
       await expect.poll(async () => Math.abs(midY((await steppers.boundingBox())!) - midY(box))).toBeLessThanOrEqual(SUBPIXEL);
+      // A first open in a fresh page: growing up remounts the stepper row, and focus must stay inside the panel.
+      await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-testid="quantity-popover"]'))).toBe(true);
       const panel = (await page.getByTestId('quantity-popover').boundingBox())!;
       const keypad = (await page.getByTestId('quantity-popover-keypad').boundingBox())!;
       const row = (await steppers.boundingBox())!;
