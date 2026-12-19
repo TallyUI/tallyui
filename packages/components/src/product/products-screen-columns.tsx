@@ -30,7 +30,7 @@ function VariationCount({ count, groups }: { count: number; groups: VariantOptio
         </Text>
       ) : null)}
       <HStack space="none" testID="product-variations" className="mt-1 items-center gap-1">
-        <Text testID="product-variation-count" className="text-sm text-muted-foreground">{t('products.n_variations', { count })}</Text>
+        <Text testID="product-variation-count" className="text-sm font-medium text-muted-foreground">{t('products.n_variations', { count })}</Text>
         <ChevronRightIcon size={14} className="text-muted-foreground" />
       </HStack>
     </>
