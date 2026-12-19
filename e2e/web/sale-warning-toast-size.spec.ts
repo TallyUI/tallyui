@@ -4,7 +4,9 @@ import { test, expect, type Page } from '@playwright/test';
 // (docs/v2-parity/screens/v2/offline.jpg). The desktop card is 356 px wide with a 500-weight title,
 // a 16 px glyph 14 px in and text 40 px in from the card's outer left edge.
 
-async function measureWarning(page: Page) {
+async function measureWarning(page: Page, viewport: { width: number; height: number }) {
+  // Raise the warning at 1280 px because the demo's fixed-width cart leaves the catalogue no width on a phone.
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/pos/backorder-warning');
   await expect(page.getByTestId('backorder-warning-screen')).toBeVisible();
   const shirt = page.getByTestId('product-tile-Shirt').filter({ visible: true }).first();
@@ -12,6 +14,7 @@ async function measureWarning(page: Page) {
   await shirt.click();
   const card = page.getByTestId('sale-warning-toast');
   await expect(card).toBeVisible({ timeout: 10_000 });
+  await page.setViewportSize(viewport);
   const box = await card.evaluate(el => {
     const r = el.getBoundingClientRect();
     const svg = el.querySelector('svg')?.getBoundingClientRect();
@@ -25,8 +28,7 @@ async function measureWarning(page: Page) {
 }
 
 test('(W1) desktop: the backorder warning has a 356 px card, medium title, 16 px glyph, text 40 px in', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const m = await measureWarning(page);
+  const m = await measureWarning(page, { width: 1280, height: 800 });
   expect(Math.abs(m.width - 356)).toBeLessThanOrEqual(1);
   expect(m.titleWeight).toBe('500');
   expect(Math.abs(m.titleInset - 40)).toBeLessThanOrEqual(1);
@@ -36,8 +38,7 @@ test('(W1) desktop: the backorder warning has a 356 px card, medium title, 16 px
 });
 
 test('(W2) phone: the backorder warning spans the viewport less 16 px a side, medium title, text 40 px in', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
-  const m = await measureWarning(page);
+  const m = await measureWarning(page, { width: 360, height: 740 });
   expect(Math.abs(m.width - 328)).toBeLessThanOrEqual(1);
   expect(m.titleWeight).toBe('500');
   expect(Math.abs(m.titleInset - 40)).toBeLessThanOrEqual(1);
