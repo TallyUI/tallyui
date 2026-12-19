@@ -119,6 +119,7 @@ describe('Products screen inline name editing', () => {
     expect(edit.commit).not.toHaveBeenCalled();
     setCell({ phase: 'open', snapshot: fresh, notice: null });
     expect(row().getByTestId('product-edit-name').textContent).toBe('Typed');
+    expect(row().queryByRole('textbox', { name: 'Name' })).toBeNull();
     expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Typed');
   });
 
