@@ -31,7 +31,7 @@ export default function CartPanelScreen() {
         }
         footer={
           <View testID="cart-footer">
-            <Button testID="pay-button">
+            <Button testID="pay-button" size="lg">
               <Text className="text-primary-foreground">Pay</Text>
             </Button>
           </View>

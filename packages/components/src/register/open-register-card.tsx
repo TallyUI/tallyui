@@ -141,7 +141,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         </Text>
       )}
       {!!error && <Text className="text-destructive">{error}</Text>}
-      <Button testID="open-register-button" className="min-h-14" disabled={busy || !valid} onPress={open}>
+      <Button testID="open-register-button" size="lg" disabled={busy || !valid} onPress={open}>
         <Text>{busy ? t('register.opening') : t('register.open_register')}</Text>
       </Button>
       {lastClosure && (onLastClosure ? (
