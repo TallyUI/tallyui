@@ -178,4 +178,26 @@ describe.each([
     advance(200);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
+
+  it('H11 a right or middle press on an open trigger leaves Escape working', () => {
+    const { share } = fixture({ controlled: true });
+    for (const button of [2, 1]) {
+      move(share);
+      advance(100);
+      act(() => { fireEvent.pointerDown(share, { pointerType: 'mouse', button }); });
+      act(() => { fireEvent.keyDown(item('Email'), { key: 'Escape' }); });
+      expect(share.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByText('Email')).toBeNull();
+    }
+  });
+
+  it('H12 touch and pen movement over a sibling leaves the sub open', () => {
+    const { share } = fixture();
+    move(share);
+    advance(100);
+    move(item('Cut'), 'touch');
+    move(item('Cut'), 'pen');
+    expect(share.getAttribute('aria-expanded')).toBe('true');
+    expect(item('Email')).toBeTruthy();
+  });
 });

@@ -29,9 +29,22 @@ test.describe('DropdownMenu', () => {
     await share.hover({ position: { x: 10, y: 14 } });
     await expect(page.getByRole('menuitem', { name: 'Email' })).toBeVisible();
     const link = page.getByRole('menuitem', { name: 'Copy Link' });
+    const trigger = (await share.boundingBox())!;
     const target = (await link.boundingBox())!;
-    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
-    await page.waitForTimeout(400);
+    const startX = trigger.x + 4;
+    const startY = trigger.y + (target.y > trigger.y ? trigger.height - 4 : 4);
+    const endX = target.x + target.width / 2;
+    const endY = target.y + target.height / 2;
+    await page.mouse.move(startX, startY);
+    expect(await page.evaluate(
+      ({ x, y, element }) => document.elementFromPoint(x, y)?.closest('[role="menuitem"]') === element,
+      { x: startX, y: startY, element: await share.elementHandle() },
+    )).toBe(true);
+    for (let step = 1; step <= 12; step++) {
+      const t = step / 12;
+      await page.mouse.move(startX + (endX - startX) * t, startY + (endY - startY) * t);
+      expect(await share.getAttribute('aria-expanded')).toBe('true');
+    }
     await expect(link).toBeVisible();
     await expect(share).toHaveAttribute('aria-expanded', 'true');
   });
@@ -74,9 +87,22 @@ test.describe('ContextMenu', () => {
     await more.hover({ position: { x: 10, y: 14 } });
     await expect(page.getByRole('menuitem', { name: 'Save As...', exact: true })).toBeVisible();
     const print = page.getByRole('menuitem', { name: 'Print', exact: true });
+    const trigger = (await more.boundingBox())!;
     const target = (await print.boundingBox())!;
-    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
-    await page.waitForTimeout(400);
+    const startX = trigger.x + 4;
+    const startY = trigger.y + (target.y > trigger.y ? trigger.height - 4 : 4);
+    const endX = target.x + target.width / 2;
+    const endY = target.y + target.height / 2;
+    await page.mouse.move(startX, startY);
+    expect(await page.evaluate(
+      ({ x, y, element }) => document.elementFromPoint(x, y)?.closest('[role="menuitem"]') === element,
+      { x: startX, y: startY, element: await more.elementHandle() },
+    )).toBe(true);
+    for (let step = 1; step <= 12; step++) {
+      const t = step / 12;
+      await page.mouse.move(startX + (endX - startX) * t, startY + (endY - startY) * t);
+      expect(await more.getAttribute('aria-expanded')).toBe('true');
+    }
     await expect(print).toBeVisible();
     await expect(more).toHaveAttribute('aria-expanded', 'true');
   });

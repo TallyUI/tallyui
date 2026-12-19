@@ -51,7 +51,7 @@ export function useSubMenuHover(args: {
       mousePress.current = false;
     },
     onPointerDown(event) {
-      if (event.pointerType === 'mouse') mousePress.current = open;
+      if (event.pointerType === 'mouse' && event.button === 0) mousePress.current = open;
     },
   };
 }
