@@ -61,14 +61,24 @@ const r1: Row = {
 const cashRounding = 'This order has cash rounding, so it cannot be refunded to its own payment only.';
 const shippingMax = `Shipping can be at most ${eur(500)}.`;
 const nothing = 'Choose something to refund.';
+// #2806 review: R2 and R3 quotes differ from local totals (235 and 400) so ready tests prove the payload carries the quote's total.
 const rows: Row[] = [
   r1,
   {
-    id: 'R2', select: ['a', 'a'], quote: pairQuote, refusal: invalidBasis, ready: pairCalls,
+    id: 'R2', select: ['a', 'a'], refusal: invalidBasis,
     props: {
       ...pair, remainderShareMinor: -1,
       unroundedBasis: { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor: '2.36' }] },
     },
+    quote: {
+      status: 'ready', totalMinor: 234,
+      lines: [{ orderLineId: 'a', quantity: 2, netMinor: 234, taxMinor: 0, stockOnly: false }],
+      tax: { taxMinor: 0 },
+    },
+    ready: [[{
+      lines: [{ orderLineId: 'a', quantity: 2, restock: true }],
+      shippingMinor: 0, adjustmentMinor: 0, totalMinor: 234, destination: 'original_method', reason: 'Damaged',
+    }, { tax: { taxMinor: 0 } }]],
   },
   {
     id: 'R3', select: ['line-a'], connector: { lineTotalsShrinkOnReturn: true } as unknown as TallyConnector,
@@ -77,15 +87,15 @@ const rows: Row[] = [
       lines: [{ id: 'line-a', name: 'Shirt', quantity: 3, totalMinor: 1000, taxMinor: 200 }],
     },
     quote: {
-      status: 'ready', totalMinor: 400,
-      lines: [{ orderLineId: 'line-a', quantity: 1, netMinor: 333, taxMinor: 67, stockOnly: false }],
-      tax: { taxMinor: 67 },
+      status: 'ready', totalMinor: 399,
+      lines: [{ orderLineId: 'line-a', quantity: 1, netMinor: 333, taxMinor: 66, stockOnly: false }],
+      tax: { taxMinor: 66 },
     },
     refusal: "Update the store's plugin to refund part of Shirt.",
     ready: [[{
       lines: [{ orderLineId: 'line-a', quantity: 1, restock: true }],
-      shippingMinor: 0, adjustmentMinor: 0, totalMinor: 400, destination: 'cash', reason: 'Damaged',
-    }, { tax: { taxMinor: 67 } }]],
+      shippingMinor: 0, adjustmentMinor: 0, totalMinor: 399, destination: 'cash', reason: 'Damaged',
+    }, { tax: { taxMinor: 66 } }]],
   },
   {
     id: 'R4', select: ['a'], refusal: cashRounding, ready: cashRounding,
@@ -165,7 +175,9 @@ for (const row of rows) {
       return;
     }
     expect(screen.queryByTestId('refund-invalid')).toBeNull();
-    if (row.id === 'R1') expect(screen.getByTestId('refund-total').textContent).toBe(eur(117));
+    if (row.id === 'R1' || row.id === 'R2' || row.id === 'R3') {
+      expect(screen.getByTestId('refund-total').textContent).toBe(eur(row.quote.totalMinor as number));
+    }
     fireEvent.click(submit);
     await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
     expect(onConfirm.mock.calls).toStrictEqual(row.ready);
