@@ -34,6 +34,8 @@ const TABLE: Record<string, string> = {
   'common.category': 'Category',
   'common.tag': 'Tag',
   'common.brand': 'Brand',
+  'common.tags': 'Tags',
+  'common.brands': 'Brands',
   'pos_products.browse_all_products': 'All products',
   'pos_products.products_crumb': 'Products',
   'pos_products.root_tally': '{terms} · {products}',

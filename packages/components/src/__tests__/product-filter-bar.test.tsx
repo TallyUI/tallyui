@@ -29,6 +29,13 @@ describe('ProductFilterBar', () => {
     expect(screen.getByTestId('filter-chip-featured').getAttribute('aria-pressed')).toBe('false');
   });
 
+  it("the term pills read v2's Category, Tags and Brands", () => {
+    render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} />);
+    expect(screen.getByTestId('filter-chip-category').textContent).toBe('Category');
+    expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Tags');
+    expect(screen.getByTestId('filter-chip-brand').textContent).toBe('Brands');
+  });
+
   it('hides term chips without onTermPress', () => {
     render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
     expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale']);
@@ -80,7 +87,7 @@ describe('ProductFilterBar', () => {
 
   it('a term chip with terms picks a term', () => {
     const onChange = withTag();
-    expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Tag');
+    expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Tags');
     press('filter-chip-tag');
     press('filter-chip-tag-t2');
     expect(onChange).toHaveBeenCalledExactlyOnceWith('t2');
@@ -744,7 +751,7 @@ describe('FILTER-TEXT-BASE: pill labels and picker rows are text-base (14 px), a
 
   it('a Chip label and a ComboboxPill option row', () => {
     withTag();
-    isBase(within(screen.getByTestId('filter-chip-tag')).getByText('Tag'));
+    isBase(within(screen.getByTestId('filter-chip-tag')).getByText('Tags'));
     press('filter-chip-tag');
     isBase(within(screen.getByTestId('filter-chip-tag-t1')).getByText('Summer'));
   });
