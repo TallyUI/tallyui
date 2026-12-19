@@ -140,3 +140,32 @@ it('(G4) gives an unselected attached item the accent hover, never the selected 
   expect(classes('b')).toContain('web:hover:bg-selected');
   expect(classes('b')).toContain('border-border');
 });
+
+it('(G5) attached group is at least the 44 px control height', () => {
+  renderGroup(true);
+  expect(classes('group')).toContain('min-h-ctl');
+  for (const id of ['a', 'b', 'c']) {
+    expect(classes(id)).toContain('h-auto');
+    expect(classes(id)).toContain('py-1.5');
+    expect(classes(id)).not.toContain('h-10');
+  }
+  cleanup();
+  renderGroup();
+  expect(classes('group')).not.toContain('min-h-ctl');
+  expect(classes('a')).toContain('h-10');
+  expect(classes('a')).not.toContain('h-auto');
+});
+
+it('(G6) attached labels are text-base, non-attached stay text-sm', () => {
+  renderGroup(true);
+  for (const id of ['probe-a', 'probe-b']) {
+    const text = screen.getByTestId(id).getAttribute('data-text')?.split(' ');
+    expect(text).toContain('text-base');
+    expect(text).not.toContain('text-sm');
+  }
+  cleanup();
+  renderGroup();
+  const text = screen.getByTestId('probe-a').getAttribute('data-text')?.split(' ');
+  expect(text).toContain('text-sm');
+  expect(text).not.toContain('text-base');
+});
