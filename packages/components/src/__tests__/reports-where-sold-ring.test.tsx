@@ -124,6 +124,29 @@ describe('Where sold ring', () => {
     expect(screen.getByTestId('card-payments').querySelectorAll('circle')).toHaveLength(0);
   });
 
+  it('folds channels past five into one Other arc in c5', () => {
+    const channel = [700, 600, 500, 400, 300, 200, 100].map((amountMinor, i) => ({
+      ...figures.whereSold.channel[1], key: `w${i + 1}`, amountMinor,
+    }));
+    renderCards({ ...figures, totals: { ...figures.totals, grossMinor: 2800 }, whereSold: { ...figures.whereSold, channel } });
+    const circles = screen.getByTestId('card-where-sold-ring').querySelectorAll('circle');
+    expect(circles).toHaveLength(6);
+    expect(circles[5].getAttribute('stroke')).toBe('#8d94a0');
+    expect(within(screen.getByTestId('card-where-sold-legend-5')).getByText('Other')).toBeTruthy();
+  });
+
+  it('DonutRing gives the sixth part the fifth stroke colour', () => {
+    const parts = Array.from({ length: 6 }, (_, i) => ({ key: String(i), value: 100 }));
+    render(
+      <DonutRing testID="ring" parts={parts} total={600} centre={{ figure: '6', label: '6 channels' }}>
+        {null}
+      </DonutRing>,
+    );
+    const circles = screen.getByTestId('ring').querySelectorAll('circle');
+    expect(circles).toHaveLength(6);
+    expect(circles[5].getAttribute('stroke')).toBe('#8d94a0');
+  });
+
   it("an arc after a part with no arc keeps its own part's colour", () => {
     render(
       <DonutRing testID="ring"
