@@ -89,11 +89,11 @@ function SheetRow({ testID, label, children }: { testID: string; label: string; 
   );
 }
 
-/** v2's print-sheet row: the label in a fixed key column and the value filling the rest. */
+/** v2's muted property key in a 128 px (`w-32`) column, with the value filling the rest. */
 function KeyRow({ testID, label, children }: { testID: string; label: string; children: ReactNode }) {
   return (
     <View testID={testID} className="min-h-11 flex-row items-center gap-3">
-      <Text className="w-[140px] shrink-0 text-sm font-medium text-foreground">{label}</Text>
+      <Text className="w-32 shrink-0 text-sm text-muted-foreground">{label}</Text>
       <View className="min-w-0 flex-1">{children}</View>
     </View>
   );
@@ -102,13 +102,13 @@ function KeyRow({ testID, label, children }: { testID: string; label: string; ch
 function TemplateValue({ templates, templateId, onTemplateChange }:
   Pick<ReceiptSheetProps, 'templates' | 'templateId' | 'onTemplateChange'>) {
   const t = useT();
-  if (templates.length === 1) return <Text className="text-sm text-foreground">{templates[0].title}</Text>;
+  if (templates.length === 1) return <Text className="text-base text-foreground">{templates[0].title}</Text>;
   const current = templates.find((template) => template.id === templateId);
   return (
     <Select value={current ? { value: current.id, label: current.title } : undefined}
       onValueChange={(option) => { if (option && option.value !== templateId) onTemplateChange?.(option.value); }}>
       <SelectTrigger testID="receipt-template-select" accessibilityLabel={t('print_sheet.template')} className="h-11 w-full gap-2">
-        <SelectValue placeholder={t('receipt.select_template')} className="shrink text-sm text-foreground" numberOfLines={1} />
+        <SelectValue placeholder={t('receipt.select_template')} className="shrink text-base text-foreground" numberOfLines={1} />
       </SelectTrigger>
       <SelectContent>
         {templates.map((template) => (
@@ -138,7 +138,7 @@ function PrinterValue({ printers, printerId, autoPrinterName, onPrinterChange }:
       if (option && option.value !== value.value) onPrinterChange?.(option.value === AUTO ? null : option.value);
     }}>
       <SelectTrigger testID="receipt-printer-select" accessibilityLabel={t('print_sheet.printer')} className="h-11 w-full gap-2">
-        <SelectValue placeholder={t('receipt.select_printer')} className="shrink text-sm text-foreground" numberOfLines={1} />
+        <SelectValue placeholder={t('receipt.select_printer')} className="shrink text-base text-foreground" numberOfLines={1} />
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={AUTO} label={t('common.auto')} testID="receipt-printer-auto" className="min-h-11">
@@ -313,7 +313,7 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
           <KeyRow testID="print-sheet-printer" label={t('print_sheet.printer')}>
             {printers && printers.length > 0 ? (
               <PrinterValue printers={printers} printerId={printerId} autoPrinterName={autoPrinterName} onPrinterChange={onPrinterChange} />
-            ) : <Text className="text-sm text-foreground">{printerLabel ?? t('print_sheet.browser_dialog')}</Text>}
+            ) : <Text className="text-base text-foreground">{printerLabel ?? t('print_sheet.browser_dialog')}</Text>}
           </KeyRow>
         </View>
         {/* v2's preview well and zoom; TallyUI measures the app's children in place of a WebView. */}

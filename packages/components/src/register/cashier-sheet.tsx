@@ -4,6 +4,7 @@ import { cn } from '@tallyui/theme';
 
 import { useT } from '../i18n';
 import { PressVeil } from '../product/press-veil';
+import { AGE_TICK_MS, useNowMs } from '../sale/open-sale-text';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -14,6 +15,7 @@ import { PlusIcon } from '../ui/icon/plus-icon';
 import { XIcon } from '../ui/icon/x-icon';
 import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
+import { ageText } from './register-side-sheet';
 
 export type CashierSheetDrawer = {
   /** The door was pressed: the app opens its register panel. */ onOpen: () => void;
@@ -52,8 +54,10 @@ export interface CashierSheetPlace {
 
 export interface CashierSheetProps {
   cashier: { name: string; avatar?: string };
-  /** The header line, already joined: store · register (when there are several) · "since HH:mm". Hidden when absent. */
+  /** The header line, already joined: store · register (when there are several) · "since HH:mm". The age follows it when `signedInAt` is given. */
   description?: string;
+  /** When this cashier went on the till (epoch ms). The header line then ends with v2's time on the till ("5 m", "1 h 5 m"), ticking once a minute. No age when absent. */
+  signedInAt?: number;
   /** "Your sales today", in integer minor units. Hidden when absent. */
   salesToday?: { amountMinor: number; currency: string; /** This cashier's number of sales today; shows "n sales" under the label. Hidden when absent. */ salesCount?: number };
   /** Sign out pressed. The sheet stays open; the app decides, after its `SwitchConfirm`. */
@@ -73,6 +77,16 @@ export interface CashierSheetProps {
   /** v2's header ✕: closes the sheet through `onOpenChange(false)`. Default true; `false` hides it. */ showHeaderClose?: boolean;
 }
 
+function HeaderLine({ description, signedInAt }: { description?: string; signedInAt: number }) {
+  const t = useT();
+  const now = useNowMs(AGE_TICK_MS);
+  return (
+    <DialogDescription testID="cashier-sheet-description">
+      {[description, ageText(t, signedInAt, now)].filter(Boolean).join(t('common.detail_separator'))}
+    </DialogDescription>
+  );
+}
+
 /**
  * The cashier's sheet on the right edge: the header, "Your sales today", the drawer door, the awaiting-store and payment hold
  * notices, "Hand the till to", the Store and Register rows and Sign out (v2 parity S9a-S9d). The app
@@ -82,7 +96,7 @@ export interface CashierSheetProps {
  * till to" from :231-289, :724-753 the Store and Register rows with `StoreRow` from :436-475, :800-821 Sign out), with its English copy (`core.json` `register.*`).
  * Words come from the components catalogue (`cashier_sheet.*`). Not here: v2's in-sheet store and register panes (the app opens its own picker). The app's foot slot replaces the Woo footer.
  */
-export function CashierSheet({ cashier, description, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, store, register, foot, showClose = false, showHeaderClose = true }: CashierSheetProps) {
+export function CashierSheet({ cashier, description, signedInAt, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, store, register, foot, showClose = false, showHeaderClose = true }: CashierSheetProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
   return (
@@ -95,7 +109,9 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
           <Avatar size="xs" tone="primary" testID="cashier-sheet-avatar" aria-hidden src={cashier.avatar} alt={cashier.name} fallback={avatarInitials(cashier.name)} />
           <View className="min-w-0 flex-1 gap-1">
             <DialogTitle numberOfLines={1}>{cashier.name}</DialogTitle>
-            {!!description && <DialogDescription testID="cashier-sheet-description">{description}</DialogDescription>}
+            {signedInAt === undefined
+              ? !!description && <DialogDescription testID="cashier-sheet-description">{description}</DialogDescription>
+              : <HeaderLine description={description} signedInAt={signedInAt} />}
           </View>
           {/* v2's h-ctl gives the control a 44 px touch target in the sheet's corner, as v2. */}
           {showHeaderClose && <DialogClose asChild><IconButton variant="ghost" size="sm" className="absolute right-1 top-1 h-11 w-11" testID="cashier-sheet-x" accessibilityLabel={t('common.close')}><XIcon size={18} /></IconButton></DialogClose>}
