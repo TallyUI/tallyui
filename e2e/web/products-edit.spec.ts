@@ -124,7 +124,8 @@ test('the edit table scrolls sideways at 360 and its rows keep their 1280 height
   expect(Math.abs(narrowHeight - wideHeight)).toBeLessThanOrEqual(0.5);
   expect(await scroll.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 
-  await page.setViewportSize({ width: 1280, height: 800 });
+  // The content is about 1272 px wide on macOS and wider with other fonts, so 1280 px is too close to tell.
+  await page.setViewportSize({ width: 1600, height: 800 });
   await page.reload();
   expect(await scroll.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
 });
