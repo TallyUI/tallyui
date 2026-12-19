@@ -9,11 +9,9 @@ const LIGHT = ['#0031cc', '#00a166', '#d08300', '#a355b4', '#8d94a0'];
 
 export interface RingSegment { key: string; value: number; share: number; dash: number; offset: number }
 
-/** v2 donut.tsx's arcs: one per part with value > 0, in part order. */
+/** Draw positive parts in order, scaled to the larger of their sum and the supplied total. */
 export function ringSegments(parts: { key: string; value: number }[], total: number): RingSegment[] {
-  const arcTotal = parts.some((part) => part.value < 0)
-    ? Math.max(total, parts.reduce((sum, part) => sum + Math.max(0, part.value), 0))
-    : total;
+  const arcTotal = Math.max(total, parts.reduce((sum, part) => sum + Math.max(0, part.value), 0));
   const segments: RingSegment[] = [];
   let before = 0;
   for (const { key, value } of parts) {

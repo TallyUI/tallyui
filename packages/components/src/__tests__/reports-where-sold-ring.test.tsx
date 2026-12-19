@@ -87,6 +87,27 @@ describe('Where sold ring', () => {
     expect(segments[0]).toMatchObject({ share: 1, value: 300 });
   });
 
+  it('ringSegments never passes a full circle when the parts sum past the total', () => {
+    const segments = ringSegments([{ key: 'a', value: 600 }, { key: 'b', value: 900 }], 1000);
+    const C = 2 * Math.PI * 46;
+    expect(segments.reduce((sum, segment) => sum + segment.share, 0)).toBeCloseTo(1, 10);
+    expect(segments[0].share).toBe(600 / 1500);
+    const last = segments[segments.length - 1];
+    expect(-last.offset + last.dash).toBeLessThanOrEqual(C);
+  });
+
+  it('an app-added channel past the gross keeps the ring, centre and head on the channel sum', () => {
+    const channel = [...figures.whereSold.channel, { ...figures.whereSold.channel[1], key: 'web', amountMinor: 1500 }];
+    renderCards({ ...figures, whereSold: { ...figures.whereSold, channel } });
+    expect(screen.getByTestId('card-where-sold-ring').querySelectorAll('circle')).toHaveLength(3);
+    expect(screen.getByTestId('card-where-sold-figure').textContent).toBe(money(4000));
+    const centre = screen.getByTestId('card-where-sold-ring-figure').textContent;
+    expect(centre).toBe(formatMoney({ amount: 4000, currency: 'EUR' }, undefined, { decimals: 0 }));
+    expect(screen.getByTestId('card-where-sold-ring-label').textContent).toBe('3 channels');
+    const segments = ringSegments(channel.map((row) => ({ key: row.key, value: row.amountMinor })), 4000);
+    expect(segments.reduce((sum, segment) => sum + segment.share, 0)).toBeCloseTo(1, 10);
+  });
+
   it('the other cards keep their bar', () => {
     renderCards(figures);
     expect(screen.getByTestId('card-payments').querySelectorAll('circle')).toHaveLength(0);
