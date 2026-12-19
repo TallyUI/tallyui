@@ -65,6 +65,16 @@ describe('useFormatWholeMoney', () => {
     expect(negative).toMatch(/^-/);
     expect(negative).toContain('13');
   });
+
+  it('WM4: uses the provider locale when the store format sets no separators', () => {
+    const money = { amount: 123450, currency: 'EUR' };
+    render(<MoneyFormatProvider locale="de-DE">
+      <WholeProbe money={money} />
+    </MoneyFormatProvider>);
+    const text = screen.getByTestId('whole').textContent;
+    expect(text).toBe(formatMoney(money, 'de-DE', { decimals: 0 }));
+    expect(text).not.toBe(formatMoney(money, 'en-US', { decimals: 0 }));
+  });
 });
 
 describe('useMoneyFormat (#672)', () => {
