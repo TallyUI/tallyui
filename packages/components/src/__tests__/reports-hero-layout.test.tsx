@@ -139,6 +139,30 @@ describe('SalesHero layout and comparison', () => {
     expect(get('hero-bar-9').style.height).toBe('75%');
   });
 
+  it('re-renders each minute so a live day cuts its bars at the new hour', () => {
+    vi.useFakeTimers();
+    try {
+      let clock = new Date('2026-11-11T09:59:30Z');
+      setup(filters, { bucket: 'hour', timezone: 'UTC', now: () => clock });
+      expect(get('hero-bar-9')).toBeTruthy();
+      expect(screen.queryByTestId('hero-bar-10')).toBeNull();
+      expect(screen.queryByTestId('hero-bar-11')).toBeNull();
+      expect(get('hero-bar-slot-10')).toBeTruthy();
+
+      clock = new Date('2026-11-11T10:00:30Z');
+      act(() => { vi.advanceTimersByTime(30_000); });
+      expect(screen.queryByTestId('hero-bar-10')).toBeNull();
+      act(() => { vi.advanceTimersByTime(30_000); });
+      expect(get('hero-bar-10')).toBeTruthy();
+      expect(screen.queryByTestId('hero-bar-slot-10')).toBeNull();
+      expect(screen.queryByTestId('hero-bar-11')).toBeNull();
+      expect(screen.queryByTestId('hero-bar-23')).toBeNull();
+      expect(get('hero-bar-slot-11')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('draws every hour of a past day even with a clock', () => {
     setup(filters, { bucket: 'hour', timezone: 'UTC', now: () => new Date('2026-11-12T09:30:00Z') });
     fireEvent.click(get('hero-chart-toggle-running'));

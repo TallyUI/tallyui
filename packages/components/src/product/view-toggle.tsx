@@ -1,8 +1,8 @@
-import type { JSX } from 'react';
+import { useRef, type JSX } from 'react';
 import { Pressable, Text, View, type ViewProps } from 'react-native';
 import { cn } from '@tallyui/theme';
 import type { CatalogueView } from '@tallyui/pos';
-import { spacePressProps } from '../lib/space-press';
+import { radioRovingProps } from '../lib/radio-roving';
 import { MinTargetBand } from '../scale/min-target';
 import { IconButton } from '../ui/icon-button';
 import { ViewGridIcon } from '../ui/icon/view-grid-icon';
@@ -25,6 +25,7 @@ export interface ViewToggleProps extends Omit<ViewProps, 'children'> {
 
 export function ViewToggle({ value, onChange, labels, className, variant, ...viewProps }: ViewToggleProps): JSX.Element {
   const t = useT();
+  const refs = { grid: useRef<View>(null), table: useRef<View>(null) };
   if (variant === 'icon') {
     const next = value === 'table' ? 'grid' : 'table';
     const label = labels?.[next] ?? t(next === 'grid' ? 'pos_products.switch_to_grid_view' : 'pos_products.switch_to_table_view');
@@ -52,7 +53,9 @@ export function ViewToggle({ value, onChange, labels, className, variant, ...vie
         const choose = () => { if (!selected) onChange(view); };
         return (
           <Pressable key={view} role="radio" aria-checked={selected} testID={`view-toggle-${view}`}
-            accessibilityLabel={label} onPress={choose} {...spacePressProps(choose)}
+            ref={refs[view]} accessibilityLabel={label} onPress={choose}
+            {...radioRovingProps({ options: ['grid', 'table'], option: view, selected: value,
+              choose: (next) => { if (next !== value) onChange(next); }, refs })}
             className={cn('px-3 py-2', view === 'grid' ? 'rounded-l-md' : 'rounded-r-md', selected ? 'bg-primary' : 'bg-card')}>
             <Text className={cn('text-sm font-medium', selected ? 'text-primary-foreground' : 'text-foreground')}>{label}</Text>
             <MinTargetBand />
