@@ -126,7 +126,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     if (showSku && skuText.trim().length > skuMaxLength) {
       return setError(t('pos_cart.sku_too_long', { max: skuMaxLength }));
     }
-    if (name.trim() !== (initial?.name ?? '') && name.trim().length > ORDER_NAME_MAX) {
+    if (name.trim() !== (initial?.name ?? '').trim() && name.trim().length > ORDER_NAME_MAX) {
       return setError(t('pos_cart.name_too_long', { max: ORDER_NAME_MAX }));
     }
     // v2's fee rules (add-fee.tsx:48-55): `pos_cart.fee_amount_negative`, and zero refused with

@@ -1100,6 +1100,15 @@ describe('ChargeForm reads the store money format (#1086)', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
+    it('K-CAP8b: an unchanged padded initial name over 255 is applied', () => {
+      const name = ' ' + 'F'.repeat(300) + ' ';
+      const onApply = sku({ kind: 'fee', initial: { name, amountMinor: 100 } });
+      input('Amount', '2');
+      click('Save');
+      expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ name: 'F'.repeat(300) }));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
     it('K-CAP9: an edited name over 255 is refused even when the initial name was long', () => {
       const onApply = sku({ kind: 'fee', initial: { name: 'F'.repeat(300), amountMinor: 100 } });
       input('Fee Name', 'G'.repeat(256));
