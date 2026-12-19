@@ -14,8 +14,8 @@ import { ProductStockBadge } from './product-stock-badge';
 import { EditablePriceCell, EditableStockCell } from './products-screen-edit-cells';
 import type { ProductTableColumn } from './product-table';
 
-// v2's Products screen thumbnail, about 48 px.
-const IMAGE_SIZE = 48;
+// v2's Products thumbnail is `h-20` (80 px) in components/product/image.tsx.
+const IMAGE_SIZE = 80;
 // The ids productSortValue knows (PRODUCT_SORT_FIELDS); image and stockStatus stay unsortable.
 const SORTABLE = new Set(['name', 'stock', 'category', 'price']);
 
@@ -30,7 +30,7 @@ function VariationCount({ count, groups }: { count: number; groups: VariantOptio
         </Text>
       ) : null)}
       <HStack space="none" testID="product-variations" className="mt-1 items-center gap-1">
-        <Text testID="product-variation-count" className="text-xs text-muted-foreground">{t('products.n_variations', { count })}</Text>
+        <Text testID="product-variation-count" className="text-sm text-muted-foreground">{t('products.n_variations', { count })}</Text>
         <ChevronRightIcon size={14} className="text-muted-foreground" />
       </HStack>
     </>
@@ -40,12 +40,12 @@ function VariationCount({ count, groups }: { count: number; groups: VariantOptio
 function ReadOnlyStock({ quantity }: { quantity: number | undefined }) {
   const t = useT();
   return (
-    <VStack space="none" className="gap-1">
+    <VStack space="none" className="items-center gap-1">
       <Text testID="product-stock-quantity">{quantity === undefined ? '—' : String(quantity)}</Text>
       {/* Read-only, unlike v2's editable field and switch: edits go through each platform's own API (a later row). */}
       <HStack space="none" className="items-center gap-1.5">
         <Switch size="sm" disabled checked={quantity !== undefined} testID="product-manage-stock" accessibilityLabel={t('products_screen.manage')} />
-        <Text className="text-xs text-muted-foreground">{t('products_screen.manage')}</Text>
+        <Text className="text-sm text-muted-foreground">{t('products_screen.manage')}</Text>
       </HStack>
     </VStack>
   );
@@ -65,8 +65,9 @@ export function productsScreenColumns(
   const t = options?.t ?? ((key: keyof typeof en) => en[key]);
   const edit = options?.edit;
   const columns: ProductTableColumn[] = [
-    { id: 'image', header: t('common.image'), hideHeader: true, flex: 0.6, resizable: false,
-      render: (doc) => <ProductImage doc={doc} size={IMAGE_SIZE} showPlaceholder className="rounded-md" /> },
+    // Fixed width: the thumb plus the cell's px-3 on both sides (12 + 12), so the centred thumb fills it.
+    { id: 'image', header: t('common.image'), hideHeader: true, width: IMAGE_SIZE + 24, align: 'center', resizable: false,
+      render: (doc) => <ProductImage doc={doc} size={IMAGE_SIZE} contentFit="contain" showPlaceholder className="rounded-md" /> },
     { id: 'name', header: t('common.product'), flex: 3, render: (doc) => {
       const count = traits.getVariantCount(doc);
       return (
@@ -76,7 +77,7 @@ export function productsScreenColumns(
         </VStack>
       );
     } },
-    { id: 'stock', header: t('common.stock'), flex: 1.5, render: (doc) => {
+    { id: 'stock', header: t('common.stock'), flex: 1.5, align: 'center', render: (doc) => {
       if (edit) return <EditableStockCell doc={doc} edit={edit} traits={traits} />;
       // "Manages stock" from the core contract, not a new trait: getStock's quantity is "the total on hand when every
       // variant is tracked, else undefined" (packages/core/src/types/traits/product.ts, getStock).
