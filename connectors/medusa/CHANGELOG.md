@@ -1,5 +1,11 @@
 # @tallyui/connector-medusa
 
+## 6.49.1
+
+### Patch Changes
+
+- @tallyui/core@6.49.1
+
 ## 6.49.0
 
 ### Patch Changes
