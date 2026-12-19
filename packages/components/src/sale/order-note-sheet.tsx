@@ -62,6 +62,9 @@ export interface OrderNoteSheetProps {
   actions?: ReactNode;
 }
 
+/** v2's property key (text/ladder.ts:14 key) is 13 px, regular and muted. Label already sets text-sm. */
+const KEY_LABEL = 'font-normal text-muted-foreground';
+
 /** v2's form row (note.jpg): the label in a 128 px column left of its field, 12 px apart; stacked on a phone. */
 function FieldRow({ phone, testID, label, children }: { phone: boolean; testID: string; label: ReactNode; children: ReactNode }): JSX.Element {
   return <View testID={testID} className={phone ? 'gap-2' : 'flex-row items-start gap-3'}>
@@ -129,7 +132,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
     <Dialog open onOpenChange={onOpenChange}>
       {/* v2 opens the order sheet away from the cart so the cart's note row stays in view. */}
       <NoteSheetFrame phone={phone} json={json} onClose={() => onOpenChange(false)} onPrint={onPrint} side={side} actions={actions}>
-        <FieldRow phone={phone} testID="order-note-row" label={<Label nativeID="order-note-label">{name}</Label>}>
+        <FieldRow phone={phone} testID="order-note-row" label={<Label nativeID="order-note-label" className={KEY_LABEL}>{name}</Label>}>
           <Textarea testID="order-note-input" value={value} onChangeText={onChangeText}
             accessibilityLabel={name} accessibilityLabelledBy="order-note-label"
             placeholder={label == null ? t('pos_cart.add_customer_note') : t('pos_cart.add_label', { label: label.toLowerCase() })} />
@@ -137,19 +140,19 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
         {taxExempt ? <View className="gap-1">
           <View testID="order-tax-exempt-row" className="flex-row items-center justify-between gap-3">
             <View className="min-w-0 flex-1 gap-1">
-              <Label nativeID="order-tax-exempt-label">{t('common.tax_exempt')}</Label>
+              <Label nativeID="order-tax-exempt-label" className={KEY_LABEL}>{t('common.tax_exempt')}</Label>
               <Text className="text-sm text-muted-foreground">{t('pos_cart.tax_exempt_hint')}</Text>
             </View>
             <Switch testID="order-tax-exempt-switch" accessibilityLabel={t('common.tax_exempt')} accessibilityLabelledBy="order-tax-exempt-label"
               checked={taxExempt.checked} onCheckedChange={taxExempt.onCheckedChange} />
           </View>
           {taxExempt.checked && taxExemptReason ? <>
-            <FieldRow phone={phone} testID="order-tax-exempt-reason-row" label={<Label nativeID="order-tax-exempt-reason-label">{reasonLabel}</Label>}>
+            <FieldRow phone={phone} testID="order-tax-exempt-reason-row" label={<Label nativeID="order-tax-exempt-reason-label" className={KEY_LABEL}>{reasonLabel}</Label>}>
               <Textarea testID="order-tax-exempt-reason-input" maxLength={200} value={taxExemptReason.text}
                 accessibilityLabel={reasonLabel} accessibilityLabelledBy="order-tax-exempt-reason-label"
                 onChangeText={(text) => taxExemptReason.onChange({ text, certificateId: taxExemptReason.certificateId })} />
             </FieldRow>
-            <FieldRow phone={phone} testID="order-tax-exempt-certificate-row" label={<Label nativeID="order-tax-exempt-certificate-label">{t('pos_cart.certificate_number_optional')}</Label>}>
+            <FieldRow phone={phone} testID="order-tax-exempt-certificate-row" label={<Label nativeID="order-tax-exempt-certificate-label" className={KEY_LABEL}>{t('pos_cart.certificate_number_optional')}</Label>}>
               <Input><Input.Field testID="order-tax-exempt-certificate-input" maxLength={64} value={taxExemptReason.certificateId}
                 accessibilityLabel={t('pos_cart.certificate_number_optional')} accessibilityLabelledBy="order-tax-exempt-certificate-label"
                 onChangeText={(certificateId) => taxExemptReason.onChange({ text: taxExemptReason.text, certificateId })} /></Input>
@@ -164,7 +167,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
             <Label testID="order-custom-fields-heading" nativeID="order-custom-fields-label">{t('common.custom_fields')}</Label> : null}
           {customFields.entries.map((entry, index) => entry.key.startsWith('_') ? null :
             <View key={entry.key} className="flex-row items-center gap-3">
-              <Text className={phone ? 'flex-1' : 'w-32 shrink-0'} testID={`order-custom-field-key-${index}`}>{entry.key}</Text>
+              <Text className={phone ? 'flex-1 text-sm text-muted-foreground' : 'w-32 shrink-0 text-sm text-muted-foreground'} testID={`order-custom-field-key-${index}`}>{entry.key}</Text>
               <Input className="flex-1" disabled={customFields.readOnly}><Input.Field testID={`order-custom-field-value-${index}`} accessibilityLabel={entry.key} aria-disabled={customFields.readOnly}
                 value={entry.value} maxLength={ORDER_NOTE_MAX} onChangeText={(text) => customFields.onSet(entry.key, text)} /></Input>
               {customFields.readOnly ? null : <Button variant="ghost" size="sm" testID={`order-custom-field-remove-${index}`} accessibilityLabel={t('common.remove_2', { name: entry.key })}
@@ -172,7 +175,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
             </View>)}
           {/* v2's meta-data-form.tsx "Hidden fields" row; its rows open read-only here, as TallyUI refuses every "_" write. */}
           {hiddenCount > 0 ? <View className="flex-row items-center gap-3" testID="order-hidden-fields">
-            <Text testID="order-hidden-fields-label" className={phone ? undefined : 'w-32 shrink-0'}>{t('common.hidden_fields')}</Text>
+            <Text testID="order-hidden-fields-label" className={phone ? 'text-sm text-muted-foreground' : 'w-32 shrink-0 text-sm text-muted-foreground'}>{t('common.hidden_fields')}</Text>
             <Text testID="order-hidden-fields-count" className="flex-1 text-muted-foreground">{t('pos_cart.fields_count', { count: hiddenCount })}</Text>
             <Button variant="link" size="sm" testID="order-hidden-fields-toggle" aria-expanded={hiddenOpen}
               accessibilityLabel={hiddenOpen ? t('pos_cart.hide_hidden_fields') : t('pos_cart.show_hidden_fields')}
@@ -180,7 +183,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
           </View> : null}
           {hiddenOpen ? customFields.entries.map((entry, index) => entry.key.startsWith('_') ?
             <View key={entry.key} className="flex-row items-center gap-3 pl-4">
-              <Text className={phone ? 'flex-1' : 'w-32 shrink-0'} testID={`order-hidden-field-key-${index}`}>{entry.key}</Text>
+              <Text className={phone ? 'flex-1 text-sm text-muted-foreground' : 'w-32 shrink-0 text-sm text-muted-foreground'} testID={`order-hidden-field-key-${index}`}>{entry.key}</Text>
               <Text className="flex-1 text-muted-foreground" testID={`order-hidden-field-value-${index}`}>{entry.value}</Text>
             </View> : null) : null}
           {customFields.readOnly ? <Text testID="order-custom-fields-read-only" className="text-sm text-muted-foreground">{t('pos_cart.custom_fields_read_only')}</Text>

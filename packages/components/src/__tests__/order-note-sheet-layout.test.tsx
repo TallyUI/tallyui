@@ -110,6 +110,26 @@ it('NL5 puts custom field keys and Hidden fields in the label column on a wide w
   expect(classes(screen.getByTestId('order-hidden-fields-label'))).not.toContain('w-32');
 });
 
+it("NK1: Order details uses v2's muted 13 px regular property keys on wide windows and phones", () => {
+  const customFields = { entries: [{ key: 'Table', value: '12' }, { key: '_secret', value: 'x' }], onSet: vi.fn(() => true) };
+  for (const isPhone of [false, true]) {
+    if (isPhone) Object.assign(dimensions, phone);
+    renderSheet({ ...exempt, customFields });
+    fireEvent.click(screen.getByTestId('order-hidden-fields-toggle'));
+    const labels = ['Customer note', 'Tax exempt', 'Exemption reason', 'Certificate number (optional)'].map(text => screen.getByText(text));
+    const fields = ['order-custom-field-key-0', 'order-hidden-fields-label', 'order-hidden-field-key-1'].map(id => screen.getByTestId(id));
+    for (const label of labels) expect(classes(label)).toContain('font-normal');
+    for (const key of [...labels, ...fields]) {
+      const ink = classes(key);
+      expect(ink).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
+      expect(ink).not.toContain('font-medium');
+      expect(ink).not.toContain('text-foreground');
+      expect(ink).not.toContain('text-base');
+    }
+    cleanup();
+  }
+});
+
 const actions = <Button testID="host-void"><Text>Void</Text></Button>;
 function footerButtons(footer: HTMLElement) {
   return within(footer).getAllByRole('button').map((button) => button.getAttribute('data-testid'));

@@ -80,6 +80,18 @@ describe('DiscountForm', () => {
     expect(classes(screen.getByRole('textbox'))).toContain('bg-background');
   });
 
+  it("NK2: the dialog Amount and Coupon keys use v2's muted 13 px property key style", () => {
+    render(<><DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} /><PortalHost /></>);
+    for (const name of ['Amount', 'Coupon']) {
+      if (name === 'Coupon') fireEvent.click(screen.getByTestId('add-discount-kind-coupon'));
+      const key = screen.getAllByText(name).find(node => classes(node).includes('w-32'));
+      const ink = classes(key!);
+      expect(ink).toEqual(expect.arrayContaining(['w-32', 'text-sm', 'text-muted-foreground']));
+      expect(ink).not.toContain('text-base');
+      expect(ink).not.toContain('text-foreground');
+    }
+  });
+
   it('applying a valid entry calls onApply and closes the form', () => {
     const onApply = vi.fn().mockReturnValue(null);
     const onClose = vi.fn();

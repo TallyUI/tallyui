@@ -102,3 +102,21 @@ test("S7: the cart foot's ⋮ and Checkout sit 8 px apart, as v2's sale-wide", a
   const checkout = (await page.getByTestId('cart-checkout').boundingBox())!;
   expect(Math.abs(checkout.x - (more.x + more.width) - 8)).toBeLessThanOrEqual(1);
 });
+
+test("S8: Order details keys are v2's muted 13 px regular property keys", async ({ page }) => {
+  await page.goto('/pos/sale-note');
+  await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+  await page.getByTestId('cart-foot-more').click();
+  const taxRow = page.getByTestId('order-tax-exempt-row');
+  const hint = taxRow.getByText('Removes all tax from this order, including fees and shipping.', { exact: true });
+  const title = page.getByTestId('order-note-sheet').getByText('Order details', { exact: true });
+  const hintColor = await hint.evaluate(el => getComputedStyle(el).color);
+  const titleColor = await title.evaluate(el => getComputedStyle(el).color);
+  for (const key of [page.getByTestId('order-note-row').getByText('Customer note', { exact: true }), taxRow.getByText('Tax exempt', { exact: true })]) {
+    await expect(key).toHaveCSS('font-weight', '400');
+    expect(await key.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(13, 1);
+    const color = await key.evaluate(el => getComputedStyle(el).color);
+    expect(color).toBe(hintColor);
+    expect(color).not.toBe(titleColor);
+  }
+});
