@@ -27,3 +27,24 @@ for (const [width, height] of [[1280, 800], [360, 740]] as const) {
     }
   });
 }
+
+// v2 cart/tabs.tsx keeps the current tab in view while the strip overflows: a wide window centres the pressed tab.
+test('the pressed tab scrolls into view at 1280x800', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/open-sale-tabs');
+  const strip = page.getByTestId('open-sale-tabs').first();
+  const tablist = strip.locator('[role="tablist"]');
+  await expect(strip.getByTestId('open-sales-count'), 'the 480 px strip\'s tabs do not overflow').toBeVisible();
+  const inside = async (testID: string) => {
+    const [a, b] = [await strip.getByTestId(testID).boundingBox(), await tablist.boundingBox()];
+    return !!a && !!b && a.x >= b.x - 1 && a.x + a.width <= b.x + b.width + 1;
+  };
+  // dispatchEvent presses without Playwright's own scroll into view, so only the strip can bring the tab in.
+  await strip.getByTestId('open-sale-tab-5').dispatchEvent('click');
+  await expect(strip.getByTestId('open-sale-tab-5')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => inside('open-sale-tab-5')).toBe(true);
+  await strip.screenshot({ path: testInfo.outputPath('2026-12-19-tabs-visible-1280.png') });
+  await strip.getByTestId('open-sale-tab-1').dispatchEvent('click');
+  await expect(strip.getByTestId('open-sale-tab-1')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => inside('open-sale-tab-1')).toBe(true);
+});
