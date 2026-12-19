@@ -263,6 +263,23 @@ test.describe('OrderTable (v2 orders list)', () => {
     expect((await glyph.locator('svg').boundingBox())!.width).toBe(18);
   });
 
+  test('(e17) Sync sits after the count below the card and leaves the count unchanged', async ({ page }) => {
+    const sync = page.getByTestId('orders-sync');
+    const showing = page.getByTestId('orders-showing');
+    await expect(sync).toBeVisible();
+    await expect(sync).toHaveAccessibleName('Sync');
+    const button = (await sync.boundingBox())!;
+    const count = (await showing.boundingBox())!;
+    const card = (await page.getByTestId('orders-card').boundingBox())!;
+    expect(button.x).toBeGreaterThanOrEqual(count.x + count.width);
+    expect(Math.abs(button.y + button.height / 2 - (count.y + count.height / 2))).toBeLessThanOrEqual(4);
+    expect(button.y).toBeGreaterThanOrEqual(card.y + card.height);
+    expect(button.y + button.height).toBeLessThan(card.y + card.height + 60);
+    const before = await showing.innerText();
+    await sync.click();
+    await expect(showing).toHaveText(before);
+  });
+
   test('(e16) an unmapped created_via word draws v2\'s help glyph inside its 46 px column, on one line', async ({ page }) => {
     const glyph = page.getByTestId('store-order-created-via-ord_1004');
     await expect(glyph).toHaveAttribute('aria-label', 'rest-api');
