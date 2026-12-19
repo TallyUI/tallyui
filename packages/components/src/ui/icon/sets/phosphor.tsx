@@ -148,6 +148,14 @@ function PhosphorCopy(props: SvgProps) {
   );
 }
 
+function PhosphorCurrency(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M207.58 63.84C186.85 53.48 159.33 48 128 48s-58.85 5.48-79.58 15.84S16 88.78 16 104v48c0 15.22 11.82 29.85 32.42 40.16S96.67 208 128 208s58.85-5.48 79.58-15.84S240 167.22 240 152v-48c0-15.22-11.82-29.85-32.42-40.16M128 64c62.64 0 96 23.23 96 40s-33.36 40-96 40s-96-23.23-96-40s33.36-40 96-40m-8 95.86v32c-19-.62-35-3.42-48-7.49v-31.32a203.4 203.4 0 0 0 48 6.81m16 0a203.4 203.4 0 0 0 48-6.81v31.31c-13 4.07-29 6.87-48 7.49ZM32 152v-18.47a83 83 0 0 0 16.42 10.63c2.43 1.21 5 2.35 7.58 3.43V178c-15.83-7.84-24-17.71-24-26m168 26v-30.41c2.61-1.08 5.15-2.22 7.58-3.43A83 83 0 0 0 224 133.53V152c0 8.29-8.17 18.16-24 26" />
+    </Svg>
+  );
+}
+
 function PhosphorCustomer(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
@@ -192,6 +200,14 @@ function PhosphorEdit(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
       <Path fill="currentColor" d="m227.31 73.37l-44.68-44.69a16 16 0 0 0-22.63 0L36.69 152A15.86 15.86 0 0 0 32 163.31V208a16 16 0 0 0 16 16h44.69a15.86 15.86 0 0 0 11.31-4.69L227.31 96a16 16 0 0 0 0-22.63M51.31 160L136 75.31L152.69 92L68 176.68ZM48 179.31L76.69 208H48Zm48 25.38L79.31 188L164 103.31L180.69 120Zm96-96L147.31 64l24-24L216 84.68Z" />
+    </Svg>
+  );
+}
+
+function PhosphorFeatured(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M239.18 97.26A16.38 16.38 0 0 0 224.92 86l-59-4.76l-22.78-55.09a16.36 16.36 0 0 0-30.27 0L90.11 81.23L31.08 86a16.46 16.46 0 0 0-9.37 28.86l45 38.83L53 211.75a16.38 16.38 0 0 0 24.5 17.82l50.5-31.08l50.53 31.08A16.4 16.4 0 0 0 203 211.75l-13.76-58.07l45-38.83a16.43 16.43 0 0 0 4.94-17.59m-15.34 5.47l-48.7 42a8 8 0 0 0-2.56 7.91l14.88 62.8a.37.37 0 0 1-.17.48c-.18.14-.23.11-.38 0l-54.72-33.65a8 8 0 0 0-8.38 0l-54.72 33.67c-.15.09-.19.12-.38 0a.37.37 0 0 1-.17-.48l14.88-62.8a8 8 0 0 0-2.56-7.91l-48.7-42c-.12-.1-.23-.19-.13-.5s.18-.27.33-.29l63.92-5.16a8 8 0 0 0 6.72-4.94l24.62-59.61c.08-.17.11-.25.35-.25s.27.08.35.25L153 91.86a8 8 0 0 0 6.75 4.92l63.92 5.16c.15 0 .24 0 .33.29s0 .4-.16.5" />
     </Svg>
   );
 }
@@ -436,6 +452,14 @@ function PhosphorViewList(props: SvgProps) {
   );
 }
 
+function PhosphorWarehouse(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M240 184h-8V57.9l9.67-2.08a8 8 0 1 0-3.35-15.64l-224 48A8 8 0 0 0 16 104a8 8 0 0 0 1.69-.18l6.31-1.35V184h-8a8 8 0 0 0 0 16h224a8 8 0 0 0 0-16M40 99l176-37.67V184h-24v-56a8 8 0 0 0-8-8H72a8 8 0 0 0-8 8v56H40Zm136 53H80v-16h96Zm-96 16h96v16H80Z" />
+    </Svg>
+  );
+}
+
 function PhosphorWarning(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
@@ -464,12 +488,14 @@ export const phosphorIconSet: Required<IconSet> = {
   chevronUp: PhosphorChevronUp,
   close: PhosphorClose,
   copy: PhosphorCopy,
+  currency: PhosphorCurrency,
   customer: PhosphorCustomer,
   customers: PhosphorCustomers,
   desktop: PhosphorDesktop,
   discount: PhosphorDiscount,
   dragHandle: PhosphorDragHandle,
   edit: PhosphorEdit,
+  featured: PhosphorFeatured,
   filters: PhosphorFilters,
   gift: PhosphorGift,
   health: PhosphorHealth,
@@ -500,5 +526,6 @@ export const phosphorIconSet: Required<IconSet> = {
   trash: PhosphorTrash,
   viewGrid: PhosphorViewGrid,
   viewList: PhosphorViewList,
+  warehouse: PhosphorWarehouse,
   warning: PhosphorWarning,
 };

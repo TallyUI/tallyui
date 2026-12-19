@@ -166,6 +166,17 @@ function TablerCopy(props: SvgProps) {
   );
 }
 
+function TablerCurrency(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
+        <Path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0" />
+        <Path d="M14.8 9A2 2 0 0 0 13 8h-2a2 2 0 1 0 0 4h2a2 2 0 1 1 0 4h-2a2 2 0 0 1-1.8-1M12 7v10" />
+      </G>
+    </Svg>
+  );
+}
+
 function TablerCustomer(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -217,6 +228,14 @@ function TablerEdit(props: SvgProps) {
         <Path d="M7 7H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-1" />
         <Path d="M20.385 6.585a2.1 2.1 0 0 0-2.97-2.97L9 12v3h3zM16 5l3 3" />
       </G>
+    </Svg>
+  );
+}
+
+function TablerFeatured(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="m12 17.75l-6.172 3.245l1.179-6.873l-5-4.867l6.9-1l3.086-6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873z" />
     </Svg>
   );
 }
@@ -491,6 +510,18 @@ function TablerViewList(props: SvgProps) {
   );
 }
 
+function TablerWarehouse(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
+        <Path d="M3 21V8l9-4l9 4v13" />
+        <Path d="M13 13h4v8H7v-6h6" />
+        <Path d="M13 21v-9a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v3" />
+      </G>
+    </Svg>
+  );
+}
+
 function TablerWarning(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -519,12 +550,14 @@ export const tablerIconSet: Required<IconSet> = {
   chevronUp: TablerChevronUp,
   close: TablerClose,
   copy: TablerCopy,
+  currency: TablerCurrency,
   customer: TablerCustomer,
   customers: TablerCustomers,
   desktop: TablerDesktop,
   discount: TablerDiscount,
   dragHandle: TablerDragHandle,
   edit: TablerEdit,
+  featured: TablerFeatured,
   filters: TablerFilters,
   gift: TablerGift,
   health: TablerHealth,
@@ -555,5 +588,6 @@ export const tablerIconSet: Required<IconSet> = {
   trash: TablerTrash,
   viewGrid: TablerViewGrid,
   viewList: TablerViewList,
+  warehouse: TablerWarehouse,
   warning: TablerWarning,
 };
