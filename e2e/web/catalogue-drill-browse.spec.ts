@@ -5,8 +5,13 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/pos/catalogue-drill-browse');
     await expect(page.getByTestId('category-tile-15')).toBeVisible();
+    // CAT-PILL-HIDE-IN-LEVEL (v2 filter-bar.tsx:511): the Category pill shows at the root and folds away inside a level.
+    const categoryPill = page.getByTestId('filter-chip-category');
+    await expect(categoryPill).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`catalogue-drill-browse-root-${width}.png`) });
     await page.getByTestId('category-tile-15').click();
+    await expect(categoryPill).toHaveCount(0);
+    await expect(page.getByTestId('filter-chip-tag')).toBeVisible();
     await page.getByTestId('product-tile-Tee').click();
     await expect(page.getByTestId('variation-tile-81-photo')).toBeVisible();
     await expect(page.getByTestId('variation-tile-81-square')).toBeVisible();
@@ -25,6 +30,7 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     await expect(page.getByTestId('filter-chip-featured')).toHaveAttribute('aria-disabled', 'true');
     await expect(page.getByTestId('filter-chip-inStock')).not.toHaveAttribute('aria-disabled', 'true');
     await expect(back).toHaveText('Clothing');
+    await expect(categoryPill).toHaveCount(0);
     if (width === 1280) {
       await expect(page.getByTestId('products-breadcrumb-root')).toHaveText('Categories');
       await expect(page.getByTestId('products-breadcrumb-here')).toHaveText('Tee');
@@ -36,6 +42,7 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     await back.click();
     await expect(page.getByTestId('category-level-parent')).toBeVisible();
     await expect(page.getByTestId('filter-chip-featured')).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(categoryPill).toHaveCount(0);
   });
 }
 

@@ -201,7 +201,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   showFilterBar?: boolean;
   /** Which chips the bar shows. Default ['inStock']; Catalogue applies In Stock, Featured and On Sale itself.
    * Featured is drawn only when the traits have getFeatured; On Sale is drawn only when salePrices is not false.
-   * Category, Tag and Brand are drawn only with a `filterTerms` entry or `onFilterTermPress`, and Catalogue does not apply them. */
+   * Category, Tag and Brand are drawn only with a `filterTerms` entry or `onFilterTermPress`, and Catalogue does not apply them.
+   * In the tiles browse the Category pill is not drawn inside an open level unless the app's Category pick (`filterTerms.category.value`) is set. */
   filterChips?: readonly ProductFilterChip[];
   /** With showFilterBar, the app's Category, Tag and Brand pickers (ProductFilterBar `terms`): a chip listed in `filterChips`
    *  with an entry here opens a searchable single-select picker of the app's terms. Catalogue does not apply these picks;
@@ -785,7 +786,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           wrap={filterBarWrap} chipIcon={filterChipIcon} groupIcon={filterGroupIcon}
           chipMenu={filterChipMenu} groupMenu={filterGroupMenu}
           chips={filterChips.filter((chip) => (chip !== 'featured' || traits.getFeatured !== undefined)
-            && (chip !== 'onSale' || traits.salePrices !== false))}
+            && (chip !== 'onSale' || traits.salePrices !== false)
+            // v2 filter-bar.tsx:511: the open level is the place, so its Category pill folds away; an app Category pick keeps it.
+            && (chip !== 'category' || !level || filterTerms?.category?.value !== undefined))}
           termGroups={termGroups.length > 0 ? termGroups.map((group) => ({
             id: group.id, label: group.name, options: group.terms.map((term) => ({ value: term.id, label: term.name })),
             value: activeTerms.find(([id]) => id === group.id)?.[1], onChange: (term: string | undefined) => pickTerm(group.id, term),
