@@ -6,7 +6,7 @@ import type { OrderFilterValue } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderFilterBar, type OrderFilterBarProps, type OrderFilterPill } from '../order/order-filter-bar';
 import { rangeLabel } from '../reports/date-range-menu';
-import { renderedClassName } from './fiber';
+import { renderedClasses, renderedClassName } from './fiber';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 let dimensions = tablet;
@@ -95,6 +95,24 @@ describe('OrderFilterBar', () => {
       'order-filter-cashier', 'order-filter-store', 'order-filter-register', 'order-filter-date']);
     expect(chipIds().map((id) => screen.getByTestId(id!).textContent)).toEqual(['Status', 'Payment Method',
       'Select Customer', 'Select Cashier', 'Created via', 'Select register', 'Date range']);
+  });
+
+  it('PE2: only a set pill draws its frame in the selected fill colour', () => {
+    setup({ value: { status: 'completed' } });
+    const [on, off] = ['order-filter-status', 'order-filter-payment-method'].map((id) => {
+      let frame = screen.getByTestId(id).parentElement;
+      while (frame && frame !== document.documentElement) {
+        const classes = renderedClasses(frame);
+        if (classes.includes('rounded-full')) return classes;
+        frame = frame.parentElement;
+      }
+      throw new Error(`Missing pill frame for ${id}`);
+    });
+    expect(on).toContain('border-selected');
+    expect(on).toContain('bg-selected');
+    expect(on).not.toContain('border-primary/30');
+    expect(off).toContain('border-border');
+    expect(off).not.toContain('border-selected');
   });
 
   it('SC1: select pills draw no chevron, off or on', () => {

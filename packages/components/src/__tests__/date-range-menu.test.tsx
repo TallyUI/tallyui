@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DateRangeMenu, type DateRangeMenuProps } from '../reports/date-range-menu';
+import { renderedClasses } from './fiber';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 let dimensions = tablet;
@@ -60,6 +61,19 @@ describe('DateRangeMenu', () => {
     const pill = pills.getByTestId('reports-period-today');
     expect(pill.getAttribute('aria-selected')).toBe('true');
     textBase(within(pill).getByText('Today', { exact: true }));
+  });
+
+  it('PE4: the selected phone preset draws its edge in the selected fill colour', () => {
+    dimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
+    open();
+    const pills = within(screen.getByTestId('reports-period-presets'));
+    const selected = renderedClasses(pills.getByTestId('reports-period-today'));
+    const unselected = renderedClasses(pills.getByTestId('reports-period-yesterday'));
+    expect(selected).toContain('border-selected');
+    expect(selected).toContain('bg-selected');
+    expect(selected).not.toContain('border-primary/30');
+    expect(unselected).toContain('border-border');
+    expect(unselected).toContain('bg-card');
   });
 
   it('DP1: groups all six phone presets in the row without a heading', () => {

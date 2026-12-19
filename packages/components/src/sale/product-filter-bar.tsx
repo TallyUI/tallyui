@@ -202,7 +202,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
       <Pressable testID={`filter-chip-${chip}`} role="button" aria-pressed={isToggle(chip) ? on : undefined} {...menu}
         onPress={() => (isToggle(chip) ? onChange({ ...value, [chip]: !value[chip] }) : onTermPress?.(chip))}
         className={cn('min-h-11 flex-row items-center gap-1.5 rounded-full border px-3',
-          on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
+          on ? 'border-selected bg-selected' : 'border-border bg-card')}>
         {iconFor(chip, on, chipIcon?.(chip))}
         <Text className={cn('text-base', on ? 'text-primary' : 'text-foreground')}>{t(LABELS[chip])}</Text>
         {on && chip === 'inStock' ? <View className="text-primary"><XIcon size={14} className="text-primary" /></View> : null}

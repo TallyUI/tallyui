@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, type ProductTermFilter } from '../sale/product-filter-bar';
 import { ComboboxTrigger } from '../ui/combobox';
-import { findFiber, renderedClassName, renderedProp } from './fiber';
+import { findFiber, renderedClasses, renderedClassName, renderedProp } from './fiber';
 
 afterEach(() => cleanup());
 
@@ -71,6 +71,22 @@ describe('ProductFilterBar', () => {
       expect((container.firstChild as HTMLElement).innerHTML).toBe(expected);
       unmount();
     }
+  });
+
+  it('PE1: In Stock draws its edge in the selected fill colour only when on', () => {
+    const { rerender } = render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
+    const on = renderedClasses(screen.getByTestId('filter-chip-inStock'));
+    expect(on).toContain('border-selected');
+    expect(on).toContain('bg-selected');
+    expect(on).not.toContain('border-primary/30');
+    expect(on).not.toContain('bg-primary/10');
+    expect(on).not.toContain('border-border');
+
+    rerender(<ProductFilterBar value={{ ...DEFAULT_PRODUCT_FILTERS, inStock: false }} onChange={vi.fn()} />);
+    const off = renderedClasses(screen.getByTestId('filter-chip-inStock'));
+    expect(off).toContain('border-border');
+    expect(off).toContain('bg-card');
+    expect(off).not.toContain('border-selected');
   });
 
   it('toggles a chip into the filters passed out', () => {
