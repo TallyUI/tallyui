@@ -287,6 +287,22 @@ describe('CashierSheet', () => {
     });
     const text = (testID: string) => screen.getByTestId(testID).textContent;
 
+    describe('CASHIER-FIGURES-BOLD', () => {
+      it('F1: Your sales today uses bold tabular figures', () => {
+        show({ salesToday: { amountMinor: 1200, currency: 'EUR' } });
+        const classes = renderedClasses(screen.getByText(formatMoney({ amount: 1200, currency: 'EUR' })!));
+        expect(classes).toEqual(expect.arrayContaining(['font-bold', 'text-xl', 'tabular-nums']));
+        expect(classes).not.toContain('font-semibold');
+      });
+
+      it('F2: the drawer amount uses bold tabular figures', () => {
+        show({ drawer: openDrawer() });
+        const classes = renderedClasses(screen.getByTestId('cashier-sheet-drawer-figure'));
+        expect(classes).toEqual(expect.arrayContaining(['font-bold', 'text-xl', 'tabular-nums']));
+        expect(classes).not.toContain('font-semibold');
+      });
+    });
+
     it("T-glyph: the door's disc draws v2's cash-register glyph", () => {
       show({ drawer: openDrawer() });
       const svg = screen.getByTestId('cashier-sheet-drawer').querySelector('svg');

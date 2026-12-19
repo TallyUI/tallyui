@@ -123,7 +123,7 @@ export function CashierSheet({ cashier, description, signedInAt, salesToday, onS
                 <Text className="text-sm text-muted-foreground">{t('cashier_sheet.your_sales_today')}</Text>
                 {typeof salesToday.salesCount === 'number' && <Text testID="cashier-sheet-sales-count" className="text-sm text-muted-foreground">{t('cashier_sheet.sales', { count: salesToday.salesCount })}</Text>}
               </View>
-              <Text className="text-xl font-semibold tabular-nums">
+              <Text className="text-xl font-bold tabular-nums">
                 {formatMoney({ amount: salesToday.amountMinor, currency: salesToday.currency })}
               </Text>
             </View>
@@ -226,7 +226,7 @@ function DrawerDoor({ drawer }: { drawer: CashierSheetDrawer }) {
               {f?.kind !== 'pending' && drawer.opener && <Avatar size="sm" tone="primary" src={drawer.opener.avatar} alt={drawer.opener.name} fallback={avatarInitials(drawer.opener.name)} />}
             </View>}
           </View>
-          <Text testID="cashier-sheet-drawer-figure" className={f ? 'text-xl font-semibold tabular-nums' : undefined}>{amount}</Text>
+          <Text testID="cashier-sheet-drawer-figure" className={f ? 'text-xl font-bold tabular-nums' : undefined}>{amount}</Text>
         </View>
         <View testID="cashier-sheet-drawer-verbs" className="flex-row items-center justify-between border-t border-border px-3 py-2">
           <Text className="text-primary">{verbs}</Text>
