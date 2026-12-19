@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { salesFigures, type ReportOrder } from '@tallyui/pos';
 import type { SalesFilters } from '../reports/filters-bar';
@@ -266,6 +266,26 @@ describe('SalesHero layout and comparison', () => {
     expect(onFiltersChange).not.toHaveBeenCalled();
     expect(screen.queryByTestId('hero-compare-menu')).toBeNull();
     expect(document.activeElement).toBe(get('hero-compare'));
+  });
+
+  it('REPORTS-PILL-TEXT-BASE: the compare pill, its menu rows and the dimmed pill are text-base (14 px), as v2', () => {
+    const textBase = (id: string) => {
+      const text = get(id).textContent ?? '';
+      expect(text).not.toBe('');
+      const el = within(get(id)).getByText(text, { exact: true });
+      expect(classes(el)).toContain('text-base');
+      expect(classes(el)).not.toContain('text-sm');
+    };
+    const { rerender } = setup();
+    expect(get('hero-compare').getAttribute('role')).toBe('button');
+    textBase('hero-compare');
+    fireEvent.click(get('hero-compare'));
+    textBase('hero-compare-previous');
+    textBase('hero-compare-week');
+    rerender({ ...filters, preset: 'thisWeek', range: { from: '2026-11-09', to: day.to } });
+    expect(get('hero-compare').hasAttribute('role')).toBe(false);
+    expect(classes(get('hero-compare'))).toContain('opacity-60');
+    textBase('hero-compare');
   });
 
   it('shows a dimmed, non-interactive comparison pill for a week', () => {

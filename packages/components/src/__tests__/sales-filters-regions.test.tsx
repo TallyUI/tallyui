@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Text } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SalesFiltersBar, type SalesFilters, type SalesFiltersBarProps } from '../reports';
@@ -134,6 +134,19 @@ describe('SalesFiltersBar v2 look (REPORT-FILTER-PILLS)', () => {
       expect(get(id).firstElementChild).toBe(get(`${id}-icon`));
       expect(get(id).textContent).toBe(label);
     }
+  });
+
+  it('REPORTS-PILL-TEXT-BASE: chip labels and their option rows are text-base (14 px), as v2', () => {
+    setup();
+    const textBase = (id: string, text: string) => {
+      const el = within(get(id)).getByText(text, { exact: true });
+      expect(classes(el)).toContain('text-base');
+      expect(classes(el)).not.toContain('text-sm');
+    };
+    textBase('sales-filter-status', 'Completed & processing');
+    textBase('sales-filter-cashier', 'Everyone');
+    fireEvent.click(get('sales-filter-status'));
+    textBase('sales-filter-status-option-done', 'Completed & processing');
   });
 
   it('keeps the 44px hit area (min-h-11) on the period trigger and every pill', () => {
