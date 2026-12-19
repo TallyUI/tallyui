@@ -487,4 +487,19 @@ describe('CAT-PILL-HIDE-IN-LEVEL', () => {
     expect(screen.getByTestId('category-pcat_hats').getAttribute('aria-pressed')).toBe('true');
     expect(drawn('category')).toBe(true);
   });
+
+  // Only the app's Category pick keeps the pill inside a level. A Tag pick leaves it folded away.
+  it('C8: a Tag pick inside a level keeps the Category pill folded away', () => {
+    const picked = { ...terms(), tag: { ...terms().tag, value: 'sale' } };
+    const { rerender } = render(<Catalogue {...props} {...bar} categoryBrowse="tiles" filterTerms={terms()} />);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(drawn('category')).toBe(false);
+    rerender(<Catalogue {...props} {...bar} categoryBrowse="tiles" filterTerms={picked} />);
+    expect(screen.getByTestId('category-crumb')).toBeTruthy();
+    expect(drawn('category')).toBe(false);
+    expect(drawn('tag')).toBe(true);
+    fireEvent.click(screen.getByTestId('category-level-parent'));
+    expect(screen.getByTestId('category-browse')).toBeTruthy();
+    expect(drawn('category')).toBe(true);
+  });
 });
