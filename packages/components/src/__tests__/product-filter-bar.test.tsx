@@ -346,6 +346,13 @@ describe('order', () => {
       order={['7', 'onSale', 'inStock']} />);
     expect(chipIds()).toEqual(['filter-chip-group-7', 'filter-chip-onSale', 'filter-chip-inStock']);
   });
+
+  it('O7: an id that names both a chip and a group places both, the chip first', () => {
+    render(<ProductFilterBar {...props} chips={['inStock', 'tag']}
+      termGroups={[size, { id: 'tag', label: 'Tags', options: [{ value: 'w', label: 'Winter' }], onChange: vi.fn() }]}
+      order={['tag', '7', 'inStock']} />);
+    expect(chipIds()).toEqual(['filter-chip-tag', 'filter-chip-group-tag', 'filter-chip-group-7', 'filter-chip-inStock']);
+  });
 });
 
 describe('level="variations"', () => {

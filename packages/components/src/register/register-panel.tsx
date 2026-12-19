@@ -333,7 +333,7 @@ export function RegisterPanel({
             </View>
           )}
           {!side && (
-            <Button testID="register-panel-close" disabled={!session} variant="outline" className="min-h-14" onPress={closeRegister}>
+            <Button testID="register-panel-close" disabled={!session} variant="outline" size="lg" onPress={closeRegister}>
               <Text>{t('common.close_register')}</Text>
             </Button>
           )}

@@ -360,11 +360,11 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
         {printError}
         <View testID="closure-footer" className="flex-row gap-2 border-t border-border pt-4">
           {!blind && !!onPrint && (
-            <Button testID="closure-print" variant="outline" className="min-h-11 flex-1" disabled={busy} onPress={print}>
+            <Button testID="closure-print" variant="outline" size="lg" className="flex-1" disabled={busy} onPress={print}>
               <Text>{busy ? t('closure_panel.printing') : t('closure_sheet.print_closure')}</Text>
             </Button>
           )}
-          <Button testID="closure-done" className="min-h-11 flex-1" onPress={onDone}>
+          <Button testID="closure-done" size="lg" className="flex-1" onPress={onDone}>
             <Text>{t('common.done')}</Text>
           </Button>
         </View>
@@ -378,11 +378,11 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
         {body}
         {printError}
         {!blind && !!onPrint && (
-          <Button testID="closure-print" className="min-h-14" disabled={busy} onPress={print}>
+          <Button testID="closure-print" size="lg" disabled={busy} onPress={print}>
             <Text>{busy ? t('closure_panel.printing') : t('closure_sheet.print_z')}</Text>
           </Button>
         )}
-        <Button testID="closure-done" variant="outline" className="min-h-14" onPress={onDone}>
+        <Button testID="closure-done" variant="outline" size="lg" onPress={onDone}>
           <Text>{t('common.done')}</Text>
         </Button>
       </DialogContent>

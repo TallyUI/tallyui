@@ -21,8 +21,19 @@ async function openRefund(page: Page) {
   await page.getByTestId('refund-qty-901').getByText('+', { exact: true }).click();
 }
 
+async function settled(locator: Locator) {
+  let previous: { height: number; x: number; y: number } | null = null;
+  await expect.poll(async () => {
+    const box = await locator.boundingBox();
+    const stable = box !== null && box.height === previous?.height && box.x === previous.x && box.y === previous.y;
+    previous = box;
+    return stable;
+  }).toBe(true);
+}
+
 const rows: {
   name: string;
+  lg?: true;
   maxLines?: number;
   // Tallest the row may be, from the ROWFIT heights at PR #2837's head; main's 12 px labels fit them too.
   maxHeight: { 360: number; 1280: number };
@@ -31,6 +42,7 @@ const rows: {
 }[] = [
   {
     name: 'register-footer',
+    lg: true,
     maxHeight: { 360: 89, 1280: 89 },
     open: openRegister,
     row: (page) => page.getByTestId('count-close').locator('..'),
@@ -101,6 +113,56 @@ const rows: {
       }).toBe(true);
     },
     row: (page) => page.getByTestId('receipt-footer'),
+  },
+  {
+    name: 'open-register',
+    lg: true,
+    maxHeight: { 360: 56, 1280: 56 },
+    async open(page) {
+      await page.goto('/pos/register/open');
+    },
+    row: (page) => page.getByTestId('open-register-button'),
+  },
+  {
+    name: 'movement-confirm',
+    lg: true,
+    maxHeight: { 360: 56, 1280: 56 },
+    async open(page) {
+      await page.goto('/pos/register/movement');
+      await page.getByTestId('open-paid-out').click();
+      await expect(page.getByTestId('movement-confirm')).toBeVisible();
+      await settled(page.getByTestId('movement-confirm'));
+    },
+    row: (page) => page.getByTestId('movement-confirm'),
+  },
+  {
+    name: 'register-panel-close',
+    lg: true,
+    maxHeight: { 360: 56, 1280: 56 },
+    async open(page) {
+      await page.goto('/pos/register/panel');
+      await settled(page.getByTestId('register-panel'));
+    },
+    row: (page) => page.getByTestId('register-panel-close'),
+  },
+  {
+    name: 'closure-footer',
+    lg: true,
+    maxHeight: { 360: 73, 1280: 73 },
+    async open(page) {
+      await page.goto('/pos/register/closure?presentation=side');
+      await settled(page.getByTestId('closure-footer'));
+    },
+    row: (page) => page.getByTestId('closure-footer'),
+  },
+  {
+    name: 'cart-pay',
+    lg: true,
+    maxHeight: { 360: 56, 1280: 56 },
+    async open(page) {
+      await page.goto('/pos/cart-panel');
+    },
+    row: (page) => page.getByTestId('cart-footer'),
   },
 ];
 
@@ -174,8 +236,37 @@ for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) 
       (child) => child.childElementCount === 0 && (child.textContent ?? '').trim() !== '',
     )!).fontSize;
     await openRegister(page);
-    expect(await page.getByTestId('count-cancel').evaluate(labelSize)).toBe('14px');
+    const fontSize = await page.getByTestId('count-cancel').evaluate(labelSize);
+    expect(Math.round(parseFloat(fontSize))).toBe(16);
     await openRefund(page);
     expect(await page.getByTestId('refund-cancel').evaluate(labelSize)).toBe('14px');
   });
+
+  for (const { name, open, row } of rows.filter(({ lg }) => lg)) {
+    test(`(lg) ${name} at ${width}x${height}: every Button is 56 px tall with a 16 px label`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page, width);
+      const target = row(page);
+      await expect(target).toBeVisible();
+      const sizes = await target.evaluate((row) => {
+        const buttons = Array.from(row.querySelectorAll('[role="button"]'));
+        if (row.matches('[role="button"]')) buttons.unshift(row);
+        return buttons.map((button) => {
+          const leaf = Array.from(button.querySelectorAll('*')).find(
+            (child) => child.childElementCount === 0 && (child.textContent ?? '').trim() !== '',
+          );
+          return {
+            id: button.getAttribute('data-testid'),
+            height: Math.round((button as HTMLElement).offsetHeight),
+            fontSize: leaf && Math.round(parseFloat(getComputedStyle(leaf).fontSize)),
+          };
+        });
+      });
+      expect(sizes.length).toBeGreaterThan(0);
+      for (const button of sizes) {
+        expect(button.height, `${button.id} height`).toBe(56);
+        expect(button.fontSize, `${button.id} label size`).toBe(16);
+      }
+    });
+  }
 }

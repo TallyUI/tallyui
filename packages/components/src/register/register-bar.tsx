@@ -24,6 +24,8 @@ export interface RegisterBarProps {
   online: boolean;
   /** Sales taken that the store has still to hear: "Offline · N sales to send" offline, "N sales awaiting store" online when no other pill shows (v2). */
   awaitingStore?: number;
+  /** The store's register list when it failed to load (`unreachable`, the pill reads Offline) or has no registers (`empty`, the pill reads No register); pass what you pass RegisterPicker. Omitted: the list loaded. Read only while no register is chosen. A bound till keeps its session pills, as in v2. */
+  registerList?: 'unreachable' | 'empty';
   /** Hidden when `multiRegister` is `false`: a single-register store doesn't need to name it. */
   registerName?: string;
   multiRegister: boolean;
@@ -67,6 +69,7 @@ export function RegisterBar({
   registerId,
   online,
   awaitingStore,
+  registerList,
   registerName,
   multiRegister,
   onOpenPanel,
@@ -88,6 +91,7 @@ export function RegisterBar({
     registerId,
     online,
     awaitingStore,
+    registerList,
     sessionStatus: session?.status ?? null,
     overdue,
     approvalRequired: session?.approval_required,

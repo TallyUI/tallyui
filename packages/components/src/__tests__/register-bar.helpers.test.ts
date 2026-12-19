@@ -42,6 +42,24 @@ it('prioritises choosing over offline', () => {
   expect(describeRegisterBarPill({ ...base, registerId: null, online: false })).toBe('Choose a register');
 });
 describe.each([
+  [{ registerId: null, registerList: 'empty' }, 'No register'],
+  [{ registerId: null, registerList: 'empty', online: false }, 'No register'],
+  [{ registerId: null, registerList: 'unreachable' }, 'Offline'],
+  [{ registerId: null, registerList: 'unreachable', awaitingStore: 2 }, 'Offline · 2 sales to send'],
+  [{ registerId: null }, 'Choose a register'],
+  [{ registerId: null, registerList: undefined, online: false }, 'Choose a register'],
+  [{ registerList: 'unreachable' }, null],
+  [{ registerList: 'unreachable', sessionsOn: true, sessionStatus: 'closed' }, 'Close not finished'],
+  [{ registerList: 'unreachable', sessionsOn: true, sessionStatus: 'open', overdue: true }, 'Overdue'],
+  [{ registerList: 'unreachable', online: false }, 'Offline'],
+  [{ registerList: 'unreachable', awaitingStore: 2 }, '2 sales awaiting store'],
+  [{ registerList: 'empty' }, null],
+] as const)('register list pill priority %j', (state, pill) => {
+  it(`resolves to ${pill}`, () => {
+    expect(describeRegisterBarPill({ ...base, ...state })).toBe(pill);
+  });
+});
+describe.each([
   [{ sessionsOn: true, sessionStatus: null }, 'Register closed'],
   [{ sessionsOn: true, sessionStatus: 'open' as const, overdue: true }, 'Overdue'],
   [{ sessionsOn: true, sessionStatus: 'counting' as const, overdue: true }, 'Counting'],

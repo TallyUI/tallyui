@@ -172,6 +172,8 @@ for (const size of sizes) {
       ['counting', 'Counting'],
       ['overdue', 'Overdue'],
       ['closed', 'Register closed'],
+      ['unreachable', 'Offline'],
+      ['no-register', 'No register'],
       ['none', null],
     ] as const) {
       test(`RegisterBar pill for state=${state} reads ${pill ?? 'no pill'}`, async ({ page }) => {

@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { Button, buttonTextVariants } from '../ui/button';
+import { Button, buttonTextVariants, buttonVariants } from '../ui/button';
 import { Text } from '../ui/text';
 import { renderedClasses } from './fiber';
 
@@ -50,4 +50,12 @@ it('BT5 renders the button size unless the label overrides it', () => {
   expect(override).toContain('text-xs');
   expect(override).not.toContain('text-sm');
   expect(override).not.toContain('text-base');
+});
+
+it('BT6 uses h-14 and px-6 for large buttons', () => {
+  const classes = buttonVariants({ size: 'lg' }).split(/\s+/);
+  expect(classes).toContain('h-14');
+  expect(classes).toContain('px-6');
+  expect(classes).not.toContain('h-11');
+  expect(classes).not.toContain('px-8');
 });

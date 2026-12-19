@@ -27,6 +27,7 @@ const screens = [
   { href: '/pos/products-screen', label: 'Products screen' },
   { href: '/pos/products-edit', label: 'Products edit' },
   { href: '/pos/phone-sale', label: 'Phone sale' },
+  { href: '/pos/wide-sale', label: 'Wide sale' },
   { href: '/pos/split-sale', label: 'Split sale' },
   { href: '/pos/terminal-sale', label: 'Terminal sale' },
   // Checkout

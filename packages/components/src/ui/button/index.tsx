@@ -17,10 +17,11 @@ const buttonVariants = cva(
         ghost: 'active:bg-accent',
         link: 'web:underline-offset-4 web:hover:underline',
       },
+      // v2's lg is h-14 px-6 (56 px), the pane's commit button.
       size: {
         default: 'h-10 px-4 py-2',
         sm: 'h-9 rounded-md px-3',
-        lg: 'h-11 rounded-md px-8',
+        lg: 'h-14 rounded-md px-6',
         icon: 'h-10 w-10',
       },
     },
