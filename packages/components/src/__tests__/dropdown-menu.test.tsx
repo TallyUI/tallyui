@@ -2,9 +2,13 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { View } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '../ui/dropdown-menu';
+import {
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub,
+  DropdownMenuSubContent, DropdownMenuSubTrigger,
+} from '../ui/dropdown-menu';
 import { Text } from '../ui/text';
-import { fiberPath, renderedClassName } from './fiber';
+import { fiberPath, renderedClasses, renderedClassName } from './fiber';
 
 afterEach(cleanup);
 
@@ -205,5 +209,84 @@ describe('DropdownMenuContent keyboard (CUST-SYNC-MENU-A11Y)', () => {
     render(nested(onContextMenu));
     expect(fireEvent.contextMenu(screen.getAllByRole('menu')[0])).toBe(false);
     expect(onContextMenu).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Menu rows at v2 MenuRow size (MENU-ROW-44)', () => {
+  const fixture = () => render(
+    <>
+      <DropdownMenu open>
+        <DropdownMenuContent testID="row-panel">
+          <DropdownMenuLabel testID="row-label"><Text>Heading</Text></DropdownMenuLabel>
+          <DropdownMenuItem testID="row-item"><Text>Item</Text></DropdownMenuItem>
+          <DropdownMenuSeparator testID="row-rule" />
+          <DropdownMenuCheckboxItem testID="row-check" checked={false} onCheckedChange={vi.fn()}>
+            <Text>Check</Text>
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuRadioGroup value="a" onValueChange={vi.fn()}>
+            <DropdownMenuRadioItem testID="row-radio" value="a"><Text>Radio</Text></DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSub open>
+            <DropdownMenuSubTrigger testID="row-sub"><Text>More</Text></DropdownMenuSubTrigger>
+            <DropdownMenuSubContent testID="row-subpanel">
+              <DropdownMenuItem testID="row-subitem"><Text>Inner</Text></DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <PortalHost />
+    </>,
+  );
+
+  it("MR1 an item is v2's 44 px row with 14 px text", () => {
+    const { getByTestId, getByText } = fixture();
+    const row = renderedClasses(getByTestId('row-item'));
+    expect(row).toEqual(expect.arrayContaining(['min-h-11', 'px-2.5', 'py-1.5', 'rounded-md', 'text-base', 'gap-2']));
+    expect(row).not.toContain('text-sm');
+    expect(row).not.toContain('px-2');
+    expect(row).not.toContain('rounded-sm');
+    const text = renderedClasses(getByText('Item'));
+    expect(text).toContain('text-base');
+    expect(text).not.toContain('text-sm');
+  });
+
+  it('MR2 the sub trigger and a sub menu item take the same row', () => {
+    const { getByTestId, getByText } = fixture();
+    for (const [id, name] of [['row-sub', 'More'], ['row-subitem', 'Inner']] as const) {
+      const row = renderedClasses(getByTestId(id));
+      expect(row).toEqual(expect.arrayContaining(['min-h-11', 'px-2.5', 'rounded-md', 'text-base']));
+      expect(row).not.toContain('text-sm');
+      const text = renderedClasses(getByText(name));
+      expect(text).toContain('text-base');
+      expect(text).not.toContain('text-sm');
+    }
+  });
+
+  it('MR3 checkbox and radio rows are 44 px and their text is 14 px', () => {
+    const { getByTestId, getByText } = fixture();
+    for (const [id, name] of [['row-check', 'Check'], ['row-radio', 'Radio']] as const) {
+      const row = renderedClasses(getByTestId(id));
+      expect(row).toEqual(expect.arrayContaining(['min-h-11', 'pl-8', 'pr-2.5', 'rounded-md', 'text-base']));
+      expect(row).not.toContain('pr-2');
+      expect(row).not.toContain('text-sm');
+      const text = renderedClasses(getByText(name));
+      expect(text).toContain('text-base');
+      expect(text).not.toContain('text-sm');
+    }
+  });
+
+  it("MR4 both panels take v2's p-1.5, the rule bleeds to the panel edge and the label insets as v2's", () => {
+    const { getByTestId } = fixture();
+    for (const id of ['row-panel', 'row-subpanel']) {
+      const panel = renderedClasses(getByTestId(id));
+      expect(panel).toContain('p-1.5');
+      expect(panel).not.toContain('p-1');
+    }
+    const rule = renderedClasses(getByTestId('row-rule'));
+    expect(rule).toContain('-mx-1.5');
+    expect(rule).not.toContain('-mx-1');
+    const label = renderedClasses(getByTestId('row-label'));
+    expect(label).toEqual(expect.arrayContaining(['px-2.5', 'text-sm', 'font-semibold']));
+    expect(label).not.toContain('px-2');
   });
 });
