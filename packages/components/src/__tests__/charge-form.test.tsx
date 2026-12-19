@@ -1,11 +1,18 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { ChargeForm, type ChargeFormProps } from '../sale/charge-form';
 import { ownClassName, renderedClasses } from './fiber';
 
+const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => dimensions,
+}));
+
+beforeEach(() => { Object.assign(dimensions, { width: 1280, height: 800 }); });
 afterEach(() => cleanup());
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const input = (name: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
@@ -130,6 +137,68 @@ describe('ChargeForm layout="dialog"', () => {
     expect(within(screen.getByTestId('charge-form-row-method')).getByText('Shipping Method')).toBeTruthy();
   });
 
+  it.each(['fee', 'shipping'] as const)('L7: the %s dialog in a tax-inclusive store draws Name, (Method,) Amount, Amount Includes Tax and Tax rows', (kind) => {
+    render(<><ChargeForm currency="EUR" kind={kind} layout="dialog" allowPercent pricesIncludeTax lineTax={{ none: true, classes: true }}
+      taxClasses={taxClasses} shippingMethods={[{ id: 'flat', label: 'Flat rate' }]} onApply={vi.fn()} onClose={vi.fn()} /><PortalHost /></>);
+    const rows = screen.getAllByTestId(/^charge-form-row-/);
+    expect(rows.map(row => row.getAttribute('data-testid'))).toEqual([
+      'charge-form-row-name', ...(kind === 'shipping' ? ['charge-form-row-method'] : []),
+      'charge-form-row-amount', 'charge-form-row-includes-tax', 'charge-form-row-tax',
+    ]);
+    expect(rows[0].firstElementChild!.textContent).toBe(NAME_LABEL[kind]);
+    for (const row of rows) {
+      if (row.getAttribute('data-testid') !== 'charge-form-row-includes-tax') {
+        expect(renderedClasses(row.firstElementChild!)).toContain('w-32');
+      }
+    }
+    expect(screen.getByTestId('charge-form-includes-tax').getAttribute('aria-checked')).toBe('true');
+    if (kind === 'shipping') {
+      expect(screen.queryByTestId('charge-form-unit')).toBeNull();
+      expect(within(screen.getByTestId('charge-form-row-amount')).getByTestId('charge-form-currency')).toBeTruthy();
+    }
+  });
+
+  it("KT1: dialog keys are v2's key type (normal weight, muted); the inline labels keep theirs", () => {
+    const props: ChargeFormProps = { currency: 'EUR', kind: 'fee', pricesIncludeTax: true, lineTax: { none: true, classes: true },
+      taxClasses, onApply: vi.fn(), onClose: vi.fn() };
+    render(<><ChargeForm {...props} layout="dialog" /><PortalHost /></>);
+    for (const [suffix, key] of [['name', 'Fee Name'], ['amount', 'Amount'], ['includes-tax', 'Amount Includes Tax'], ['tax', 'Tax']]) {
+      const row = screen.getByTestId(`charge-form-row-${suffix}`);
+      const classes = renderedClasses(within(row).getByText(key));
+      expect(classes).toContain('font-normal');
+      expect(classes).toContain('text-muted-foreground');
+      expect(classes).not.toContain('font-medium');
+    }
+    cleanup();
+    render(<><ChargeForm {...props} /><PortalHost /></>);
+    const inline = renderedClasses(screen.getByText('Fee Name'));
+    expect(inline).toContain('font-medium');
+    expect(inline).not.toContain('text-muted-foreground');
+  });
+
+  it("KP1: on a phone the dialog's keys stack above their fields; the switch row stays one line", () => {
+    Object.assign(dimensions, { width: 390, height: 844 });
+    const form = <><ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent pricesIncludeTax
+      lineTax={{ none: true, classes: true }} taxClasses={taxClasses} onApply={vi.fn()} onClose={vi.fn()} /><PortalHost /></>;
+    render(form);
+    for (const suffix of ['name', 'amount', 'tax']) {
+      const row = screen.getByTestId(`charge-form-row-${suffix}`);
+      expect(ownClassName(row)).not.toContain('flex-row');
+      expect(ownClassName(row.firstElementChild!)).not.toContain('w-32');
+    }
+    const amountBox = screen.getByRole('textbox', { name: 'Amount' }).parentElement!;
+    const line = screen.getByTestId('charge-form-unit').parentElement!;
+    expect(amountBox.parentElement).toBe(line);
+    expect(ownClassName(line)).toContain('flex-row');
+    expect(ownClassName(screen.getByTestId('charge-form-row-includes-tax'))).toContain('flex-row');
+    cleanup();
+    Object.assign(dimensions, { width: 844, height: 390 });
+    render(form);
+    const name = screen.getByTestId('charge-form-row-name');
+    expect(ownClassName(name)).not.toContain('flex-row');
+    expect(ownClassName(name.firstElementChild!)).not.toContain('w-32');
+  });
+
   it.each(['inline', 'dialog'] as const)('L4: %s stretches the Fee Name field and the Amount border only in the dialog', (layout) => {
     render(<ChargeForm currency="EUR" kind="fee" layout={layout} onApply={vi.fn()} onClose={vi.fn()} />);
     const name = renderedClasses(screen.getByRole('textbox', { name: 'Fee Name' }));
@@ -166,7 +235,10 @@ describe('ChargeForm layout="dialog"', () => {
     render(<ChargeForm currency="EUR" kind="fee" layout="dialog" pricesIncludeTax={false} onApply={onApply} onClose={vi.fn()} />);
     const row = screen.getByTestId('charge-form-row-includes-tax');
     expect(within(row).getByText('Amount Includes Tax')).toBeTruthy();
-    expect(renderedClasses(row.firstElementChild!)).toContain('w-32');
+    const key = renderedClasses(row.firstElementChild!);
+    expect(key).toContain('flex-1');
+    expect(key).toContain('min-w-0');
+    expect(key).not.toContain('w-32');
     expect(row.firstElementChild!.textContent).toBe('Amount Includes Tax');
     const toggle = within(row).getByRole('switch', { name: 'Amount Includes Tax' });
     expect(toggle.getAttribute('data-testid')).toBe('charge-form-includes-tax');
@@ -365,6 +437,20 @@ describe('ChargeForm layout="dialog" Tax select (FEE-TAX-ROW-SELECT)', () => {
       click('Add to Cart');
       expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Fee', amountMinor: 100, taxStatus, taxClass });
     });
+  });
+
+  it.each([
+    ['Zero rate', { taxClass: 'zero-rate' }, 'zero-rate'],
+    ['No class', {}, undefined],
+  ] as const)('TS9: with lineTax.none false, a saved not-taxable line shows its class, not No tax (%s)', (label, tax, expected) => {
+    const onApply = fee({ lineTax: { none: false, classes: true }, initial: { name: 'Bag', amountMinor: 100, taxStatus: 'none', ...tax } });
+    const trigger = screen.getByTestId('charge-form-tax');
+    expect(trigger.textContent).toBe(label);
+    expect(trigger.textContent).not.toBe('No tax');
+    click('Save');
+    const call = onApply.mock.calls[0][0];
+    expect(call).toHaveProperty('taxStatus', 'none');
+    expect(call).toHaveProperty('taxClass', expected);
   });
 });
 
