@@ -29,10 +29,11 @@ test.describe('Wide sale (TU#2851)', () => {
     await expect(count).toHaveAttribute('aria-expanded', 'true');
     const listBox = (await list.boundingBox())!;
     const cartBox = (await page.getByTestId('wide-sale-cart').boundingBox())!;
-    expect(listBox.x).toBeGreaterThanOrEqual(cartBox.x - 1);
-    expect(listBox.y).toBeGreaterThanOrEqual(cartBox.y - 1);
-    expect(listBox.x + listBox.width).toBeLessThanOrEqual(cartBox.x + cartBox.width + 1);
-    expect(listBox.y + listBox.height).toBeLessThanOrEqual(cartBox.y + cartBox.height + 1);
+    // v2 cart/tabs.tsx: the list covers the cart beside the strip, not a part of it.
+    expect(Math.abs(listBox.x - cartBox.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(listBox.y - cartBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(listBox.width - cartBox.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(listBox.height - cartBox.height)).toBeLessThanOrEqual(1);
     expect(listBox.y + listBox.height).toBeLessThanOrEqual(stripBox.y + 1);
     const rows = list.locator('[data-testid^="open-sales-row-"]');
     await expect(rows).toHaveCount(await tabs.count());
