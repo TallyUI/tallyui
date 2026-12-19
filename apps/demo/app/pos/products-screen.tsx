@@ -10,6 +10,7 @@ import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, resolvePrice, useProductTraits, type TallyConnector } from '@tallyui/core';
 import { hasTerm, inCategory, listCategories, listTermGroups, searchProducts, type ProductSort } from '@tallyui/pos';
 import { CaptionSyncButton } from '../../lib/caption-sync-button';
+import { demoFilterChipIcon } from '../../lib/filter-chip-icons';
 
 // v2's Products screen opens sorted by Product name, A to Z, with the up arrow on that header.
 const DEFAULT_SORT: ProductSort = { field: 'name', dir: 'asc' };
@@ -77,6 +78,7 @@ function Table() {
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('products_screen.search_products')} accessibilityLabel={t('products_screen.search_products_label')}
           testID="products-search" className="max-w-[640px]" />
         <ProductFilterBar value={filters} onChange={setFilters} chips={['inStock', 'onSale', 'category', 'tag']}
+          chipIcon={demoFilterChipIcon}
           terms={{
             category: { options: categories, value: category, onChange: setCategory },
             tag: { options: tags, value: tag, onChange: setTag },
