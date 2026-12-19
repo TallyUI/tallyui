@@ -6,6 +6,7 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import type { ProductEditField, ProductEditSnapshot, ProductTraits, TraitContext } from '@tallyui/core';
 import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { RecordTabs } from '../record/record-tabs';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -86,13 +87,12 @@ function Verb({ id, label, disabled, busy, onPress }: { id: string; label: strin
   </Button>;
 }
 
-// A footer draws a foot only when something in it renders. Nothing renders from: undefined, null, booleans, a bare '' or 0
-// (native cannot draw those outside Text), and an array or fragment made only of those, at any depth.
+// A footer draws a foot only when something in it draws (lib/draws: not null, undefined, a boolean, '', 0 or NaN).
+// Unlike draws(), an array or fragment counts only by what it holds, at any depth: its ruled foot and Close would draw empty.
 function rendersSomething(node: ReactNode): boolean {
-  if (node === undefined || node === null || typeof node === 'boolean' || node === '' || node === 0) return false;
   if (Array.isArray(node)) return node.some(rendersSomething);
   if (isValidElement(node) && node.type === Fragment) return rendersSomething((node.props as { children?: ReactNode }).children);
-  return true;
+  return draws(node);
 }
 
 export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, taxClasses, footer, testID = 'product-edit-sheet' }: ProductEditSheetProps): JSX.Element {

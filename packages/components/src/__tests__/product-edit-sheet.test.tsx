@@ -345,7 +345,7 @@ describe('ProductEditSheet', () => {
   it('ES-F4 a footer array or fragment with nothing renderable draws no foot', () => {
     const { edit } = fakeController();
     const { rerender } = render(sheet(edit));
-    for (const footer of [[], <></>, <>{null}{false}</>, [null, false, undefined], <><></>{[]}</>, <>{0}{''}</>]) {
+    for (const footer of [[], <></>, <>{null}{false}</>, [null, false, undefined], <><></>{[]}</>, <>{0}{''}</>, NaN, [NaN]]) {
       rerender(sheet(edit, true, { footer }));
       expectNoFooter();
     }
