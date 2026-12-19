@@ -3,7 +3,7 @@ import type { SvgProps } from 'react-native-svg';
 import { expect, it } from 'vitest';
 import {
   ActivityHeartbeatIcon, AlertCircleIcon, AlertTriangleIcon, CalendarIcon, CashRegisterIcon, ChartLineIcon, CheckIcon,
-  ChevronDownIcon, ChevronRightIcon, DiscountIcon, GiftIcon, GripIcon, InfoCircleIcon, MessageQuestionIcon,
+  ChevronDownIcon, ChevronRightIcon, DiscountIcon, GiftIcon, GripIcon, HelpIcon, InfoCircleIcon, MessageQuestionIcon,
   PlusIcon, PrinterIcon, ReceiptIcon, ScanIcon, SearchIcon, SettingsIcon, ShoppingCartIcon, UserIcon, UsersIcon,
   XIcon, createSvgIcon, ICON_NAMES, IconSetProvider, type IconSet,
 } from '../ui';
@@ -37,7 +37,7 @@ it("under a provider each built-in glyph draws its set's component for its name"
     [BanknoteIcon, 'cash'], [CalendarIcon, 'calendar'], [CashRegisterIcon, 'register'], [CategoryIcon, 'category'], [ChartLineIcon, 'reports'],
     [CheckIcon, 'check'], [ChevronDownIcon, 'chevronDown'], [ChevronLeftIcon, 'chevronLeft'],
     [ChevronRightIcon, 'chevronRight'], [ChevronUpIcon, 'chevronUp'], [CopyIcon, 'copy'], [CreditCardIcon, 'card'], [DiscountIcon, 'discount'], [GiftIcon, 'gift'],
-    [GripIcon, 'dragHandle'], [InfoCircleIcon, 'info'], [MapPinIcon, 'address'], [MenuIcon, 'menu'],
+    [GripIcon, 'dragHandle'], [HelpIcon, 'help'], [InfoCircleIcon, 'info'], [MapPinIcon, 'address'], [MenuIcon, 'menu'],
     [MessageQuestionIcon, 'support'], [PencilIcon, 'edit'], [PlusIcon, 'plus'], [PrinterIcon, 'print'],
     [ReceiptIcon, 'receipt'], [ScanIcon, 'scan'], [SearchIcon, 'search'], [SettingsIcon, 'settings'],
     [ShoppingCartIcon, 'cart'], [StickyNoteIcon, 'note'], [UserIcon, 'customer'], [UsersIcon, 'customers'],

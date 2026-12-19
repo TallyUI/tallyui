@@ -38,6 +38,7 @@ export { TrashIcon } from './icon/trash-icon';
 export { AlertTriangleIcon } from './icon/alert-triangle-icon';
 export { AlertCircleIcon } from './icon/alert-circle-icon';
 export { InfoCircleIcon } from './icon/info-circle-icon';
+export { HelpIcon } from './icon/help-icon';
 export { UserStarIcon } from './icon/user-star-icon';
 export { ShoppingCartCheckIcon } from './icon/shopping-cart-check-icon';
 export { CalendarIcon } from './icon/calendar-icon';

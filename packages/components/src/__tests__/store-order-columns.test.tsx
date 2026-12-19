@@ -1,12 +1,14 @@
 import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import type { StoreOrder } from '@tallyui/core';
+import { PortalHost } from '@tallyui/primitives';
 import { OrderTable, type OrderTableProps } from '../order/order-table';
 import {
   DEFAULT_STORE_ORDER_COLUMNS, useStoreOrderColumns, type StoreOrderColumnsOptions,
   useStoreOrderListRow, type StoreOrderListRowOptions,
 } from '../order/store-order-columns';
+import { IconSetProvider, tablerIconSet } from '../ui';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -275,7 +277,7 @@ describe('useStoreOrderColumns', () => {
     expect(column.header).toBe('Created Via');
   });
 
-  it('(f) created_via draws the host\'s glyph for a named word, the word otherwise, and nothing without one', () => {
+  it('(f) created_via draws the host\'s glyph for a named word, v2\'s help glyph labelled with the word otherwise, and nothing without one', () => {
     const createdVia = (word: string) => (word === 'woocommerce-pos' ? { icon: <svg data-testid="glyph" />, label: 'POS Store' } : undefined);
     render(<Table options={{ visible: ['created_via'], createdVia }} items={[order({ id: 'p', createdVia: 'woocommerce-pos' }),
       order({ id: 'c', createdVia: 'checkout' }), order({ id: 'n' })]} />);
@@ -283,16 +285,34 @@ describe('useStoreOrderColumns', () => {
     expect(cell.contains(screen.getByTestId('glyph'))).toBe(true);
     expect(screen.getByRole('img', { name: 'POS Store' })).toBe(cell);
     expect(screen.getByTestId('order-table-row-p').textContent).toBe('');
-    expect(screen.queryByTestId('store-order-created-via-c')).toBeNull();
-    expect(screen.getByTestId('order-table-row-c').textContent).toBe('checkout');
+    const help = screen.getByTestId('store-order-created-via-c');
+    expect(screen.getByRole('img', { name: 'checkout' })).toBe(help);
+    expect(help.querySelectorAll('svg')).toHaveLength(1);
+    expect(help.querySelector('svg')!.getAttribute('width')).toBe('18');
+    expect(screen.getByTestId('order-table-row-c').textContent).toBe('');
     expect(screen.getByTestId('order-table-row-n').textContent).toBe('');
     expect(screen.getByTestId('order-table-row-n').querySelector('[data-testid^="store-order-created-via-"]')).toBeNull();
   });
 
-  it('(f) without createdVia the cell shows the word', () => {
+  it('(f) without createdVia every word draws the help glyph labelled with the word', () => {
     render(<Table options={{ visible: ['created_via'] }} items={[order({ id: 'p', createdVia: 'woocommerce-pos' })]} />);
-    expect(screen.queryByTestId('store-order-created-via-p')).toBeNull();
-    expect(screen.getByTestId('order-table-row-p').textContent).toBe('woocommerce-pos');
+    expect(screen.getByRole('img', { name: 'woocommerce-pos' })).toBe(screen.getByTestId('store-order-created-via-p'));
+    expect(screen.getByTestId('order-table-row-p').textContent).toBe('');
+  });
+
+  it('(f2) the help glyph\'s tooltip shows the word on focus', () => {
+    render(<><Table options={{ visible: ['created_via'] }} items={[order({ id: 'c', createdVia: 'checkout' })]} /><PortalHost /></>);
+    expect(screen.queryByText('checkout')).toBeNull();
+    act(() => { fireEvent.focus(screen.getByTestId('store-order-created-via-c')); });
+    expect(screen.getByText('checkout')).toBeTruthy();
+  });
+
+  it('(f3) the help glyph draws the active icon set\'s help glyph', () => {
+    const table = <Table options={{ visible: ['created_via'] }} items={[order({ id: 'c', createdVia: 'checkout' })]} />;
+    const { rerender } = render(table);
+    const plain = screen.getByTestId('store-order-created-via-c').querySelector('svg')!.innerHTML;
+    rerender(<IconSetProvider set={tablerIconSet}>{table}</IconSetProvider>);
+    expect(screen.getByTestId('store-order-created-via-c').querySelector('svg')!.innerHTML).not.toBe(plain);
   });
 
   it('(g) the created_via head draws no text and is named Created Via', () => {

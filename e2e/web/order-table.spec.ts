@@ -239,6 +239,27 @@ test.describe('OrderTable (v2 orders list)', () => {
     expect((await glyph.locator('svg').boundingBox())!.width).toBe(18);
   });
 
+  test('(e16) an unmapped created_via word draws v2\'s help glyph inside its 46 px column, on one line', async ({ page }) => {
+    const glyph = page.getByTestId('store-order-created-via-ord_1004');
+    await expect(glyph).toHaveAttribute('aria-label', 'rest-api');
+    expect((await glyph.locator('svg').boundingBox())!.width).toBe(18);
+    const box = (await glyph.boundingBox())!;
+    const head = (await page.getByTestId('order-table-head-created_via').boundingBox())!;
+    const cashier = (await page.getByTestId('order-table-head-cashier').boundingBox())!;
+    const date = (await page.getByTestId('order-table-head-date_created').boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(head.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(head.x + head.width);
+    expect(box.x + box.width).toBeLessThanOrEqual(cashier.x);
+    expect(box.x).toBeGreaterThanOrEqual(date.x + date.width);
+    const pos = (await page.getByTestId('store-order-created-via-ord_1010').boundingBox())!;
+    expect(Math.abs(box.height - pos.height)).toBeLessThanOrEqual(1);
+    expect(box.height).toBeLessThanOrEqual(24);
+    const word = page.getByText('rest-api', { exact: true });
+    await expect(word).toHaveCount(0);
+    await glyph.hover();
+    await expect(word).toBeVisible();
+  });
+
   test('saves the parity screenshot beside v2', async ({ page }) => {
     const dir = `${SCREENS}/tallyui/order-table`;
     await page.screenshot({ path: parityShot(`${dir}/demo-order-table-light.jpg`), type: 'jpeg' });
