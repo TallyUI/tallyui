@@ -197,6 +197,14 @@ test('(E1b) a cold load at 1280 draws the head with the first rows', async ({ pa
   expect(await page.evaluate(() => (window as unknown as { __sawRowsWithoutHead?: boolean }).__sawRowsWithoutHead)).toBeFalsy();
 });
 
+test('(E-D1) Date created reads v2 day labels: Today, Yesterday, else a short weekday, day and month', async ({ page }) => {
+  await expect(page.getByTestId('customers-list-created-eve-carter')).toHaveText('Today');
+  await expect(page.getByTestId('customers-list-created-dan-bishop')).toHaveText('Yesterday');
+  await expect(page.getByTestId('customers-list-created-ada-abbott')).toHaveText('Fri 21 Aug');
+  const cell = (await page.getByTestId('customers-list-created-dan-bishop').boundingBox())!;
+  expect(cell.height).toBeLessThanOrEqual(24);
+});
+
 test.describe('narrow', () => {
   test.use({ viewport: { width: 600, height: 640 } });
   test('(E2) at 600 wide the list keeps its rows and draws no table head', async ({ page }) => {
