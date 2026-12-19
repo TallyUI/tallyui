@@ -216,8 +216,9 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
             type="single" attached value={scale} aria-label={t('display_settings.scale')} className="max-w-full"
             onValueChange={(value) => { if (value) save('ui.scale', value as UiScale); }}
           >
+            {/* On phones the four steps size to their labels so "Spacious" fits one line in a 360 px card. From sm up they share equal cells as in v2. */}
             {UI_SCALES.map((id) => (
-              <ToggleGroupItem key={id} value={id} testID={`settings-scale-${id}`} className="min-w-0 px-3">
+              <ToggleGroupItem key={id} value={id} testID={`settings-scale-${id}`} className="min-w-0 flex-auto px-2 sm:flex-1 sm:px-3">
                 <Text>{t(SCALE_LABELS[id])}</Text>
               </ToggleGroupItem>
             ))}

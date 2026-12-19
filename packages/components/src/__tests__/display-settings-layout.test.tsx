@@ -139,6 +139,9 @@ it('joins the scale steps into one control', () => {
   for (const id of ['auto', 'compact', 'regular', 'spacious']) {
     const item = screen.getByTestId(`settings-scale-${id}`).getAttribute('data-class')?.split(' ');
     expect(item).toContain('min-w-0');
+    expect(item).toEqual(expect.arrayContaining(['flex-auto', 'px-2', 'sm:flex-1', 'sm:px-3']));
+    expect(item).not.toContain('px-3');
+    expect(item).not.toContain('flex-1');
     expect(item).not.toContain('min-w-20');
   }
   const auto = screen.getByTestId('settings-scale-auto').getAttribute('data-class')?.split(' ');
