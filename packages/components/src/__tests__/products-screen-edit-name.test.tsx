@@ -88,6 +88,18 @@ describe('Products screen inline name editing', () => {
     expect(edit.commit).not.toHaveBeenCalled();
   });
 
+  it('N13 does not save a padded store name that nobody changed', () => {
+    const { edit } = renderEditable({ name: { value: ' Padded ' } });
+    const name = input();
+    fireEvent.focus(name);
+    fireEvent.blur(name);
+    expect(edit.commit).not.toHaveBeenCalled();
+
+    change(name, 'Renamed');
+    fireEvent.blur(name);
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Renamed');
+  });
+
   it('N6 keeps a name typed during the read and commits it once the read opens', () => {
     const { edit, setCell } = renderEditable();
     setCell({ ...idle, phase: 'reading' });

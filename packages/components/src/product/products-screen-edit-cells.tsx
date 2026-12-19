@@ -76,7 +76,7 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
     if (!target || cell?.phase !== 'open' || !name) return;
     const next = text.trim();
     if (!next) setError(t('product_edit.name_required'));
-    else if (next !== name.value) edit.commit(target, 'name', next);
+    else if (next !== name.value.trim()) edit.commit(target, 'name', next);
   }
   const describe: Describe = (field, fresh) => field === 'name' && fresh.name ? '“' + fresh.name.value + '”' : undefined;
   return <VStack space="none" className="gap-1 self-stretch">
