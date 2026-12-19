@@ -66,6 +66,7 @@ describe('DialogContent side', () => {
     ['right', 'max-w-160 p-4', 'top-2', 'top-4'], // OrderNoteSheet side right
     ['right', 'max-w-160 flex-col px-0 pb-0', 'top-4', 'top-2'], // ProductEditSheet keeps p-6's top
     ['right', 'pt-4', 'top-2', 'top-4'], // pt-4 refines p-6
+    ['right', 'py-4', 'top-2', 'top-4'], // py-4 refines p-6
     ['left', 'p-6', 'top-4', 'top-2'], // a left sheet padded back to 24 px
     ['center', undefined, 'top-4', 'top-2'], // centre dialogs unchanged
     ['center', 'sm:p-4', 'top-4', 'top-2'], // prefixed tokens are ignored
