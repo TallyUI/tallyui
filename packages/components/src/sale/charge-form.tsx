@@ -9,6 +9,7 @@ import { spacePressProps } from '../lib/space-press';
 import { DialogFooter } from '../ui/dialog';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { Switch } from '../ui/switch';
 import { parsePrice } from './price-form';
 import { saleErrorText } from './sale-error-text';
 
@@ -55,6 +56,7 @@ const NAME_LABEL_ID = 'charge-form-name-label';
 const AMOUNT_LABEL_ID = 'charge-form-amount-label';
 const SKU_LABEL_ID = 'charge-form-sku-label';
 const METHOD_LABEL_ID = 'charge-form-method-label';
+const INCLUDES_TAX_LABEL_ID = 'charge-form-includes-tax-label';
 
 const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center justify-center';
 /** A blank name takes v2's default for the kind and the placeholder shows that default as v2's does: add-fee.tsx:71 (`pos_cart.fee`), add-shipping.tsx:73
@@ -171,13 +173,20 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
         inputMode="decimal" className={`min-w-0 flex-1 px-3 py-2 text-foreground${symbolOnToggle ? ' text-right' : ''}`} />
     </View>
   );
-  // v2's AmountUnitToggle (amount-unit-toggle.tsx): the currency symbol or %, on Add Fee only.
+  // v2's AmountUnitToggle (amount-unit-toggle.tsx): the currency symbol or %, on Add Fee only. In the dialog it is v2's
+  // SegmentedControl: one joined box, the halves split by a hairline, the selected half bg-selected.
+  const unitHalf = (option: boolean) => dialog
+    ? `flex-1 items-center justify-center${option ? ' border-l border-border' : ''}${unitPercent === option ? ' bg-selected' : ''}`
+    : `${button} ${unitPercent === option ? 'bg-primary' : 'bg-card'}`;
+  const unitInk = (option: boolean) => unitPercent === option ? dialog ? 'text-selected-foreground' : 'text-primary-foreground'
+    : dialog ? 'text-muted-foreground' : 'text-foreground';
   const unit = showUnit ? (
-    <View role="group" accessibilityLabel={t('pos_cart.amount_unit')} className="flex-row gap-2">
+    <View role="group" accessibilityLabel={t('pos_cart.amount_unit')} testID={dialog ? 'charge-form-unit' : undefined}
+      className={dialog ? 'w-28 shrink-0 min-h-11 flex-row overflow-hidden rounded-md border border-border bg-card' : 'flex-row gap-2'}>
       {([false, true] as const).map((option) => <Pressable key={String(option)} testID={option ? 'charge-form-unit-percent' : 'charge-form-unit-amount'}
         accessibilityRole="button" accessibilityState={{ selected: unitPercent === option }} aria-selected={unitPercent === option}
-        onPress={() => setUnitPercent(option)} className={`${button} ${unitPercent === option ? 'bg-primary' : 'bg-card'}`}>
-        <Text className={unitPercent === option ? 'text-primary-foreground' : 'text-foreground'}>{option ? '%' : currencySymbol(currency)}</Text>
+        onPress={() => setUnitPercent(option)} className={unitHalf(option)}>
+        <Text className={unitInk(option)}>{option ? '%' : currencySymbol(currency)}</Text>
       </Pressable>)}
     </View>
   ) : null;
@@ -215,8 +224,14 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       <View className="w-32 shrink-0">{amountLabel}</View>
       {amountField}{unit}
     </View> : <>{amountLabel}{amountField}{unit}</>}
-    {/* v2's "Amount Includes Tax" switch on Add Fee and Add Shipping (add-fee.tsx, add-shipping.tsx). */}
-    {showIncludesTax ? <Pressable accessibilityRole="switch" accessibilityLabel={t('pos_cart.amount_includes_tax')}
+    {/* v2's "Amount Includes Tax" switch on Add Fee and Add Shipping (add-fee.tsx, add-shipping.tsx); in the dialog a key row. */}
+    {showIncludesTax && dialog ? <View testID="charge-form-row-includes-tax" className="flex-row items-center gap-3">
+      <View className="w-32 shrink-0"><Label nativeID={INCLUDES_TAX_LABEL_ID}>{t('pos_cart.amount_includes_tax')}</Label></View>
+      <View className="min-w-0 flex-1 items-end">
+        <Switch testID="charge-form-includes-tax" accessibilityLabel={t('pos_cart.amount_includes_tax')} accessibilityLabelledBy={INCLUDES_TAX_LABEL_ID}
+          checked={includesTax} onCheckedChange={setIncludesTax} />
+      </View>
+    </View> : showIncludesTax ? <Pressable accessibilityRole="switch" accessibilityLabel={t('pos_cart.amount_includes_tax')}
       accessibilityState={{ checked: includesTax }} aria-checked={includesTax} onPress={toggleIncludesTax}
       className={`${button} ${includesTax ? 'bg-primary' : 'bg-card'}`} {...spacePressProps(toggleIncludesTax)}>
       <Text className={includesTax ? 'text-primary-foreground' : 'text-foreground'}>{t('pos_cart.amount_includes_tax')}</Text></Pressable> : null}
