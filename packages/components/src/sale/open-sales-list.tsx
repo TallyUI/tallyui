@@ -23,7 +23,9 @@ export interface OpenSalesListProps {
   ageWarningAfterMs?: number;
   /** Merged onto the root after its own classes; a host places the list over its cart, e.g. `absolute inset-0`. */
   className?: string;
-  /** Default `open-sales-list`. */
+  /** Test id of the root, default `open-sales-list`. Children derive from it
+   * (`${testID}-close`, `-title`, `-row-<id>`, `-name-<id>`, `-items-<id>`, `-amount-<id>`, `-age-<id>`,
+   * `-chip-<id>`); without it they keep the `open-sales-` prefix. */
   testID?: string;
 }
 
@@ -48,18 +50,20 @@ function ageText(delta: number, t: ReturnType<typeof useT>): string {
 }
 
 export function OpenSalesList({
-  sales, currency, onSelect, onClose, ageWarningAfterMs = STALE_AFTER_MS, className, testID = 'open-sales-list',
+  sales, currency, onSelect, onClose, ageWarningAfterMs = STALE_AFTER_MS, className, testID,
 }: OpenSalesListProps): JSX.Element {
   const t = useT();
   const formatMoney = useFormatMoney();
   const now = useNowMs(AGE_TICK_MS);
   const focused = useRef(false);
+  const root = testID ?? 'open-sales-list';
+  const prefix = testID ?? 'open-sales';
 
   return (
-    <View testID={testID} className={cn('flex-1 bg-card', className)}>
+    <View testID={root} className={cn('flex-1 bg-card', className)}>
       <View className="h-11 flex-row items-center justify-between border-b border-border px-2">
-        <Text testID="open-sales-title" role="heading">{t('open_sales.title')}</Text>
-        <IconButton variant="ghost" size="sm" testID="open-sales-close" accessibilityLabel={t('common.close')} onPress={onClose}>
+        <Text testID={`${prefix}-title`} role="heading">{t('open_sales.title')}</Text>
+        <IconButton variant="ghost" size="sm" testID={`${prefix}-close`} accessibilityLabel={t('common.close')} onPress={onClose}>
           <XIcon size={16} />
           <MinTargetBand square />
         </IconButton>
@@ -72,7 +76,7 @@ export function OpenSalesList({
           const stale = now - opened >= ageWarningAfterMs;
           const status = saleStatus(sale, t, formatMoney, currency);
           return (
-            <ListRow key={id} testID={`open-sales-row-${id}`} size="sm" selected={sale.current}
+            <ListRow key={id} testID={`${prefix}-row-${id}`} size="sm" selected={sale.current}
               ref={(node: { focus?: (options: { preventScroll: boolean }) => void } | null) => {
                 if (node && sale.current && !focused.current) {
                   focused.current = true;
@@ -86,19 +90,19 @@ export function OpenSalesList({
               leading={name ? <Avatar tone="primary" size="md" className="shrink-0" fallback={avatarInitials(name)} aria-hidden /> : <GuestGlyph size="md" />}
               trailing={
                 <View className="items-end gap-0.5">
-                  <Text testID={`open-sales-amount-${id}`} className="font-semibold tabular-nums">{formatMoney({ amount: sale.totalMinor, currency })}</Text>
+                  <Text testID={`${prefix}-amount-${id}`} className="font-semibold tabular-nums">{formatMoney({ amount: sale.totalMinor, currency })}</Text>
                   <View className="flex-row items-center gap-2">
                     {!Number.isNaN(opened) && (
-                      <Text testID={`open-sales-age-${id}`} className={stale ? 'text-xs font-semibold text-warning-text' : 'text-xs text-muted-foreground'}>
+                      <Text testID={`${prefix}-age-${id}`} className={stale ? 'text-xs font-semibold text-warning-text' : 'text-xs text-muted-foreground'}>
                         {ageText(Math.max(0, now - opened), t)}
                       </Text>
                     )}
-                    {status && <StatusBadge testID={`open-sales-chip-${id}`} size="caption" label={status.label} variant={status.tone} />}
+                    {status && <StatusBadge testID={`${prefix}-chip-${id}`} size="caption" label={status.label} variant={status.tone} />}
                   </View>
                 </View>
               }>
-              <Text testID={`open-sales-name-${id}`} numberOfLines={1} className="font-semibold">{name ?? t('common.guest')}</Text>
-              <Text testID={`open-sales-items-${id}`} numberOfLines={1} className="text-xs text-muted-foreground">{itemLine(sale, t)}</Text>
+              <Text testID={`${prefix}-name-${id}`} numberOfLines={1} className="font-semibold">{name ?? t('common.guest')}</Text>
+              <Text testID={`${prefix}-items-${id}`} numberOfLines={1} className="text-xs text-muted-foreground">{itemLine(sale, t)}</Text>
             </ListRow>
           );
         })}
