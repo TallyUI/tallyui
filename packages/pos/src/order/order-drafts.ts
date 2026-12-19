@@ -151,7 +151,9 @@ function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'bal
     const unfinished = unfinishedRecord(data);
     return { paidMinor: capturedMinor(saved.payments ?? []), balanceDueMinor: saved.balanceDueMinor, firstItem: saved.lineItems?.[0]?.name,
       ...(typeof saved.createdAt === 'string' && saved.createdAt ? { openedAt: saved.createdAt } : {}),
-      ...(Array.isArray(saved.lineItems) ? { lines: saved.lineItems.map(({ name, quantity }) => ({ name, quantity })) } : {}),
+      ...(Array.isArray(saved.lineItems) ? { lines: saved.lineItems
+        .filter(line => line !== null && typeof line === 'object' && typeof line.name === 'string' && Number.isFinite(line.quantity))
+        .map(({ name, quantity }) => ({ name, quantity })) } : {}),
       ...(billingName ? { billingName } : {}),
       ...(unfinished ? { unfinished } : {}),
       ...(typeof parkedBy === 'string' && parkedBy ? { parkedBy } : {}) };
