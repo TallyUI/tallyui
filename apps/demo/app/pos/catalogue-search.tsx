@@ -1,10 +1,11 @@
 // The v2 search proof: a 250 ms debounce (query-search-input.tsx:33) and a store's added search field (search meta keys).
-import { View, useWindowDimensions } from 'react-native';
+import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Cart, Catalogue } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
+import { useIsPhone } from '../../lib/use-is-phone';
 
 const traits = medusaConnector.traits.product;
 const settings: StoreSettings = {
@@ -18,8 +19,7 @@ const products: { id: string; title: string; status: string; metadata?: { suppli
 
 function Sale() {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
-  const { width, height } = useWindowDimensions();
-  const phone = width < 768 || height < 480;
+  const phone = useIsPhone();
   return <View className="flex-1 flex-row bg-background" testID="catalogue-search-screen">
     <Stack.Screen options={{ title: 'Catalogue search' }} />
     <View className="flex-1">

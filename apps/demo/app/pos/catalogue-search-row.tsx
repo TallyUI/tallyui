@@ -1,12 +1,13 @@
 // The v2 search row proof: scan, view toggle and product settings beside the search (v2's PageBar children).
 import { useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { AddedToCartToast, type AddedToCartEvent, Cart, Catalogue, FiltersIcon, IconButton, MinTargetBand } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { catalogueEntries, findEntryByCode, TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
 import { demoFilterChipIcon } from '../../lib/filter-chip-icons';
+import { useIsPhone } from '../../lib/use-is-phone';
 
 const traits = medusaConnector.traits.product;
 const settings: StoreSettings = {
@@ -21,8 +22,7 @@ const entries = catalogueEntries(products, traits);
 function Sale() {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   // v2's phone boundary (lib/device.ts:15-24): no cart column, so a phone-width shot shows the catalogue.
-  const { width, height } = useWindowDimensions();
-  const phone = width < 768 || height < 480;
+  const phone = useIsPhone();
   // `?loading=1`: the first pull still running, an empty catalogue drawn as v2's skeleton (grid tiles or table rows).
   const loading = useLocalSearchParams<{ loading?: string }>().loading === '1';
   const [added, setAdded] = useState<AddedToCartEvent | null>(null);

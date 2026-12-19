@@ -6,7 +6,7 @@
  * The caption row and the hero figure follow tender-pane.tsx's caption row and AmountFigure (v2 :390-459).
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX, type ReactNode } from 'react';
-import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
@@ -17,6 +17,7 @@ import {
 import { cn } from '@tallyui/theme';
 import { QUICK_CASH_STEPS } from '../checkout/cash-tendered';
 import { useT } from '../i18n';
+import { useIsPhone } from '../lib/use-is-phone';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
 import { DiscardPayBack } from './discard-pay-back';
@@ -98,14 +99,12 @@ const TILE_COLUMNS = 5;
 const PHONE_TILE_COLUMNS = 2;
 /** The 768 px tablet's checkout column needs three tiles a row (#2180). This differs from v2, which uses only the window size. */
 const NARROW_GRID_TILE_COLUMNS = 3;
-/** v2's one layout boundary, as AppShell: a window under 768 wide or under 480 tall is a phone, one on its side (844 x 390) included. */
-const WIDE_MIN_WIDTH = 768;
-const WIDE_MIN_HEIGHT = 480;
 /** A conservative floor for a tile: at 79 px "Sent when back online" wraps to three lines (#2180); a 320 px phone's 91 px tiles keep it to two. */
 const TILE_MIN_WIDTH = 96;
-/** A phone window gets two columns (v2). A wide window gets five unless the measured grid would make a tile narrower than TILE_MIN_WIDTH, then three (#2180). */
-export function tenderTileColumns(window: { width: number; height: number }, gridWidth?: number): number {
-  if (window.width < WIDE_MIN_WIDTH || window.height < WIDE_MIN_HEIGHT) return PHONE_TILE_COLUMNS;
+/** The phone flag comes from useIsPhone() (v2's device.ts), so an on-screen keyboard on the web does not count.
+ * A phone gets two columns. A wide window gets five unless the measured grid would make a tile narrower than TILE_MIN_WIDTH, then three (#2180). */
+export function tenderTileColumns(phone: boolean, gridWidth?: number): number {
+  if (phone) return PHONE_TILE_COLUMNS;
   if (gridWidth !== undefined && gridWidth > 0) return gridWidth >= TILE_COLUMNS * TILE_MIN_WIDTH + (TILE_COLUMNS - 1) * 8 ? TILE_COLUMNS : NARROW_GRID_TILE_COLUMNS;
   return TILE_COLUMNS;
 }
@@ -169,9 +168,9 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
 
 export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList, physicalKeys = true }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const phone = useIsPhone();
   const [gridWidth, setGridWidth] = useState<number | undefined>();
-  const tileColumns = tenderTileColumns({ width: windowWidth, height: windowHeight }, gridWidth);
+  const tileColumns = tenderTileColumns(phone, gridWidth);
   const { order, stage } = sale;
   useShortcutBlock(stage.kind === 'tender');
   const t = useT();

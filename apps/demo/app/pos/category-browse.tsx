@@ -1,11 +1,12 @@
 // The v2 category breadcrumb proof: category tiles that open under the shared crumb. One category's name is long,
 // so at 390 px the crumb's place wraps rather than being cut off.
-import { View, useWindowDimensions } from 'react-native';
+import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Cart, Catalogue } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
+import { useIsPhone } from '../../lib/use-is-phone';
 
 const traits = medusaConnector.traits.product;
 const settings: StoreSettings = {
@@ -22,8 +23,7 @@ const products = [
 function Sale() {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   // v2's phone boundary (lib/device.ts:15-24): no cart column, so a phone-width shot shows the catalogue.
-  const { width, height } = useWindowDimensions();
-  const phone = width < 768 || height < 480;
+  const phone = useIsPhone();
   return <View className="flex-1 flex-row bg-background" testID="category-browse-screen">
     <Stack.Screen options={{ title: 'Category browse' }} />
     <View className="flex-1">

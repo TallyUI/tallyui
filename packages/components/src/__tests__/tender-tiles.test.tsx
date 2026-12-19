@@ -6,6 +6,11 @@ import { Tender } from '../sale/tender';
 import { tenderTileColumns } from '../sale/tender-pane';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
+const innerHeight = window.innerHeight;
+function setInnerHeight(value: number) {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value });
+}
+
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 let dimensions = tablet;
 // Record the className prop before react-native-web filters it; keep the real Pressable.
@@ -17,7 +22,7 @@ vi.mock('react-native', async (importOriginal) => {
   )) };
 });
 
-afterEach(() => { cleanup(); dimensions = tablet; });
+afterEach(() => { cleanup(); dimensions = tablet; setInnerHeight(innerHeight); });
 
 const settings = { ...pricing, taxRatesPpm: { default: 0 } };
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' }) ?? '';
@@ -74,6 +79,7 @@ describe('Tender method tiles', () => {
 
   it('uses two columns on a phone on its side (844 x 390), as v2', () => {
     dimensions = { ...tablet, width: 844, height: 390 };
+    setInnerHeight(390);
     start(2500);
     const grid = screen.getByTestId('tender-methods');
     expect(grid.children).toHaveLength(1);
@@ -82,10 +88,28 @@ describe('Tender method tiles', () => {
 
   it('uses five columns at 768 x 480', () => {
     dimensions = { ...tablet, width: 768, height: 480 };
+    setInnerHeight(480);
     start(2500);
     const grid = screen.getByTestId('tender-methods');
     expect(grid.children).toHaveLength(1);
     expect(grid.children[0].children).toHaveLength(5);
+  });
+
+  it('(TK1) an on-screen keyboard (visual 1024x300, layout 768 tall) keeps five columns', () => {
+    dimensions = { ...tablet, width: 1024, height: 300 };
+    setInnerHeight(768);
+    start(2500);
+    const grid = screen.getByTestId('tender-methods');
+    expect(grid.children).toHaveLength(1);
+    expect(grid.children[0].children).toHaveLength(5);
+  });
+
+  it('(TK2) a 1024-wide window with a 479 layout height draws two columns', () => {
+    setInnerHeight(479);
+    start(2500);
+    const grid = screen.getByTestId('tender-methods');
+    expect(grid.children).toHaveLength(1);
+    expect(grid.children[0].children).toHaveLength(2);
   });
 
   it('marks the picked tile with a border, not a filled button, and a tap still picks the method', () => {
@@ -105,24 +129,22 @@ describe('Tender method tiles', () => {
 
 describe('tenderTileColumns', () => {
   it('gives a phone window two columns, whatever the grid width', () => {
-    for (const window of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
-      expect(tenderTileColumns(window)).toBe(2);
-      expect(tenderTileColumns(window, 0)).toBe(2);
-      expect(tenderTileColumns(window, 1000)).toBe(2);
-    }
+    expect(tenderTileColumns(true)).toBe(2);
+    expect(tenderTileColumns(true, 0)).toBe(2);
+    expect(tenderTileColumns(true, 1000)).toBe(2);
   });
 
-  it('gives a 360 x 780 phone two columns (v2 TileGrid columns={phone ? 2 : 5})', () => {
-    expect(tenderTileColumns({ width: 360, height: 780 }, 328)).toBe(2);
+  it('gives a phone two columns (v2 TileGrid columns={phone ? 2 : 5})', () => {
+    expect(tenderTileColumns(true, 328)).toBe(2);
   });
 
   it('gives a wide window five columns before the grid is measured', () => {
-    expect(tenderTileColumns({ width: 1024, height: 768 })).toBe(5);
-    expect(tenderTileColumns({ width: 1024, height: 768 }, 0)).toBe(5);
+    expect(tenderTileColumns(false)).toBe(5);
+    expect(tenderTileColumns(false, 0)).toBe(5);
   });
 
   it('narrows a wide window to three when a tile would be under 96 px (#2180)', () => {
-    expect(tenderTileColumns({ width: 1024, height: 768 }, 511)).toBe(3);
-    expect(tenderTileColumns({ width: 1024, height: 768 }, 512)).toBe(5);
+    expect(tenderTileColumns(false, 511)).toBe(3);
+    expect(tenderTileColumns(false, 512)).toBe(5);
   });
 });
