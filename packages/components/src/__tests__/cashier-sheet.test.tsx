@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'react-native';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
@@ -16,6 +16,36 @@ const show = (props: Partial<CashierSheetProps> = {}) => {
   render(<><CashierSheet cashier={{ name: 'Sam Lee' }} {...handlers} {...props} /><PortalHost /></>);
   return handlers;
 };
+
+describe('CASHIER-SINCE-AGE', () => {
+  const signedInAt = new Date(2026, 11, 19, 15, 0, 0).getTime();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 19, 15, 5, 0));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('updates the time on the till every minute after the description', () => {
+    show({ description: 'US Store · since 15:00', signedInAt });
+    const line = screen.getByTestId('cashier-sheet-description');
+    expect(line.textContent).toBe('US Store · since 15:00 · 5 m');
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(line.textContent).toBe('US Store · since 15:00 · 6 m');
+    act(() => { vi.advanceTimersByTime(60 * 60_000); });
+    expect(line.textContent).toBe('US Store · since 15:00 · 1 h 6 m');
+  });
+
+  it('shows just the age without a description', () => {
+    show({ signedInAt });
+    expect(screen.getByTestId('cashier-sheet-description').textContent).toBe('5 m');
+  });
+
+  it('shows zero minutes for a future sign-in', () => {
+    show({ signedInAt: Date.now() + 60_000 });
+    expect(screen.getByTestId('cashier-sheet-description').textContent).toBe('0 m');
+  });
+});
 
 describe('CashierSheet', () => {
   it('shows the sales count under the label only when supplied, including zero', () => {

@@ -32,7 +32,7 @@ import type { ApprovalNeeded, DrawerTerms, RegisterSession } from '@tallyui/pos'
 import { closeSession, writeClosure } from '@tallyui/pos';
 import { I18nProvider, useT } from '../i18n';
 import { RegisterPanel, type RegisterPanelProps } from '../register/register-panel';
-import { describeSession, RegisterSideLedger } from '../register/register-side-sheet';
+import { ageText, describeSession, RegisterSideLedger } from '../register/register-side-sheet';
 import { renderedClasses } from './fiber';
 import { backdateSession, createRegisterDb, RegisterHarness, seedMovement, seedSession, type RegisterDb } from './register-harness';
 
@@ -839,6 +839,13 @@ const at = (hours: number, minutes: number) => new Date(2026, 9, 20, hours, minu
 const englishT = () => renderHook(() => useT()).result.current;
 const headerSession = (fields: Partial<RegisterSession>) =>
   ({ status: 'open', opened_at_gmt: at(9, 0).toISOString(), ...fields }) as RegisterSession;
+
+it('ageText clamps negative ages to zero and switches to hours at 60 minutes', () => {
+  const t = englishT();
+  expect(ageText(t, 60_000, 0)).toBe('0 m');
+  expect(ageText(t, 0, 59 * 60_000)).toBe('59 m');
+  expect(ageText(t, 0, 60 * 60_000)).toBe('1 h 0 m');
+});
 
 it('side: an open session exactly 60 minutes old reads 1 h 0 m', () => {
   expect(describeSession(englishT(), headerSession({}), undefined, at(10, 0))).toBe('open since 09:00 · 1 h 0 m · Cashier');

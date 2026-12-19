@@ -1,9 +1,11 @@
 import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { PortalHost } from '@tallyui/primitives';
 import { ReceiptSheet } from '../sale';
-import { renderedClasses } from './fiber';
+import { SelectValue } from '../ui/select';
+import { Text } from '../ui/text';
+import { findFiber, renderedClasses } from './fiber';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -68,5 +70,39 @@ describe('ReceiptSheet chrome', () => {
       </>,
     );
     expect(renderedClasses(screen.getByTestId('print-sheet-template').parentElement!)).toContain('gap-2');
+  });
+
+  it("RECEIPT-KEY-INK: keys are v2's muted 13 px property keys in a 128 px column; values are 14 px", () => {
+    render(
+      <>
+        <ReceiptSheet open onOpenChange={vi.fn()} templates={[{ id: 'a', title: 'Default' }]} onPrint={vi.fn()}>{null}</ReceiptSheet>
+        <PortalHost />
+      </>,
+    );
+    for (const label of ['Template', 'Printer']) {
+      const key = findFiber(screen.getByText(label), (fiber) => fiber.type === Text);
+      const classes = (key!.memoizedProps!.className as string).split(/\s+/);
+      expect(classes).toEqual(expect.arrayContaining(['w-32', 'text-sm', 'text-muted-foreground']));
+      expect(classes).not.toContain('font-medium');
+      expect(classes).not.toContain('text-foreground');
+    }
+    for (const label of ['Default', 'Browser print dialog']) {
+      const value = findFiber(screen.getByText(label), (fiber) => fiber.type === Text);
+      expect(value?.memoizedProps?.className).toContain('text-base');
+    }
+    cleanup();
+    render(
+      <>
+        <ReceiptSheet open onOpenChange={vi.fn()} onPrint={vi.fn()}
+          templates={[{ id: 'a', title: 'Default' }, { id: 'b', title: 'Gift' }]} templateId="a"
+          printers={[{ id: 'p1', name: 'Front' }]}>{null}</ReceiptSheet>
+        <PortalHost />
+      </>,
+    );
+    for (const [id, label] of [['receipt-template-select', 'Default'], ['receipt-printer-select', 'Auto']] as const) {
+      const node = within(screen.getByTestId(id)).getByText(label);
+      const value = findFiber(node, (fiber) => fiber.type === SelectValue);
+      expect(value?.memoizedProps?.className).toContain('text-base');
+    }
   });
 });
