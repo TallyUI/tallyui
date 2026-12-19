@@ -544,15 +544,17 @@ describe('Medusa order history through the plugin orders route (#1114)', () => {
   });
 
   it.each([
-    ['1234567', '/admin/orders', 'q'],
-    ['303', '/tally/v1/orders', 'search'],
-  ])('S5 sends %s to %s at contract 26', async (search, route, key) => {
+    ['1234567', '/admin/orders', 'q', '1234567'],
+    ['303', '/tally/v1/orders', 'search', '303'],
+    ['ab12', '/tally/v1/orders', 'search', 'ab12'],
+    [' 1234567 ', '/admin/orders', 'q', '1234567'],
+  ])('S5 sends %s to %s at contract 26', async (search, route, key, sent) => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(key === 'q' ? listOf([]) : pluginOf([]));
     await listOrders(ctx26, { search });
     expect(spy).toHaveBeenCalledOnce();
     const url = call(spy, 0);
     expect(path(url)).toBe(`${baseUrl}${route}`);
-    expect(url.searchParams.get(key)).toBe(search);
+    expect(url.searchParams.get(key)).toBe(sent);
   });
 });
 
