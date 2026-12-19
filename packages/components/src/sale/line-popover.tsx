@@ -161,7 +161,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
     <Popover.Trigger testID={`${kind}-popover-trigger`} accessibilityLabel={kind === 'price' ? t('pos_cart.edit_price_of', { name: lineName }) : t('pos_cart.edit_quantity_of', { name: lineName })}
       className={cn(price
         ? 'min-h-11 justify-center rounded-md px-1 web:transition-colors web:hover:bg-accent active:bg-accent -mx-1 self-stretch items-end'
-        : 'h-11 min-w-9 max-w-11 items-center justify-center rounded-lg border border-border bg-card px-1 web:transition-colors web:hover:bg-accent active:bg-accent')}>
+        : 'h-11 min-w-9 max-w-11 items-center justify-center rounded-lg border border-border bg-card px-0 web:transition-colors web:hover:bg-accent active:bg-accent')}>
       <Text testID={`${kind}-popover-trigger-value`} numberOfLines={1}
         className={price
           ? cn('text-sm tabular-nums text-foreground', textClassName, 'max-w-full')

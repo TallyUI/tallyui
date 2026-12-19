@@ -26,17 +26,22 @@ for (const { width, height } of [{ width: 1280, height: 800 }, { width: 390, hei
   });
 }
 
-test('a 2-digit quantity is not truncated', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/pos/sale-charges?editor=popover&commit=close');
-  await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
-  await page.getByTestId('quantity-popover-trigger').click();
-  await expect(page.getByTestId('quantity-popover')).toBeVisible();
-  await page.keyboard.type('12');
-  await page.getByTestId('quantity-popover-done').click();
-  await expect(page.getByTestId('quantity-popover')).toBeHidden();
+for (const quantity of ['12', '1000', '9999', '12.75', '0.425']) {
+  test(`the quantity ${quantity} is not truncated`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/pos/sale-charges?editor=popover&commit=close');
+    await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+    const trigger = page.getByTestId('quantity-popover-trigger');
+    await trigger.click();
+    await expect(page.getByTestId('quantity-popover')).toBeVisible();
+    await page.keyboard.type(quantity);
+    await page.getByTestId('quantity-popover-done').click();
+    await expect(page.getByTestId('quantity-popover')).toBeHidden();
 
-  const value = page.getByTestId('quantity-popover-trigger-value');
-  await expect(value).toHaveText('12');
-  expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-});
+    const value = page.getByTestId('quantity-popover-trigger-value');
+    await expect(value).toHaveText(quantity);
+    expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const box = (await trigger.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(44 + SUBPIXEL);
+  });
+}

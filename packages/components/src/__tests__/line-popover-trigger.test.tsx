@@ -19,6 +19,8 @@ it('W1q: the quantity trigger rests in v2\'s field box: a 1 px border, the card 
   expect(trigger).toEqual(expect.arrayContaining([
     'border', 'border-border', 'bg-card', 'rounded-lg', 'h-11', 'min-w-9', 'max-w-11', 'web:hover:bg-accent', 'active:bg-accent',
   ]));
+  expect(trigger).toContain('px-0');
+  expect(trigger).not.toContain('px-1');
   expect(trigger).not.toContain('max-w-12');
   expect(trigger).not.toContain('rounded-md');
   const value = renderedClasses(screen.getByTestId('quantity-popover-trigger-value'));
