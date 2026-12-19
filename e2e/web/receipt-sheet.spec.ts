@@ -106,7 +106,11 @@ test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
       const row = page.getByTestId('print-sheet-template');
       const rowBox = (await row.boundingBox())!;
       const trigger = (await row.getByTestId('receipt-template-select').boundingBox())!;
-      expect(Math.abs(trigger.x - rowBox.x - (140 + 12))).toBeLessThanOrEqual(2);
+      // v2's w-32 key column and 12 px gap start the value 140 px right of the key, as in the shot.
+      expect(Math.abs(trigger.x - rowBox.x - (128 + 12))).toBeLessThanOrEqual(2);
+      const key = row.getByText('Template');
+      await expect(key).toHaveCSS('font-weight', '400');
+      await expect(key).toHaveCSS('font-size', '13px');
       expect(Math.abs(trigger.x + trigger.width - rowBox.x - rowBox.width)).toBeLessThanOrEqual(2);
 
       const email = page.getByTestId('receipt-email-button');

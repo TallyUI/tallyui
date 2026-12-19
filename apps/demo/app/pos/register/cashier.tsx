@@ -4,10 +4,16 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { CashierSheet, ExternalLinkIcon, RegisterBar, Switch, Text } from '@tallyui/components';
 import { DEMO_ACTOR, useDemoRegister } from '../../../lib/use-demo-register';
 
+function clock(ms: number) {
+  const date = new Date(ms);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
 /** The cashier sheet, opened from the bar's cashier avatar, with fixed figures. */
 export default function CashierSheetScreen() {
   const { register, ready } = useDemoRegister();
   const [open, setOpen] = useState(false);
+  const [signedInAt] = useState(() => Date.now() - 5 * 60_000);
   const [last, setLast] = useState('nothing');
   // The open sheet's scrim covers the toggle, so `?paying=1` opens the screen with the hold on.
   const { paying: payingParam } = useLocalSearchParams<{ paying?: string }>();
@@ -30,7 +36,8 @@ export default function CashierSheetScreen() {
         {open && (
           <CashierSheet
             cashier={{ name: DEMO_ACTOR.name }}
-            description="Main Street · Front counter · since 09:05"
+            description={`Main Street · Front counter · since ${clock(signedInAt)}`}
+            signedInAt={signedInAt}
             salesToday={{ amountMinor: 123450, currency: 'EUR' }}
             onSignOut={() => setLast('Sign out')}
             onOpenChange={setOpen}
