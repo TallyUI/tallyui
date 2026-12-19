@@ -26,6 +26,7 @@ import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
+import { ToneDisc } from '../ui/tone-disc';
 import { DenominationGrid, TenderAmountField } from './count-fields';
 
 const AMOUNT_LABEL_ID = 'count-amount-label';
@@ -271,14 +272,12 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
       {/* A host shorter than header + list minimum + footer scrolls the whole count; a tall host leaves header and footer pinned. */}
       <ScrollView testID="count-frame" className="flex-1" contentContainerClassName="flex-grow" keyboardShouldPersistTaps="handled">
         {/* Above the tile list, as the footer is below it: on a tall host the way back stays in view while the tiles scroll (v2's dialog header). */}
-        <View testID="count-header" className="min-h-11 flex-row items-center gap-3 border-b border-border px-4 py-3">
+        <View testID="count-header" className="min-h-11 flex-row items-center gap-3 px-4 py-3">
           <IconButton testID="count-back" variant="ghost" size="lg" accessibilityLabel={t('register_count.back_to_selling')} disabled={busy}
             onPress={() => attempt(() => saving(actions.backToSelling))}>
             <ChevronLeftIcon size={18} />
           </IconButton>
-          <View className="h-9 w-9 items-center justify-center rounded-full bg-muted">
-            <CashRegisterIcon size={18} />
-          </View>
+          <ToneDisc tone="muted" icon={CashRegisterIcon} size="sm" testID="count-header-mark" />
           <View className="min-w-0 flex-1">
             <Text testID="count-title" role="heading" aria-level={2} className="text-lg font-semibold" numberOfLines={1}>{registerName ? t('register_count.title_close', { name: registerName }) : t('register_count.title')}</Text>
             {!!description && <Text testID="count-description" className="text-sm text-muted-foreground" numberOfLines={1}>{description}</Text>}
