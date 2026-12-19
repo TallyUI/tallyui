@@ -467,11 +467,25 @@ describe('CustomersList card and caption', () => {
     expect(classes).not.toContain('py-1');
   });
 
-  it('C8: the card sits 4 px under the search row\'s 8 px padding (mt-1), v2\'s 12 px gap', () => {
+  it('C8: the card sits 12 px in (mx-3), right under the search row\'s 12 px padding, v2\'s page gutter', () => {
     render(<CustomersList {...props()} />);
     const classes = renderedClassName(screen.getByTestId('customers-list-card'))!.split(/\s+/);
-    expect(classes).toContain('mt-1');
-    expect(classes).toContain('mx-2');
+    expect(classes).toContain('mx-3');
+    expect(classes).not.toContain('mt-1');
+    expect(classes).not.toContain('mx-2');
+    expect(classes).not.toContain('mt-2');
+    const searchRow = findFiber(field(), (fiber) =>
+      typeof fiber.type !== 'string' && String(fiber.memoizedProps?.className).includes('flex-row items-center gap-2'));
+    const rowClasses = (searchRow!.memoizedProps!.className as string).split(/\s+/);
+    expect(rowClasses).toContain('p-3');
+    expect(rowClasses).not.toContain('p-2');
+  });
+
+  it('C9: the caption lines up with the cells: px-6 (card 12 + cell 12)', () => {
+    render(<CustomersList {...props()} />);
+    const classes = renderedClassName(screen.getByTestId('customers-list-caption'))!.split(/\s+/);
+    expect(classes).toContain('px-6');
+    expect(classes).not.toContain('px-5');
   });
 
   it('S1: without onSync the caption draws no sync button', () => {
