@@ -622,6 +622,25 @@ describe('Medusa order history through the plugin orders route (#1114)', () => {
     expect(call(spy, 4).searchParams.get('offset')).toBe('0');
   });
 
+  it('U4b sorts the union newest first when admin q holds the newer order', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([Y.id]))
+      .mockResolvedValueOnce(listOf([Y]))
+      .mockResolvedValueOnce(response({ status: 200, body: { orders: [X], count: 1 } }));
+    const page = await listOrders(ctx26, { search: '4006381333931' });
+    expect(page.orders.map((order) => order.id)).toStrictEqual([X.id, Y.id]);
+  });
+
+  it('U5b reports more when the union is longer than the page though neither source has more', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([X.id], { hasMore: false }))
+      .mockResolvedValueOnce(listOf([X]))
+      .mockResolvedValueOnce(response({ status: 200, body: { orders: [Y], count: 1 } }));
+    const page = await listOrders(ctx26, { search: '4006381333931', page: 1, perPage: 1 });
+    expect(page.orders.map((order) => order.id)).toStrictEqual([X.id]);
+    expect(page.hasMore).toBe(true);
+  });
+
   it('U6 keeps an EAN-13 on admin q alone at contract 4', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(listOf([]));
     await listOrders(ctx4, { search: '4006381333931' });
