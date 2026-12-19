@@ -28,9 +28,9 @@ function holdOurs(state: ScrollState) {
   state.idle = setTimeout(() => { state.ours = false; }, SCROLL_IDLE_MS);
 }
 
-function staleAge(parkedAt: string | undefined, nowMs: number, t: ReturnType<typeof useT>, threshold: number): string | null {
-  if (!parkedAt) return null;
-  const parsed = Date.parse(parkedAt);
+function staleAge(openedAt: string | undefined, nowMs: number, t: ReturnType<typeof useT>, threshold: number): string | null {
+  if (!openedAt) return null;
+  const parsed = Date.parse(openedAt);
   if (Number.isNaN(parsed) || nowMs - parsed < threshold) return null;
   return t('pos_cart.stale_hours', { hours: Math.round((nowMs - parsed) / 3_600_000) });
 }
@@ -39,8 +39,9 @@ function staleAge(parkedAt: string | undefined, nowMs: number, t: ReturnType<typ
 export interface OpenSaleTabsProps {
   sales: OpenSale[];
   currency: string;
-  /** How long a parked sale waits before its tab adds its age in the warning colour, in ms. Default one hour (v2
-   * STALE_AFTER_MS); pass the same value as OpenSalesList's `ageWarningAfterMs`. */
+  /** Time in ms before a tab shows the sale's age in the warning colour. Age is counted from when the sale was
+   * opened (`openedAt`), as OpenSalesList counts it. Default one hour (v2 STALE_AFTER_MS);
+   * pass the same value as OpenSalesList's `ageWarningAfterMs`. */
   ageWarningAfterMs?: number;
   onSelect: (id: string) => void;
   onNew: () => void;
@@ -188,7 +189,7 @@ export function OpenSaleTabs({ sales, currency, ageWarningAfterMs = STALE_AFTER_
         {sales.map((sale) => {
           const awaiting = sale.awaitingStore === true;
           const partly = isPartlyPaid(sale);
-          const age = staleAge(sale.parkedAt, now, t, ageWarningAfterMs);
+          const age = staleAge(sale.openedAt, now, t, ageWarningAfterMs);
           const status = saleStatus(sale, t, formatMoney, currency)?.label;
           const select = () => onSelect(sale.id);
           return (
