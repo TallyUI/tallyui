@@ -212,3 +212,35 @@ test.describe('stock input under a coarse pointer', () => {
     expect(hitsSwitch).toBe(true);
   });
 });
+
+test('the edit sheet ends with Sync at the start and Close at the end, as v2', async ({ page }) => {
+  await page.getByTestId('products-edit-open-beanie').click();
+  const sheet = page.getByTestId('product-edit-sheet');
+  const foot = page.getByTestId('product-edit-sheet-footer');
+  await expect(foot).toBeVisible();
+  const sync = page.getByTestId('products-edit-sync');
+  const close = page.getByTestId('product-edit-sheet-footer-close');
+  const syncBox = (await sync.boundingBox())!;
+  const closeBox = (await close.boundingBox())!;
+  expect(Math.abs(syncBox.y - closeBox.y)).toBeLessThan(2);
+  expect(syncBox.x).toBeLessThan(closeBox.x);
+  const footBox = (await foot.boundingBox())!;
+  const sheetBox = (await sheet.boundingBox())!;
+  expect(Math.abs(footBox.y + footBox.height - (sheetBox.y + sheetBox.height))).toBeLessThanOrEqual(24);
+  await sync.click();
+  await expect(page.getByTestId('product-edit-sheet-busy')).toHaveCount(0);
+  await expect(page.getByTestId('product-edit-sheet-input-name')).toHaveValue('Wool Beanie');
+  await close.click();
+  await expect(sheet).toHaveCount(0);
+});
+
+test('on a phone the foot stacks Close above Sync', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('products-edit-open-beanie').click();
+  await expect(page.getByTestId('product-edit-sheet-footer')).toBeVisible();
+  const closeBox = (await page.getByTestId('product-edit-sheet-footer-close').boundingBox())!;
+  const syncBox = (await page.getByTestId('products-edit-sync').boundingBox())!;
+  expect(closeBox.y).toBeLessThan(syncBox.y);
+  expect(Math.abs(syncBox.width - closeBox.width)).toBeLessThan(2);
+  expect(Math.abs(syncBox.x - closeBox.x)).toBeLessThanOrEqual(1);
+});

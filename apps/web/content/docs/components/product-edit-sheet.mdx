@@ -13,7 +13,7 @@ import { ProductEditSheet } from '@tallyui/components';
 
 ```tsx
 import { useState } from 'react';
-import { ProductEditSheet } from '@tallyui/components';
+import { Button, ProductEditSheet, Text } from '@tallyui/components';
 import { useProductEdit } from '@tallyui/pos';
 import { useConnector, type Cashier, type ProductEditTarget, type SyncContext } from '@tallyui/core';
 
@@ -25,13 +25,17 @@ function EditProduct() {
   const [open, setOpen] = useState(false);
   const edit = useProductEdit({ productEdit: connector.productEdit, context, cashier, targetOf });
   if (!edit) return null; // no editing for this cashier or connector
-  return <ProductEditSheet doc={product} edit={edit} traits={connector.traits.product} open={open} onOpenChange={setOpen} />;
+  const target = edit.targetOf(product);
+  return <ProductEditSheet doc={product} edit={edit} traits={connector.traits.product} open={open} onOpenChange={setOpen}
+    footer={target && <Button variant="outline" className="h-11" onPress={() => edit.open(target, 'name')}><Text>Sync</Text></Button>} />;
 }
 ```
 
 Pass the controller from [useProductEdit](/docs/pos#product-editing). The sheet edits `edit.targetOf(doc)`. Each time it opens, it reads the store once; every row then shows the store's value, and each row has its own Save, which sends that one field with `edit.commit`. Nothing saves on its own, and nothing is written locally: the change reaches the till at the next sync. Unsaved changes in a row survive a re-read; a row you have not touched follows the store.
 
 The layout follows WCPOS v2's product edit dialog: the rows in v2's order, the custom fields below them, and a JSON tab after Edit. A field the store does not offer is shown read-only with the connector's reason, or "Not editable from the till." when it gives none. While a read or a save is in flight a spinner shows in the header and every Save is disabled. A failed read, or a save the store did not confirm, shows a notice at the top with Read again; every other outcome shows as a notice under its own row, worded as on [productsScreenColumns](/docs/components/products-screen-columns#editing).
+
+Pass `footer` to give the sheet v2's foot: your actions at the start and Close at the end, on the product and the variant alike. WCPOS v2 puts Sync there, which updates the till with the product as it is saved in the store. The sheet keeps a row's unsaved change across a re-read, so a Sync that re-reads with `edit.open` never loses one.
 
 ## Props
 
@@ -45,6 +49,7 @@ The layout follows WCPOS v2's product edit dialog: the rows in v2's order, the c
 | `context` | `TraitContext` | - | Passed to the price rows. |
 | `currencySymbol` | `string` | - | Passed to the price rows. |
 | `taxClasses` | `ReadonlyArray<{ id: string; label: string }>` | - | Names for the Tax row. `getTaxClass` returns a key (Vendure's tax category id, Woo's slug, Medusa's `override:<taxRateId>`); the row shows the matching entry's label, or the key when none matches. On WooCommerce and Vendure, build it from the store's own list, the same one `Cart` takes: each `StoreSettings.taxClasses` entry's `slug` is the `id` and its `name` the `label`. On Medusa, pass `medusaTaxClassLabels(settings)` from `@tallyui/connector-medusa`; it names the override rates and is for display only, never for `Cart`. |
+| `footer` | `ReactNode` | - | v2's foot: drawn at the start of a ruled bar under the tabs, with the sheet's own Close at the end. Pass the app's Sync here. Absent: no foot. |
 | `testID` | `string` | `'product-edit-sheet'` | Prefix for the sheet's test ids. |
 
 ## Rows
