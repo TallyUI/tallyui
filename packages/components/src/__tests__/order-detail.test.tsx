@@ -218,14 +218,18 @@ describe('OrderDetail', () => {
   });
 
   it('(OP4) draws no struck price without a unit price', () => {
-    const line = { name: 'Watch', quantity: 1, originalUnitPrice: '$92.00', total: '$82.80' };
-    const { unmount } = render(<OrderDetail {...base} lineItems={[line]} />);
-    expect(screen.queryByTestId('order-detail-line-original-price-0')).toBeNull();
+    // Line 0 carries a unit price so the Price column is drawn; line 1 has an original but no unit price.
+    const lines = [
+      { name: 'Watch', quantity: 1, unitPrice: '$82.80', total: '$82.80' },
+      { name: 'Cup', quantity: 1, originalUnitPrice: '$92.00', total: '$82.80' },
+    ];
+    const { unmount } = render(<OrderDetail {...base} lineItems={lines} />);
+    expect(screen.queryByTestId('order-detail-line-original-price-1')).toBeNull();
     expect(screen.queryByText('$92.00')).toBeNull();
     unmount();
     Object.assign(dimensions, { width: 360, height: 740 });
-    render(<OrderDetail {...base} lineItems={[line]} />);
-    expect(screen.queryByTestId('order-detail-line-original-price-0')).toBeNull();
+    render(<OrderDetail {...base} lineItems={lines} />);
+    expect(screen.queryByTestId('order-detail-line-original-price-1')).toBeNull();
     expect(screen.queryByText('$92.00')).toBeNull();
   });
 
