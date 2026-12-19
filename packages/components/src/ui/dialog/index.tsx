@@ -36,6 +36,12 @@ const SIDE_CLASS = {
   right: 'fixed right-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-l border-border bg-card p-6 shadow-lg',
 } as const;
 
+/** The X sits 8 px above the panel's top padding so it stays level with the title, as v2's receipt.jpg; the last bare p/py/pt token is the one tailwind-merge kept. */
+function closeTop(panelClass: string): 'top-2' | 'top-4' {
+  const top = panelClass.split(/\s+/).filter((token) => /^(p|py|pt)-\d+(\.\d+)?$/.test(token)).pop();
+  return top?.split('-')[1] === '4' ? 'top-2' : 'top-4';
+}
+
 const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
@@ -50,9 +56,10 @@ const DialogContent = React.forwardRef<
   useShortcutBlock(open);
   const { mounted, scrim, panel } = useOverlayMotion(open, true, side === 'center' ? DIALOG_MOTION : SHEET_MOTION);
   const [width, setWidth] = React.useState(() => Dimensions.get('window').width);
+  const panelClass = cn(SIDE_CLASS[side], className);
   const close = showClose ? (
-    // v2's X is level with the title: the left sheet's p-4 lifts its title 8 px, so its X sits 8 px higher too (top-2).
-    <View className={`absolute right-4 ${side === 'left' ? 'top-2' : 'top-4'}`}>
+    // v2's X is level with the title: a 16 px top padding lifts the title 8 px, so the X sits 8 px higher too (top-2).
+    <View className={`absolute right-4 ${closeTop(panelClass)}`}>
       <DialogClose asChild>
         <IconButton variant="ghost" size="sm" testID={props.testID ? `${props.testID}-close` : 'dialog-close'} accessibilityLabel={closeLabel}><XIcon size={18} /><MinTargetBand square /></IconButton>
       </DialogClose>
@@ -78,7 +85,7 @@ const DialogContent = React.forwardRef<
             accessibilityElementsHidden
           />
         </Animated.View>
-        <DialogPrimitive.Content forceMount asChild ref={ref} className={cn(SIDE_CLASS[side], className)} {...propsWithoutStyle}>
+        <DialogPrimitive.Content forceMount asChild ref={ref} className={panelClass} {...propsWithoutStyle}>
           <Animated.View
             style={[style, { transform: [{ translateX: panel.interpolate({ inputRange: [0, 1], outputRange: side === 'left' ? [-width, 0] : [width, 0] }) }] }]}
             pointerEvents={open ? 'auto' : 'none'}
@@ -112,7 +119,7 @@ const DialogContent = React.forwardRef<
       </Animated.View>
       {/* v2's overlay: a full-screen flex wrapper centres the panel with an 8 px inset; box-none lets clicks reach the scrim. */}
       <View className="fixed inset-0 z-50 flex items-center justify-center p-2" pointerEvents="box-none">
-        <DialogPrimitive.Content forceMount asChild ref={ref} className={cn(SIDE_CLASS.center, className)} {...propsWithoutStyle}>
+        <DialogPrimitive.Content forceMount asChild ref={ref} className={panelClass} {...propsWithoutStyle}>
           <Animated.View
             style={[style, { opacity: panel, transform: Platform.OS === 'web' ? [{ scale: panel.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }] : undefined }]}
             pointerEvents={open ? 'auto' : 'none'}
