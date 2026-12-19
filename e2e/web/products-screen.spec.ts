@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const ALL = ['beanie', 'scarf', 'gift-card', 'mug', 'tee'];
 let errors: string[] = [];
@@ -106,4 +106,62 @@ test('T9: opens sorted by Product name ascending with the up arrow, and a click 
   await expect(header).toHaveAttribute('aria-sort', 'descending');
   await expect(page.getByTestId('product-table-sort-name-desc')).toBeVisible();
   await expect.poll(rowIds).toEqual(['beanie', 'tee', 'gift-card', 'mug']);
+});
+
+// The horizontal centre of a box, or of the union of an element's text nodes (a Range, so a wide cell or icon does not count).
+const centreX = (box: { x: number; width: number }) => box.x + box.width / 2;
+const textCentreX = (locator: Locator) => locator.evaluate((element) => {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let left = Infinity;
+  let right = -Infinity;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent?.trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rect = range.getBoundingClientRect();
+    left = Math.min(left, rect.left);
+    right = Math.max(right, rect.right);
+  }
+  return (left + right) / 2;
+});
+
+test("T-geom: v2's 80 px centred thumb, centred Stock and text-sm secondary text", async ({ page }) => {
+  await page.getByTestId('filter-chip-inStock').click();
+  await expectRows(page, ALL);
+  const mug = page.getByTestId('product-row-mug');
+  const imageCell = mug.locator('[role="cell"]').first();
+  const img = imageCell.locator('img');
+  await expect(img).toHaveCount(1);
+  // RN-web draws the picture inside the 1 px bordered Image root, so the root (the img's parent) is the 80 px thumb.
+  const imgBox = (await img.locator('xpath=..').boundingBox())!;
+  expect(Math.abs(imgBox.width - 80)).toBeLessThanOrEqual(1);
+  expect(Math.abs(imgBox.height - 80)).toBeLessThanOrEqual(1);
+  expect(Math.abs(centreX(imgBox) - centreX((await imageCell.boundingBox())!))).toBeLessThanOrEqual(1);
+
+  const quantity = mug.getByTestId('product-stock-quantity');
+  const stockCell = quantity.locator('xpath=ancestor::*[@role="cell"][1]');
+  const cellCentre = centreX((await stockCell.boundingBox())!);
+  expect(Math.abs(await textCentreX(page.getByTestId('product-table-head-stock')) - cellCentre)).toBeLessThanOrEqual(2);
+  expect(Math.abs(await textCentreX(quantity) - cellCentre)).toBeLessThanOrEqual(2);
+  const toggle = (await mug.getByTestId('product-manage-stock').boundingBox())!;
+  const manage = mug.getByText('Manage', { exact: true });
+  const label = (await manage.boundingBox())!;
+  const rowLeft = Math.min(toggle.x, label.x);
+  const rowRight = Math.max(toggle.x + toggle.width, label.x + label.width);
+  expect(Math.abs((rowLeft + rowRight) / 2 - cellCentre)).toBeLessThanOrEqual(2);
+
+  // text-sm, as v2: the theme's v2 scale (packages/theme/src/scale.css) resolves it to 14 px x 0.929, up from text-xs's 12 px.
+  await expect(manage).toHaveCSS('font-size', '13.006px');
+  await expect(page.getByTestId('product-row-tee').getByTestId('product-variation-count')).toHaveCSS('font-size', '13.006px');
+});
+
+test('T-search: the search box is 640 px at 1280 and full width at 390', async ({ page }) => {
+  const box = () => page.getByTestId('products-search').locator('xpath=..').boundingBox();
+  expect(Math.abs((await box())!.width - 640)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByTestId('products-search')).toBeVisible();
+  const phone = (await box())!;
+  expect(phone.width).toBeLessThan(390);
+  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 12 - 2);
 });

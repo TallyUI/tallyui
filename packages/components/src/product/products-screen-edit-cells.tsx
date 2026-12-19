@@ -174,10 +174,10 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   function readManage() {
     if (target && cell?.phase === 'idle') edit.open(target, 'manageStock');
   }
-  return <VStack space="none" className="gap-1">
+  return <VStack space="none" className="items-center gap-1">
     {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined ? '—' : String(quantity)}</Text>
       : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={t('products_screen.stock_on_hand')} inputMode="numeric"
-        className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground"
+        className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-center text-foreground"
         value={showSnapshot || (cell?.phase === 'reading' && typedDuringRead) ? text : String(quantity ?? '')} onFocus={() => edit.open(target, 'stockOnHand')}
         onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
         onChangeText={(next) => {
@@ -196,7 +196,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
           else readManage();
         }}
         testID="product-manage-stock" accessibilityLabel={t('products_screen.manage')} />
-      <Text className="text-xs text-muted-foreground">{t('products_screen.manage')}</Text>
+      <Text className="text-sm text-muted-foreground">{t('products_screen.manage')}</Text>
     </HStack>
     {target && (cell?.notice?.field === 'stockOnHand' || cell?.notice?.field === 'manageStock')
       ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}

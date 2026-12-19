@@ -158,7 +158,7 @@ export default function OrderTableScreen() {
       <View className="gap-2 p-3">
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('order_table.search_orders')}
           accessibilityLabel={t('order_table.search_orders_label')}
-          testID="orders-search" className="max-w-xl" />
+          testID="orders-search" className="max-w-[640px]" />
         <OrderFilterBar value={filter} onChange={setFilter} fields={FILTER_FIELDS} initial={INITIAL_FILTER} options={filterOptions} timezone="UTC"
           now={() => DEMO_NOW} pillIcon={pillIcon} />
       </View>
