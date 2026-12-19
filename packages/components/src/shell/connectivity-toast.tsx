@@ -69,11 +69,12 @@ export function ConnectivityToast({ state, testID = 'connectivity-toast' }: Conn
         testID={testID}
         accessibilityLiveRegion="polite"
         // screens/v2/offline.jpg supplies the amber card, glyph and ink; its app-specific Help button is omitted.
-        className={cn('max-w-sm gap-3 p-4 pr-8', warning ? 'border-warning/45 bg-warning-bg' : 'border-success')}
+        // Size, medium title and 16 px glyph with text 40 px in are Sonner 2.0.8's default card, which v2 draws unstyled.
+        className={cn('max-w-[356px] p-4 pr-8', warning ? 'gap-2.5 pl-[13px] border-warning/45 bg-warning-bg' : 'gap-3 border-success')}
       >
-        {warning ? <AlertTriangleIcon size={20} className="text-warning-text" /> : <View aria-hidden className="absolute inset-0 bg-success/15" />}
+        {warning ? <AlertTriangleIcon size={16} className="text-warning-text" /> : <View aria-hidden className="absolute inset-0 bg-success/15" />}
         <View className="flex-1 gap-1">
-          <ToastTitle className={warning ? 'text-warning-text' : undefined}>{t(title)}</ToastTitle>
+          <ToastTitle className={cn('font-medium', warning && 'text-warning-text')}>{t(title)}</ToastTitle>
           {description ? <ToastDescription className="text-warning-text">{t(description)}</ToastDescription> : null}
         </View>
         <ToastClose
