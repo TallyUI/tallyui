@@ -356,7 +356,7 @@ describe('Products screen inline editing', () => {
     expect(edit.commit).toHaveBeenCalledWith(target, 'manageStock', 'off');
   });
 
-  it('the stock input stretches across the centred Stock cell with centred digits, and Manage reads text-sm', () => {
+  it('the stock input stretches across the centred Stock cell with centred digits, and Manage reads text-sm font-medium', () => {
     renderEditable();
     const stock = row().getByTestId('product-edit-stockOnHand');
     expect(renderedClasses(stock)).toEqual(expect.arrayContaining(['self-stretch', 'text-center']));
@@ -364,6 +364,7 @@ describe('Products screen inline editing', () => {
     expect(String(stack?.memoizedProps?.className).split(/\s+/)).toContain('items-center');
     const manage = renderedClasses(cellOf(stock).getByText('Manage'));
     expect(manage).toContain('text-sm');
+    expect(manage).toContain('font-medium');
     expect(manage).not.toContain('text-xs');
   });
 });
