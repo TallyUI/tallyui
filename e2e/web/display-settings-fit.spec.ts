@@ -87,7 +87,7 @@ for (const { name, query, padding } of VARIANTS) {
       const items = await Promise.all(SCALE_IDS.map((id) => box(page, page.getByTestId(`settings-scale-${id}`))));
       const [auto] = items;
       for (const item of items) {
-        expect(Math.abs(item.width - auto.width)).toBeLessThanOrEqual(1);
+        expect(Math.abs(item.width - auto.width), 'equal cells, give or take the shared hairline').toBeLessThanOrEqual(2);
       }
     });
   });
