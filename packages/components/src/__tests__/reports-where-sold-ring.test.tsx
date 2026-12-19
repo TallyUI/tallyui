@@ -6,7 +6,7 @@ import { salesFigures, type ReportOrder, type SalesFigures } from '@tallyui/pos'
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { SalesCards } from '../reports';
-import { ringSegments } from '../reports/donut';
+import { DonutRing, ringSegments } from '../reports/donut';
 
 const range = { from: '2026-11-11', to: '2026-11-11' };
 const at = '2026-11-11T09:00:00Z';
@@ -90,5 +90,18 @@ describe('Where sold ring', () => {
   it('the other cards keep their bar', () => {
     renderCards(figures);
     expect(screen.getByTestId('card-payments').querySelectorAll('circle')).toHaveLength(0);
+  });
+
+  it("an arc after a part with no arc keeps its own part's colour", () => {
+    render(
+      <DonutRing testID="ring"
+        parts={[{ key: 'store', value: 0 }, { key: 'online', value: 1000 }]}
+        total={1000} centre={{ figure: '10', label: '2 channels' }}>
+        {null}
+      </DonutRing>,
+    );
+    const circles = screen.getByTestId('ring').querySelectorAll('circle');
+    expect(circles).toHaveLength(1);
+    expect(circles[0].getAttribute('stroke')).toBe('#00a166');
   });
 });
