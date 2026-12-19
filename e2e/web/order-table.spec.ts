@@ -22,13 +22,13 @@ test.describe('OrderTable (v2 orders list)', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/pos/order-table');
-    await expect(rows(page)).toHaveCount(8);
+    await expect(rows(page)).toHaveCount(9);
   });
 
   test('opens sorted by Date Created, newest first', async ({ page }) => {
     await expect(page.getByTestId('order-table-sort-date_created-desc')).toBeVisible();
     await expect(rows(page).first()).toHaveAttribute('data-testid', 'order-table-row-ord_1010');
-    await expect(rows(page).last()).toHaveAttribute('data-testid', 'order-table-row-ord_9');
+    await expect(rows(page).last()).toHaveAttribute('data-testid', 'order-table-row-ord_11');
   });
 
   test('toggles Total ascending then descending', async ({ page }) => {
@@ -77,12 +77,12 @@ test.describe('OrderTable (v2 orders list)', () => {
 
   test('(e1) filters by a status chip and clears the filter', async ({ page }) => {
     await page.getByTestId('store-order-status-ord_1009').click();
-    await expectRows(page, ['ord_9', 'ord_1001', 'ord_1009']);
+    await expectRows(page, ['ord_9', 'ord_1001', 'ord_1009', 'ord_11']);
     await expect(page.getByTestId('order-filter-status')).toHaveText('Completed');
     await expect(page.getByTestId('order-table-opened')).toHaveText('');
     await page.getByTestId('order-filter-status-remove').click();
     await expect(page.getByTestId('order-filter-status')).toHaveText('Status');
-    await expect(rows(page)).toHaveCount(8);
+    await expect(rows(page)).toHaveCount(9);
   });
 
   test('(e5) payment method and customer pills combine, and Clear all resets', async ({ page }) => {
@@ -96,7 +96,7 @@ test.describe('OrderTable (v2 orders list)', () => {
     const dir = `${SCREENS}/tallyui/order-table`;
     await page.screenshot({ path: parityShot(`${dir}/demo-order-table-filtered-light.jpg`), type: 'jpeg' });
     await page.getByTestId('orders-filter-clear-all').click();
-    await expect(rows(page)).toHaveCount(8);
+    await expect(rows(page)).toHaveCount(9);
     await expect(page.getByTestId('orders-filter-clear-all')).toHaveCount(0);
     await expect(page.getByTestId('order-filter-cashier')).toHaveText('Brenda Walsh');
     await expect(page.getByTestId('order-filter-store')).toHaveText('US Store');
@@ -162,7 +162,7 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(card.getByTestId('order-table-row-ord_1004')).toHaveCount(1);
     await expect(card.getByTestId('orders-showing')).toHaveCount(0);
     await expect(card).toHaveCSS('border-top-width', '1px');
-    await expect(showing).toHaveText('Showing 8 of 8');
+    await expect(showing).toHaveText('Showing 9 of 9');
     const cardBox = (await card.boundingBox())!;
     expect((await showing.boundingBox())!.y).toBeGreaterThanOrEqual(cardBox.y + cardBox.height - 1);
     await expect(page.getByTestId('order-table-opened')).toBeHidden();
@@ -172,13 +172,13 @@ test.describe('OrderTable (v2 orders list)', () => {
     const search = page.getByTestId('orders-search');
     await search.fill('ana');
     await expectRows(page, ['ord_9']);
-    await expect(page.getByTestId('orders-showing')).toHaveText('Showing 1 of 8');
+    await expect(page.getByTestId('orders-showing')).toHaveText('Showing 1 of 9');
     await search.fill('#1009');
     await expectRows(page, ['ord_1009']);
     await search.fill('100');
     await expectRows(page, ['ord_1001', 'ord_1002', 'ord_1004', 'ord_1007', 'ord_1009']);
     await search.fill('');
-    await expect(rows(page)).toHaveCount(8);
+    await expect(rows(page)).toHaveCount(9);
   });
 
   test('(e9) a customer pill filters by that customer and opens nothing', async ({ page }) => {
@@ -207,6 +207,14 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(page.getByTestId('order-table-row-ord_9')).toContainText('Yesterday · 09:12');
     await expect(page.getByTestId('order-table-day-2026-12-02')).toHaveText('Today');
     await expect(page.getByTestId('order-table-day-2026-12-01')).toHaveText('Yesterday');
+  });
+
+  test("(e12b) an older day reads v2's EEE d MMM with no comma and the heading v2's EEEE, d MMM yyyy", async ({ page }) => {
+    const row = page.getByTestId('order-table-row-ord_11');
+    await expect(row).toContainText('Mon 14 Sep · 10:30');
+    await expect(page.getByTestId('order-table-day-2026-09-14')).toHaveText('Monday, 14 Sep 2026');
+    await expect(row).not.toContainText(',');
+    await expect(row).not.toContainText('Sept');
   });
 
   test('(e13) the pill row is v2\'s: seven pills in order, cashier and store preselected', async ({ page }) => {
@@ -239,10 +247,10 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expectRows(page, ['ord_10', 'ord_1004', 'ord_1010']);
     await expect(register).toHaveText('Register 2');
     await page.getByTestId('order-filter-register-remove').click();
-    await expect(rows(page)).toHaveCount(8);
+    await expect(rows(page)).toHaveCount(9);
     await page.getByTestId('order-filter-cashier-remove').click();
     await page.getByTestId('order-filter-store-remove').click();
-    await expect(rows(page)).toHaveCount(8);
+    await expect(rows(page)).toHaveCount(9);
     await expect(page.getByTestId('order-filter-cashier')).toHaveText('Select Cashier');
     await expect(page.getByTestId('order-filter-store')).not.toHaveText('US Store');
     await expect(page.getByTestId('orders-filter-clear-all')).toBeVisible();
@@ -342,7 +350,7 @@ test.describe('OrderTable cold load at 390', () => {
           }).observe(document, { subtree: true, childList: true });
         });
         await page.goto('/pos/order-table');
-        await expect(rows(page)).toHaveCount(8);
+        await expect(rows(page)).toHaveCount(9);
         expect(await page.evaluate(() => (window as unknown as { __sawColumnHead?: boolean }).__sawColumnHead)).toBeFalsy();
       });
     });
@@ -354,7 +362,7 @@ test.describe('OrderTable on a phone (390)', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/pos/order-table');
-    await expect(rows(page)).toHaveCount(8);
+    await expect(rows(page)).toHaveCount(9);
   });
 
   test('fits day headings and two-line orders on the phone and opens the tapped row', async ({ page }) => {

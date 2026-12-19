@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/pos/order-table');
-  await expect(page.getByTestId(/^order-table-row-/)).toHaveCount(8);
+  await expect(page.getByTestId(/^order-table-row-/)).toHaveCount(9);
   await expect(handle(page)).toHaveAttribute('aria-valuenow', /\d+/);
 });
 test.afterEach(() => { expect(errors).toEqual([]); });
@@ -68,7 +68,7 @@ test('E4: reload restores the initial width', async ({ page }) => {
   await drag(page, 40);
   await near(statusHead(page), start + 40);
   await page.reload();
-  await expect(page.getByTestId(/^order-table-row-/)).toHaveCount(8);
+  await expect(page.getByTestId(/^order-table-row-/)).toHaveCount(9);
   await near(statusHead(page), start);
 });
 
