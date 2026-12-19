@@ -92,13 +92,13 @@ describe('amount columns grow to their figure', () => {
 
 describe('cartShowsPrice', () => {
   it.each([
-    [undefined, 1024, 768, true],
-    [300, 1024, 768, true],
-    [299, 1024, 768, false],
-    [400, 767, 1024, false],
-    [400, 1024, 479, false],
-  ])('cart %s wide in a %s × %s window: %s', (cartWidth, windowWidth, windowHeight, shows) => {
-    expect(cartShowsPrice({ cartWidth, windowWidth, windowHeight })).toBe(shows);
+    [undefined, false, true],
+    [300, false, true],
+    [299, false, false],
+    [400, true, false],
+    [undefined, true, false],
+  ])('cart %s wide, phone %s: %s', (cartWidth, phone, shows) => {
+    expect(cartShowsPrice({ cartWidth, phone })).toBe(shows);
   });
 });
 

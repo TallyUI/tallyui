@@ -146,7 +146,7 @@ describe('useSale live autosave', () => {
     expect(await summaries()).toEqual([]);
   });
 
-  it('A2: does not save a cart without a leg', async () => {
+  it('A2: does not save a cart with no leg and no orders', async () => {
     renderSale();
     await flush();
     expect(await db.pos_drafts.find().exec()).toEqual([]);

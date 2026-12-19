@@ -48,6 +48,11 @@ vi.mock('@tallyui/primitives', async (importOriginal) => {
   });
   return { ...actual, Dialog: { ...actual.Dialog, Content } };
 });
+const innerHeight = window.innerHeight;
+function setInnerHeight(value: number) {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value });
+}
+
 // react-native-web drops ScrollView's native-only props before the DOM, so K4 reads them as RegisterPanel passed them.
 const scrollProps = vi.hoisted(() => new Map<string, Record<string, unknown>>());
 const dimensions = vi.hoisted(() => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }));
@@ -74,6 +79,7 @@ afterEach(async () => {
   Object.assign(dimensions, { width: 1280, height: 800 });
   await db.remove();
 });
+afterEach(() => setInnerHeight(innerHeight));
 
 /** A hand-built pending sale stamped to the seeded session, enough for `salesCount` to count it. */
 function seedSale(id: string) {
@@ -748,6 +754,7 @@ it('side: on a phone the footer stacks Close register, Print X-report, Cancel', 
 
 it('side: a landscape phone (844x390) stacks the footer as on a phone', async () => {
   Object.assign(dimensions, { width: 844, height: 390 });
+  setInnerHeight(390);
   await renderSide({ onPrintXReport: vi.fn() });
   const footer = within(screen.getByTestId('register-panel-footer'));
   const close = footer.getByTestId('register-panel-close');
@@ -755,6 +762,18 @@ it('side: a landscape phone (844x390) stacks the footer as on a phone', async ()
   const cancel = footer.getByTestId('register-panel-cancel');
   expect(close.compareDocumentPosition(print)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(print.compareDocumentPosition(cancel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+it('side: an on-screen keyboard (visual 1024x300, layout 768 tall) keeps the wide footer', async () => {
+  Object.assign(dimensions, { width: 1024, height: 300 });
+  setInnerHeight(768);
+  await renderSide({ onPrintXReport: vi.fn() });
+  const footer = within(screen.getByTestId('register-panel-footer'));
+  const cancel = footer.getByTestId('register-panel-cancel');
+  const print = footer.getByTestId('register-panel-print');
+  const close = footer.getByTestId('register-panel-close');
+  expect(cancel.compareDocumentPosition(print)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(print.compareDocumentPosition(close)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 it('the Paid in, Paid out and No sale tiles show an icon above their label', async () => {

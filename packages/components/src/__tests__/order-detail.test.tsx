@@ -8,6 +8,11 @@ import { OrderDetail } from '../order/order-detail';
 import { Button } from '../ui/button';
 import { Text as UIText } from '../ui/text';
 
+const innerHeight = window.innerHeight;
+function setInnerHeight(value: number) {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value });
+}
+
 // jsdom's window reads 0 x 0 (a phone); tests run at 1280 x 800 unless they set a size.
 const dimensions = vi.hoisted(() => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }));
 
@@ -19,6 +24,7 @@ vi.mock('react-native', async (importOriginal) => {
 });
 
 afterEach(() => { Object.assign(dimensions, { width: 1280, height: 800 }); });
+afterEach(() => setInnerHeight(innerHeight));
 
 describe('OrderDetail', () => {
   const lineItems = [{ name: 'Widget', quantity: 2, total: '20.00' }];
@@ -157,6 +163,7 @@ describe('OrderDetail', () => {
 
   it('(PP2) a short landscape phone also draws the unit price in the sub-line', () => {
     Object.assign(dimensions, { width: 900, height: 400 });
+    setInnerHeight(400);
     render(<OrderDetail {...base} lineItems={[phoneLines[0]]} />);
     expect(within(screen.getByTestId('order-detail-items-head')).queryByText('Price')).toBeNull();
     const price = screen.getByTestId('order-detail-line-price-0');
@@ -172,6 +179,13 @@ describe('OrderDetail', () => {
     expect(screen.getByTestId('order-detail-line-sub-0').contains(price)).toBe(false);
     expect(screen.getByTestId('order-detail-line-price-1').textContent).toBe('$7.00');
     expect(screen.queryByTestId('order-detail-line-sub-1')).toBeNull();
+  });
+
+  it('(PP4) an on-screen keyboard (visual 1024x300, layout 768 tall) keeps the Price column', () => {
+    Object.assign(dimensions, { width: 1024, height: 300 });
+    setInnerHeight(768);
+    render(<OrderDetail {...base} lineItems={phoneLines} />);
+    expect(within(screen.getByTestId('order-detail-items-head')).getByText('Price')).toBeDefined();
   });
 
   const discounted = { name: 'Watch', quantity: 1, unitPrice: '$82.80', originalUnitPrice: '$92.00', total: '$82.80' };
