@@ -7,6 +7,11 @@ import { Button } from '../ui/button';
 import { Text } from '../ui/text';
 import { renderedClasses } from './fiber';
 
+const innerHeight = window.innerHeight;
+function setInnerHeight(value: number) {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value });
+}
+
 const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
@@ -17,6 +22,7 @@ vi.mock('react-native', async (importOriginal) => {
 
 beforeEach(() => { Object.assign(dimensions, { width: 1280, height: 800 }); });
 afterEach(cleanup);
+afterEach(() => setInnerHeight(innerHeight));
 
 function renderSheet(props: Partial<OrderNoteSheetProps> = {}) {
   render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} {...props} /><PortalHost /></>);
@@ -56,6 +62,23 @@ it('NL2 stacks each label above its field on a phone', () => {
 
 it('NL3 treats a phone on its side as a phone', () => {
   Object.assign(dimensions, { width: 844, height: 390 });
+  setInnerHeight(390);
+  renderSheet();
+  expect(classes(screen.getByTestId('order-note-row'))).not.toContain('flex-row');
+});
+
+it('NL-KB1 an on-screen keyboard (only the visual height shrinks) keeps the wide note row', () => {
+  Object.assign(dimensions, { width: 1024, height: 300 });
+  setInnerHeight(768);
+  renderSheet();
+  const row = screen.getByTestId('order-note-row');
+  expect(classes(row)).toContain('flex-row');
+  expect(classes(row.firstElementChild!)).toContain('w-32');
+});
+
+it('NL-KB2 a phone-tall layout viewport stacks the note row', () => {
+  Object.assign(dimensions, { width: 1024, height: 800 });
+  setInnerHeight(400);
   renderSheet();
   expect(classes(screen.getByTestId('order-note-row'))).not.toContain('flex-row');
 });

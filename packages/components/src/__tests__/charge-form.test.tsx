@@ -1,10 +1,16 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { ChargeForm, type ChargeFormProps } from '../sale/charge-form';
 import { ownClassName, renderedClasses } from './fiber';
+
+const innerHeight = window.innerHeight;
+function setInnerHeight(value: number) {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value });
+}
 
 const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
 vi.mock('react-native', async (importOriginal) => ({
@@ -14,6 +20,7 @@ vi.mock('react-native', async (importOriginal) => ({
 
 beforeEach(() => { Object.assign(dimensions, { width: 1280, height: 800 }); });
 afterEach(() => cleanup());
+afterEach(() => setInnerHeight(innerHeight));
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const input = (name: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
 const pick = (testID: string) => {
@@ -193,10 +200,46 @@ describe('ChargeForm layout="dialog"', () => {
     expect(ownClassName(screen.getByTestId('charge-form-row-includes-tax'))).toContain('flex-row');
     cleanup();
     Object.assign(dimensions, { width: 844, height: 390 });
+    setInnerHeight(390);
     render(form);
     const name = screen.getByTestId('charge-form-row-name');
     expect(ownClassName(name)).not.toContain('flex-row');
     expect(ownClassName(name.firstElementChild!)).not.toContain('w-32');
+  });
+
+  it("KB1: an on-screen keyboard (only the visual height shrinks) keeps the dialog's wide key rows", () => {
+    Object.assign(dimensions, { width: 1024, height: 300 });
+    setInnerHeight(768);
+    render(<><ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent pricesIncludeTax
+      lineTax={{ none: true, classes: true }} taxClasses={taxClasses} onApply={vi.fn()} onClose={vi.fn()} /><PortalHost /></>);
+    for (const suffix of ['name', 'amount', 'tax']) {
+      const row = screen.getByTestId(`charge-form-row-${suffix}`);
+      expect(ownClassName(row)).toContain('flex-row');
+      expect(ownClassName(row.firstElementChild!)).toContain('w-32');
+    }
+  });
+
+  it("KB2: a phone-tall layout viewport still stacks the dialog's rows even if the visual height is tall", () => {
+    Object.assign(dimensions, { width: 1024, height: 800 });
+    setInnerHeight(400);
+    render(<><ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent pricesIncludeTax
+      lineTax={{ none: true, classes: true }} taxClasses={taxClasses} onApply={vi.fn()} onClose={vi.fn()} /><PortalHost /></>);
+    const row = screen.getByTestId('charge-form-row-name');
+    expect(ownClassName(row)).not.toContain('flex-row');
+    expect(ownClassName(row.firstElementChild!)).not.toContain('w-32');
+  });
+
+  it('KB3: on native the window height decides (no layout viewport)', () => {
+    try {
+      Platform.OS = 'ios';
+      Object.assign(dimensions, { width: 1024, height: 300 });
+      setInnerHeight(768);
+      render(<><ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent pricesIncludeTax
+        lineTax={{ none: true, classes: true }} taxClasses={taxClasses} onApply={vi.fn()} onClose={vi.fn()} /><PortalHost /></>);
+      expect(ownClassName(screen.getByTestId('charge-form-row-name'))).not.toContain('flex-row');
+    } finally {
+      Platform.OS = 'web';
+    }
   });
 
   it.each(['inline', 'dialog'] as const)('L4: %s stretches the Fee Name field and the Amount border only in the dialog', (layout) => {
