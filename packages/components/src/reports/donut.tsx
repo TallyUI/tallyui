@@ -47,7 +47,7 @@ export function DonutRing({ testID, parts, total, centre, children }: {
           <G transform="rotate(-90 60 60)">
             {ringSegments(parts, total).map((segment) => (
               <Circle key={segment.key} r={46} cx={60} cy={60} strokeWidth={20} fill="none"
-                stroke={colours[parts.findIndex((part) => part.key === segment.key)]}
+                stroke={colours[Math.min(parts.findIndex((part) => part.key === segment.key), 4)]}
                 strokeDasharray={[segment.dash, C]} strokeDashoffset={segment.offset} />
             ))}
           </G>

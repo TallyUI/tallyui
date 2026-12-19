@@ -312,7 +312,13 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   let note = '';
   let meta: OrderCreateMeta[] = [];
   let couponCodes: string[] = [];
-  const now = options.createdAt ?? new Date().toISOString();
+  let now = options.createdAt ?? new Date().toISOString();
+  // As in v2 cart-restart.ts (monorepo#2183), the first entry starts an empty, unpaid sale.
+  function restartIfEmpty(id: string | undefined) {
+    if (id !== undefined || lineItems.length || fees.length || shipping.length || payments.length || parts.length) return;
+    if (options.storeOrder !== undefined || options.afterClose !== undefined || options.reopenedFor !== undefined) return;
+    now = new Date().toISOString();
+  }
   const idFor = (given?: string) => { // an input's id (a restore's, #742), refused when already on the order; absent mints one
     if (given !== undefined && [...lineItems.flatMap((li) => [li, ...li.discounts]), ...fees, ...shipping, ...orderDiscounts, ...payments].some((x) => x.id === given))
       throw new RangeError(`Id ${given} is already on the order`);
@@ -754,7 +760,9 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
         : {}),
     };
 
-    lineItems = [...lineItems, recalculateLine(line)];
+    const calculated = recalculateLine(line);
+    restartIfEmpty(input.id);
+    lineItems = [...lineItems, calculated];
     emit();
     return lineId;
   }
@@ -765,6 +773,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
 
     addFee(input) {
       const fee = recalculateCharge(idFor(input.id), input);
+      restartIfEmpty(input.id);
       fees = [...fees, fee]; emit(); return fee.id;
     },
     updateFee(id, patch) {
@@ -782,6 +791,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     },
     addShipping(input) {
       const charge = { ...recalculateCharge(idFor(input.id), input, true), methodId: input.methodId };
+      restartIfEmpty(input.id);
       shipping = [...shipping, charge]; emit(); return charge.id;
     },
     updateShipping(id, patch) {

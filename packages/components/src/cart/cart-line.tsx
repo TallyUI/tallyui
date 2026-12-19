@@ -76,7 +76,7 @@ export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPri
         style={{ width: 40, height: 40 }} /> : null}
     </View>,
     name: <View key="name" className={CART_COLUMNS.name.cell}>
-      <Text className="text-sm" numberOfLines={2}>{name}</Text>
+      <Text className="text-base" numberOfLines={2}>{name}</Text>
       {options ? <Text className="text-xs text-muted-foreground" numberOfLines={2}>{options}</Text> : null}
       {columns?.name?.sku && sku ? <Text testID="cart-line-sku" className="text-sm text-muted-foreground">{sku}</Text> : null}
     </View>,
@@ -85,18 +85,18 @@ export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPri
     </View>,
     price: <View key="price" testID="cart-line-price" className={CART_COLUMNS.price.cell}>
       {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
-        numberOfLines={1} className="text-right text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
-      {priceSlot ?? <Text className="text-right text-sm tabular-nums text-muted-foreground">{formatMoney(unitPrice, locale) ?? '—'}</Text>}
+        numberOfLines={1} className="text-right text-base leading-tight tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
+      {priceSlot ?? <Text className="text-right text-base tabular-nums text-muted-foreground">{formatMoney(unitPrice, locale) ?? '—'}</Text>}
     </View>,
     regularPrice: <View key="regularPrice" className={CART_COLUMNS.regularPrice.cell}>
-      <Text testID="cart-line-regular-price" numberOfLines={1} className="text-right text-sm tabular-nums text-muted-foreground">
+      <Text testID="cart-line-regular-price" numberOfLines={1} className="text-right text-base tabular-nums text-muted-foreground">
         {formatMoney(regularUnitPrice && sameCurrency ? regularUnitPrice : unitPrice, locale) ?? '—'}</Text>
     </View>,
     subtotal: <View key="subtotal" className={CART_COLUMNS.subtotal.cell}>
-      <Text testID="cart-line-subtotal" numberOfLines={1} className="text-right text-sm tabular-nums">{(lineSubtotal && formatMoney(lineSubtotal, locale)) ?? '—'}</Text>
+      <Text testID="cart-line-subtotal" numberOfLines={1} className="text-right text-base tabular-nums">{(lineSubtotal && formatMoney(lineSubtotal, locale)) ?? '—'}</Text>
     </View>,
     total: <View key="total" className={CART_COLUMNS.total.cell}>
-      <Text className="text-right text-sm font-semibold tabular-nums">{formatMoney(lineTotal, locale) ?? '—'}</Text>
+      <Text className="text-right text-base font-semibold tabular-nums">{formatMoney(lineTotal, locale) ?? '—'}</Text>
     </View>,
   };
   return (

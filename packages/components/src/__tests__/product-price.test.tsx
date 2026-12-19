@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { ConnectorProvider } from '@tallyui/core';
 import { ProductPrice } from '../product/product-price';
 import { createTestConnector, wooDoc, medusaDoc } from './helpers';
@@ -256,6 +256,35 @@ describe('ProductPrice', () => {
       const range = screen.getByTestId('product-price-range');
       expect(range.textContent).toBe('€10.00–€11.00');
       expect(range.getAttribute('aria-label')).toBe('€10.00 – €11.00');
+    });
+
+    it('VP11: the caller\'s other props land once, on the range row only', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={doc} locale="en-US" variantPrices="range" nativeID="tee-price-native" aria-describedby="tee-price-hint" />
+        </ConnectorProvider>
+      );
+      const range = screen.getByTestId('product-price-range');
+      const identified = document.querySelectorAll('#tee-price-native');
+      expect(identified).toHaveLength(1);
+      expect(identified[0]).toBe(range);
+      const described = document.querySelectorAll('[aria-describedby="tee-price-hint"]');
+      expect(described).toHaveLength(1);
+      expect(described[0]).toBe(range);
+    });
+
+    it('VP12: a blank rangeSeparator falls back to v2\'s dash', () => {
+      for (const value of ['', '  ']) {
+        render(
+          <ConnectorProvider connector={createTestConnector('medusa')}>
+            <ProductPrice doc={doc} locale="en-US" variantPrices="range" rangeSeparator={value} />
+          </ConnectorProvider>
+        );
+        const range = screen.getByTestId('product-price-range');
+        expect(range.textContent).toBe('€10.00 - €11.00');
+        expect(range.getAttribute('aria-label')).toBe('€10.00 - €11.00');
+        cleanup();
+      }
     });
   });
 

@@ -18,11 +18,13 @@ const shippingMethods = [{ id: 'flat_rate', label: 'Flat rate' }, { id: 'local_p
 const entries = catalogueEntries([
   { id: 'shirt', title: 'Shirt', status: 'published', variants: [{ id: 'shirt-blue', title: 'Blue', sku: 'SHIRT', prices: [{ amount: 12.5, currency_code: 'eur' }] }] },
   { id: 'mug', title: 'Mug', status: 'published', variants: [{ id: 'mug-white', title: 'White', sku: 'MUG', prices: [{ amount: 8, currency_code: 'eur' }] }] },
+  { id: 'ajax', title: 'Ajax Full-Zip Sweatshirt', status: 'published', variants: [{ id: 'ajax-grey', title: 'Grey', sku: 'AJAX',
+    calculated_price: { currency_code: 'eur', original_amount: 1249, calculated_amount: 1099, calculated_price: { price_list_type: 'sale' } } }] },
 ], traits);
 // The components' two-column split (packages/components/src/layout/checkout-layout.tsx:20); not exported.
 const splitBreakpoint = 768;
 
-function Sale({ capabilities, editor, commit, cartWidth }: { capabilities: ServerCapabilities; editor?: string; commit?: string; cartWidth?: number }) {
+function Sale({ capabilities, editor, commit, cartWidth, dense }: { capabilities: ServerCapabilities; editor?: string; commit?: string; cartWidth?: number; dense?: string }) {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities });
   const { width } = useWindowDimensions();
   const { stage } = sale;
@@ -41,7 +43,7 @@ function Sale({ capabilities, editor, commit, cartWidth }: { capabilities: Serve
     : <Cart sale={sale} taxClasses={taxClasses} shippingMethods={shippingMethods} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />;
   return <View className="flex-1">
     <View className="flex-row flex-wrap gap-2 p-3">
-      {entries.map((entry) => <Pressable key={entry.variant.id} accessibilityRole="button"
+      {(dense === '1' ? entries : entries.slice(0, 2)).map((entry) => <Pressable key={entry.variant.id} accessibilityRole="button"
         accessibilityLabel={`Add ${traits.getName(entry.product)}`} onPress={() => sale.add(entry, traits)}
         className="rounded-md border border-border bg-card px-4 py-2 min-h-11 justify-center">
         <Text className="text-foreground">Add {traits.getName(entry.product)}</Text>
@@ -54,16 +56,17 @@ function Sale({ capabilities, editor, commit, cartWidth }: { capabilities: Serve
 /** `?v=4` is a store on order.create 4, which takes no fees, shipping or custom lines: the Cart offers no "Add charge".
  * `?editor=popover` opens each line's quantity and price in v2's keypad popover, with 5/10/15% quick discounts.
  * `&commit=close` makes that popover v2's grow keypad: −, + and trash, no Apply; Done writes and Escape discards.
+ * `&dense=1` adds a long-named product on sale, for the cart text e2e.
  * `&cartWidth=300` sets the cart to 300 px, the narrowest width that still shows the Price column. */
 export default function SaleChargesScreen() {
-  const { v, editor, commit, cartWidth: width } = useLocalSearchParams<{ v?: string; editor?: string; commit?: string; cartWidth?: string }>();
+  const { v, editor, commit, cartWidth: width, dense } = useLocalSearchParams<{ v?: string; editor?: string; commit?: string; cartWidth?: string; dense?: string }>();
   const cartWidth = Number(width);
   const orderCreate = v === '4' ? 4 : 5;
   return (
     <View className="flex-1 bg-background" testID="sale-charges-screen">
       <Stack.Screen options={{ title: 'Cart charges' }} />
       <TaxProvider {...taxProviderProps(settings)}>
-        <Sale key={orderCreate} capabilities={{ orderCreate, lineTax: { none: true, classes: true } }} editor={editor} commit={commit}
+        <Sale key={orderCreate} capabilities={{ orderCreate, lineTax: { none: true, classes: true } }} editor={editor} commit={commit} dense={dense}
           cartWidth={Number.isInteger(cartWidth) && cartWidth >= 1 ? cartWidth : undefined} />
       </TaxProvider>
     </View>

@@ -58,12 +58,12 @@ export function LineRecordEditor({ line, currency, canEditPrice, skuMaxLength, o
   }
   return <View testID="line-record-editor" role="group" accessibilityLabel={title} className="gap-2 px-3 py-2">
     <Text className="font-semibold text-foreground">{title}</Text>
-    <Label nativeID="line-record-name">{t('common.name')}</Label>
+    <Label nativeID="line-record-name" className="font-normal text-muted-foreground">{t('common.name')}</Label>
     <FontTextInput accessibilityLabelledBy="line-record-name" accessibilityLabel={t('common.name')} value={name} onChangeText={setName} className={input} />
-    <Label nativeID="line-record-sku">{t('common.sku')}</Label>
+    <Label nativeID="line-record-sku" className="font-normal text-muted-foreground">{t('common.sku')}</Label>
     <FontTextInput accessibilityLabelledBy="line-record-sku" accessibilityLabel={t('common.sku')} value={sku} onChangeText={setSku} className={input} />
     {canEditPrice && !line.custom && <>
-      <Label nativeID="line-record-price">{t('common.regular_price')}</Label>
+      <Label nativeID="line-record-price" className="font-normal text-muted-foreground">{t('common.regular_price')}</Label>
       <View className="flex-row items-center rounded-md border border-border bg-background">
         <Text className="pl-3 text-muted-foreground">{currencySymbol(currency)}</Text>
         <FontTextInput accessibilityLabelledBy="line-record-price" accessibilityLabel={t('common.regular_price')} value={price} onChangeText={setPrice}

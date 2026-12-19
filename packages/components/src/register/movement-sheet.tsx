@@ -204,7 +204,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
             )}
           </>
         )}
-        <Label testID="movement-reason-label" nativeID={REASON_LABEL_ID}>
+        <Label testID="movement-reason-label" nativeID={REASON_LABEL_ID} className="text-base font-normal text-muted-foreground">
           {t('movement_sheet.reason')}
         </Label>
         <View testID="movement-reason-chips" className="flex-row flex-wrap gap-2">
