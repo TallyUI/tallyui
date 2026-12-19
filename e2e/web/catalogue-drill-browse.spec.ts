@@ -140,6 +140,23 @@ test('the sync button opens Sync and Clear and Refresh above itself, and Clear a
   await expect(menu).toHaveCount(0);
 });
 
+test('Clear and Refresh leaves the open category level and puts a picked pill back', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/catalogue-drill-browse');
+  await page.getByTestId('category-tile-15').click();
+  await expect(page.getByTestId('filter-chip-category')).toHaveCount(0);
+  const inStock = page.getByTestId('filter-chip-inStock');
+  await inStock.click();
+  await expect(inStock).toHaveAttribute('aria-pressed', 'false');
+
+  await page.getByTestId('catalogue-sync').click({ button: 'right' });
+  await page.getByTestId('catalogue-sync-menu-clear').click();
+  await expect(page.getByTestId('catalogue-sync-menu')).toHaveCount(0);
+  await expect(page.getByTestId('category-tile-15')).toBeVisible();
+  await expect(page.getByTestId('filter-chip-category')).toBeVisible();
+  await expect(inStock).toHaveAttribute('aria-pressed', 'true');
+});
+
 // FILTER-PILL-GLYPHS (v2 sale-wide.jpg, search.jpg): each pill draws v2's glyph, hidden from assistive tech as decoration.
 test("each filter pill draws v2's glyph before its label", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });

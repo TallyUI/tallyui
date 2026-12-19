@@ -2,12 +2,12 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { PortalHost } from '@tallyui/primitives';
+import { DropdownMenu as DropdownMenuPrimitive, PortalHost } from '@tallyui/primitives';
 import { Catalogue } from '../sale/catalogue';
 import type { CategoryNavProps, ProductGrid } from '../product';
 import { DEFAULT_PRODUCT_FILTERS } from '../sale/product-filter-bar';
 import { IconButton } from '../ui/icon-button';
-import { findFiber, renderedProp } from './fiber';
+import { findFiber, renderedClassName, renderedProp } from './fiber';
 
 vi.mock('../product', () => ({
   CategoryNav: ({ categories, selectedId, onSelect }: CategoryNavProps) => (
@@ -206,5 +206,69 @@ describe('Catalogue sync menu', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('catalogue-sync-menu')).toBeNull();
     expect(document.activeElement).toBe(sync);
+  });
+
+  it('CSM10 Clear and Refresh leaves an open category level and the Browse all products level', () => {
+    const onClearAndSync = vi.fn();
+    render(<><Catalogue {...props} categoryBrowse="tiles" onSync={vi.fn()} onClearAndSync={onClearAndSync} /><PortalHost /></>);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(screen.getByTestId('category-level-parent')).toBeTruthy();
+    fireEvent.contextMenu(screen.getByTestId('catalogue-sync'));
+    fireEvent.click(screen.getByTestId('catalogue-sync-menu-clear'));
+    expect(screen.queryByTestId('category-level-parent')).toBeNull();
+    expect(screen.getByTestId('category-tile-pcat_hats')).toBeTruthy();
+    expect(onClearAndSync).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('category-tile-all'));
+    expect(screen.getByTestId('category-level-parent')).toBeTruthy();
+    fireEvent.contextMenu(screen.getByTestId('catalogue-sync'));
+    fireEvent.click(screen.getByTestId('catalogue-sync-menu-clear'));
+    expect(screen.queryByTestId('category-level-parent')).toBeNull();
+    expect(onClearAndSync).toHaveBeenCalledTimes(2);
+  });
+
+  it('CSM11 Clear and Refresh drops a picked category chip', () => {
+    const onClearAndSync = vi.fn();
+    render(<><Catalogue {...props} onSync={vi.fn()} onClearAndSync={onClearAndSync} /><PortalHost /></>);
+    fireEvent.click(screen.getByTestId('category-pcat_hats'));
+    expect(screen.getByTestId('category-pcat_hats').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByText('Red Shirt')).toBeNull();
+    fireEvent.contextMenu(screen.getByTestId('catalogue-sync'));
+    fireEvent.click(screen.getByTestId('catalogue-sync-menu-clear'));
+    expect(screen.getByTestId('category-').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('category-pcat_hats').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByText('Red Shirt')).toBeTruthy();
+    expect(onClearAndSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('CSM12 the sync menu opens on top, aligned to the button\'s end (v2 sync-button.tsx side="top" align="end")', () => {
+    render(<><Catalogue {...props} onSync={vi.fn()} onClearAndSync={vi.fn()} /><PortalHost /></>);
+    fireEvent.contextMenu(screen.getByTestId('catalogue-sync'));
+    const content = findFiber(screen.getByTestId('catalogue-sync-menu'), (fiber) => fiber.type === DropdownMenuPrimitive.Content);
+    expect(content).toBeDefined();
+    expect(content!.memoizedProps!.side).toBe('top');
+    expect(content!.memoizedProps!.align).toBe('end');
+  });
+
+  it('CSM13 Clear and Refresh reads in the destructive tone', () => {
+    render(<><Catalogue {...props} onSync={vi.fn()} onClearAndSync={vi.fn()} /><PortalHost /></>);
+    fireEvent.contextMenu(screen.getByTestId('catalogue-sync'));
+    const clear = within(screen.getByTestId('catalogue-sync-menu-clear')).getByText('Clear and Refresh');
+    const sync = within(screen.getByTestId('catalogue-sync-menu-sync')).getByText('Sync');
+    expect(renderedClassName(clear)).toContain('text-destructive');
+    expect(renderedClassName(sync)).not.toContain('text-destructive');
+  });
+
+  it('CSM14 the hidden menu trigger is out of the Tab order', () => {
+    render(<><Catalogue {...props} onSync={vi.fn()} onClearAndSync={vi.fn()} /><PortalHost /></>);
+    const sync = screen.getByTestId('catalogue-sync');
+    const triggers = within(screen.getByTestId('catalogue-footer')).getAllByRole('button', { hidden: true })
+      .filter((button) => button !== sync);
+    expect(triggers).toHaveLength(1);
+    const [trigger] = triggers;
+    expect(trigger.getAttribute('tabindex')).toBe('-1');
+    const primitive = findFiber(trigger, (fiber) => fiber.type === DropdownMenuPrimitive.Trigger);
+    expect(primitive).toBeDefined();
+    expect(primitive!.memoizedProps!.tabIndex).toBe(-1);
   });
 });

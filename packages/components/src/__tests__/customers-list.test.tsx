@@ -555,6 +555,19 @@ describe('CustomersList card and caption', () => {
     expect(content!.memoizedProps!.align).toBe('end');
   });
 
+  it('S13 the hidden menu trigger is out of the Tab order', () => {
+    render(<><CustomersList {...props({ onSync: vi.fn(), onClearAndSync: vi.fn() })} /><PortalHost /></>);
+    const sync = screen.getByTestId('customers-list-sync');
+    const triggers = within(screen.getByTestId('customers-list-caption')).getAllByRole('button', { hidden: true })
+      .filter((button) => button !== sync);
+    expect(triggers).toHaveLength(1);
+    const [trigger] = triggers;
+    expect(trigger.getAttribute('tabindex')).toBe('-1');
+    const primitive = findFiber(trigger, (fiber) => fiber.type === DropdownMenuPrimitive.Trigger);
+    expect(primitive).toBeDefined();
+    expect(primitive!.memoizedProps!.tabIndex).toBe(-1);
+  });
+
   it('S9 with onClearAndSync the sync button offers screen readers a Clear and Refresh action', () => {
     const onSync = vi.fn();
     const onClearAndSync = vi.fn();
