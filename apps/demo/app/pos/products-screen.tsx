@@ -1,7 +1,7 @@
 // WCPOS v2's Products screen read columns (productsScreenColumns), including option lines, on five Medusa products: tracked, out of stock,
 // untracked, on sale and with several variants.
 // Toolbar (R7b) includes v2's search field, In Stock, On Sale and Category pills, and a "Showing N of M" footer with v2's sync button. v2's
-// Featured and Brands pills are left out because Medusa has no featured flag or brands. The Tag pill reads Medusa's product tags.
+// Featured and Brands pills are left out because Medusa has no featured flag or brands. The Tags pill reads Medusa's product tags.
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Stack } from 'expo-router';

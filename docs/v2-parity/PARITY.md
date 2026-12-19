@@ -277,7 +277,7 @@ shared shell is done (#961; `POSLayout tabBar="bottom"`, demo `apps/demo/app/pos
 ## Product search and scan
 
 **v2:** one search box with a scan button and filter pills (In Stock,
-Featured, On Sale, Category, Tag, Brand); results stay as tiles.
+Featured, On Sale, Category, Tags, Brands); results stay as tiles.
 
 | App | Status | Kind | Fix in | What differs |
 |---|---|---|---|---|
@@ -293,7 +293,8 @@ Featured, On Sale, Category, Tag, Brand); results stay as tiles.
 - the scanner: done (#692–#734, #825–#828);
 - the Featured, On Sale, Tag and Brand pills: done in the library
   (`ProductFilterBar`: the chips in d96bfc25, term groups in 26377f65). On
-  Woo, the term-feeds connector unit carries their data.
+  Woo, the term-feeds connector unit carries their data;
+- the pill copy: the Tags and Brands pills read v2's plural labels (`common.tags`, `common.brands`; FILTER-BAR-PLURAL-COPY).
 
 ## Categories
 
