@@ -1,6 +1,39 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Wide sale (TU#2851)', () => {
+  // v2 cart/index.tsx:175 and sale-wide.jpg: the register bar heads the cart column only, so the catalogue's search row
+  // starts at the top of the screen beside it, and the bar stays over the cart column at tender (tender.jpg).
+  for (const [width, height] of [[1280, 800], [1024, 768]] as const) {
+    test(`at ${width} the register bar heads the cart column and the search row starts at the top`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/wide-sale');
+      const column = page.getByTestId('pos-cart-column');
+      const bar = column.getByTestId('register-bar');
+      await expect(bar).toBeVisible();
+      await expect(page.getByTestId('register-bar')).toHaveCount(1);
+      await expect(bar.getByTestId('register-bar-name')).toHaveText('Demo Store · Front counter');
+      await expect(bar.getByTestId('register-bar-cashier')).toBeVisible();
+      await expect(bar.getByTestId('register-bar-menu')).toHaveCount(0);
+      const columnBox = (await column.boundingBox())!;
+      const barBox = (await bar.boundingBox())!;
+      expect(Math.abs(barBox.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(barBox.x - columnBox.x)).toBeLessThanOrEqual(2);
+      expect(Math.abs(barBox.x + barBox.width - (columnBox.x + columnBox.width))).toBeLessThanOrEqual(1);
+      const search = (await page.getByRole('searchbox', { name: 'Search products' }).boundingBox())!;
+      expect(search.y).toBeLessThan(barBox.height);
+      expect(search.x + search.width).toBeLessThanOrEqual(columnBox.x + 1);
+      // The cart starts under the bar.
+      const cart = (await page.getByTestId('wide-sale-cart').boundingBox())!;
+      expect(cart.y).toBeGreaterThanOrEqual(barBox.y + barBox.height - 1);
+
+      await page.getByTestId('product-tile-Shirt').click();
+      await page.getByTestId('cart-checkout').click();
+      await expect(page.getByTestId('pos-checkout-column')).toBeVisible();
+      const atTender = (await column.getByTestId('register-bar').boundingBox())!;
+      expect(Math.abs(atTender.y)).toBeLessThanOrEqual(1);
+    });
+  }
+
   test('at 1280 the open-sale strip\'s count cell opens the open-sales list over the cart, as v2', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/pos/wide-sale');

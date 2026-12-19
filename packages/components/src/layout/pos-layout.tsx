@@ -55,6 +55,10 @@ export interface POSLayoutProps extends Omit<ViewProps, 'children'> {
   browseSlot: ReactNode;
   cartSlot: ReactNode;
   headerSlot?: ReactNode;
+  /** v2's cart column head (cart/index.tsx:175: the register bar heads the cart column on a wide sale, so the catalogue
+   *  starts at the top of the screen). Split layout only: drawn at the top of the cart column, above `cartSlot`, at
+   *  tender too. The stacked layout ignores it; a phone keeps its bar in `headerSlot`. */
+  cartHeadSlot?: ReactNode;
   layout?: 'split' | 'stacked';
   breakpoint?: number;
   className?: string;
@@ -78,6 +82,7 @@ export function POSLayout({
   browseSlot,
   cartSlot,
   headerSlot,
+  cartHeadSlot,
   layout: layoutProp,
   breakpoint = 768,
   className,
@@ -115,7 +120,14 @@ export function POSLayout({
               </Animated.View>
             )}
           </View>
-          <View testID="pos-cart-column" className="flex-[2] border-l border-border bg-card">{cartSlot}</View>
+          <View testID="pos-cart-column" className="flex-[2] border-l border-border bg-card">
+            {draws(cartHeadSlot) ? (
+              <>
+                {cartHeadSlot}
+                <View testID="pos-cart-column-body" className="min-h-0 flex-1">{cartSlot}</View>
+              </>
+            ) : cartSlot}
+          </View>
         </View>
       ) : renderCheckout ? (
         checkout('stacked')
