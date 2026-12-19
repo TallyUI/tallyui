@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import type { StoreOrder } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderTable, type OrderTableProps } from '../order/order-table';
@@ -15,7 +15,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, Text: withClass(rn.Text), View: withClass(rn.View) };
+  return { ...rn, Text: withClass(rn.Text), View: withClass(rn.View), Pressable: withClass(rn.Pressable) };
 });
 
 type Fields = Pick<StoreOrder, 'id'> & Partial<StoreOrder>;
@@ -283,10 +283,10 @@ describe('useStoreOrderColumns', () => {
       order({ id: 'c', createdVia: 'checkout' }), order({ id: 'n' })]} />);
     const cell = screen.getByTestId('store-order-created-via-p');
     expect(cell.contains(screen.getByTestId('glyph'))).toBe(true);
-    expect(screen.getByRole('img', { name: 'POS Store' })).toBe(cell);
+    expect(screen.getByRole('button', { name: 'POS Store' })).toBe(cell);
     expect(screen.getByTestId('order-table-row-p').textContent).toBe('');
     const help = screen.getByTestId('store-order-created-via-c');
-    expect(screen.getByRole('img', { name: 'checkout' })).toBe(help);
+    expect(screen.getByRole('button', { name: 'checkout' })).toBe(help);
     expect(help.querySelectorAll('svg')).toHaveLength(1);
     expect(help.querySelector('svg')!.getAttribute('width')).toBe('18');
     expect(screen.getByTestId('order-table-row-c').textContent).toBe('');
@@ -296,7 +296,7 @@ describe('useStoreOrderColumns', () => {
 
   it('(f) without createdVia every word draws the help glyph labelled with the word', () => {
     render(<Table options={{ visible: ['created_via'] }} items={[order({ id: 'p', createdVia: 'woocommerce-pos' })]} />);
-    expect(screen.getByRole('img', { name: 'woocommerce-pos' })).toBe(screen.getByTestId('store-order-created-via-p'));
+    expect(screen.getByRole('button', { name: 'woocommerce-pos' })).toBe(screen.getByTestId('store-order-created-via-p'));
     expect(screen.getByTestId('order-table-row-p').textContent).toBe('');
   });
 
@@ -334,6 +334,42 @@ describe('useStoreOrderColumns', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('(f6) every created_via cell is a button trigger, named or not, with no image role', () => {
+    const createdVia = (word: string) => (word === 'woocommerce-pos' ? { icon: <svg data-testid="glyph" />, label: 'POS Store' } : undefined);
+    render(<Table options={{ visible: ['created_via'], createdVia }} items={[order({ id: 'p', createdVia: 'woocommerce-pos' }),
+      order({ id: 'c', createdVia: 'checkout' })]} />);
+    const pos = screen.getByTestId('store-order-created-via-p');
+    const checkout = screen.getByTestId('store-order-created-via-c');
+    expect(screen.getByRole('button', { name: 'POS Store' })).toBe(pos);
+    expect(screen.getByRole('button', { name: 'checkout' })).toBe(checkout);
+    expect(within(pos).queryAllByRole('img')).toHaveLength(0);
+    expect(within(checkout).queryAllByRole('img')).toHaveLength(0);
+  });
+
+  it("(f7) the named glyph's tooltip shows the host's label on focus", () => {
+    const createdVia = (word: string) => (word === 'woocommerce-pos' ? { icon: <svg data-testid="glyph" />, label: 'POS Store' } : undefined);
+    render(<><Table options={{ visible: ['created_via'], createdVia }} items={[order({ id: 'p', createdVia: 'woocommerce-pos' })]} /><PortalHost /></>);
+    expect(screen.queryByText('POS Store')).toBeNull();
+    act(() => { fireEvent.focus(screen.getByTestId('store-order-created-via-p')); });
+    expect(screen.getByText('POS Store')).toBeTruthy();
+  });
+
+  it('(f8) Enter on the created_via button is left to it and never opens the order', () => {
+    const onOpen = vi.fn();
+    render(<Table options={{ visible: ['created_via'] }} onOpen={onOpen} items={[order({ id: 'a', createdVia: 'checkout' }),
+      order({ id: 'b', createdVia: 'checkout' })]} />);
+    fireEvent.keyDown(screen.getByTestId('order-table-keyboard'), { key: 'ArrowDown' });
+    fireEvent.keyDown(screen.getByTestId('store-order-created-via-b'), { key: 'Enter' });
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("(f9) the trigger washes v2's muted accent fraction on hover", () => {
+    render(<Table options={{ visible: ['created_via'] }} items={[order({ id: 'c', createdVia: 'checkout' })]} />);
+    const classes = classesOf(screen.getByTestId('store-order-created-via-c'));
+    expect(classes).toContain('web:hover:bg-accent/15');
+    expect(classes).not.toContain('web:hover:bg-accent');
   });
 
   it('(g) the created_via head draws no text and is named Created Via', () => {

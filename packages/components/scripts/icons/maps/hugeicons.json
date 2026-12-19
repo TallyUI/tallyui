@@ -25,6 +25,7 @@
   "edit": "edit-01",
   "filters": "filter-horizontal",
   "gift": "gift",
+  "globe": "globe",
   "health": "heart-pulse",
   "help": "help-circle",
   "info": "info",
@@ -53,5 +54,6 @@
   "trash": "delete-02",
   "viewGrid": "grid-view",
   "viewList": "left-to-right-list-bullet",
-  "warning": "triangle-alert"
+  "warning": "triangle-alert",
+  "wordpress": "wordpress"
 }

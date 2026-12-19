@@ -267,6 +267,19 @@ function HugeiconsGift(props: SvgProps) {
   );
 }
 
+function HugeiconsGlobe(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeWidth="1.5">
+        <Path strokeLinecap="round" strokeLinejoin="round" d="M12.5 19v3m-2 0h4" />
+        <Circle cx="7" cy="7" r="7" strokeLinecap="round" transform="matrix(-1 0 0 1 20.5 2)" />
+        <Path strokeLinejoin="round" d="M8.5 4c.654.038.992.359 1.573.973c1.05 1.11 2.1 1.202 2.8.832c1.049-.555.167-1.453 1.399-1.94c.803-.32.915-1.185.468-1.865M20 10c-1.5 0-1.766 1.247-3 1c-2.5-.5-3.208.059-3.208 1.251s0 1.192-.52 2.086c-.338.582-.457 1.163.217 1.663" />
+        <Path strokeLinecap="round" d="M6.5 2a9.85 9.85 0 0 0-3 7.083C3.5 14.56 7.977 19 13.5 19a10 10 0 0 0 7-2.835" />
+      </G>
+    </Svg>
+  );
+}
+
 function HugeiconsHealth(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -559,6 +572,14 @@ function HugeiconsWarning(props: SvgProps) {
   );
 }
 
+function HugeiconsWordpress(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M2 6h1m0 0l4.457 11.492c.65 1.677.975 2.515 1.525 2.508s.853-.854 1.461-2.548l.057-.159M3 6h3.5m0 0h.957M6.5 6l4 11.294m0 0L12.816 11M10 6h1m0 0l4.457 11.492c.65 1.677.976 2.515 1.525 2.508s.853-.854 1.461-2.548l.057-.159M11 6h3.5m0 0h.957M14.5 6l4 11.294m0 0l2.029-5.65m0 0l1.009-2.41a7.7 7.7 0 0 0 .415-3.47C21.796 4.358 21.158 3 19.5 3c-1.538 0-2.29 1.723-1.311 2.894c1.58 1.888 2.982 3.981 2.339 5.75" />
+    </Svg>
+  );
+}
+
 /** Hugeicons glyphs by generic name (WCPOS v2's hugeicons map). */
 export const hugeiconsIconSet: Required<IconSet> = {
   alert: HugeiconsAlert,
@@ -587,6 +608,7 @@ export const hugeiconsIconSet: Required<IconSet> = {
   edit: HugeiconsEdit,
   filters: HugeiconsFilters,
   gift: HugeiconsGift,
+  globe: HugeiconsGlobe,
   health: HugeiconsHealth,
   help: HugeiconsHelp,
   info: HugeiconsInfo,
@@ -616,4 +638,5 @@ export const hugeiconsIconSet: Required<IconSet> = {
   viewGrid: HugeiconsViewGrid,
   viewList: HugeiconsViewList,
   warning: HugeiconsWarning,
+  wordpress: HugeiconsWordpress,
 };

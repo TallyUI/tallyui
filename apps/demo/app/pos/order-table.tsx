@@ -5,8 +5,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import {
-  CalendarIcon, CreditCardIcon, DEFAULT_STORE_ORDER_COLUMNS, OrderFilterBar, type OrderFilterPill, OrderTable, PosIcon,
-  SearchInput, ShoppingCartCheckIcon, StoreIcon, Text, UserIcon, UserStarIcon, useStoreOrderColumns, useStoreOrderListRow, useT,
+  CalendarIcon, CreditCardIcon, DEFAULT_STORE_ORDER_COLUMNS, GlobeIcon, OrderFilterBar, type OrderFilterPill, OrderTable, PosIcon,
+  SearchInput, ShoppingCartCheckIcon, StoreIcon, Text, UserIcon, UserStarIcon, WordpressIcon, useStoreOrderColumns, useStoreOrderListRow, useT,
 } from '@tallyui/components';
 import type { OrderFilterField, StoreOrder, StoreOrderPayment } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
@@ -27,17 +27,21 @@ const CASHIERS: Record<string, string> = { usr_1: 'Brenda Walsh' };
 const STORES: Record<string, string> = { store_us: 'US Store' };
 // The demo's stand-in for a connector's register names.
 const REGISTERS: Record<string, string> = { reg_1: 'Register 1', reg_2: 'Register 2' };
-// The demo names only woocommerce-pos so order #1004 shows v2's help glyph for rest-api.
-const createdVia = (word: string) => (word === 'woocommerce-pos'
-  ? { icon: <PosIcon size={18} className="text-muted-foreground" />, label: 'POS Store' } : undefined);
+// The demo uses v2's POS, admin and checkout labels. Order #1004 keeps the help glyph for rest-api.
+const createdVia = (word: string) => {
+  if (word === 'woocommerce-pos') return { icon: <PosIcon size={18} className="text-muted-foreground" />, label: 'POS Store' };
+  if (word === 'admin') return { icon: <WordpressIcon size={18} className="text-muted-foreground" />, label: 'WP Admin' };
+  if (word === 'checkout') return { icon: <GlobeIcon size={18} className="text-muted-foreground" />, label: 'Online Store' };
+  return undefined;
+};
 
 // Eight orders over two days; '#9' and '#10' show the Order Number sort is natural, not by character.
 const orders: StoreOrder[] = [
   demoOrder({ id: 'ord_9', reference: '#9', status: 'completed', customer: { id: 'cus_1', name: 'Ana Silva' },
-    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_1',
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_1', createdVia: 'admin',
     placedAt: '2026-12-01T09:12:00Z', payments: [cash(1250)], totalMinor: 1250 }),
   demoOrder({ id: 'ord_10', reference: '#10', status: 'refunded', customer: { id: 'cus_2', name: 'Ben Okafor' },
-    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_2',
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_2', createdVia: 'checkout',
     billingAddress: { firstName: 'Ben', lastName: 'Okafor', address1: '42 Westwood Close', city: 'Adelaide',
       state: 'SA', postcode: '5183', country: 'AU' },
     placedAt: '2026-12-01T11:40:00Z', payments: [card(4800)], totalMinor: 4800, refunds: [{ id: 'ref_1', amountMinor: 4800 }] }),

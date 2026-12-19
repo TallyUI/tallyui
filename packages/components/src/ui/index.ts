@@ -48,6 +48,8 @@ export { FiltersIcon } from './icon/filters-icon';
 export { LockIcon } from './icon/lock-icon';
 export { UserPlusIcon } from './icon/user-plus-icon';
 export { StoreIcon } from './icon/store-icon';
+export { GlobeIcon } from './icon/globe-icon';
+export { WordpressIcon } from './icon/wordpress-icon';
 export { BackspaceIcon } from './icon/backspace-icon';
 export { PosIcon } from './icon/pos-icon';
 export { BoxIcon } from './icon/box-icon';

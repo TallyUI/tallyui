@@ -25,6 +25,7 @@
   "edit": "pencil",
   "filters": "sliders-horizontal",
   "gift": "gift",
+  "globe": "globe",
   "health": "activity",
   "help": "question",
   "info": "info",
@@ -53,5 +54,6 @@
   "trash": "trash",
   "viewGrid": "squares-four",
   "viewList": "list",
-  "warning": "warning"
+  "warning": "warning",
+  "wordpress": "tabler:brand-wordpress"
 }

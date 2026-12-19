@@ -240,6 +240,17 @@ function TablerGift(props: SvgProps) {
   );
 }
 
+function TablerGlobe(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
+        <Path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0m.6-3h16.8M3.6 15h16.8" />
+        <Path d="M11.5 3a17 17 0 0 0 0 18m1-18a17 17 0 0 1 0 18" />
+      </G>
+    </Svg>
+  );
+}
+
 function TablerHealth(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -499,6 +510,17 @@ function TablerWarning(props: SvgProps) {
   );
 }
 
+function TablerWordpress(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
+        <Path d="M9.5 9h3M4 9h2.5M11 9l3 11l4-9M5.5 9L9 20l3-7m6-2c.177-.528 1-1.364 1-2.5c0-1.78-.776-2.5-1.875-2.5C16.227 6 16 6.812 16 7.429c0 1.83 2 2.058 2 3.571" />
+        <Path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0" />
+      </G>
+    </Svg>
+  );
+}
+
 /** Tabler glyphs by generic name (WCPOS v2's tabler map). */
 export const tablerIconSet: Required<IconSet> = {
   alert: TablerAlert,
@@ -527,6 +549,7 @@ export const tablerIconSet: Required<IconSet> = {
   edit: TablerEdit,
   filters: TablerFilters,
   gift: TablerGift,
+  globe: TablerGlobe,
   health: TablerHealth,
   help: TablerHelp,
   info: TablerInfo,
@@ -556,4 +579,5 @@ export const tablerIconSet: Required<IconSet> = {
   viewGrid: TablerViewGrid,
   viewList: TablerViewList,
   warning: TablerWarning,
+  wordpress: TablerWordpress,
 };
