@@ -162,8 +162,12 @@ test.describe('Line quantity keypad, commit="close"', () => {
       await trigger.click();
       const box = (await trigger.boundingBox())!;
       const steppers = page.getByTestId('quantity-popover-steppers');
-      // Measure once the open motion has settled: the stepper row's centre on the trigger's.
-      await expect.poll(async () => Math.abs(midY((await steppers.boundingBox())!) - midY(box))).toBeLessThanOrEqual(SUBPIXEL);
+      // Measure once the open motion has settled: the stepper row's centre on the trigger's (null while the panel is hidden
+      // before its first measurement).
+      await expect.poll(async () => {
+        const stepRow = await steppers.boundingBox();
+        return stepRow ? Math.abs(midY(stepRow) - midY(box)) : Infinity;
+      }).toBeLessThanOrEqual(SUBPIXEL);
       // A first open in a fresh page: growing up remounts the stepper row, and focus must stay inside the panel.
       await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-testid="quantity-popover"]'))).toBe(true);
       const panel = (await page.getByTestId('quantity-popover').boundingBox())!;
@@ -176,6 +180,12 @@ test.describe('Line quantity keypad, commit="close"', () => {
       expect(panel.y + panel.height).toBeLessThanOrEqual(height + SUBPIXEL);
       if (grow === 'down') expect(row.y).toBeLessThan(keypad.y);
       else expect(row.y).toBeGreaterThanOrEqual(keypad.y + keypad.height);
+      // The landing row's hairline faces the keypad: below it growing down, above it growing up.
+      const hairline = await steppers.evaluate((el) => {
+        const computed = getComputedStyle(el);
+        return { top: computed.borderTopWidth, bottom: computed.borderBottomWidth };
+      });
+      expect(hairline).toEqual(grow === 'down' ? { top: '0px', bottom: '1px' } : { top: '1px', bottom: '0px' });
     });
   }
 
@@ -224,6 +234,12 @@ test.describe('Line quantity keypad, commit="close"', () => {
       expect(panel.y + panel.height).toBeLessThanOrEqual(height + SUBPIXEL);
       if (grow === 'down') expect(row.y).toBeLessThan(keypad.y);
       else expect(row.y).toBeGreaterThanOrEqual(keypad.y + keypad.height);
+      // The landing row's hairline faces the keypad: below it growing down, above it growing up.
+      const hairline = await value.evaluate((el) => {
+        const computed = getComputedStyle(el);
+        return { top: computed.borderTopWidth, bottom: computed.borderBottomWidth };
+      });
+      expect(hairline).toEqual(grow === 'down' ? { top: '0px', bottom: '1px' } : { top: '1px', bottom: '0px' });
     });
   }
 });
