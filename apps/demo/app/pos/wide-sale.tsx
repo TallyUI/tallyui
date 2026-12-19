@@ -1,15 +1,17 @@
 // v2 sale-wide.jpg puts the catalogue beside the cart, with the open-sale tabs under the cart.
 // v2's register bar heads the cart column inside the rail shell.
+// v2's Customer row (chip with its address pin, + add menu, sliders) heads the cart under the register bar, shared with the phone sale.
 // When the tabs overflow, the count cell opens the list as in v2 cart/tabs.tsx:
 // "the list comes out of the strip and covers the cart beside it; the strip stays put".
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Stack, useNavigation } from 'expo-router';
-import { AppShell, Cart, Catalogue, OpenSalesList, OpenSaleTabs, POSLayout, Receipt, RegisterBar, Tender, Text, useTender } from '@tallyui/components';
+import { AppShell, Cart, Catalogue, OpenSalesList, OpenSaleTabs, POSLayout, Receipt, RegisterBar, Tender, Text, useTender, type CartColumnSettings } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, openSales, taxProviderProps, useParkedSales, useSale } from '@tallyui/pos';
 import { DEMO_NAV } from '../../lib/demo-nav';
+import { useSaleCartHead } from '../../lib/sale-cart-head';
 import { DEMO_ACTOR, useDemoRegister, type DemoRegisterDb } from '../../lib/use-demo-register';
 
 const traits = medusaConnector.traits.product;
@@ -25,6 +27,8 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', drafts: db.order_drafts, capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   const { parked } = useParkedSales(db.order_drafts);
   const [showingAll, setShowingAll] = useState(false);
+  const [columns, setColumns] = useState<CartColumnSettings>({});
+  const head = useSaleCartHead({ sale, testIDPrefix: 'wide-sale', columns, onColumnsChange: setColumns });
   const sales = openSales(sale.order, parked);
   const { stage } = sale;
   const tender = useTender(sale);
@@ -40,9 +44,11 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
     ? <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} checkoutTitle tenderLedger={{}} picker={tender.picker} />
     : <View className="flex-1">
       <View testID="wide-sale-cart" className="flex-1">
-        <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />
+        {head.row}
+        <Cart sale={sale} orderActions={false} columns={columns} lineEditor="popover" lineCommit="close" showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />
         {showingAll && <OpenSalesList sales={sales} currency="EUR" className="absolute inset-0"
           onSelect={(id) => void sale.switchSale(id)} onClose={() => setShowingAll(false)} />}
+        {head.dialogs}
       </View>
       <OpenSaleTabs sales={sales} currency="EUR" onShowAll={() => setShowingAll((open) => !open)} showingAll={showingAll}
         onSelect={(id) => { setShowingAll(false); void sale.switchSale(id); }}
