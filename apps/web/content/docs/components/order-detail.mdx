@@ -64,7 +64,7 @@ A host that does not want the JSON tab keeps `OrderDetail` alone.
 | `tax` | `string` | required | Formatted tax amount |
 | `total` | `string` | required | Formatted order total |
 | `meta` | `OrderDetailMetaPart[]` | — | Line under the header ("when · store · cashier"); empty parts are dropped; a `{ text, emphasis: true }` part draws in the foreground colour |
-| `metaAccessory` | `ReactNode` | — | Drawn at the end of the meta line (e.g. a POS source badge) |
+| `metaAccessory` | `ReactNode` | — | Drawn at the end of the meta line (e.g. `PosIcon`, as WCPOS v2). When it draws and the line has text, the line ends with one more separator before it |
 | `discount` | `string` | — | Formatted discount, shown as given (e.g. `-$2.00`); omit to hide the row |
 | `couponCodes` | `string` | — | Coupon codes, already joined, in a chip beside "Discount" |
 | `shipping` | `string` | — | Formatted shipping total; omit to hide the row |

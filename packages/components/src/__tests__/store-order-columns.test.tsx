@@ -267,6 +267,42 @@ describe('useStoreOrderColumns', () => {
     expect(screen.getByTestId('order-table-row-n').querySelector('[data-class*="rounded-full"]')).toBeNull();
   });
 
+  it('(e) created_via is v2\'s 46 px centred column with no head text, still named Created Via', () => {
+    const [column] = columnsOf({ visible: ['created_via'] });
+    expect(column.hideHeader).toBe(true);
+    expect(column.width).toBe(46);
+    expect(column.align).toBe('center');
+    expect(column.header).toBe('Created Via');
+  });
+
+  it('(f) created_via draws the host\'s glyph for a named word, the word otherwise, and nothing without one', () => {
+    const createdVia = (word: string) => (word === 'woocommerce-pos' ? { icon: <svg data-testid="glyph" />, label: 'POS Store' } : undefined);
+    render(<Table options={{ visible: ['created_via'], createdVia }} items={[order({ id: 'p', createdVia: 'woocommerce-pos' }),
+      order({ id: 'c', createdVia: 'checkout' }), order({ id: 'n' })]} />);
+    const cell = screen.getByTestId('store-order-created-via-p');
+    expect(cell.contains(screen.getByTestId('glyph'))).toBe(true);
+    expect(screen.getByRole('img', { name: 'POS Store' })).toBe(cell);
+    expect(screen.getByTestId('order-table-row-p').textContent).toBe('');
+    expect(screen.queryByTestId('store-order-created-via-c')).toBeNull();
+    expect(screen.getByTestId('order-table-row-c').textContent).toBe('checkout');
+    expect(screen.getByTestId('order-table-row-n').textContent).toBe('');
+    expect(screen.getByTestId('order-table-row-n').querySelector('[data-testid^="store-order-created-via-"]')).toBeNull();
+  });
+
+  it('(f) without createdVia the cell shows the word', () => {
+    render(<Table options={{ visible: ['created_via'] }} items={[order({ id: 'p', createdVia: 'woocommerce-pos' })]} />);
+    expect(screen.queryByTestId('store-order-created-via-p')).toBeNull();
+    expect(screen.getByTestId('order-table-row-p').textContent).toBe('woocommerce-pos');
+  });
+
+  it('(g) the created_via head draws no text and is named Created Via', () => {
+    render(<Table layout="table" options={{ visible: ['date_created', 'created_via', 'cashier'] }} items={[order({ id: 'a' })]} />);
+    const head = screen.getByTestId('order-table-head-created_via');
+    expect(head.textContent).toBe('');
+    expect(screen.getByRole('columnheader', { name: 'Created Via' })).toBe(head);
+    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Date Created', '', 'Cashier']);
+  });
+
   it('(s16) customer and cashier pills hold one truncated line', () => {
     const customerName = 'Alexandra Elizabeth Montgomery-Wellington Bennett';
     const cashierName = 'Christopher Sebastian Fitzgerald-Harrington Walsh';

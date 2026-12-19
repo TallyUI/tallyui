@@ -33,6 +33,8 @@ export interface OrderTableColumn<Row> {
   id: string;
   /** Header label, and the sort button's "Sort by {header}" name. */
   header: string;
+  /** Draws no head text; `header` stays the head's accessible name (v2 hideLabel: the created_via glyph column). */
+  hideHeader?: boolean;
   /** Places the head and the cells' content; default left. Right-aligned cells use tabular numbers. */
   align?: 'left' | 'center' | 'right';
   /** Flex weight of the column; default 1. Ignored when `width` is set. */
@@ -158,7 +160,7 @@ export function OrderTable<Row>({
             return (
               <TableHead key={column.id} style={styleOf(column)} testID={`${testID}-head-${column.id}`}
                 onLayout={resizableColumns ? columnWidths.onHeadLayout(column.id) : undefined}
-                aria-label={resizableColumns ? column.header : undefined}
+                aria-label={column.hideHeader || resizableColumns ? column.header : undefined}
                 className={cn('h-11 justify-center px-3 py-0', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}
                 {...(column.sortValue ? { 'aria-sort': active
                   ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
@@ -166,7 +168,7 @@ export function OrderTable<Row>({
                   <Pressable accessibilityRole="button" accessibilityLabel={t('order_table.sort_by', { column: column.header })}
                     testID={`${testID}-sort-${column.id}`} onPress={() => changeSort(column.id)}
                     className="flex-row items-center gap-1">
-                    <Text numberOfLines={1}>{column.header}</Text>
+                    <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>
                     {active ? (
                       <View testID={`${testID}-sort-${column.id}-${activeSort.dir}`} className="text-muted-foreground"
                         style={activeSort.dir === 'asc' ? { transform: [{ rotate: '180deg' }] } : undefined}>
@@ -174,7 +176,7 @@ export function OrderTable<Row>({
                       </View>
                     ) : null}
                   </Pressable>
-                ) : <Text numberOfLines={1}>{column.header}</Text>}
+                ) : <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>}
                 {resizableColumns && column.resizable !== false && column.width === undefined
                   && column.id !== flexIds[flexIds.length - 1] ? <ColumnResizeHandle
                     testID={`${testID}-resize-${column.id}`} label={t('common.resize_column', { column: column.header })}

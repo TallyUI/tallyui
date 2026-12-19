@@ -227,6 +227,18 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(page.getByTestId('order-filter-store')).toHaveText('US Store');
   });
 
+  test('(e15) v2\'s unlabelled POS glyph column sits between Date Created and Cashier', async ({ page }) => {
+    const head = page.getByTestId('order-table-head-created_via');
+    await expect(head).toHaveText('');
+    const x = async (id: string) => (await page.getByTestId('order-table-head-' + id).boundingBox())!.x;
+    const glyphX = await x('created_via');
+    expect(glyphX).toBeGreaterThan(await x('date_created'));
+    expect(glyphX).toBeLessThan(await x('cashier'));
+    const glyph = rows(page).first().getByTestId(/^store-order-created-via-/);
+    await expect(glyph).toHaveAttribute('aria-label', 'POS Store');
+    expect((await glyph.locator('svg').boundingBox())!.width).toBe(18);
+  });
+
   test('saves the parity screenshot beside v2', async ({ page }) => {
     const dir = `${SCREENS}/tallyui/order-table`;
     await page.screenshot({ path: parityShot(`${dir}/demo-order-table-light.jpg`), type: 'jpeg' });

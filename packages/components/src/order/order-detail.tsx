@@ -106,6 +106,8 @@ export function OrderDetail({
     <Text testID="order-detail-meta" className="text-xs text-muted-foreground">
       {parts.map((part, index) => [index ? separator : '', typeof part === 'string' ? part : part.emphasis
         ? <Text key={index} testID="order-detail-meta-emphasis" className="text-base text-foreground">{part.text}</Text> : part.text])}
+      {/* v2 view.tsx:63: a trailing separator leads into the accessory. */}
+      {draws(metaAccessory) ? separator : null}
     </Text>
   ) : null;
   const scroll = (
