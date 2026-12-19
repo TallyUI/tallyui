@@ -22,10 +22,10 @@ async function openRefund(page: Page) {
 }
 
 async function settled(locator: Locator) {
-  let previous: { height: number; y: number } | null = null;
+  let previous: { height: number; x: number; y: number } | null = null;
   await expect.poll(async () => {
     const box = await locator.boundingBox();
-    const stable = box !== null && box.height === previous?.height && box.y === previous.y;
+    const stable = box !== null && box.height === previous?.height && box.x === previous.x && box.y === previous.y;
     previous = box;
     return stable;
   }).toBe(true);
