@@ -68,3 +68,25 @@ test('SE3 choose a Shipping Method by keyboard in Add charge', async ({ page }) 
   await expect(method).toHaveText('Flat rate');
   await expect(form).toBeVisible();
 });
+
+test('SE4 Tab and Shift+Tab keep focus in the open fruit list', async ({ page }) => {
+  await page.goto('/ui/select');
+  const trigger = page.getByRole('combobox').filter({ hasText: 'Pick a fruit' });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const apple = page.getByRole('option', { name: 'Apple' });
+  const list = page.getByRole('list').filter({ has: apple });
+  await expect(list).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(apple).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(apple).toBeFocused();
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(apple).toBeFocused();
+  await expectListUnder(trigger, list);
+  await page.screenshot({ path: 'test-results/select-keys-tab.png' });
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { View } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
@@ -128,6 +128,56 @@ describe('Select keyboard navigation on web', () => {
     const list = screen.getByTestId('list');
     expect(document.activeElement).toBe(list);
     expect(fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })).toBe(false);
+    expect(onKeyDown).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(list);
+  });
+
+  it('SK9 reopening within a second starts a new typeahead', () => {
+    vi.useFakeTimers();
+    renderSelect({ defaultOpen: false, labels: ['Apple', 'Avocado', 'Banana', 'Blueberry', 'Cherry'] });
+    const trigger = screen.getByRole('combobox');
+    act(() => trigger.focus());
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByTestId('list'));
+    fireEvent.keyDown(document.activeElement!, { key: 'b' });
+    expect(document.activeElement).toBe(screen.getByRole('option', { name: 'Banana' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByTestId('list')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    act(() => { vi.advanceTimersByTime(500); });
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByTestId('list'));
+    fireEvent.keyDown(document.activeElement!, { key: 'c' });
+    expect(document.activeElement).toBe(screen.getByRole('option', { name: 'Cherry' }));
+  });
+
+  it('SK10 Tab and Shift+Tab stay in the open list', () => {
+    renderSelect();
+    const list = screen.getByTestId('list');
+    expect(document.activeElement).toBe(list);
+    expect(fireEvent.keyDown(list, { key: 'Tab' })).toBe(false);
+    expect(document.activeElement).toBe(list);
+    expect(screen.getAllByRole('option')).toHaveLength(4);
+
+    fireEvent.keyDown(list, { key: 'ArrowDown' });
+    const apple = screen.getByRole('option', { name: 'Apple' });
+    expect(document.activeElement).toBe(apple);
+    expect(fireEvent.keyDown(apple, { key: 'Tab' })).toBe(false);
+    expect(document.activeElement).toBe(apple);
+    expect(fireEvent.keyDown(apple, { key: 'Tab', shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(apple);
+    expect(screen.getAllByRole('option')).toHaveLength(4);
+  });
+
+  it('SK11 a consumer that prevents Tab runs first', () => {
+    const onKeyDown = vi.fn((event: React.KeyboardEvent) => {
+      if (event.key === 'Tab') event.preventDefault();
+    });
+    renderSelect({ onKeyDown });
+    const list = screen.getByTestId('list');
+    expect(document.activeElement).toBe(list);
+    expect(fireEvent.keyDown(list, { key: 'Tab' })).toBe(false);
     expect(onKeyDown).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(list);
   });

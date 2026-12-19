@@ -101,10 +101,20 @@ const SelectContent = React.forwardRef<
   React.useEffect(() => {
     if (Platform.OS === 'web') return () => clearTimeout(timeout.current);
   }, []);
+  React.useEffect(() => {
+    if (Platform.OS !== 'web' || open) return;
+    search.current = '';
+    clearTimeout(timeout.current);
+  }, [open]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
     if (event.defaultPrevented) return;
+    // Match Radix Select's content onKeyDown to keep focus in the open list.
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      return;
+    }
     const options = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]:not([aria-disabled="true"])'));
     if (!options.length) return;
     const i = options.findIndex((option) => option === document.activeElement);
