@@ -4,6 +4,7 @@ import { DropdownMenu as DropdownMenuPrimitive, TextClassContext, useControllabl
 import { cn } from '@tallyui/theme';
 import { useSubMenuHover } from '../../lib/sub-menu-hover';
 import { useShortcutBlock } from '../../shell/shortcuts';
+import { CheckIcon } from '../icon/check-icon';
 import { ChevronRightIcon } from '../icon/chevron-right-icon';
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
@@ -122,6 +123,7 @@ const DropdownMenuItem = React.forwardRef<
 });
 DropdownMenuItem.displayName = 'DropdownMenuItem';
 
+// v2 menu-row/index.tsx:72-79 reserves the leading slot for checks and the checkbox BOX at :106-110.
 const DropdownMenuCheckboxItem = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.CheckboxItem>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.CheckboxItem>
@@ -133,13 +135,21 @@ const DropdownMenuCheckboxItem = React.forwardRef<
         checked={checked}
         className={cn(
           // v2 MenuRow (menu-row/index.tsx:60,69) uses gap-2.
-          'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 pl-8 pr-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+          'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 px-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
           props.disabled && 'opacity-45',
           className,
         )}
         {...props}
       >
-        {children}
+        {props.asChild ? children : (state) => (
+          <>
+            <View aria-hidden
+              className={cn('size-5 items-center justify-center rounded-sm border', checked ? 'border-primary bg-primary' : 'border-border bg-card')}>
+              {checked ? <CheckIcon size={12} className="text-primary-foreground" /> : null}
+            </View>
+            {typeof children === 'function' ? children(state) : children}
+          </>
+        )}
       </DropdownMenuPrimitive.CheckboxItem>
     </TextClassContext.Provider>
   );
@@ -156,13 +166,20 @@ const DropdownMenuRadioItem = React.forwardRef<
         ref={ref}
         className={cn(
           // v2 MenuRow (menu-row/index.tsx:60,69) uses gap-2.
-          'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 pl-8 pr-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+          'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 px-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
           props.disabled && 'opacity-45',
           className,
         )}
         {...props}
       >
-        {children}
+        {props.asChild ? children : (state) => (
+          <>
+            <View aria-hidden className="w-5 items-center">
+              <DropdownMenuPrimitive.ItemIndicator><CheckIcon size={16} /></DropdownMenuPrimitive.ItemIndicator>
+            </View>
+            {typeof children === 'function' ? children(state) : children}
+          </>
+        )}
       </DropdownMenuPrimitive.RadioItem>
     </TextClassContext.Provider>
   );
