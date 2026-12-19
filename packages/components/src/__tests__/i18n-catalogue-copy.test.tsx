@@ -58,11 +58,11 @@ const TABLE: Record<string, string> = {
   'pos_products.no_products_match_query': 'No products match "{query}".',
   'pos_products.no_variants_match': 'No variants match.',
   'pos_products.no_variants_to_show': 'No variants to show.',
-  'pos_products.search_brands': 'Search brands',
-  'pos_products.search_categories': 'Search categories',
+  'pos_products.search_brands': 'Search Brands',
+  'pos_products.search_categories': 'Search Categories',
   'pos_products.search_group': 'Search {group}',
   'pos_products.search_or_scan': 'Search products',
-  'pos_products.search_tags': 'Search tags',
+  'pos_products.search_tags': 'Search Tags',
   'pos_products.sku_value': 'SKU {sku}',
   'pos_products.variation_filter_all': 'All',
 };
@@ -81,7 +81,7 @@ const FILES = [
 const PHRASES = [
   'All products', 'No variants to show.', 'No variants match.', 'Add to cart', 'No products match', 'No products in',
   'Loading products', 'No products yet.', 'Search products', ' matching', 'Choose options', 'Choose variant',
-  'Switch to grid view', 'Switch to table view', 'Search categories', 'Search tags', 'Search brands', 'In Stock', 'Featured',
+  'Switch to grid view', 'Switch to table view', 'Search Categories', 'Search Tags', 'Search Brands', 'In Stock', 'Featured',
 ];
 
 /** The source with `/* *\/` and `//` comments taken out (a `://` in a URL is not a comment). */
