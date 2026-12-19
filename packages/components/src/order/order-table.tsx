@@ -3,6 +3,7 @@ import { FlatList, Pressable, View, useWindowDimensions } from 'react-native';
 import { sortProducts } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { ColumnResizeHandle, useColumnWidths } from '../lib/column-resize';
+import { draws } from '../lib/draws';
 import { useT } from '../i18n';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, Button, ChevronDownIcon, ChevronRightIcon, Skeleton,
   skeletonCount } from '../ui';
@@ -226,8 +227,8 @@ export function OrderTable<Row>({
           keyExtractor={(item) => (item instanceof DayItem ? `day-${item.key}-${item.rowId}` : getRowId(item))}
           onEndReached={onEndReached}
           onEndReachedThreshold={END_THRESHOLD}
-          ListFooterComponent={footer ? <View>{footer}</View> : null}
-          ListEmptyComponent={emptyState ? <View>{emptyState}</View> : null}
+          ListFooterComponent={draws(footer) ? <View>{footer}</View> : null}
+          ListEmptyComponent={draws(emptyState) ? <View>{emptyState}</View> : null}
           renderItem={({ item }) => {
             if (item instanceof DayItem) return (
               <View testID={`${testID}-day-${item.key}`} role="row" style={{ height: DAY_HEADING_HEIGHT }}
