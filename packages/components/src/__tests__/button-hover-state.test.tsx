@@ -1,13 +1,21 @@
 import * as React from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, type PressableProps, type View } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
 import { renderedClasses } from './fiber';
 
+// As Button's asChild child it re-renders only when Button does (Slot hands it fresh handlers each time);
+// Pressable's own hover/press state commits stay below it, so they do not count.
+let renders = 0;
+const RenderCounter = React.forwardRef<View, PressableProps>(function RenderCounter(props, ref) {
+  renders += 1;
+  return <Pressable ref={ref} {...props} />;
+});
+
 // RN-web's Pressable holds onPressIn back for a short delay after mousedown, so the clock is driven by hand.
-beforeEach(() => { vi.useFakeTimers(); });
+beforeEach(() => { vi.useFakeTimers(); renders = 0; });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 // RN-web's Pressable starts a press from the responder system's mousedown and hovers from pointerenter (jsdom has PointerEvent).
@@ -18,33 +26,27 @@ const hoverOut = (el: Element) => act(() => { fireEvent.pointerLeave(el, { point
 
 describe('Button hover and press state', () => {
   it('S1 keeps the default label classes and skips re-rendering on hover and press', () => {
-    const onRender = vi.fn();
     render(
-      <React.Profiler id="b" onRender={onRender}>
-        <Button testID="b"><Text>Save</Text></Button>
-      </React.Profiler>
+      <Button asChild><RenderCounter testID="b"><Text>Save</Text></RenderCounter></Button>
     );
-    const mounted = onRender.mock.calls.length;
+    const mounted = renders;
     expect(mounted).toBeGreaterThanOrEqual(1);
     const button = screen.getByTestId('b');
     const rest = renderedClasses(screen.getByText('Save'));
     hoverIn(button);
     pressIn(button);
-    expect(onRender).toHaveBeenCalledTimes(mounted);
+    expect(renders).toBe(mounted);
     expect(renderedClasses(screen.getByText('Save'))).toEqual(rest);
   });
 
   it('S2 re-renders the outline-destructive label on hover', () => {
-    const onRender = vi.fn();
     render(
-      <React.Profiler id="b" onRender={onRender}>
-        <Button testID="b" variant="outline-destructive"><Text>Save</Text></Button>
-      </React.Profiler>
+      <Button asChild variant="outline-destructive"><RenderCounter testID="b"><Text>Save</Text></RenderCounter></Button>
     );
-    const mounted = onRender.mock.calls.length;
+    const mounted = renders;
     expect(mounted).toBeGreaterThanOrEqual(1);
     hoverIn(screen.getByTestId('b'));
-    expect(onRender.mock.calls.length).toBeGreaterThan(mounted);
+    expect(renders).toBeGreaterThan(mounted);
     expect(renderedClasses(screen.getByText('Save'))).toContain('text-destructive-foreground');
   });
 
