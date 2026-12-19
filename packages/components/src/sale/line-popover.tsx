@@ -156,13 +156,16 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   </View> : null;
 
   return <Popover.Root open={open} onOpenChange={openChange}>
-    {/* The borderless trigger shows a wash on hover and press, like v2's ghost Button. */}
+    {/* The price rests borderless as v2's quiet price cell and the quantity rests in v2's field box. */}
     {/* The Price cell grows to fit the price (minimum 64 px). The trigger's 4 px bleed reaches each edge of the cell. */}
     <Popover.Trigger testID={`${kind}-popover-trigger`} accessibilityLabel={kind === 'price' ? t('pos_cart.edit_price_of', { name: lineName }) : t('pos_cart.edit_quantity_of', { name: lineName })}
-      className={cn('min-h-11 justify-center rounded-md px-1 web:transition-colors web:hover:bg-accent active:bg-accent',
-        price ? '-mx-1 self-stretch items-end' : 'max-w-11')}>
+      className={cn(price
+        ? 'min-h-11 justify-center rounded-md px-1 web:transition-colors web:hover:bg-accent active:bg-accent -mx-1 self-stretch items-end'
+        : 'h-11 min-w-9 max-w-11 items-center justify-center rounded-lg border border-border bg-card px-1 web:transition-colors web:hover:bg-accent active:bg-accent')}>
       <Text testID={`${kind}-popover-trigger-value`} numberOfLines={1}
-        className={cn('text-sm tabular-nums text-foreground', textClassName, 'max-w-full')}>{format(value)}</Text>
+        className={price
+          ? cn('text-sm tabular-nums text-foreground', textClassName, 'max-w-full')
+          : cn('tabular-nums text-foreground font-semibold text-center', qtySize(format(value)), textClassName, 'max-w-full')}>{format(value)}</Text>
     </Popover.Trigger>
     {mounted ? <Popover.Portal forceMount>
       {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
