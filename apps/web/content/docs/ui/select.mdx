@@ -78,6 +78,20 @@ A visual divider between groups.
 |---------|
 | `-mx-1 my-1 h-px bg-muted` |
 
+## Keyboard (web)
+
+| Key or action | Behavior |
+|---------------|----------|
+| Enter / Space on the trigger | Opens the list. |
+| ArrowDown / ArrowUp on the closed trigger | Opens the list. |
+| Opening the list | Focus moves to the chosen option if enabled, otherwise to the list. |
+| ArrowDown / ArrowUp | Moves to the next / previous enabled option without wrapping. |
+| Home / End | Moves to the first / last enabled option. |
+| Letters | Jumps to the next option starting with the typed text. |
+| Enter / Space on an option | Chooses the option and closes the list. |
+| Escape | Closes the list. |
+| Closing the list | Focus returns to the trigger. |
+
 ## Props
 
 All styled sub-components accept a `className` prop that gets merged via `cn()`, plus forward every prop from the underlying primitive.
