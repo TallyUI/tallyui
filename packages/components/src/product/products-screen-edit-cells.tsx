@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, type TextInput } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { ProductEditPricesChangedError, resolvePrice, useFormatMoney, useMoneyFormat,
   type Money, type ProductEditField, type ProductEditSnapshot, type ProductTraits, type TraitContext } from '@tallyui/core';
@@ -53,6 +53,7 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
   const name = snapshot?.name;
   const [editing, setEditing] = useState(false);
   const [height, setHeight] = useState(44);
+  const textareaRef = useRef<TextInput>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
   const [typedDuringRead, setTypedDuringRead] = useState(false);
@@ -68,6 +69,15 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); if (latest.current.commit()) setEditing(false); }
     if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); setEditing(false); }
   }, [cell?.phase, commitQueued]);
+  // scrollHeight never drops below the box's inner height, so measure with the box collapsed.
+  // Updating React state here would cause a render loop.
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !textareaRef.current) return;
+    const node = textareaRef.current as unknown as HTMLTextAreaElement;
+    node.style.height = '0px';
+    const scrollHeight = node.scrollHeight;
+    node.style.height = Math.max(44, scrollHeight) + 'px';
+  });
 
   if (!target || !cell) return <ProductTitle doc={doc} numberOfLines={numberOfLines} />;
   const shown = cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : traits.getName(doc);
@@ -97,12 +107,15 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
     // v2's Textarea grows from one control's height (min-h-ctl, py-3).
     <Textarea testID="product-edit-name" accessibilityLabel={t('common.name')} autoFocus blurOnSubmit
       className="min-h-11 self-stretch rounded-lg border-border bg-background px-3 py-3 text-base text-foreground"
-      style={{ height: Math.max(44, height) }}
-      onContentSizeChange={(event) => setHeight(event.nativeEvent.contentSize.height)}
+      ref={textareaRef}
+      {...(Platform.OS !== 'web' && {
+        style: { height: Math.max(44, height) },
+        onContentSizeChange: (event) => setHeight(event.nativeEvent.contentSize.height),
+      })}
       value={shown} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
       onChangeText={(next) => {
         if (cell.phase !== 'open' && cell.phase !== 'reading') return;
-        setText(next); setError(undefined);
+        setText(next.replace(/\s*[\r\n]+\s*/g, ' ')); setError(undefined);
         if (cell.phase === 'reading') setTypedDuringRead(true);
       }} />}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
