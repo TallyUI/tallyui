@@ -108,6 +108,17 @@ describe('Where sold ring', () => {
     expect(segments.reduce((sum, segment) => sum + segment.share, 0)).toBeCloseTo(1, 10);
   });
 
+  it('a negative channel keeps the head and centre on the signed gross, not the positive parts', () => {
+    const channel = [
+      { ...figures.whereSold.channel[0], amountMinor: 3000 },
+      { ...figures.whereSold.channel[1], amountMinor: -500 },
+    ];
+    renderCards({ ...figures, totals: { ...figures.totals, grossMinor: 2500 }, whereSold: { ...figures.whereSold, channel } });
+    expect(screen.getByTestId('card-where-sold-figure').textContent).toBe(money(2500));
+    const centre = screen.getByTestId('card-where-sold-ring-figure').textContent;
+    expect(centre).toBe(formatMoney({ amount: 2500, currency: 'EUR' }, undefined, { decimals: 0 }));
+  });
+
   it('the other cards keep their bar', () => {
     renderCards(figures);
     expect(screen.getByTestId('card-payments').querySelectorAll('circle')).toHaveLength(0);
