@@ -37,6 +37,7 @@ function ProductsScreen({ products }) {
 |--------|------|---------|-------------|
 | `currencySymbol` | `string` | — | Passed to the price column's `ProductPrice` |
 | `edit` | `ProductEditController` | — | The `ProductEditController` from `useProductEdit` (`@tallyui/pos`). Without it the table is read-only and unchanged. |
+| `nameEdit` | `ProductEditController` | — | A controller whose `targetOf` returns the product record that carries the name. With it the Product cell's name is an inline field: focus reads the store, blur or Enter saves a changed, non-blank name. Without it the name is plain text. |
 
 ## Editing
 
@@ -53,6 +54,8 @@ function EditableProducts({ products, connector, context, cashier, targetOf }) {
 ```
 
 Regular price and Sale price follow the read-only Price column, as in v2. Price keeps the sort. Focusing a price or Stock on hand reads the store and shows its snapshot value, even when the table showed a different value. Edit state belongs to the product, not to the row object, so a pull or stock overlay that replaces a row keeps its open edit and its last notice; the next focus reads the store again. Stock shows its location when available. Pressing Manage while no snapshot is open reads the store, as focusing a field does. Manage then changes the setting only when the open snapshot offers it.
+
+Pass `nameEdit` for v2's inline name. It is a second `useProductEdit` controller whose `targetOf` returns the product record, because on some platforms the price and stock target is a variant. A blank name shows “Enter a name.” and saves nothing; an unchanged name saves nothing.
 
 When the store's price is in another currency than the table shows, or on the other side of tax, a small line under the field names the store's basis: "Price in USD", "Price before tax", "Price including tax", or both ("Price in USD, before tax"). A tax difference shows only when the table's price carries its own tax flag; otherwise the store-level setting applies and only a currency difference shows.
 

@@ -1,0 +1,143 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { ConnectorProvider, type ProductEditSnapshot, type ProductEditTarget } from '@tallyui/core';
+import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
+import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
+import { ProductTable } from '../product/product-table';
+import { productsScreenColumns, useProductsScreenColumns } from '../product/products-screen-columns';
+import { FontTextInput } from '../ui/input/font-text-input';
+import { findFiber } from './fiber';
+
+const doc = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{ id: 'grey', title: 'Grey', sku: 'GREY',
+  prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
+const twoVariants = { ...doc, variants: [...doc.variants, { ...doc.variants[0], id: 'red', title: 'Red', sku: 'RED' }] };
+const target = { productId: doc.id };
+const basePrice = { amount: 1750, currency: 'EUR', taxInclusive: false };
+const fresh = { name: { value: 'Fresh' } };
+const idle: ProductEditCell = { phase: 'idle', snapshot: null, notice: null };
+
+function fakeController() {
+  const states = new Map<string, ProductEditCell>();
+  const edit = {
+    targetOf: vi.fn((): ProductEditTarget | null => target),
+    stateOf: vi.fn((key: ProductEditTarget) => states.get(key.productId) ?? idle),
+    open: vi.fn<ProductEditController['open']>(), commit: vi.fn(), dismiss: vi.fn(),
+  } satisfies ProductEditController;
+  return { edit, states };
+}
+
+function Table({ edit, nameEdit, items }: { edit?: ProductEditController; nameEdit?: ProductEditController; items: (typeof doc)[] }) {
+  return <ProductTable items={items} columns={useProductsScreenColumns({ edit, nameEdit })} />;
+}
+const table = (nameEdit?: ProductEditController, items = [doc], edit?: ProductEditController) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
+  <Table edit={edit} nameEdit={nameEdit} items={items} />
+</ConnectorProvider>;
+function renderEditable(snapshot?: ProductEditSnapshot) {
+  const { edit, states } = fakeController();
+  if (snapshot) states.set(target.productId, { phase: 'open', snapshot, notice: null });
+  const { rerender } = render(table(edit));
+  return { edit, setCell(cell: ProductEditCell) { states.set(target.productId, cell); rerender(table(edit)); } };
+}
+const row = () => within(screen.getByTestId('product-row-tracked'));
+const input = () => row().getByRole<HTMLInputElement>('textbox', { name: 'Name' });
+const cellOf = (element: HTMLElement) => within(element.closest<HTMLElement>('[role="cell"]')!);
+const change = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } });
+
+afterEach(cleanup);
+
+describe('Products screen inline name editing', () => {
+  it('N1 keeps the title as plain text without nameEdit, including with edit alone', () => {
+    for (const edit of [undefined, fakeController().edit]) {
+      render(table(undefined, [doc], edit));
+      expect(row().queryByRole('textbox', { name: 'Name' })).toBeNull();
+      expect(within(row().getAllByRole('cell')[1]).getByText(doc.title)).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('N2 shows the document title while idle and reads the product on focus', () => {
+    const { edit } = renderEditable();
+    expect(input().value).toBe(medusaProductTraits.getName(doc));
+    fireEvent.focus(input());
+    expect(edit.open).toHaveBeenCalledExactlyOnceWith(target, 'name');
+  });
+
+  it('N3 shows the fresh name and commits a trimmed change once on blur', () => {
+    const { edit } = renderEditable(fresh);
+    const name = input();
+    expect(name.value).toBe('Fresh');
+    change(name, '  Renamed  ');
+    fireEvent.blur(name);
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Renamed');
+  });
+
+  it('N4 shows an error without committing a blank name', () => {
+    const { edit } = renderEditable(fresh);
+    const name = input();
+    change(name, '   ');
+    fireEvent.blur(name);
+    expect(cellOf(name).getByTestId('product-edit-error').textContent).toBe('Enter a name.');
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('N5 skips an unchanged name after trimming', () => {
+    const { edit } = renderEditable(fresh);
+    const name = input();
+    change(name, 'Fresh ');
+    fireEvent.blur(name);
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('N6 keeps a name typed during the read and commits it once the read opens', () => {
+    const { edit, setCell } = renderEditable();
+    setCell({ ...idle, phase: 'reading' });
+    const name = input();
+    change(name, 'Typed');
+    fireEvent.blur(name);
+    expect(edit.commit).not.toHaveBeenCalled();
+    setCell({ phase: 'open', snapshot: fresh, notice: null });
+    expect(name.value).toBe('Typed');
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Typed');
+  });
+
+  it('N7 locks a product whose snapshot has no name', () => {
+    renderEditable({ basePrice });
+    expect(row().getByTestId('product-edit-locked').textContent).toBe('Not editable from the till.');
+    expect(row().queryByRole('textbox', { name: 'Name' })).toBeNull();
+  });
+
+  it('N8 quotes a conflicting store name and omits price notices in the Product cell', () => {
+    const { setCell } = renderEditable();
+    const snapshot = { name: { value: 'Store name' }, basePrice };
+    setCell({ phase: 'open', snapshot, notice: { kind: 'conflict', field: 'name', snapshot } });
+    expect(cellOf(input()).getByTestId('product-edit-notice').textContent).toContain('The store has changed this to “Store name”. Nothing was saved.');
+    setCell({ phase: 'open', snapshot, notice: { kind: 'conflict', field: 'basePrice', snapshot } });
+    expect(cellOf(input()).queryByTestId('product-edit-notice')).toBeNull();
+  });
+
+  it('N9 keeps the variation count in the same cell as the name input', () => {
+    render(table(fakeController().edit, [twoVariants]));
+    expect(cellOf(input()).getByTestId('product-variation-count').textContent).toBe('2 variations');
+  });
+
+  it('N10 shows activity in the Product cell while reading and saving', () => {
+    const { setCell } = renderEditable();
+    setCell({ ...idle, phase: 'reading' });
+    expect(cellOf(input()).getByTestId('product-edit-busy')).toBeTruthy();
+    setCell({ phase: 'saving', snapshot: fresh, notice: null });
+    expect(cellOf(input()).getByTestId('product-edit-busy')).toBeTruthy();
+  });
+
+  it('N11 keeps the same column ids with both controllers', () => {
+    const { edit } = fakeController();
+    const { edit: nameEdit } = fakeController();
+    const columns = productsScreenColumns(medusaProductTraits, { currency: 'EUR' }, { edit, nameEdit });
+    expect(columns.map((column) => column.id)).toEqual(['image', 'name', 'stock', 'stockStatus', 'category', 'price', 'regularPrice', 'salePrice']);
+  });
+
+  it("N12 draws v2's bold, bordered name input", () => {
+    renderEditable();
+    const name = findFiber(row().getByTestId('product-edit-name'), (fiber) => fiber.type === FontTextInput);
+    expect(String(name?.memoizedProps?.className).split(/\s+/)).toEqual(expect.arrayContaining(['font-bold', 'text-base', 'border', 'rounded-md']));
+  });
+});

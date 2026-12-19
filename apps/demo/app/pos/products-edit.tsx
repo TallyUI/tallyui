@@ -43,6 +43,7 @@ const store: Record<string, ProductEditSnapshot> = {
   'scarf-red': { basePrice: { amount: 6000, ...basis }, salePrice: { amount: null, ...basis } },
   beanie: catalogue('Wool Beanie', ['hats', 'winter']),
   scarf: catalogue('Cashmere Scarf', ['scarves']),
+  tee: catalogue('Organic Tee', []),
 };
 let storeEditsNext = false;
 let storeRenamesNext = false;
@@ -91,7 +92,7 @@ const context = { connectorId: 'medusa', baseUrl: 'https://demo.invalid', header
 function Table() {
   const edit = useProductEdit({ productEdit, context, cashier, targetOf });
   const sheetEdit = useProductEdit({ productEdit, context, cashier, targetOf: productTargetOf });
-  const columns = useProductsScreenColumns({ edit: edit ?? undefined });
+  const columns = useProductsScreenColumns({ edit: edit ?? undefined, nameEdit: sheetEdit ?? undefined });
   const [editing, setEditing] = useState<Product | null>(null);
   const busy = editing && sheetEdit ? ['reading', 'saving'].includes(sheetEdit.stateOf(productTargetOf(editing)).phase) : false;
   // v2's muted chevron is the one control that opens the product; the row stays a plain table row (no onSelect).
