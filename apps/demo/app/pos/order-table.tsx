@@ -1,9 +1,9 @@
 // WCPOS v2's orders table: nine columns, with v2's POS glyph and Cashier pills, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
 // in a bordered card below the search field and v2's seven filter pills (cashier and store preselected). The Showing count under the card ends with v2's sync button.
 // On a phone the screen draws v2's two-line order rows.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useNavigation } from 'expo-router';
 import {
   CalendarIcon, CreditCardIcon, DEFAULT_STORE_ORDER_COLUMNS, GlobeIcon, OrderFilterBar, type OrderFilterPill, OrderTable, PosIcon,
   SearchInput, ShoppingCartCheckIcon, StoreIcon, Text, UserIcon, UserStarIcon, WordpressIcon, useStoreOrderColumns, useStoreOrderListRow, useT,
@@ -133,6 +133,13 @@ function matchesQuery(o: StoreOrder, query: string): boolean {
 }
 
 export default function OrderTableScreen() {
+  const navigation = useNavigation();
+  useEffect(() => {
+    // v2's Orders screen has one bar, so hide the root stack's `pos` bar while this screen shows.
+    const parent = navigation.getParent();
+    parent?.setOptions({ headerShown: false });
+    return () => parent?.setOptions({ headerShown: true });
+  }, [navigation]);
   const t = useT();
   const [opened, setOpened] = useState<string>();
   const [filter, setFilter] = useState<OrderFilterValue>(INITIAL_FILTER);

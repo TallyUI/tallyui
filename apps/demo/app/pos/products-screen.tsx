@@ -2,9 +2,9 @@
 // untracked, on sale and with several variants.
 // Toolbar (R7b) includes v2's search field, In Stock, On Sale and Category pills, and a "Showing N of M" footer with v2's sync button. v2's
 // Featured and Brands pills are left out because Medusa has no featured flag or brands. The Tags pill reads Medusa's product tags.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useNavigation } from 'expo-router';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, ProductTable, SearchInput, useProductsScreenColumns, useT } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, resolvePrice, useProductTraits, type TallyConnector } from '@tallyui/core';
@@ -101,6 +101,13 @@ function Table() {
 }
 
 export default function ProductsScreen() {
+  const navigation = useNavigation();
+  useEffect(() => {
+    // v2's Products screen has one bar, so hide the root stack's `pos` bar while this screen shows.
+    const parent = navigation.getParent();
+    parent?.setOptions({ headerShown: false });
+    return () => parent?.setOptions({ headerShown: true });
+  }, [navigation]);
   return (
     <ConnectorProvider connector={connector}>
       <View className="flex-1 bg-background" testID="products-screen">
