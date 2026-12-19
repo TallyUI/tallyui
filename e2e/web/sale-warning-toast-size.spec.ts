@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 // a 16 px glyph 14 px in and text 40 px in from the card's outer left edge.
 
 async function measureWarning(page: Page, viewport: { width: number; height: number }) {
-  // Raise the warning at 1280 px because the demo's fixed-width cart leaves the catalogue no width on a phone.
+  // Raise the warning at 1280 px, then resize, so both cases measure the same card.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/pos/backorder-warning');
   await expect(page.getByTestId('backorder-warning-screen')).toBeVisible();

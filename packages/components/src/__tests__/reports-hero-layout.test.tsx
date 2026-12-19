@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Platform } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { salesFigures, type ReportOrder } from '@tallyui/pos';
@@ -198,6 +199,20 @@ describe('SalesHero layout and comparison', () => {
     setup(filters, { chartMode: 'running', onChartModeChange });
     fireEvent.keyDown(get('hero-chart-toggle-running'), { key: 'ArrowUp' });
     expect(onChartModeChange).toHaveBeenCalledExactlyOnceWith('period');
+  });
+
+  it('on native leaves both chart modes focusable and adds no roving keys', () => {
+    const os = Platform.OS;
+    (Platform as { OS: string }).OS = 'ios';
+    try {
+      setup();
+      const period = get('hero-chart-toggle-period');
+      const running = get('hero-chart-toggle-running');
+      expect(period.getAttribute('tabindex')).not.toBe('-1');
+      expect(running.getAttribute('tabindex')).not.toBe('-1');
+      fireEvent.keyDown(period, { key: 'ArrowRight' });
+      expect(period.getAttribute('aria-checked')).toBe('true');
+    } finally { (Platform as { OS: string }).OS = os; }
   });
 
   it('keeps the controlled chart mode and reports only a different choice', () => {

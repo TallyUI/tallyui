@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Select as SelectPrimitive } from '@tallyui/primitives';
+import { Platform, StyleSheet, View } from 'react-native';
+import { Select as SelectPrimitive, composeRefs } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { CheckIcon } from '../icon/check-icon';
 import { ChevronDownIcon } from '../icon/chevron-down-icon';
@@ -22,14 +22,25 @@ const SelectTrigger = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Trigger>,
   SelectTriggerProps
 >(function SelectTrigger({ className, children, chevron = true, ...props }, ref) {
+  const { open, disabled } = SelectPrimitive.useRootContext();
+  const innerRef = React.useRef<React.ComponentRef<typeof SelectPrimitive.Trigger>>(null);
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    props.onKeyDown?.(event);
+    if (event.defaultPrevented || open || props.disabled || disabled) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      (innerRef.current as unknown as { open?: () => void } | null)?.open?.();
+    }
+  };
   return (
     <SelectPrimitive.Trigger
-      ref={ref}
+      ref={Platform.OS === 'web' ? composeRefs(ref, innerRef) : ref}
       className={cn(
         'flex h-10 w-full flex-row items-center justify-between rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground web:ring-offset-background web:focus:outline-none web:focus:ring-2 web:focus:ring-ring web:focus:ring-offset-2',
         className,
       )}
       {...props}
+      {...(Platform.OS === 'web' && { onKeyDown })}
     >
       {chevron && !props.asChild ? (
         <>
@@ -61,6 +72,67 @@ const SelectContent = React.forwardRef<
 >(function SelectContent({ className, children, overlay = true, overlayTestID, ...props }, ref) {
   const { open } = SelectPrimitive.useRootContext();
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
+  const contentRef = React.useRef<HTMLElement | null>(null);
+  const [mounted, setMounted] = React.useState(false);
+  const setContentRef = React.useCallback((node: React.ComponentRef<typeof SelectPrimitive.Content> | null) => {
+    contentRef.current = node as unknown as HTMLElement | null;
+    setMounted(node !== null);
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  }, [ref]);
+
+  React.useEffect(() => {
+    const node = contentRef.current;
+    if (Platform.OS !== 'web' || !open || !mounted || !node) return;
+    const returnTarget = document.activeElement;
+    const selected = node.querySelector<HTMLElement>('[role="option"][aria-checked="true"]:not([aria-disabled="true"])');
+    (selected ?? node).focus({ preventScroll: true });
+    return () => {
+      const active = document.activeElement;
+      if (returnTarget instanceof HTMLElement && returnTarget.isConnected &&
+          (active === document.body || !active || node.contains(active))) {
+        returnTarget.focus({ preventScroll: true });
+      }
+    };
+  }, [open, mounted]);
+
+  const search = React.useRef('');
+  const timeout = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  React.useEffect(() => {
+    if (Platform.OS === 'web') return () => clearTimeout(timeout.current);
+  }, []);
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+    const options = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]:not([aria-disabled="true"])'));
+    if (!options.length) return;
+    const i = options.findIndex((option) => option === document.activeElement);
+    const last = options.length - 1;
+    const { key } = event;
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) {
+      event.preventDefault();
+      switch (key) {
+        case 'ArrowDown': options[Math.min(i + 1, last)].focus(); break;
+        case 'ArrowUp': options[i < 0 ? last : Math.max(i - 1, 0)].focus(); break;
+        case 'Home': options[0].focus(); break;
+        case 'End': options[last].focus(); break;
+      }
+      return;
+    }
+    if (key.length !== 1 || key === ' ' || event.ctrlKey || event.metaKey || event.altKey) return;
+    search.current += key;
+    clearTimeout(timeout.current);
+    timeout.current = setTimeout(() => { search.current = ''; }, 1000);
+    const normalized = search.current.split('').every((char) => char === key) ? key : search.current;
+    const start = Math.max(i, 0);
+    const candidates = [...options.slice(start), ...options.slice(0, start)];
+    if (normalized.length === 1 && i >= 0) candidates.shift();
+    const match = candidates.find((option) =>
+      (option.textContent ?? '').trim().toLowerCase().startsWith(normalized.toLowerCase()),
+    );
+    if (match && match !== document.activeElement) match.focus();
+  };
   return (
     <SelectPrimitive.Portal>
       {overlay ? (
@@ -69,14 +141,15 @@ const SelectContent = React.forwardRef<
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
       ) : null}
       <SelectPrimitive.Content
-        ref={ref}
+        ref={Platform.OS === 'web' ? setContentRef : ref}
         // v2's `min-w-32` floor (monorepo select/index.tsx:171-174); the primitive's
         // Content raises it to the trigger's width with an inline minWidth.
         className={cn(
-          'relative z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
+          'relative z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md web:outline-none',
           className,
         )}
         {...props}
+        {...(Platform.OS === 'web' && { tabIndex: -1 as const, onKeyDown })}
       >
         {children}
       </SelectPrimitive.Content>

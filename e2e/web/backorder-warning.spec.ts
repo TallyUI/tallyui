@@ -39,3 +39,26 @@ test.describe('Backorder warning at 1280x800', () => {
     await expect(warning).not.toBeVisible();
   });
 });
+
+// Below 768 px the demo cart stacks under the catalogue, so a phone can raise the warning.
+test.describe('Backorder warning at 390x844', () => {
+  test('a phone raises the warning past stock on a notify product', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/pos/backorder-warning');
+    await expect(page.getByTestId('backorder-warning-screen')).toBeVisible();
+    const shirt = page.getByTestId('product-tile-Shirt');
+    const warning = page.getByTestId('sale-warning-toast');
+    const tileBox = (await shirt.boundingBox())!;
+    const cartBox = (await page.getByTestId('backorder-warning-cart').boundingBox())!;
+    expect(cartBox.y).toBeGreaterThanOrEqual(tileBox.y + tileBox.height);
+    expect(cartBox.width).toBeLessThanOrEqual(390);
+
+    await shirt.click();
+    await expect(warning).not.toBeVisible();
+
+    await shirt.click();
+    await expect(warning).toBeVisible();
+    await expect(warning).toContainText('will be backordered');
+    await page.screenshot({ path: 'test-results/backorder-warning-390.png' });
+  });
+});
