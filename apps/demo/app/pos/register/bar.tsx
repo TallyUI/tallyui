@@ -9,7 +9,7 @@ import { useDemoRegister, type DemoRegisterDb } from '../../../lib/use-demo-regi
  * short slug for the URL and the screenshot filenames the Front desk reviews the copy from.
  * Also shows the two counted pills: sales to send offline and sales awaiting the store online.
  */
-const STATES = ['choose', 'offline', 'to-send', 'awaiting', 'approval', 'counting', 'overdue', 'closed', 'none'] as const;
+const STATES = ['choose', 'offline', 'to-send', 'awaiting', 'approval', 'counting', 'overdue', 'closed', 'unreachable', 'no-register', 'none'] as const;
 type BarState = (typeof STATES)[number];
 
 function isBarState(value: unknown): value is BarState {
@@ -24,7 +24,7 @@ function isBarState(value: unknown): value is BarState {
  */
 function seedFor(state: BarState) {
   return async (db: DemoRegisterDb) => {
-    if (state === 'choose' || state === 'closed') return; // no session: unbound, or sessions never opened
+    if (state === 'choose' || state === 'closed' || state === 'unreachable' || state === 'no-register') return; // no session: unbound, or sessions never opened
     const session = await openSession(db.register_sessions, {
       registerId: 'demo-register', expectedFloatMinor: 20000, countedFloatMinor: 20000,
       openedBy: 'demo-cashier', businessDay: { year: 2026, month: 9, day: 20 }, storeKey: 'store',
@@ -41,7 +41,7 @@ function seedFor(state: BarState) {
 export default function RegisterBarScreen() {
   const { state: param } = useLocalSearchParams<{ state?: string }>();
   const state: BarState = isBarState(param) ? param : 'none';
-  const registerId = state === 'choose' ? null : 'demo-register';
+  const registerId = state === 'choose' || state === 'unreachable' || state === 'no-register' ? null : 'demo-register';
   const online = state !== 'offline' && state !== 'to-send';
   const expectedCloseTime = state === 'overdue' ? '00:00' : undefined;
   const { register, ready } = useDemoRegister({ registerId, expectedCloseTime, seed: seedFor(state) });
@@ -55,6 +55,7 @@ export default function RegisterBarScreen() {
             registerId={registerId}
             online={online}
             awaitingStore={state === 'to-send' || state === 'awaiting' ? 3 : 0}
+            registerList={state === 'unreachable' ? 'unreachable' : state === 'no-register' ? 'empty' : undefined}
             registerName="Front counter"
             multiRegister
             onOpenPanel={() => {}}

@@ -49,6 +49,17 @@ it('hides the register name when no register is chosen, even for multi-register 
   expect(screen.getByTestId('register-bar-pill').textContent).toBe('Choose register');
 });
 
+it('shows the register list state when no register is chosen', () => {
+  const { rerender } = render(
+    <RegisterBar register={stub()} registerId={null} online registerList="unreachable" multiRegister={false} onOpenPanel={vi.fn()} />,
+  );
+  expect(screen.getByTestId('register-bar-pill').textContent).toBe('Offline');
+  rerender(<RegisterBar register={stub()} registerId={null} online registerList="empty" multiRegister={false} onOpenPanel={vi.fn()} />);
+  expect(screen.getByTestId('register-bar-pill').textContent).toBe('No register');
+  rerender(<RegisterBar register={stub()} registerId={null} online multiRegister={false} onOpenPanel={vi.fn()} />);
+  expect(screen.getByTestId('register-bar-pill').textContent).toBe('Choose register');
+});
+
 it('shows the drawer only with a session or a last closure, and opens its panel', () => {
   const onOpenPanel = vi.fn();
   const { rerender } = render(
