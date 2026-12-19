@@ -68,7 +68,7 @@ describe('DisplaySettings', () => {
 
   it('describes the theme and shows the default display values', () => {
     setup();
-    expect(screen.getByText('Choose a theme for the app.')).toBeTruthy();
+    expect(screen.getByText('Choose a theme for the app. Custom themes provide different color schemes.')).toBeTruthy();
     expect(screen.getByText('Following system theme')).toBeTruthy();
     expect(screen.getByText('Current scale: Auto')).toBeTruthy();
     expect(screen.getByText('Current fonts: Match theme')).toBeTruthy();

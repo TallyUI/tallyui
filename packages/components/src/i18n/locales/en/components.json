@@ -377,7 +377,7 @@
 	"customer_picker.save_customer": "Save Customer",
 	"display_settings.appearance": "Appearance",
 	"display_settings.theme": "Theme",
-	"display_settings.theme_description": "Choose a theme for the app.",
+	"display_settings.theme_description": "Choose a theme for the app. Custom themes provide different color schemes.",
 	"display_settings.following_system_theme": "Following system theme",
 	"display_settings.current_theme": "Current theme: {theme}",
 	"display_settings.theme_system": "System",
