@@ -4,6 +4,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { Text } from '../ui/text';
 import { NavButton, navItemLabel, splitGroups, type ShellNavItem } from './nav-item';
 
@@ -57,7 +58,7 @@ export function NavRail({ items, activeId, onNavigate, footer, className, testID
     >
       <View className="gap-2">{top.map(renderItem)}</View>
       {bottom.length > 0 && <View className="mt-auto gap-2">{bottom.map(renderItem)}</View>}
-      {footer != null && (
+      {draws(footer) && (
         <View testID={`${testID}-footer`} className={cn('items-center', bottom.length > 0 ? 'mt-2' : 'mt-auto')}>
           {footer}
         </View>

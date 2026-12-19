@@ -12,6 +12,7 @@ import { POSLayout } from '../layout/pos-layout';
 import { SettingsLayout } from '../layout/settings-layout';
 import { OrderDetail } from '../order/order-detail';
 import { OrderList } from '../order/order-list';
+import { OrderTable } from '../order/order-table';
 import { ProductGrid } from '../product/product-grid';
 import { ProductList } from '../product/product-list';
 import { ProductTable } from '../product/product-table';
@@ -20,6 +21,7 @@ import { RegisterOpenClose } from '../register/register-open-close';
 import { Catalogue } from '../sale/catalogue';
 import { CustomerDisplaySettings } from '../settings/customer-display-settings';
 import { NavDrawer } from '../shell/nav-drawer';
+import { NavRail } from '../shell/nav-rail';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 
 const components: [string, string[], (props: Record<string, ReactNode>) => ReactElement][] = [
@@ -58,11 +60,23 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
   ['ConfirmDialog', ['description'], props => (
     <><ConfirmDialog testID="del" title="Delete it?" confirmLabel="Delete" open onConfirm={vi.fn()} {...props} /><PortalHost /></>
   )],
+  ['NavRail', ['footer'], props => <NavRail items={[]} onNavigate={vi.fn()} {...props} />],
+  ['OrderTable', ['footer', 'emptyState'], props => <OrderTable items={[]} columns={[]} getRowId={(row: { id: string }) => row.id} {...props} />],
+];
+
+const values: [string, ReactNode][] = [
+  ['0', 0],
+  ['""', ''],
+  ['false', false],
+  ['true', true],
+  ['[]', []],
+  ['[[]]', [[]]],
+  ['<></>', <></>],
 ];
 
 const cases = components.flatMap(([component, slots, factory]) => slots.flatMap(slot =>
-  (slot === 'actions' ? [0, '', false, true] : [0, '', false]).map(value => [
-    `${component} ${slot} = ${JSON.stringify(value)} draws nothing`,
+  values.filter(([, value]) => value !== true || slot === 'actions').map(([label, value]) => [
+    `${component} ${slot} = ${label} draws nothing`,
     { component, value, draw: (node: ReactNode) => render(factory({ [slot]: node })) },
   ] as const)));
 
