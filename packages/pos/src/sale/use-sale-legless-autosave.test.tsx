@@ -17,6 +17,8 @@ import type { RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
+import { COUPONS_NEED_CONNECTION } from './discount-codes';
+import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
 import { useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
@@ -331,5 +333,49 @@ describe('useSale autosave without a payment', () => {
     rerender({ drafts: db.pos_drafts, orders: db.pos_orders, session });
     await waitFor(() => expect(result.current.order).toMatchObject({ id, lineItems: [{ name: 'Item' }], payments: [] }));
     expect(result.current.restored).toBeNull();
+  });
+
+  it('G18: skips a waiting cart write while the sale is being parked', async () => {
+    const { result } = renderSale();
+    const { writes, release } = holdWrite();
+    add(result);
+    await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+    add(result, 'Second');
+    const { id, lineItems } = result.current.order;
+    expect(lineItems).toHaveLength(2);
+    await act(async () => {
+      const parking = result.current.park();
+      release();
+      expect(await parking).toBeNull();
+    });
+    expect(writes).toHaveBeenCalledTimes(2);
+    const parked = JSON.parse(await data(id));
+    expect(parked.lineItems).toEqual(lineItems);
+    expect(parked).not.toHaveProperty('live');
+  });
+
+  it('G19: saves the kept coupons as stale when re-pricing stops after the last payment is removed', async () => {
+    const discountCodes = createStorePricedDiscountCodes({
+      price: async (codes, sale) => ({
+        priced: new Map(codes.map(code => [code, { couponId: `id-${code}`, lines: [{ lineId: sale.order.lineItems[0].id, amountMinor: 100 }] }])),
+      }),
+    });
+    const { result } = renderSale({ discountCodes, capabilities: { ...capabilities, coupons: true } });
+    add(result);
+    await act(async () => { expect(await result.current.applyCoupon('a')).toBeNull(); });
+    act(() => { result.current.addTender({ method: 'external', status: 'pending', captureMode: 'manual', amountMinor: 500 }); });
+    const { id, coupons, payments } = result.current.order;
+    expect(coupons).toMatchObject([{ code: 'a', discountMinor: 100 }]);
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+    vi.spyOn(discountCodes, 'find').mockResolvedValue({ refusal: COUPONS_NEED_CONNECTION, transient: true });
+    act(() => { result.current.removeTender(payments[0].id); });
+    await waitFor(() => expect(result.current.error).toBe(COUPONS_NEED_CONNECTION));
+    expect(result.current.order.coupons).toBeUndefined();
+    await waitFor(async () => {
+      const saved = JSON.parse(await data(id));
+      expect(saved).toMatchObject({ live: { sessionId: 's1' }, lineItems: [{ name: 'Item' }], payments: [], couponPricesStale: true });
+      expect(saved.coupons).toEqual(coupons);
+    });
   });
 });
