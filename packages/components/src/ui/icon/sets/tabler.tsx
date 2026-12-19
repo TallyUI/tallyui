@@ -270,6 +270,17 @@ function TablerInfo(props: SvgProps) {
   );
 }
 
+function TablerInvoice(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
+        <Path d="M14 3v4a1 1 0 0 0 1 1h4" />
+        <Path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2M9 7h1m-1 6h6m-2 4h2" />
+      </G>
+    </Svg>
+  );
+}
+
 function TablerLock(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -340,6 +351,14 @@ function TablerPrint(props: SvgProps) {
   );
 }
 
+function TablerProduct(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="m12 3l8 4.5v9L12 21l-8-4.5v-9zm0 9l8-4.5M12 12v9m0-9L4 7.5" />
+    </Svg>
+  );
+}
+
 function TablerReceipt(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -402,6 +421,17 @@ function TablerSettings(props: SvgProps) {
   );
 }
 
+function TablerShipping(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
+        <Path d="M5 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0m10 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0" />
+        <Path d="M5 17H3V6a1 1 0 0 1 1-1h9v12m-4 0h6m4 0h2v-6h-8m0-5h5l3 5" />
+      </G>
+    </Svg>
+  );
+}
+
 function TablerStore(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -422,6 +452,17 @@ function TablerSupport(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
       <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M8 9h8m-8 4h6m0 5h-1l-5 3v-3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v4.5M19 22v.01M19 19a2.003 2.003 0 0 0 .914-3.782a1.98 1.98 0 0 0-2.414.483" />
+    </Svg>
+  );
+}
+
+function TablerTag(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
+        <Path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0" />
+        <Path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592-5.592a2.41 2.41 0 0 0 0-3.408l-7.71-7.71A2 2 0 0 0 11.172 3H6a3 3 0 0 0-3 3" />
+      </G>
     </Svg>
   );
 }
@@ -489,6 +530,7 @@ export const tablerIconSet: Required<IconSet> = {
   health: TablerHealth,
   help: TablerHelp,
   info: TablerInfo,
+  invoice: TablerInvoice,
   lock: TablerLock,
   menu: TablerMenu,
   moon: TablerMoon,
@@ -497,6 +539,7 @@ export const tablerIconSet: Required<IconSet> = {
   openExternal: TablerOpenExternal,
   plus: TablerPlus,
   print: TablerPrint,
+  product: TablerProduct,
   receipt: TablerReceipt,
   refresh: TablerRefresh,
   register: TablerRegister,
@@ -504,9 +547,11 @@ export const tablerIconSet: Required<IconSet> = {
   scan: TablerScan,
   search: TablerSearch,
   settings: TablerSettings,
+  shipping: TablerShipping,
   store: TablerStore,
   sun: TablerSun,
   support: TablerSupport,
+  tag: TablerTag,
   trash: TablerTrash,
   viewGrid: TablerViewGrid,
   viewList: TablerViewList,
