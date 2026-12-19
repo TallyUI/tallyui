@@ -218,14 +218,17 @@ export function ProductTable({
             windowSize={WINDOW_SIZE}
             renderItem={({ item, index }) => {
               const key = String(item.id ?? index);
-              const sub = traits ? [traits.getSku(item), traits.getCategoryNames(item).join(', ')].filter(Boolean).join(' · ') : '';
+              const sub = traits ? [
+                traits.getVariantCount(item) > 1 ? undefined : traits.getSku(item),
+                traits.getCategoryNames(item).join(', '),
+              ].filter(Boolean).join(' · ') : '';
               return (
                 <ListRow testID={'product-row-' + key}
                   onPress={onSelect ? () => onSelect(item) : undefined}
                   leading={traits ? <ProductImage doc={item} size={40} showPlaceholder className="rounded-md" /> : null}
                   trailing={<>
                     {traits ? <View className="items-end gap-1">
-                      <ProductPrice doc={item} currencySymbol={currencySymbol} />
+                      <ProductPrice doc={item} currencySymbol={currencySymbol} className="font-normal text-foreground" />
                       <ProductStockBadge doc={item} showQuantity showAsOf={false} />
                     </View> : null}
                     {onSelect ? <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View> : null}

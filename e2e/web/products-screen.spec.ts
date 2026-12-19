@@ -33,6 +33,7 @@ test.describe('Phone', () => {
     await expect(beanie.getByText(/18/)).toBeVisible();
     await expect(beanie.getByText('(52)')).toBeVisible();
     const tee = page.getByTestId('product-row-tee');
+    await expect(tee.getByTestId('product-list-sub')).toHaveText('Clothing');
     await expect(tee.getByTestId('product-list-option')).toHaveText('Size: XS, S, M, L, XL');
     await expect(tee.getByTestId('product-list-variations')).toHaveText('5 variations');
   });

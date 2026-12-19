@@ -2,8 +2,10 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider, type TallyConnector } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
+import { ProductPrice } from '../product/product-price';
 import { ProductTable, type ProductTableProps } from '../product/product-table';
 import { useProductsScreenColumns } from '../product/products-screen-columns';
+import { findFiber } from './fiber';
 
 // jsdom's window is 0x0. A mutable window lets tests seed the first frame from 1280.
 const dimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
@@ -19,6 +21,7 @@ const beanie = {
 const sizes = ['XS', 'S', 'M', 'L', 'XL'];
 const tee = {
   id: 'tee', title: 'Organic Tee', status: 'published',
+  categories: [{ id: 'clothing', name: 'Clothing' }],
   options: [{ id: 'opt-size', title: 'Size', values: sizes.map((value) => ({ value })) }],
   variants: sizes.map((size) => ({ id: 'tee-' + size, title: size, sku: 'TEE-' + size, manage_inventory: false })),
 };
@@ -65,6 +68,7 @@ describe('ProductTable phone layout', () => {
     expect(tracked.getByText(/18\.00/)).toBeDefined();
     expect(tracked.getByText(/In Stock \(52\)/)).toBeDefined();
     const variable = within(row('tee'));
+    expect(variable.getByTestId('product-list-sub').textContent).toBe('Clothing');
     expect(variable.getByTestId('product-list-option').textContent).toBe('Size: XS, S, M, L, XL');
     expect(variable.getByTestId('product-list-variations').textContent).toBe('5 variations');
   });
@@ -117,5 +121,12 @@ describe('ProductTable phone layout', () => {
     renderTable({ layout: 'auto', onLayout });
     layoutAt(500);
     expect(onLayout).toHaveBeenCalledTimes(1);
+  });
+
+  it('PP-T9: auto at 390 shows the price in the foreground colour at normal weight', () => {
+    renderTable({ layout: 'auto' });
+    const node = within(row('beanie')).getByText(/18\.00/);
+    const price = findFiber(node, (fiber) => fiber.type === ProductPrice);
+    expect(price?.memoizedProps?.className).toBe('font-normal text-foreground');
   });
 });
