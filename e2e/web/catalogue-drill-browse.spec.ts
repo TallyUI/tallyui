@@ -124,8 +124,13 @@ test('the sync button opens Sync and Clear and Refresh above itself, and Clear a
   await expect(menu).toBeVisible();
   await expect(page.getByTestId('catalogue-sync-menu-sync')).toBeVisible();
   await expect(page.getByTestId('catalogue-sync-menu-clear')).toBeVisible();
-  const menuBox = (await menu.boundingBox())!;
   const syncBox = (await sync.boundingBox())!;
+  // The dropdown's first frame can sit unpositioned at (0, 0); wait for align="end" to line its right edge up with the button's.
+  await expect.poll(async () => {
+    const box = await menu.boundingBox();
+    return box ? Math.round(box.x + box.width) : null;
+  }).toBe(Math.round(syncBox.x + syncBox.width));
+  const menuBox = (await menu.boundingBox())!;
   expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(syncBox.y);
 
   await page.getByTestId('catalogue-sync-menu-clear').click();
