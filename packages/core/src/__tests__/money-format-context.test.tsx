@@ -75,6 +75,15 @@ describe('useFormatWholeMoney', () => {
     expect(text).toBe(formatMoney(money, 'de-DE', { decimals: 0 }));
     expect(text).not.toBe(formatMoney(money, 'en-US', { decimals: 0 }));
   });
+
+  it('WM5: drops the decimals a store format carries', () => {
+    render(<MoneyFormatProvider locale="en" format={{ position: 'left', symbol: '$', decimals: 2 }}>
+      <WholeProbe money={{ amount: 85295, currency: 'USD' }} />
+    </MoneyFormatProvider>);
+    const text = screen.getByTestId('whole').textContent;
+    expect(text).toBe(formatMoney({ amount: 85295, currency: 'USD' }, 'en', { position: 'left', symbol: '$', decimals: 0 }));
+    expect(text).not.toContain('.95');
+  });
 });
 
 describe('useMoneyFormat (#672)', () => {
