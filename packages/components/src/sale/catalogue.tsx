@@ -571,6 +571,19 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   } : undefined;
   const syncButton = onSync ? (
     <View>
+      {/* The hidden trigger comes first, at the button's top edge, so the menu opens above the button (v2 sync-button.tsx). */}
+      {onClearAndSync ? <DropdownMenu>
+        <DropdownMenuTrigger ref={syncTrigger} tabIndex={-1} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+        <DropdownMenuContent testID="catalogue-sync-menu" overlayTestID="catalogue-sync-scrim" side="top" align="end">
+          <DropdownMenuItem testID="catalogue-sync-menu-sync" onPress={() => onSync()}>
+            <RefreshIcon size={16} /><UiText>{t('common.sync')}</UiText>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem testID="catalogue-sync-menu-clear" onPress={() => clearAndRefresh()}>
+            <TrashIcon size={16} className="text-destructive" /><UiText className="text-destructive">{t('common.clear_and_refresh')}</UiText>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu> : null}
       <Tooltip>
         <TooltipTrigger asChild>
           <IconButton variant="ghost" className="h-6 w-6" testID="catalogue-sync" accessibilityLabel={syncLabel} aria-busy={syncing}
@@ -589,18 +602,6 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         </TooltipTrigger>
         <TooltipContent><UiText>{syncLabel}</UiText></TooltipContent>
       </Tooltip>
-      {onClearAndSync ? <DropdownMenu>
-        <DropdownMenuTrigger ref={syncTrigger} tabIndex={-1} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-        <DropdownMenuContent testID="catalogue-sync-menu" overlayTestID="catalogue-sync-scrim" side="top" align="end">
-          <DropdownMenuItem testID="catalogue-sync-menu-sync" onPress={() => onSync()}>
-            <RefreshIcon size={16} /><UiText>{t('common.sync')}</UiText>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem testID="catalogue-sync-menu-clear" onPress={() => clearAndRefresh()}>
-            <TrashIcon size={16} className="text-destructive" /><UiText className="text-destructive">{t('common.clear_and_refresh')}</UiText>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu> : null}
     </View>
   ) : null;
   // The variant's option values in the product's group order, then any other options; the title when it has none.

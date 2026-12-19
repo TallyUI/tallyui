@@ -110,3 +110,27 @@ test('a dimmed pill shows its reason on hover and on keyboard focus, and a press
   await page.getByTestId('products-breadcrumb-back').click();
   await expect(page.getByTestId('filter-chip-featured')).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('the sync button opens Sync and Clear and Refresh above itself, and Clear and Refresh clears the search', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/catalogue-drill-browse');
+  const sync = page.getByTestId('catalogue-sync');
+  await expect(sync).toBeVisible();
+  await expect(sync).toHaveAccessibleName('Press to sync, long press for more options');
+  await page.getByRole('searchbox').fill('tee');
+
+  await sync.click({ button: 'right' });
+  const menu = page.getByTestId('catalogue-sync-menu');
+  await expect(menu).toBeVisible();
+  await expect(page.getByTestId('catalogue-sync-menu-sync')).toBeVisible();
+  await expect(page.getByTestId('catalogue-sync-menu-clear')).toBeVisible();
+  const menuBox = (await menu.boundingBox())!;
+  const syncBox = (await sync.boundingBox())!;
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(syncBox.y);
+
+  await page.getByTestId('catalogue-sync-menu-clear').click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  await sync.click();
+  await expect(menu).toHaveCount(0);
+});
