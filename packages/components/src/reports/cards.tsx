@@ -50,8 +50,8 @@ interface Share { label: string; value: number; text: string; note?: string; swa
 function ReportCard({ id, name, figure, onOpen, children }: {
   id: SalesCardId; name: string; figure: string; onOpen?: (card: SalesCardId) => void; children: ReactNode;
 }): JSX.Element {
-  const label = <Text className="text-sm text-muted-foreground">{name}</Text>;
-  const value = <Text testID={`card-${id}-figure`} className="text-lg font-semibold text-foreground">{figure}</Text>;
+  const label = <Text className="text-base text-muted-foreground">{name}</Text>;
+  const value = <Text testID={`card-${id}-figure`} className="text-base font-semibold text-foreground tabular-nums">{figure}</Text>;
   return (
     <Card testID={`card-${id}`} className="min-w-72 flex-1 gap-3 p-4">
       {onOpen ? (
@@ -78,11 +78,11 @@ const Empty = ({ testID, children }: { testID: string; children: string }) => (
 
 function StatGrid({ stats }: { stats: { label: string; value: string; testID?: string }[] }): JSX.Element {
   return (
-    <View className="flex-row flex-wrap gap-y-2">
+    <View className="flex-row flex-wrap gap-y-3">
       {stats.map((stat) => (
-        <View key={stat.label} className="basis-1/3 gap-0.5">
-          <Text className="text-xs text-muted-foreground">{stat.label}</Text>
-          <Text testID={stat.testID} className="text-sm font-medium text-foreground">{stat.value}</Text>
+        <View key={stat.label} className="basis-1/3 gap-1 pr-2">
+          <Text className="text-sm text-muted-foreground">{stat.label}</Text>
+          <Text testID={stat.testID} className="text-base text-foreground tabular-nums">{stat.value}</Text>
         </View>
       ))}
     </View>

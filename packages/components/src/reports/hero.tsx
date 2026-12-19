@@ -218,7 +218,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
           })}
         </View>
       </View>
-      <View testID="hero-chart" className="h-40 flex-row items-end gap-1">
+      <View testID="hero-chart" className="h-56 flex-row items-end gap-1">
         {series.map((point, i) => (
           <View key={'hour' in point ? point.hour : point.day} className="h-full flex-1 flex-row items-end gap-0.5">
             {compareSeries[i] && (
