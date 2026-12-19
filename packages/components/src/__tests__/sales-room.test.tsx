@@ -26,6 +26,10 @@ const orders = [
 const filters: SalesFilters = { preset: 'today', range: day, compare: 'previous', status: 'done', cashierId: null, registerId: null };
 const text = (testID: string) => screen.getByTestId(testID).textContent;
 const money = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
+// The cards in document order (they sit in row cells, so not as sales-cards' direct children).
+const CARD_ID = /^card-(orders|payments|where-sold|products|categories|brands|cashiers|taxes|refunds)$/;
+const shownCards = () => Array.from(screen.getByTestId('sales-cards').querySelectorAll('[data-testid^="card-"]'),
+  (el) => el.getAttribute('data-testid')).filter((id) => CARD_ID.test(id ?? ''));
 
 function setup(figures: SalesFigures, props: Partial<SalesRoomProps> = {}) {
   const onFiltersChange = vi.fn();
@@ -138,7 +142,7 @@ describe('SalesRoom cards', () => {
     expect(screen.queryByTestId('card-categories')).toBeNull();
     expect(screen.queryByTestId('card-refunds')).toBeNull();
     expect(screen.queryByTestId('card-categories-empty')).toBeNull();
-    const shown = Array.from(screen.getByTestId('sales-cards').children, (child) => child.getAttribute('data-testid'));
+    const shown = shownCards();
     expect(shown).toEqual(['card-orders', 'card-payments', 'card-where-sold', 'card-products', 'card-cashiers', 'card-taxes']);
   });
 });
@@ -273,7 +277,7 @@ describe('SalesRoom Cashiers card', () => {
       { key: 'tea', name: 'Tea', quantity: 1, netMinor: 400, taxMinor: 0, costMinor: 100 },
     ] })], range: day, timezone: 'UTC' }), { hideCards: ['cashiers'] });
     expect(screen.queryByTestId('card-cashiers')).toBeNull();
-    const shown = Array.from(screen.getByTestId('sales-cards').children, (child) => child.getAttribute('data-testid'));
+    const shown = shownCards();
     expect(shown).toEqual(['card-orders', 'card-payments', 'card-where-sold', 'card-products', 'card-categories', 'card-brands', 'card-taxes', 'card-refunds']);
   });
 
