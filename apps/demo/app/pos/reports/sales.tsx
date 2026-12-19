@@ -115,6 +115,7 @@ export default function SalesRoomScreen() {
           <ButtonText>Closures</ButtonText>
         </Button>
         <SalesRoom figures={figures} filters={filters} onFiltersChange={setFilters} currency="NZD" timezone={TIMEZONE}
+          noRegisterRow={{ onPress: () => router.replace('/pos/reports/closures') }}
           statusOptions={[{ value: 'done', label: 'Completed & processing' }, { value: 'all', label: 'Every status' }]}
           cashierOptions={[{ value: 'u1', label: 'Aroha' }, { value: 'u2', label: 'Sam' }]}
           registerOptions={REGISTERS}

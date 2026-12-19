@@ -4,9 +4,15 @@
  * figures and the filter state as props; the screen works the figures out and owns the state.
  */
 import type { JSX } from 'react';
-import { View } from 'react-native';
+import { Text, View, useWindowDimensions } from 'react-native';
 import type { SalesFigures } from '@tallyui/pos';
+import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
+import { Card } from '../ui/card';
+import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
+import { IconButton } from '../ui/icon-button';
 import { SalesCards, type SalesCardId } from './cards';
+import { WIDE_MIN_WIDTH } from './date-range-menu';
 import { SalesFiltersBar, type SalesFiltersBarProps } from './filters-bar';
 import { SalesHero } from './hero';
 
@@ -21,12 +27,33 @@ export interface SalesRoomProps extends SalesFiltersBarProps {
   hideCards?: SalesCardId[];
   /** Forwarded to SalesCards. */
   allLeftOut?: boolean;
+  /** v2's till strip for a device with no register: a full-width "No register on this device" card above the filters. Its › opens Closures when `onPress` is given. Omitted: no card. */
+  noRegisterRow?: { onPress?: () => void };
 }
 
-export function SalesRoom({ figures, filters, onFiltersChange, currency, cashierName, onOpenCard, hideCards, allLeftOut, ...bar }: SalesRoomProps): JSX.Element {
+export function SalesRoom({ figures, filters, onFiltersChange, currency, cashierName, onOpenCard, hideCards, allLeftOut, noRegisterRow, ...bar }: SalesRoomProps): JSX.Element {
+  const t = useT();
+  const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
+  const closures = noRegisterRow?.onPress && (
+    <IconButton testID="sales-no-register-closures" accessibilityLabel={t('sales_room.closures')} onPress={noRegisterRow.onPress}>
+      <ChevronRightIcon size={20} className="text-muted-foreground" />
+    </IconButton>
+  );
   const name = cashierName ?? ((id: string) => bar.cashierOptions.find((option) => option.value === id)?.label);
   return (
     <View testID="sales-room" className="gap-4">
+      {noRegisterRow && (
+        <Card testID="sales-no-register" className={cn('p-4', wide && 'flex-row items-center gap-5')}>
+          <Text testID="sales-no-register-title" className={cn('text-base font-semibold text-foreground', wide && 'min-w-0 flex-1')}>
+            {t('sales_room.no_register')}
+          </Text>
+          {wide ? closures : closures && (
+            <View testID="sales-no-register-actions" className="flex-row items-center gap-2 justify-end">
+              {closures}
+            </View>
+          )}
+        </Card>
+      )}
       <SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} {...bar} />
       <SalesHero figures={figures} filters={filters} onFiltersChange={onFiltersChange} currency={currency} timezone={bar.timezone} now={bar.now} />
       <SalesCards figures={figures} currency={currency} onOpenCard={onOpenCard} hide={hideCards} allLeftOut={allLeftOut} cashierName={name} />
