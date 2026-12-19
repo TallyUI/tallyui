@@ -113,26 +113,29 @@ test.describe('Phone sale at 390x844', () => {
     await page.screenshot({ path: 'test-results/phone-sale-count-closed.png' });
 
     await count.click();
-    const list = page.getByTestId('phone-sale-open-sales');
+    const list = page.getByTestId('open-sales-list');
     await expect(list).toBeVisible();
     await expect(count).toHaveAttribute('aria-expanded', 'true');
     const listBox = (await list.boundingBox())!;
     const customerBox = (await page.getByTestId('phone-sale-customer-row').boundingBox())!;
     expect(listBox.y + listBox.height).toBeLessThanOrEqual(stripBox.y + 1);
     expect(listBox.y).toBeGreaterThanOrEqual(customerBox.y - 1);
-    const rows = list.locator('[data-testid^="phone-sale-open-sale-"]');
+    const rows = list.locator('[data-testid^="open-sales-row-"]');
     await expect(rows).toHaveCount(tabCount);
+    const id = (await rows.first().getAttribute('data-testid'))!.replace('open-sales-row-', '');
+    await expect(page.getByTestId(`open-sales-items-${id}`)).toHaveText('Shirt');
+    await expect(page.getByTestId(`open-sales-amount-${id}`)).toContainText('€');
+    await expect(page.getByTestId(`open-sales-age-${id}`)).toHaveText(/just now|seconds|min/);
     await page.screenshot({ path: 'test-results/phone-sale-count-open.png' });
 
     // On the blank cart every row is a parked sale: pressing one switches to it and closes the list.
-    const id = (await rows.first().getAttribute('data-testid'))!.replace('phone-sale-open-sale-', '');
     await rows.first().click();
     await expect(list).toBeHidden();
     await expect(page.getByTestId(`open-sale-tab-${id}`)).toHaveAttribute('aria-selected', 'true');
 
     await count.click();
     await expect(list).toBeVisible();
-    await page.getByTestId('phone-sale-open-sales-close').click();
+    await page.getByTestId('open-sales-close').click();
     await expect(list).toBeHidden();
     await expect(count).toHaveAttribute('aria-expanded', 'false');
   });
@@ -171,7 +174,7 @@ test.describe('Phone sale at 360x740', () => {
     await expect.poll(() => inside(newTab, strip)).toBe(true);
     await expect.poll(() => inside(last, tablist)).toBe(true);
     await strip.screenshot({ path: testInfo.outputPath('2026-12-19-tabs-visible-360.png') });
-    const list = page.getByTestId('phone-sale-open-sales');
+    const list = page.getByTestId('open-sales-list');
 
     // onNewWhenBlank closes the list: + pressed on the blank cart starts no sale (v2 cart/tabs.tsx).
     await page.getByTestId('open-sales-count').click();
@@ -188,7 +191,7 @@ test.describe('Phone sale at 360x740', () => {
     const first = page.getByTestId(`open-sale-tab-${firstId}`);
     await page.getByTestId('open-sales-count').click();
     await expect(list).toBeVisible();
-    await page.getByTestId(`phone-sale-open-sale-${firstId}`).click();
+    await page.getByTestId(`open-sales-row-${firstId}`).click();
     await expect(list).toBeHidden();
     await expect(first).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => inside(first, tablist)).toBe(true);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Stack } from 'expo-router';
-import { OpenSaleTabs, Text } from '@tallyui/components';
+import { OpenSalesList, OpenSaleTabs, Text } from '@tallyui/components';
 import type { OpenSale } from '@tallyui/pos';
 
 export default function OpenSaleTabsScreen() {
@@ -9,14 +9,19 @@ export default function OpenSaleTabsScreen() {
     const now = Date.now();
     return [
       { id: '1', billingName: 'Priya Shah', itemCount: 2, totalMinor: 1683, paidMinor: 0, balanceDueMinor: 1683,
+        openedAt: new Date(now - 5 * 3_600_000).toISOString(), lines: [{ name: 'Beanie', quantity: 1 }, { name: 'Hoodie', quantity: 1 }],
         parkedAt: new Date(now - 5 * 3_600_000).toISOString(), current: false },
       { id: '2', customerName: 'Alice Martin', billingName: 'Alexandra Montgomery-Fitzwilliam', itemCount: 1, firstItem: 'Beanie', totalMinor: 1800,
+        openedAt: new Date(now - 20 * 60_000).toISOString(), lines: [{ name: 'Beanie', quantity: 1 }],
         paidMinor: 0, balanceDueMinor: 1800, parkedAt: new Date(now - 20 * 60_000).toISOString(), current: false },
       { id: '3', firstItem: 'Affirm Water Bottle', itemCount: 1, totalMinor: 1683,
+        openedAt: new Date(now - 4 * 60_000).toISOString(), lines: [{ name: 'Affirm Water Bottle', quantity: 1 }],
         paidMinor: 0, balanceDueMinor: 1683, current: true },
       { id: '4', customerName: 'Sam Lee', billingName: 'Samuel Lee', itemCount: 3, totalMinor: 4500, paidMinor: 2000,
+        openedAt: new Date(now - 2 * 3_600_000).toISOString(), lines: [{ name: 'T-shirt', quantity: 2 }, { name: 'Cap', quantity: 1 }, { name: 'Socks', quantity: 3 }],
         balanceDueMinor: 2500, parkedAt: new Date(now - 2 * 3_600_000).toISOString(), current: false },
       { id: '5', customerName: 'Noor Haddad', itemCount: 2, totalMinor: 3200, paidMinor: 3200, balanceDueMinor: 0,
+        openedAt: new Date(now - 10 * 60_000).toISOString(), lines: [{ name: 'Mug', quantity: 2 }],
         parkedAt: new Date(now - 10 * 60_000).toISOString(), current: false, awaitingStore: true },
     ];
   });
@@ -30,11 +35,11 @@ export default function OpenSaleTabsScreen() {
         <View className="gap-3">
           <Text className="text-lg font-bold">Open sales</Text>
           <View style={{ width: 480 }} className="border border-border">
-            {showingAll ? (
-              <View style={{ height: 120 }} className="gap-1 p-2">
-                {sales.map((sale) => <Text key={sale.id}>{sale.billingName ?? sale.customerName ?? 'Guest'}</Text>)}
-              </View>
-            ) : <View style={{ height: 120 }} />}
+            <View testID="open-sale-tabs-cart" style={{ height: 360 }}>
+              {showingAll && <OpenSalesList sales={sales} currency="USD" className="absolute inset-0"
+                onSelect={(id) => setSales((previous) => previous.map((sale) => ({ ...sale, current: sale.id === id })))}
+                onClose={() => setShowingAll(false)} />}
+            </View>
             <OpenSaleTabs sales={sales} currency="USD"
               onShowAll={() => setShowingAll((open) => !open)} showingAll={showingAll}
               onSelect={(id) => setSales((previous) => previous.map((sale) => ({ ...sale, current: sale.id === id })))}

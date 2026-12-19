@@ -51,9 +51,9 @@ export interface CustomerDropdownProps {
 }
 
 /** v2's GuestAvatar: the Guest is not a person, so a neutral glyph on a muted circle, never initials. The chip and the dropdown row use xs. */
-export function GuestGlyph({ size }: { size?: 'xs' } = {}) {
-  return <View className={cn(size === 'xs' ? 'h-5 w-5' : 'h-6 w-6', 'shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground')}>
-    <UserIcon size={size === 'xs' ? 12 : 14} className="text-muted-foreground" />
+export function GuestGlyph({ size }: { size?: 'xs' | 'md' } = {}) {
+  return <View className={cn(size === 'xs' ? 'h-5 w-5' : size === 'md' ? 'h-10 w-10' : 'h-6 w-6', 'shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground')}>
+    <UserIcon size={size === 'xs' ? 12 : size === 'md' ? 20 : 14} className="text-muted-foreground" />
   </View>;
 }
 
