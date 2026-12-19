@@ -256,6 +256,34 @@ describe('CustomersList table', () => {
     expect(within(head()!).queryAllByRole('button')).toHaveLength(0);
   });
 
+  it('CS5: hovering an inactive head draws a muted up chevron, and leaving removes it', () => {
+    render(<CustomersList {...props({ layout: 'table', sort: { field: 'last_name', dir: 'asc' }, onSortChange: vi.fn() })} />);
+    const email = screen.getByTestId('customers-list-sort-email');
+    act(() => { fireEvent.pointerEnter(email, { pointerType: 'mouse' }); });
+    const chevron = screen.getByTestId('customers-list-sort-email-hover');
+    expect(chevron.style.transform).toContain('rotate(180deg)');
+    expect(renderedClassName(chevron)).toBe('text-muted-foreground');
+    expect(screen.getByTestId('customers-list-sort-last_name-asc')).toBeDefined();
+    act(() => { fireEvent.pointerLeave(email, { pointerType: 'mouse' }); });
+    expect(screen.queryByTestId('customers-list-sort-email-hover')).toBeNull();
+  });
+
+  it('CS6: hovering the active head adds no hover chevron, and the active chevron is text-foreground', () => {
+    render(<CustomersList {...props({ layout: 'table', sort: { field: 'last_name', dir: 'asc' }, onSortChange: vi.fn() })} />);
+    act(() => { fireEvent.pointerEnter(screen.getByTestId('customers-list-sort-last_name'), { pointerType: 'mouse' }); });
+    expect(screen.queryAllByTestId(/-hover$/)).toHaveLength(0);
+    expect(renderedClassName(screen.getByTestId('customers-list-sort-last_name-asc'))).toBe('text-foreground');
+  });
+
+  it('CS7: each Sort by button fills its head (flex-1 self-stretch)', () => {
+    render(<CustomersList {...props({ layout: 'table', sort: { field: 'last_name', dir: 'asc' }, onSortChange: vi.fn() })} />);
+    for (const field of ['first_name', 'last_name', 'email', 'date_created']) {
+      const classes = renderedClassName(screen.getByTestId(`customers-list-sort-${field}`))!.split(/\s+/);
+      expect(classes).toContain('flex-1');
+      expect(classes).toContain('self-stretch');
+    }
+  });
+
   it('formats the creation date in the app language by default', () => {
     render(<I18nProvider locale="de"><CustomersList {...props({ customers: [dan], layout: 'table' })} /></I18nProvider>);
     const date = new Date(dan.createdAt!);
