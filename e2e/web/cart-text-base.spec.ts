@@ -1,5 +1,24 @@
 import { test, expect } from '@playwright/test';
 
+test('a four-figure line keeps 8 px between Price and Total', async ({ page }) => {
+  for (const url of [
+    '/pos/sale-charges?editor=popover&commit=close&cartWidth=480',
+    '/pos/sale-charges?editor=popover&commit=close',
+  ]) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Add Ajax Full-Zip Sweatshirt', exact: true }).click();
+    const block = page.getByTestId('cart-line-block').first();
+    const price = block.getByTestId('price-popover-trigger-value');
+    const total = block.getByTestId('cart-line-total').getByText(/^€/);
+    await expect(price).toBeVisible();
+    await expect(total).toBeVisible();
+    const priceBox = (await price.boundingBox())!;
+    const totalBox = (await total.boundingBox())!;
+    expect(totalBox.x - (priceBox.x + priceBox.width)).toBeGreaterThanOrEqual(8);
+  }
+});
+
 test('a discounted cart line fits at body size in the 480 px wide cart', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/pos/sale-charges?editor=popover&commit=close&cartWidth=480&dense=1');
