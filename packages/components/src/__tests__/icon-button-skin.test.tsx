@@ -86,6 +86,15 @@ describe('IconButton', () => {
     expect(screen.getByTestId('probe').textContent).toBe('text-foo');
   });
 
+  it('(GW7) an omitted variant preserves the outer text class', () => {
+    render(
+      <TextClassContext.Provider value="text-foo">
+        <IconButton accessibilityLabel="Add"><TintProbe /></IconButton>
+      </TextClassContext.Provider>
+    );
+    expect(screen.getByTestId('probe').textContent).toBe('text-foo');
+  });
+
   it('(GW8) asChild merges the destructive classes onto the child and tints its descendant', () => {
     render(
       <IconButton asChild variant="destructive" accessibilityLabel="Delete">
