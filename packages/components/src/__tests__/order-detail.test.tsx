@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { forwardRef, useEffect, type ElementType } from 'react';
 import { Text } from 'react-native';
@@ -8,12 +8,17 @@ import { OrderDetail } from '../order/order-detail';
 import { Button } from '../ui/button';
 import { Text as UIText } from '../ui/text';
 
+// jsdom's window reads 0 x 0 (a phone); tests run at 1280 x 800 unless they set a size.
+const dimensions = vi.hoisted(() => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }));
+
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: ElementType) => forwardRef((props: { className?: string }, ref) =>
     <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, Text: withClass(rn.Text), View: withClass(rn.View) };
+  return { ...rn, Text: withClass(rn.Text), View: withClass(rn.View), useWindowDimensions: () => dimensions };
 });
+
+afterEach(() => { Object.assign(dimensions, { width: 1280, height: 800 }); });
 
 describe('OrderDetail', () => {
   const lineItems = [{ name: 'Widget', quantity: 2, total: '20.00' }];
@@ -126,6 +131,55 @@ describe('OrderDetail', () => {
     expect(screen.queryByTestId('order-detail-line-price-1')).toBeNull();
     expect(screen.getByTestId('order-detail-line-price-2').textContent).toBe('$7.00');
     expect(screen.getByTestId('order-detail-line-total-2').textContent).toBe('$14.00');
+  });
+
+  const phoneLines = [
+    { name: 'Watch', quantity: 1, unitPrice: '$92.00', sku: '24-MG02', total: '$92.00' },
+    { name: 'Cup', quantity: 2, unitPrice: '$7.00', total: '$14.00' },
+  ];
+
+  it('(PP1) on a phone drops the Price column and draws the unit price muted in the sub-line, beside the SKU chip', () => {
+    Object.assign(dimensions, { width: 360, height: 740 });
+    render(<OrderDetail {...base} lineItems={phoneLines} />);
+    expect(within(screen.getByTestId('order-detail-items-head')).queryByText('Price')).toBeNull();
+    const sub0 = screen.getByTestId('order-detail-line-sub-0');
+    const price0 = screen.getByTestId('order-detail-line-price-0');
+    expect(price0.textContent).toBe('$92.00');
+    expect(sub0.contains(price0)).toBe(true);
+    expect(sub0.contains(screen.getByTestId('order-detail-line-sku-0'))).toBe(true);
+    const price1 = screen.getByTestId('order-detail-line-price-1');
+    expect(price1.textContent).toBe('$7.00');
+    expect(screen.getByTestId('order-detail-line-sub-1').contains(price1)).toBe(true);
+    expect(price1.dataset.class?.split(' ')).toEqual(expect.arrayContaining(['text-xs', 'tabular-nums', 'text-muted-foreground']));
+    expect(screen.getByTestId('order-detail-line-total-0').textContent).toBe('$92.00');
+    expect(screen.getByTestId('order-detail-line-total-1').textContent).toBe('$14.00');
+  });
+
+  it('(PP2) a short landscape phone also draws the unit price in the sub-line', () => {
+    Object.assign(dimensions, { width: 900, height: 400 });
+    render(<OrderDetail {...base} lineItems={[phoneLines[0]]} />);
+    expect(within(screen.getByTestId('order-detail-items-head')).queryByText('Price')).toBeNull();
+    const price = screen.getByTestId('order-detail-line-price-0');
+    expect(price.textContent).toBe('$92.00');
+    expect(screen.getByTestId('order-detail-line-sub-0').contains(price)).toBe(true);
+  });
+
+  it('(PP3) on a wide window keeps the Price column and draws no sub-line for a line without a SKU', () => {
+    render(<OrderDetail {...base} lineItems={phoneLines} />);
+    expect(within(screen.getByTestId('order-detail-items-head')).getByText('Price')).toBeDefined();
+    const price = screen.getByTestId('order-detail-line-price-0');
+    expect(price.textContent).toBe('$92.00');
+    expect(screen.getByTestId('order-detail-line-sub-0').contains(price)).toBe(false);
+    expect(screen.getByTestId('order-detail-line-price-1').textContent).toBe('$7.00');
+    expect(screen.queryByTestId('order-detail-line-sub-1')).toBeNull();
+  });
+
+  it('(PP4) a 768 x 480 window is wide', () => {
+    Object.assign(dimensions, { width: 768, height: 480 });
+    render(<OrderDetail {...base} lineItems={phoneLines} />);
+    expect(within(screen.getByTestId('order-detail-items-head')).getByText('Price')).toBeDefined();
+    const price = screen.getByTestId('order-detail-line-price-0');
+    expect(screen.getByTestId('order-detail-line-sub-0').contains(price)).toBe(false);
   });
 
   it('(IT3) draws the line total bold', () => {

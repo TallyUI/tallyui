@@ -37,6 +37,12 @@ const fr = { fr: {
   'common.actions': 'Actions',
 } };
 
+// jsdom's window reads 0 x 0 (a phone); keep the wide layout so the Price head is drawn.
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
 afterEach(cleanup);
 
 describe('French order copy', () => {
