@@ -29,8 +29,8 @@ export interface SalesCardsProps {
   allLeftOut?: boolean;
 }
 
-const SWATCHES = ['bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-destructive'];
-const CHANNEL_SWATCHES = ['bg-c1', 'bg-c2', 'bg-c3', 'bg-c4', 'bg-c5'];
+// v2 reports/cards/taxes.tsx:10: the chart palette in row order; the Where sold ring (donut.tsx) uses the same --color-c1..c5.
+const SWATCHES = ['bg-c1', 'bg-c2', 'bg-c3', 'bg-c4', 'bg-c5'];
 const OTHER_SWATCH = 'bg-muted-foreground';
 const LEGEND_ROWS = 5;
 const TOP_PRODUCTS = 4;
@@ -97,12 +97,12 @@ function StatGrid({ stats }: { stats: { label: string; value: string; testID?: s
   );
 }
 
-function ProportionalBar({ shares }: { shares: Share[] }): JSX.Element {
+function ProportionalBar({ shares, testID }: { shares: Share[]; testID?: string }): JSX.Element {
   const positive = shares.filter((share) => share.value > 0);
   return (
-    <View className="h-2 flex-row gap-0.5 overflow-hidden rounded-md">
+    <View testID={testID} className="h-2 flex-row gap-0.5 overflow-hidden rounded-md">
       {positive.length ? positive.map((share, i) => (
-        <View key={i} className={share.swatch} style={{ flex: share.value }} />
+        <View key={i} testID={testID ? `${testID}-${i}` : undefined} className={share.swatch} style={{ flex: share.value }} />
       )) : <View className="flex-1 bg-muted" />}
     </View>
   );
@@ -151,7 +151,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
   const whereSoldGross = Math.max(totals.grossMinor, whereSold.channel.reduce((sum, row) => sum + row.amountMinor, 0));
   const whereSoldShares = shares(whereSold.channel, (row) => ({
     label: channelLabel(row, t), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders, t),
-  }), money, otherLabel).map((share, i) => ({ ...share, swatch: CHANNEL_SWATCHES[i] }));
+  }), money, otherLabel);
   const categoryShares = shares(categories, (row) => ({
     label: categoryLabel(row, t), value: row.netMinor, text: money(row.netMinor), note: t('sales_cards.sold', { count: row.quantity }),
   }), money, otherLabel);
@@ -194,7 +194,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
       </ReportCard>),
       shows('payments') && (<ReportCard key="card-payments" id="payments" name={t('sales_cards.card_payments')} figure={money(totals.grossMinor)} {...card}>
         {payments.rows.length === 0 ? <Empty testID="card-payments-empty">{t('sales_cards.no_payments')}</Empty> : (
-          <><ProportionalBar shares={paymentShares} /><Legend testID="card-payments-legend" shares={paymentShares} /></>
+          <><ProportionalBar testID="card-payments-bar" shares={paymentShares} /><Legend testID="card-payments-legend" shares={paymentShares} /></>
         )}
       </ReportCard>),
       shows('where-sold') && (<ReportCard key="card-where-sold" id="where-sold" name={t('sales_cards.card_where_sold')} figure={money(whereSoldGross)} {...card}>
@@ -230,23 +230,23 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
       </ReportCard>),
       shows('categories') && (<ReportCard key="card-categories" id="categories" name={t('sales_cards.card_categories')} figure={money(categoryNet)} {...card}>
         {categories.length === 0 ? <Empty testID="card-categories-empty">{t('sales_cards.no_sales')}</Empty> : (
-          <><ProportionalBar shares={categoryShares} /><Legend shares={categoryShares} /></>
+          <><ProportionalBar testID="card-categories-bar" shares={categoryShares} /><Legend testID="card-categories-legend" shares={categoryShares} /></>
         )}
       </ReportCard>),
       showsBrands && (<ReportCard key="card-brands" id="brands" name={t('sales_cards.card_brands')} figure={money(brandNet)} {...card}>
         {brands.length === 0 ? <Empty testID="card-brands-empty">{t('sales_cards.no_brands')}</Empty> : (
-          <><ProportionalBar shares={brandShares} /><Legend testID="card-brands-legend" shares={brandShares} /></>
+          <><ProportionalBar testID="card-brands-bar" shares={brandShares} /><Legend testID="card-brands-legend" shares={brandShares} /></>
         )}
       </ReportCard>),
       shows('cashiers') && (<ReportCard key="card-cashiers" id="cashiers" name={t('sales_cards.card_cashiers')} figure={String(cashiers.length)} {...card}>
         {cashiers.length === 0 ? <Empty testID="card-cashiers-empty">{t('sales_cards.no_sales')}</Empty> : (
-          <><ProportionalBar shares={cashierShares} /><Legend testID="card-cashiers-legend" shares={cashierShares} /></>
+          <><ProportionalBar testID="card-cashiers-bar" shares={cashierShares} /><Legend testID="card-cashiers-legend" shares={cashierShares} /></>
         )}
       </ReportCard>),
       shows('taxes') && (<ReportCard key="card-taxes" id="taxes" name={t('sales_cards.card_taxes')} figure={money(totals.taxMinor)} {...card}>
         {taxes.length === 0 ? <Empty testID="card-taxes-empty">{t('sales_cards.none_in_period')}</Empty> : (
           <>
-            <ProportionalBar shares={taxShares} /><Legend shares={taxShares} />
+            <ProportionalBar testID="card-taxes-bar" shares={taxShares} /><Legend testID="card-taxes-legend" shares={taxShares} />
             <StatGrid stats={[
               { label: t('sales_cards.net'), value: money(totals.netMinor) },
               { label: t('sales_cards.tax'), value: money(totals.taxMinor) },
