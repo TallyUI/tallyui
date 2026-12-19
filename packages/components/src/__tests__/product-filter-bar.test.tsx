@@ -861,3 +861,35 @@ describe('FILTER-TEXT-BASE: pill labels and picker rows are text-base (14 px), a
     isBase(within(screen.getByTestId('filter-chip-featured')).getByText('Featured'));
   });
 });
+
+describe('SELECTED-INK-UNIT-PINS: selected ink on the term Chip label and the In Stock X', () => {
+  const textClasses = (node: Element) =>
+    String(findFiber(node, (fiber) => fiber.type === Text)?.memoizedProps?.className).split(' ');
+
+  it('SI1: a picked term pill\'s Chip label is text-selected-foreground; an unpicked one is text-foreground', () => {
+    withTag({ value: 't2' });
+    const picked = textClasses(within(screen.getByTestId('filter-chip-tag')).getByText('Organic'));
+    expect(picked).toContain('text-selected-foreground');
+    expect(picked).not.toContain('text-primary');
+    expect(picked).not.toContain('text-foreground');
+
+    cleanup();
+    withTag();
+    const unpicked = textClasses(within(screen.getByTestId('filter-chip-tag')).getByText('Tags'));
+    expect(unpicked).toContain('text-foreground');
+    expect(unpicked).not.toContain('text-selected-foreground');
+  });
+
+  it('SI2: the on In Stock pill draws its X in text-selected-foreground; the off pill draws no X', () => {
+    const { rerender } = render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
+    const svg = screen.getByTestId('filter-chip-inStock').querySelector('svg');
+    const classes = (svg?.getAttribute('class') ?? '').split(/\s+/);
+    expect(classes).toContain('text-selected-foreground');
+    expect(classes).not.toContain('text-primary');
+    expect(classes).not.toContain('text-foreground');
+    expect(classes).not.toContain('text-primary-foreground');
+
+    rerender(<ProductFilterBar value={{ ...DEFAULT_PRODUCT_FILTERS, inStock: false }} onChange={vi.fn()} />);
+    expect(screen.getByTestId('filter-chip-inStock').querySelector('svg')).toBeNull();
+  });
+});
