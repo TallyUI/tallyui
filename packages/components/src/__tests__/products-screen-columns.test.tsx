@@ -88,6 +88,22 @@ describe('productsScreenColumns', () => {
     expect(getComputedStyle(empty).whiteSpace).toBe('nowrap');
   });
 
+  it("Price draws v2's lowest - highest range for variants that differ", () => {
+    const ranged = { id: 'ranged', title: 'Ranged', status: 'published', variants: [
+      variant('r1', { manage_inventory: false }),
+      variant('r2', { manage_inventory: false, prices: [{ amount: 23, currency_code: 'eur' }] }),
+    ] };
+    renderTable([ranged]);
+    expect(row('ranged').getByTestId('product-price-range').textContent).toMatch(/^€20\.00 - €23\.00$/);
+    expect(row('ranged').queryByText(/from/)).toBeNull();
+  });
+
+  it('Price shows one price when every variant matches', () => {
+    renderTable([many]);
+    expect(row('many').queryByTestId('product-price-range')).toBeNull();
+    expect(row('many').getByText(/20\.00/)).toBeDefined();
+  });
+
   it('Price is in the foreground colour, also on sale', () => {
     const mug = { id: 'mug', title: 'Enamel Mug', status: 'published', variants: [{ id: 'mug-white', title: 'White', sku: 'MUG',
       manage_inventory: true, inventory_quantity: 14, calculated_price: {

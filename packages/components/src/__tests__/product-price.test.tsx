@@ -144,6 +144,78 @@ describe('ProductPrice', () => {
     expect(screen.getByText('€10.00')).toBeDefined();
   });
 
+  describe('variantPrices', () => {
+    const doc = {
+      ...medusaDoc,
+      variants: [
+        { ...medusaDoc.variants[0], id: 'var-1', prices: [{ amount: 10, currency_code: 'eur' }] },
+        { ...medusaDoc.variants[0], id: 'var-2', prices: [{ amount: 11, currency_code: 'eur' }] },
+      ],
+    };
+
+    it('VP1: range shows the lowest - highest with no from words', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={doc} locale="en-US" variantPrices="range" />
+        </ConnectorProvider>
+      );
+      expect(screen.getByTestId('product-price-range').textContent).toBe('€10.00 - €11.00');
+      expect(screen.queryByText(/from/)).toBeNull();
+    });
+
+    it('VP2: the range row wraps and lines up on the right like v2', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={doc} locale="en-US" variantPrices="range" />
+        </ConnectorProvider>
+      );
+      const range = findFiber(screen.getByTestId('product-price-range'), (fiber) => fiber.memoizedProps?.testID === 'product-price-range');
+      expect(String(range?.memoizedProps?.className).split(/\s+/)).toEqual(expect.arrayContaining(['flex-row', 'flex-wrap', 'justify-end', 'gap-1']));
+    });
+
+    it('VP3: range with matching variant prices shows the one price', () => {
+      const variants = doc.variants.map((variant) => ({ ...variant, prices: [{ amount: 10, currency_code: 'eur' }] }));
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={{ ...doc, variants }} locale="en-US" variantPrices="range" />
+        </ConnectorProvider>
+      );
+      expect(screen.queryByTestId('product-price-range')).toBeNull();
+      expect(screen.getByText('€10.00')).toBeDefined();
+    });
+
+    it('VP4: showFromPrice false wins over range', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={doc} locale="en-US" variantPrices="range" showFromPrice={false} />
+        </ConnectorProvider>
+      );
+      expect(screen.queryByTestId('product-price-range')).toBeNull();
+      expect(screen.getByText('€10.00')).toBeDefined();
+    });
+
+    it('VP5: the default is still from', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={doc} locale="en-US" />
+        </ConnectorProvider>
+      );
+      expect(screen.getByText(whole('from €10.00'))).toBeDefined();
+      expect(screen.queryByTestId('product-price-range')).toBeNull();
+    });
+
+    it('VP6: the caller className reaches each range Text', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={doc} locale="en-US" variantPrices="range" className="font-normal text-foreground" />
+        </ConnectorProvider>
+      );
+      for (const part of [screen.getByText('€10.00'), screen.getByText('-'), screen.getByText('€11.00')]) {
+        expect(renderedClasses(part)).toEqual(expect.arrayContaining(['font-normal', 'text-foreground']));
+      }
+    });
+  });
+
   it('uses a custom fromLabel', () => {
     const connector = createTestConnector('medusa');
     const variants = [

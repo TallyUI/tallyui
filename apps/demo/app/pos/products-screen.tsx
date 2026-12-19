@@ -35,7 +35,8 @@ const products = [
   { id: 'tee', title: 'Organic Tee', status: 'published', thumbnail: square('#ea580c'), categories: [{ id: 'clothing', name: 'Clothing' }],
     tags: [{ id: 'organic', value: 'Organic' }],
     options: [{ id: 'opt-size', title: 'Size', values: ['XS', 'S', 'M', 'L', 'XL'].map((value) => ({ value })) }],
-    variants: ['XS', 'S', 'M', 'L', 'XL'].map((size, i) => ({ id: 'tee-' + size, title: size, sku: 'TEE-' + size, prices: price(25), ...tracked(i * 3) })) },
+    // The dearer L and XL sizes give the Price column v2's range.
+    variants: ['XS', 'S', 'M', 'L', 'XL'].map((size, i) => ({ id: 'tee-' + size, title: size, sku: 'TEE-' + size, prices: price(i < 3 ? 25 : 28), ...tracked(i * 3) })) },
 ];
 
 type ProductOption = { id: string; title: string; values: { value: string }[] };
