@@ -39,7 +39,8 @@ loads unasked and the third page waits for a scroll (`e2e/web/customers-fill.spe
 - Both are a table with avatar, First name, Last name, Email, Billing address and Date created columns and a chevron
   (TallyUI's from 768 wide; narrower it keeps one row per customer, name and email stacked, "city, country" at the
   right). v2's Last name head is sorted, with an arrow; TallyUI's heads do not sort, as the app owns the order. v2 says
-  "Mon 21 Aug"; TallyUI's default is the device's own short day ("Fri, Aug 21" in en-US), and the host can pass its own.
+  "Mon 21 Aug"; TallyUI's default is the device's own short day ("Fri, Aug 21" in en-US), and the host can pass its own:
+  the demo passes v2's day label, "Today", "Yesterday", else "Fri 21 Aug".
 - Both tables sit in a bordered, rounded card 12 px under the search row. Both avatar columns are weight-1 columns like
   First name, the avatar at the cell's left, 12 px in: at 1280 First name starts about 160 px into v2's card and 169 px
   into TallyUI's, the same share of a card that is wider here, since v2 also has its sidebar.
