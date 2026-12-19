@@ -12,9 +12,9 @@ test.describe('CashierSheet demo wiring', () => {
     await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Switch store');
   });
 
-  test('E2: Switch on the Register row reaches the app', async ({ page }) => {
-    await page.getByTestId('cashier-sheet-register-switch').click();
-    await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Switch register');
+  test('E2: one register: no Register row, and the header line names only the store', async ({ page }) => {
+    await expect(page.getByTestId('cashier-sheet-register')).toHaveCount(0);
+    await expect(page.getByTestId('cashier-sheet-description')).toHaveText(/^Main Street · since \d{2}:\d{2} · 5 m$/);
   });
 
   test('E3: a hand-to row passes its cashier id', async ({ page }) => {
@@ -54,15 +54,15 @@ test.describe('CashierSheet demo wiring', () => {
 
   test.describe('1280×560', () => {
     test.use({ viewport: { width: 1280, height: 560 } });
-    test('E9: on a short window the body scrolls and the Register row is reachable', async ({ page }) => {
+    test('E9: on a short window the body scrolls and the Store row is reachable', async ({ page }) => {
       const bodyScrollTop = () => page.evaluate(() => document.querySelector('[data-testid="cashier-sheet-body"]')!.scrollTop);
       // The wheel, not the click, proves the user can scroll: Playwright's click scrolls its target into view by script.
       expect(await bodyScrollTop()).toBe(0);
       await page.getByTestId('cashier-sheet-body').hover();
       await page.mouse.wheel(0, 400);
       await expect.poll(bodyScrollTop).toBeGreaterThan(0);
-      await page.getByTestId('cashier-sheet-register-switch').click();
-      await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Switch register');
+      await page.getByTestId('cashier-sheet-store-switch').click();
+      await expect(page.getByTestId('cashier-sheet-sign-outs')).toHaveText('Last pressed: Switch store');
       const { footBottom, innerHeight } = await page.evaluate(() => ({
         footBottom: document.querySelector('[data-testid="cashier-sheet-foot"]')!.getBoundingClientRect().bottom,
         innerHeight: window.innerHeight,
