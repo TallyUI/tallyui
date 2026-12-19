@@ -68,9 +68,11 @@ describe('French order status and column copy', () => {
       </I18nProvider>,
     );
     for (const header of ['Statut', 'Numéro de commande', 'Client', 'Date de création', 'Date de paiement',
-      'Créée via', 'Caissier', 'Caisse', 'Moyen de paiement', 'Total TTC']) {
+      'Caissier', 'Caisse', 'Moyen de paiement', 'Total TTC']) {
       expect(screen.getByText(header)).toBeDefined();
     }
+    // v2's created_via head draws no text; the translated header is its accessible name.
+    expect(screen.getByRole('columnheader', { name: 'Créée via' }).textContent).toBe('');
     expect(screen.getByRole('button', { name: 'Filtrer les commandes par En pause' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Filtrer les commandes par Ann' })).toBeDefined();
     expect(screen.getByText('Invité')).toBeDefined();

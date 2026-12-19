@@ -139,7 +139,7 @@ test.describe('Phone sale at 390x844', () => {
 });
 
 // v2 cart/tabs.tsx keeps the current tab in view while the strip overflows: the blank cart shows the end of the row, and a
-// sale picked from the list scrolls into view. The demo's onSelect and onNew close the open-sales list.
+// sale picked from the list scrolls into view. The demo's onSelect, onNew and onNewWhenBlank close the open-sales list.
 test.describe('Phone sale at 360x740', () => {
   const inside = async (inner: Locator, outer: Locator) => {
     const [a, b] = [await inner.boundingBox(), await outer.boundingBox()];
@@ -171,12 +171,22 @@ test.describe('Phone sale at 360x740', () => {
     await expect.poll(() => inside(newTab, strip)).toBe(true);
     await expect.poll(() => inside(last, tablist)).toBe(true);
     await strip.screenshot({ path: testInfo.outputPath('2026-12-19-tabs-visible-360.png') });
+    const list = page.getByTestId('phone-sale-open-sales');
+
+    // onNewWhenBlank closes the list: + pressed on the blank cart starts no sale (v2 cart/tabs.tsx).
+    await page.getByTestId('open-sales-count').click();
+    await expect(list).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('2026-12-19-blank-plus-list-open-360.png') });
+    await newTab.click();
+    await expect(list).toBeHidden();
+    await expect(newTab).toHaveAttribute('aria-selected', 'true');
+    await expect(tabs).toHaveCount(6);
+    await page.screenshot({ path: testInfo.outputPath('2026-12-19-blank-plus-list-closed-360.png') });
 
     // A sale picked from the list closes it and scrolls its tab into view.
     const firstId = (await tabs.first().getAttribute('data-testid'))!.replace('open-sale-tab-', '');
     const first = page.getByTestId(`open-sale-tab-${firstId}`);
     await page.getByTestId('open-sales-count').click();
-    const list = page.getByTestId('phone-sale-open-sales');
     await expect(list).toBeVisible();
     await page.getByTestId(`phone-sale-open-sale-${firstId}`).click();
     await expect(list).toBeHidden();

@@ -1,12 +1,14 @@
 import * as React from 'react';
+import { TextInput } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PortalHost } from '@tallyui/primitives';
+import { ContextMenu as ContextMenuPrimitive, PortalHost } from '@tallyui/primitives';
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger,
   ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger,
 } from '../ui/context-menu';
 import { Text } from '../ui/text';
+import { findFiber } from './fiber';
 
 afterEach(cleanup);
 
@@ -266,6 +268,21 @@ describe('ContextMenuSub arrow keys (CONTEXT-MENU-KEYS)', () => {
     expect(document.activeElement).toBe(share);
   });
 
+  it('CA-HL an open sub menu\'s trigger rests on bg-muted and keeps its focus wash', () => {
+    const share = fixture();
+    const classes = () => String(findFiber(share, (f) => f.type === ContextMenuPrimitive.SubTrigger)?.memoizedProps?.className)
+      .split(/\s+/);
+    expect(classes()).toContain('web:focus:bg-accent');
+    expect(classes()).not.toContain('bg-muted');
+    fireEvent.keyDown(share, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(item('Email'));
+    expect(classes()).toContain('bg-muted');
+    expect(classes()).toContain('web:focus:bg-accent');
+    fireEvent.keyDown(item('Email'), { key: 'ArrowLeft' });
+    expect(screen.queryByText('Email')).toBeNull();
+    expect(classes()).not.toContain('bg-muted');
+  });
+
   it('CA9 ArrowLeft closes only the innermost sub menu', () => {
     const share = fixture({ nested: true });
     fireEvent.keyDown(share, { key: 'ArrowRight' });
@@ -348,10 +365,10 @@ describe('ContextMenuSub Escape focus (CONTEXT-MENU-KEYS)', () => {
 
 describe('ContextMenuTrigger keyboard open (CONTEXT-MENU-KEYBOARD-OPEN-NARROW)', () => {
   type TriggerProps = React.ComponentProps<typeof ContextMenuTrigger>;
-  const keyFixture = (props: Partial<TriggerProps> = {}) => (
+  const keyFixture = (props: Partial<TriggerProps> = {}, children = <Text>Row</Text>) => (
     <>
       <ContextMenu>
-        <ContextMenuTrigger testID="t" {...props}><Text>Row</Text></ContextMenuTrigger>
+        <ContextMenuTrigger testID="t" {...props}>{children}</ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem><Text>Edit</Text></ContextMenuItem>
         </ContextMenuContent>
@@ -393,6 +410,26 @@ describe('ContextMenuTrigger keyboard open (CONTEXT-MENU-KEYBOARD-OPEN-NARROW)',
     expect(onKeyDown).toHaveBeenCalledTimes(1);
     expect(onKeyDown.mock.calls[0][0].key).toBe('F10');
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('KO5b a caller onKeyDown that does not preventDefault still lets Shift+F10 open the menu', () => {
+    const onKeyDown = vi.fn();
+    render(keyFixture({ onKeyDown }));
+    expect(fireEvent.keyDown(screen.getByTestId('t'), { key: 'F10', shiftKey: true })).toBe(false);
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    expect(onKeyDown.mock.calls[0][0].key).toBe('F10');
+    expect(screen.getByRole('menu')).toBeTruthy();
+  });
+
+  // react-native-web's TextInput stops keydown from bubbling, so the trigger never sees keys typed in a field inside it. This pins that a field keeps the browser's own menu.
+  it('KO7 Shift+F10 from a text input inside the trigger leaves the browser its own menu (editable targets are skipped)', () => {
+    render(keyFixture({}, <TextInput testID="field" />));
+    const field = screen.getByTestId('field');
+    expect(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement).toBe(true);
+    expect(fireEvent.keyDown(field, { key: 'F10', shiftKey: true })).toBe(true);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(fireEvent.keyDown(screen.getByTestId('t'), { key: 'F10', shiftKey: true })).toBe(false);
+    expect(screen.getByRole('menu')).toBeTruthy();
   });
 
   it('KO6 an object ref and a function ref each receive the node with open()', () => {

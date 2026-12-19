@@ -1,11 +1,11 @@
-// WCPOS v2's orders table: eight columns, with v2's Cashier pills, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
+// WCPOS v2's orders table: nine columns, with v2's POS glyph and Cashier pills, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
 // in a bordered card below the search field and v2's seven filter pills (cashier and store preselected), with a Showing count under the card.
 // On a phone the screen draws v2's two-line order rows.
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import {
-  CalendarIcon, CreditCardIcon, DEFAULT_STORE_ORDER_COLUMNS, OrderFilterBar, type OrderFilterPill, OrderTable,
+  CalendarIcon, CreditCardIcon, DEFAULT_STORE_ORDER_COLUMNS, OrderFilterBar, type OrderFilterPill, OrderTable, PosIcon,
   SearchInput, ShoppingCartCheckIcon, StoreIcon, Text, UserIcon, UserStarIcon, useStoreOrderColumns, useStoreOrderListRow, useT,
 } from '@tallyui/components';
 import type { OrderFilterField, StoreOrder, StoreOrderPayment } from '@tallyui/core';
@@ -15,7 +15,7 @@ type DemoFields = Pick<StoreOrder, 'id' | 'reference' | 'status' | 'customer' | 
   & Partial<StoreOrder>;
 const demoOrder = (fields: DemoFields): StoreOrder => ({
   lines: [], fees: [], shipping: [], coupons: [], taxLines: [], refunds: [],
-  discountMinor: 0, discountTaxMinor: 0, taxMinor: 0, currency: 'USD', pricesIncludeTax: false, ...fields,
+  discountMinor: 0, discountTaxMinor: 0, taxMinor: 0, currency: 'USD', pricesIncludeTax: false, createdVia: 'woocommerce-pos', ...fields,
 });
 const cash = (amountMinor: number): StoreOrderPayment => ({ method: 'pos_cash', title: 'Cash', amountMinor });
 const card = (amountMinor: number): StoreOrderPayment => ({ method: 'pos_card', title: 'Card', amountMinor });
@@ -26,6 +26,9 @@ const CASHIERS: Record<string, string> = { usr_1: 'Brenda Walsh' };
 const STORES: Record<string, string> = { store_us: 'US Store' };
 // The demo's stand-in for a connector's register names.
 const REGISTERS: Record<string, string> = { reg_1: 'Register 1', reg_2: 'Register 2' };
+// The demo's stand-in for a connector's created_via names. v2's orders.jpg shows the POS glyph on every row.
+const createdVia = (word: string) => (word === 'woocommerce-pos'
+  ? { icon: <PosIcon size={18} className="text-muted-foreground" />, label: 'POS Store' } : undefined);
 
 // Eight orders over two days; '#9' and '#10' show the Order Number sort is natural, not by character.
 const orders: StoreOrder[] = [
@@ -141,7 +144,8 @@ export default function OrderTableScreen() {
   const formatDate = (iso: string) => `${relativeDay(iso) ?? shortDayFormat.format(new Date(iso))} · ${timeFormat.format(new Date(iso))}`;
   const listRow = useStoreOrderListRow({ formatDate, formatDay: (iso) => relativeDay(iso) ?? shortDayFormat.format(new Date(iso)) });
   const columns = useStoreOrderColumns({
-    visible: [...DEFAULT_STORE_ORDER_COLUMNS, 'cashier'],
+    visible: [...DEFAULT_STORE_ORDER_COLUMNS, 'created_via', 'cashier'],
+    createdVia,
     cashierLabel: (id) => CASHIERS[id],
     formatDate,
     onFilterStatus: (status) => setFilter((f) => ({ ...f, status })),

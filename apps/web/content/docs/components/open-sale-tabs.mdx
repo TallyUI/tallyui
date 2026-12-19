@@ -59,6 +59,7 @@ A parked draft whose legs took money keeps the prices it was paid against when i
 | `currency` | `string` | required | Currency used to format totals and the balance due |
 | `onSelect` | `(id: string) => void` | required | Called with a tab's sale id when it is pressed; call `sale.switchSale(id)` |
 | `onNew` | `() => void` | required | Called when + is pressed while the till is not on a blank cart; call `sale.switchSale(null)` |
+| `onNewWhenBlank` | `() => void` | — | Called when + is pressed on the blank cart, where `onNew` is not called; a host with an open-sales list closes it here, as v2's + does |
 | `onOverflowChange` | `(overflowing: boolean) => void` | — | Called with `true` when the tabs no longer fit the strip and scroll, and `false` when they fit again; first once both the strip and its tabs are measured, then only on a change. Pass it from the first render: a callback added later hears nothing until the next change. Keep the strip mounted and change what sits beside it, for example add a sales-list button; the strip sends no `false` when it unmounts |
 | `onShowAll` | `() => void` | — | Called when the count cell is pressed; with it the count cell shows while the tabs overflow |
 | `showingAll` | `boolean` | `false` | Whether the host's list of open sales is open |

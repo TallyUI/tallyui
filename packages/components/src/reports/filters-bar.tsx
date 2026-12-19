@@ -60,7 +60,7 @@ function ChoiceSelect({ id, icon, value, options, onChange }: {
       <Pressable testID={id} accessibilityRole="button" onPress={() => setOpen(!open)}
         className="min-h-11 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 active:opacity-80">
         <PillIcon testID={`${id}-icon`} on={false}>{icon}</PillIcon>
-        <Text className="text-sm text-foreground">{chosen?.label ?? value}</Text>
+        <Text className="text-base text-foreground">{chosen?.label ?? value}</Text>
       </Pressable>
       {open && (
         <View className="rounded-md border border-border bg-card py-1">
@@ -70,7 +70,7 @@ function ChoiceSelect({ id, icon, value, options, onChange }: {
               accessibilityState={{ checked: option.value === value }}
               onPress={choose} {...spacePressProps(choose)}
               className={cn('px-3 py-2', option.value === value && 'bg-muted')}>
-              <Text className="text-sm text-foreground">{option.label}</Text>
+              <Text className="text-base text-foreground">{option.label}</Text>
             </Pressable>;
           })}
         </View>

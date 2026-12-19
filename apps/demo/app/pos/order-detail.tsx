@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Button, OrderDetail, OrderDetailActions, OrderEditForm, RecordTabs, RefundModal, Text, type OrderEditCustomer, type OrderStatus,
+  Button, OrderDetail, OrderDetailActions, OrderEditForm, PosIcon, RecordTabs, RefundModal, Text, type OrderEditCustomer, type OrderStatus,
 } from '@tallyui/components';
 import {
   decideOrderEdit, formatMoney, type OrderEdit, type OrderEditAddress, type OrderEditField, type OrderEditSnapshot, type StoreOrder,
@@ -169,6 +169,7 @@ export default function OrderDetailScreen() {
                 showOrderNumber={false}
                 status={shownStatus(shown.status)}
                 meta={['Today · 14:30', { text: 'US Store', emphasis: true }, CASHIER]}
+                metaAccessory={<PosIcon size={18} className="text-muted-foreground" accessibilityLabel="POS Store" />}
                 // Literals that agree with the fixture order's lines (watch 8280 of 9200; bottle 1260 of 1400 for 2), not computed.
                 lineItems={[
                   { name: 'Dash Digital Watch', quantity: 1, sku: '24-MG02', unitPrice: '$82.80', originalUnitPrice: '$92.00', total: '$82.80', imageUrl: watchThumb },

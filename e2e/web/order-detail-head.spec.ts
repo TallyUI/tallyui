@@ -49,7 +49,7 @@ test('(h2) the store name is drawn one size larger in the foreground colour, as 
 
 test('(h3) the meta names the cashier who rang it up, not the customer, as v2', async ({ page }) => {
   const meta = page.getByTestId('order-detail-meta');
-  await expect(meta).toHaveText('Today · 14:30 · US Store · Brenda Walsh');
+  await expect(meta).toHaveText('Today · 14:30 · US Store · Brenda Walsh · ');
   await page.getByRole('tab', { name: 'Edit' }).click();
   const customer = page.getByTestId('record-tabs-panel-edit').getByTestId('order-edit-form-customer');
   await customer.getByRole('button', { name: 'Guest', exact: true }).click();
@@ -59,7 +59,7 @@ test('(h3) the meta names the cashier who rang it up, not the customer, as v2', 
   await page.getByRole('tab', { name: 'JSON' }).click();
   await expect(page.getByTestId('record-tabs-panel-json')).toContainText('"customer": null');
   await page.getByRole('tab', { name: 'View' }).click();
-  await expect(meta).toHaveText('Today · 14:30 · US Store · Brenda Walsh');
+  await expect(meta).toHaveText('Today · 14:30 · US Store · Brenda Walsh · ');
 });
 
 test('(h4) the title and its close button stay above the tabs on JSON, and the close button leaves the screen', async ({ page }) => {

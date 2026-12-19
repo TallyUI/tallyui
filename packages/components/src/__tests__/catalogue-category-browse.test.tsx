@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { medusaConnector } from '@tallyui/connector-medusa';
+import { ConnectorProvider } from '@tallyui/core';
 import { Catalogue } from '../sale/catalogue';
 import type { CategoryNavProps, ProductGrid } from '../product';
 import { renderedClasses, renderedClassName, renderedProp } from './fiber';
@@ -418,5 +419,72 @@ describe('Catalogue category browse', () => {
     const crumb = renderedClasses(screen.getByTestId('category-crumb'));
     expect(crumb).toContain('px-3');
     expect(crumb).not.toContain('px-4');
+  });
+});
+
+describe('CAT-PILL-HIDE-IN-LEVEL', () => {
+  // v2 filter-bar.tsx:511: the open level is the place, so its Category pill folds away; the pills are the conditions.
+  const bar = { showFilterBar: true, filterChips: ['inStock', 'category', 'tag'] as const };
+  const terms = (category?: string) => ({
+    category: { options: categories.map(({ id, name }) => ({ value: id, label: name })), value: category, onChange: vi.fn() },
+    tag: { options: [{ value: 'sale', label: 'Sale' }], value: undefined, onChange: vi.fn() },
+  });
+  const drawn = (chip: string) => screen.queryByTestId(`filter-chip-${chip}`) !== null;
+
+  it('C1: at the root the Category and Tag pills are drawn', () => {
+    render(<Catalogue {...props} {...bar} categoryBrowse="tiles" onFilterTermPress={vi.fn()} />);
+    expect(drawn('category')).toBe(true);
+    expect(drawn('tag')).toBe(true);
+  });
+
+  it('C2: a category tile folds the Category pill away, Tag stays; back at the root it returns', () => {
+    render(<Catalogue {...props} {...bar} categoryBrowse="tiles" filterTerms={terms()} />);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(drawn('category')).toBe(false);
+    expect(drawn('tag')).toBe(true);
+    fireEvent.click(screen.getByTestId('category-level-parent'));
+    expect(screen.getByTestId('category-browse')).toBeTruthy();
+    expect(drawn('category')).toBe(true);
+  });
+
+  it('C3: All products folds the Category pill away', () => {
+    render(<Catalogue {...props} {...bar} categoryBrowse="tiles" onFilterTermPress={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('category-tile-all'));
+    expect(drawn('category')).toBe(false);
+    expect(drawn('tag')).toBe(true);
+  });
+
+  it('C4: a variations drill inside a level keeps the Category pill away', () => {
+    // The drill's parent tile draws the real ProductImage, which reads the connector.
+    render(<ConnectorProvider connector={medusaConnector}>
+      <Catalogue {...props} {...bar} categoryBrowse="tiles" variationsStyle="drill" onFilterTermPress={vi.fn()} />
+    </ConnectorProvider>);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_shirts'));
+    fireEvent.click(screen.getByTestId('product-tile-Red Shirt'));
+    expect(screen.getByTestId('variations-parent-tile')).toBeTruthy();
+    expect(drawn('category')).toBe(false);
+    expect(drawn('tag')).toBe(true);
+  });
+
+  it('C5: a search typed from the root keeps the Category pill', () => {
+    render(<Catalogue {...props} {...bar} categoryBrowse="tiles" onFilterTermPress={vi.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText('Search products'), { target: { value: 'hat' } });
+    expect(screen.queryByTestId('category-browse')).toBeNull();
+    expect(screen.queryByTestId('category-crumb')).toBeNull();
+    expect(drawn('category')).toBe(true);
+  });
+
+  it('C6: an app Category pick keeps its pill inside a level, so it can be cleared', () => {
+    render(<Catalogue {...props} {...bar} categoryBrowse="tiles" filterTerms={terms('pcat_hats')} />);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(screen.getByTestId('category-crumb')).toBeTruthy();
+    expect(drawn('category')).toBe(true);
+  });
+
+  it('C7: the chips browse keeps the Category pill with a category chosen', () => {
+    render(<Catalogue {...props} {...bar} onFilterTermPress={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('category-pcat_hats'));
+    expect(screen.getByTestId('category-pcat_hats').getAttribute('aria-pressed')).toBe('true');
+    expect(drawn('category')).toBe(true);
   });
 });

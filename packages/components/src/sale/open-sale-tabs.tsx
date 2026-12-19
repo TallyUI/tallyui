@@ -51,6 +51,10 @@ export interface OpenSaleTabsProps {
   currency: string;
   onSelect: (id: string) => void;
   onNew: () => void;
+  /** Called when + is pressed on the blank cart, where `onNew` is not called (+ is already the blank cart's place).
+   * v2's + closes the open-sales list on every press, so a host that opens a list from `onShowAll` closes it here
+   * as well as in `onNew`. */
+  onNewWhenBlank?: () => void;
   /** Called with `true` when the tabs no longer fit the strip and must scroll, and with `false` when they fit again;
    * once both widths are measured, and then only on a change. v2 lets the host change its layout when the strip overflows. */
   onOverflowChange?: (overflowing: boolean) => void;
@@ -76,7 +80,7 @@ function who(sale: OpenSale, t: ReturnType<typeof useT>): string {
  * The open sales as cart tabs (v2 cart/tabs.tsx): who, then the awaiting store or Partly paid status, or else the total. The open sale's
  * tab is underlined even when it is the only one; a blank cart has no tab, the + cell is its tab and reads "New".
  */
-export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChange, onShowAll, showingAll = false, className }: OpenSaleTabsProps): JSX.Element {
+export function OpenSaleTabs({ sales, currency, onSelect, onNew, onNewWhenBlank, onOverflowChange, onShowAll, showingAll = false, className }: OpenSaleTabsProps): JSX.Element {
   const t = useT();
   const formatMoney = useFormatMoney();
   const now = useNowMs(AGE_TICK_MS);
@@ -168,8 +172,8 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
       step(key === 'ArrowLeft' ? -1 : 1);
     }
   } : undefined;
-  // Already on the blank cart: + is a place, not an action (v2).
-  const pressNew = () => { if (!blank) onNew(); };
+  // v2 cart/tabs.tsx: on the blank cart + is a place, not an action, but v2 still closes its list there.
+  const pressNew = () => { if (blank) onNewWhenBlank?.(); else onNew(); };
   const awaitingElsewhere = sales.some((sale) => !sale.current && sale.awaitingStore === true);
   const countLabel = [
     t('pos_cart.open_orders_count', { count: sales.length }),

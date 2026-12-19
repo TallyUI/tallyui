@@ -5,8 +5,8 @@
  * figure (margin with no costed line, kept share of no sales) shows `—`, never 0.
  * Where sold shows v2's channel view only; Brands follows Categories (net, lines with no brand left out).
  */
-import type { JSX, ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useState, type JSX, type ReactNode } from 'react';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import type { GroupRow, PaymentRow, SalesFigures, TaxRow, WhereSoldRow } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -32,6 +32,12 @@ const SWATCHES = ['bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-destr
 const OTHER_SWATCH = 'bg-muted-foreground';
 const LEGEND_ROWS = 5;
 const TOP_PRODUCTS = 4;
+// v2 reports/cards/index.tsx:37-95: the card section measures its own width; 3 columns from 1000 px, 2 from 600 px, else 1.
+const THREE_COLUMNS_MIN_WIDTH = 1000;
+const TWO_COLUMNS_MIN_WIDTH = 600;
+function columnsFor(width: number): 1 | 2 | 3 {
+  return width >= THREE_COLUMNS_MIN_WIDTH ? 3 : width >= TWO_COLUMNS_MIN_WIDTH ? 2 : 1;
+}
 export const UNKNOWN = '—';
 export const percent = (fraction: number) => `${(fraction * 100).toFixed(1)}%`;
 type T = ReturnType<typeof useT>;
@@ -53,7 +59,7 @@ function ReportCard({ id, name, figure, onOpen, children }: {
   const label = <Text className="text-base text-muted-foreground">{name}</Text>;
   const value = <Text testID={`card-${id}-figure`} className="text-base font-semibold text-foreground tabular-nums">{figure}</Text>;
   return (
-    <Card testID={`card-${id}`} className="min-w-72 flex-1 gap-3 p-4">
+    <Card testID={`card-${id}`} className="flex-1 gap-3 p-4">
       {onOpen ? (
         // v2 card.tsx: a 44 pt head that dims on press, the chevron after the figure.
         <Pressable testID={`card-${id}-open`} accessibilityRole="button" accessibilityLabel={name} onPress={() => onOpen(id)}
@@ -126,6 +132,8 @@ function shares<T>(rows: T[], toShare: (row: T) => Omit<Share, 'swatch'>, otherT
 
 export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, allLeftOut }: SalesCardsProps): JSX.Element {
   const t = useT();
+  const windowWidth = useWindowDimensions().width;
+  const [width, setWidth] = useState<number | null>(null);
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals, payments, whereSold, products, categories, brands, cashiers, taxes, refunds } = figures;
@@ -159,9 +167,8 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
   const costed = margin.costMinor !== 0 || margin.costedNetMinor !== 0;
   const showsBrands = shows('brands') && (brands.length > 0 || costed);
 
-  return (
-    <View testID="sales-cards" className="flex-row flex-wrap gap-4">
-      {shows('orders') && (<ReportCard id="orders" name={t('sales_cards.card_orders')} figure={String(totals.orderCount)} {...card}>
+  const visible = [
+      shows('orders') && (<ReportCard id="orders" name={t('sales_cards.card_orders')} figure={String(totals.orderCount)} {...card}>
         {totals.orderCount === 0 ? <Empty testID="card-orders-empty">{allLeftOut ? t('sales_cards.every_order_left_out') : t('sales_cards.no_orders')}</Empty> : (
           <View className="gap-2">
             <StatGrid stats={[
@@ -180,18 +187,18 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
             )}
           </View>
         )}
-      </ReportCard>)}
-      {shows('payments') && (<ReportCard id="payments" name={t('sales_cards.card_payments')} figure={money(totals.grossMinor)} {...card}>
+      </ReportCard>),
+      shows('payments') && (<ReportCard id="payments" name={t('sales_cards.card_payments')} figure={money(totals.grossMinor)} {...card}>
         {payments.rows.length === 0 ? <Empty testID="card-payments-empty">{t('sales_cards.no_payments')}</Empty> : (
           <><ProportionalBar shares={paymentShares} /><Legend testID="card-payments-legend" shares={paymentShares} /></>
         )}
-      </ReportCard>)}
-      {shows('where-sold') && (<ReportCard id="where-sold" name={t('sales_cards.card_where_sold')} figure={money(totals.grossMinor)} {...card}>
+      </ReportCard>),
+      shows('where-sold') && (<ReportCard id="where-sold" name={t('sales_cards.card_where_sold')} figure={money(totals.grossMinor)} {...card}>
         {whereSold.channel.length === 0 ? <Empty testID="card-where-sold-empty">{t('sales_cards.no_sales')}</Empty> : (
           <><ProportionalBar shares={whereSoldShares} /><Legend testID="card-where-sold-legend" shares={whereSoldShares} /></>
         )}
-      </ReportCard>)}
-      {shows('products') && (<ReportCard id="products" name={t('sales_cards.card_products')} figure={String(totals.items)} {...card}>
+      </ReportCard>),
+      shows('products') && (<ReportCard id="products" name={t('sales_cards.card_products')} figure={String(totals.items)} {...card}>
         {products.length === 0 ? <Empty testID="card-products-empty">{t('sales_cards.no_sales')}</Empty> : (
           <View className="gap-2">
             {products.slice(0, TOP_PRODUCTS).map((row) => {
@@ -211,23 +218,23 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
             })}
           </View>
         )}
-      </ReportCard>)}
-      {shows('categories') && (<ReportCard id="categories" name={t('sales_cards.card_categories')} figure={money(categoryNet)} {...card}>
+      </ReportCard>),
+      shows('categories') && (<ReportCard id="categories" name={t('sales_cards.card_categories')} figure={money(categoryNet)} {...card}>
         {categories.length === 0 ? <Empty testID="card-categories-empty">{t('sales_cards.no_sales')}</Empty> : (
           <><ProportionalBar shares={categoryShares} /><Legend shares={categoryShares} /></>
         )}
-      </ReportCard>)}
-      {showsBrands && (<ReportCard id="brands" name={t('sales_cards.card_brands')} figure={money(brandNet)} {...card}>
+      </ReportCard>),
+      showsBrands && (<ReportCard id="brands" name={t('sales_cards.card_brands')} figure={money(brandNet)} {...card}>
         {brands.length === 0 ? <Empty testID="card-brands-empty">{t('sales_cards.no_brands')}</Empty> : (
           <><ProportionalBar shares={brandShares} /><Legend testID="card-brands-legend" shares={brandShares} /></>
         )}
-      </ReportCard>)}
-      {shows('cashiers') && (<ReportCard id="cashiers" name={t('sales_cards.card_cashiers')} figure={String(cashiers.length)} {...card}>
+      </ReportCard>),
+      shows('cashiers') && (<ReportCard id="cashiers" name={t('sales_cards.card_cashiers')} figure={String(cashiers.length)} {...card}>
         {cashiers.length === 0 ? <Empty testID="card-cashiers-empty">{t('sales_cards.no_sales')}</Empty> : (
           <><ProportionalBar shares={cashierShares} /><Legend testID="card-cashiers-legend" shares={cashierShares} /></>
         )}
-      </ReportCard>)}
-      {shows('taxes') && (<ReportCard id="taxes" name={t('sales_cards.card_taxes')} figure={money(totals.taxMinor)} {...card}>
+      </ReportCard>),
+      shows('taxes') && (<ReportCard id="taxes" name={t('sales_cards.card_taxes')} figure={money(totals.taxMinor)} {...card}>
         {taxes.length === 0 ? <Empty testID="card-taxes-empty">{t('sales_cards.none_in_period')}</Empty> : (
           <>
             <ProportionalBar shares={taxShares} /><Legend shares={taxShares} />
@@ -239,8 +246,8 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
             ]} />
           </>
         )}
-      </ReportCard>)}
-      {shows('refunds') && (<ReportCard id="refunds" name={t('sales_cards.card_refunds')} figure={money(refunds.amountMinor)} {...card}>
+      </ReportCard>),
+      shows('refunds') && (<ReportCard id="refunds" name={t('sales_cards.card_refunds')} figure={money(refunds.amountMinor)} {...card}>
         {refunds.count === 0 ? <Empty testID="card-refunds-none">{t('sales_cards.none_in_period')}</Empty> : (
           <StatGrid stats={[
             { label: t('sales_cards.refunded'), value: money(refunds.amountMinor) },
@@ -249,7 +256,21 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
               value: totals.grossMinor === 0 ? UNKNOWN : percent((totals.grossMinor - refunds.amountMinor) / totals.grossMinor) },
           ]} />
         )}
-      </ReportCard>)}
+      </ReportCard>),
+  ].filter((element): element is JSX.Element => !!element);
+  // v2's fixed cells: a short last row keeps empty cells, so its cards stay one column wide.
+  const columns = columnsFor(width ?? windowWidth);
+  return (
+    <View testID="sales-cards" className="gap-4" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {Array.from({ length: Math.ceil(visible.length / columns) }, (_, row) => (
+        <View key={row} testID={`sales-cards-row-${row}`} className="flex-row gap-4">
+          {Array.from({ length: columns }, (_, cell) => (
+            <View key={cell} testID={`sales-cards-cell-${row}-${cell}`} className="min-w-0 flex-1">
+              {visible[row * columns + cell]}
+            </View>
+          ))}
+        </View>
+      ))}
     </View>
   );
 }

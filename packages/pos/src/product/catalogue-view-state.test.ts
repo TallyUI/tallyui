@@ -79,7 +79,7 @@ describe('normalizeCatalogueViewState', () => {
 });
 
 describe('resolveGridColumns', () => {
-  it.each([[300, 2], [520, 3], [680, 3], [700, 4], [2000, 6]])('preserves the auto formula at width %s', (width, expected) => {
+  it.each([[300, 2], [511, 2], [512, 3], [679, 3], [680, 4], [687, 4], [700, 4], [847, 4], [848, 5], [1015, 5], [1016, 6], [2000, 6]])('preserves the auto formula at width %s', (width, expected) => {
     expect(resolveGridColumns('auto', width)).toBe(expected);
   });
   it('returns a fixed count irrespective of width', () => {
