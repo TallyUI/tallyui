@@ -139,6 +139,18 @@ test.describe('Phone sale at 390x844', () => {
     await expect(list).toBeHidden();
     await expect(count).toHaveAttribute('aria-expanded', 'false');
   });
+
+  test('the cash leg that pays the sale in full completes it, as v2', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/pos/phone-sale');
+    await page.getByTestId('product-tile-Shirt').click();
+    await page.getByTestId('pos-tab-cart').click();
+    await page.getByTestId('cart-checkout').click();
+    await expect(page.getByTestId('pos-checkout-column')).toBeVisible();
+    await page.getByTestId('tender-quick-balance').click();
+    await page.getByTestId('tender-take').click();
+    await expect(page.getByTestId('sale-receipt')).toBeVisible();
+  });
 });
 
 // v2 cart/tabs.tsx keeps the current tab in view while the strip overflows: the blank cart shows the end of the row, and a

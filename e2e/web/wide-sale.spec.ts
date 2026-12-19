@@ -146,4 +146,16 @@ test.describe('Wide sale (TU#2851)', () => {
     await expect(list).toBeHidden();
     await expect(count).toHaveAttribute('aria-expanded', 'false');
   });
+
+  // v2 land-answer.ts / sale-completion.ts isSaleComplete completes the sale on the final payment.
+  test('at 1280 the cash leg that pays the sale in full completes it, as v2', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/pos/wide-sale');
+    await page.getByTestId('product-tile-Shirt').click();
+    await page.getByTestId('cart-checkout').click();
+    await expect(page.getByTestId('pos-checkout-column')).toBeVisible();
+    await page.getByTestId('tender-quick-balance').click();
+    await page.getByTestId('tender-take').click();
+    await expect(page.getByTestId('sale-receipt')).toBeVisible();
+  });
 });
