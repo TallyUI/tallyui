@@ -178,4 +178,52 @@ test.describe('Line quantity keypad, commit="close"', () => {
       else expect(row.y).toBeGreaterThanOrEqual(keypad.y + keypad.height);
     });
   }
+
+  // v2's price keypad: right edge on the trigger's, its value row landing on the price. The panel (~400 px with the quick
+  // discount row) cannot land on the two-line cart's price triggers growing up (they sit too high), so a custom item adds a
+  // third line low enough, in a window too short for the panel below it.
+  const priceGrowCases = [
+    { name: 'grows down right-aligned on the trigger at 1280x800', height: 800, line: 0, grow: 'down' },
+    { name: 'grows up, the value row last, when it does not fit below at 1280x700', height: 700, line: 2, grow: 'up' },
+  ] as const;
+  for (const { name, height, line, grow } of priceGrowCases) {
+    test(`the price keypad ${name}`, async ({ page }) => {
+      const width = 1280;
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/sale-charges?editor=popover&commit=close');
+      await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+      if (line) {
+        await page.getByRole('button', { name: 'Add Mug', exact: true }).click();
+        await page.getByRole('button', { name: 'Add charge', exact: true }).click();
+        const form = page.getByTestId('charge-form');
+        await form.getByRole('button', { name: 'Custom item', exact: true }).click();
+        await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Gift wrap');
+        await form.getByRole('textbox', { name: 'Amount' }).fill('3.00');
+        await form.getByRole('button', { name: 'Add to Cart' }).click();
+        await expect(form).toHaveCount(0);
+      }
+      const trigger = page.getByTestId('price-popover-trigger').nth(line);
+      await trigger.click();
+      const box = (await trigger.boundingBox())!;
+      const value = page.getByTestId('price-popover-value-row');
+      // Measure once the open motion has settled: the value row's centre on the trigger's (null while the panel is hidden
+      // before its first measurement).
+      await expect.poll(async () => {
+        const row = await value.boundingBox();
+        return row ? Math.abs(midY(row) - midY(box)) : Infinity;
+      }).toBeLessThanOrEqual(SUBPIXEL);
+      // A first open in a fresh page: growing up remounts the value row, and focus must stay inside the panel.
+      await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-testid="price-popover"]'))).toBe(true);
+      const panel = (await page.getByTestId('price-popover').boundingBox())!;
+      const keypad = (await page.getByTestId('price-popover-keypad').boundingBox())!;
+      const row = (await value.boundingBox())!;
+      expect(Math.abs(panel.x + panel.width - (box.x + box.width))).toBeLessThanOrEqual(SUBPIXEL);
+      expect(panel.x).toBeGreaterThanOrEqual(-SUBPIXEL);
+      expect(panel.y).toBeGreaterThanOrEqual(-SUBPIXEL);
+      expect(panel.x + panel.width).toBeLessThanOrEqual(width + SUBPIXEL);
+      expect(panel.y + panel.height).toBeLessThanOrEqual(height + SUBPIXEL);
+      if (grow === 'down') expect(row.y).toBeLessThan(keypad.y);
+      else expect(row.y).toBeGreaterThanOrEqual(keypad.y + keypad.height);
+    });
+  }
 });
