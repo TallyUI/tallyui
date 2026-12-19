@@ -98,14 +98,14 @@ export function DenominationGrid({ currency, pieces, onAdd }: DenominationGridPr
             const value = faces[row * columns + column];
             return value ? (
               <DenominationTile
-                key={value}
+                key={`face-${value}`}
                 value={value}
                 count={pieces[value] ?? 0}
                 currency={currency}
                 onAdd={(n) => onAdd(value, n)}
               />
             ) : (
-              <View key={column} className="flex-1" />
+              <View key={`empty-${column}`} className="flex-1" />
             );
           })}
         </View>

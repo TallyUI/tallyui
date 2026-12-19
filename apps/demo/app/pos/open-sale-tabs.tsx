@@ -10,7 +10,7 @@ export default function OpenSaleTabsScreen() {
     return [
       { id: '1', billingName: 'Priya Shah', itemCount: 2, totalMinor: 1683, paidMinor: 0, balanceDueMinor: 1683,
         openedAt: new Date(now - 5 * 3_600_000).toISOString(), lines: [{ name: 'Beanie', quantity: 1 }, { name: 'Hoodie', quantity: 1 }],
-        parkedAt: new Date(now - 5 * 3_600_000).toISOString(), current: false },
+        parkedAt: new Date(now - 10 * 60_000).toISOString(), current: false },
       { id: '2', customerName: 'Alice Martin', billingName: 'Alexandra Montgomery-Fitzwilliam', itemCount: 1, firstItem: 'Beanie', totalMinor: 1800,
         openedAt: new Date(now - 20 * 60_000).toISOString(), lines: [{ name: 'Beanie', quantity: 1 }],
         paidMinor: 0, balanceDueMinor: 1800, parkedAt: new Date(now - 20 * 60_000).toISOString(), current: false },

@@ -89,7 +89,8 @@ it("the compact price panel is v2's 194 px edge-to-edge keypad", () => {
   expect(panelView).not.toContain('gap-3');
   expect(classes(row)).toEqual(expect.arrayContaining(['h-12', 'items-end', 'border-b', 'px-1']));
   const value = classes(screen.getByTestId('price-popover-value'));
-  expect(value).toEqual(expect.arrayContaining(['text-sm', 'font-semibold', 'max-w-full']));
+  expect(value).toEqual(expect.arrayContaining(['text-base', 'font-semibold', 'max-w-full']));
+  expect(value).not.toContain('text-sm');
   expect(value).not.toContain('text-2xl');
   const discounts = classes(screen.getByTestId('price-quick-discounts'));
   expect(discounts).toContain('border-b');
@@ -141,12 +142,13 @@ it('the stepper qty clips in its cell and steps down a size past five characters
   expect(cell).not.toContain('px-3');
   const text = screen.getByTestId('quantity-popover-qty-value');
   expect(classes(text)).toContain('max-w-full');
-  expect(classes(text)).toContain('text-lg');
+  expect(classes(text)).toContain('text-base');
+  expect(classes(text)).not.toContain('text-lg');
   for (const key of '12345') act(() => { fireEvent.keyDown(document, { key }); });
-  expect(classes(text)).toContain('text-lg');
+  expect(classes(text)).toContain('text-base');
   act(() => { fireEvent.keyDown(document, { key: '6' }); });
   expect(classes(text)).toContain('text-xs');
-  expect(classes(text)).not.toContain('text-lg');
+  expect(classes(text)).not.toContain('text-base');
 });
 
 it('the value line above the keypad keeps to the panel width', () => {

@@ -188,7 +188,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
             </View>
           )}
           {tenders.filter((method) => method !== 'cash').map(field)}
-          <Label nativeID="recount-reason-label">{t('recount_sheet.reason')}</Label>
+          <Label testID="recount-reason-label" nativeID="recount-reason-label" className="text-base font-normal">{t('recount_sheet.reason')}</Label>
           <Input>
             <Input.Field
               testID="recount-reason"

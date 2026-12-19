@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { Cart } from '../sale/cart';
+import { renderedClasses } from './fiber';
 import { blue, click, SaleHarness, sale, traits } from './sale-harness';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
@@ -26,6 +27,17 @@ const editor = () => screen.queryByTestId('line-record-editor');
 
 // Every test here opens the record form, a multi-form jsdom render that can pass 5 s on a CI runner (TallyUI#1572, as #913).
 describe('Cart line record editor', { timeout: 20_000 }, () => {
+  it('NK2: Name, SKU and Regular price use muted regular labels', () => {
+    addShirt();
+    openEditor();
+    for (const id of ['line-record-name', 'line-record-sku', 'line-record-price']) {
+      const classes = renderedClasses(document.getElementById(id)!);
+      expect(classes).toEqual(expect.arrayContaining(['font-normal', 'text-muted-foreground']));
+      expect(classes).not.toContain('font-medium');
+      expect(classes).not.toContain('text-foreground');
+    }
+  });
+
   describe('SKU cap', () => {
     function renderCart(caps: { custom?: number; product?: number }) {
       render(<SaleHarness>{(sale) => <Cart sale={sale} canEditPrice skuMaxLength={caps} />}</SaleHarness>);

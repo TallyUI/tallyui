@@ -113,7 +113,7 @@ describe('OpenSaleTabs', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     try {
       vi.setSystemTime(new Date('2026-11-17T12:00:00.000Z'));
-      renderTabs([sale('a', { awaitingStore: true, balanceDueMinor: 0, parkedAt: '2026-11-17T07:00:00Z' })]);
+      renderTabs([sale('a', { awaitingStore: true, balanceDueMinor: 0, openedAt: '2026-11-17T07:00:00Z' })]);
       expect(screen.queryByTestId('open-sale-tab-a-age')).toBeNull();
       expect(screen.getByTestId('open-sale-chip-a').textContent).toBe('Paid · awaiting store');
     } finally { vi.useRealTimers(); }
@@ -245,7 +245,7 @@ describe('OpenSaleTabs age', () => {
   afterEach(() => vi.useRealTimers());
 
   it("sets a parked tab's total and age one step up, at v2's key size", async () => {
-    renderTabs([sale('a', { parkedAt: '2026-11-17T07:00:00Z' }), sale('d', { current: true })]);
+    renderTabs([sale('a', { openedAt: '2026-11-17T07:00:00Z' }), sale('d', { current: true })]);
     await act(async () => {});
     const amount = renderedClassName(screen.getByTestId('open-sale-tab-a-amount'));
     const age = renderedClassName(screen.getByTestId('open-sale-tab-a-age'));
@@ -257,9 +257,9 @@ describe('OpenSaleTabs age', () => {
 
   it('shows the age in hours after the total once a parked sale has waited an hour', () => {
     renderTabs([
-      sale('a', { parkedAt: '2026-11-17T07:00:00Z' }),
-      sale('b', { parkedAt: '2026-11-17T11:30:00Z' }),
-      sale('c', { parkedAt: '2026-11-17T10:59:00Z' }),
+      sale('a', { openedAt: '2026-11-17T07:00:00Z' }),
+      sale('b', { openedAt: '2026-11-17T11:30:00Z' }),
+      sale('c', { openedAt: '2026-11-17T10:59:00Z' }),
       sale('d', { current: true }),
     ]);
     expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe('5 h');
@@ -269,38 +269,70 @@ describe('OpenSaleTabs age', () => {
     expect(screen.queryByTestId('open-sale-tab-d-age')).toBeNull();
   });
 
+  it('shows the age at exactly the threshold, as OpenSalesList', () => {
+    renderTabs([
+      sale('a', { openedAt: '2026-11-17T11:00:00Z' }),
+      sale('b', { openedAt: '2026-11-17T11:00:01Z' }),
+    ]);
+    expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe('1 h');
+    expect(screen.queryByTestId('open-sale-tab-b-age')).toBeNull();
+  });
+
+  it('ages a tab from when the sale was opened, not when it was parked (v2 date_created)', async () => {
+    renderTabs([
+      sale('a', { openedAt: '2026-11-17T10:00:00Z', parkedAt: '2026-11-17T11:50:00Z' }),
+      sale('b', { openedAt: '2026-11-17T11:50:00Z', parkedAt: '2026-11-17T07:00:00Z' }),
+    ]);
+    await act(async () => {});
+    expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe('2 h');
+    expect(screen.getByTestId('open-sale-tab-a-amount').textContent).toBe(`${eur(2250)} · 2 h`);
+    expect(screen.queryByTestId('open-sale-tab-b-age')).toBeNull();
+  });
+
+  it('the current tab ages too, as v2', async () => {
+    renderTabs([sale('a', { current: true, openedAt: '2026-11-17T09:00:00Z' })]);
+    await act(async () => {});
+    expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe('3 h');
+  });
+
+  it('a sale with no openedAt shows no age, whatever its parkedAt', async () => {
+    renderTabs([sale('a', { parkedAt: '2026-11-17T07:00:00Z' })]);
+    await act(async () => {});
+    expect(screen.queryByTestId('open-sale-tab-a-age')).toBeNull();
+  });
+
   it('ageWarningAfterMs moves the threshold', () => {
     const props = { currency: 'EUR', onSelect: vi.fn(), onNew: vi.fn() };
     const sales = [
-      sale('a', { parkedAt: '2026-11-17T11:30:00Z' }),
-      sale('b', { parkedAt: '2026-11-17T11:55:00Z' }),
+      sale('a', { openedAt: '2026-11-17T11:30:00Z' }),
+      sale('b', { openedAt: '2026-11-17T11:55:00Z' }),
     ];
     const { rerender } = render(<OpenSaleTabs {...props} sales={sales} ageWarningAfterMs={10 * 60_000} />);
     expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe('1 h');
     expect(screen.queryByTestId('open-sale-tab-b-age')).toBeNull();
 
-    rerender(<OpenSaleTabs {...props} sales={[sale('a', { parkedAt: '2026-11-17T10:00:00Z' })]} ageWarningAfterMs={3 * 3_600_000} />);
+    rerender(<OpenSaleTabs {...props} sales={[sale('a', { openedAt: '2026-11-17T10:00:00Z' })]} ageWarningAfterMs={3 * 3_600_000} />);
     expect(screen.queryByTestId('open-sale-tab-a-age')).toBeNull();
   });
 
   it('rounds to the nearest hour', () => {
-    renderTabs([sale('a', { parkedAt: '2026-11-17T09:20:00Z' })]);
+    renderTabs([sale('a', { openedAt: '2026-11-17T09:20:00Z' })]);
     expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe('3 h');
   });
 
   it('a partly paid tab shows its chip and no age', () => {
-    renderTabs([sale('a', { parkedAt: '2026-11-17T07:00:00Z', paidMinor: 1000, balanceDueMinor: 1250 })]);
+    renderTabs([sale('a', { openedAt: '2026-11-17T07:00:00Z', paidMinor: 1000, balanceDueMinor: 1250 })]);
     expect(screen.getByTestId('open-sale-chip-a')).not.toBeNull();
     expect(screen.queryByTestId('open-sale-tab-a-age')).toBeNull();
   });
 
-  it('an unparseable parkedAt shows no age', () => {
-    renderTabs([sale('a', { parkedAt: 'not a date' })]);
+  it('an unparseable openedAt shows no age', () => {
+    renderTabs([sale('a', { openedAt: 'not a date' })]);
     expect(screen.queryByTestId('open-sale-tab-a-age')).toBeNull();
   });
 
   it('the age appears when the minute tick crosses the hour', () => {
-    renderTabs([sale('a', { parkedAt: '2026-11-17T11:00:30Z' })]);
+    renderTabs([sale('a', { openedAt: '2026-11-17T11:00:30Z' })]);
     expect(screen.queryByTestId('open-sale-tab-a-age')).toBeNull();
     act(() => { vi.advanceTimersByTime(60_000); });
     expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe('1 h');

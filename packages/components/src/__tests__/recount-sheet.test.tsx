@@ -7,6 +7,7 @@ import { MoneyFormatProvider } from '@tallyui/core';
 import type { RecountResult } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { RecountSheet, type RecountSheetProps } from '../register/recount-sheet';
+import { renderedClasses } from './fiber';
 
 afterEach(cleanup);
 
@@ -56,6 +57,14 @@ const fillValid = () => {
 };
 
 describe('RecountSheet', () => {
+  it('NK2: the recount reason label uses regular text at the base size', () => {
+    show();
+    const classes = renderedClasses(screen.getByTestId('recount-reason-label'));
+    expect(classes).toEqual(expect.arrayContaining(['text-base', 'font-normal']));
+    expect(classes).not.toContain('text-sm');
+    expect(classes).not.toContain('font-medium');
+  });
+
   it('RS1: a tender only a correction added gets a field; every field starts empty', () => {
     show({ closure: closureOf({ corrections: [lateSale] }) });
     expect(screen.getByTestId('recount-sheet')).toBeTruthy();

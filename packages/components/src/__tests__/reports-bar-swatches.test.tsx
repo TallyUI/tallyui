@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { salesFigures, type ReportOrder, type SalesFigures } from '@tallyui/pos';
@@ -69,28 +69,40 @@ const figures: SalesFigures = {
   ],
 };
 
-const ids = ['payments', 'categories', 'brands', 'cashiers', 'taxes'];
-const swatches = ['bg-c1', 'bg-c2', 'bg-c3', 'bg-c4', 'bg-c5', 'bg-muted-foreground'];
+const foldedIds = ['payments', 'categories', 'brands', 'cashiers'];
+const swatches = ['bg-c1', 'bg-c2', 'bg-c3', 'bg-c4', 'bg-c5', 'bg-c5'];
+const taxSwatches = ['bg-c1', 'bg-c2', 'bg-c3', 'bg-c4', 'bg-c5', 'bg-c1'];
 const classes = (el: Element) => el.getAttribute('data-class')?.split(' ') ?? [];
 const legendClasses = (id: string, i: number) => classes(screen.getByTestId(`card-${id}-legend-${i}`).firstElementChild!);
 const renderCards = () => render(<SalesCards figures={figures} currency="EUR" cashierName={(id) => id} />);
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' });
 
 describe('Sales card swatches', () => {
-  it.each(ids)('RS1: %s legend uses the chart palette and muted Other', (id) => {
+  it.each(foldedIds)('RS1: %s legend uses the chart palette and c5 for Other', (id) => {
     renderCards();
     swatches.forEach((colour, i) => {
       const row = legendClasses(id, i);
       expect(row).toContain(colour);
-      for (const old of ['bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-destructive']) {
+      for (const old of ['bg-muted-foreground', 'bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-destructive']) {
         expect(row).not.toContain(old);
       }
     });
+    expect(within(screen.getByTestId(`card-${id}-legend-5`)).getByText('Other')).toBeTruthy();
   });
 
-  it.each(ids)('RS2: %s bar segments match their legend swatches', (id) => {
+  it('RS1: taxes cycle the chart palette and show every rate', () => {
     renderCards();
-    swatches.forEach((colour, i) => {
+    taxSwatches.forEach((colour, i) => {
+      expect(legendClasses('taxes', i).filter((name) => name.startsWith('bg-'))).toEqual([colour]);
+    });
+    expect(screen.getByTestId('card-taxes-legend-5').textContent).toContain('Tax F');
+    expect(screen.getByTestId('card-taxes').textContent).not.toContain('Other');
+  });
+
+  it.each([...foldedIds, 'taxes'])('RS2: %s bar segments match their legend swatches', (id) => {
+    renderCards();
+    const expected = id === 'taxes' ? taxSwatches : swatches;
+    expected.forEach((colour, i) => {
       const segment = classes(screen.getByTestId(`card-${id}-bar-${i}`));
       expect(segment).toContain(colour);
       expect(segment.filter((name) => name.startsWith('bg-'))).toEqual(legendClasses(id, i).filter((name) => name.startsWith('bg-')));
@@ -109,5 +121,14 @@ describe('Sales card swatches', () => {
   it('RS4: Where sold keeps the first chart colour for the in-store channel', () => {
     render(<SalesCards figures={base} currency="EUR" />);
     expect(legendClasses('where-sold', 0)).toContain('bg-c1');
+  });
+
+  it('RS5: a zero payment keeps its legend row without shifting later bar indices', () => {
+    const rows = figures.payments.rows.map((row) => row.method === 'bank' ? { ...row, amountMinor: 0 } : row);
+    render(<SalesCards figures={{ ...figures, payments: { ...figures.payments, rows } }} currency="EUR" />);
+    expect(screen.queryByTestId('card-payments-bar-2')).toBeNull();
+    expect(screen.getByTestId('card-payments-legend-2')).toBeTruthy();
+    expect(classes(screen.getByTestId('card-payments-bar-3'))).toContain('bg-c4');
+    expect(legendClasses('payments', 3)).toContain('bg-c4');
   });
 });
