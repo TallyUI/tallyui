@@ -33,7 +33,7 @@ export interface ProductEditSheetProps {
    * Woo and Vendure can pass the list `Cart` takes; Medusa passes `medusaTaxClassLabels(settings)`, which is display only. */
   taxClasses?: ReadonlyArray<{ id: string; label: string }>;
   /** v2's foot (its Sync): drawn at the start of a ruled bar under the tabs, with the sheet's own Close at the end.
-   * Absent: no foot, and the sheet renders as before. */
+   * Absent, or null, a boolean, '' or 0: no foot, and the sheet renders as before. */
   footer?: ReactNode;
   /** Default 'product-edit-sheet'. */
   testID?: string;
@@ -328,6 +328,9 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
     </Row>);
   }
 
+  // A footer that renders nothing (or a bare 0 / '' that native cannot draw outside Text) draws no foot.
+  const hasFooter = footer !== undefined && footer !== null && typeof footer !== 'boolean' && footer !== '' && footer !== 0;
+
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent side="right" showClose closeLabel={t('common.close')} testID={testID} className="max-w-160 flex-col px-0 pb-0">
       <DialogHeader className="flex-row items-center gap-2 px-6 pr-12">
@@ -340,7 +343,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
         value: 'edit', label: t('common.edit'),
         content: <ScrollView className="flex-1" contentContainerClassName="px-4 pb-6">{rows}</ScrollView>,
       }]} />
-      {footer !== undefined && footer !== null && footer !== false ? (
+      {hasFooter ? (
         <DialogFooter bordered testID={id('footer')} className="gap-2 px-4 pb-4 sm:items-center sm:justify-between">
           <View testID={id('footer-slot')} className="gap-2 sm:flex-row sm:flex-wrap">{footer}</View>
           <DialogClose asChild>

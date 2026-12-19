@@ -30,7 +30,7 @@ const [open, setOpen] = useState(false);
 ## Behaviour
 
 - **Opening:** the app mounts the sheet while it is open, usually from `RegisterBar`'s `cashier.onPress`. Dismissing it calls `onOpenChange(false)`.
-- **Header:** the cashier's small avatar (or initials on a primary disc), the name and a ✕ that calls `onOpenChange(false)` (hidden with `showHeaderClose={false}`). The `description` line shows as given; the app joins the store, the register (when there are several) and "since HH:mm" with " · ". Without it the line is hidden.
+- **Header:** the cashier's small avatar (or initials on a primary disc), the name and a ✕ that calls `onOpenChange(false)` (hidden with `showHeaderClose={false}`). For `description`, the app joins the store, the register (when there are several) and "since HH:mm" with " · ". With `signedInAt` (epoch ms), the line ends with the time on the till ("5 m" or "1 h 5 m"), ticking once a minute, as in v2's "US Store · since 15:00 · 5 m". Without `description`, the line shows just the age. Without either prop, the line is hidden.
 - **Your sales today:** the app's figure for the cashier's own sales on the store day, formatted in the given currency. With `salesToday.salesCount`, a line under the label reads "1 sale" or "`n` sales" (0 included). Without `salesToday` the row is hidden. The sheet does not compute the figure or the count.
 - **Drawer door:** with `drawer`, an "In the drawer" door sits under "Your sales today". It shows the app's figure: the expected cash, a blind count's number of sales, "—" while figures are pending, or "Register closed · last closure `{n}`". It also shows the opener line and the register verbs. Pressing it calls `drawer.onOpen` and leaves the sheet open, and `drawer.disabled` blocks it. The sheet computes nothing.
 - **Sign out:** an outline destructive button, on the left from 640 px, that calls `onSignOut`. It never closes the sheet itself: the app decides, for example after `SwitchConfirm` with `kind="signOut"`. `signOutDisabled` disables it while a payment or a switch is in progress.
@@ -45,6 +45,7 @@ const [open, setOpen] = useState(false);
 |------|------|---------|-------------|
 | `cashier` | `{ name: string; avatar?: string }` | required | The signed-in cashier |
 | `description` | `string` | --- | The header line, already joined; hidden when absent |
+| `signedInAt` | `number` | --- | When the cashier went on the till (epoch ms); the header line then ends with the time on the till, ticking once a minute |
 | `salesToday` | `{ amountMinor: number; currency: string; salesCount?: number }` | --- | "Your sales today" in integer minor units, with an optional sales count; hidden when absent |
 | `onSignOut` | `() => void` | required | Called when Sign out is pressed |
 | `signOutDisabled` | `boolean` | `false` | Disables Sign out |

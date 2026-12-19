@@ -1606,6 +1606,7 @@
 	"register_bar.open_panel": "Open register panel",
 	"register_bar.register_link": "Register ›",
 	"register_bar.cashier": "Cashier: {name}",
+	"register_bar.no_register": "No register",
 	"register_bar.close_not_finished": "Close not finished",
 	"register_bar.overdue": "Overdue",
 	"register_bar.register_closed": "Register closed",
