@@ -113,7 +113,7 @@ function VariationPopoverBlock() {
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, codePrefix, codeSuffix, onCodeMiss,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, query: queryProp, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], filterTerms, onFilterTermPress, inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
-  filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer, onSync, syncing = false, onClearAndSync,
+  filterBarAccessory, filterBarWrap, filterBarOrder, filterChipIcon, filterGroupIcon, footer, onSync, syncing = false, onClearAndSync,
   filterChipMenu, filterGroupMenu,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, resizableColumns = false, rowsSlot, tileFields, tileLayout = 'card', searchDebounceMs = 0, searchText }: {
   products: Doc[];
@@ -221,6 +221,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   filterBarAccessory?: ReactNode;
   /** With showFilterBar, the bar's pills wrap onto more lines instead of scrolling (ProductFilterBar `wrap`), e.g. at phone width. Default false. */
   filterBarWrap?: boolean;
+  /** With showFilterBar, one order across the chips (`filterChips`) and the term group pills (`termPills`), as ids
+   *  (ProductFilterBar `order`): e.g. the app's saved filter bar order, passed whole. Which pills show still comes from
+   *  `filterChips` and `termPills`. Absent: chips, then term groups. */
+  filterBarOrder?: readonly string[];
   /** With showFilterBar, an app glyph before a chip's label (ProductFilterBar `chipIcon`). */
   filterChipIcon?: (chip: ProductFilterChip) => ReactElement | null;
   /** With showFilterBar and termPills, an app glyph before a term group pill's label (ProductFilterBar `groupIcon`), keyed by group id. */
@@ -871,7 +875,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         {showFilterBar ? <ProductFilterBar value={filters} onChange={changeFilters}
           level={state.view !== 'table' && drillEntries.length > 0 ? 'variations' : 'products'}
           accessory={filterBarAccessory} terms={filterTerms} onTermPress={onFilterTermPress}
-          wrap={filterBarWrap} chipIcon={filterChipIcon} groupIcon={filterGroupIcon}
+          wrap={filterBarWrap} order={filterBarOrder} chipIcon={filterChipIcon} groupIcon={filterGroupIcon}
           chipMenu={filterChipMenu} groupMenu={filterGroupMenu}
           chips={filterChips.filter((chip) => (chip !== 'featured' || traits.getFeatured !== undefined)
             && (chip !== 'onSale' || traits.salePrices !== false)

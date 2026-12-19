@@ -39,6 +39,10 @@ The Tags chip opens a searchable list of `tags` (`{ value, label }`). A picked t
 
 In WCPOS v2, a long press on a filter chip, or a right-click on a computer, opens a small menu with **Hide from bar** and **Customise filter bar**. Pass `chipMenu` (built-in chips) and `groupMenu` (`termGroups` pills) to give a chip that menu: each returns the chip's `FilterChipMenuItem[]`, and each item is `key`, `label`, `onSelect` and an optional `destructive` flag, drawn in red, after a separator when it follows a plain item. The app owns the items and what they do, for example removing the chip from `chips` or `termGroups`. A press still toggles the chip or opens its picker, and a chip whose function returns an empty array has no menu.
 
+### One order
+
+WCPOS v2's Filter bar settings keep one list for all pills. Pass `order` with built-in chip ids and term group ids, for example `['tag', 'inStock', 'onSale']`. Unlisted pills follow in the usual order, with chips in `chips` order followed by groups in `termGroups` order.
+
 ### Saved filter buttons
 
 The app stores each saved button's filters and term picks itself, applies them through `value`/`onChange` (or `Catalogue`'s `filters` and `termPicks`), and draws the buttons here.
@@ -56,6 +60,7 @@ The app stores each saved button's filters and term picks itself, applies them t
 | `chips` | `readonly ProductFilterChip[]` | `PRODUCT_FILTER_CHIPS` | Chips to show, in this order |
 | `terms` | `Partial<Record<'category' \| 'tag' \| 'brand', ProductTermFilter>>` | — | Turns those term chips into searchable picker pills |
 | `termGroups` | `readonly (ProductTermFilter & { id: string; label: string; searchPlaceholder?: string })[]` | — | Extra searchable term pills after the built-in chips, one per group and in this order (e.g. one per Vendure facet) |
+| `order` | `readonly string[]` | — | Draw listed chip and group ids first, then remaining chips and groups in their original order. A shared id places the chip before the group. Unknown ids are ignored and visibility still comes from `chips` and `termGroups` |
 | `onTermPress` | `(chip: 'category' \| 'tag' \| 'brand') => void` | — | Opens the app's term picker for a term chip without `terms`; such chips are hidden without it |
 | `accessory` | `ReactNode` | — | Content at the end of the chip row, inside its horizontal scroll or wrapped row (e.g. the app's saved filter buttons and a Save as control). With `level` `'variations'` it is dimmed and inert as one block, as v2 dims saved quick filters. An empty accessory draws nothing. Pass elements, not bare text or numbers |
 | `wrap` | `boolean` | `false` | Draw the pills in a wrapping row instead of the horizontal scroll (v2 on a phone) |
