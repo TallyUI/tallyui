@@ -1,6 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 
 test.use({ viewport: { width: 1280, height: 800 } });
+
+// The menu's first frame is unpositioned at (0,0), so measure and press only once it sits under the +.
+async function settled(button: Locator, menu: Locator) {
+  await expect.poll(async () => {
+    const b = (await button.boundingBox())!;
+    const m = (await menu.boundingBox())!;
+    return Math.abs(m.x + m.width - (b.x + b.width));
+  }, { message: 'menu settled end-aligned under the +' }).toBeLessThanOrEqual(2);
+}
 
 test("M1 the + opens v2's add menu: a disabled Add new customer row, a rule, then four rows each with one glyph", async ({ page }) => {
   await page.goto('/pos/customer-dropdown');
@@ -8,6 +17,7 @@ test("M1 the + opens v2's add menu: a disabled Add new customer row, a rule, the
   await button.click();
   const menu = page.getByTestId('customer-dropdown-demo-add-menu');
   await expect(menu).toBeVisible();
+  await settled(button, menu);
 
   const rows = menu.getByRole('menuitem');
   const names = ['Add new customer', 'Add custom item', 'Add Fee', 'Add Discount', 'Add Shipping'];
@@ -32,10 +42,6 @@ test("M1 the + opens v2's add menu: a disabled Add new customer row, a rule, the
   const second = (await rows.nth(1).boundingBox())!;
   expect(first.y + first.height).toBeLessThanOrEqual(separator.y);
   expect(separator.y).toBeLessThanOrEqual(second.y);
-
-  const buttonBox = (await button.boundingBox())!;
-  const menuBox = (await menu.boundingBox())!;
-  expect(Math.abs(menuBox.x + menuBox.width - (buttonBox.x + buttonBox.width))).toBeLessThanOrEqual(2);
 });
 
 test('M2 pressing Add Fee closes the menu and records the row', async ({ page }) => {
@@ -49,8 +55,10 @@ test('M2 pressing Add Fee closes the menu and records the row', async ({ page })
 
 test('M3 pressing the disabled Add new customer row does nothing', async ({ page }) => {
   await page.goto('/pos/customer-dropdown');
-  await page.getByRole('button', { name: 'Add to cart' }).click();
+  const button = page.getByRole('button', { name: 'Add to cart' });
+  await button.click();
   const menu = page.getByTestId('customer-dropdown-demo-add-menu');
+  await settled(button, menu);
   await menu.getByRole('menuitem').first().click({ force: true });
   await expect(menu).toBeVisible();
   await expect(page.getByTestId('customer-dropdown-demo-menu-picked')).toHaveCount(0);
