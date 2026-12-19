@@ -174,6 +174,61 @@ describe('OrderDetail', () => {
     expect(screen.queryByTestId('order-detail-line-sub-1')).toBeNull();
   });
 
+  const discounted = { name: 'Watch', quantity: 1, unitPrice: '$82.80', originalUnitPrice: '$92.00', total: '$82.80' };
+  const struckClasses = ['line-through', 'text-xs', 'tabular-nums', 'text-muted-foreground/70'];
+
+  it('(OP1) on a wide window draws the struck original above the paid unit price in the Price cell', () => {
+    render(<OrderDetail {...base} lineItems={[discounted]} />);
+    const original = screen.getByTestId('order-detail-line-original-price-0');
+    const price = screen.getByTestId('order-detail-line-price-0');
+    expect(original.textContent).toBe('$92.00');
+    expect(original.dataset.class?.split(' ')).toEqual(expect.arrayContaining(struckClasses));
+    expect(original.parentElement).toBe(price.parentElement);
+    expect(original.compareDocumentPosition(price) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(price.textContent).toBe('$82.80');
+    expect(screen.queryByTestId('order-detail-line-sub-0')).toBeNull();
+  });
+
+  it('(OP2) on a phone draws "<paid> · <struck original>" in the sub-line', () => {
+    Object.assign(dimensions, { width: 360, height: 740 });
+    render(<OrderDetail {...base} lineItems={[discounted]} />);
+    const price = screen.getByTestId('order-detail-line-price-0');
+    const original = screen.getByTestId('order-detail-line-original-price-0');
+    expect(price.textContent).toBe('$82.80 · $92.00');
+    expect(price.contains(original)).toBe(true);
+    expect(original.textContent).toBe('$92.00');
+    expect(original.dataset.class?.split(' ')).toContain('line-through');
+    expect(within(screen.getByTestId('order-detail-items-head')).queryByText('Price')).toBeNull();
+  });
+
+  it.each([
+    ['equal to the unit price', '$82.80'],
+    ['absent', undefined],
+    ['empty', ''],
+  ])('(OP3) draws no struck price when originalUnitPrice is %s', (_, originalUnitPrice) => {
+    const line = { ...discounted, originalUnitPrice };
+    const { unmount } = render(<OrderDetail {...base} lineItems={[line]} />);
+    expect(screen.queryByTestId('order-detail-line-original-price-0')).toBeNull();
+    expect(screen.getByTestId('order-detail-line-price-0').textContent).toBe('$82.80');
+    unmount();
+    Object.assign(dimensions, { width: 360, height: 740 });
+    render(<OrderDetail {...base} lineItems={[line]} />);
+    expect(screen.queryByTestId('order-detail-line-original-price-0')).toBeNull();
+    expect(screen.getByTestId('order-detail-line-price-0').textContent).toBe('$82.80');
+  });
+
+  it('(OP4) draws no struck price without a unit price', () => {
+    const line = { name: 'Watch', quantity: 1, originalUnitPrice: '$92.00', total: '$82.80' };
+    const { unmount } = render(<OrderDetail {...base} lineItems={[line]} />);
+    expect(screen.queryByTestId('order-detail-line-original-price-0')).toBeNull();
+    expect(screen.queryByText('$92.00')).toBeNull();
+    unmount();
+    Object.assign(dimensions, { width: 360, height: 740 });
+    render(<OrderDetail {...base} lineItems={[line]} />);
+    expect(screen.queryByTestId('order-detail-line-original-price-0')).toBeNull();
+    expect(screen.queryByText('$92.00')).toBeNull();
+  });
+
   it('(PP4) a 768 x 480 window is wide', () => {
     Object.assign(dimensions, { width: 768, height: 480 });
     render(<OrderDetail {...base} lineItems={phoneLines} />);

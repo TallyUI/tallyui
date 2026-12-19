@@ -33,6 +33,22 @@ for (const size of SIZES) {
       expect((root!.x + root!.width) - (row!.x + row!.width)).toBeCloseTo(16, 0);
     });
 
+    test('a discounted line draws its original unit price struck through beside the paid one', async ({ page }) => {
+      await page.goto('/pos/order-detail');
+      const original = page.getByTestId('order-detail-line-original-price-0');
+      const price = page.getByTestId('order-detail-line-price-0');
+      await expect(original).toBeVisible();
+      await expect(original).toHaveText('$92.00');
+      await expect(price).toContainText('$82.80');
+      expect(await original.evaluate(el => getComputedStyle(el).textDecorationLine)).toContain('line-through');
+      const struck = await original.boundingBox();
+      const paid = await price.boundingBox();
+      expect(struck).not.toBeNull();
+      expect(paid).not.toBeNull();
+      if (size.width >= 768) expect(struck!.y).toBeLessThan(paid!.y);
+      else expect(struck!.x).toBeGreaterThan(paid!.x);
+    });
+
     test('View, then JSON with a closed nested object, then View again', async ({ page }) => {
       await page.goto('/pos/order-detail');
       await expect(page.getByTestId('order-detail-page')).toBeVisible();

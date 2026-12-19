@@ -169,9 +169,10 @@ export default function OrderDetailScreen() {
                 showOrderNumber={false}
                 status={shownStatus(shown.status)}
                 meta={['Today · 14:30', { text: 'US Store', emphasis: true }, CASHIER]}
+                // Literals that agree with the fixture order's lines (watch 8280 of 9200; bottle 1260 of 1400 for 2), not computed.
                 lineItems={[
-                  { name: 'Dash Digital Watch', quantity: 1, sku: '24-MG02', unitPrice: '$92.00', total: '$92.00', imageUrl: watchThumb },
-                  { name: 'Affirm Water Bottle', quantity: 2, sku: '24-UG06', unitPrice: '$7.00', total: '$14.00', imageUrl: bottleThumb },
+                  { name: 'Dash Digital Watch', quantity: 1, sku: '24-MG02', unitPrice: '$82.80', originalUnitPrice: '$92.00', total: '$82.80', imageUrl: watchThumb },
+                  { name: 'Affirm Water Bottle', quantity: 2, sku: '24-UG06', unitPrice: '$6.30', originalUnitPrice: '$7.00', total: '$12.60', imageUrl: bottleThumb },
                 ]}
                 subtotal="$106.00"
                 discount="-$10.60"

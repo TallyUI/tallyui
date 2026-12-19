@@ -21,6 +21,10 @@ export interface OrderDetailLineItem {
   sku?: string;
   /** Formatted unit price, drawn muted in the Price column; on a phone (window under 768 x 480) in the line's sub-line instead. */
   unitPrice?: string;
+  /** Formatted original unit price before the line's discount, drawn struck through and muted beside `unitPrice`: above it in the
+   * Price column, or after it in a phone's sub-line as "<unitPrice> · <struck>". Drawn only with a `unitPrice` and when the two
+   * strings differ; pass it only for a discounted line. The component compares strings and never computes it. */
+  originalUnitPrice?: string;
   /** The product image, in a 28 px muted thumbnail box beside the name. */
   imageUrl?: string;
 }
@@ -146,7 +150,12 @@ export function OrderDetail({
               <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_total')}</Text>
             </View>
           </View>
-          {lineItems.map((item, i) => (
+          {lineItems.map((item, i) => {
+            const original = item.unitPrice && item.originalUnitPrice && item.originalUnitPrice !== item.unitPrice ? item.originalUnitPrice : undefined;
+            const struck = original ? (
+              <Text testID={`order-detail-line-original-price-${i}`} className="text-xs tabular-nums text-muted-foreground/70 line-through">{original}</Text>
+            ) : null;
+            return (
             <View key={i} testID={`order-detail-line-${i}`}
               className={cn('flex-row items-center py-2.5', i < lineItems.length - 1 && 'border-b border-border/60')}>
               <View className="w-10">
@@ -169,7 +178,9 @@ export function OrderDetail({
                         </View>
                       ) : null}
                       {phone && item.unitPrice ? (
-                        <Text testID={`order-detail-line-price-${i}`} className="text-xs tabular-nums text-muted-foreground">{item.unitPrice}</Text>
+                        <Text testID={`order-detail-line-price-${i}`} className="text-xs tabular-nums text-muted-foreground">
+                          {item.unitPrice}{struck ? ' · ' : null}{struck}
+                        </Text>
                       ) : null}
                     </View>
                   ) : null}
@@ -177,6 +188,7 @@ export function OrderDetail({
               </View>
               {showPrice && !phone ? (
                 <View className="w-20 items-end">
+                  {struck}
                   {item.unitPrice ? (
                     <Text testID={`order-detail-line-price-${i}`} className="text-sm text-muted-foreground">{item.unitPrice}</Text>
                   ) : null}
@@ -186,7 +198,8 @@ export function OrderDetail({
                 <Text testID={`order-detail-line-total-${i}`} className="text-base font-bold text-foreground">{item.total}</Text>
               </View>
             </View>
-          ))}
+            );
+          })}
         </View>
 
         <View testID="order-detail-totals" className="-mx-4 gap-1 border-t border-border px-4 pt-3">
