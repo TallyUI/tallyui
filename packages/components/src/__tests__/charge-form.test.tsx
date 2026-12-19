@@ -4,7 +4,7 @@ import { MoneyFormatProvider } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { ChargeForm, type ChargeFormProps } from '../sale/charge-form';
-import { renderedClasses } from './fiber';
+import { ownClassName, renderedClasses } from './fiber';
 
 afterEach(() => cleanup());
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -149,6 +149,74 @@ describe('ChargeForm layout="dialog"', () => {
     expect(inline).not.toContain('min-h-11');
     expect(inline).toContain('py-2');
     expect(renderedClasses(screen.getByRole('textbox', { name: 'Amount' }).parentElement!)).not.toContain('min-h-11');
+  });
+
+  // v2 fee.jpg: Amount Includes Tax is a key row with a switch at the field column's right edge.
+  it('D-IT1: the dialog Amount Includes Tax is a key row with a switch, and applies amountIncludesTax', () => {
+    const onApply = vi.fn().mockReturnValue(null);
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" pricesIncludeTax={false} onApply={onApply} onClose={vi.fn()} />);
+    const row = screen.getByTestId('charge-form-row-includes-tax');
+    expect(within(row).getByText('Amount Includes Tax')).toBeTruthy();
+    expect(renderedClasses(row.firstElementChild!)).toContain('w-32');
+    expect(row.firstElementChild!.textContent).toBe('Amount Includes Tax');
+    const toggle = within(row).getByRole('switch', { name: 'Amount Includes Tax' });
+    expect(toggle.getAttribute('data-testid')).toBe('charge-form-includes-tax');
+    for (let node = toggle.parentElement; node && node !== row.parentElement; node = node.parentElement) {
+      expect(ownClassName(node).split(/\s+/)).not.toContain('bg-primary');
+    }
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    input('Amount', '1');
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Fee', amountMinor: 100,
+      taxStatus: undefined, taxClass: undefined, amountIncludesTax: true });
+  });
+
+  it('D-IT2: the dialog switch starts at the store mode, and a percent fee hides the row', () => {
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent pricesIncludeTax onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('switch', { name: 'Amount Includes Tax' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByTestId('charge-form-unit-percent'));
+    expect(screen.queryByTestId('charge-form-row-includes-tax')).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Amount Includes Tax' })).toBeNull();
+  });
+
+  // v2 fee.jpg: the $ / % toggle is one joined 112 px box; the selected half is bg-selected.
+  it('D-U1: the dialog unit toggle is one joined box and the selected half is tinted', () => {
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={vi.fn()} onClose={vi.fn()} />);
+    const group = screen.getByTestId('charge-form-unit');
+    expect(group.getAttribute('role')).toBe('group');
+    expect(renderedClasses(group)).toEqual(expect.arrayContaining(['w-28', 'border', 'overflow-hidden', 'min-h-11', 'rounded-md']));
+    const half = (which: 'amount' | 'percent') => {
+      const element = screen.getByTestId(`charge-form-unit-${which}`);
+      return { element, classes: ownClassName(element).split(/\s+/),
+        ink: renderedClasses(within(element).getByText(which === 'percent' ? '%' : '€')) };
+    };
+    const expectSelected = (selected: 'amount' | 'percent', other: 'amount' | 'percent') => {
+      expect(half(selected).classes).toContain('bg-selected');
+      expect(half(selected).ink).toContain('text-selected-foreground');
+      expect(half(selected).element.getAttribute('aria-selected')).toBe('true');
+      expect(half(other).classes).not.toContain('bg-selected');
+      expect(half(other).classes).not.toContain('bg-primary');
+      expect(half(other).ink).toContain('text-muted-foreground');
+      expect(half(other).element.getAttribute('aria-selected')).toBe('false');
+    };
+    expect(half('percent').classes).toContain('border-l');
+    expect(half('amount').classes).not.toContain('border-l');
+    expectSelected('amount', 'percent');
+    fireEvent.click(half('percent').element);
+    expectSelected('percent', 'amount');
+  });
+
+  it('D-U2: the inline form keeps the two-button unit toggle and the Pressable Amount Includes Tax', () => {
+    render(<ChargeForm currency="EUR" kind="fee" allowPercent pricesIncludeTax={false} onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByTestId('charge-form-unit')).toBeNull();
+    expect(screen.queryByTestId('charge-form-row-includes-tax')).toBeNull();
+    expect(ownClassName(screen.getByTestId('charge-form-unit-amount')).split(/\s+/)).toContain('bg-primary');
+    expect(ownClassName(screen.getByTestId('charge-form-unit-percent')).split(/\s+/)).toEqual(expect.arrayContaining(['bg-card', 'border']));
+    const toggle = screen.getByRole('switch', { name: 'Amount Includes Tax' });
+    expect(toggle.textContent).toBe('Amount Includes Tax');
+    expect(ownClassName(toggle).split(/\s+/)).toEqual(expect.arrayContaining(['bg-card', 'border']));
   });
 });
 
