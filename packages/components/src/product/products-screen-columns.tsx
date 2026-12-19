@@ -87,10 +87,11 @@ export function productsScreenColumns(
       <View testID="product-stock-status"><ProductStockBadge doc={doc} showAsOf={false} variant="plain" /></View>
     ) },
     { id: 'category', header: t('common.categories'), flex: 2, render: (doc) => <Text testID="product-categories" numberOfLines={1}>{traits.getCategoryNames(doc).join(', ') || '—'}</Text> },
-    // One Price column: ProductPrice draws a sale price with the price it replaces, from getPrices. v2's separate
-    // Regular and Sale price columns would need the deprecated getRegularPrice / getSalePrice, so they are left out.
+    // One Price column: ProductPrice draws a sale price with the price it replaces, from getPrices, and v2's min - max
+    // range when variant prices differ. v2's separate Regular and Sale price columns would need the deprecated
+    // getRegularPrice / getSalePrice, so they are left out.
     { id: 'price', header: t('common.price'), flex: 1.5, align: 'right',
-      render: (doc) => <ProductPrice doc={doc} currencySymbol={options?.currencySymbol} className="font-normal text-foreground" /> },
+      render: (doc) => <ProductPrice doc={doc} currencySymbol={options?.currencySymbol} variantPrices="range" className="font-normal text-foreground" /> },
   ];
   if (edit) {
     const props = { edit, traits, context, currencySymbol: options?.currencySymbol };

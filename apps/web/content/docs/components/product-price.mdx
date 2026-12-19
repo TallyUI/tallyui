@@ -26,6 +26,7 @@ Handles sale prices automatically — regular prices use `text-price`, sale pric
 | `locale` | `string` | runtime locale | BCP 47 locale for number formatting |
 | `currencySymbol` | `string` | `'$'` | Currency symbol to prepend |
 | `showFromPrice` | `boolean` | `true` | Show the lowest price, formatted by `formatFrom`, when variant prices differ |
+| `variantPrices` | `'from' \| 'range'` | `'from'` | How differing variant prices show: `from` the lowest, or v2's Products screen range, lowest - highest, right-justified and wrapping |
 | `formatFrom` | `(price: string) => string` | `` (price) => `from ${price}` `` | Formats the lowest price when variant prices differ, for languages whose word order puts the label after the price |
 | `fromLabel` | `string` | — | **Deprecated.** Use `formatFrom`. Label shown before the lowest price when given and `formatFrom` is not |
 | `showWas` | `boolean` | `true` | Show the price a sale replaces, struck through; `false` renders an on-sale price like a regular one |
@@ -44,6 +45,9 @@ shown in that case.
 ```tsx
 // Variants priced €10.00 and €11.00 render "from €10.00"
 <ProductPrice doc={productDocument} />
+
+// The Products screen's range: "€10.00 - €11.00"
+<ProductPrice doc={productDocument} variantPrices="range" />
 
 // Opt out and always show the default variant's price
 <ProductPrice doc={productDocument} showFromPrice={false} />
