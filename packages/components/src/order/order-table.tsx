@@ -24,6 +24,8 @@ const SKELETON_ROW_HEIGHT = 48;
 
 // Place column content horizontally inside column-direction Views.
 const ALIGN = { left: 'items-start', center: 'items-center', right: 'items-end' } as const;
+// The stretched button carries the head's alignment (v2 header.tsx:37-48).
+const JUSTIFY = { left: 'justify-start', center: 'justify-center', right: 'justify-end' } as const;
 
 /** A day heading in the list data; a class so `instanceof` tells it from any host row. */
 class DayItem { constructor(readonly key: string, readonly label: string, readonly rowId: string) {} }
@@ -109,6 +111,7 @@ export function OrderTable<Row>({
   const styleOf = (column: OrderTableColumn<Row>) => resizableColumns && column.width === undefined
     ? columnWidths.style(column.id, column.flex ?? 1) : columnStyle(column);
   const [internalSort, setInternalSort] = useState(defaultSort);
+  const [hoveredSort, setHoveredSort] = useState<string | null>(null);
   const [skeletonHeight, setSkeletonHeight] = useState(0);
   const activeSort = sort ?? internalSort;
   const rows = sortItems ? sortProducts([...items], activeSort,
@@ -167,11 +170,20 @@ export function OrderTable<Row>({
                 {column.sortValue ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('order_table.sort_by', { column: column.header })}
                     testID={`${testID}-sort-${column.id}`} onPress={() => changeSort(column.id)}
-                    className="flex-row items-center gap-1">
+                    onHoverIn={() => setHoveredSort(column.id)}
+                    onHoverOut={() => setHoveredSort((current) => (current === column.id ? null : current))}
+                    className={cn('flex-1 flex-row items-center gap-1 self-stretch', column.align && JUSTIFY[column.align])}>
                     <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>
+                    {/* v2 sort-icon/index.tsx:21 uses the foreground color for the active sort. */}
                     {active ? (
-                      <View testID={`${testID}-sort-${column.id}-${activeSort.dir}`} className="text-muted-foreground"
+                      <View testID={`${testID}-sort-${column.id}-${activeSort.dir}`} className="text-foreground"
                         style={activeSort.dir === 'asc' ? { transform: [{ rotate: '180deg' }] } : undefined}>
+                        <ChevronDownIcon size={14} className="text-foreground" />
+                      </View>
+                    ) : null}
+                    {!active && hoveredSort === column.id ? (
+                      <View testID={`${testID}-sort-${column.id}-hover`} className="text-muted-foreground"
+                        style={{ transform: [{ rotate: '180deg' }] }}>
                         <ChevronDownIcon size={14} className="text-muted-foreground" />
                       </View>
                     ) : null}
