@@ -31,7 +31,8 @@ DialogOverlay.displayName = 'DialogOverlay';
 // WCPOS v2's dialog surface is bg-card.
 const SIDE_CLASS = {
   center: 'z-50 w-full max-w-lg gap-4 rounded-lg border border-border bg-card p-6 shadow-lg',
-  left: 'fixed left-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-r border-border bg-card p-6 shadow-lg',
+  // v2's left sheets (Add Fee, Add Discount: fee.jpg, coupon.jpg) sit their title, body and footer 16 px in.
+  left: 'fixed left-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-r border-border bg-card p-4 shadow-lg',
   right: 'fixed right-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-l border-border bg-card p-6 shadow-lg',
 } as const;
 
@@ -50,7 +51,8 @@ const DialogContent = React.forwardRef<
   const { mounted, scrim, panel } = useOverlayMotion(open, true, side === 'center' ? DIALOG_MOTION : SHEET_MOTION);
   const [width, setWidth] = React.useState(() => Dimensions.get('window').width);
   const close = showClose ? (
-    <View className="absolute right-4 top-4">
+    // v2's X is level with the title: the left sheet's p-4 lifts its title 8 px, so its X sits 8 px higher too (top-2).
+    <View className={`absolute right-4 ${side === 'left' ? 'top-2' : 'top-4'}`}>
       <DialogClose asChild>
         <IconButton variant="ghost" size="sm" testID={props.testID ? `${props.testID}-close` : 'dialog-close'} accessibilityLabel={closeLabel}><XIcon size={18} /><MinTargetBand square /></IconButton>
       </DialogClose>

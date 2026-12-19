@@ -57,10 +57,53 @@ describe('ChargeForm layout="dialog"', () => {
     const onApply = vi.fn().mockReturnValue(null);
     render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={onApply} onClose={vi.fn()} />);
     fireEvent.click(screen.getByTestId('charge-form-unit-percent'));
-    expect(screen.getByTestId('charge-form-currency').textContent).toBe('%');
+    // The unit shows on the toggle only: the dialog's amount box has no symbol of its own.
+    expect(screen.queryByTestId('charge-form-currency')).toBeNull();
+    expect(screen.getByTestId('charge-form-unit-percent').getAttribute('aria-selected')).toBe('true');
     input('Amount', '10');
     click('Add to Cart');
     expect(onApply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ percent: 10, amountMinor: 0 }));
+  });
+
+  // Money pin: the amount box's look changes, the charge each unit sends does not.
+  it('P1: the dialog fee with the unit toggle applies 12.50 as money and as a percent exactly', () => {
+    const onApply = vi.fn().mockReturnValue(null);
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={onApply} onClose={vi.fn()} />);
+    input('Amount', '12.50');
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Fee', amountMinor: 1250, taxStatus: undefined, taxClass: undefined });
+    cleanup();
+    const onPercent = vi.fn().mockReturnValue(null);
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={onPercent} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('charge-form-unit-percent'));
+    input('Amount', '12.50');
+    click('Add to Cart');
+    expect(onPercent).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Fee', amountMinor: 0, percent: 12.5,
+      taxStatus: undefined, taxClass: undefined });
+  });
+
+  // v2 fee.jpg: beside the $ / % toggle the Amount box shows right-aligned digits and a muted zero, no symbol.
+  it.each([['EUR', '0.00'], ['JPY', '0']] as const)('A1: with the unit toggle the %s amount box has no symbol, a %s placeholder and right-aligned digits',
+    (currency, zero) => {
+      render(<ChargeForm currency={currency} kind="fee" layout="dialog" allowPercent onApply={vi.fn()} onClose={vi.fn()} />);
+      const amount = () => screen.getByRole('textbox', { name: 'Amount' });
+      expect(screen.queryByTestId('charge-form-currency')).toBeNull();
+      expect(amount().getAttribute('placeholder')).toBe(zero);
+      expect(renderedClasses(amount())).toContain('text-right');
+      fireEvent.click(screen.getByTestId('charge-form-unit-percent'));
+      expect(amount().getAttribute('placeholder')).toBe(zero);
+      expect(screen.queryByTestId('charge-form-currency')).toBeNull();
+    });
+
+  it.each([
+    ['fee without allowPercent', { kind: 'fee' }],
+    ['shipping with allowPercent', { kind: 'shipping', allowPercent: true }],
+  ] as const)('A2: a dialog %s keeps the symbol in the box, no placeholder, left-aligned', (_, props) => {
+    render(<ChargeForm currency="EUR" layout="dialog" {...props} onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByTestId('charge-form-currency').textContent).toBe('€');
+    const amount = screen.getByRole('textbox', { name: 'Amount' });
+    expect(amount.hasAttribute('placeholder')).toBe(false);
+    expect(renderedClasses(amount)).not.toContain('text-right');
   });
 
   it('L5: defaults to the inline heading, stacked fields and submit before Cancel', () => {

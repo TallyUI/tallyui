@@ -1,3 +1,4 @@
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { parityShot } from './parity-shot';
 
@@ -304,4 +305,59 @@ test('(shots) the empty Coupon tab, light and dark', async ({ page }) => {
     await page.waitForTimeout(400);
     await page.screenshot({ path: parityShot(`${DIR}/tallyui-coupon-empty-${colorScheme}.jpg`), type: 'jpeg', quality: 70 });
   }
+});
+
+// v2 coupon.jpg: the left sheet is 16 px in. Insets are read from the sheet's inner edges (its 1 px border-r is outside them).
+test('(E16) the title and the Quick discount segment sit 16 px from the left, each footer submit 16 px from the right', async ({ page }) => {
+  await page.getByTestId('open-add-discount').click();
+  const dialog = page.getByTestId('add-discount-dialog');
+  await expect(page.getByTestId('add-discount-submit')).toBeVisible();
+  const measure = (submit: string) => dialog.evaluate((panel, id) => {
+    const left = panel.getBoundingClientRect().left + panel.clientLeft;
+    const right = left + panel.clientWidth;
+    const title = [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === 'Add Discount'
+      && !node.closest('[data-testid="add-discount-submit"]'))!;
+    return {
+      title: Math.round(title.getBoundingClientRect().left - left),
+      // The segmented control's outer edge: the Quick segment itself sits inside the group's 1 px border.
+      quick: Math.round(panel.querySelector('[data-testid="add-discount-kind-quick"]')!.parentElement!.getBoundingClientRect().left - left),
+      submit: Math.round(right - panel.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().right),
+    };
+  }, submit);
+  await expect.poll(() => measure('add-discount-submit'), { message: 'Quick discount insets' }).toEqual({ title: 16, quick: 16, submit: 16 });
+  await page.getByTestId('add-discount-kind-coupon').click();
+  await expect(page.getByTestId('add-coupon-submit')).toBeVisible();
+  await expect.poll(() => measure('add-coupon-submit'), { message: 'Coupon insets' }).toEqual({ title: 16, quick: 16, submit: 16 });
+});
+
+// Review shots: always in the test's output folder; copied to the directory CHARGE_SHEET_SHOTS names, when set, so CI never writes there.
+async function sheetShot(page: Page, name: string) {
+  const path = test.info().outputPath(`${name}.png`);
+  await page.screenshot({ path });
+  const dir = process.env.CHARGE_SHEET_SHOTS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(path, `${dir}/tallyui-${name}.png`);
+}
+
+async function openQuick(page: Page) {
+  await page.getByTestId('open-add-discount').click();
+  const dialog = page.getByTestId('add-discount-dialog');
+  await expect(page.getByTestId('add-discount-submit')).toBeVisible();
+  await expect.poll(async () => Math.abs((await dialog.boundingBox())!.x), { message: 'sheet settled at the left edge' }).toBeLessThanOrEqual(1);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(400);
+}
+
+test('(E17) shot: the open sheet at 1280x800', async ({ page }) => {
+  await openQuick(page);
+  await sheetShot(page, 'add-discount-1280x800');
+});
+
+test.describe('360x740 shot', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+  test('(E17) shot: the open sheet at 360x740', async ({ page }) => {
+    await openQuick(page);
+    await sheetShot(page, 'add-discount-360x740');
+  });
 });

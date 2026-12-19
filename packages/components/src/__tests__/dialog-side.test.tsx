@@ -15,11 +15,11 @@ vi.mock('react-native', async (importOriginal) => {
 
 afterEach(() => cleanup());
 
-function classesOf(side?: 'center' | 'left' | 'right'): string[] {
+function classesOf(side?: 'center' | 'left' | 'right', showClose?: boolean): string[] {
   render(
     <>
       <Dialog open onOpenChange={() => {}}>
-        <DialogContent side={side} testID="content"><DialogTitle>Content</DialogTitle></DialogContent>
+        <DialogContent side={side} showClose={showClose} testID="content"><DialogTitle>Content</DialogTitle></DialogContent>
       </Dialog>
       <PortalHost />
     </>,
@@ -41,6 +41,23 @@ describe('DialogContent side', () => {
     expect(classes).toEqual(expect.arrayContaining(['right-0', 'h-full', 'border-l']));
     expect(classes).not.toContain('left-0');
     expect(classes).not.toContain('left-1/2');
+  });
+
+  // v2's left sheets (Add Fee fee.jpg, Add Discount coupon.jpg) are 16 px in; the right sheet keeps 24 px.
+  it('side="left" is 16 px in and side="right" keeps p-6', () => {
+    const left = classesOf('left');
+    expect(left).toContain('p-4');
+    expect(left).not.toContain('p-6');
+    cleanup();
+    expect(classesOf('right')).toContain('p-6');
+  });
+
+  // The X stays level with the title: the left sheet's p-4 title is 8 px higher, so its X is top-2; the right sheet keeps top-4.
+  it.each([['left', 'top-2', 'top-4'], ['right', 'top-4', 'top-2']] as const)('the %s sheet\'s close X wrapper is %s', (side, has, hasNot) => {
+    classesOf(side, true);
+    const wrapper = (screen.getByTestId('content-close').closest('[data-class~="right-4"]')?.getAttribute('data-class') ?? '').split(/\s+/);
+    expect(wrapper).toEqual(expect.arrayContaining(['absolute', 'right-4', has]));
+    expect(wrapper).not.toContain(hasNot);
   });
 
   it('with side omitted it is centred', () => {

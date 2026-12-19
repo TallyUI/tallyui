@@ -439,9 +439,9 @@ describe('DiscountForm coupon tab', () => {
 
   it('(L3) extends both footer rules while keeping their actions inset', () => {
     renderTabs();
-    expect(classes(submit().parentElement!)).toEqual(expect.arrayContaining(['-mx-6', 'px-6']));
+    expect(classes(submit().parentElement!)).toEqual(expect.arrayContaining(['-mx-4', 'px-4']));
     press('add-discount-kind-quick');
-    expect(classes(screen.getByTestId('add-discount-submit').parentElement!)).toEqual(expect.arrayContaining(['-mx-6', 'px-6']));
+    expect(classes(screen.getByTestId('add-discount-submit').parentElement!)).toEqual(expect.arrayContaining(['-mx-4', 'px-4']));
   });
 
   it('(K1) switches Apply from the selected palette to primary when a coupon is picked', () => {
