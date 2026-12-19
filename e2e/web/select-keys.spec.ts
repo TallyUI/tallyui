@@ -14,7 +14,7 @@ test('SE1 navigate the fruit options and select Cherry by keyboard', async ({ pa
   await trigger.focus();
   await page.keyboard.press('Enter');
   const apple = page.getByRole('option', { name: 'Apple' });
-  const list = page.getByRole('list').filter({ has: apple });
+  const list = page.getByRole('listbox').filter({ has: apple });
   await expect(list).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(apple).toBeFocused();
@@ -43,7 +43,7 @@ test('SE2 ArrowDown opens on Medium and Escape returns focus to the Fixed Width 
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('option', { name: 'Large', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('list').filter({ has: medium })).toHaveCount(0);
+  await expect(page.getByRole('listbox').filter({ has: medium })).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
 
@@ -59,10 +59,10 @@ test('SE3 choose a Shipping Method by keyboard in Add charge', async ({ page }) 
   await method.focus();
   await page.keyboard.press('ArrowDown');
   const flatRate = page.getByTestId('charge-form-method-flat_rate');
-  await expect(page.getByRole('list').filter({ has: flatRate })).toBeFocused();
+  await expect(page.getByRole('listbox').filter({ has: flatRate })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(flatRate).toBeFocused();
-  await expectListUnder(method, page.getByRole('list').filter({ has: flatRate }));
+  await expectListUnder(method, page.getByRole('listbox').filter({ has: flatRate }));
   await page.screenshot({ path: 'test-results/select-keys-shipping.png' });
   await page.keyboard.press('Enter');
   await expect(method).toHaveText('Flat rate');
@@ -75,7 +75,7 @@ test('SE4 Tab and Shift+Tab keep focus in the open fruit list', async ({ page })
   await trigger.focus();
   await page.keyboard.press('Enter');
   const apple = page.getByRole('option', { name: 'Apple' });
-  const list = page.getByRole('list').filter({ has: apple });
+  const list = page.getByRole('listbox').filter({ has: apple });
   await expect(list).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(apple).toBeFocused();

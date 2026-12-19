@@ -48,7 +48,7 @@ describe('Select keyboard navigation on web', () => {
   it('SK1 opens with focus on the list when there is no value', () => {
     renderSelect();
     const list = screen.getByTestId('list');
-    expect(list.getAttribute('role')).toBe('list');
+    expect(list.getAttribute('role')).toBe('listbox');
     expect(document.activeElement).toBe(list);
   });
 

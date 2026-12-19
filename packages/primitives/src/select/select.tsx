@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+  Platform,
   Pressable,
   Text,
   View,
@@ -305,7 +306,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
   return (
     <Component
       ref={ref}
-      role="list"
+      role={Platform.OS === 'web' ? 'listbox' : 'list'}
       aria-modal={true}
       style={[positionStyle, triggerPosition ? { minWidth: triggerPosition.width } : null, style]}
       onLayout={onLayout}
@@ -350,7 +351,9 @@ const Item = React.forwardRef<View, ItemProps>(function Item(
       <Component
         ref={ref}
         role="option"
-        aria-checked={value?.value === itemValue}
+        {...(Platform.OS === 'web'
+          ? { 'aria-selected': value?.value === itemValue }
+          : { 'aria-checked': value?.value === itemValue })}
         aria-disabled={disabled || undefined}
         onPress={onPress}
         disabled={disabled || undefined}
