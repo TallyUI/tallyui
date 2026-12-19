@@ -17,6 +17,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessibilityInfo } from 'react-native';
 import { ClosureSheet } from '../register/closure-sheet';
+import { ownClassName } from './fiber';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 import { closeSession, closureCommand, recordMovement, registerCommandCollection, writeClosure, type Closure, type PosOrder, type RegisterCommandCollection } from '@tallyui/pos';
 import type { TaxRounding } from '@tallyui/core';
@@ -250,6 +251,17 @@ it('renders no print button without onPrint, and calls onPrint, showing a busy s
   resolvePrint();
   await waitFor(() => expect(screen.getByTestId('closure-print').textContent).not.toBe('Printing…'));
   expect(onPrint).toHaveBeenCalledTimes(1);
+});
+
+it('CS-LG: the dialog close draws Print and Done at the lg commit size', async () => {
+  await closeWithCount(10000);
+  await renderClosure(undefined, vi.fn());
+  for (const id of ['closure-print', 'closure-done']) {
+    const classes = ownClassName(screen.getByTestId(id)).split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['h-14', 'px-6']));
+    expect(classes).not.toContain('min-h-14');
+    expect(classes).not.toContain('min-h-11');
+  }
 });
 
 it('shows a failed print as its own message', async () => {

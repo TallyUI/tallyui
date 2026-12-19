@@ -416,10 +416,10 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         {/* Below the tile list, not inside it: at phone height the tiles alone can push these past the fold,
             and the Front desk asked for Close to stay reachable without hunting; a host too short for both scrolls the frame. */}
         <View className="flex-row justify-end gap-2 border-t border-border p-4">
-          {onCancel && <Button testID="count-cancel" variant="outline" className="min-h-14" disabled={busy} onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>}
+          {onCancel && <Button testID="count-cancel" variant="outline" size="lg" disabled={busy} onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>}
           <Button
             testID="count-close"
-            className="min-h-14"
+            size="lg"
             disabled={!valid || otherTendersInvalid || busy}
             onPress={onClose}
           >
