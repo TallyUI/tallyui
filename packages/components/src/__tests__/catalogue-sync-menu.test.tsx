@@ -271,4 +271,36 @@ describe('Catalogue sync menu', () => {
     expect(primitive).toBeDefined();
     expect(primitive!.memoizedProps!.tabIndex).toBe(-1);
   });
+
+  it('CSM15 Clear and Refresh drops a stored category before the category list loads', () => {
+    const stored = { ...props, categoryBrowse: 'tiles' as const, defaultViewState: { categoryId: 'pcat_hats' }, onSync: vi.fn() };
+    const control = vi.fn();
+    const { rerender, unmount } = render(<><Catalogue {...stored} categories={[]} onClearAndSync={control} /><PortalHost /></>);
+    expect(screen.queryByTestId('category-level-parent')).toBeNull();
+    rerender(<><Catalogue {...stored} categories={categories} onClearAndSync={control} /><PortalHost /></>);
+    expect(screen.getByTestId('category-level-parent')).toBeTruthy();
+    unmount();
+
+    const onClearAndSync = vi.fn();
+    const main = render(<><Catalogue {...stored} categories={[]} onClearAndSync={onClearAndSync} /><PortalHost /></>);
+    fireEvent.contextMenu(screen.getByTestId('catalogue-sync'));
+    fireEvent.click(screen.getByTestId('catalogue-sync-menu-clear'));
+    main.rerender(<><Catalogue {...stored} categories={categories} onClearAndSync={onClearAndSync} /><PortalHost /></>);
+    expect(screen.queryByTestId('category-level-parent')).toBeNull();
+    expect(screen.getByTestId('category-tile-pcat_hats')).toBeTruthy();
+    expect(onClearAndSync).toHaveBeenCalledTimes(1);
+  }, 20_000);
+
+  it('CSM16 Clear and Refresh leaves the category before it calls onClearAndSync', () => {
+    const onStateChange = vi.fn();
+    const onClearAndSync = vi.fn();
+    render(<><Catalogue {...props} categoryBrowse="tiles" onSync={vi.fn()} onStateChange={onStateChange}
+      onClearAndSync={onClearAndSync} /><PortalHost /></>);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    fireEvent.contextMenu(screen.getByTestId('catalogue-sync'));
+    fireEvent.click(screen.getByTestId('catalogue-sync-menu-clear'));
+    const index = onStateChange.mock.calls.findIndex(([state]) => state.categoryId === null);
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(onStateChange.mock.invocationCallOrder[index]).toBeLessThan(onClearAndSync.mock.invocationCallOrder[0]);
+  });
 });
