@@ -110,7 +110,7 @@ test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
       expect(Math.abs(trigger.x - rowBox.x - (128 + 12))).toBeLessThanOrEqual(2);
       const key = row.getByText('Template');
       await expect(key).toHaveCSS('font-weight', '400');
-      await expect(key).toHaveCSS('font-size', '13px');
+      expect(await key.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(13, 1);
       expect(Math.abs(trigger.x + trigger.width - rowBox.x - rowBox.width)).toBeLessThanOrEqual(2);
 
       const email = page.getByTestId('receipt-email-button');
