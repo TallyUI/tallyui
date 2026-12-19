@@ -149,6 +149,25 @@ describe('OpenSaleTabs', () => {
     fireEvent.click(screen.getByTestId('new-sale-tab'));
     expect(blank.onNew).not.toHaveBeenCalled();
   });
+
+  it('+ on the blank cart calls onNewWhenBlank and not onNew; on a live sale onNew and not onNewWhenBlank', () => {
+    const onSelect = vi.fn();
+    const onNew = vi.fn();
+    const onNewWhenBlank = vi.fn();
+    render(<OpenSaleTabs sales={[sale('a')]} currency="EUR" onSelect={onSelect} onNew={onNew} onNewWhenBlank={onNewWhenBlank} />);
+    const cell = screen.getByTestId('new-sale-tab');
+    fireEvent.click(cell);
+    expect(onNewWhenBlank).toHaveBeenCalledTimes(1);
+    expect(onNew).not.toHaveBeenCalled();
+    fireEvent.keyDown(cell, { key: ' ' });
+    expect(onNewWhenBlank).toHaveBeenCalledTimes(2);
+    cleanup();
+    onNewWhenBlank.mockClear();
+    render(<OpenSaleTabs sales={[sale('a'), sale('b', { current: true })]} currency="EUR" onSelect={onSelect} onNew={onNew} onNewWhenBlank={onNewWhenBlank} />);
+    fireEvent.click(screen.getByTestId('new-sale-tab'));
+    expect(onNew).toHaveBeenCalledTimes(1);
+    expect(onNewWhenBlank).not.toHaveBeenCalled();
+  });
 });
 
 describe('OpenSaleTabs arrow keys (web)', () => {

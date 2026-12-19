@@ -73,7 +73,8 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
       </View>
       <OpenSaleTabs sales={sales} currency="EUR" onShowAll={() => setShowingAll((open) => !open)} showingAll={showingAll}
         onSelect={(id) => { setShowingAll(false); void sale.switchSale(id); }}
-        onNew={() => { setShowingAll(false); void sale.switchSale(null); }} />
+        onNew={() => { setShowingAll(false); void sale.switchSale(null); }}
+        onNewWhenBlank={() => setShowingAll(false)} />
     </View>}
     browseSlot={<Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} statusText="2 products"
       onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />} />;
