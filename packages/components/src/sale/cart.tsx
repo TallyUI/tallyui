@@ -248,7 +248,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         ]} /> : undefined}
       priceSlot={pricePopover && !readOnly ? <LinePopover kind="price" lineName={line.name} currency={order.currency} value={line.unitPriceMinor}
         regularValue={line.regularUnitPriceMinor} actions={[{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }]}
-        quickDiscounts={quickDiscounts} textClassName="text-right text-muted-foreground" onApply={(amount) => applyPrice(line, amount)}
+        quickDiscounts={quickDiscounts} textClassName="text-right text-base text-muted-foreground" onApply={(amount) => applyPrice(line, amount)}
         commit={lineCommit} onCloseRefused={(message) => setPriceError({ lineId: line.id, message })} /> : undefined} wrapTotal={wrapTotal} />}
     </Strip>
     {line.unavailable ? <Text testID={`cart-line-${line.id}-unavailable`} className="px-3 text-sm text-destructive">{t(unavailableKey)}</Text> : null}
