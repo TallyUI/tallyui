@@ -38,7 +38,7 @@ test('S2: the movement sheet keypad enters a Paid in amount', async ({ page }) =
 });
 
 test('S3: Paid in from the register panel shows the movement keypad', async ({ page }) => {
-  await page.goto('/pos/register/panel');
+  await page.goto('/pos/register/panel?dialog=1');
   await expect(page.getByTestId('register-panel')).toBeVisible();
   await page.getByTestId('register-panel-paid-in').click();
   await expect(page.getByTestId('movement-keypad')).toBeVisible();

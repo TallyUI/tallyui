@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 // into the step when it opens and back to its trigger when it closes.
 test.describe('RegisterPanel inline movement step', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/pos/register/panel?inline=1');
+    await page.goto('/pos/register/panel?dialog=1&inline=1');
     await expect(page.getByTestId('register-panel')).toBeVisible();
   });
 
@@ -46,7 +46,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 740 
   test.describe(`RegisterPanel side sheet at ${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport });
     test('side edges', async ({ page }) => {
-      await page.goto('/pos/register/panel?side=1');
+      await page.goto('/pos/register/panel');
       const sheet = page.getByTestId('register-panel');
       await expect.poll(async () => {
         const box = (await sheet.boundingBox())!;
