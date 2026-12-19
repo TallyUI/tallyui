@@ -8,7 +8,7 @@ import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { ProductEditSheet } from '../product/product-edit-sheet';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
-import { ownClassName, renderedProp } from './fiber';
+import { findFiber, ownClassName, renderedProp } from './fiber';
 
 const ID = 'product-edit-sheet';
 const doc = { id: 'mug', title: 'Mug', status: 'published', categories: [{ id: 'c1', name: 'Cups' }], variants: [{ id: 'grey', title: 'Grey',
@@ -327,6 +327,12 @@ describe('ProductEditSheet', () => {
     expectNoFooter();
     rerender(sheet(edit, true, { footer: null }));
     expectNoFooter();
+    rerender(sheet(edit, true, { footer: 0 }));
+    expectNoFooter();
+    rerender(sheet(edit, true, { footer: '' }));
+    expectNoFooter();
+    rerender(sheet(edit, true, { footer: true }));
+    expectNoFooter();
   });
 
   it('ES-F2 draws the slot before its own Close in a ruled foot, for product and variant', () => {
@@ -339,6 +345,9 @@ describe('ProductEditSheet', () => {
       expect(slot.contains(screen.getByTestId('app-sync'))).toBe(true);
       expect(slot.compareDocumentPosition(close)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(close.textContent).toBe('Close');
+      const fiber = findFiber(byId('footer-close'), (f) => f.type === Button);
+      expect(fiber).toBeDefined();
+      expect(String(fiber?.memoizedProps?.className ?? '').split(' ')).toContain('h-11');
       expect(byId('tabs').compareDocumentPosition(foot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(ownClassName(foot).split(' ')).toEqual(expect.arrayContaining(['border-t', 'sm:justify-between', 'px-4']));
       expect(ownClassName(slot).split(' ')).toEqual(expect.arrayContaining(['sm:flex-row', 'sm:flex-wrap']));
