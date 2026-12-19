@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { TextInput } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
@@ -348,10 +349,10 @@ describe('ContextMenuSub Escape focus (CONTEXT-MENU-KEYS)', () => {
 
 describe('ContextMenuTrigger keyboard open (CONTEXT-MENU-KEYBOARD-OPEN-NARROW)', () => {
   type TriggerProps = React.ComponentProps<typeof ContextMenuTrigger>;
-  const keyFixture = (props: Partial<TriggerProps> = {}) => (
+  const keyFixture = (props: Partial<TriggerProps> = {}, children = <Text>Row</Text>) => (
     <>
       <ContextMenu>
-        <ContextMenuTrigger testID="t" {...props}><Text>Row</Text></ContextMenuTrigger>
+        <ContextMenuTrigger testID="t" {...props}>{children}</ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem><Text>Edit</Text></ContextMenuItem>
         </ContextMenuContent>
@@ -393,6 +394,26 @@ describe('ContextMenuTrigger keyboard open (CONTEXT-MENU-KEYBOARD-OPEN-NARROW)',
     expect(onKeyDown).toHaveBeenCalledTimes(1);
     expect(onKeyDown.mock.calls[0][0].key).toBe('F10');
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('KO5b a caller onKeyDown that does not preventDefault still lets Shift+F10 open the menu', () => {
+    const onKeyDown = vi.fn();
+    render(keyFixture({ onKeyDown }));
+    expect(fireEvent.keyDown(screen.getByTestId('t'), { key: 'F10', shiftKey: true })).toBe(false);
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    expect(onKeyDown.mock.calls[0][0].key).toBe('F10');
+    expect(screen.getByRole('menu')).toBeTruthy();
+  });
+
+  // react-native-web's TextInput stops keydown from bubbling, so the trigger never sees keys typed in a field inside it. This pins that a field keeps the browser's own menu.
+  it('KO7 Shift+F10 from a text input inside the trigger leaves the browser its own menu (editable targets are skipped)', () => {
+    render(keyFixture({}, <TextInput testID="field" />));
+    const field = screen.getByTestId('field');
+    expect(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement).toBe(true);
+    expect(fireEvent.keyDown(field, { key: 'F10', shiftKey: true })).toBe(true);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(fireEvent.keyDown(screen.getByTestId('t'), { key: 'F10', shiftKey: true })).toBe(false);
+    expect(screen.getByRole('menu')).toBeTruthy();
   });
 
   it('KO6 an object ref and a function ref each receive the node with open()', () => {
