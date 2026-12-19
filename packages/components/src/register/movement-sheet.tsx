@@ -250,7 +250,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
             {armed ? <Text testID="movement-overdraw-armed">{t('register.overdraw_armed')}</Text> : null}
           </Notice>
         )}
-        <Button testID="movement-confirm" disabled={!!invalid || busy} onPress={confirm}>
+        <Button testID="movement-confirm" size="lg" disabled={!!invalid || busy} onPress={confirm}>
           <Text>{busy ? t('movement_sheet.recording') : verb}</Text>
         </Button>
     </>
