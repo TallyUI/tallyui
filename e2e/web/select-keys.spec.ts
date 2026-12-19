@@ -1,4 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
+
+async function expectListUnder(trigger: Locator, list: Locator) {
+  const box = await trigger.boundingBox();
+  if (!box) throw new Error('Trigger has no bounding box');
+  await expect
+    .poll(async () => (await list.boundingBox())?.y ?? -Infinity)
+    .toBeGreaterThanOrEqual(box.y + box.height - 1);
+}
 
 test('SE1 navigate the fruit options and select Cherry by keyboard', async ({ page }) => {
   await page.goto('/ui/select');
@@ -13,6 +21,8 @@ test('SE1 navigate the fruit options and select Cherry by keyboard', async ({ pa
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('End');
   await expect(page.getByRole('option', { name: 'Mango' })).toBeFocused();
+  await expectListUnder(trigger, list);
+  await page.screenshot({ path: 'test-results/select-keys-fruit.png' });
   await page.keyboard.press('Home');
   await expect(apple).toBeFocused();
   await page.keyboard.press('c');
@@ -52,6 +62,7 @@ test('SE3 choose a Shipping Method by keyboard in Add charge', async ({ page }) 
   await expect(page.getByRole('list').filter({ has: flatRate })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(flatRate).toBeFocused();
+  await expectListUnder(method, page.getByRole('list').filter({ has: flatRate }));
   await page.screenshot({ path: 'test-results/select-keys-shipping.png' });
   await page.keyboard.press('Enter');
   await expect(method).toHaveText('Flat rate');
