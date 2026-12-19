@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { medusaConnector } from '@tallyui/connector-medusa';
@@ -67,7 +67,7 @@ const props = { products, traits, currency: 'EUR', onSelect: vi.fn(), lastSynced
 afterEach(() => { cleanup(); Object.assign(dimensions, { width: 1280, height: 800 }); });
 
 describe('Catalogue sync menu', () => {
-  it('CSM1 without onClearAndSync a right-click and Shift+F10 open no menu, the name stays Sync and no long press is wired', () => {
+  it('CSM1 without onClearAndSync no menu is drawn, a right-click and Shift+F10 open none, the name stays Sync and no long press is wired', () => {
     render(<><Catalogue {...props} onSync={vi.fn()} /><PortalHost /></>);
     const sync = screen.getByRole('button', { name: 'Sync' });
     fireEvent.contextMenu(sync);
@@ -80,6 +80,7 @@ describe('Catalogue sync menu', () => {
     const button = findFiber(sync, (f) => f.type === IconButton);
     expect(button).toBeDefined();
     expect(button?.memoizedProps?.onKeyDown).toBeUndefined();
+    expect(within(screen.getByTestId('catalogue-footer')).getAllByRole('button', { hidden: true })).toHaveLength(1);
   });
 
   it('CSM2 with onClearAndSync the button is named for the long press and a press syncs without a menu', () => {
@@ -96,6 +97,7 @@ describe('Catalogue sync menu', () => {
     render(<><Catalogue {...props} onSync={vi.fn()} onClearAndSync={vi.fn()} /><PortalHost /></>);
     const sync = screen.getByTestId('catalogue-sync');
     expect(renderedProp(sync, 'onLongPress')).toBeTypeOf('function');
+    expect(within(screen.getByTestId('catalogue-footer')).getAllByRole('button', { hidden: true })).toHaveLength(2);
     fireEvent.contextMenu(sync);
     const menu = screen.getByTestId('catalogue-sync-menu');
     expect(menu.textContent).toContain('Sync');
