@@ -18,6 +18,12 @@ import { tenderText } from './register-count';
 
 const clock = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 
+/** v2's ageLabel (register-bar.helpers.ts): whole minutes from `fromMs` to `toMs`, "5 m" or "1 h 5 m", never negative. */
+export function ageText(t: TFunction, fromMs: number, toMs: number): string {
+  const minutes = Math.max(0, Math.floor((toMs - fromMs) / 60_000));
+  return minutes >= 60 ? t('register_side.age_hours', { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : t('register_side.age_minutes', { minutes });
+}
+
 /**
  * v2's header line (`register-panel.tsx:318-326`): store · open since {time} (or closed {time})
  * · age · opener. The session row holds only the opener's id, never a name, so the host may name
@@ -28,9 +34,8 @@ export function describeSession(t: TFunction, session: RegisterSession | null, s
   if (session) {
     const opened = new Date(session.opened_at_gmt);
     const closed = session.status === 'closed' && session.closed_at_gmt ? new Date(session.closed_at_gmt) : null;
-    const minutes = Math.max(0, Math.floor(((closed ?? now).getTime() - opened.getTime()) / 60_000));
     parts.push(closed ? t('register_side.closed_at', { time: clock(closed) }) : t('register_side.open_since', { time: clock(opened) }),
-      minutes >= 60 ? t('register_side.age_hours', { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : t('register_side.age_minutes', { minutes }),
+      ageText(t, opened.getTime(), (closed ?? now).getTime()),
       openerName || t('register_side.cashier_fallback'));
   }
   return parts.filter(Boolean).join(t('common.detail_separator'));

@@ -16,6 +16,7 @@ import { ProductImage } from './product-image';
 import { ProductTitle } from './product-title';
 import { ProductSku } from './product-sku';
 import { ProductPrice } from './product-price';
+import { PHONE_PRICE_RANGE_SEPARATOR } from './price-range';
 import { ProductStockBadge } from './product-stock-badge';
 import { InCartBadge } from './in-cart-badge';
 
@@ -77,6 +78,9 @@ export interface ProductTableProps extends Omit<ViewProps, 'children'> {
    * for products with variants, and the price over the stock badge (with the quantity when tracked). Rows read the traits
    * instead of `columns` and have no header, sort or add button. They are read-only, with `onSelect` for row presses. */
   layout?: 'auto' | 'table' | 'list';
+  /** How phone rows (`layout="list"`, or `"auto"` under 768 px) show differing variant prices.
+   * `'from'` (default) shows `from <lowest>`, `'range'` shows v2's `<lowest> – <highest>`. Table columns are unaffected. */
+  listVariantPrices?: 'from' | 'range';
   /** Controlled sort when not undefined (null = no sort). */
   sort?: ProductSort | null;
   /** Initial sort when uncontrolled; default null. */
@@ -155,7 +159,7 @@ export function useDefaultProductColumns(options?: { currencySymbol?: string }):
 export function ProductTable({
   items, traits: traitsProp, columns, sort, defaultSort = null, onSortChange, sortItems = true, onSelect,
   searchSlot, filterSlot, emptyState, showUnsellable = false, currencySymbol, showThumbnail = false,
-  filterPlacement = 'top', layout = 'table',
+  filterPlacement = 'top', layout = 'table', listVariantPrices,
   showAddButton = false, cartQuantity, isExpanded, onToggleExpand, renderExpanded, variationsButton = false, resizableColumns = false, loading = false, className, ...viewProps
 }: ProductTableProps): JSX.Element {
   const t = useT();
@@ -233,7 +237,8 @@ export function ProductTable({
                   ) : image}
                   trailing={<>
                     {traits ? <View className="items-end gap-1">
-                      <ProductPrice doc={item} currencySymbol={currencySymbol} className="font-normal text-foreground" />
+                      <ProductPrice doc={item} currencySymbol={currencySymbol} className="font-normal text-foreground"
+                        {...(listVariantPrices === 'range' ? { variantPrices: listVariantPrices, rangeSeparator: PHONE_PRICE_RANGE_SEPARATOR } : {})} />
                       <ProductStockBadge doc={item} showQuantity showAsOf={false} />
                     </View> : null}
                     {onSelect ? <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View> : null}

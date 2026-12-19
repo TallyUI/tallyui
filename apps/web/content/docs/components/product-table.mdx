@@ -33,6 +33,7 @@ Press a sortable header to cycle through ascending, descending and no sort. The 
 | `items` | `any[]` | required | Product documents |
 | `columns` | `ProductTableColumn[]` | trait columns | Custom columns; defaults to none without a provider |
 | `layout` | `'auto' \| 'table' \| 'list'` | `'table'` | `'auto'` shows touch rows based on product traits below 768 px of table width, `'list'` always shows touch rows, and `'table'` always shows the table. |
+| `listVariantPrices` | `'from' \| 'range'` | `'from'` | How the touch rows show a product whose variant prices differ: from the lowest, or v2's phone range, lowest – highest |
 | `sort` | `ProductSort \| null` | uncontrolled | Controlled sort field and direction |
 | `defaultSort` | `ProductSort \| null` | `null` | Initial uncontrolled sort |
 | `onSortChange` | `(sort: ProductSort \| null) => void` | — | Called on each sortable header press |

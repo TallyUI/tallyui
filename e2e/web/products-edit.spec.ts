@@ -263,6 +263,20 @@ test('on a phone the foot stacks Close above Sync', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('products-edit-open-beanie').click();
   await expect(page.getByTestId('product-edit-sheet-footer')).toBeVisible();
+  const sheet = page.getByTestId('product-edit-sheet');
+  let previous: Awaited<ReturnType<typeof sheet.boundingBox>> = null;
+  await expect.poll(async () => {
+    const box = await sheet.boundingBox();
+    const settled =
+      box !== null &&
+      previous !== null &&
+      box.x === previous.x &&
+      box.y === previous.y &&
+      box.width === previous.width &&
+      box.height === previous.height;
+    previous = box;
+    return settled;
+  }).toBe(true);
   const closeBox = (await page.getByTestId('product-edit-sheet-footer-close').boundingBox())!;
   const syncBox = (await page.getByTestId('products-edit-sync').boundingBox())!;
   expect(closeBox.y).toBeLessThan(syncBox.y);
