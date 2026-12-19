@@ -182,3 +182,30 @@ test.describe('the edit sheet', () => {
     await expect(category('winter')).not.toBeChecked();
   });
 });
+
+test.describe('stock input under a coarse pointer', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true });
+
+  test('the stock input takes taps along its bottom edge and the Manage switch takes taps at its centre', async ({ page }) => {
+    expect(await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const input = page.getByTestId('product-edit-stockOnHand').first();
+    const cell = input.locator('xpath=ancestor::*[@role="cell"][1]');
+    await expect(cell.getByTestId('min-target-band').first()).toBeAttached();
+
+    const hits = await cell.evaluate((el) => {
+      const box = el.querySelector('[data-testid="product-edit-stockOnHand"]')!.getBoundingClientRect();
+      const switchBox = el.querySelector('[data-testid="product-manage-stock"]')!.getBoundingClientRect();
+      const y = box.y + box.height - 2;
+      return [box.x + 4, box.x + box.width / 2, box.x + box.width - 4, switchBox.x + switchBox.width / 2].map((x) =>
+        document.elementFromPoint(x, y)?.closest('[data-testid]')?.getAttribute('data-testid'));
+    });
+    for (const hit of hits) expect(hit).toBe('product-edit-stockOnHand');
+
+    const hitsSwitch = await cell.getByTestId('product-manage-stock').evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return hit?.closest('[data-testid="product-manage-stock"]') != null;
+    });
+    expect(hitsSwitch).toBe(true);
+  });
+});
