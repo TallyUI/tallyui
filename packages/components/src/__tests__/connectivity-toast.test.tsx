@@ -62,9 +62,14 @@ describe('ConnectivityToast', () => {
     advance(5_000);
     const card = screen.getByTestId('connectivity-toast');
     expect(card.querySelectorAll('svg')).toHaveLength(1);
-    expect(classes(card)).toEqual(expect.arrayContaining(['bg-warning-bg', 'border-warning/45', 'p-4', 'pr-8', 'gap-3']));
-    for (const token of ['p-6', 'bg-background', 'gap-4']) expect(classes(card)).not.toContain(token);
+    expect(card.querySelector('svg')?.getAttribute('width')).toBe('16');
+    expect(classes(card)).toEqual(
+      expect.arrayContaining(['bg-warning-bg', 'border-warning/45', 'max-w-[356px]', 'p-4', 'pr-8', 'pl-[13px]', 'gap-2.5']),
+    );
+    for (const token of ['p-6', 'bg-background', 'gap-4', 'max-w-sm', 'gap-3']) expect(classes(card)).not.toContain(token);
     expect(classes(screen.getByText('Device went offline'))).toContain('text-warning-text');
+    expect(classes(screen.getByText('Device went offline'))).toContain('font-medium');
+    expect(classes(screen.getByText('Device went offline'))).not.toContain('font-semibold');
     expect(classes(screen.getByText(DESCRIPTION))).toContain('text-warning-text');
     expect(classes(screen.getByText('✕'))).toContain('text-warning-text');
     expect(card.querySelector('[data-class~="bg-warning/15"]')).toBeNull();
@@ -77,7 +82,9 @@ describe('ConnectivityToast', () => {
     const card = screen.getByTestId('connectivity-toast');
     expect(card.querySelectorAll('svg')).toHaveLength(1);
     expect(classes(card)).toContain('bg-warning-bg');
+    expect(classes(card)).toContain('max-w-[356px]');
     expect(classes(screen.getByText('Website is unreachable'))).toContain('text-warning-text');
+    expect(classes(screen.getByText('Website is unreachable'))).toContain('font-medium');
   });
 
   it('(c8) online keeps the success wash and draws no glyph, with the compact padding', () => {
@@ -88,10 +95,11 @@ describe('ConnectivityToast', () => {
     advance(5_000);
     const card = screen.getByTestId('connectivity-toast');
     expect(card.querySelectorAll('svg')).toHaveLength(0);
-    expect(classes(card)).toEqual(expect.arrayContaining(['border-success', 'p-4']));
+    expect(classes(card)).toEqual(expect.arrayContaining(['border-success', 'p-4', 'max-w-[356px]', 'gap-3']));
     expect(classes(card)).not.toContain('p-6');
     expect(card.querySelector('[data-class~="bg-success/15"]')).not.toBeNull();
     expect(classes(screen.getByText('Connection restored'))).not.toContain('text-warning-text');
+    expect(classes(screen.getByText('Connection restored'))).toContain('font-medium');
     expect(classes(screen.getByText('Connection restored'))).toContain('text-foreground');
     expect(classes(screen.getByText('✕'))).toContain('text-foreground');
   });
