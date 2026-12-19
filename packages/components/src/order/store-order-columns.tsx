@@ -18,6 +18,9 @@ export interface StoreOrderColumnsOptions {
   onFilterCustomer?(customer: { id: string; name?: string }): void;
   registerLabel?(registerId: string): string | undefined;
   cashierLabel?(cashierId: string): string | undefined;
+  /** Names a platform's created_via word and the glyph that draws it (WCPOS v2 created-via.tsx: woocommerce-pos →
+   * PosIcon, 'POS Store'). Without it, or when it returns undefined, the cell shows the word. */
+  createdVia?(createdVia: string): { icon: ReactNode; label: string } | undefined;
   /** Column ids to return, in the fixed order below; default the seven of DEFAULT_STORE_ORDER_COLUMNS. */
   visible?: readonly string[];
   locale?: string;
@@ -36,7 +39,7 @@ const pill = (text: string) => <View className={PILL}><Text numberOfLines={1} cl
 export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTableColumn<StoreOrder>[] {
   const t = useT();
   const orderStatusLabel = useOrderStatusLabel();
-  const { formatDate, onFilterStatus, onFilterCustomer, registerLabel, cashierLabel, locale } = options;
+  const { formatDate, onFilterStatus, onFilterCustomer, registerLabel, cashierLabel, createdVia, locale } = options;
   const visible: readonly string[] = options.visible ?? DEFAULT_STORE_ORDER_COLUMNS;
   const { customerName, total } = useOrderCells(locale);
   const columns: OrderTableColumn<StoreOrder>[] = [
@@ -69,7 +72,15 @@ export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTa
       sortValue: (o) => Date.parse(o.placedAt) },
     { id: 'date_paid', header: t('store_order_columns.date_paid'), render: (o) => <Text>{o.paidAt ? formatDate(o.paidAt) : ''}</Text>,
       sortValue: (o) => (o.paidAt ? Date.parse(o.paidAt) : undefined) },
-    { id: 'created_via', header: t('store_order_columns.created_via'), render: (o) => <Text>{o.createdVia ?? ''}</Text> },
+    // v2 initial-settings.json: a 46 px centred column with no head text; the header names it for assistive tech.
+    { id: 'created_via', header: t('store_order_columns.created_via'), hideHeader: true, width: 46, align: 'center', render: (o) => {
+      if (!o.createdVia) return null;
+      const named = createdVia?.(o.createdVia);
+      return named ? (
+        <View testID={'store-order-created-via-' + o.id} accessibilityRole="image" accessibilityLabel={named.label}
+          className="items-center">{named.icon}</View>
+      ) : <Text>{o.createdVia}</Text>;
+    } },
     { id: 'cashier', header: t('store_order_columns.cashier'), render: (o) => {
       const text = (o.cashierId && cashierLabel?.(o.cashierId)) || o.cashierId || '';
       return text ? pill(text) : null;

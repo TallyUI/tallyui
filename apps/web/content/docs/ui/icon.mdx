@@ -84,6 +84,7 @@ Plus all React Native `ViewProps`.
 | `UserPlusIcon` | `addCustomer` | Add a customer, as the Customers screen's add button |
 | `StoreIcon` | `store` | Mark the Orders store choice |
 | `BackspaceIcon` | `backspace` | Delete the last digit, as every keypad's backspace key |
+| `PosIcon` | — | Mark a POS-made order (WCPOS v2's brand glyph; the same in every icon set) |
 
 ## Color inheritance
 
@@ -115,6 +116,8 @@ const mySet: IconSet = glyphs;
 ```
 
 With no provider, or with `set={null}`, the built-in drawings are unchanged. `createSvgIcon(name, render, glyph?)` takes a generic name as its third argument. Glyphs made without one are never redrawn.
+
+`PosIcon` is filled, not stroked: the letters "pos" are cut out of the storefront, so the row or card behind shows through them. It has no generic name, and every `IconSetProvider` set draws it unchanged, as WCPOS v2 does. A caller's `strokeWidth` has no effect on it.
 
 `tablerIconSet` is WCPOS v2's Tabler set, drawn at stroke 1.5. Its glyphs keep their own stroke weight, so a caller's `strokeWidth` does not thin or thicken them.
 

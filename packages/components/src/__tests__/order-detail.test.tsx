@@ -301,11 +301,17 @@ describe('OrderDetail', () => {
     expect(screen.getByTestId('order-detail-meta').textContent).toBe('A / B / C');
     expect(screen.getByTestId('order-detail-meta-emphasis').textContent).toBe('B');
   });
-  it('places the accessory in the row without changing the meta text', () => {
+  it('places the accessory in the row and ends the meta text with a separator before it, as v2', () => {
     render(<OrderDetail {...base} meta={storeMeta} metaAccessory={badge} />);
     const row = within(screen.getByTestId('order-detail-meta-row'));
     expect(row.getByTestId('meta-badge').textContent).toBe('POS');
-    expect(row.getByTestId('order-detail-meta').textContent).toBe(storeMetaText);
+    expect(row.getByTestId('order-detail-meta').textContent).toBe(storeMetaText + ' · ');
+  });
+  it('ends the meta text with the locale separator before the accessory', () => {
+    render(<I18nProvider locale="en" resources={{ en: { 'common.detail_separator': ' / ' } }}>
+      <OrderDetail {...base} meta={['A', 'B']} metaAccessory={badge} />
+    </I18nProvider>);
+    expect(screen.getByTestId('order-detail-meta').textContent).toBe('A / B / ');
   });
   it('leaves plain meta text muted and unwrapped without an accessory', () => {
     render(<OrderDetail {...base} meta={['A']} />);
