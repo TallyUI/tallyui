@@ -2,12 +2,13 @@ import * as React from 'react';
 import { TextInput } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PortalHost } from '@tallyui/primitives';
+import { ContextMenu as ContextMenuPrimitive, PortalHost } from '@tallyui/primitives';
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger,
   ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger,
 } from '../ui/context-menu';
 import { Text } from '../ui/text';
+import { findFiber } from './fiber';
 
 afterEach(cleanup);
 
@@ -265,6 +266,21 @@ describe('ContextMenuSub arrow keys (CONTEXT-MENU-KEYS)', () => {
     fireEvent.keyDown(share, { key: ' ' });
     expect(item('Email')).toBeTruthy();
     expect(document.activeElement).toBe(share);
+  });
+
+  it('CA-HL an open sub menu\'s trigger rests on bg-muted and keeps its focus wash', () => {
+    const share = fixture();
+    const classes = () => String(findFiber(share, (f) => f.type === ContextMenuPrimitive.SubTrigger)?.memoizedProps?.className)
+      .split(/\s+/);
+    expect(classes()).toContain('web:focus:bg-accent');
+    expect(classes()).not.toContain('bg-muted');
+    fireEvent.keyDown(share, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(item('Email'));
+    expect(classes()).toContain('bg-muted');
+    expect(classes()).toContain('web:focus:bg-accent');
+    fireEvent.keyDown(item('Email'), { key: 'ArrowLeft' });
+    expect(screen.queryByText('Email')).toBeNull();
+    expect(classes()).not.toContain('bg-muted');
   });
 
   it('CA9 ArrowLeft closes only the innermost sub menu', () => {

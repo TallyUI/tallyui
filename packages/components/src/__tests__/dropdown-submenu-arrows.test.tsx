@@ -1,11 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PortalHost } from '@tallyui/primitives';
+import { DropdownMenu as DropdownMenuPrimitive, PortalHost } from '@tallyui/primitives';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger,
 } from '../ui/dropdown-menu';
 import { Text } from '../ui/text';
+import { findFiber } from './fiber';
 
 afterEach(cleanup);
 
@@ -168,6 +169,21 @@ describe('DropdownMenuSub arrow keys (MENU-SUBMENU-ARROWS)', () => {
     fireEvent.keyDown(share, { key: ' ' });
     expect(item('Email')).toBeTruthy();
     expect(document.activeElement).toBe(share);
+  });
+
+  it('A-HL an open sub menu\'s trigger rests on bg-muted and keeps its focus wash', () => {
+    const share = fixture();
+    const classes = () => String(findFiber(share, (f) => f.type === DropdownMenuPrimitive.SubTrigger)?.memoizedProps?.className)
+      .split(/\s+/);
+    expect(classes()).toContain('web:focus:bg-accent');
+    expect(classes()).not.toContain('bg-muted');
+    fireEvent.keyDown(share, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(item('Email'));
+    expect(classes()).toContain('bg-muted');
+    expect(classes()).toContain('web:focus:bg-accent');
+    fireEvent.keyDown(item('Email'), { key: 'ArrowLeft' });
+    expect(screen.queryByText('Email')).toBeNull();
+    expect(classes()).not.toContain('bg-muted');
   });
 
   it('A11 a consumer preventDefault on ArrowLeft keeps the sub menu open', () => {

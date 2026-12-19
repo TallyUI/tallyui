@@ -249,6 +249,8 @@ const ContextMenuSubTrigger = React.forwardRef<
         ref={Platform.OS === 'web' ? setTriggerRef : ref}
         className={cn(
           'flex cursor-default select-none flex-row items-center rounded-sm px-2 py-1.5 text-sm outline-none web:focus:bg-accent',
+          // v2 AnchoredSubTrigger: an open sub menu's trigger rests on bg-muted; focus still paints bg-accent
+          open && 'bg-muted',
           inset && 'pl-8',
           className,
         )}
