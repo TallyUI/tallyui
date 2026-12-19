@@ -239,6 +239,23 @@ test.describe('OrderTable (v2 orders list)', () => {
     expect((await glyph.locator('svg').boundingBox())!.width).toBe(18);
   });
 
+  test('(e16) Sync sits after the count below the card and leaves the count unchanged', async ({ page }) => {
+    const sync = page.getByTestId('orders-sync');
+    const showing = page.getByTestId('orders-showing');
+    await expect(sync).toBeVisible();
+    await expect(sync).toHaveAccessibleName('Sync');
+    const button = (await sync.boundingBox())!;
+    const count = (await showing.boundingBox())!;
+    const card = (await page.getByTestId('orders-card').boundingBox())!;
+    expect(button.x).toBeGreaterThanOrEqual(count.x + count.width);
+    expect(Math.abs(button.y + button.height / 2 - (count.y + count.height / 2))).toBeLessThanOrEqual(4);
+    expect(button.y).toBeGreaterThanOrEqual(card.y + card.height);
+    expect(button.y + button.height).toBeLessThan(card.y + card.height + 60);
+    const before = await showing.innerText();
+    await sync.click();
+    await expect(showing).toHaveText(before);
+  });
+
   test('saves the parity screenshot beside v2', async ({ page }) => {
     const dir = `${SCREENS}/tallyui/order-table`;
     await page.screenshot({ path: parityShot(`${dir}/demo-order-table-light.jpg`), type: 'jpeg' });

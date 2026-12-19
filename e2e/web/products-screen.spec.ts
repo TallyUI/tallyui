@@ -155,6 +155,23 @@ test("T-geom: v2's 80 px centred thumb, centred Stock and text-sm secondary text
   await expect(page.getByTestId('product-row-tee').getByTestId('product-variation-count')).toHaveCSS('font-size', '13.006px');
 });
 
+test('T10: Sync sits after the count below the card and leaves the count unchanged', async ({ page }) => {
+  const sync = page.getByTestId('products-sync');
+  const showing = page.getByTestId('products-showing');
+  await expect(sync).toBeVisible();
+  await expect(sync).toHaveAccessibleName('Sync');
+  const button = (await sync.boundingBox())!;
+  const count = (await showing.boundingBox())!;
+  const card = (await page.getByTestId('products-card').boundingBox())!;
+  expect(button.x).toBeGreaterThanOrEqual(count.x + count.width);
+  expect(Math.abs(button.y + button.height / 2 - (count.y + count.height / 2))).toBeLessThanOrEqual(4);
+  expect(button.y).toBeGreaterThanOrEqual(card.y + card.height);
+  expect(button.y + button.height).toBeLessThan(card.y + card.height + 60);
+  const before = await showing.innerText();
+  await sync.click();
+  await expect(showing).toHaveText(before);
+});
+
 test('T-search: the search box is 640 px at 1280 and full width at 390', async ({ page }) => {
   const box = () => page.getByTestId('products-search').locator('xpath=..').boundingBox();
   expect(Math.abs((await box())!.width - 640)).toBeLessThanOrEqual(1);
