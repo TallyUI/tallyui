@@ -5,7 +5,7 @@ export { CustomerEditor, type CustomerEditorProps } from './customer-editor';
 export { CustomerOrderHistory, type CustomerOrderHistoryProps } from './customer-order-history';
 export { CustomerPicker, type CustomerPickerProps } from './customer-picker';
 export { CustomerDropdown, type CustomerDropdownProps } from './customer-dropdown';
-export { CustomersList, type CustomersListProps } from './customers-list';
+export { CustomersList, type CustomersListProps, type CustomersListSort } from './customers-list';
 export { AddressFields, ShippingAddressFields, type AddressFieldsProps, type ShippingAddressFieldsProps } from './address-fields';
 export { AddressEditor, type AddressEditorProps, type AddressEditorValue } from './address-editor';
 export { CUSTOMER_PAGE_SIZE } from './use-customer-pages';

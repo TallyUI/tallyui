@@ -1,6 +1,6 @@
 // WCPOS v2's Products screen read columns (productsScreenColumns), including option lines, on five Medusa products: tracked, out of stock,
 // untracked, on sale and with several variants.
-// Toolbar (R7b): v2's search field, In Stock, On Sale and Category pills, and a "Showing N of M" footer; v2's
+// Toolbar (R7b) includes v2's search field, In Stock, On Sale and Category pills, and a "Showing N of M" footer with v2's sync button. v2's
 // Featured, Tags and Brands pills are left out because Medusa has no featured flag or brands.
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -9,6 +9,7 @@ import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, ProductTable, SearchInput, u
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, resolvePrice, useProductTraits, type TallyConnector } from '@tallyui/core';
 import { inCategory, listCategories, searchProducts, type ProductSort } from '@tallyui/pos';
+import { CaptionSyncButton } from '../../lib/caption-sync-button';
 
 // v2's Products screen opens sorted by Product name, A to Z, with the up arrow on that header.
 const DEFAULT_SORT: ProductSort = { field: 'name', dir: 'asc' };
@@ -74,9 +75,13 @@ function Table() {
       <View testID="products-card" className="mx-3 flex-1 overflow-hidden rounded-lg border border-border bg-card">
         <ProductTable items={shown} columns={columns} defaultSort={DEFAULT_SORT} resizableColumns />
       </View>
-      <Text testID="products-showing" className="self-end p-3 text-sm text-muted-foreground">
-        {t('common.showing_of', { shown: shown.length, total: products.length })}
-      </Text>
+      <View className="flex-row items-center justify-end gap-1 p-3">
+        <Text testID="products-showing" className="text-sm text-muted-foreground">
+          {t('common.showing_of', { shown: shown.length, total: products.length })}
+        </Text>
+        {/* The demo has no server and already draws every fixture, so a sync has nothing to fetch. */}
+        <CaptionSyncButton testID="products-sync" onPress={() => {}} />
+      </View>
     </>
   );
 }

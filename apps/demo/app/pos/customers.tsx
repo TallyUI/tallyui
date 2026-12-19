@@ -4,6 +4,7 @@ import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Stack, useNavigation } from 'expo-router';
 import {
   Button, CustomerEditor, CustomersList, Dialog, DialogContent, DialogHeader, DialogTitle, UserPlusIcon,
+  type CustomersListSort,
 } from '@tallyui/components';
 import type { Customer, CustomerAddress, CustomerInput, CustomerPatch, CustomerTaxId } from '@tallyui/core';
 
@@ -70,6 +71,8 @@ export default function CustomersScreen() {
   const { height } = useWindowDimensions();
   const [customers, setCustomers] = useState(CUSTOMERS);
   const [query, setQuery] = useState('');
+  // v2's Customers screen opens sorted by last name, ascending.
+  const [sort, setSort] = useState<CustomersListSort>({ field: 'last_name', dir: 'asc' });
   const [shown, setShown] = useState(PAGE_SIZE);
   const [syncing, setSyncing] = useState(false);
   const [open, setOpen] = useState(false);
@@ -81,6 +84,11 @@ export default function CustomersScreen() {
 
   const needle = query.trim().toLowerCase();
   const matches = customers.filter((customer) => `${customer.name}\n${customer.email ?? ''}`.toLowerCase().includes(needle));
+  const key = ({ first_name: 'firstName', last_name: 'lastName', email: 'email', date_created: 'createdAt' } as const)[sort.field];
+  matches.sort((a, b) => {
+    const order = (a[key] ?? '').localeCompare(b[key] ?? '');
+    return sort.dir === 'desc' ? -order : order;
+  });
   const changeQuery = (next: string) => { setQuery(next); setShown(PAGE_SIZE); };
   const sync = () => {
     setSyncing(true);
@@ -122,6 +130,7 @@ export default function CustomersScreen() {
         ),
       }} />
       <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
+        sort={sort} onSortChange={(next) => { setSort(next); setShown(PAGE_SIZE); }}
         total={matches.length}
         // The demo has no server, so a sync waits the stub delay and re-reads its fixtures from the first page.
         onSync={sync} syncing={syncing} onClearAndSync={clearAndSync} />

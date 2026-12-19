@@ -135,6 +135,22 @@ test.describe('Space presses the components (#2073)', () => {
     await expect(table).toHaveAttribute('aria-checked', 'true');
   });
 
+  test('K10b: the arrow keys move the Grid/Table choice as one tab stop', async ({ page }) => {
+    await page.goto('/pos/tap-targets');
+    const grid = page.getByTestId('view-toggle-grid');
+    const table = page.getByTestId('view-toggle-table');
+    await grid.focus();
+    await expect(grid).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('ArrowRight');
+    await expect(table).toHaveAttribute('aria-checked', 'true');
+    await expect(table).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(grid).toHaveAttribute('aria-checked', 'true');
+    await expect(grid).toBeFocused();
+    await expect(grid).toHaveAttribute('tabindex', '0');
+    await expect(table).toHaveAttribute('tabindex', '-1');
+  });
+
   test('K11: Space chooses a category chip', async ({ page }) => {
     await page.goto('/pos/category-nav');
     await expect(page.getByText('Selected: all', { exact: true })).toBeVisible();

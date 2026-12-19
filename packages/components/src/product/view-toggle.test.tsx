@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { CatalogueView } from '@tallyui/pos';
 import { ViewToggle } from './view-toggle';
 
 afterEach(() => cleanup());
@@ -23,6 +25,52 @@ describe('ViewToggle', () => {
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('radio', { name: 'Table' }));
     expect(onChange.mock.calls).toEqual([['table']]);
+  });
+  it('roves with the arrow, Home and End keys as one tab stop', () => {
+    const onChange = vi.fn();
+    function StatefulToggle() {
+      const [view, setView] = useState<CatalogueView>('grid');
+      return <ViewToggle value={view} onChange={(v) => { onChange(v); setView(v); }} />;
+    }
+    render(<StatefulToggle />);
+    const grid = screen.getByTestId('view-toggle-grid');
+    const table = screen.getByTestId('view-toggle-table');
+    expect(grid.getAttribute('tabindex')).toBe('0');
+    expect(table.getAttribute('tabindex')).toBe('-1');
+    expect(fireEvent.keyDown(grid, { key: 'ArrowRight' })).toBe(false);
+    expect(table.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(table);
+    expect(grid.getAttribute('tabindex')).toBe('-1');
+    expect(table.getAttribute('tabindex')).toBe('0');
+    expect(onChange).toHaveBeenLastCalledWith('table');
+    fireEvent.keyDown(table, { key: 'ArrowRight' });
+    expect(grid.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(grid);
+    fireEvent.keyDown(grid, { key: 'End' });
+    expect(table.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(table);
+    fireEvent.keyDown(table, { key: 'Home' });
+    expect(grid.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(grid);
+    fireEvent.keyDown(grid, { key: 'ArrowLeft' });
+    expect(table.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(table);
+    fireEvent.keyDown(table, { key: 'ArrowUp' });
+    expect(grid.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(grid);
+    fireEvent.keyDown(grid, { key: 'ArrowDown' });
+    expect(table.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(table);
+
+    cleanup();
+    const spy = vi.fn();
+    render(<ViewToggle value="grid" onChange={spy} />);
+    const controlledGrid = screen.getByTestId('view-toggle-grid');
+    fireEvent.keyDown(controlledGrid, { key: 'Home' });
+    expect(spy).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(controlledGrid);
+    fireEvent.keyDown(controlledGrid, { key: 'a' });
+    expect(spy).not.toHaveBeenCalled();
   });
   it('uses custom visible and accessible labels', () => {
     render(<ViewToggle value="grid" onChange={vi.fn()} labels={{ grid: 'Tiles', table: 'Rows' }} />);

@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { DropdownMenu as DropdownMenuPrimitive, TextClassContext } from '@tallyui/primitives';
+import { DropdownMenu as DropdownMenuPrimitive, TextClassContext, useControllableState } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { useSubMenuHover } from '../../lib/sub-menu-hover';
 import { useShortcutBlock } from '../../shell/shortcuts';
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
@@ -186,14 +187,29 @@ const SubFocusContext = React.createContext<{
   trigger: React.MutableRefObject<HTMLElement | null>;
   content: React.MutableRefObject<HTMLElement | null>;
   focusFirst: React.MutableRefObject<boolean>;
+  mousePress: React.MutableRefObject<boolean>;
 } | null>(null);
 
 function DropdownMenuSub(props: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
   const trigger = React.useRef<HTMLElement | null>(null);
   const content = React.useRef<HTMLElement | null>(null);
   const focusFirst = React.useRef(false);
-  const value = React.useMemo(() => ({ trigger, content, focusFirst }), []);
-  return <SubFocusContext.Provider value={value}><DropdownMenuPrimitive.Sub {...props} /></SubFocusContext.Provider>;
+  const mousePress = React.useRef(false);
+  const value = React.useMemo(() => ({ trigger, content, focusFirst, mousePress }), []);
+  const [open = false, setOpen] = useControllableState({
+    prop: props.open,
+    defaultProp: props.defaultOpen,
+    onChange: props.onOpenChange,
+  });
+  const onOpenChange = (next: boolean) => {
+    if (!next && mousePress.current) return;
+    setOpen(next);
+  };
+  return (
+    <SubFocusContext.Provider value={value}>
+      <DropdownMenuPrimitive.Sub {...props} {...(Platform.OS === 'web' && { open, onOpenChange })} />
+    </SubFocusContext.Provider>
+  );
 }
 DropdownMenuSub.displayName = 'DropdownMenuSub';
 
@@ -207,8 +223,9 @@ const DropdownMenuSubTrigger = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.SubTrigger>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubTrigger> & { inset?: boolean }
 >(function DropdownMenuSubTrigger({ className, inset, children, ...props }, ref) {
-  const { trigger, content, focusFirst } = React.useContext(SubFocusContext)!;
+  const { trigger, content, focusFirst, mousePress } = React.useContext(SubFocusContext)!;
   const { open, onOpenChange } = DropdownMenuPrimitive.useSubContext();
+  const hover = useSubMenuHover({ trigger, content, open, onOpenChange, disabled: !!props.disabled, mousePress });
   const setTriggerRef = React.useCallback((node: View | null) => {
     trigger.current = node as unknown as HTMLElement | null;
     if (typeof ref === 'function') ref(node);
@@ -238,7 +255,25 @@ const DropdownMenuSubTrigger = React.forwardRef<
           className,
         )}
         {...props}
-        {...(Platform.OS === 'web' && { onKeyDown })}
+        {...(Platform.OS === 'web' && {
+          onKeyDown,
+          onPointerMove(event) {
+            props.onPointerMove?.(event);
+            if (!event.defaultPrevented) hover.onPointerMove(event as unknown as React.PointerEvent);
+          },
+          onPointerLeave(event) {
+            props.onPointerLeave?.(event);
+            if (!event.defaultPrevented) hover.onPointerLeave(event as unknown as React.PointerEvent);
+          },
+          onPointerDown(event) {
+            props.onPointerDown?.(event);
+            if (!event.defaultPrevented) hover.onPointerDown(event as unknown as React.PointerEvent);
+          },
+          onPress(event) {
+            props.onPress?.(event);
+            if (!event.defaultPrevented) mousePress.current = false;
+          },
+        })}
       >
         {children}
       </DropdownMenuPrimitive.SubTrigger>
