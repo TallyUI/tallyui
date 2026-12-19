@@ -34,6 +34,67 @@ test.describe('Wide sale (TU#2851)', () => {
     });
   }
 
+  // v2 sale-wide.jpg and cart-header.tsx: the cart opens on the Customer row (Guest chip with its address pin, then + and
+  // the sliders) right under the register bar, one line high whatever the customer's name.
+  for (const [width, height] of [[1280, 800], [1024, 768]] as const) {
+    test(`at ${width} the cart opens on v2's Customer row under the register bar`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/wide-sale');
+      const column = page.getByTestId('pos-cart-column');
+      const barBox = (await column.getByTestId('register-bar').boundingBox())!;
+      const columnBox = (await column.boundingBox())!;
+      const row = page.getByTestId('wide-sale-customer-row');
+      const chip = row.getByTestId('customer-dropdown-chip');
+      const pin = row.getByTestId('customer-dropdown-address');
+      const add = row.getByTestId('wide-sale-add');
+      const settings = row.getByTestId('wide-sale-cart-settings');
+      for (const control of [chip, pin, add, settings]) await expect(control).toBeVisible();
+      await expect(chip).toHaveText('Guest');
+      const rowBox = (await row.boundingBox())!;
+      expect(Math.abs(rowBox.y - (barBox.y + barBox.height))).toBeLessThanOrEqual(1);
+      expect(Math.abs(rowBox.x - columnBox.x)).toBeLessThanOrEqual(2);
+      const cartBox = (await page.getByTestId('wide-sale-cart').boundingBox())!;
+      expect(Math.abs(rowBox.y - cartBox.y)).toBeLessThanOrEqual(1);
+      const pinBox = (await pin.boundingBox())!;
+      const addBox = (await add.boundingBox())!;
+      const settingsBox = (await settings.boundingBox())!;
+      expect(pinBox.x + pinBox.width).toBeLessThanOrEqual(addBox.x);
+      expect(addBox.x + addBox.width).toBeLessThanOrEqual(settingsBox.x);
+      expect(settingsBox.x + settingsBox.width).toBeLessThanOrEqual(columnBox.x + columnBox.width);
+      // v2 moves the order discount and charge buttons into the + menu.
+      await expect(page.getByRole('button', { name: 'Order discount' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Add charge' })).toHaveCount(0);
+
+      await chip.click();
+      await page.getByTestId('customer-dropdown-option-priya').click();
+      await expect(chip).toContainText('Priya Shah-Ramaswamy Venkataraman-Krishnamurthy');
+      const priyaRow = (await row.boundingBox())!;
+      expect(Math.abs(priyaRow.height - rowBox.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs((await settings.boundingBox())!.x - settingsBox.x)).toBeLessThanOrEqual(1);
+
+      await add.click();
+      const menu = page.getByTestId('wide-sale-add-menu');
+      await expect(menu).toBeVisible();
+      await menu.getByTestId('wide-sale-menu-fee').click();
+      const addDialog = page.getByTestId('wide-sale-add-dialog');
+      await expect(addDialog.getByText('Add Fee', { exact: true })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(addDialog).toBeHidden();
+
+      await pin.click();
+      const editor = page.getByTestId('address-editor-dialog');
+      await expect(editor).toBeVisible();
+      await editor.getByTestId('address-editor-done').click();
+      await expect(editor).toBeHidden();
+
+      await settings.click();
+      const settingsDialog = page.getByTestId('wide-sale-cart-settings-dialog');
+      await expect(settingsDialog.getByText('Cart Settings', { exact: true })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(settingsDialog).toBeHidden();
+    });
+  }
+
   test('at 1280 the open-sale strip\'s count cell opens the open-sales list over the cart, as v2', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/pos/wide-sale');
