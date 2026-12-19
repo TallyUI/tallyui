@@ -5,8 +5,8 @@ import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa'
 import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { ProductTable } from '../product/product-table';
 import { productsScreenColumns, useProductsScreenColumns } from '../product/products-screen-columns';
-import { FontTextInput } from '../ui/input/font-text-input';
-import { findFiber } from './fiber';
+import { Button, Text, Textarea } from '../ui';
+import { findFiber, renderedClasses } from './fiber';
 
 const doc = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{ id: 'grey', title: 'Grey', sku: 'GREY',
   prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
@@ -39,7 +39,12 @@ function renderEditable(snapshot?: ProductEditSnapshot) {
   return { edit, setCell(cell: ProductEditCell) { states.set(target.productId, cell); rerender(table(edit)); } };
 }
 const row = () => within(screen.getByTestId('product-row-tracked'));
-const input = () => row().getByRole<HTMLInputElement>('textbox', { name: 'Name' });
+function input() {
+  const field = row().queryByRole<HTMLTextAreaElement>('textbox', { name: 'Name' });
+  if (field) return field;
+  fireEvent.click(row().getByTestId('product-edit-name'));
+  return row().getByRole<HTMLTextAreaElement>('textbox', { name: 'Name' });
+}
 const cellOf = (element: HTMLElement) => within(element.closest<HTMLElement>('[role="cell"]')!);
 const change = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } });
 
@@ -55,11 +60,15 @@ describe('Products screen inline name editing', () => {
     }
   });
 
-  it('N2 shows the document title while idle and reads the product on focus', () => {
+  it('N2 shows the document title on a bold outline button at rest and reads the product on press', () => {
     const { edit } = renderEditable();
-    expect(input().value).toBe(medusaProductTraits.getName(doc));
-    fireEvent.focus(input());
+    const button = row().getByTestId('product-edit-name');
+    expect(button.textContent).toBe(medusaProductTraits.getName(doc));
+    expect(row().queryByRole('textbox', { name: 'Name' })).toBeNull();
+    expect(edit.open).not.toHaveBeenCalled();
+    fireEvent.click(button);
     expect(edit.open).toHaveBeenCalledExactlyOnceWith(target, 'name');
+    expect(row().getByRole('textbox', { name: 'Name' })).toBeTruthy();
   });
 
   it('N3 shows the fresh name and commits a trimmed change once on blur', () => {
@@ -95,8 +104,9 @@ describe('Products screen inline name editing', () => {
     fireEvent.blur(name);
     expect(edit.commit).not.toHaveBeenCalled();
 
-    change(name, 'Renamed');
-    fireEvent.blur(name);
+    const reopened = input();
+    change(reopened, 'Renamed');
+    fireEvent.blur(reopened);
     expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Renamed');
   });
 
@@ -108,7 +118,7 @@ describe('Products screen inline name editing', () => {
     fireEvent.blur(name);
     expect(edit.commit).not.toHaveBeenCalled();
     setCell({ phase: 'open', snapshot: fresh, notice: null });
-    expect(name.value).toBe('Typed');
+    expect(row().getByTestId('product-edit-name').textContent).toBe('Typed');
     expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Typed');
   });
 
@@ -147,9 +157,36 @@ describe('Products screen inline name editing', () => {
     expect(columns.map((column) => column.id)).toEqual(['image', 'name', 'stock', 'stockStatus', 'category', 'price', 'regularPrice', 'salePrice']);
   });
 
-  it("N12 draws v2's bold, bordered name input", () => {
+  it("N12 draws v2's 44 px outline button at rest and a growing textarea on press", () => {
     renderEditable();
-    const name = findFiber(row().getByTestId('product-edit-name'), (fiber) => fiber.type === FontTextInput);
-    expect(String(name?.memoizedProps?.className).split(/\s+/)).toEqual(expect.arrayContaining(['font-bold', 'text-base', 'border', 'rounded-md']));
+    const button = row().getByTestId('product-edit-name');
+    expect(findFiber(button, (fiber) => fiber.type === Button)?.memoizedProps?.variant).toBe('outline');
+    expect(renderedClasses(button)).toEqual(expect.arrayContaining(['h-11', 'rounded-lg', 'border', 'justify-start']));
+    const label = findFiber(row().getByText(medusaProductTraits.getName(doc)), (fiber) => fiber.type === Text);
+    expect(String(label?.memoizedProps?.className).split(/\s+/)).toContain('font-bold');
+    const name = input();
+    expect(name.tagName).toBe('TEXTAREA');
+    const textarea = findFiber(name, (fiber) => fiber.type === Textarea);
+    expect(String(textarea?.memoizedProps?.className).split(/\s+/)).toEqual(expect.arrayContaining(['min-h-11', 'py-3', 'rounded-lg']));
+  });
+
+  it('N14 a blank name keeps the field open with its error', () => {
+    const { edit } = renderEditable(fresh);
+    const name = input();
+    change(name, '   ');
+    fireEvent.blur(name);
+    expect(row().getByRole('textbox', { name: 'Name' })).toBe(name);
+    expect(row().getByTestId('product-edit-error').textContent).toBe('Enter a name.');
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('N15 a saved name closes the field back to the button', () => {
+    const { edit } = renderEditable(fresh);
+    const name = input();
+    change(name, 'Renamed');
+    fireEvent.blur(name);
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+    expect(row().queryByRole('textbox', { name: 'Name' })).toBeNull();
+    expect(row().getByTestId('product-edit-name').getAttribute('role')).toBe('button');
   });
 });

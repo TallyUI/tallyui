@@ -7,21 +7,22 @@ test.beforeEach(async ({ page }) => {
 
 test('renames a product from its Product cell', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
+  const button = row.getByTestId('product-edit-name');
+  await expect(button).toHaveText('Wool Beanie');
+  await button.click();
   const name = row.getByRole('textbox', { name: 'Name' });
-  await expect(name).toHaveValue('Wool Beanie');
-  await name.click();
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
   await name.fill('Wool Hat');
   await name.press('Enter');
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
-  await expect(name).toHaveValue('Wool Hat');
+  await expect(row.getByTestId('product-edit-name')).toHaveText('Wool Hat');
   await expect(row.getByTestId('product-edit-notice')).toHaveCount(0);
 });
 
 test('refuses a blank name from the Product cell', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
+  await row.getByTestId('product-edit-name').click();
   const name = row.getByRole('textbox', { name: 'Name' });
-  await name.click();
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
   await name.fill('   ');
   await name.press('Enter');
@@ -177,7 +178,7 @@ test.describe('the edit sheet', () => {
     await expect(page.getByTestId('product-edit-sheet-busy')).toHaveCount(0);
     await expect(name).toHaveValue('Wool Hat');
     await expect(page.getByTestId('product-edit-sheet-notice-name')).toHaveCount(0);
-    await expect(page.getByTestId('product-row-beanie').getByTestId('product-edit-name')).toHaveValue('Wool Hat');
+    await expect(page.getByTestId('product-row-beanie').getByTestId('product-edit-name')).toHaveText('Wool Hat');
     await closeSheet(page);
     await openSheet(page, 'beanie');
     await expect(name).toHaveValue('Wool Hat');

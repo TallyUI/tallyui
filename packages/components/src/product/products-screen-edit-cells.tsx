@@ -8,7 +8,7 @@ import { useT } from '../i18n';
 import { moneyInputText } from '../lib/money-input';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
-import { HStack, Switch, Text, Toast, ToastClose, ToastDescription, VStack } from '../ui';
+import { Button, HStack, Switch, Text, Textarea, Toast, ToastClose, ToastDescription, VStack } from '../ui';
 import { ProductTitle } from './product-title';
 
 type Describe = (field: ProductEditField, snapshot: ProductEditSnapshot) => string | undefined;
@@ -51,6 +51,8 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
   const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
   const name = snapshot?.name;
+  const [editing, setEditing] = useState(false);
+  const [height, setHeight] = useState(44);
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
   const [typedDuringRead, setTypedDuringRead] = useState(false);
@@ -63,30 +65,41 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
     setError(undefined);
   }, [snapshot]);
   useEffect(() => {
-    if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
-    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
+    if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); if (latest.current.commit()) setEditing(false); }
+    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); setEditing(false); }
   }, [cell?.phase, commitQueued]);
 
   if (!target || !cell) return <ProductTitle doc={doc} numberOfLines={numberOfLines} />;
+  const shown = cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : traits.getName(doc);
   function blurOrSubmit() {
     if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(true);
-    else commit();
+    else if (commit()) setEditing(false);
   }
   function commit() {
-    if (!target || cell?.phase !== 'open' || !name) return;
+    if (!target || cell?.phase !== 'open' || !name) return true;
     const next = text.trim();
-    if (!next) setError(t('product_edit.name_required'));
-    else if (next !== name.value.trim()) edit.commit(target, 'name', next);
+    if (!next) { setError(t('product_edit.name_required')); return false; }
+    if (next !== name.value.trim()) edit.commit(target, 'name', next);
+    return true;
   }
   const describe: Describe = (field, fresh) => field === 'name' && fresh.name ? '“' + fresh.name.value + '”' : undefined;
   return <VStack space="none" className="gap-1 self-stretch">
     {cell.phase === 'open' && !name ? <>
       <ProductTitle doc={doc} numberOfLines={numberOfLines} />
       <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text>
-    </> : <FontTextInput testID="product-edit-name" accessibilityLabel={t('common.name')}
-      className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-left text-base font-bold text-foreground"
-      value={cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : traits.getName(doc)}
-      onFocus={() => edit.open(target, 'name')} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
+    </> : !editing ?
+    // At rest v2's EditableField is an outline Button with h-ctl (44) and rounded-control (8 px).
+    // TallyUI's Button defaults to 40 px and rounded-md, hence h-11 rounded-lg.
+    <Button variant="outline" testID="product-edit-name" className="h-11 max-w-full self-stretch justify-start rounded-lg border-border web:hover:bg-accent"
+      onPress={() => { setEditing(true); edit.open(target, 'name'); }}>
+      <Text className="min-w-0 shrink font-bold" numberOfLines={1}>{shown}</Text>
+    </Button> :
+    // v2's Textarea grows from one control's height (min-h-ctl, py-3).
+    <Textarea testID="product-edit-name" accessibilityLabel={t('common.name')} autoFocus blurOnSubmit
+      className="min-h-11 self-stretch rounded-lg border-border bg-background px-3 py-3 text-base text-foreground"
+      style={{ height: Math.max(44, height) }}
+      onContentSizeChange={(event) => setHeight(event.nativeEvent.contentSize.height)}
+      value={shown} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
       onChangeText={(next) => {
         if (cell.phase !== 'open' && cell.phase !== 'reading') return;
         setText(next); setError(undefined);
