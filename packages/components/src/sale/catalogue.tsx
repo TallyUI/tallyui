@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { resolvePrice, useProductStock, useStockOverlaid, useStockOverlayAsOf, type ProductTraits, type ProductCategory, type VariantSummary } from '@tallyui/core';
 import { catalogueEntries, findEntryByCode, searchProducts, variantPriceLabel, sortProducts, productSortValue, PRODUCT_SORT_FIELDS,
@@ -24,6 +24,7 @@ import { Breadcrumb } from './breadcrumb';
 import { CategoryTile, TileStack } from '../product/category-tile';
 import { useIntlLocale, useT } from '../i18n';
 import { draws } from '../lib/draws';
+import { useIsPhone } from '../lib/use-is-phone';
 import { SearchInput } from '../input';
 import { useShortcut, useShortcutBlock } from '../shell/shortcuts';
 import { VStack, EmptyState, IconButton, PlusIcon, ChevronDownIcon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui';
@@ -42,10 +43,6 @@ const VARIANT_ADD_WIDTH = 56;
 // Reports kept for the query prop's echo check; a host that never echoes cannot grow the list past this.
 const MAX_UNECHOED_QUERIES = 32;
 
-// Below either number the window is a phone (v2 packages/components/src/lib/device.ts:15-24), and the search
-// field is not capped: v2 caps it only at wide widths (packages/components/src/page-bar/index.tsx:138-139).
-const WIDE_MIN_WIDTH = 768;
-const WIDE_MIN_HEIGHT = 480;
 // A loading tile in the grid tile's frame (the tile below, as ProductCard): its 80 px image, then the band under it,
 // one gap-2 (8) above each row the tile draws for its fields. Title, price and stock badge with their gaps were 75 px
 // at the regular scale, measured in the demo (a tile with no image is 101 px: 75 + p-3 + border). The title and price
@@ -447,8 +444,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // The search row is shorter than a control's band at Compact: under a coarse pointer it is the band's height.
   const band = useMinTarget();
   const coarse = usePointer() === 'coarse';
-  const window = useWindowDimensions();
-  const phone = window.width < WIDE_MIN_WIDTH || window.height < WIDE_MIN_HEIGHT;
+  // v2's useIsPhone: under 768 wide or 480 tall (the layout viewport on web, so an on-screen keyboard does not flip it).
+  // The search field is not capped on a phone: v2 caps it only at wide widths (packages/components/src/page-bar/index.tsx:138-139).
+  const phone = useIsPhone();
   // The chooser is live (medusapos ADR 0007): it holds only the chosen product's id and derives its choices
   // from the current entries below, so an open chooser shows each reconcile pass as it lands.
   const [chooserId, setChooserId] = useState<string | null>(null);
