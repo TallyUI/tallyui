@@ -104,9 +104,11 @@ const DropdownMenuItem = React.forwardRef<
     <TextClassContext.Provider value="select-none text-sm">
       <DropdownMenuPrimitive.Item
         ref={ref}
+        // v2's MenuRow dims a disabled row (opacity-45); the primitive already blocks its press.
         className={cn(
           'relative flex cursor-default select-none flex-row items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
           inset && 'pl-8',
+          props.disabled && 'opacity-45',
           className,
         )}
         {...props}
@@ -126,6 +128,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
       checked={checked}
       className={cn(
         'relative flex cursor-default select-none flex-row items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+        props.disabled && 'opacity-45',
         className,
       )}
       {...props}
@@ -145,6 +148,7 @@ const DropdownMenuRadioItem = React.forwardRef<
       ref={ref}
       className={cn(
         'relative flex cursor-default select-none flex-row items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+        props.disabled && 'opacity-45',
         className,
       )}
       {...props}
@@ -247,6 +251,7 @@ const DropdownMenuSubTrigger = React.forwardRef<
           // v2 AnchoredSubTrigger: an open sub menu's trigger rests on bg-muted; focus still paints bg-accent
           open && 'bg-muted',
           inset && 'pl-8',
+          props.disabled && 'opacity-45',
           className,
         )}
         {...props}

@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import {
-  AddressEditor, Button, CustomerDropdown, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, FiltersIcon,
-  IconButton, PlusIcon, Text, useT, type AddressEditorValue,
+  AddressEditor, BoxIcon, Button, CustomerDropdown, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, FileInvoiceIcon,
+  FiltersIcon, IconButton, PlusIcon, TagIcon, Text, TruckIcon, UserPlusIcon, useT, type AddressEditorValue,
 } from '@tallyui/components';
 import type { Customer } from '@tallyui/core';
 
@@ -32,14 +33,15 @@ const US_STATES = [{ value: 'CA', label: 'California' }, { value: 'NY', label: '
 const statesFor = (country: string) => (country === 'US' ? US_STATES : undefined);
 
 export default function CustomerDropdownScreen() {
-  const { addressLocked } = useLocalSearchParams<{ addressLocked?: string }>();
+  const { addressLocked, customerAdd } = useLocalSearchParams<{ addressLocked?: string; customerAdd?: string }>();
+  const customerAddOff = customerAdd === 'off';
   const disabledReason = addressLocked === '1' ? 'Addresses are locked in this demo.' : undefined;
   const t = useT();
   const { height } = useWindowDimensions();
   const [selected, setSelected] = useState<Customer | null>(null);
   const [addresses, setAddresses] = useState<AddressEditorValue>({});
   const [editing, setEditing] = useState(false);
-  const [addRequested, setAddRequested] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
   const [settingsRequested, setSettingsRequested] = useState(false);
   // v2 customer.tsx:52: the pin is lit once billing has an address.
   const hasAddress = !!(addresses.billing?.address1 || addresses.billing?.city || addresses.billing?.postcode);
@@ -58,12 +60,36 @@ export default function CustomerDropdownScreen() {
             <CustomerDropdown search={search} browse={browse} selected={selected} addresses={addresses} onSelect={pick} online
               onEditAddress={() => setEditing(true)} hasAddress={hasAddress} disabledReason={disabledReason} />
           </View>
-          {/* Add and cart settings sit side by side at the row's end. Both use v2's default IconButton, 44 px (size-ctl) with an 18 px glyph. */}
+          {/* The + opens v2's add menu (add-cart-items-menu.tsx) and the sliders button opens cart settings. */}
           <View className="shrink-0 flex-row items-center">
-          <IconButton variant="ghost" className="h-11 w-11" testID="customer-dropdown-demo-add"
-            accessibilityLabel="Add customer" onPress={() => setAddRequested(true)}>
-            <View className="text-muted-foreground"><PlusIcon size={18} strokeWidth={1.5} className="text-muted-foreground" /></View>
-          </IconButton>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton variant="ghost" className="h-11 w-11" testID="customer-dropdown-demo-add"
+                accessibilityLabel={t('pos_cart.add_menu')}>
+                <View className="text-muted-foreground"><PlusIcon size={18} strokeWidth={1.5} className="text-muted-foreground" /></View>
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" testID="customer-dropdown-demo-add-menu">
+              {/* TallyUI has no Pro tier, so the row is live by default. With ?customerAdd=off a host that cannot create customers shows it greyed out and disabled, as v2 does for a cashier without permission. */}
+              <DropdownMenuItem testID="customer-dropdown-demo-menu-customer" disabled={customerAddOff}
+                onPress={() => setPicked(t('common.add_new_customer'))}>
+                <UserPlusIcon size={18} /><Text>{t('common.add_new_customer')}</Text>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem testID="customer-dropdown-demo-menu-misc" onPress={() => setPicked(t('pos_cart.add_miscellaneous_product'))}>
+                <BoxIcon size={18} /><Text>{t('pos_cart.add_miscellaneous_product')}</Text>
+              </DropdownMenuItem>
+              <DropdownMenuItem testID="customer-dropdown-demo-menu-fee" onPress={() => setPicked(t('pos_cart.add_fee'))}>
+                <FileInvoiceIcon size={18} /><Text>{t('pos_cart.add_fee')}</Text>
+              </DropdownMenuItem>
+              <DropdownMenuItem testID="customer-dropdown-demo-menu-discount" onPress={() => setPicked(t('pos_cart.add_discount'))}>
+                <TagIcon size={18} /><Text>{t('pos_cart.add_discount')}</Text>
+              </DropdownMenuItem>
+              <DropdownMenuItem testID="customer-dropdown-demo-menu-shipping" onPress={() => setPicked(t('pos_cart.add_shipping'))}>
+                <TruckIcon size={18} /><Text>{t('pos_cart.add_shipping')}</Text>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <IconButton variant="ghost" className="h-11 w-11" testID="customer-dropdown-demo-settings"
             accessibilityLabel="Cart settings" onPress={() => setSettingsRequested(true)}>
             <View className="text-muted-foreground"><FiltersIcon size={18} strokeWidth={1.5} className="text-muted-foreground" /></View>
@@ -71,7 +97,7 @@ export default function CustomerDropdownScreen() {
           </View>
         </View>
       </View>
-      {addRequested ? <Text testID="customer-dropdown-demo-add-requested" className="text-foreground">Add customer pressed: a host opens its new-customer form here.</Text> : null}
+      {picked ? <Text testID="customer-dropdown-demo-menu-picked" className="text-foreground">{picked} pressed: a host opens its form here.</Text> : null}
       {settingsRequested ? <Text testID="customer-dropdown-demo-settings-requested" className="text-foreground">Cart settings pressed: a host opens its cart display settings here.</Text> : null}
       {/* v2's edit-cart-customer dialog: the editor scrolls, the footer stays. */}
       <Dialog open={editing} onOpenChange={setEditing}>
