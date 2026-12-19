@@ -29,7 +29,7 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
   ['PaymentMethodCard', ['icon'], props => <PaymentMethodCard label="Cash" selected={false} onPress={vi.fn()} {...props} />],
   ['ReceiptPreview', ['headerSlot', 'footerSlot'], props => <ReceiptPreview items={[]} subtotal="1" tax="0" total="1" {...props} />],
   ['CheckoutLayout', ['headerSlot'], props => <CheckoutLayout layout="split" summarySlot={null} paymentSlot={null} {...props} />],
-  ['POSLayout', ['headerSlot'], props => <POSLayout layout="split" browseSlot={null} cartSlot={null} {...props} />],
+  ['POSLayout', ['headerSlot', 'cartHeadSlot'], props => <POSLayout layout="split" browseSlot={null} cartSlot={null} {...props} />],
   ['SettingsLayout', ['headerSlot'], props => <SettingsLayout layout="split" navSlot={null} contentSlot={null} {...props} />],
   ['OrderDetail', ['customerSlot', 'paymentSlot', 'footerSlot', 'actions', 'metaAccessory'], props => (
     <OrderDetail orderNumber="#1042" status="completed" meta={['Today']} lineItems={[]} subtotal="1" tax="0" total="1" {...props} />
