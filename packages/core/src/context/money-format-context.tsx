@@ -38,6 +38,15 @@ export function useFormatMoney(): (money: Money, locale?: string) => string | un
 }
 
 /**
+ * Money in whole units (no decimal places) with the nearest provider's locale and store format, as WCPOS v2's
+ * `moneyWhole`, e.g. for a figure in a ring's centre. Halves round away from zero (`formatMoney`'s rule).
+ */
+export function useFormatWholeMoney(): (money: Money) => string | undefined {
+  const { locale, format } = useContext(MoneyFormatContext);
+  return useCallback((money: Money) => formatMoney(money, locale, { ...format, decimals: 0 }), [locale, format]);
+}
+
+/**
  * The symbol to show beside a money input: the store format's `symbol` when set, else `currencySymbol(currency, locale)`.
  * Outside a provider it is exactly `currencySymbol(currency, locale)`.
  */

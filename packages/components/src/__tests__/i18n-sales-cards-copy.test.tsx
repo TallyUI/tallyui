@@ -18,6 +18,8 @@ const fr = { fr: {
   'sales_cards.card_refunds': 'Remboursements',
   'sales_cards.card_taxes': 'Montants de taxe',
   'sales_cards.card_where_sold': 'Canaux de vente',
+  'sales_cards.channels_count_one': '{count} canal',
+  'sales_cards.channels_count_other': '{count} canaux',
   'sales_cards.cost_missing_one': 'Coût manquant pour {missing} article sur {count}',
   'sales_cards.cost_missing_other': 'Coût manquant pour {missing} articles sur {count}',
   'sales_cards.discounts': 'Remises',
@@ -98,6 +100,7 @@ describe('Sales cards with a French catalogue', () => {
     expect(within(screen.getByTestId('card-payments-legend-0')).getByText('2 commandes')).toBeTruthy();
     expect(card('where-sold').getByText('En magasin')).toBeTruthy();
     expect(card('where-sold').getByText('En ligne')).toBeTruthy();
+    expect(card('where-sold').getByText('2 canaux')).toBeTruthy();
     expect(card('categories').getByText('Sans catégorie')).toBeTruthy();
     expect(card('categories').getByText('3 vendus')).toBeTruthy();
     expect(card('products').getByText('1 vendu (52.6%)')).toBeTruthy();

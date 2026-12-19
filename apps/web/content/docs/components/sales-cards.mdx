@@ -16,7 +16,7 @@ import { SalesCards, type SalesCardId } from '@tallyui/components';
   cashierName={(id) => cashierNames.get(id)} hide={['brands']} />
 ```
 
-The cards appear in this order: Orders, Payments, Where sold, Top products, Categories, Brands, Cashiers, Taxes and Refunds. Brands shows only when some line has a brand or a cost. Shares beyond the first five rows fold into Other, and Top products lists the first four products. An unknown figure, such as a margin with no costed line, shows `—`, never 0. When `onOpenCard` is given, each card's head becomes a button with a chevron. [SalesRoom](./sales-room) renders these cards, and [SalesCardPanel](./sales-card-panel) shows a card's detail.
+The cards appear in this order: Orders, Payments, Where sold, Top products, Categories, Brands, Cashiers, Taxes and Refunds. Where sold draws its channels as a ring, with the period's gross and the number of channels in its centre. Brands shows only when some line has a brand or a cost. Shares beyond the first five rows fold into Other, and Top products lists the first four products. An unknown figure, such as a margin with no costed line, shows `—`, never 0. When `onOpenCard` is given, each card's head becomes a button with a chevron. [SalesRoom](./sales-room) renders these cards, and [SalesCardPanel](./sales-card-panel) shows a card's detail.
 
 ## Props
 
