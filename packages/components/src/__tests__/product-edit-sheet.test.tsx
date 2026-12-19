@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider, type ProductEditSnapshot, type ProductEditTarget, type StoreSettings } from '@tallyui/core';
@@ -5,6 +6,8 @@ import { medusaConnector, medusaProductTraits, medusaTaxClassLabels } from '@tal
 import { PortalHost } from '@tallyui/primitives';
 import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { ProductEditSheet } from '../product/product-edit-sheet';
+import { Button } from '../ui/button';
+import { Text } from '../ui/text';
 import { ownClassName, renderedProp } from './fiber';
 
 const ID = 'product-edit-sheet';
@@ -29,15 +32,16 @@ function fakeController(target: ProductEditTarget | null = product) {
   } satisfies ProductEditController;
   return { edit, states };
 }
-const sheet = (edit: ProductEditController, open = true) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
-  <ProductEditSheet doc={doc} edit={edit} traits={medusaProductTraits} open={open} onOpenChange={vi.fn()} />
+type SheetOptions = { footer?: ReactNode; onOpenChange?: (open: boolean) => void };
+const sheet = (edit: ProductEditController, open = true, options?: SheetOptions) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
+  <ProductEditSheet doc={doc} edit={edit} traits={medusaProductTraits} open={open} onOpenChange={vi.fn()} {...options} />
   <PortalHost />
 </ConnectorProvider>;
-function renderSheet(snapshot?: ProductEditSnapshot, target: ProductEditTarget = product) {
+function renderSheet(snapshot?: ProductEditSnapshot, target: ProductEditTarget = product, options?: SheetOptions) {
   const { edit, states } = fakeController(target);
   if (snapshot) states.set(target.productId, { phase: 'open', snapshot, notice: null });
-  const { rerender } = render(sheet(edit));
-  return { edit, setCell(cell: ProductEditCell) { states.set(target.productId, cell); rerender(sheet(edit)); } };
+  const { rerender } = render(sheet(edit, true, options));
+  return { edit, setCell(cell: ProductEditCell) { states.set(target.productId, cell); rerender(sheet(edit, true, options)); } };
 }
 const byId = (part: string) => screen.getByTestId(`${ID}-${part}`);
 const queryId = (part: string) => screen.queryByTestId(`${ID}-${part}`);
@@ -309,4 +313,48 @@ describe('ProductEditSheet', () => {
     renderTax('override:txr_b', 'taxable', medusaTaxClassLabels(s));
     expect(byId('readonly-tax').textContent).toBe('Books');
   }, 20_000);
+
+  it("ES-F1 absent footer pins today's sheet", () => {
+    const { edit } = fakeController();
+    const { rerender } = render(sheet(edit));
+    const expectNoFooter = () => {
+      expect(queryId('footer')).toBeNull();
+      expect(queryId('footer-slot')).toBeNull();
+      expect(queryId('footer-close')).toBeNull();
+      expect(within(screen.getByTestId(ID)).getByRole('button', { name: 'Close' })).toBe(byId('close'));
+      expect(byId('tabs').nextElementSibling?.contains(byId('close'))).toBe(true);
+    };
+    expectNoFooter();
+    rerender(sheet(edit, true, { footer: null }));
+    expectNoFooter();
+  });
+
+  it('ES-F2 draws the slot before its own Close in a ruled foot, for product and variant', () => {
+    for (const target of [product, variant]) {
+      renderSheet(undefined, target, { footer: <Button testID="app-sync"><Text>Sync</Text></Button> });
+      const foot = byId('footer');
+      const slot = byId('footer-slot');
+      const close = byId('footer-close');
+      expect(foot.contains(slot)).toBe(true);
+      expect(slot.contains(screen.getByTestId('app-sync'))).toBe(true);
+      expect(slot.compareDocumentPosition(close)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(close.textContent).toBe('Close');
+      expect(byId('tabs').compareDocumentPosition(foot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(ownClassName(foot).split(' ')).toEqual(expect.arrayContaining(['border-t', 'sm:justify-between', 'px-4']));
+      cleanup();
+    }
+  });
+
+  it('ES-F3 the foot Close closes the sheet', async () => {
+    const onOpenChange = vi.fn();
+    const onPress = vi.fn();
+    renderSheet(undefined, product, {
+      footer: <Button testID="app-sync" onPress={onPress}><Text>Sync</Text></Button>, onOpenChange,
+    });
+    fireEvent.click(screen.getByTestId('app-sync'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await press('footer-close');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });

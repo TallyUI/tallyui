@@ -93,6 +93,7 @@ function Table() {
   const sheetEdit = useProductEdit({ productEdit, context, cashier, targetOf: productTargetOf });
   const columns = useProductsScreenColumns({ edit: edit ?? undefined });
   const [editing, setEditing] = useState<Product | null>(null);
+  const busy = editing && sheetEdit ? ['reading', 'saving'].includes(sheetEdit.stateOf(productTargetOf(editing)).phase) : false;
   // v2's muted chevron is the one control that opens the product; the row stays a plain table row (no onSelect).
   const editColumn: ProductTableColumn<Product> = {
     id: 'edit', header: 'Edit', hideHeader: true, width: 56, align: 'center',
@@ -113,8 +114,12 @@ function Table() {
       </Button>
       <ProductTable items={products} columns={[...columns, editColumn]} />
       {editing && sheetEdit ? (
+        // The demo's Sync re-reads the product from the fake store, standing in for an app's own sync.
         <ProductEditSheet doc={editing} edit={sheetEdit} traits={medusaConnector.traits.product} open
-          onOpenChange={(open) => { if (!open) setEditing(null); }} currencySymbol="€" />
+          onOpenChange={(open) => { if (!open) setEditing(null); }} currencySymbol="€"
+          footer={<Button variant="outline" className="h-11" testID="products-edit-sync" disabled={busy}
+            accessibilityState={{ disabled: busy, busy }} onPress={() => sheetEdit.open(productTargetOf(editing), 'name')}>
+            <Text>Sync</Text></Button>} />
       ) : null}
     </View>
   );
