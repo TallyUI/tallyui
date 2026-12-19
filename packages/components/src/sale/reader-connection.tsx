@@ -127,7 +127,7 @@ export function ReaderConnection({
     <View testID={testID} className="flex-row flex-wrap items-center justify-center gap-x-2 gap-y-1">
       <Text testID={`${testID}-status`} className={connected ? 'text-sm text-foreground' : 'text-sm text-muted-foreground'}>{line}</Text>
       {onOpenSettings && !connected && !working && status.connection === 'disconnected' ? (
-        <Button testID={`${testID}-settings-link`} variant="link" size="sm" disabled={disabled} onPress={onOpenSettings}>
+        <Button testID={`${testID}-settings-link`} variant="link" disabled={disabled} onPress={onOpenSettings}>
           <Text>{t('pos_checkout.connect_in_card_readers')}</Text>
         </Button>
       ) : null}

@@ -167,7 +167,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
               <Text className={phone ? 'flex-1' : 'w-32 shrink-0'} testID={`order-custom-field-key-${index}`}>{entry.key}</Text>
               <Input className="flex-1" disabled={customFields.readOnly}><Input.Field testID={`order-custom-field-value-${index}`} accessibilityLabel={entry.key} aria-disabled={customFields.readOnly}
                 value={entry.value} maxLength={ORDER_NOTE_MAX} onChangeText={(text) => customFields.onSet(entry.key, text)} /></Input>
-              {customFields.readOnly ? null : <Button variant="ghost" testID={`order-custom-field-remove-${index}`} accessibilityLabel={t('common.remove_2', { name: entry.key })}
+              {customFields.readOnly ? null : <Button variant="ghost" size="sm" testID={`order-custom-field-remove-${index}`} accessibilityLabel={t('common.remove_2', { name: entry.key })}
                 onPress={() => customFields.onSet(entry.key, null)}><Text>{t('common.remove')}</Text></Button>}
             </View>)}
           {/* v2's meta-data-form.tsx "Hidden fields" row; its rows open read-only here, as TallyUI refuses every "_" write. */}

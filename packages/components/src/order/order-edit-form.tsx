@@ -94,7 +94,7 @@ function Row({ id, title, reason, verb, conflict, error, children }: {
       <Text className="text-sm font-medium text-foreground">{conflict.fresh}</Text>
     </View> : null}
     {error ? <Text role="alert" testID={`${id}-error`} className="text-sm text-destructive">{error}</Text> : null}
-    {verb ? <Button testID={`${id}-save`} variant="outline" size="sm" className="self-end" disabled={verb.disabled}
+    {verb ? <Button testID={`${id}-save`} variant="outline" className="self-end" disabled={verb.disabled}
       accessibilityState={{ disabled: verb.disabled, busy: verb.busy }} onPress={verb.onPress}>
       <Text>{verb.label}</Text>
     </Button> : null}

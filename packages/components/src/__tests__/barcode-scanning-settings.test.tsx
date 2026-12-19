@@ -10,7 +10,7 @@ import { historyResult, keyGlyph } from '../settings/barcode-test-history';
 import { Button } from '../ui/button';
 import { ICON_NAMES, IconSetProvider, type IconSet } from '../ui/icon/icon-set';
 import { Text } from '../ui/text';
-import { findFiber } from './fiber';
+import { findFiber, renderedClasses } from './fiber';
 
 vi.mock('../ui/text', { spy: true });
 
@@ -458,6 +458,19 @@ describe('input sources', () => {
     expect(link.getAttribute('role')).toBe('link');
     fireEvent.click(link);
     expect(onOpenGuide).toHaveBeenCalledTimes(1);
+  });
+
+  it('BC9 uses text-sm for the scanner setup and troubleshooting guide labels', () => {
+    render(<BarcodeScanningSettings values={VALUES} onChange={vi.fn()} inputSources={{ ...sources(), onOpenGuide: vi.fn() }}
+      test={{ analysis: null, onOpenTroubleshooting: vi.fn() }} />);
+    for (const [id, label] of [
+      ['scanner-setup-guide-link', 'Scanner setup guide'],
+      ['barcode-test-troubleshooting-link', 'Troubleshooting guide'],
+    ]) {
+      const classes = renderedClasses(within(screen.getByTestId(id)).getByText(label));
+      expect(classes).toContain('text-sm');
+      expect(classes).not.toContain('text-xs');
+    }
   });
 
   it('(EL1) each guide link draws the external-link glyph, hidden, after its text', () => {

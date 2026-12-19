@@ -1,10 +1,11 @@
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { PaymentMethodDescriptor } from '@tallyui/core';
 import type { DriverStatus, PaymentDriver, ReaderInfo } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { ReaderConnection } from '../sale/reader-connection';
+import { renderedClasses } from './fiber';
 
 afterEach(() => cleanup());
 
@@ -83,6 +84,14 @@ describe('ReaderConnection', () => {
       <ReaderConnection driver={fakeDriver({ connection: 'connected', reader: { id: 'r2', label: 'WisePad 3', transport: 'bluetooth' } })} method={method} />
     </I18nProvider>);
     expect(line()).toBe('Connecté : WisePad 3');
+  });
+
+  it('BC5 uses text-base for the settings link label', () => {
+    render(<ReaderConnection driver={fakeDriver()} method={method} onOpenSettings={vi.fn()} />);
+    const link = screen.getByTestId('reader-connection-settings-link');
+    const classes = renderedClasses(within(link).getByText('Connect in Settings → Card readers'));
+    expect(classes).toContain('text-base');
+    expect(classes).not.toContain('text-sm');
   });
 
   it('(rc2) disconnected shows the settings link only with onOpenSettings', () => {

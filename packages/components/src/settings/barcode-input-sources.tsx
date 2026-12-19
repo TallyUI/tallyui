@@ -128,7 +128,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
           // A coarse pointer keeps a 44 px tap target (tap-targets ruling 2026-11-16) and a fine pointer keeps v2's DocsLink spacing.
           <Button testID="scanner-setup-guide-link" variant="link" size="sm" role="link"
             className={coarse ? 'h-11 self-start gap-1 px-0' : 'h-auto self-start gap-1 px-0 py-0'} onPress={onOpenGuide}>
-            <Text className="text-xs">{t('barcode_sources.guide')}</Text>
+            <Text>{t('barcode_sources.guide')}</Text>
             <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
           </Button>
         )}
@@ -181,7 +181,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
               {status !== '' && <Text testID="bluetooth-service-class-id-status" className="text-sm text-muted-foreground">{t(status)}</Text>}
               {onOpenGuide && (
                 <Button testID="bluetooth-service-class-id-docs-link" variant="link" size="sm" role="link" className="self-start gap-1 px-0" onPress={onOpenGuide}>
-                  <Text className="text-xs">{t('barcode_sources.uuid_guide')}</Text>
+                  <Text>{t('barcode_sources.uuid_guide')}</Text>
                   <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
                 </Button>
               )}

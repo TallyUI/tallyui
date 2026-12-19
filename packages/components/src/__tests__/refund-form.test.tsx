@@ -6,6 +6,7 @@ import { refundTaxOf } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps, type RefundFormValue } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
+import { renderedClasses } from './fiber';
 
 const fixture = {
   lines: [
@@ -26,6 +27,17 @@ function renderForm(overrides: Partial<RefundFormProps> = {}) {
   const props = { ...fixture, onConfirm, onCancel, ...overrides };
   return { ...render(<RefundForm {...props} />), props, onConfirm, onCancel };
 }
+
+it('BC1 keeps the failed quote Retry label at text-sm', () => {
+  const onSelectionChange = vi.fn<NonNullable<RefundFormProps['onSelectionChange']>>();
+  const { props, rerender } = renderForm({ onSelectionChange, onRetry: vi.fn() });
+  plus('line-a');
+  const { selectionKey } = onSelectionChange.mock.lastCall![0];
+  rerender(<RefundForm {...props} quote={{ selectionKey, status: 'failed' }} />);
+  const classes = renderedClasses(within(screen.getByTestId('refund-quote-retry')).getByText('Retry'));
+  expect(classes).toContain('text-sm');
+  expect(classes).not.toContain('text-base');
+});
 
 describe('refunds when live line totals shrink on return', () => {
   const connector = { lineTotalsShrinkOnReturn: true } as unknown as TallyConnector;

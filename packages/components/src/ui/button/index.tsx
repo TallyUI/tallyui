@@ -32,7 +32,7 @@ const buttonVariants = cva(
 );
 
 const buttonTextVariants = cva(
-  'web:whitespace-nowrap text-sm font-medium',
+  'web:whitespace-nowrap font-medium',
   {
     variants: {
       variant: {
@@ -44,11 +44,12 @@ const buttonTextVariants = cva(
         ghost: 'text-foreground',
         link: 'text-primary',
       },
+      // v2's buttonTextVariants: default 14 px (text-base), sm 13 px, lg 16 px; icon keeps 13 px.
       size: {
-        default: '',
-        sm: '',
-        lg: 'text-base',
-        icon: '',
+        default: 'text-base',
+        sm: 'text-sm',
+        lg: 'text-lg',
+        icon: 'text-sm',
       },
       hovered: { true: '', false: '' },
       pressed: { true: '', false: '' },

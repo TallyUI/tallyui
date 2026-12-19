@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { TaxCalculationSettings, type TaxCalculationSettingsProps } from '../settings';
 import { Button } from '../ui/button';
-import { findFiber } from './fiber';
+import { findFiber, renderedClasses } from './fiber';
 
 afterEach(cleanup);
 
@@ -14,6 +14,14 @@ const trigger = () => screen.getByTestId('settings-tax-based-on');
 const value = (id: string) => screen.getByTestId(`settings-tax-locked-${id}-value`).textContent;
 
 describe('TaxCalculationSettings', () => {
+  it('BC8 uses text-sm for the Set in WooCommerce link label', () => {
+    setup({ pricesIncludeTax: true, onOpenStoreTaxSettings: vi.fn() });
+    const link = screen.getByTestId('settings-tax-locked-prices_include_tax-link');
+    const classes = renderedClasses(within(link).getByText('Set in WooCommerce'));
+    expect(classes).toContain('text-sm');
+    expect(classes).not.toContain('text-xs');
+  });
+
   it('is the Calculation group, and offers the three bases in order', () => {
     setup({ onTaxBasedOnChange: vi.fn() });
     expect(screen.getByText('Calculation')).toBeTruthy();

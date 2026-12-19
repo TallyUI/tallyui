@@ -89,7 +89,7 @@ export default function TapTargetsScreen() {
             const link = (
               <Button testID={`tap-targets-link-${kind}`} variant="link" size="sm" role="link" className="h-auto self-start px-0 py-0"
                 onPress={() => setPressed(`link-${kind}`)}>
-                <Text className="text-xs">Setup guide</Text>
+                <Text>Setup guide</Text>
                 <MinTargetBand />
               </Button>
             );

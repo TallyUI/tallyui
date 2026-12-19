@@ -215,6 +215,15 @@ it('caps the dialog height and scrolls the body, leaving the heading outside the
   expect(body.contains(screen.getByTestId('register-panel-amount'))).toBe(false);
 });
 
+it('BC4 keeps the movement Undo label at text-sm', async () => {
+  await renderPanel();
+  fireEvent.click(screen.getByTestId('register-panel-movements'));
+  const undo = await screen.findByTestId(/^movement-void-/);
+  const classes = renderedClasses(within(undo).getByText('Undo'));
+  expect(classes).toContain('text-sm');
+  expect(classes).not.toContain('text-base');
+});
+
 it('records paid out and Undo inserts a void', async () => {
   await renderPanel();
   fireEvent.click(screen.getByTestId('register-panel-paid-out'));

@@ -228,7 +228,7 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
             <Button testID="barcode-test-troubleshooting-link" variant="link" size="sm" role="link"
               className={cn('self-start gap-1 px-0', coarse ? 'h-11' : 'h-auto py-0')}
               onPress={test.onOpenTroubleshooting}>
-              <Text className="text-xs">{t('barcode_scanning.troubleshooting')}</Text>
+              <Text>{t('barcode_scanning.troubleshooting')}</Text>
               <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
             </Button>
           </View>

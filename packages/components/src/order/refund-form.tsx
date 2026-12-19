@@ -328,7 +328,7 @@ export function RefundForm({
       {matching?.status === 'refused' && <Text testID="refund-quote-refused" className="text-destructive">{matching.message ?? t('refund_form.quote_refused')}</Text>}
       {matching?.status === 'failed' && <View className="flex-row flex-wrap items-center gap-2">
         <Text testID="refund-quote-failed" className="text-destructive">{t('refund_form.quote_failed')}</Text>
-        {onRetry && <Button testID="refund-quote-retry" variant="outline" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>}
+        {onRetry && <Button testID="refund-quote-retry" variant="outline" size="sm" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>}
       </View>}
       {!!(error ?? thrown) && <Text testID="refund-error" className="text-destructive">{error ?? thrown}</Text>}
       {!confirming ? <View className="flex-row gap-2">

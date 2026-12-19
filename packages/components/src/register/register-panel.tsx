@@ -315,6 +315,7 @@ export function RegisterPanel({
                 {refusedMovementIds?.has(row.id) && <Text testID={`movement-refused-${row.id}`} className="text-destructive text-sm font-semibold">{t('register_panel.movement_refused')}</Text>}
                 <Button
                   variant="ghost"
+                  size="sm"
                   className="min-h-11"
                   testID={`movement-void-${row.id}`}
                   disabled={session?.status !== 'open'}
