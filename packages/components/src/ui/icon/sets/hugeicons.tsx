@@ -319,6 +319,18 @@ function HugeiconsInfo(props: SvgProps) {
   );
 }
 
+function HugeiconsInvoice(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeWidth="1.5">
+        <Path d="M20.016 2C18.903 2 18 4.686 18 8h2.016c.972 0 1.457 0 1.758-.335c.3-.336.248-.778.144-1.661C21.64 3.67 20.894 2 20.016 2Z" />
+        <Path strokeLinecap="round" strokeLinejoin="round" d="M18 8.054v10.592c0 1.511 0 2.267-.462 2.565c-.755.486-1.922-.534-2.509-.904c-.485-.306-.727-.458-.996-.467c-.291-.01-.538.137-1.062.467l-1.911 1.205c-.516.325-.773.488-1.06.488s-.545-.163-1.06-.488l-1.91-1.205c-.486-.306-.728-.458-.997-.467c-.291-.01-.538.137-1.062.467c-.587.37-1.754 1.39-2.51.904C2 20.913 2 20.158 2 18.646V8.054c0-2.854 0-4.28.879-5.167C3.757 2 5.172 2 8 2h12" />
+        <Path strokeLinecap="round" d="M10 8c-1.105 0-2 .672-2 1.5s.895 1.5 2 1.5s2 .672 2 1.5s-.895 1.5-2 1.5m0-6c.87 0 1.612.417 1.886 1M10 8V7m0 7c-.87 0-1.612-.417-1.886-1M10 14v1" />
+      </G>
+    </Svg>
+  );
+}
+
 function HugeiconsLock(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -395,6 +407,14 @@ function HugeiconsPrint(props: SvgProps) {
   );
 }
 
+function HugeiconsProduct(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M16.207 21.207c.293-.293.293-.764.293-1.707v-10c0-.943 0-1.414-.293-1.707m0 13.414c-.293.293-.764.293-1.707.293h-10c-.943 0-1.414 0-1.707-.293S2.5 20.443 2.5 19.5v-10c0-.943 0-1.414.293-1.707m13.414 13.414l5-5c.293-.293.293-.764.293-1.707v-10c0-.943 0-1.414-.293-1.707m-5 5C15.914 7.5 15.443 7.5 14.5 7.5h-10c-.943 0-1.414 0-1.707.293m13.414 0l5-5m-18.414 5l5-5C8.086 2.5 8.557 2.5 9.5 2.5h10c.943 0 1.414 0 1.707.293" />
+    </Svg>
+  );
+}
+
 function HugeiconsReceipt(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -465,6 +485,19 @@ function HugeiconsSettings(props: SvgProps) {
   );
 }
 
+function HugeiconsShipping(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeWidth="1.5">
+        <Circle cx="17" cy="18" r="2" />
+        <Circle cx="7" cy="18" r="2" />
+        <Path strokeLinecap="round" strokeLinejoin="round" d="M11 17h4M13.5 7h.943c1.31 0 1.966 0 2.521.315c.556.314.926.895 1.667 2.056c.52.814 1.064 1.406 1.831 1.931c.772.53 1.14.789 1.343 1.204c.195.398.195.869.195 1.811c0 1.243 0 1.864-.349 2.259l-.046.049c-.367.375-.946.375-2.102.375H19" />
+        <Path strokeLinecap="round" strokeLinejoin="round" d="m13 7l.994 2.486c.487 1.217.73 1.826 1.239 2.17c.508.344 1.163.344 2.475.344H21M4.87 17c-1.353 0-2.03 0-2.45-.44C2 16.122 2 15.415 2 14V7c0-1.414 0-2.121.42-2.56S3.517 4 4.87 4h5.26c1.353 0 2.03 0 2.45.44C13 4.878 13 5.585 13 7v10H8.696" />
+      </G>
+    </Svg>
+  );
+}
+
 function HugeiconsStore(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -490,6 +523,18 @@ function HugeiconsSupport(props: SvgProps) {
       <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
         <Path d="M12 20.5c7.133 0 10-4.03 10-9s-1.867-9-10-9c-7.867 0-10 4.03-10 9c0 2.071.37 3.98 1.372 5.5c1.26 2 .62 3.833-.372 4.5c1.615 0 2.702-.514 3.392-1.023c.49-.362 1.115-.54 1.706-.396c1.109.272 2.401.419 3.902.419" />
         <Path d="M10 9a2 2 0 1 1 3.363 1.463C12.757 11.028 12 11.672 12 12.5m.125 3.25H12m.25 0a.25.25 0 1 1-.5 0a.25.25 0 0 1 .5 0" />
+      </G>
+    </Svg>
+  );
+}
+
+function HugeiconsTag(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeWidth="1.5">
+        <Circle cx="1.5" cy="1.5" r="1.5" strokeLinecap="round" strokeLinejoin="round" transform="matrix(1 0 0 -1 16 8)" />
+        <Path d="M2.774 11.144c-1.003 1.12-1.024 2.81-.104 4a34 34 0 0 0 6.186 6.186c1.19.92 2.88.899 4-.104a92 92 0 0 0 8.516-8.698a1.95 1.95 0 0 0 .47-1.094c.164-1.796.503-6.97-.902-8.374s-6.578-1.066-8.374-.901a1.95 1.95 0 0 0-1.094.47a92 92 0 0 0-8.698 8.515Z" />
+        <Path strokeLinecap="round" strokeLinejoin="round" d="m7 14l3 3" />
       </G>
     </Svg>
   );
@@ -577,6 +622,7 @@ export const hugeiconsIconSet: Required<IconSet> = {
   health: HugeiconsHealth,
   help: HugeiconsHelp,
   info: HugeiconsInfo,
+  invoice: HugeiconsInvoice,
   lock: HugeiconsLock,
   menu: HugeiconsMenu,
   moon: HugeiconsMoon,
@@ -585,6 +631,7 @@ export const hugeiconsIconSet: Required<IconSet> = {
   openExternal: HugeiconsOpenExternal,
   plus: HugeiconsPlus,
   print: HugeiconsPrint,
+  product: HugeiconsProduct,
   receipt: HugeiconsReceipt,
   refresh: HugeiconsRefresh,
   register: HugeiconsRegister,
@@ -592,9 +639,11 @@ export const hugeiconsIconSet: Required<IconSet> = {
   scan: HugeiconsScan,
   search: HugeiconsSearch,
   settings: HugeiconsSettings,
+  shipping: HugeiconsShipping,
   store: HugeiconsStore,
   sun: HugeiconsSun,
   support: HugeiconsSupport,
+  tag: HugeiconsTag,
   trash: HugeiconsTrash,
   viewGrid: HugeiconsViewGrid,
   viewList: HugeiconsViewList,

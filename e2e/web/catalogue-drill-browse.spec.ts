@@ -132,3 +132,20 @@ test("each filter pill draws v2's glyph before its label", async ({ page }) => {
     await expect(page.getByTestId(`filter-chip-${chip}`).getByTestId(`chip-icon-${chip}`)).toHaveCount(1);
   }
 });
+
+test('(SYNC) the footer sync button ends the line and a press runs the demo sync', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/catalogue-drill-browse');
+  await expect(page.getByTestId('category-tile-15')).toBeVisible();
+  const footer = page.getByTestId('catalogue-footer');
+  const sync = footer.getByRole('button', { name: 'Sync' });
+  await expect(sync).toBeVisible();
+  await expect(sync).not.toHaveAttribute('aria-busy', 'true');
+  expect(await footer.evaluate((node) =>
+    node.lastElementChild?.contains(node.querySelector('[data-testid="catalogue-sync"]')) === true
+  )).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('catalogue-drill-browse-sync-1280.png') });
+  await sync.click();
+  await expect(sync).toHaveAttribute('aria-busy', 'true');
+  await expect(sync).not.toHaveAttribute('aria-busy', 'true', { timeout: 5_000 });
+});

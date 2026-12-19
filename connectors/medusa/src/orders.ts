@@ -175,6 +175,8 @@ export const MEDUSA_ALL_CHANNELS_PLUGIN_CONTRACT = 4;
 const REFUND_LINES_PLUGIN_CONTRACT = 6;
 /** The MedusaPOS plugin contract whose GET /tally/v1/orders lines carry soldTotalMinor, soldTaxMinor and returnedQuantity (medusapos/app#636). */
 const SOLD_FIGURES_PLUGIN_CONTRACT = 7;
+/** The first released MedusaPOS plugin contract whose GET /tally/v1/orders search also matches line items by title or SKU (plugin 0.5.0, medusapos#1429; #2745). */
+const ITEM_SEARCH_PLUGIN_CONTRACT = 26;
 /** The plugin's cap on `ids=` per request, its ORDERS_MAX_PER_PAGE (#1324). */
 const REFUND_LINES_IDS_MAX = 100;
 
@@ -365,7 +367,8 @@ export function createMedusaOrders(): Required<Pick<TallyConnector, 'listOrders'
      * Newest first. Filters on the server: status (verbatim; Medusa answers an unknown word with a 500, which rejects
      * as `server`), customerId (customer_id) and dateRange (created_at[$gte] / created_at[$lt]); search is Medusa's
      * `q`. Any other filter field is refused. An empty status matches no order, so it resolves an empty page without a request.
-     * Register filters and 1-6 digit searches go through the plugin's orders route at contract 3, which reads every sales channel from contract 4 (`allChannels=true`) and only the till's channel at contract 3 (#1125).
+     * Register filters and 1-6 digit searches go through the plugin's orders route from contract 3. The route reads every sales channel from contract 4 (`allChannels=true`) and only the till's channel at contract 3 (#1125).
+     * From contract 26, every search containing a non-digit also goes through the route, which matches line items by name or SKU (#2745).
      */
     async listOrders(context: SyncContext, query = {}) {
       assertOrderFiltersSupported(query, medusaOrderFilters(context.capabilities));
@@ -375,7 +378,12 @@ export function createMedusaOrders(): Required<Pick<TallyConnector, 'listOrders'
       const search = query.search?.trim();
       const { after, before } = query.dateRange ?? {};
       // A registerId only gets past the filter check at contract 3, so it always has the route here.
-      if (query.registerId !== undefined || (search && DISPLAY_NUMBER.test(search) && hasOrdersRoute(context.capabilities))) {
+      // From contract 26, searches containing a non-digit also match line items (#2745).
+      if (
+        query.registerId !== undefined ||
+        (search && DISPLAY_NUMBER.test(search) && hasOrdersRoute(context.capabilities)) ||
+        (search && !/^\d+$/.test(search) && (context.capabilities?.pluginContract ?? 0) >= ITEM_SEARCH_PLUGIN_CONTRACT)
+      ) {
         // The route clamps perPage to 1..100, needs page >= 1 (list.ts:38-48) and wants an admin user (middlewares.ts:62-64).
         const params = new URLSearchParams({ page: String(page), perPage: String(perPage) });
         if (search) params.set('search', search);

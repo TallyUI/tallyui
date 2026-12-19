@@ -1,5 +1,5 @@
 // WCPOS v2's orders table: nine columns, with v2's POS glyph and Cashier pills, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
-// in a bordered card below the search field and v2's seven filter pills (cashier and store preselected), with a Showing count under the card.
+// in a bordered card below the search field and v2's seven filter pills (cashier and store preselected). The Showing count under the card ends with v2's sync button.
 // On a phone the screen draws v2's two-line order rows.
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -10,6 +10,7 @@ import {
 } from '@tallyui/components';
 import type { OrderFilterField, StoreOrder, StoreOrderPayment } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
+import { CaptionSyncButton } from '../../lib/caption-sync-button';
 
 type DemoFields = Pick<StoreOrder, 'id' | 'reference' | 'status' | 'customer' | 'placedAt' | 'payments' | 'totalMinor'>
   & Partial<StoreOrder>;
@@ -167,10 +168,12 @@ export default function OrderTableScreen() {
         <OrderTable items={items} columns={columns} getRowId={(o) => o.id} dayOf={dayOf} onOpen={(o) => setOpened(o.id)}
           listRow={listRow} resizableColumns />
       </View>
-      <View className="flex-row items-center justify-end p-3">
+      <View className="flex-row items-center justify-end gap-1 p-3">
         <Text testID="orders-showing" className="text-sm text-muted-foreground">
           {t('common.showing_of', { shown: items.length, total: orders.length })}
         </Text>
+        {/* The demo has no server and already draws every fixture, so a sync has nothing to fetch. */}
+        <CaptionSyncButton testID="orders-sync" onPress={() => {}} />
       </View>
       {/* Hidden, for the e2e only; the demo has no order to open. */}
       <Text testID="order-table-opened" style={{ display: 'none' }}>{opened ?? ''}</Text>

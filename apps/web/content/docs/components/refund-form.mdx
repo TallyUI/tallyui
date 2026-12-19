@@ -54,6 +54,7 @@ import { RefundForm } from '@tallyui/components';
 - A matching `failed` quote shows a failure message and offers Retry when you supply `onRetry`.
 - A matching `ready` quote at `0` can be confirmed when it has at least one line and every line has `stockOnly` set to `true`. The form explains that no money goes back.
 - With a `quote`, the form skips the local “at most” check against `orderTotalMinor - refundedMinor`.
+- A matching `ready` quote also lifts the local pricing refusals: an `unroundedBasis` that `priceRefund` refuses, an `unroundedBasis` together with a remainder share on the emptying refund, missing sold figures when line totals shrink on return, and a `remainderShareMinor` that is not a whole number. The shipping cap, nothing chosen, a total not above 0, the reason, the own-payment-only cash rounding refusal and the offline guard still apply whatever the quote says.
 - Omit `quote` to keep the local pricing, validation and submission behaviour described above.
 
 ## Props

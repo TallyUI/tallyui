@@ -181,6 +181,39 @@ describe('ChargeForm layout="dialog"', () => {
     expect(screen.queryByRole('switch', { name: 'Amount Includes Tax' })).toBeNull();
   });
 
+  it('D-IT3: in a tax-inclusive store, turning the switch off, on and off again applies amountIncludesTax false', () => {
+    const onApply = vi.fn().mockReturnValue(null);
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" pricesIncludeTax onApply={onApply} onClose={vi.fn()} />);
+    const toggle = screen.getByRole('switch', { name: 'Amount Includes Tax' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    input('Amount', '1');
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Fee', amountMinor: 100,
+      taxStatus: undefined, taxClass: undefined, amountIncludesTax: false });
+  });
+
+  it('D-IT4: in a tax-exclusive store, turning the switch on and back off applies the store mode (no amountIncludesTax)', () => {
+    const onApply = vi.fn().mockReturnValue(null);
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" pricesIncludeTax={false} onApply={onApply} onClose={vi.fn()} />);
+    const toggle = screen.getByRole('switch', { name: 'Amount Includes Tax' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    input('Amount', '1');
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledTimes(1);
+    expect(onApply.mock.lastCall![0]).toMatchObject({ kind: 'fee', amountMinor: 100 });
+    expect(onApply.mock.lastCall![0]).not.toHaveProperty('amountIncludesTax');
+  });
+
   // v2 fee.jpg: the $ / % toggle is one joined 112 px box; the selected half is bg-selected.
   it('D-U1: the dialog unit toggle is one joined box and the selected half is tinted', () => {
     render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={vi.fn()} onClose={vi.fn()} />);
