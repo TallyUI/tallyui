@@ -76,6 +76,16 @@ describe('DateRangeMenu', () => {
     expect(unselected).toContain('bg-card');
   });
 
+  it("PI2: the selected phone preset's label is text-selected-foreground, an unselected one text-foreground", () => {
+    dimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
+    open();
+    const selected = classes(within(screen.getByTestId('reports-period-today')).getByText('Today'));
+    const unselected = classes(within(screen.getByTestId('reports-period-yesterday')).getByText('Yesterday'));
+    expect(selected).toContain('text-selected-foreground');
+    expect(unselected).toContain('text-foreground');
+    expect(unselected).not.toContain('text-selected-foreground');
+  });
+
   it('DP1: groups all six phone presets in the row without a heading', () => {
     dimensions = { ...tablet, width: 360, height: 640 };
     open();

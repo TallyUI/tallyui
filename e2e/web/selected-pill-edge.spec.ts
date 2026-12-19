@@ -45,3 +45,23 @@ test('PE-E2: the open customer chip draws its edge in its fill colour', async ({
   });
   expect(open.borderTopColor).toBe(open.backgroundColor);
 });
+
+test("PE-E3: an on pill's label ink is the selected foreground", async ({ page }) => {
+  await page.goto('/pos/products-screen');
+  const chip = page.getByTestId('filter-chip-inStock');
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  const ink = await themeColour(page, '--color-selected-foreground');
+  await expect(chip.getByText('In Stock', { exact: true })).toHaveCSS('color', ink);
+});
+
+test("PE-E4: the demo quick filter draws v2's selected edge, fill and ink when on", async ({ page }) => {
+  await page.goto('/pos/catalogue-drill-browse');
+  const chip = page.getByTestId('demo-quick-filter');
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  const selected = await themeColour(page, '--color-selected');
+  await expect(chip).toHaveCSS('border-top-color', selected);
+  await expect(chip).toHaveCSS('background-color', selected);
+  const ink = await themeColour(page, '--color-selected-foreground');
+  await expect(chip.getByText('Summer tees', { exact: true })).toHaveCSS('color', ink);
+});

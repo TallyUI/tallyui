@@ -392,19 +392,19 @@ describe('OrderFilterBar pill icons', () => {
     expect(chipIds().map((id) => screen.getByTestId(id!).textContent)).toEqual(LABELS);
   });
 
-  it('P5: colours a set pill\'s icon primary and an unset one as the label', () => {
+  it('P5: draws a set pill\'s icon in selected ink and an unset one as the label', () => {
     setup({ value: { status: 'completed' }, pillIcon: () => <span /> });
     const on = renderedClassName(screen.getByTestId('pill-icon-status'))?.split(' ');
     const off = renderedClassName(screen.getByTestId('pill-icon-paymentMethod'))?.split(' ');
-    expect(on).toContain('text-primary');
-    expect(off).not.toContain('text-primary');
+    expect(on).toContain('text-selected-foreground');
+    expect(off).not.toContain('text-selected-foreground');
     expect(off).toContain('text-foreground');
   });
 
-  it('P5b: colours the store icon primary when only createdVia is set, and the date icon when a range is set', () => {
+  it('P5b: draws the store icon in selected ink when only createdVia is set, and the date icon when a range is set', () => {
     setup({ value: { createdVia: 'checkout', dateRange: { from: '2026-11-09', to: '2026-11-09' } }, pillIcon: () => <span /> });
-    expect(renderedClassName(screen.getByTestId('pill-icon-store'))?.split(' ')).toContain('text-primary');
-    expect(renderedClassName(screen.getByTestId('pill-icon-date'))?.split(' ')).toContain('text-primary');
+    expect(renderedClassName(screen.getByTestId('pill-icon-store'))?.split(' ')).toContain('text-selected-foreground');
+    expect(renderedClassName(screen.getByTestId('pill-icon-date'))?.split(' ')).toContain('text-selected-foreground');
   });
 
   it('P6: keeps the glyph out of the accessible name', () => {

@@ -21,7 +21,7 @@ export const labelOf = (options: FilterOption[] | undefined, value: string) => o
 
 /** An app glyph before a pill's label, coloured as the label: TextClassContext carries the colour to TU icons on native; the class gives CSS `color` (currentColor) on web. Hidden from screen readers: the label names the chip. */
 export function PillIcon({ testID, on, children }: { testID: string; on: boolean; children: ReactNode }) {
-  const color = on ? 'text-primary' : 'text-foreground';
+  const color = on ? 'text-selected-foreground' : 'text-foreground';
   return <TextClassContext.Provider value={color}><View testID={testID} className={color} aria-hidden importantForAccessibility="no-hide-descendants">{children}</View></TextClassContext.Provider>;
 }
 
@@ -30,14 +30,14 @@ export function Chip({ id, on, label, icon, onClear, trigger }: {
   id: string; on: boolean; label: string; onClear: () => void; trigger: (children: ReactNode) => ReactNode;
 }) {
   const t = useT();
-  const labelText = <Text className={cn('text-base', on ? 'text-primary' : 'text-foreground')}>{label}</Text>;
+  const labelText = <Text className={cn('text-base', on ? 'text-selected-foreground' : 'text-foreground')}>{label}</Text>;
   return (
     <View className={chipClass(on)}>
       {trigger(icon ? <View className="flex-row items-center gap-1.5">{icon}{labelText}</View> : labelText)}
       {on ? (
         <Pressable testID={`${id}-remove`} role="button" accessibilityLabel={t('common.remove')} onPress={onClear}
-          hitSlop={8} className="min-h-11 min-w-8 items-center justify-center text-primary">
-          <XIcon size={14} className="text-primary" />
+          hitSlop={8} className="min-h-11 min-w-8 items-center justify-center text-selected-foreground">
+          <XIcon size={14} className="text-selected-foreground" />
         </Pressable>
       ) : null}
     </View>
