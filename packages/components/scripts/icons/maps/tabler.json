@@ -17,12 +17,14 @@
   "chevronUp": "chevron-up",
   "close": "x",
   "copy": "copy",
+  "currency": "coin",
   "customer": "user",
   "customers": "users",
   "desktop": "device-desktop",
   "discount": "discount",
   "dragHandle": "grip-horizontal",
   "edit": "edit",
+  "featured": "star",
   "filters": "adjustments-horizontal",
   "gift": "gift",
   "health": "activity-heartbeat",
@@ -49,5 +51,6 @@
   "trash": "trash",
   "viewGrid": "layout-grid",
   "viewList": "list-details",
+  "warehouse": "building-warehouse",
   "warning": "alert-triangle"
 }

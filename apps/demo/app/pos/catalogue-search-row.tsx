@@ -6,6 +6,7 @@ import { AddedToCartToast, type AddedToCartEvent, Cart, Catalogue, FiltersIcon, 
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { catalogueEntries, findEntryByCode, TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
+import { demoFilterChipIcon } from '../../lib/filter-chip-icons';
 
 const traits = medusaConnector.traits.product;
 const settings: StoreSettings = {
@@ -29,6 +30,7 @@ function Sale() {
     <Stack.Screen options={{ title: 'Catalogue search row' }} />
     <View className="flex-1">
       <Catalogue products={loading ? [] : products} loading={loading || undefined} traits={traits} currency="EUR" lastSyncedAt={null} showFilterBar showViewToggle statusText={loading ? "Syncing products" : "2 products"}
+        filterChipIcon={demoFilterChipIcon}
         onSelect={(entry) => {
           sale.add(entry, traits);
           setAdded((prev) => ({ key: (Number(prev?.key) || 0) + 1, name: traits.getName(entry.product) }));
