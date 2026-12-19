@@ -214,6 +214,49 @@ describe('ProductPrice', () => {
         expect(renderedClasses(part)).toEqual(expect.arrayContaining(['font-normal', 'text-foreground']));
       }
     });
+
+    it('VP7: a caller accessibilityLabel lands once, on the range row', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={doc} locale="en-US" variantPrices="range" accessibilityLabel="Tee price" />
+        </ConnectorProvider>
+      );
+      const labelled = document.querySelectorAll('[aria-label="Tee price"]');
+      expect(labelled).toHaveLength(1);
+      expect(labelled[0]).toBe(screen.getByTestId('product-price-range'));
+    });
+
+    it('VP8: the range row is labelled with the range and its Texts carry no label', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={doc} locale="en-US" variantPrices="range" />
+        </ConnectorProvider>
+      );
+      const range = screen.getByTestId('product-price-range');
+      expect(range.getAttribute('aria-label')).toBe('€10.00 - €11.00');
+      expect(range.querySelectorAll('[aria-label]').length).toBe(0);
+    });
+
+    it('VP9: a caller testID lands once', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={doc} locale="en-US" variantPrices="range" testID="tee-price" />
+        </ConnectorProvider>
+      );
+      expect(screen.getAllByTestId('tee-price')).toHaveLength(1);
+      expect(screen.queryByTestId('product-price-range')).toBeNull();
+    });
+
+    it('VP10: rangeSeparator draws its own glyph and the label spaces it', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('medusa')}>
+          <ProductPrice doc={doc} locale="en-US" variantPrices="range" rangeSeparator="–" />
+        </ConnectorProvider>
+      );
+      const range = screen.getByTestId('product-price-range');
+      expect(range.textContent).toBe('€10.00–€11.00');
+      expect(range.getAttribute('aria-label')).toBe('€10.00 – €11.00');
+    });
   });
 
   it('uses a custom fromLabel', () => {

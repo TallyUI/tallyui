@@ -30,7 +30,7 @@ const { parked } = useParkedSales(drafts);
 
 Renders a horizontal strip with one tab per open sale: the current sale and each parked draft. A tab shows the billing first and last name, then the customer's name if no billing name is available, otherwise `Guest · ` and the single item's name or the item count (an empty guest sale reads `Guest`). Under it is the sale's total, or, once a leg took money and a balance is still due, `Partly paid · {amount} due`. A sale the app marks `awaitingStore` reads `Paid · awaiting store`, or `Awaiting store · {amount} due` while a balance remains, ahead of Partly paid and without the total or age, as v2 does. On tabs other than the current one that line is a chip, in the warning colour for a sale awaiting the store; the current tab keeps it as plain muted text. The current tab is underlined, even when it is the only one.
 
-A parked sale that has waited an hour or more adds its age after the total, in hours and in the warning colour (`$16.83 · 5 h`); the age updates once a minute.
+A parked sale that has waited an hour or more adds its age after the total, in hours and in the warning colour (`$16.83 · 5 h`); the age updates once a minute. Set `ageWarningAfterMs` to change that threshold, and pass the same value to [OpenSalesList](/docs/components/open-sales-list).
 
 The + cell at the end opens a new sale. A blank cart is no tab, so while the till is on one the + cell is its tab: it is underlined, reads `New`, and pressing it does nothing.
 
@@ -57,6 +57,7 @@ A parked draft whose legs took money keeps the prices it was paid against when i
 |------|------|---------|-------------|
 | `sales` | `OpenSale[]` | required | The open sales, from `openSales(sale.order, parked)` |
 | `currency` | `string` | required | Currency used to format totals and the balance due |
+| `ageWarningAfterMs` | `number` | `3600000` | Time in milliseconds a parked sale waits before its tab shows its age in the warning colour; pass the same value as OpenSalesList's |
 | `onSelect` | `(id: string) => void` | required | Called with a tab's sale id when it is pressed; call `sale.switchSale(id)` |
 | `onNew` | `() => void` | required | Called when + is pressed while the till is not on a blank cart; call `sale.switchSale(null)` |
 | `onNewWhenBlank` | `() => void` | — | Called when + is pressed on the blank cart, where `onNew` is not called; a host with an open-sales list closes it here, as v2's + does |

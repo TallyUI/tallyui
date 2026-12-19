@@ -19,6 +19,13 @@ const beanie = {
   variants: [{ id: 'beanie-grey', title: 'Grey', sku: 'BEANIE', prices: [{ amount: 18, currency_code: 'eur' }],
     manage_inventory: true, inventory_quantity: 52 }],
 };
+const ranged = {
+  id: 'ranged', title: 'Ranged Tee', status: 'published',
+  variants: [
+    { id: 'ranged-s', prices: [{ amount: 25, currency_code: 'eur' }], manage_inventory: false },
+    { id: 'ranged-l', prices: [{ amount: 28, currency_code: 'eur' }], manage_inventory: false },
+  ],
+};
 const sizes = ['XS', 'S', 'M', 'L', 'XL'];
 const tee = {
   id: 'tee', title: 'Organic Tee', status: 'published',
@@ -179,5 +186,29 @@ describe('ProductTable phone layout', () => {
     expect(name).toContain('Hats');
     expect(name).toContain('18.00');
     expect(within(row('beanie')).queryByRole('img')).toBeNull();
+  });
+});
+
+describe('ProductTable phone price range', () => {
+  it("PP-R1: listVariantPrices range draws v2's lowest – highest on the row", () => {
+    render(
+      <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}>
+        <ProductTable layout="list" items={[ranged]} listVariantPrices="range" />
+      </ConnectorProvider>,
+    );
+    const teeRow = row('ranged');
+    expect(within(teeRow).getByTestId('product-price-range').textContent).toBe('€25.00–€28.00');
+    expect(teeRow.textContent).not.toMatch(/from/);
+  });
+
+  it('PP-R2: the phone rows keep from by default', () => {
+    render(
+      <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}>
+        <ProductTable layout="list" items={[ranged]} />
+      </ConnectorProvider>,
+    );
+    const teeRow = row('ranged');
+    expect(teeRow.textContent).toContain('from €25.00');
+    expect(within(teeRow).queryByTestId('product-price-range')).toBeNull();
   });
 });

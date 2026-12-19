@@ -21,6 +21,25 @@ async function expectRows(page: Page, ids: string[]) {
   }
 }
 
+test("(PRICE-RANGE) the Tee's Price cell reads v2's range once, labelled as one string", async ({ page }) => {
+  const price = page.getByTestId('product-row-tee').getByTestId('product-price-range');
+  await expect(price).toHaveCount(1);
+  await expect(price).toHaveText('€25.00 - €28.00');
+  await expect(price).toHaveAttribute('aria-label', '€25.00 - €28.00');
+});
+
+test.describe('Phone 360', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test("(PHONE-PRICE-RANGE) at 360 the Tee's row reads v2's lowest – highest, not from", async ({ page }) => {
+    await expect(page.getByTestId('product-table-list')).toBeVisible();
+    const tee = page.getByTestId('product-row-tee');
+    await expect(tee.getByTestId('product-price-range')).toHaveText('€25.00–€28.00');
+    await expect(tee.getByTestId('product-price-range')).toHaveAttribute('aria-label', '€25.00 – €28.00');
+    await expect(tee).not.toContainText('from');
+  });
+});
+
 test.describe('Phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

@@ -1,7 +1,7 @@
 import { useFormatMoney, minorUnitDigits, moneyToMajor, resolvePrice, resolvePriceRange, useProductTraits, useTraitContext } from '@tallyui/core';
 import type { Money } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
-import { View } from 'react-native';
+import { View, type ViewProps } from 'react-native';
 import { useT } from '../i18n';
 import { Text, type TextProps } from '../ui';
 import { PRICE_RANGE_SEPARATOR, priceRangeParts } from './price-range';
@@ -25,8 +25,11 @@ export interface ProductPriceProps extends Omit<TextProps, 'children'> {
    */
   showFromPrice?: boolean;
   /** How a product whose variant prices differ shows them: `'from'` (default) is `{formatFrom} <lowest>`;
-   *  `'range'` is v2's Products screen `<lowest> - <highest>`, right-justified and wrapping. */
+   *  `'range'` is v2's Products screen `<lowest> - <highest>`, right-justified and wrapping.
+   *  The range row takes the caller's other props (testID, accessibility props) once and its accessible label reads the range. */
   variantPrices?: 'from' | 'range';
+  /** The separator Text between the two prices with `variantPrices="range"`. Defaults to `PRICE_RANGE_SEPARATOR` (`' - '`). */
+  rangeSeparator?: string;
   /**
    * Label shown before the lowest price when variant prices differ.
    * @deprecated Use formatFrom.
@@ -55,7 +58,7 @@ export interface ProductPriceProps extends Omit<TextProps, 'children'> {
  * <ProductPrice doc={productDocument} currency="EUR" />
  * ```
  */
-export function ProductPrice({ doc, currency, locale, currencySymbol = '$', className, showFromPrice = true, variantPrices = 'from', fromLabel, formatFrom, showWas = true, ...textProps }: ProductPriceProps) {
+export function ProductPrice({ doc, currency, locale, currencySymbol = '$', className, showFromPrice = true, variantPrices = 'from', rangeSeparator = PRICE_RANGE_SEPARATOR, fromLabel, formatFrom, showWas = true, ...textProps }: ProductPriceProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
   const { getPrices, getVariants } = useProductTraits();
@@ -75,14 +78,16 @@ export function ProductPrice({ doc, currency, locale, currencySymbol = '$', clas
   if (range && range.min.amount !== range.max.amount) {
     const priceClassName = cn('text-sm font-medium text-price', className);
     if (variantPrices === 'range') {
-      const { testID, ...rest } = textProps;
+      const { testID, style, accessibilityLabel, 'aria-label': ariaLabel, ...rest } = textProps;
       const [min, max] = priceRangeParts(range, format);
       if (max !== undefined) {
         return (
-          <View testID={testID ?? 'product-price-range'} className="flex-row flex-wrap justify-end gap-1">
-            <Text className={priceClassName} {...rest} style={[{ fontVariant: ['tabular-nums'] }, rest.style]}>{min}</Text>
-            <Text className={priceClassName} {...rest} style={[{ fontVariant: ['tabular-nums'] }, rest.style]}>{PRICE_RANGE_SEPARATOR}</Text>
-            <Text className={priceClassName} {...rest} style={[{ fontVariant: ['tabular-nums'] }, rest.style]}>{max}</Text>
+          <View {...(rest as ViewProps)} testID={testID ?? 'product-price-range'} accessible
+            aria-label={ariaLabel ?? accessibilityLabel ?? [min, rangeSeparator.trim(), max].join(' ')}
+            className="flex-row flex-wrap justify-end gap-1">
+            <Text className={priceClassName} style={[{ fontVariant: ['tabular-nums'] }, style]}>{min}</Text>
+            <Text className={priceClassName} style={[{ fontVariant: ['tabular-nums'] }, style]}>{rangeSeparator}</Text>
+            <Text className={priceClassName} style={[{ fontVariant: ['tabular-nums'] }, style]}>{max}</Text>
           </View>
         );
       }

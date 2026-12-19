@@ -11,3 +11,6 @@ export function priceRangeParts(range: { min: Money; max: Money }, format: (mone
 
 // v2's variable-price.tsx uses <Text> - </Text> between the two prices.
 export const PRICE_RANGE_SEPARATOR = ' - ';
+
+// v2's phone Products row (products/row.tsx) draws an en dash between the two prices, spaced by the row's gap.
+export const PHONE_PRICE_RANGE_SEPARATOR = '–';

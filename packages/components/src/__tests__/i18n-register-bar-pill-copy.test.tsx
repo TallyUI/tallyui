@@ -8,6 +8,7 @@ import { createRegisterDb, RegisterHarness } from './register-harness';
 
 const fr = { fr: {
   'register.choose_register': 'Choisir une caisse',
+  'register_bar.no_register': 'Aucune caisse',
   'register_bar.close_not_finished': 'Clôture inachevée',
   'common.status_offline': 'Hors ligne',
   'register_panel.approval_needed': 'Approbation requise',
@@ -23,6 +24,7 @@ const fr = { fr: {
 const wrapper = ({ children }: { children: ReactNode }) => <I18nProvider locale="fr" resources={fr}>{children}</I18nProvider>;
 const cases: [RegisterBarPill, number, string][] = [
   ['Choose a register', 0, 'Choisir une caisse'],
+  ['No register', 0, 'Aucune caisse'],
   ['Close not finished', 0, 'Clôture inachevée'],
   ['Offline', 0, 'Hors ligne'],
   ['Approval needed', 0, 'Approbation requise'],

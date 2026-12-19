@@ -143,6 +143,27 @@ describe('OpenSalesList', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('child testIDs derive from testID; without it they keep the open-sales prefix', () => {
+    vi.useFakeTimers();
+    const now = '2026-12-19T12:00:00Z';
+    vi.setSystemTime(new Date(now));
+    const sales = [sale('a', { openedAt: now, awaitingStore: true })];
+    render(<OpenSalesList testID="held" sales={sales} currency="EUR" onSelect={vi.fn()} onClose={vi.fn()} />);
+    for (const id of ['held', 'held-title', 'held-close', 'held-row-a', 'held-name-a', 'held-items-a', 'held-amount-a', 'held-age-a', 'held-chip-a']) {
+      expect(screen.getByTestId(id)).not.toBeNull();
+    }
+    expect(screen.queryByTestId('open-sales-close')).toBeNull();
+
+    cleanup();
+    renderList(sales);
+    for (const id of [
+      'open-sales-list', 'open-sales-title', 'open-sales-close', 'open-sales-row-a', 'open-sales-name-a',
+      'open-sales-items-a', 'open-sales-amount-a', 'open-sales-age-a', 'open-sales-chip-a',
+    ]) {
+      expect(screen.getByTestId(id)).not.toBeNull();
+    }
+  });
+
   it('the close holds a square min-target band', () => {
     renderList([]);
     const band = within(screen.getByTestId('open-sales-close')).getByTestId('min-target-band');
