@@ -17,8 +17,18 @@ vi.mock('react-native', async (importOriginal) => {
   return { ...rn, View: withClass(rn.View), Pressable: withClass(rn.Pressable, rootProps) };
 });
 
+const matchMedia = window.matchMedia;
+
+function finePointer() {
+  window.matchMedia = vi.fn((media: string) => ({
+    media, matches: media === '(pointer: fine)' || media === '(hover: hover)',
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+}
+
 afterEach(() => {
   cleanup();
+  window.matchMedia = matchMedia;
   rootProps.length = 0;
 });
 
@@ -57,5 +67,36 @@ describe('Switch size', () => {
     expect(rootProps.every((p) => !('size' in p))).toBe(true);
     expect(screen.getByRole('switch').hasAttribute('size')).toBe(false);
     expect(container.querySelector('[size]')).toBeNull();
+  });
+});
+
+describe('Switch touch target', () => {
+  it('SW-T1 gives the default switch one 44x44 band under a coarse pointer', () => {
+    render(<Switch />);
+    const band = screen.getByTestId('min-target-band');
+    expect(screen.getByRole('switch').contains(band)).toBe(true);
+    const style = (band.firstElementChild as HTMLElement).style;
+    expect(style.minHeight).toBe('44px');
+    expect(style.minWidth).toBe('44px');
+  });
+
+  it('SW-T2 gives the sm switch the same 44x44 band under a coarse pointer', () => {
+    render(<Switch size="sm" />);
+    const style = (screen.getByTestId('min-target-band').firstElementChild as HTMLElement).style;
+    expect(style.minHeight).toBe('44px');
+    expect(style.minWidth).toBe('44px');
+  });
+
+  it('SW-T3 renders no band under a fine pointer', () => {
+    finePointer();
+    render(<Switch />);
+    expect(screen.queryByTestId('min-target-band')).toBeNull();
+  });
+
+  it('SW-T4 renders the band last, after the thumb', () => {
+    render(<Switch />);
+    const band = screen.getByTestId('min-target-band');
+    expect(screen.getByRole('switch').lastElementChild).toBe(band);
+    expect(band.previousElementSibling?.getAttribute('data-class')).toContain('rounded-full bg-background');
   });
 });
