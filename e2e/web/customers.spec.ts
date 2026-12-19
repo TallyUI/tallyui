@@ -129,6 +129,27 @@ test('(E-SYNC-GAP) each sync menu item keeps 8 px between its icon and its label
   }
 });
 
+test('(E-SYNC-ABOVE) at 1280x800 the sync menu opens above its button, right edges lined up', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const sync = page.getByTestId('customers-list-sync');
+  await expect(sync).toBeVisible();
+  await sync.click({ button: 'right' });
+  const menu = page.getByTestId('customers-list-sync-menu');
+  await expect(menu).toBeVisible();
+  const syncBox = (await sync.boundingBox())!;
+  // The dropdown's first frame can sit unpositioned at (0, 0); wait for align="end" to line its right edge up with the button's.
+  await expect.poll(async () => {
+    const box = await menu.boundingBox();
+    return box ? Math.round(box.x + box.width) : null;
+  }).toBe(Math.round(syncBox.x + syncBox.width));
+  const menuBox = (await menu.boundingBox())!;
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(syncBox.y);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await sync.click();
+  await expect(menu).toHaveCount(0);
+});
+
 test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits in the header bar above it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const searchbox = page.getByRole('searchbox', { name: 'Search customers' });

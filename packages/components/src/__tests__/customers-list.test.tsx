@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Customer } from '@tallyui/core';
-import { PortalHost } from '@tallyui/primitives';
+import { DropdownMenu as DropdownMenuPrimitive, PortalHost } from '@tallyui/primitives';
 import { CustomersList, type CustomersListProps } from '../customer/customers-list';
 import { I18nProvider } from '../i18n';
 import { IconButton } from '../ui/icon-button';
@@ -544,6 +544,15 @@ describe('CustomersList card and caption', () => {
     expect(renderedProp(screen.getByTestId('customers-list-sync'), 'onLongPress')).toBeTypeOf('function');
     rerender(<CustomersList {...props({ onSync })} />);
     expect(renderedProp(screen.getByTestId('customers-list-sync'), 'onLongPress')).toBeUndefined();
+  });
+
+  it('S12 the sync menu opens on top, aligned to the button\'s end (v2 sync-button.tsx side="top" align="end")', () => {
+    render(<><CustomersList {...props({ onSync: vi.fn(), onClearAndSync: vi.fn() })} /><PortalHost /></>);
+    fireEvent.contextMenu(screen.getByTestId('customers-list-sync'));
+    const content = findFiber(screen.getByTestId('customers-list-sync-menu'), (fiber) => fiber.type === DropdownMenuPrimitive.Content);
+    expect(content).toBeDefined();
+    expect(content!.memoizedProps!.side).toBe('top');
+    expect(content!.memoizedProps!.align).toBe('end');
   });
 
   it('S9 with onClearAndSync the sync button offers screen readers a Clear and Refresh action', () => {
