@@ -1953,4 +1953,28 @@ describe('filterTerms', { timeout: 20_000 }, () => {
     press('catalogue-clear-filters');
     expect(category.onChange).toHaveBeenCalledExactlyOnceWith(undefined);
   });
+
+  it('FT5: with the filter bar off, an app term pick leaves the empty store reading No products yet.', () => {
+    // showFilterBar must be true for a listed chip's pick to count.
+    render(element({
+      products: [],
+      lastSyncedAt: new Date(2026, 0, 1),
+      showFilterBar: false,
+      filterTerms: { category: term('16') },
+    }));
+    expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products yet.');
+    expect(screen.queryByTestId('catalogue-clear-filters')).toBeNull();
+  });
+
+  it('FT6: an app term pick whose chip is not in filterChips leaves the empty store reading No products yet.', () => {
+    // filterChips must include the picked term's chip even when the bar is shown.
+    render(element({
+      products: [],
+      lastSyncedAt: new Date(2026, 0, 1),
+      filterChips: ['inStock', 'onSale'],
+      filterTerms: { category: term('16') },
+    }));
+    expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products yet.');
+    expect(screen.queryByTestId('catalogue-clear-filters')).toBeNull();
+  });
 });
