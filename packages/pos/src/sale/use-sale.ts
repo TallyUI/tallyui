@@ -957,6 +957,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       return autosaves.current;
     }
     liveDraftId.current = snapshot.id;
+    waitingCart.current = undefined;
     const queuedGeneration = generation.current, parts = builderNow.current.getCashRoundingParts();
     return queueAutosave(snapshot.id, sessionId, async () => {
       if (generation.current !== queuedGeneration || moving.current > 0) return;

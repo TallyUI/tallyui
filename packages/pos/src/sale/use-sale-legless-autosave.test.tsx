@@ -378,4 +378,48 @@ describe('useSale autosave without a payment', () => {
       expect(saved.coupons).toEqual(coupons);
     });
   });
+
+  it('G20: a payment added and removed while an unpaid write waits does not come back after a reload', async () => {
+    const { result, unmount } = renderSale();
+    const { writes, release } = holdWrite();
+    add(result);
+    await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+    add(result, 'Second');
+    act(() => { result.current.addTender({ method: 'external', status: 'pending', captureMode: 'manual', amountMinor: 500 }); });
+    const { id, lineItems, payments } = result.current.order;
+    expect(lineItems).toHaveLength(2);
+    act(() => { result.current.removeTender(payments[0].id); });
+    release();
+    await waitFor(async () => {
+      const saved = JSON.parse(await data(id));
+      expect(saved.lineItems).toEqual(lineItems);
+      expect(saved.payments).toEqual([]);
+    });
+    expect(writes).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(writes.mock.calls[1][0].data).payments).toEqual(payments);
+    unmount();
+    const second = renderSale();
+    await waitFor(() => expect(second.result.current.order.id).toBe(id));
+    expect(second.result.current.order).toMatchObject({ lineItems, payments: [] });
+    expect(second.result.current.restored).toBeNull();
+  });
+
+  it('G21: a cart still on screen is saved again under the next session', async () => {
+    const { result, rerender } = await savedCart();
+    const { id, lineItems } = result.current.order;
+    rerender({ session: undefined });
+    await flush();
+    expect(await data(id)).toBeUndefined();
+    rerender({ session: { ...session, id: 's2' } });
+    await waitFor(async () => expect(liveRecord(await data(id))).toMatchObject({ sessionId: 's2' }));
+    expect(result.current.order).toMatchObject({ id, lineItems });
+    expect(result.current.demoted).toEqual([]);
+  });
+
+  it('G22: a change of session alone saves the cart under the new session', async () => {
+    const { result, rerender } = await savedCart();
+    const { id } = result.current.order;
+    rerender({ session: { ...session, id: 's2' } });
+    await waitFor(async () => expect(liveRecord(await data(id))).toMatchObject({ sessionId: 's2' }));
+  });
 });
