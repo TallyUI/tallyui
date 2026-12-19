@@ -8,6 +8,7 @@ import { useScale } from '../../scale/scale-provider';
 type ListRowSize = 'default' | 'sm';
 
 type ListRowProps = Omit<PressableProps, 'children' | 'role'> & {
+  ref?: React.Ref<React.ComponentRef<typeof Pressable>>;
   /** Unset, a row with an action is a `button`; one without is no control at all. */
   role?: Role;
   /**

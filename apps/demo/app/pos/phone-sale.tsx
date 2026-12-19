@@ -4,11 +4,11 @@
 // v2's register bar (menu, Store · Register, cashier) heads the screen inside the demo's AppShell so the menu opens
 // the phone drawer.
 // The Cart tab opens with v2's Customer row (the shared CustomerDropdown on the sale's customer) above the line table.
-// While the tabs overflow, the strip's count cell opens the open-sales list over the cart, as v2 (cart/tabs.tsx); the strip stays put.
+// While the tabs overflow, the strip's count cell opens the library's OpenSalesList over the cart, as v2 (cart/tabs.tsx); the strip stays put.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
-import { AppShell, Cart, Catalogue, CustomerDropdown, OpenSaleTabs, POSLayout, Receipt, RegisterBar, ScaleProvider, Tender, Text, XIcon } from '@tallyui/components';
+import { AppShell, Cart, Catalogue, CustomerDropdown, OpenSalesList, OpenSaleTabs, POSLayout, Receipt, RegisterBar, ScaleProvider, Tender, Text } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type Customer, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, openSales, taxProviderProps, useParkedSales, useSale } from '@tallyui/pos';
@@ -55,21 +55,8 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
             className="min-w-0 flex-1" />
         </View>
         <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} noteSheet={{}} />
-        {showingAll && <View testID="phone-sale-open-sales" className="absolute inset-0 bg-card">
-          <View className="h-11 flex-row items-center justify-between border-b border-border px-2">
-            <Text>Open sales</Text>
-            <Pressable testID="phone-sale-open-sales-close" accessibilityRole="button" accessibilityLabel="Close"
-              onPress={() => setShowingAll(false)} className="h-11 w-11 items-center justify-center"><XIcon size={18} /></Pressable>
-          </View>
-          <ScrollView className="flex-1">
-            {sales.map((entry) => <Pressable key={entry.id} testID={`phone-sale-open-sale-${entry.id}`} accessibilityRole="button"
-              onPress={() => { if (!entry.current) void sale.switchSale(entry.id); setShowingAll(false); }}
-              className="min-h-11 flex-row items-center justify-between border-b border-border px-3">
-              <Text className={entry.current ? 'font-semibold' : undefined}>{entry.billingName ?? entry.customerName ?? 'Guest'}</Text>
-              <Text className={entry.current ? 'font-semibold' : 'text-muted-foreground'}>{`${entry.itemCount} ${entry.itemCount === 1 ? 'item' : 'items'}`}</Text>
-            </Pressable>)}
-          </ScrollView>
-        </View>}
+        {showingAll && <OpenSalesList sales={sales} currency="EUR" className="absolute inset-0"
+          onSelect={(id) => void sale.switchSale(id)} onClose={() => setShowingAll(false)} />}
       </View>
       <OpenSaleTabs sales={sales} currency="EUR" onShowAll={() => setShowingAll((open) => !open)} showingAll={showingAll}
         onSelect={(id) => { setShowingAll(false); void sale.switchSale(id); }}

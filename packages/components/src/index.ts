@@ -302,7 +302,7 @@ export {
   ChargeForm, type ChargeFormProps,
   OrderNoteSheet, type OrderNoteSheetProps,
   Catalogue, CatalogueSettingsForm, type CatalogueSettingsFormProps, formatStockSyncTime, Receipt, ReceiptSheet, ReceiptEmailForm, type ReceiptEmailFormProps, type ReceiptSheetProps, type ReceiptSheetEmail, type ReceiptSheetTemplate, injectPrintStyle, SyncStatus, syncStatusQuiet, OrdersList, OrderSyncNotices, type OrderSyncNoticesProps, type OrderHistoryRow, orderReference,
-  ParkedSales, type ParkedSalesProps, OpenSaleTabs, type OpenSaleTabsProps, CustomerDisplayScreen,
+  ParkedSales, type ParkedSalesProps, OpenSaleTabs, type OpenSaleTabsProps, OpenSalesList, type OpenSalesListProps, CustomerDisplayScreen,
   CustomerDisplayPairing, type CustomerDisplayPairingProps,
   ReaderConnection, type ReaderConnectionProps, TerminalLegView, type TerminalLegViewProps, type TerminalLegPhase, useDriverStatus,
   ProductFilterBar, DEFAULT_PRODUCT_FILTERS, PRODUCT_FILTER_CHIPS, type ProductFilterBarProps, type ProductFilterChip, type FilterChipMenuItem, type ProductFilters, type ProductTermFilter, type FilterOption,

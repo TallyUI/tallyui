@@ -34,7 +34,7 @@ A parked sale that has waited an hour or more adds its age after the total, in h
 
 The + cell at the end opens a new sale. A blank cart is no tab, so while the till is on one the + cell is its tab: it is underlined, reads `New`, and pressing it does nothing.
 
-With `onShowAll`, while the tabs overflow the strip, the strip starts with a count cell, as v2: the number of open sales in a muted pill, a warning dot while another sale is awaiting the store, and a chevron, ruled off from the tabs. Pressing it calls `onShowAll`; pass `showingAll` while your list is open, and the cell reads expanded, takes the muted fill and its chevron points down. The cell disappears once the tabs fit again, so give your list its own close button or close it when `onOverflowChange` reports `false`.
+With `onShowAll`, while the tabs overflow the strip, the strip starts with a count cell, as v2: the number of open sales in a muted pill, a warning dot while another sale is awaiting the store, and a chevron, ruled off from the tabs. Pressing it calls `onShowAll`; pass `showingAll` while your list is open, and the cell reads expanded, takes the muted fill and its chevron points down. The cell disappears once the tabs fit again, so give your list its own close button or close it when `onOverflowChange` reports `false`. `OpenSalesList` is that list: see [OpenSalesList](/docs/components/open-sales-list).
 
 On the web, ← and → step between the tabs, and from the last sale onto New, as v2.
 

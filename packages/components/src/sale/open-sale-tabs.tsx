@@ -12,10 +12,9 @@ import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { Text } from '../ui/text';
+import { AGE_TICK_MS, STALE_AFTER_MS, saleStatus, useNowMs, who } from './open-sale-text';
 import { centredOffset, leadingOffset, tabOffsets } from './tab-window';
 
-const AGE_TICK_MS = 60_000; // Ages tick once a minute (v2).
-const STALE_AFTER_MS = 60 * 60_000; // A sale parked for an hour is one somebody forgot (v2).
 // Below either number the window is a phone (v2 packages/components/src/lib/device.ts:15-24), as catalogue.tsx.
 const WIDE_MIN_WIDTH = 768;
 const WIDE_MIN_HEIGHT = 480;
@@ -27,15 +26,6 @@ function holdOurs(state: ScrollState) {
   clearTimeout(state.idle);
   state.ours = true;
   state.idle = setTimeout(() => { state.ours = false; }, SCROLL_IDLE_MS);
-}
-
-function useNowMs(intervalMs: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(timer);
-  }, [intervalMs]);
-  return now;
 }
 
 function staleAge(parkedAt: string | undefined, nowMs: number, t: ReturnType<typeof useT>): string | null {
@@ -65,15 +55,6 @@ export interface OpenSaleTabsProps {
   showingAll?: boolean;
   /** Merged onto the bar's root, after its own classes, so an app can restyle it (for example `border-t-0 border-b` at the top). */
   className?: string;
-}
-
-/** v2 cart/tab-who.ts reads the billing name first, for a customer's sale too. Then we use the customer name, then the cart contents. */
-function who(sale: OpenSale, t: ReturnType<typeof useT>): string {
-  if (sale.billingName) return sale.billingName;
-  if (sale.customerName) return sale.customerName;
-  if (sale.itemCount === 0) return t('common.guest');
-  const items = sale.itemCount === 1 && sale.firstItem ? sale.firstItem : t('pos_cart.items_count', { count: sale.itemCount });
-  return t('pos_cart.guest_with', { what: items });
 }
 
 /**
@@ -205,8 +186,7 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onNewWhenBlank,
           const awaiting = sale.awaitingStore === true;
           const partly = isPartlyPaid(sale);
           const age = staleAge(sale.parkedAt, now, t);
-          const status = awaiting && sale.balanceDueMinor <= 0 ? t('pos_checkout.chip_paid_awaiting_store')
-            : t(awaiting ? 'pos_checkout.chip_awaiting_store_due' : 'pos_checkout.chip_partly_paid', { due: formatMoney({ amount: sale.balanceDueMinor, currency }) });
+          const status = saleStatus(sale, t, formatMoney, currency)?.label;
           const select = () => onSelect(sale.id);
           return (
             // v2 cart/tabs.tsx fills tabs on hover or press. The open tab has only an underline at rest.

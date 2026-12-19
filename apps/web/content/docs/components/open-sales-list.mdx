@@ -1,0 +1,75 @@
+---
+title: OpenSalesList
+description: OpenSalesList lets cashiers see the items, total and age of each open sale and switch sales from a list over the cart.
+---
+
+## Import
+
+```tsx
+import { OpenSalesList } from '@tallyui/components';
+```
+
+## Usage
+
+Pass the same sales to the list and [OpenSaleTabs](/docs/components/open-sale-tabs). When the tabs overflow, pressing the count cell toggles the list over the cart and leaves the strip in place.
+
+```tsx
+import { useState } from 'react';
+import { View } from 'react-native';
+import { openSales, useParkedSales, useSale } from '@tallyui/pos';
+import { OpenSalesList, OpenSaleTabs } from '@tallyui/components';
+
+// Inside a component under TaxProvider, with the cart content in cart.
+const sale = useSale(settings, { registerId, cashierRef, drafts });
+const { parked } = useParkedSales(drafts);
+const sales = openSales(sale.order, parked);
+const [showingAll, setShowingAll] = useState(false);
+
+<View className="flex-1">
+  <View className="flex-1">
+    {cart}
+    {showingAll && (
+      <OpenSalesList
+        sales={sales}
+        currency={settings.currency}
+        className="absolute inset-0"
+        onSelect={(id) => void sale.switchSale(id)}
+        onClose={() => setShowingAll(false)}
+      />
+    )}
+  </View>
+  <OpenSaleTabs
+    sales={sales}
+    currency={settings.currency}
+    onShowAll={() => setShowingAll((open) => !open)}
+    showingAll={showingAll}
+    onSelect={(id) => { setShowingAll(false); void sale.switchSale(id); }}
+    onNew={() => { setShowingAll(false); void sale.switchSale(null); }}
+    onNewWhenBlank={() => setShowingAll(false)}
+  />
+</View>
+```
+
+## Sale rows
+
+Each row shows the billing name or, if absent, the customer name, with initials in the avatar. With neither name, the row shows `Guest` and the guest icon.
+
+The second line lists item names and adds the quantity when it differs from one. With three or more lines, the entry count comes first, as in `3 items · T-shirt ×2, Cap, Socks ×3`. Without `lines`, the row shows `firstItem` for a single item when available, otherwise the item count. An empty cart reads `Empty`.
+
+The total appears on the right. Below it, a valid `openedAt` shows how long the sale has been open, from `just now` to seconds, minutes or hours. The list updates all ages every 60 seconds. At one hour the age turns semibold in the warning colour. Set `ageWarningAfterMs` to change that threshold.
+
+A partly paid sale shows a chip with the balance due. When `awaitingStore` is set, the chip instead reads `Awaiting store · {amount} due` or, with no balance left, `Paid · awaiting store`.
+
+The current row is selected and takes focus when the list opens. Pressing it or the header's close button closes the list. Pressing another row calls `onSelect` with its sale id before calling `onClose`.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `sales` | `OpenSale[]` | required | Open sales in display order, from `openSales(sale.order, parked)` |
+| `currency` | `string` | required | Currency used to format totals and balances due |
+| `onSelect` | `(id: string) => void` | required | Called with the sale id when a cashier presses a different sale |
+| `onClose` | `() => void` | required | Called after any row press or when the close button is pressed |
+| `ageWarningAfterMs` | `number` | `3600000` | Time in milliseconds before the age takes the warning colour |
+| `className` | `string` | — | Classes merged onto the root, for example `absolute inset-0` |
+| `testID` | `string` | `open-sales-list` | Test id of the list's root |
