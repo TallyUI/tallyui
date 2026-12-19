@@ -124,12 +124,12 @@ export default function SalesRoomScreen() {
           actions={<View className="flex-row items-center gap-2">
             {wide
               ? <Button testID="sales-print-summary" variant="outline" size="sm" className="min-h-11" accessibilityLabel="Print summary" onPress={printSummary}>
-                  <PrinterIcon size={16} className="text-foreground" /><ButtonText>Print summary</ButtonText>
+                  <PrinterIcon size={16} className="text-foreground" /><ButtonText className="text-base">Print summary</ButtonText>
                 </Button>
               : <IconButton testID="sales-print-summary" variant="outline" size="sm" className="h-11 w-11" accessibilityLabel="Print summary" onPress={printSummary}>
                   <PrinterIcon size={16} className="text-foreground" />
                 </IconButton>}
-            <Button testID="sales-export" variant="outline" size="sm" className="min-h-11" onPress={() => setExported('sales-summary.csv')}><ButtonText>Export CSV</ButtonText></Button>
+            <Button testID="sales-export" variant="outline" size="sm" className="min-h-11" onPress={() => setExported('sales-summary.csv')}><ButtonText className="text-base">Export CSV</ButtonText></Button>
           </View>} />
         {opened && !panel && <Text className="text-sm text-muted-foreground">{`Opened ${opened}`}</Text>}
         {exported && <Text className="text-sm text-muted-foreground">{`Exported ${exported}`}</Text>}

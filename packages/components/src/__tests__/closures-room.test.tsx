@@ -2,6 +2,12 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClosuresRoom, type ClosureRow, type ClosuresRoomProps, type OpenSessionRow } from '../reports';
 
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  return { ...rn,
+    Text: (props: React.ComponentProps<typeof rn.Text>) => <rn.Text {...props} {...{ dataSet: { class: props.className ?? '' } }} /> };
+});
+
 afterEach(cleanup);
 
 const row: ClosureRow = { day: '2026-12-01', closure: {
@@ -15,6 +21,7 @@ const defaults: ClosuresRoomProps = { rows: [row], currency: 'GBP', timezone: 'U
 const setup = (props: Partial<ClosuresRoomProps> = {}) => render(<ClosuresRoom {...defaults} {...props} />);
 const get = (id: string) => screen.getByTestId(id);
 const click = (id: string) => fireEvent.click(get(id));
+const classes = (el: Element) => el.getAttribute('data-class')?.split(' ') ?? [];
 
 describe('ClosuresRoom', () => {
   it('composes stats, list and one session card per shown session', async () => {
@@ -35,6 +42,13 @@ describe('ClosuresRoom', () => {
       rows: [{ ...row, openingFloatMinor: 1000 }], sessions: [{ ...session, countedFloatMinor: 5000 }] });
     expect(get('closure-stat-sessions').textContent).toBe('1');
     expect(get('closure-stat-cash-at-open').textContent).toContain('£10.00');
+  });
+
+  it('REPORTS-ACTION-TEXT-SIZE: the Export CSV label is text-base (14 px), as v2', () => {
+    setup({ onExportCsv: vi.fn(), storeName: 'West' });
+    const el = within(get('closures-export')).getByText('Export CSV', { exact: true });
+    expect(classes(el)).toContain('text-base');
+    expect(classes(el)).not.toContain('text-sm');
   });
 
   it('exports the rows through onExportCsv with the closures file name', () => {

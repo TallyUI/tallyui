@@ -263,11 +263,11 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
               {card === 'orders' ? `${t('card_panel.counted', { count: cells.rows.length - excluded, total: cells.rows.length })}${excluded ? `${t('common.detail_separator')}${t('card_panel.numbers_follow')}` : ''}`
                 : `${ordersNote(totals.orderCount, t)}${t('common.detail_separator')}${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
             </Text>
-            <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>{t('common.close')}</Text></Button>
+            <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text className="text-base">{t('common.close')}</Text></Button>
             {onExportCsv && !waiting && (
               <Button testID="detail-panel-export" variant="outline" className="min-h-11"
                 onPress={() => onExportCsv(csvFromCells(lines), `sales-${CSV_NAMES[card] ?? card}-${figures.range.from}-${figures.range.to}.csv`)}>
-                <Text>{t('card_panel.export_csv')}</Text>
+                <Text className="text-base">{t('card_panel.export_csv')}</Text>
               </Button>
             )}
             {onPrint && (
@@ -278,7 +278,7 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
                 try { status = await onPrint(cells) === false ? 'error' : 'idle'; }
                 catch { status = 'error'; }
                 setPrintState((current) => current === pending ? { card, status } : current);
-              }}><Text>{t('card_panel.print_report')}</Text></Button>
+              }}><Text className="text-base">{t('card_panel.print_report')}</Text></Button>
             )}
           </DialogFooter>
         </DialogContent>
