@@ -147,7 +147,7 @@ test.describe('Phone sale at 390x844', () => {
     await page.getByTestId('pos-tab-cart').click();
     await page.getByTestId('cart-checkout').click();
     await expect(page.getByTestId('pos-checkout-column')).toBeVisible();
-    await page.getByTestId('tender-quick-balance').click();
+    await page.getByTestId('tender-quick-exact').click();
     await page.getByTestId('tender-take').click();
     await expect(page.getByTestId('sale-receipt')).toBeVisible();
   });
