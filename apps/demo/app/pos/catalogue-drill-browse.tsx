@@ -2,6 +2,7 @@
 // Also proves sale-wide.jpg chrome (header and footer on the page grey, bold poster name), dimmed pills
 // and the app's quick filter accessory dimmed and inert in the drill.
 // Also search.jpg's six pills: the Category, Tag and Brand pickers are the app's (filterTerms), and it applies their picks itself.
+// Also sale-wide.jpg's footer sync button (⟳) after the tally.
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Stack } from 'expo-router';
@@ -51,6 +52,7 @@ function QuickFilterPill() {
 function Sale() {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   const phone = useWindowDimensions().width < 768;
+  const [syncing, setSyncing] = useState(false);
   const [picks, setPicks] = useState<Partial<Record<TermChip, string>>>({});
   const term = (chip: TermChip) => ({ options: TERM_OPTIONS[chip], value: picks[chip],
     onChange: (next: string | undefined) => setPicks((current) => ({ ...current, [chip]: next })) });
@@ -64,6 +66,7 @@ function Sale() {
         showFilterBar filterChips={['inStock', 'featured', 'onSale', 'category', 'tag', 'brand']} tileLayout="poster"
         filterTerms={{ category: term('category'), tag: term('tag'), brand: term('brand') }} filterBarWrap={phone}
         filterBarAccessory={<QuickFilterPill />}
+        onSync={() => { setSyncing(true); setTimeout(() => setSyncing(false), 1200); }} syncing={syncing}
         variationsStyle="drill" onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
     </View>
     <View className={phone ? 'h-72 border-t border-border' : 'w-96 border-l border-border'}><Cart sale={sale} lineEditor="popover" lineCommit="close" /></View>
