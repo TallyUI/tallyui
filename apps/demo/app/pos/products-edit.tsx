@@ -1,6 +1,6 @@
 // A fake in-memory ProductEdit for the table and the edit sheet, not a platform. Medusa supplies the display traits only.
 import { useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Button, ChevronRightIcon, IconButton, ProductEditSheet, ProductTable, Text, useProductsScreenColumns, type ProductTableColumn } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
@@ -89,6 +89,7 @@ const productEdit: ProductEdit = {
 const cashier: Cashier = { id: 'demo', name: 'Demo', permissions: ['editProducts'] };
 const context = { connectorId: 'medusa', baseUrl: 'https://demo.invalid', headers: {} };
 
+
 function Table() {
   const edit = useProductEdit({ productEdit, context, cashier, targetOf });
   const sheetEdit = useProductEdit({ productEdit, context, cashier, targetOf: productTargetOf });
@@ -113,7 +114,12 @@ function Table() {
       <Button testID="products-edit-store-rename" onPress={() => { storeRenamesNext = true; }}>
         <Text>Change the store name before the next save</Text>
       </Button>
-      <ProductTable items={products} columns={[...columns, editColumn]} />
+      {/* The table keeps its content width (about 1272 px with the edit inputs) and scrolls sideways on a narrower screen instead of squeezing its columns; WCPOS v2's table never shrinks a column below its basis. */}
+      <ScrollView horizontal testID="products-edit-scroll" className="flex-1" contentContainerStyle={{ flexGrow: 1 }}>
+        <View style={{ flexGrow: 1 }}>
+          <ProductTable items={products} columns={[...columns, editColumn]} />
+        </View>
+      </ScrollView>
       {editing && sheetEdit ? (
         // The demo's Sync re-reads the product from the fake store, standing in for an app's own sync.
         <ProductEditSheet doc={editing} edit={sheetEdit} traits={medusaConnector.traits.product} open

@@ -92,7 +92,7 @@ test('edits stock on hand at the snapshot location', async ({ page }) => {
 });
 
 for (const width of [1280, 360]) {
-  test(`regular and sale price boxes do not overlap at ${width}, and fit their columns at 1280`, async ({ page }) => {
+  test(`regular and sale price boxes do not overlap and fit their columns at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/pos/products-edit');
     for (const id of ['product-row-beanie', 'product-row-scarf', 'product-row-gift-card']) {
@@ -103,18 +103,32 @@ for (const width of [1280, 360]) {
       const regular = (await regularInput.boundingBox())!;
       const sale = (await saleInput.boundingBox())!;
       expect(regular.x + regular.width).toBeLessThanOrEqual(sale.x + 0.5);
-      // At 360 the demo's table squeezes each price column below an input's padding and border, so only the overlap is pinned there.
-      if (width === 1280) {
-        const regularCell = (await regularInput.locator('xpath=ancestor::*[@role="cell"][1]').boundingBox())!;
-        const saleCell = (await saleInput.locator('xpath=ancestor::*[@role="cell"][1]').boundingBox())!;
-        for (const [input, cell] of [[regular, regularCell], [sale, saleCell]] as const) {
-          expect(input.x).toBeGreaterThanOrEqual(cell.x - 0.5);
-          expect(input.x + input.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
-        }
+      const regularCell = (await regularInput.locator('xpath=ancestor::*[@role="cell"][1]').boundingBox())!;
+      const saleCell = (await saleInput.locator('xpath=ancestor::*[@role="cell"][1]').boundingBox())!;
+      for (const [input, cell] of [[regular, regularCell], [sale, saleCell]] as const) {
+        expect(input.x).toBeGreaterThanOrEqual(cell.x - 0.5);
+        expect(input.x + input.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
       }
     }
   });
 }
+
+test('the edit table scrolls sideways at 360 and its rows keep their 1280 height', async ({ page }) => {
+  const row = page.getByTestId('product-row-beanie');
+  const scroll = page.getByTestId('products-edit-scroll');
+  const wideHeight = (await row.boundingBox())!.height;
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.reload();
+  const narrowHeight = (await row.boundingBox())!.height;
+  expect(Math.abs(narrowHeight - wideHeight)).toBeLessThanOrEqual(0.5);
+  expect(await scroll.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+
+  // The content is about 1272 px wide on macOS and wider with other fonts, so 1280 px is too close to tell.
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await page.reload();
+  expect(await scroll.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+});
 
 test('stock input spans the centred Stock cell with centred digits', async ({ page }) => {
   const stock = page.getByTestId('product-edit-stockOnHand').first();
