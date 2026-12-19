@@ -27,6 +27,7 @@
   "featured": "star",
   "filters": "adjustments-horizontal",
   "gift": "gift",
+  "globe": "world",
   "health": "activity-heartbeat",
   "help": "help-circle",
   "info": "info-circle",
@@ -56,5 +57,6 @@
   "viewGrid": "layout-grid",
   "viewList": "list-details",
   "warehouse": "building-warehouse",
-  "warning": "alert-triangle"
+  "warning": "alert-triangle",
+  "wordpress": "brand-wordpress"
 }

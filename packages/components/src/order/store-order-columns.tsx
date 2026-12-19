@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { minorUnitDigits, moneyToMajor, useFormatMoney, type Money, type StoreOrder } from '@tallyui/core';
 import { addressLines } from '../customer/address-lines';
 import { useT } from '../i18n';
-import { HelpIcon, Text, Tooltip, TooltipContent, TooltipTrigger } from '../ui';
+import { HelpIcon, IconButton, Text, Tooltip, TooltipContent, TooltipTrigger } from '../ui';
 import { OrderStatusBadge, useOrderStatusLabel, type OrderStatus } from './order-status-badge';
 import type { OrderTableColumn } from './order-table';
 
@@ -34,6 +34,20 @@ const paymentText = (o: StoreOrder) => o.payments.map((p) => p.title ?? p.method
 // v2's customer and cashier cells: an outlined, fully rounded pill holding one truncated line (orders.jpg).
 const PILL = 'max-w-full self-start rounded-full border border-border px-3 py-1.5';
 const pill = (text: string) => <View className={PILL}><Text numberOfLines={1} className="text-sm">{text}</Text></View>;
+
+// WCPOS v2 created-via.tsx:58-70 uses an IconButton trigger for every source.
+// The hover and press wash matches v2 icon-button/index.tsx's muted variant.
+function createdViaButton(id: string, label: string, glyph: ReactNode) {
+  return (
+    <Tooltip delayDuration={150}>
+      <TooltipTrigger asChild>
+        <IconButton testID={'store-order-created-via-' + id} accessibilityLabel={label} variant="ghost" size="sm"
+          className="web:hover:bg-accent/15 active:bg-accent/15">{glyph}</IconButton>
+      </TooltipTrigger>
+      <TooltipContent><Text>{label}</Text></TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** v2's orders columns for `StoreOrder` rows, in v2's order, filtered by `visible`. */
 export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTableColumn<StoreOrder>[] {
@@ -76,18 +90,9 @@ export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTa
     { id: 'created_via', header: t('store_order_columns.created_via'), hideHeader: true, width: 46, align: 'center', render: (o) => {
       if (!o.createdVia) return null;
       const named = createdVia?.(o.createdVia);
-      return named ? (
-        <View testID={'store-order-created-via-' + o.id} accessibilityRole="image" accessibilityLabel={named.label}
-          className="items-center">{named.icon}</View>
-      ) : (
-        // v2 created-via.tsx: muted help glyph with the word as its label and tooltip.
-        <Tooltip delayDuration={150}>
-          <TooltipTrigger testID={'store-order-created-via-' + o.id} role="img" aria-label={o.createdVia} className="items-center">
-            <HelpIcon size={18} className="text-muted-foreground" />
-          </TooltipTrigger>
-          <TooltipContent><Text>{o.createdVia}</Text></TooltipContent>
-        </Tooltip>
-      );
+      return named
+        ? createdViaButton(o.id, named.label, named.icon)
+        : createdViaButton(o.id, o.createdVia, <HelpIcon size={18} className="text-muted-foreground" />);
     } },
     { id: 'cashier', header: t('store_order_columns.cashier'), render: (o) => {
       const text = (o.cashierId && cashierLabel?.(o.cashierId)) || o.cashierId || '';

@@ -294,11 +294,24 @@ test.describe('OrderTable (v2 orders list)', () => {
     expect(box.x).toBeGreaterThanOrEqual(date.x + date.width);
     const pos = (await page.getByTestId('store-order-created-via-ord_1010').boundingBox())!;
     expect(Math.abs(box.height - pos.height)).toBeLessThanOrEqual(1);
-    expect(box.height).toBeLessThanOrEqual(24);
+    expect(box.height).toBeLessThanOrEqual(32);
     const word = page.getByText('rest-api', { exact: true });
     await expect(word).toHaveCount(0);
     await glyph.hover();
     await expect(word).toBeVisible();
+  });
+
+  test("(e18) admin and checkout draw v2's WordPress and globe glyphs, each a button named by v2's label", async ({ page }) => {
+    const admin = page.getByTestId('store-order-created-via-ord_9');
+    const checkout = page.getByTestId('store-order-created-via-ord_10');
+    await expect(admin).toHaveRole('button');
+    await expect(admin).toHaveAttribute('aria-label', 'WP Admin');
+    await expect(checkout).toHaveRole('button');
+    await expect(checkout).toHaveAttribute('aria-label', 'Online Store');
+    expect((await admin.locator('svg').boundingBox())!.width).toBe(18);
+    expect((await checkout.locator('svg').boundingBox())!.width).toBe(18);
+    await checkout.hover();
+    await expect(page.getByText('Online Store', { exact: true })).toBeVisible();
   });
 
   test('saves the parity screenshot beside v2', async ({ page }) => {

@@ -27,6 +27,7 @@
   "featured": "star",
   "filters": "sliders-horizontal",
   "gift": "gift",
+  "globe": "globe",
   "health": "activity",
   "help": "question",
   "info": "info",
@@ -56,5 +57,6 @@
   "viewGrid": "squares-four",
   "viewList": "list",
   "warehouse": "warehouse",
-  "warning": "warning"
+  "warning": "warning",
+  "wordpress": "tabler:brand-wordpress"
 }

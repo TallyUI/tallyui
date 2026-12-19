@@ -21,15 +21,22 @@ describe.each([
   });
 
   it('draws a distinct, correctly named glyph for each icon on the family grid', () => {
+    const file = path.join(process.cwd(), `packages/components/scripts/icons/maps/${family}.json`);
+    const map: Record<(typeof ICON_NAMES)[number], string> = JSON.parse(readFileSync(file, 'utf8'));
     const bodies = new Set<string>();
     for (const name of ICON_NAMES) {
+      // v2's phosphor.json maps "wordpress" to "tabler:brand-wordpress".
+      const tabler = map[name].startsWith('tabler:');
+      if (map[name].includes(':') && !tabler) {
+        throw new Error('unknown source family ' + map[name].split(':')[0]);
+      }
       const Glyph = set[name];
       expect(Glyph.name, name).toBe(`${family[0].toUpperCase()}${family.slice(1)}${name[0].toUpperCase()}${name.slice(1)}`);
       const { container, unmount } = render(<Glyph />);
       const svg = container.querySelector('svg')!;
-      expect(svg.getAttribute('viewBox'), name).toBe(viewBox);
+      expect(svg.getAttribute('viewBox'), name).toBe(tabler ? '0 0 24 24' : viewBox);
       bodies.add(svg.innerHTML);
-      if (family === 'hugeicons') {
+      if (family === 'hugeicons' || tabler) {
         const strokes = container.querySelectorAll('[stroke-width]');
         expect(strokes.length, name).toBeGreaterThan(0);
         strokes.forEach((element) => expect(element.getAttribute('stroke-width'), name).toBe('1.5'));
