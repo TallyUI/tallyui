@@ -27,3 +27,21 @@ test('Dropdown menu navigation stays in the open submenu and suppresses the brow
   });
   expect(prevented).toBe(true);
 });
+
+// v2 AnchoredSubTrigger: an open sub menu's trigger rests on bg-muted (#f3f4f6); focus still paints bg-accent (#eaf4ff).
+test('An open sub menu keeps a resting highlight on Share via...', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/ui/dropdown-menu');
+  await page.getByText('Actions', { exact: true }).click();
+  const share = page.getByRole('menuitem', { name: 'Share via...' });
+  const email = page.getByRole('menuitem', { name: 'Email' });
+  await expect(share).toBeVisible();
+  await expect(share).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await share.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(email).toBeFocused();
+  await expect(share).toHaveCSS('background-color', 'rgb(243, 244, 246)');
+  await page.keyboard.press('ArrowLeft');
+  await expect(share).toBeFocused();
+  await expect(share).toHaveCSS('background-color', 'rgb(234, 244, 255)');
+});

@@ -101,3 +101,23 @@ test('E4 Shift+F10 opens the context menu inside a dialog; Escape keeps the dial
   await expect(trigger).toBeFocused();
   await expect(page.getByPlaceholder('Nested combobox', { exact: true })).toBeVisible();
 });
+
+// v2 AnchoredSubTrigger: an open sub menu's trigger rests on bg-muted (#f3f4f6); focus still paints bg-accent (#eaf4ff).
+test('E5 an open sub menu keeps a resting highlight on More Tools', async ({ page }) => {
+  const trigger = page.getByText('Right-click for nested menu', { exact: true });
+  const more = page.getByRole('menuitem', { name: 'More Tools', exact: true });
+  const save = page.getByRole('menuitem', { name: 'Save As...', exact: true });
+  await trigger.scrollIntoViewIfNeeded();
+  await longPress(page, trigger);
+  await expect(page.getByRole('menu').filter({ hasText: 'Undo' })).toBeFocused();
+  await expect(more).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  await expect(more).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(save).toBeFocused();
+  await expect(more).toHaveCSS('background-color', 'rgb(243, 244, 246)');
+  await page.keyboard.press('ArrowLeft');
+  await expect(more).toBeFocused();
+  await expect(more).toHaveCSS('background-color', 'rgb(234, 244, 255)');
+});
