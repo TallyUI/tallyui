@@ -1,4 +1,4 @@
-import { map, type Observable } from 'rxjs';
+import { distinctUntilChanged, map, type Observable } from 'rxjs';
 import type { RxCollection, RxJsonSchema } from 'rxdb';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
@@ -400,5 +400,6 @@ export function parkedOrderSummaries$(drafts: RxCollection): Observable<ParkedOr
         };
       }),
     ),
+    distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
   );
 }
