@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Platform } from 'react-native';
 import { describe, it, expect, vi } from 'vitest';
 import * as Select from '../select';
 import * as Dialog from '../dialog';
@@ -82,6 +83,39 @@ describe('Select', () => {
   it('SLR-3 exposes Banana as the selected option', () => {
     renderSelect({ defaultOpen: true, defaultValue: { value: 'banana', label: 'Banana' } });
     expect(screen.getByRole('option', { selected: true })).toBe(screen.getByTestId('item-banana'));
+  });
+
+  describe('SLR-N: native keeps list and aria-checked', () => {
+    it('SLR-N1 the open content keeps role list on native', () => {
+      const platform = Platform as { OS: string };
+      const os = platform.OS;
+      platform.OS = 'ios';
+      try {
+        renderSelect({ defaultOpen: true, defaultValue: { value: 'banana', label: 'Banana' } });
+        expect(screen.getByTestId('content').getAttribute('role')).toBe('list');
+      } finally {
+        platform.OS = os;
+      }
+    });
+
+    it('SLR-N2 options report aria-checked and omit aria-selected on native', () => {
+      const platform = Platform as { OS: string };
+      const os = platform.OS;
+      platform.OS = 'ios';
+      try {
+        renderSelect({ defaultOpen: true, defaultValue: { value: 'banana', label: 'Banana' } });
+        const banana = screen.getByTestId('item-banana');
+        const apple = screen.getByTestId('item-apple');
+        expect(banana.getAttribute('role')).toBe('option');
+        expect(apple.getAttribute('role')).toBe('option');
+        expect(banana.getAttribute('aria-checked')).toBe('true');
+        expect(apple.getAttribute('aria-checked')).toBe('false');
+        expect(banana.hasAttribute('aria-selected')).toBe(false);
+        expect(apple.hasAttribute('aria-selected')).toBe(false);
+      } finally {
+        platform.OS = os;
+      }
+    });
   });
 
   it('closes after item selection', () => {
