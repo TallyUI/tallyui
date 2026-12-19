@@ -130,6 +130,21 @@ it("NK1: Order details uses v2's muted 13 px regular property keys on wide windo
   }
 });
 
+it('NK2: Tax exempt has small help text and Custom fields is a level-two section heading', () => {
+  const customFields = { entries: [{ key: 'Table', value: '12' }], onSet: vi.fn(() => true) };
+  renderSheet({ ...exempt, customFields });
+  const hint = classes(screen.getByTestId('order-tax-exempt-hint'));
+  expect(hint).toEqual(expect.arrayContaining(['text-xs', 'text-muted-foreground']));
+  expect(hint).not.toContain('text-sm');
+  const heading = screen.getByTestId('order-custom-fields-heading');
+  expect(heading.getAttribute('role')).toBe('heading');
+  expect(heading.getAttribute('aria-level')).toBe('2');
+  expect(classes(heading)).toEqual(expect.arrayContaining(['text-base', 'font-semibold', 'text-foreground']));
+  expect(classes(heading)).not.toContain('text-sm');
+  expect(classes(heading)).not.toContain('font-medium');
+  expect(classes(heading.parentElement!)).toContain('pt-2');
+});
+
 const actions = <Button testID="host-void"><Text>Void</Text></Button>;
 function footerButtons(footer: HTMLElement) {
   return within(footer).getAllByRole('button').map((button) => button.getAttribute('data-testid'));

@@ -238,10 +238,10 @@ export function RefundForm({
     <View testID="refund-form" className="flex-1 flex-col gap-4">
       <ScrollView className="flex-1" contentContainerClassName="gap-4">
         <View className="flex-row justify-between gap-2">
-          <Text>{t('common.total')}</Text><Text testID="refund-order-total">{fmt(orderTotalMinor)}</Text>
+          <Text className="text-muted-foreground">{t('common.total')}</Text><Text testID="refund-order-total">{fmt(orderTotalMinor)}</Text>
         </View>
         {refundedMinor > 0 && <View className="flex-row justify-between gap-2">
-          <Text>{t('refund_form.previously_refunded')}</Text><Text testID="refund-previously-refunded">{fmt(-refundedMinor)}</Text>
+          <Text className="text-muted-foreground">{t('refund_form.previously_refunded')}</Text><Text testID="refund-previously-refunded">{fmt(-refundedMinor)}</Text>
         </View>}
         <View className="flex-row flex-wrap items-center gap-2">
           <Text className="flex-[3]">{t('common.product')}</Text><Text>{t('common.price')}</Text><Text>{t('refund_form.qty')}</Text><Text>{t('refund_form.refund_qty')}</Text>
@@ -270,21 +270,21 @@ export function RefundForm({
           </View>;
         })}
         {refundableShippingMinor > 0 && <View className="gap-2">
-          <Label nativeID="refund-shipping-label">{t('common.shipping')}</Label>
+          <Label nativeID="refund-shipping-label" className="text-muted-foreground">{t('common.shipping')}</Label>
           <Input><Input.Field testID="refund-shipping" accessibilityLabel={t('common.shipping')}
             accessibilityLabelledBy="refund-shipping-label" keyboardType="decimal-pad" placeholder={fmt(0)}
             value={shippingText} onChangeText={setShippingText} /></Input>
           <Text className="text-muted-foreground">{t('refund_form.shipping_up_to', { amount: fmt(refundableShippingMinor) })}</Text>
         </View>}
         <View className="gap-2">
-          <Label nativeID="refund-adjustment-label">{t('refund_form.adjustment')}</Label>
+          <Label nativeID="refund-adjustment-label" className="text-muted-foreground">{t('refund_form.adjustment')}</Label>
           <Input><Input.Field testID="refund-adjustment" accessibilityLabel={t('refund_form.adjustment')}
             accessibilityLabelledBy="refund-adjustment-label" placeholder={fmt(0)}
             value={adjustmentText} onChangeText={setAdjustmentText} /></Input>
           <Text className="text-muted-foreground">{t('refund_form.adjustment_hint')}</Text>
         </View>
         <View className="gap-2">
-          <Label nativeID="refund-reason-label">{t('refund_form.reason')}</Label>
+          <Label nativeID="refund-reason-label" className="text-muted-foreground">{t('refund_form.reason')}</Label>
           <Input><Input.Field testID="refund-reason" accessibilityLabel={t('refund_form.reason')}
             accessibilityLabelledBy="refund-reason-label" placeholder={t('refund_form.reason_placeholder')} maxLength={500}
             value={reason} onChangeText={setReason} /></Input>
@@ -303,7 +303,7 @@ export function RefundForm({
               </Text>
             </Pressable>)}
           </View>}
-          {!originalMethod.available && <Text className="text-muted-foreground">
+          {!originalMethod.available && <Text testID="refund-method-unavailable" className="text-xs text-muted-foreground">
             {t('refund_form.method_unavailable')}
           </Text>}
         </View>}
