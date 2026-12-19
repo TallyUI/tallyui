@@ -60,8 +60,9 @@ page errors in the run.
 
 ## The live test scan (R7e)
 
-Same demo at `/pos/barcode-scanning-settings` with no `verdict` param: the Barcode Scanning Test group starts with a
-"Keypress Event" capture field (placeholder "Scan a barcode here"). Every keydown in it, Shift, Enter and Tab
+Same demo at `/pos/barcode-scanning-settings` with no `verdict` param: the Barcode Scanning Test group starts with v2's
+dimmed accent "Keypress Event" capture box (placeholder "Scan a barcode here"), and a "Detected Barcode" box under it
+keeps the code of the last trace detected as a scan. Every keydown in the capture box, Shift, Enter and Tab
 included, is recorded with its time; the trace ends on Enter or Tab (focus stays in the field) or 500 ms after the
 last key. The demo then runs `analyzeScanTrace` with the current values, draws its verdict and chart, puts it first in
 Recent attempts (up to five) and clears the field. Same browser, size and quality; light and dark.

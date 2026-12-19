@@ -38,6 +38,7 @@ async function typeHello(page: Page) {
 test('L1: the capture field is there and no verdict is drawn before a test scan', async ({ page }) => {
   await page.goto(ROUTE);
   await expect(page.getByTestId('demo-barcode-capture')).toBeVisible();
+  await expect(page.getByTestId('demo-barcode-detected')).toHaveValue('');
   await expect(page.getByTestId('barcode-test-verdict')).toHaveCount(0);
 });
 
@@ -82,6 +83,7 @@ test('L7: ?verdict= still draws its fixture with no capture field', async ({ pag
   await page.goto(`${ROUTE}?verdict=near`);
   await expect(page.getByTestId('barcode-test-headline')).toContainText('average gap 31ms is above your 24ms threshold');
   await expect(page.getByTestId('demo-barcode-capture')).toHaveCount(0);
+  await expect(page.getByTestId('demo-barcode-detected')).toHaveCount(0);
 });
 
 test('L9: Tab ends the trace and focus stays in the field', async ({ page }) => {
@@ -91,6 +93,25 @@ test('L9: Tab ends the trace and focus stays in the field', async ({ page }) => 
   await expect(page.getByTestId('barcode-test-headline')).toContainText('01234567');
   await expect(page.getByTestId('demo-barcode-capture')).toBeFocused();
   await expect(page.getByTestId('demo-barcode-capture')).toHaveValue('');
+});
+
+test('L10: Detected Barcode shows the last scan and keeps it after typing', async ({ page }) => {
+  await open(page, '100');
+  await scan(page);
+  await expect(page.getByTestId('demo-barcode-detected')).toHaveValue('01234567');
+  await typeHello(page);
+  await expect(page.getByTestId('demo-barcode-detected')).toHaveValue('01234567');
+});
+
+test("L11: the test boxes are v2's dimmed accent boxes", async ({ page }) => {
+  await page.goto(ROUTE);
+  for (const id of ['demo-barcode-capture', 'demo-barcode-detected']) {
+    const style = await page.getByTestId(id).evaluate((el) => {
+      const { opacity, backgroundColor } = getComputedStyle(el);
+      return { opacity, backgroundColor };
+    });
+    expect(style).toEqual({ opacity: '0.45', backgroundColor: 'rgb(234, 244, 255)' });
+  }
 });
 
 test('L8: screenshots of a live scan, light and dark', async ({ page }) => {

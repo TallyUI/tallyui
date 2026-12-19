@@ -52,6 +52,10 @@ const KEYS: Record<'scan' | 'near' | 'typing', string[]> = {
 const HISTORY_SIZE = 5;
 // A trace with no Enter or Tab ends this long after its last key: a person typing ends their trace this way.
 const IDLE_END_MS = 500;
+// v2's test-panel.tsx: each test Input is `bg-accent font-mono`, and disabled on web, so its FieldBox draws `opacity-45`.
+const TEST_BOX = 'h-11 rounded-md border border-input bg-accent px-3 font-mono text-foreground opacity-45';
+// v2's Label.
+const TEST_LABEL = 'text-sm font-medium leading-none text-muted-foreground';
 
 /** The live test: records each keydown with its time, and analyses the trace when it ends. */
 function useLiveTest(values: BarcodeScanningValues) {
@@ -60,6 +64,8 @@ function useLiveTest(values: BarcodeScanningValues) {
   const [analysis, setAnalysis] = useState<TraceAnalysis | null>(null);
   const [keys, setKeys] = useState<string[]>([]);
   const [history, setHistory] = useState<TraceAnalysis[]>([]);
+  // The code of the last trace detected as a scan; a typed trace leaves it.
+  const [detected, setDetected] = useState('');
   const trace = useRef<TraceKey[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The values current when a trace ends, also for the idle timer's callback.
@@ -74,6 +80,7 @@ function useLiveTest(values: BarcodeScanningValues) {
     trace.current = [];
     if (done.length === 0) return;
     const result = analyzeScanTrace(done, latest.current);
+    if (result.detectedAsScan) setDetected(result.code);
     setAnalysis(result);
     setKeys(done.map((entry) => entry.key));
     setHistory((current) => [result, ...current].slice(0, HISTORY_SIZE));
@@ -96,11 +103,17 @@ function useLiveTest(values: BarcodeScanningValues) {
   };
 
   const capture = (
-    <View className="gap-1.5 pt-1">
-      <Text className="text-sm text-muted-foreground">Keypress Event</Text>
-      <TextInput testID="demo-barcode-capture" accessibilityLabel="Barcode test input" placeholder="Scan a barcode here"
-        className="h-11 rounded-md border border-input bg-background px-3 text-foreground"
-        placeholderTextColorClassName="accent-muted-foreground" ref={input} onKeyPress={onKeyPress} />
+    <View className="gap-4 pt-1">
+      <View className="gap-2">
+        <Text className={TEST_LABEL}>Keypress Event</Text>
+        <TextInput testID="demo-barcode-capture" accessibilityLabel="Barcode test input" placeholder="Scan a barcode here"
+          className={TEST_BOX} placeholderTextColorClassName="accent-muted-foreground" ref={input} onKeyPress={onKeyPress} />
+      </View>
+      <View className="gap-2">
+        <Text className={TEST_LABEL}>Detected Barcode</Text>
+        <TextInput testID="demo-barcode-detected" accessibilityLabel="Detected Barcode" value={detected} editable={false}
+          aria-disabled className={TEST_BOX} />
+      </View>
     </View>
   );
   return { analysis, keys, history, capture };
