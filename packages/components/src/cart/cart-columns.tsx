@@ -10,12 +10,13 @@ import { Text } from '../ui';
 /**
  * The amount columns (Price, Regular Price, Subtotal, Total) hold a minimum width and grow to fit their figures
  * so money never ellipsizes or wraps. Item takes the space left over.
+ * Qty keeps its 48 px column, so Item keeps its width. The cell's `pl-1 pr-0` gives the 44 px quantity box its room (v2's `w-14` column instead narrowed Item), and the box centres under the head as before.
  * Total has no left padding as in v2's `table.tsx:75`. Price keeps 8 px on its right because our price is
  * plain text and v2 gets that gap from its `px-2` input box. Item uses `pl-2 pr-1` so the item name fits
  * on one line in a 300 px cart with six-figure amounts.
  */
 export const CART_COLUMNS = {
-  quantity: { head: 'w-12 flex-none items-center pr-1 pl-2', cell: 'w-12 flex-none items-center pr-2 pl-3' },
+  quantity: { head: 'w-12 flex-none items-center pr-1 pl-2', cell: 'w-12 flex-none items-center pl-1 pr-0' },
   image: { head: 'w-14 flex-none items-center justify-center pl-3', cell: 'w-14 flex-none items-center justify-center pl-3' },
   name: { head: 'min-w-0 flex-1 pl-2 pr-1', cell: 'min-w-0 flex-1 pl-2 pr-1' },
   sku: { head: 'w-24 flex-none px-2', cell: 'w-24 flex-none px-2' },
