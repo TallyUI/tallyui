@@ -176,6 +176,8 @@ test("T-geom: v2's 80 px centred thumb, centred Stock and text-sm secondary text
   await expect(manage).toHaveCSS('font-size', '13.006px');
   await expect(manage).toHaveCSS('font-weight', '500');
   await expect(page.getByTestId('product-row-tee').getByTestId('product-variation-count')).toHaveCSS('font-size', '13.006px');
+  // v2's count is a ghost Button whose text is font-ui, weight 500.
+  await expect(page.getByTestId('product-row-tee').getByTestId('product-variation-count')).toHaveCSS('font-weight', '500');
 });
 
 test('T10: Sync sits after the count below the card and leaves the count unchanged', async ({ page }) => {
