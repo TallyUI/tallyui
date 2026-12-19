@@ -1662,6 +1662,7 @@
 	"sales_cards.unpaid": "Unpaid",
 	"sales_room.closures": "Closures",
 	"sales_room.no_register": "No register on this device",
+	"sales_room.scope": "{store} · {register}",
 	"card_panel.title_payments": "Sales by payment method",
 	"card_panel.title_categories": "Sales by category",
 	"card_panel.title_taxes": "Taxes collected",

@@ -2,7 +2,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { pinReportsClock } from './reports-clock';
 
 // #2161: v2's ScopeRow regions. Wide: period, chips and actions on one line. Phone: actions on the period's line.
-const IDS = ['sales-filters', 'sales-filter-period', 'sales-filters-actions', 'sales-filter-status', 'sales-filter-cashier', 'sales-filter-register'];
+const IDS = ['sales-filters', 'sales-filter-period', 'sales-filters-actions', 'sales-filter-status', 'sales-filter-cashier'];
 type Box = { x: number; y: number; width: number; height: number };
 
 async function measure(page: Page, testInfo: TestInfo, width: number, height: number) {
@@ -20,7 +20,7 @@ async function measure(page: Page, testInfo: TestInfo, width: number, height: nu
   await testInfo.attach(`sales-filters-${width}.png`, { body: await page.getByTestId('sales-filters').screenshot(), contentType: 'image/png' });
   const right = (box: Box) => box.x + box.width;
   return { boxes, right, bar: boxes['sales-filters'], period: boxes['sales-filter-period'], actions: boxes['sales-filters-actions'],
-    chips: [boxes['sales-filter-status'], boxes['sales-filter-cashier'], boxes['sales-filter-register']] };
+    chips: [boxes['sales-filter-status'], boxes['sales-filter-cashier']] };
 }
 
 test.describe('Sales filters bar regions', () => {

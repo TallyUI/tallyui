@@ -82,7 +82,7 @@ test.describe('Closures room', () => {
     await page.getByTestId('reports-back-sales').click();
     await expect(page.getByTestId('sales-room')).toBeVisible();
     await expect(page.getByTestId('reports-closures')).toHaveCount(0);
-    await page.getByTestId('reports-to-closures').click();
+    await page.getByTestId('sales-no-register-closures').click();
     await expect(page.getByTestId('reports-closures')).toBeVisible();
     await expect(page.getByTestId('sales-room')).toHaveCount(0);
   });

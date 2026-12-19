@@ -4,6 +4,7 @@ import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { PillIcon } from '../filter/filter-pills';
 import { spacePressProps } from '../lib/space-press';
 import { CheckIcon } from '../ui/icon/check-icon';
+import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
 export interface MenuChipOption { value: string; label: string }
@@ -28,7 +29,7 @@ function MenuList({ scroll, children }: { scroll: boolean; children: ReactNode }
 }
 
 export function MenuChip({
-  testID, menuTestID, optionTestID, label, icon, value, options, onChange, scroll = false,
+  testID, menuTestID, optionTestID, label, icon, value, options, onChange, scroll = false, appearance = 'chip',
 }: {
   /** The trigger's testID; the icon is `${testID}-icon`. */
   testID: string;
@@ -37,6 +38,7 @@ export function MenuChip({
   /** The trigger's text. */
   label: string;
   icon?: ReactNode;
+  appearance?: 'chip' | 'title';
   value: string;
   options: MenuChipOption[];
   onChange: (value: string) => void;
@@ -49,9 +51,20 @@ export function MenuChip({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger ref={ref} testID={testID} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
-        className="min-h-11 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 active:opacity-80">
-        {icon && <PillIcon testID={`${testID}-icon`} on={false}>{icon}</PillIcon>}
-        <Text className="text-base text-foreground">{label}</Text>
+        className={appearance === 'title'
+          ? 'min-h-11 min-w-0 shrink flex-row items-center gap-1 self-start rounded-md px-1 web:hover:bg-accent active:bg-accent'
+          : 'min-h-11 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 active:opacity-80'}>
+        {appearance === 'title' ? (
+          <>
+            <Text className="min-w-0 shrink text-base font-semibold text-foreground" numberOfLines={1}>{label}</Text>
+            <ChevronDownIcon testID={`${testID}-chevron`} size={16} className="text-muted-foreground" />
+          </>
+        ) : (
+          <>
+            {icon && <PillIcon testID={`${testID}-icon`} on={false}>{icon}</PillIcon>}
+            <Text className="text-base text-foreground">{label}</Text>
+          </>
+        )}
       </PopoverTrigger>
       <PopoverContent testID={menuTestID} align="start" className="w-80 max-w-full rounded-lg bg-card p-2" onEscapeKeyDown={focusTrigger}>
         <MenuList scroll={scroll}>

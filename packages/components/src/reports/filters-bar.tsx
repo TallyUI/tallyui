@@ -42,6 +42,8 @@ export interface SalesFiltersBarProps {
   accessory?: ReactNode;
   /** Leaves the Status choice out, for a screen whose rows have no status (closures). Default false. */
   hideStatus?: boolean;
+  /** Leaves the register choice out of the row, for a host that draws it elsewhere (SalesRoom's scope). Default false. */
+  hideRegister?: boolean;
   /** Prefix of every testid in the bar. Default 'sales': `sales-filters`, `sales-filter-period`, `sales-filter-status`, … */
   testIDPrefix?: string;
 }
@@ -56,7 +58,7 @@ const ALL = 'all';
  */
 export function SalesFiltersBar({
   filters, onFiltersChange, timezone, now, earliestDay, statusOptions, cashierOptions, registerOptions,
-  actions, accessory, hideStatus = false, testIDPrefix = 'sales',
+  actions, accessory, hideStatus = false, hideRegister = false, testIDPrefix = 'sales',
 }: SalesFiltersBarProps): JSX.Element {
   const t = useT();
   const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
@@ -90,10 +92,12 @@ export function SalesFiltersBar({
           onChange={(status) => onFiltersChange({ ...filters, status })} />
       )}
       {accessory}
-      <MenuChip testID={registerId} menuTestID={`${registerId}-menu`} optionTestID={(v) => `${registerId}-option-${v}`}
-        label={registers.find((o) => o.value === register)?.label ?? register} value={register} options={registers} scroll
-        icon={<CashRegisterIcon size={16} />}
-        onChange={(value) => onFiltersChange({ ...filters, registerId: value === ALL ? null : value })} />
+      {!hideRegister && (
+        <MenuChip testID={registerId} menuTestID={`${registerId}-menu`} optionTestID={(v) => `${registerId}-option-${v}`}
+          label={registers.find((o) => o.value === register)?.label ?? register} value={register} options={registers} scroll
+          icon={<CashRegisterIcon size={16} />}
+          onChange={(value) => onFiltersChange({ ...filters, registerId: value === ALL ? null : value })} />
+      )}
     </View>
   );
   return wide ? (
