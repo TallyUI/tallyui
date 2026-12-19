@@ -85,7 +85,7 @@ const DropdownMenuContent = React.forwardRef<
         ref={Platform.OS === 'web' ? setContentRef : ref}
         sideOffset={sideOffset}
         className={cn(
-          'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md web:outline-none',
+          'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1.5 text-popover-foreground shadow-md web:outline-none',
           className,
         )}
         {...props}
@@ -96,17 +96,19 @@ const DropdownMenuContent = React.forwardRef<
 });
 DropdownMenuContent.displayName = 'DropdownMenuContent';
 
+// v2 MenuRow (menu-row/index.tsx:60,69) uses min-h-row px-2.5 py-1.5 rounded-md text-base.
+// TallyUI uses min-h-11 because scale.css is opt-in.
 const DropdownMenuItem = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item> & { inset?: boolean }
 >(function DropdownMenuItem({ className, inset, ...props }, ref) {
   return (
-    <TextClassContext.Provider value="select-none text-sm">
+    <TextClassContext.Provider value="select-none text-base">
       <DropdownMenuPrimitive.Item
         ref={ref}
         // v2's MenuRow dims a disabled row (opacity-45); the primitive already blocks its press.
         className={cn(
-          'relative flex cursor-default select-none flex-row items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+          'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md px-2.5 py-1.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
           inset && 'pl-8',
           props.disabled && 'opacity-45',
           className,
@@ -122,12 +124,12 @@ const DropdownMenuCheckboxItem = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.CheckboxItem>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.CheckboxItem>
 >(function DropdownMenuCheckboxItem({ className, children, checked, ...props }, ref) {
-  return (
+  return <TextClassContext.Provider value="select-none text-base">
     <DropdownMenuPrimitive.CheckboxItem
       ref={ref}
       checked={checked}
       className={cn(
-        'relative flex cursor-default select-none flex-row items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+        'relative flex cursor-default select-none flex-row items-center min-h-11 rounded-md py-1.5 pl-8 pr-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
         props.disabled && 'opacity-45',
         className,
       )}
@@ -135,7 +137,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
     >
       {children}
     </DropdownMenuPrimitive.CheckboxItem>
-  );
+  </TextClassContext.Provider>;
 });
 DropdownMenuCheckboxItem.displayName = 'DropdownMenuCheckboxItem';
 
@@ -143,11 +145,11 @@ const DropdownMenuRadioItem = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.RadioItem>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.RadioItem>
 >(function DropdownMenuRadioItem({ className, children, ...props }, ref) {
-  return (
+  return <TextClassContext.Provider value="select-none text-base">
     <DropdownMenuPrimitive.RadioItem
       ref={ref}
       className={cn(
-        'relative flex cursor-default select-none flex-row items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+        'relative flex cursor-default select-none flex-row items-center min-h-11 rounded-md py-1.5 pl-8 pr-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
         props.disabled && 'opacity-45',
         className,
       )}
@@ -155,7 +157,7 @@ const DropdownMenuRadioItem = React.forwardRef<
     >
       {children}
     </DropdownMenuPrimitive.RadioItem>
-  );
+  </TextClassContext.Provider>;
 });
 DropdownMenuRadioItem.displayName = 'DropdownMenuRadioItem';
 
@@ -166,7 +168,7 @@ const DropdownMenuLabel = React.forwardRef<
   return (
     <DropdownMenuPrimitive.Label
       ref={ref}
-      className={cn('px-2 py-1.5 text-sm font-semibold', inset && 'pl-8', className)}
+      className={cn('px-2.5 py-1.5 text-sm font-semibold', inset && 'pl-8', className)}
       {...props}
     />
   );
@@ -178,7 +180,7 @@ const DropdownMenuSeparator = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Separator>
 >(function DropdownMenuSeparator({ className, ...props }, ref) {
   return (
-    <DropdownMenuPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-muted', className)} {...props} />
+    <DropdownMenuPrimitive.Separator ref={ref} className={cn('-mx-1.5 my-1 h-px bg-muted', className)} {...props} />
   );
 });
 DropdownMenuSeparator.displayName = 'DropdownMenuSeparator';
@@ -243,11 +245,11 @@ const DropdownMenuSubTrigger = React.forwardRef<
     }
   };
   return (
-    <TextClassContext.Provider value="select-none text-sm">
+    <TextClassContext.Provider value="select-none text-base">
       <DropdownMenuPrimitive.SubTrigger
         ref={Platform.OS === 'web' ? setTriggerRef : ref}
         className={cn(
-          'flex cursor-default select-none flex-row items-center rounded-sm px-2 py-1.5 text-sm outline-none web:focus:bg-accent',
+          'flex cursor-default select-none flex-row items-center min-h-11 rounded-md px-2.5 py-1.5 text-base outline-none web:focus:bg-accent',
           // v2 AnchoredSubTrigger: an open sub menu's trigger rests on bg-muted; focus still paints bg-accent
           open && 'bg-muted',
           inset && 'pl-8',
@@ -323,7 +325,7 @@ const DropdownMenuSubContent = React.forwardRef<
     <DropdownMenuPrimitive.SubContent
       ref={Platform.OS === 'web' ? setContentRef : ref}
       className={cn(
-        'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg',
+        'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1.5 text-popover-foreground shadow-lg',
         className,
       )}
       {...props}
