@@ -210,6 +210,30 @@ test('(F11) Amount Includes Tax is a key row with its switch at the right edge, 
   await expect(page.getByTestId('add-fee-applied')).toHaveText('Fee Fee €2.50');
 });
 
+// v2 fee.jpg: Tax is a key row whose field is a dropdown (v2 tax-select.tsx), not chips.
+test('(F12) Tax is a key row with a select that preselects No class and picks a class', async ({ page }) => {
+  const dialog = await openSheet(page);
+  await expect(dialog.getByRole('button', { name: 'No class' })).toHaveCount(0);
+  const trigger = dialog.getByTestId('charge-form-tax');
+  await expect(trigger).toHaveText('No class');
+  const measure = async () => {
+    const key = await dialog.evaluate(panel => {
+      const leaf = [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === 'Tax')!;
+      const { width, right } = leaf.getBoundingClientRect();
+      return { width, right };
+    });
+    const left = await trigger.evaluate(field => field.getBoundingClientRect().left);
+    return { width: Math.round(key.width), gap: Math.round(left - key.right) };
+  };
+  await expect.poll(measure, { message: 'Tax key column and gap' }).toEqual({ width: 128, gap: 12 });
+  await trigger.click();
+  await page.getByTestId('charge-form-tax-class-zero-rate').click();
+  await expect(trigger).toHaveText('Zero rate');
+  await dialog.getByRole('textbox', { name: 'Amount' }).fill('2');
+  await dialog.getByRole('button', { name: 'Add to Cart' }).click();
+  await expect(page.getByTestId('add-fee-applied')).toHaveText('Fee Fee €2.00');
+});
+
 // Review shots: always in the test's output folder; copied to the directory CHARGE_SHEET_SHOTS names, when set, so CI never writes there.
 async function sheetShot(page: Page, name: string) {
   const path = test.info().outputPath(`${name}.png`);
