@@ -94,4 +94,31 @@ describe('Button hover and press state', () => {
     expect(renderedClasses(screen.getByText('Save'))).toContain('text-destructive-foreground');
     expect(onHoverIn).toHaveBeenCalledTimes(1);
   });
+
+  it('S6 clears the press and hover state when the variant changes mid-gesture', () => {
+    const { rerender } = render(
+      <Button asChild variant="outline-destructive"><Pressable testID="b"><Text>Save</Text></Pressable></Button>
+    );
+    pressIn(screen.getByTestId('b'));
+    expect(renderedClasses(screen.getByText('Save'))).toContain('text-destructive-foreground');
+    rerender(
+      <Button asChild variant="outline"><Pressable testID="b"><Text>Save</Text></Pressable></Button>
+    );
+    pressOut(screen.getByTestId('b'));
+    rerender(
+      <Button asChild variant="outline-destructive"><Pressable testID="b"><Text>Save</Text></Pressable></Button>
+    );
+    expect(renderedClasses(screen.getByText('Save'))).not.toContain('text-destructive-foreground');
+
+    hoverIn(screen.getByTestId('b'));
+    expect(renderedClasses(screen.getByText('Save'))).toContain('text-destructive-foreground');
+    rerender(
+      <Button asChild variant="outline"><Pressable testID="b"><Text>Save</Text></Pressable></Button>
+    );
+    hoverOut(screen.getByTestId('b'));
+    rerender(
+      <Button asChild variant="outline-destructive"><Pressable testID="b"><Text>Save</Text></Pressable></Button>
+    );
+    expect(renderedClasses(screen.getByText('Save'))).not.toContain('text-destructive-foreground');
+  });
 });
