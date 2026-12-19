@@ -192,10 +192,11 @@ test.describe('stock input under a coarse pointer', () => {
     const cell = input.locator('xpath=ancestor::*[@role="cell"][1]');
     await expect(cell.getByTestId('min-target-band').first()).toBeAttached();
 
-    const hits = await input.evaluate((el) => {
-      const box = el.getBoundingClientRect();
+    const hits = await cell.evaluate((el) => {
+      const box = el.querySelector('[data-testid="product-edit-stockOnHand"]')!.getBoundingClientRect();
+      const switchBox = el.querySelector('[data-testid="product-manage-stock"]')!.getBoundingClientRect();
       const y = box.y + box.height - 2;
-      return [box.x + 4, box.x + box.width / 2, box.x + box.width - 4].map((x) =>
+      return [box.x + 4, box.x + box.width / 2, box.x + box.width - 4, switchBox.x + switchBox.width / 2].map((x) =>
         document.elementFromPoint(x, y)?.closest('[data-testid]')?.getAttribute('data-testid'));
     });
     for (const hit of hits) expect(hit).toBe('product-edit-stockOnHand');
