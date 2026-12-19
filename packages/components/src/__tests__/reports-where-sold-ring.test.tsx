@@ -38,9 +38,17 @@ describe('Where sold ring', () => {
     expect(onlineRow.getByText('Online')).toBeTruthy();
     expect(onlineRow.getByText(money(1000)!)).toBeTruthy();
     const centre = screen.getByTestId('card-where-sold-ring-figure').textContent;
-    expect(centre).toBe(screen.getByTestId('card-where-sold-figure').textContent);
-    expect(centre).toBe(money(2500));
+    expect(screen.getByTestId('card-where-sold-figure').textContent).toBe(money(2500));
+    expect(centre).toBe(formatMoney({ amount: 2500, currency: 'EUR' }, undefined, { decimals: 0 }));
     expect(screen.getByTestId('card-where-sold-ring-label').textContent).toBe('2 channels');
+  });
+
+  it('the centre rounds the gross to whole units, the head keeps it exact', () => {
+    renderCards(figuresOf([order('store', at, 85295, { inStore: true })]));
+    expect(screen.getByTestId('card-where-sold-figure').textContent).toBe(money(85295));
+    const centre = screen.getByTestId('card-where-sold-ring-figure').textContent;
+    expect(centre).toBe(formatMoney({ amount: 85295, currency: 'EUR' }, undefined, { decimals: 0 }));
+    expect(centre).not.toContain('.95');
   });
 
   it("the ring's segments sum to the card's total from the same figures", () => {

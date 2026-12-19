@@ -7,7 +7,7 @@
  */
 import { useState, type JSX, type ReactNode } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { useFormatMoney } from '@tallyui/core';
+import { useFormatMoney, useFormatWholeMoney } from '@tallyui/core';
 import type { GroupRow, PaymentRow, SalesFigures, TaxRow, WhereSoldRow } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
@@ -137,6 +137,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
   const windowWidth = useWindowDimensions().width;
   const [width, setWidth] = useState<number | null>(null);
   const formatMoney = useFormatMoney();
+  const formatWholeMoney = useFormatWholeMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals, payments, whereSold, products, categories, brands, cashiers, taxes, refunds } = figures;
   const { margin } = totals;
@@ -200,7 +201,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
           <DonutRing testID="card-where-sold-ring"
             parts={whereSold.channel.map((row) => ({ key: row.key, value: row.amountMinor }))}
             total={totals.grossMinor}
-            centre={{ figure: money(totals.grossMinor), label: t('sales_cards.channels_count', { count: whereSold.channel.length }) }}>
+            centre={{ figure: formatWholeMoney({ amount: totals.grossMinor, currency }) ?? '', label: t('sales_cards.channels_count', { count: whereSold.channel.length }) }}>
             <Legend testID="card-where-sold-legend" shares={whereSoldShares} />
           </DonutRing>
         )}

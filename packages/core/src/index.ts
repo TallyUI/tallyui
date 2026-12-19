@@ -129,7 +129,7 @@ export {
   useStockOverlayAsOf,
 } from './context/connector-context';
 export type { ConnectorProviderProps } from './context/connector-context';
-export { MoneyFormatProvider, useCurrencySymbol, useFormatMoney, useMoneyFormat, type MoneyFormatProviderProps } from './context/money-format-context';
+export { MoneyFormatProvider, useCurrencySymbol, useFormatMoney, useFormatWholeMoney, useMoneyFormat, type MoneyFormatProviderProps } from './context/money-format-context';
 export * as woocommerceTax from './tax/woocommerce';
 export * as woocommerceCoupons from './coupons/woocommerce';
 
