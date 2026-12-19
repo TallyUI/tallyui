@@ -28,7 +28,8 @@ export interface ProductPriceProps extends Omit<TextProps, 'children'> {
    *  `'range'` is v2's Products screen `<lowest> - <highest>`, right-justified and wrapping.
    *  The range row takes the caller's other props (testID, accessibility props) once and its accessible label reads the range. */
   variantPrices?: 'from' | 'range';
-  /** The separator Text between the two prices with `variantPrices="range"`. Defaults to `PRICE_RANGE_SEPARATOR` (`' - '`). */
+  /** The separator Text between the two prices with `variantPrices="range"`. Defaults to `PRICE_RANGE_SEPARATOR` (`' - '`).
+   *  A blank or whitespace-only value falls back to `PRICE_RANGE_SEPARATOR`, as v2 always draws a dash between the two prices. */
   rangeSeparator?: string;
   /**
    * Label shown before the lowest price when variant prices differ.
@@ -81,12 +82,13 @@ export function ProductPrice({ doc, currency, locale, currencySymbol = '$', clas
       const { testID, style, accessibilityLabel, 'aria-label': ariaLabel, ...rest } = textProps;
       const [min, max] = priceRangeParts(range, format);
       if (max !== undefined) {
+        const separator = rangeSeparator.trim() ? rangeSeparator : PRICE_RANGE_SEPARATOR;
         return (
           <View {...(rest as ViewProps)} testID={testID ?? 'product-price-range'} accessible
-            aria-label={ariaLabel ?? accessibilityLabel ?? [min, rangeSeparator.trim(), max].join(' ')}
+            aria-label={ariaLabel ?? accessibilityLabel ?? [min, separator.trim(), max].join(' ')}
             className="flex-row flex-wrap justify-end gap-1">
             <Text className={priceClassName} style={[{ fontVariant: ['tabular-nums'] }, style]}>{min}</Text>
-            <Text className={priceClassName} style={[{ fontVariant: ['tabular-nums'] }, style]}>{rangeSeparator}</Text>
+            <Text className={priceClassName} style={[{ fontVariant: ['tabular-nums'] }, style]}>{separator}</Text>
             <Text className={priceClassName} style={[{ fontVariant: ['tabular-nums'] }, style]}>{max}</Text>
           </View>
         );
