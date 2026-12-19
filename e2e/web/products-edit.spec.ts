@@ -79,9 +79,12 @@ test('stock input spans the centred Stock cell with centred digits', async ({ pa
   expect(box.width).toBeGreaterThanOrEqual(cellBox.width - 2 * 12 - 2);
   expect(box.width).toBeLessThanOrEqual(cellBox.width - 2 * 12 + 1);
   const toggle = (await cell.getByTestId('product-manage-stock').boundingBox())!;
-  const label = (await cell.getByText('Manage', { exact: true }).boundingBox())!;
+  const manage = cell.getByText('Manage', { exact: true });
+  const label = (await manage.boundingBox())!;
   const rowCentre = (Math.min(toggle.x, label.x) + Math.max(toggle.x + toggle.width, label.x + label.width)) / 2;
   expect(Math.abs(rowCentre - cellCentre)).toBeLessThanOrEqual(2);
+  // font-medium, as v2's Label (monorepo packages/components/src/label/index.web.tsx).
+  await expect(manage).toHaveCSS('font-weight', '500');
 });
 
 test('locks a sale price absent from the snapshot', async ({ page }) => {

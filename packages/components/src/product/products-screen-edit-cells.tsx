@@ -196,7 +196,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
           else readManage();
         }}
         testID="product-manage-stock" accessibilityLabel={t('products_screen.manage')} />
-      <Text className="text-sm text-muted-foreground">{t('products_screen.manage')}</Text>
+      <Text className="text-sm font-medium text-muted-foreground">{t('products_screen.manage')}</Text>
     </HStack>
     {target && (cell?.notice?.field === 'stockOnHand' || cell?.notice?.field === 'manageStock')
       ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
