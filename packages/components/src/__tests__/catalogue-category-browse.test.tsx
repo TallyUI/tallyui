@@ -213,19 +213,26 @@ describe('Catalogue category browse', () => {
     expect(within(screen.getByTestId('category-browse')).queryByTestId('category-browse-footer')).toBeNull();
   });
 
-  it('F2: the category count precedes the host footer at the root', () => {
+  it('F2: the host footer starts the line and the category count follows it at the root', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" footer={<span data-testid="host-foot">Showing 3 of 3</span>} />);
     const footer = screen.getByTestId('catalogue-footer');
-    expect(screen.getByTestId('category-browse-footer').textContent).toBe('2 categories');
-    expect(footer.textContent).toBe('2 categories · Showing 3 of 3');
-    expect(within(footer).getByTestId('host-foot')).toBeTruthy();
+    const host = within(footer).getByTestId('host-foot');
+    const tally = within(footer).getByTestId('category-browse-footer');
+    expect(host.compareDocumentPosition(tally) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(footer.firstElementChild?.contains(host)).toBe(true);
+    expect(tally.textContent).toBe('2 categories');
+    expect(footer.textContent).not.toContain('·');
   });
 
-  it("F3: a level's tally leads the host footer", () => {
+  it("F3: in a level the host footer starts the line and the level's tally follows it", () => {
     render(<Catalogue {...props} categoryBrowse="tiles" footer={<span data-testid="host-foot">Showing 3 of 3</span>} />);
     fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
-    expect(screen.getByTestId('category-browse-footer').textContent).toBe('Showing 2 of 3');
-    expect(screen.getByTestId('catalogue-footer').textContent).toBe('Showing 2 of 3 · Showing 3 of 3');
+    const footer = screen.getByTestId('catalogue-footer');
+    const host = within(footer).getByTestId('host-foot');
+    const tally = within(footer).getByTestId('category-browse-footer');
+    expect(tally.textContent).toBe('Showing 2 of 3');
+    expect(host.compareDocumentPosition(tally) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(footer.textContent).not.toContain('·');
   });
 
   it('F4: chips without a host footer draw neither the row nor the tally', () => {
@@ -258,14 +265,17 @@ describe('Catalogue category browse', () => {
     checkChrome();
   });
 
-  it('F7: the root tally alone sits at the right; with a host footer it leads', () => {
+  it('F7: the root tally alone sits at the right; with a host footer it follows the footer', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" />);
     expect(renderedClasses(screen.getByTestId('catalogue-footer'))).toContain('justify-end');
     cleanup();
-    render(<Catalogue {...props} categoryBrowse="tiles" footer={<span>Showing 3 of 3</span>} />);
+    render(<Catalogue {...props} categoryBrowse="tiles" footer={<span data-testid="host-foot">Showing 3 of 3</span>} />);
     const footer = screen.getByTestId('catalogue-footer');
+    const host = within(footer).getByTestId('host-foot');
+    const tally = within(footer).getByTestId('category-browse-footer');
     expect(renderedClasses(footer)).not.toContain('justify-end');
-    expect(footer.textContent).toBe('2 categories · Showing 3 of 3');
+    expect(host.compareDocumentPosition(tally) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(footer.textContent).not.toContain('·');
   });
 
   it('F7: a footer function gets the category count at the root and draws the whole line', () => {
@@ -290,6 +300,14 @@ describe('Catalogue category browse', () => {
     render(<Catalogue {...props} footer={(prefix) => <span>{String(prefix)}</span>} />);
     expect(screen.getByTestId('catalogue-footer').textContent).toBe('undefined');
     expect(screen.queryByTestId('category-browse-footer')).toBeNull();
+  });
+
+  it('F10: with a host footer the footer slot fills the row and the tally keeps its own width', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" footer={<span data-testid="host-foot">Demo store</span>} onSync={vi.fn()} />);
+    const footer = screen.getByTestId('catalogue-footer');
+    expect(screen.getByTestId('host-foot').parentElement).toBe(footer.firstElementChild);
+    expect(renderedClasses(footer.firstElementChild as HTMLElement)).toContain('flex-1');
+    expect(renderedClasses(screen.getByTestId('category-browse-footer'))).not.toContain('flex-1');
   });
 
   it('SY1: without onSync there is no sync button or extra footer row', () => {
@@ -318,13 +336,16 @@ describe('Catalogue category browse', () => {
     expect(onSync).toHaveBeenCalledTimes(1);
   });
 
-  it('SY3: Sync follows the host footer after the category count', () => {
+  it('SY3: Sync ends the line after the host footer and the category count', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" footer={<span data-testid="host-foot">Showing 3 of 3</span>} onSync={vi.fn()} />);
     const footer = screen.getByTestId('catalogue-footer');
     const host = within(footer).getByTestId('host-foot');
+    const tally = within(footer).getByTestId('category-browse-footer');
     const button = within(footer).getByTestId('catalogue-sync');
-    expect(host.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(footer.textContent).toBe('2 categories · Showing 3 of 3');
+    expect(host.compareDocumentPosition(tally) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tally.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(footer.lastElementChild?.contains(button)).toBe(true);
+    expect(footer.textContent).not.toContain('·');
   });
 
   it('SY4: chips without a host footer draw Sync alone at the right', () => {

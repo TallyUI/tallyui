@@ -195,3 +195,18 @@ test('(SYNC) the footer sync button ends the line and a press runs the demo sync
   await expect(sync).toHaveAttribute('aria-busy', 'true');
   await expect(sync).not.toHaveAttribute('aria-busy', 'true', { timeout: 5_000 });
 });
+
+test('(FOOTER-ORDER) the host caption starts the footer and the tally and sync sit at its right, as v2 sale-wide', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/catalogue-drill-browse');
+  await page.getByTestId('category-tile-15').click();
+  const footer = (await page.getByTestId('catalogue-footer').boundingBox())!;
+  const caption = (await page.getByTestId('demo-catalogue-caption').boundingBox())!;
+  const tally = (await page.getByTestId('category-browse-footer').boundingBox())!;
+  const sync = (await page.getByTestId('catalogue-sync').boundingBox())!;
+  expect(caption.x).toBeLessThan(tally.x);
+  expect(tally.x).toBeLessThan(sync.x);
+  expect(caption.x - footer.x).toBeLessThan(32);
+  expect(footer.x + footer.width - (sync.x + sync.width)).toBeLessThan(32);
+  await page.screenshot({ path: testInfo.outputPath('catalogue-footer-order-1280.png') });
+});

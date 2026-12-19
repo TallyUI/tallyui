@@ -271,7 +271,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
    * the register is open.", rendered under the header and above the grid, table or category tiles. Default none. */
   rowsSlot?: ReactNode;
   /** Drawn under the grid, table or category tiles, full width and outside the scrolling list (v2's "17 products ⟳" footer).
-   *  In the category tiles browse, a tally leads the line, followed by " · " and the supplied node. The tally is the category
+   *  In the category tiles browse, the supplied node starts the line and the tally follows it at the right, before
+   *  the sync button, as in v2's caption row. The tally is the category
    *  count at the tiles, "{n} options" in a variations drill, or "Showing {drawn} of {all products, or all supplied items when items is set}" in a level or a search.
    *  A function receives that tally (e.g. "2 categories" at the tiles) and `undefined` outside the tiles browse. Its result
    *  is the whole line so the host can join the tally into its own as v2's ProductsFooter `prefix` does.
@@ -286,7 +287,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
    *  opens a menu of Sync and Clear and Refresh above the button, and the button's name reads "Press to sync, long press for more options".
    *  Clear and Refresh first clears Catalogue's search and, with showFilterBar, puts the filter bar back to its defaults
    *  (In Stock on, the term picks and term chips cleared). It also leaves the open category (its level or its chip)
-   *  before calling `onClearAndSync`. Needs `onSync` and is ignored without it. */
+   *  or a stored category that has not loaded yet before calling `onClearAndSync`. Needs `onSync` and is ignored without it. */
   onClearAndSync?: () => void;
   /** v2's Product settings › Tile Fields: which words a grid tile shows. Merged over DEFAULT_TILE_FIELDS (today's tile:
    * name, price with its on-sale strike, stock status). Apps feed it from the `catalogue.tileFields` app setting. The grid
@@ -809,8 +810,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         if (term?.value !== undefined) term.onChange(undefined);
       }
     }
-    // v2's resetFilters baseline has no category, so the open category falls away (data-table/footer.tsx:76).
-    if (level || activeCategory) back();
+    // v2's resetFilters baseline has no category, so the open category falls away (data-table/footer.tsx:76),
+    // also a stored one whose category list has not loaded yet.
+    if (level || state.categoryId) back();
     onClearAndSync?.();
   }
   function clearFilters() {
@@ -1016,13 +1018,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       </LevelWrap>}</DealStage>
       {tally !== undefined && !ownsTally ? (
         <View testID="catalogue-footer" className={cn('flex-row items-center gap-1 px-4 py-2', !hasFooter && 'justify-end')}>
+          {hasFooter ? <View className="min-w-0 flex-1">{footerNode}</View> : null}
           <Text testID="category-browse-footer" className="text-sm text-muted-foreground">
             {hasFooter || !atRoot ? tally : t('pos_products.root_tally', { terms, products: t('pos_products.n_products', { count: shown.length }) })}
           </Text>
-          {hasFooter ? <>
-            <Text aria-hidden className="text-sm text-muted-foreground">{' · '}</Text>
-            <View className="min-w-0 flex-1">{footerNode}</View>
-          </> : null}
           {syncButton}
         </View>
       ) : hasFooter && onSync ? (

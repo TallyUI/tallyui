@@ -3,6 +3,7 @@
 // and the app's quick filter accessory dimmed and inert in the drill.
 // Also search.jpg's six pills: the Category, Tag and Brand pickers are the app's (filterTerms), and it applies their picks itself.
 // Also sale-wide.jpg's footer sync button (⟳) after the tally.
+// Also sale-wide.jpg's footer order: the host caption at the start, the tally and ⟳ at the right.
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Stack } from 'expo-router';
@@ -68,6 +69,7 @@ function Sale() {
         filterChipIcon={demoFilterChipIcon}
         filterTerms={{ category: term('category'), tag: term('tag'), brand: term('brand') }} filterBarWrap={phone}
         filterBarAccessory={<QuickFilterPill />}
+        footer={<Text testID="demo-catalogue-caption" className="text-sm text-muted-foreground">Demo store</Text>}
         onSync={() => { setSyncing(true); setTimeout(() => setSyncing(false), 1200); }} syncing={syncing}
         onClearAndSync={() => { setPicks({}); setSyncing(true); setTimeout(() => setSyncing(false), 1200); }}
         variationsStyle="drill" onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
