@@ -352,6 +352,30 @@ describe('Catalogue category browse', () => {
     expect(renderedClassName(screen.getByTestId('catalogue-sync-glyph'))).not.toContain('animate-spin');
   });
 
+  it('SY7: Sync follows the content drawn by a footer function at the root and inside a category', () => {
+    const onSync = vi.fn();
+    render(<Catalogue {...props} categoryBrowse="tiles"
+      footer={(prefix) => <span data-testid="host-foot">{prefix ? `${prefix} · 3 products` : '3 products'}</span>}
+      onSync={onSync} />);
+    const checkFooter = (text: string) => {
+      const footer = screen.getByTestId('catalogue-footer');
+      expect(screen.queryByTestId('category-browse-footer')).toBeNull();
+      const host = within(footer).getByTestId('host-foot');
+      const button = within(footer).getByRole('button', { name: 'Sync' });
+      expect(button.getAttribute('data-testid')).toBe('catalogue-sync');
+      expect(host.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(footer.lastElementChild?.contains(button)).toBe(true);
+      expect(footer.lastElementChild?.contains(host)).toBe(false);
+      expect(footer.textContent).toBe(text);
+      return button;
+    };
+    checkFooter('2 categories · 3 products');
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    const button = checkFooter('Showing 2 of 3 · 3 products');
+    fireEvent.click(button);
+    expect(onSync).toHaveBeenCalledTimes(1);
+  }, 20_000);
+
   it('P6: when every supplied category is empty the root is the product grid', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" categories={[{ id: 'pcat_empty', name: 'Empty' }]} />);
     expect(screen.queryByTestId('category-browse')).toBeNull();
