@@ -58,12 +58,27 @@ describe('Products screen inline editing', () => {
     expect(row().getByRole('switch', { name: 'Manage' }).getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('E2 replaces Price with separate regular and sale columns and keeps the regular sort', () => {
+  it('E2 keeps Price and adds separate regular and sale columns after it, as v2; Price keeps the sort', () => {
     const columns = productsScreenColumns(medusaProductTraits, { currency: 'EUR' }, { edit: fakeController().edit });
-    expect(columns.map((column) => column.id)).toEqual(['image', 'name', 'stock', 'stockStatus', 'category', 'regularPrice', 'salePrice']);
-    expect(columns.map((column) => column.header)).toEqual(['Image', 'Product', 'Stock', 'Stock Status', 'Categories', 'Regular price', 'Sale price']);
-    for (const column of columns.slice(-2)) expect(column).toMatchObject({ flex: 1.5, align: 'right' });
-    expect(columns.filter((column) => column.sortValue).map((column) => column.id)).toEqual(['name', 'stock', 'category', 'regularPrice']);
+    expect(columns.map((column) => column.id)).toEqual(['image', 'name', 'stock', 'stockStatus', 'category', 'price', 'regularPrice', 'salePrice']);
+    expect(columns.map((column) => column.header)).toEqual(['Image', 'Product', 'Stock', 'Stock Status', 'Categories', 'Price', 'Regular price', 'Sale price']);
+    for (const column of columns.slice(-3)) expect(column).toMatchObject({ flex: 1.5, align: 'right' });
+    expect(columns.filter((column) => column.sortValue).map((column) => column.id)).toEqual(['name', 'stock', 'category', 'price']);
+  });
+
+  it('E2b draws the read-only Price cell beside the edit inputs', () => {
+    render(table(fakeController().edit));
+    const cells = row().getAllByRole('cell');
+    const price = cells[5].textContent;
+    expect(within(cells[5]).queryByRole('textbox')).toBeNull();
+    expect(within(cells[6]).getByRole('textbox', { name: 'Regular price' })).toBeTruthy();
+    expect(within(cells[7]).getByRole('textbox', { name: 'Sale price' })).toBeTruthy();
+
+    cleanup();
+    render(table());
+    const readOnlyPrice = row().getAllByRole('cell')[5].textContent;
+    expect(readOnlyPrice).toBeTruthy();
+    expect(price).toBe(readOnlyPrice);
   });
 
   it('E3 renders a read-only row when there is no target', () => {

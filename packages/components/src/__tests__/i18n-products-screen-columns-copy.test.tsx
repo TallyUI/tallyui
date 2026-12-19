@@ -34,13 +34,13 @@ it('C1 reads the column headers from the French provider', () => {
   expect(result.current.map(({ header }) => header)).toEqual(frenchHeaders);
 });
 
-it('C2 replaces Prix with the French editable price headers', () => {
+it('C2 keeps Prix and adds the French editable price headers', () => {
   const edit: ProductEditController = {
     targetOf: () => null, stateOf: () => ({ phase: 'idle', snapshot: null, notice: null }),
     open: vi.fn(), commit: vi.fn(), dismiss: vi.fn(),
   };
   const { result } = renderHook(() => useProductsScreenColumns({ edit }), { wrapper });
-  expect(result.current.map(({ header }) => header)).toEqual([...frenchHeaders.slice(0, -1), 'Prix normal', 'Prix soldé']);
+  expect(result.current.map(({ header }) => header)).toEqual([...frenchHeaders, 'Prix normal', 'Prix soldé']);
 });
 
 it('C3 uses the bundled English headers when the builder receives no translator', () => {
