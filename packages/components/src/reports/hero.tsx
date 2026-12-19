@@ -5,16 +5,16 @@
  * The bars are Views with theme token classes, so the chart takes its colours from the theme.
  */
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import { daysOf, presetRange, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
 import { radioRovingProps } from '../lib/radio-roving';
-import { spacePressProps } from '../lib/space-press';
 import { Card } from '../ui/card';
 import { WIDE_MIN_WIDTH } from './date-range-menu';
 import { dayLabel, type SalesFilters } from './filters-bar';
+import { MenuChip } from './menu-chip';
 
 export interface SalesHeroProps {
   figures: SalesFigures;
@@ -79,25 +79,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
     setMode(next);
     onChartModeChange?.(next);
   };
-  const compareControl = useRef<View>(null);
-  const pill = useRef<View>(null);
-  const [compareOpen, setCompareOpen] = useState(false);
   const periodKey = `${filters.preset}|${filters.range.from}|${filters.range.to}`;
-  const [previousPeriod, setPreviousPeriod] = useState(periodKey);
-  if (previousPeriod !== periodKey) {
-    setPreviousPeriod(periodKey);
-    setCompareOpen(false);
-  }
-  useEffect(() => {
-    if (!compareOpen || Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !(compareControl.current as unknown as HTMLElement | null)?.contains(document.activeElement)) return;
-      setCompareOpen(false);
-      (pill.current as unknown as { focus?: () => void } | null)?.focus?.();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [compareOpen]);
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals, hourly } = figures;
@@ -156,29 +138,11 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
   );
 
   const comparison = oneDay ? (
-    <View ref={compareControl} className="gap-1 self-start">
-      <Pressable ref={pill} testID="hero-compare" accessibilityRole="button" accessibilityState={{ expanded: compareOpen }} aria-expanded={compareOpen}
-        onPress={() => setCompareOpen(!compareOpen)}
-        className="min-h-11 flex-row items-center self-start rounded-full border border-border bg-card px-3 active:opacity-80">
-        <Text className="text-base text-foreground">{label}</Text>
-      </Pressable>
-      {compareOpen && (
-        <View testID="hero-compare-menu" className="rounded-md border border-border bg-card py-1">
-          {(['previous', 'week'] as const).map((compare) => {
-            const choose = () => {
-              setCompareOpen(false);
-              if (compare !== filters.compare) onFiltersChange({ ...filters, compare });
-              (pill.current as unknown as { focus?: () => void } | null)?.focus?.();
-            };
-            return <Pressable key={compare} testID={`hero-compare-${compare}`} accessibilityRole="radio"
-              accessibilityState={{ checked: filters.compare === compare }} aria-checked={filters.compare === compare}
-              onPress={choose} {...spacePressProps(choose)}
-              className={cn('px-3 py-2', filters.compare === compare && 'bg-muted')}>
-              <Text className="text-base text-foreground">{compareLabel({ ...filters, compare }, t, locale)}</Text>
-            </Pressable>;
-          })}
-        </View>
-      )}
+    <View className={wide ? undefined : 'self-start'}>
+      <MenuChip key={periodKey} testID="hero-compare" menuTestID="hero-compare-menu" optionTestID={(v) => `hero-compare-${v}`}
+        label={label} value={filters.compare}
+        options={(['previous', 'week'] as const).map((compare) => ({ value: compare, label: compareLabel({ ...filters, compare }, t, locale) }))}
+        onChange={(compare) => onFiltersChange({ ...filters, compare: compare as SalesFilters['compare'] })} />
     </View>
   ) : (
     <View testID="hero-compare" className="min-h-11 flex-row items-center self-start rounded-full border border-border bg-card px-3 opacity-60">
@@ -189,7 +153,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
   return (
     <Card testID="sales-hero" className="gap-5 p-4">
       {figureRow}
-      <View testID="hero-controls" className={wide ? 'flex-row items-start justify-between gap-2' : 'gap-3'}>
+      <View testID="hero-controls" className={wide ? 'flex-row items-center justify-between gap-2' : 'gap-3'}>
         {comparison}
         <View testID="hero-chart-toggle" role="radiogroup" accessibilityLabel={t('hero.chart_mode')}
           className={cn('min-h-11 flex-row overflow-hidden rounded-lg border border-border bg-card', wide ? 'w-72' : 'w-full')}>

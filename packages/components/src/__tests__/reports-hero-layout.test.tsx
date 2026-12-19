@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { salesFigures, type ReportOrder } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
 import type { SalesFilters } from '../reports/filters-bar';
 import { SalesHero, type SalesHeroProps } from '../reports/hero';
 
@@ -34,7 +35,7 @@ function setup(value = filters, { bucket, ...props }: Pick<SalesHeroProps, 'char
   const onFiltersChange = vi.fn();
   const hero = (current: SalesFilters) => {
     const figures = salesFigures({ orders, range: current.range, compare: yesterday, timezone: 'UTC', bucket });
-    return <SalesHero figures={figures} filters={current} onFiltersChange={onFiltersChange} currency="EUR" {...props} />;
+    return <><SalesHero figures={figures} filters={current} onFiltersChange={onFiltersChange} currency="EUR" {...props} /><PortalHost /></>;
   };
   const { rerender } = render(hero(value));
   return { onFiltersChange, rerender: (next: SalesFilters) => rerender(hero(next)) };
@@ -78,7 +79,8 @@ describe('SalesHero layout and comparison', () => {
     const toggle = get('hero-chart-toggle');
     const period = get('hero-chart-toggle-period');
     const running = get('hero-chart-toggle-running');
-    expect(classes(controls)).toEqual(expect.arrayContaining(['flex-row', 'items-start', 'justify-between']));
+    expect(classes(controls)).toEqual(expect.arrayContaining(['flex-row', 'items-center', 'justify-between']));
+    expect(classes(controls)).not.toContain('items-start');
     expect(controls.children[0].contains(get('hero-compare'))).toBe(true);
     expect(controls.children[1]).toBe(toggle);
     expect(toggle.getAttribute('role')).toBe('radiogroup');
@@ -248,16 +250,24 @@ describe('SalesHero layout and comparison', () => {
     expect(document.activeElement).toBe(get('hero-compare'));
   });
 
-  it('leaves the comparison menu open when Escape is pressed outside it', () => {
+  it('closes the comparison menu on Escape pressed anywhere and puts focus on the pill', () => {
     setup();
     const button = document.createElement('button');
     document.body.appendChild(button);
     fireEvent.click(get('hero-compare'));
     button.focus();
     fireEvent.keyDown(button, { key: 'Escape' });
-    expect(get('hero-compare-menu')).toBeTruthy();
-    expect(document.activeElement).toBe(button);
+    expect(screen.queryByTestId('hero-compare-menu')).toBeNull();
+    expect(document.activeElement).toBe(get('hero-compare'));
     button.remove();
+  });
+
+  it('opens the comparison menu outside the hero with a check on the current comparison', () => {
+    setup();
+    fireEvent.click(get('hero-compare'));
+    expect(get('sales-hero').contains(get('hero-compare-menu'))).toBe(false);
+    expect(get('hero-compare-previous-check')).toBeTruthy();
+    expect(screen.queryByTestId('hero-compare-week-check')).toBeNull();
   });
 
   it('keeps the comparison menu closed when switching between two custom single days', () => {
