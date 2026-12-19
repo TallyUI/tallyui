@@ -1,5 +1,17 @@
 # @tallyui/pos
 
+## 6.50.0
+
+### Minor Changes
+
+- 58b0272: As in v2, a cart with no payment now survives a reload when you pass `drafts`, `orders` and a session. A cart left when its session closes comes back as an Unfinished parked sale. Set `autosave: false` to turn this off.
+
+### Patch Changes
+
+- 4a69d90: As in v2, a sale’s `createdAt` now records when the first line, fee or shipping charge went into an empty, unpaid cart instead of when the till first showed the blank cart.
+- 5bc6c8d: Tests: pin that a fee or shipping charge added to an empty cart keeps the sale's start time when the first line follows 20 minutes later (CART-RESTART-FEE-FIRST-PIN).
+  - @tallyui/core@6.50.0
+
 ## 6.49.1
 
 ### Patch Changes

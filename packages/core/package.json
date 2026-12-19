@@ -1,6 +1,6 @@
 {
   "name": "@tallyui/core",
-  "version": "6.49.1",
+  "version": "6.50.0",
   "type": "module",
   "description": "Core interfaces, traits, and context providers for Tally UI",
   "main": "./dist/index.js",

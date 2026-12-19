@@ -1,5 +1,69 @@
 # @tallyui/components
 
+## 6.50.0
+
+### Minor Changes
+
+- a132b58: `CashierSheet` gains `signedInAt` (epoch ms). With it the header line ends with v2's time on the till ("5 m", "1 h 5 m"), ticking once a minute.
+- f489c86: `ProductFilterBar` `order` and `Catalogue` `filterBarOrder` draw the built-in chips and term group pills in one order, as WCPOS v2's filter bar settings do, and without them the bar keeps chips first, then term groups.
+- 2592492: `OpenSaleTabs` takes `ageWarningAfterMs`, the same threshold as `OpenSalesList`'s (default one hour), so a host can set one threshold for both. `OpenSalesList`'s child test ids derive from its `testID`, as `RecordTabs`' do; without one they stay `open-sales-close`, `open-sales-row-<id>` and so on.
+- ab7439f: New `OpenSalesList`: WCPOS v2's open-orders list for the sales behind `OpenSaleTabs`' count cell. Each row shows the customer or Guest with an avatar, the items, the total, how long the sale has been open (in the warning colour after an hour, adjustable with `ageWarningAfterMs`) and the partly paid or awaiting-store chip.
+- 71f76b0: POSLayout: new optional `cartHeadSlot`, drawn at the top of the split layout's cart column (as WCPOS v2's register bar heads its cart column), so the catalogue starts at the top of the screen. Without it the layout renders as before; the stacked layout ignores it.
+- df75442: ProductPrice's variant range puts the caller's props on its row once and labels the row with the range; ProductTable's listVariantPrices="range" gives the phone rows v2's lowest – highest.
+- 7932875: `ProductEditSheet` takes `footer`: an app's actions (WCPOS v2's Sync) drawn at the start of a ruled foot with the sheet's own Close at the end. Without it the sheet is unchanged.
+- fd5a143: The Products screen's Price cell shows a variable product's lowest and highest variant price as WCPOS v2 does ("€25.00 - €28.00") instead of "from €25.00", through the new `ProductPrice` prop `variantPrices="range"`. Catalogue tiles and every other `ProductPrice` keep the "from" wording.
+- 4a4eb54: `RegisterBar` and `describeRegisterBarPill` take an optional `registerList` (`'unreachable' | 'empty'`), as WCPOS v2's register bar: when the store's register list failed to load, the pill reads "Offline" (or "Offline · N sales to send"), and for a store with no registers an unbound till's pill reads "No register" (new pill value and catalogue key `register_bar.no_register`). Omitted, an unbound till still reads "Choose register".
+
+### Patch Changes
+
+- 22bb998: On web, an on-screen keyboard no longer flips AppShell from the nav rail to the phone drawer on a short landscape tablet: the shell's phone check now reads v2's useIsPhone, which takes the layout viewport height.
+- 167d506: Button `size="lg"` is v2's 56 px commit size (`h-14 px-6`); the register's Open, Close, Cancel, Done, Print and movement confirm buttons take it in place of their `min-h-14` height overrides.
+- 57cc950: Button labels take v2's sizes: a default-size Button's label grows from 13 to 14 px (`text-base`), an `lg` label from 14 to 16 px (`text-lg`), and `sm` and `icon` labels stay at 13 px. To match v2, four buttons that v2 draws small become `size="sm"` (OrderNoteSheet custom-field Remove, RefundForm Retry, PrinterForm Find printers, RegisterPanel movement Undo), ReaderConnection's settings link and OrderEditForm's row Save verb become default size, and the help links in printing, tax and barcode settings drop their 12 px override to read v2's 13 px.
+- c6c2a7f: The cart line's quantity now rests in WCPOS v2's field box: a 1 px border, the card fill, an 8 px radius, and 44 px high, with the number semibold at body size, dropping to `text-xs` past five characters. The Qty column stays 48 px wide, so the item name keeps its width. The cell's padding becomes `pl-1 pr-0`, which leaves the box its 44 px and keeps it centred under the Qty head. The price trigger is unchanged: it stays borderless.
+- 73784a9: Cart and charge lines draw their name and amounts at v2's body size (`text-base`, 14 px); the struck regular price uses `leading-tight` so the densest row keeps its height, and the Total column drops its left padding (as v2's) with Item keeping 4 px on its right, so a 300 px cart still holds the item name on one line.
+  The Price column keeps 8 px before Total, and the Item column gives that room back by reducing its left padding by 4 px.
+- 28c20da: Catalogue: at the category tiles root, a host `footer` node no longer shortens the tally beside it to the category count; it reads "3 categories · 43 products" as it does without a footer, as WCPOS v2's root footer does. A footer function still receives the category count alone as its prefix.
+- 952c1d1: context menu rows take v2's 44 px MenuRow size with 14 px text; both menus' panels are min-w-50 and the sub trigger draws v2's chevron.
+- 429a4ac: The till count's denomination grid keys its face tiles and empty filler cells apart, so USD under 480 px (3 columns) no longer gives the 1¢ tile and a filler the same React key.
+- d4b24df: CustomersList's search row and table card sit v2's 12 px page gutter in from the screen edge (was 8 px); the card sits right under the search row's 12 px padding, and the count caption stays in line with the cells.
+- a95ab4d: A test pins the label ink of a dimmed filter pill inside a product's variations: text-selected-foreground when the filter is on and text-foreground when off, as v2's Chip.
+- 2f85a96: An empty array or an empty fragment passed to a slot (a footer, header, empty state or actions slot) now draws nothing, as `null` does: no empty footer bar, rule or wrapper. An array or fragment that holds something still draws. NavRail's `footer` also draws nothing for `false`, `0` or `''`, and OrderTable's `footer` and `emptyState` follow the same rule.
+- f96b531: ProductEditSheet draws no ruled foot for a `footer` that is an empty array or fragment, or one holding only what `draws()` counts as nothing (`null`, booleans, `''`, `0`, `NaN`) at any depth; a fragment or array with a real node still draws the foot. Tests now pin the card fill of the SKU and custom-field inputs as well as Name.
+- d20d1d7: `EmptyState` matches WCPOS v2: its description reads at body size (`text-base`, muted) instead of `text-sm`, and its row of extra controls (for example RegisterPicker's "Try again" and "Register guide") is spaced 12 px apart instead of 16 px.
+- c275d81: ChargeForm dialog layout (Add Fee, Add Shipping, custom item): the Name, SKU and Amount boxes are card-coloured, as v2's field box, instead of the grey background on the white sheet. ProductEditSheet's text inputs take the same card fill. The inline ChargeForm keeps its background fill.
+- 8bf57d4: The close-mode line keypads draw their value at v2's 14 px (`text-base`): the price value row grows from 13 px, and the stepper quantity steps down from 16 px, so five digits fit its cell (six and more stay `text-xs`). PrinterForm's Connection and Vendor pickers become the attached 44 px ToggleGroup with equal cells, as v2's segmented controls; below the `sm` breakpoint their label sits above the control.
+- 770df19: `Label` now draws WCPOS v2's muted label ink (`text-muted-foreground`) by default instead of `text-foreground`. A `className` colour, such as `text-foreground` or a status tone, still overrides it.
+- e5cb74f: The cart’s line record form no longer treats an untouched name or SKU with outer spaces as edited, and you can now save changes to a charge when its unchanged name has outer spaces and exceeds 255 characters.
+- 1752432: Dropdown and context menus now draw v2's leading box and check on checkbox rows and v2's check on the selected radio row.
+- 365c8ab: Dropdown menu rows are WCPOS v2's MenuRow size: at least 44 px tall with 14 px text (`min-h-11 px-2.5 py-1.5 rounded-md text-base`) on the item, sub trigger, checkbox and radio rows, in a `p-1.5` panel; the separator bleeds `-mx-1.5` and the label insets `px-2.5`.
+- 5a46e84: Labels and help text across the order note sheet, the line record editor, the refund form and the register sheets take v2's ink. Field keys are muted, and help text is 12 px. Custom fields is now a level-two section heading.
+- 49a98c2: OrderNoteSheet's keys (Customer note, Tax exempt, the exemption reason and certificate, custom field keys, Hidden fields) and DiscountForm's dialog Coupon and Amount keys take v2's muted 13 px regular property-key ink.
+- 4179dfa: OpenSaleTabs counts a tab's age from when the sale was opened (`openedAt`), as OpenSalesList and v2 do, not from when it was last parked.
+- 6d0f67e: An on-screen keyboard no longer flips the catalogue, open sale tabs, cart, order detail and register side sheet to their phone layouts: they read the layout viewport through `useIsPhone`, as v2's device.ts does.
+- c51da8e: `TenderPane` lays its method tiles out two a row on a phone window (under 768 px wide or 480 px tall), as WCPOS v2's `TileGrid columns={phone ? 2 : 5}`, so Card terminal and other gateway names fit on one line. A wide window whose tile grid is too narrow for five still gets three (#2180). Hosts change nothing. Closes #2802.
+- aa63b3a: ProductPrice's range row: a blank or whitespace-only `rangeSeparator` falls back to `' - '`, as v2 always draws a dash between the two prices, instead of drawing an empty Text and reading a double-spaced label.
+- aacc6a9: Products edit screen: the Regular price and Sale price inputs fit their own columns, so the Sale price box no longer covers the Regular price at 1280 px.
+- af4f203: `ProductEditSheet` draws no foot for a `footer` of `0`, `''` or `true`, as for `null` or `false`; before, `0` and `''` drew the ruled foot around a bare string.
+- 4d4403c: Products screen columns: with `edit`, the read-only Price column stays and the editable Regular price and Sale price columns follow it, as WCPOS v2 shows all three. Price keeps the price sort; Regular price is no longer sortable.
+- a2cfccb: Products screen columns: a new `nameEdit` option draws the Product cell's name as an inline field, as WCPOS v2. Focus reads the store, and blur or Enter saves a changed, non-blank name through the controller's existing name edit. Without `nameEdit` the name is unchanged plain text.
+- a132b58: ReceiptSheet's Template and Printer keys take v2's muted 13 px property-key ink in a 128 px column, and their values are 14 px (`text-base`), as v2's receipt sheet.
+- 36b1e77: SalesCards: the Payments, Categories, Brands, Cashiers and Taxes bars and legends take the chart palette (`bg-c1`…`bg-c5`) in row order, as Where sold's ring and WCPOS v2 do, so the first two rows no longer read as one indigo. Figures are unchanged.
+- 3f2b50d: Sales room cards draw the Other row in the fifth chart hue (c5) as v2 does, the Taxes card shows every rate and cycles the five hues instead of folding a sixth rate into Other, and the Where sold ring folds past five channels into one c5 Other arc.
+- 258175a: The Sales room's cashier, status and register chips and the hero's compare pill open their choices as a floating list with a check on the current row, as WCPOS v2's, so the hero and cards no longer move when a list opens.
+- cc3e9fa: `ToggleGroup attached` draws v2's 44 px segmented control: the group is at least 44 px tall including its border (`min-h-ctl`), its items size by padding (`py-1.5`) instead of the size variant's 40 px height, and its labels are 14 px (`text-base`) instead of 13 px. Non-attached ToggleGroup and Toggle are unchanged. Display settings' Scale steps size to their labels with `px-2` below the `sm` breakpoint; from `sm` up they stay equal `px-3` cells.
+- 34dd4b1: Test: a picked term pill's label and the on In Stock pill's X are pinned to v2's selected ink (`text-selected-foreground`).
+- 4664f7d: Selected filter pills, the open customer chip and the active date preset draw their edge in v2's selected fill colour, and the selected pills' labels and icons take v2's selected ink.
+- e6dd044: SettingsLayout draws its section list 224 px wide on wide screens (`w-56`, and it no longer shrinks), as WCPOS v2's settings rail does; it was 256 px.
+- 74c5d32: An on-screen keyboard no longer flips the tender's payment method tiles to the phone's two columns: `TenderPane` reads the layout viewport through `useIsPhone`, as v2's device.ts does.
+- 8a325c5: The Categories, Tags and Brands picker search placeholders read in Title Case ("Search Categories", "Search Tags", "Search Brands"), as WCPOS v2.
+- Updated dependencies [4a69d90]
+- Updated dependencies [58b0272]
+- Updated dependencies [5bc6c8d]
+  - @tallyui/pos@6.50.0
+  - @tallyui/core@6.50.0
+  - @tallyui/primitives@6.50.0
+  - @tallyui/theme@6.50.0
+
 ## 6.49.1
 
 ### Patch Changes
