@@ -68,6 +68,28 @@ test('edits stock on hand at the snapshot location', async ({ page }) => {
   await expect(stock).toHaveValue('50');
 });
 
+for (const width of [1280, 360]) {
+  test(`regular and sale price boxes sit side by side inside their columns at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/pos/products-edit');
+    for (const id of ['product-row-beanie', 'product-row-scarf', 'product-row-gift-card']) {
+      const row = page.getByTestId(id);
+      const regularInput = row.getByTestId('product-edit-basePrice');
+      const saleInput = row.getByTestId('product-edit-salePrice');
+      if (width === 360) await saleInput.scrollIntoViewIfNeeded();
+      const regular = (await regularInput.boundingBox())!;
+      const sale = (await saleInput.boundingBox())!;
+      const regularCell = (await regularInput.locator('xpath=ancestor::*[@role="cell"][1]').boundingBox())!;
+      const saleCell = (await saleInput.locator('xpath=ancestor::*[@role="cell"][1]').boundingBox())!;
+      expect(regular.x + regular.width).toBeLessThanOrEqual(sale.x + 0.5);
+      for (const [input, cell] of [[regular, regularCell], [sale, saleCell]] as const) {
+        expect(input.x).toBeGreaterThanOrEqual(cell.x - 0.5);
+        expect(input.x + input.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
+      }
+    }
+  });
+}
+
 test('stock input spans the centred Stock cell with centred digits', async ({ page }) => {
   const stock = page.getByTestId('product-edit-stockOnHand').first();
   await expect(stock).toHaveCSS('text-align', 'center');
