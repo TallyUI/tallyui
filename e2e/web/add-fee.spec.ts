@@ -234,6 +234,43 @@ test('(F12) Tax is a key row with a select that preselects No class and picks a 
   await expect(page.getByTestId('add-fee-applied')).toHaveText('Fee Fee €2.00');
 });
 
+test("(F13) Amount Includes Tax is one line in v2's key type", async ({ page }) => {
+  const dialog = await openSheet(page);
+  const measure = () => dialog.evaluate(panel => ['Fee Name', 'Amount Includes Tax'].map(label => {
+    const leaf = [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === label)!;
+    const { fontWeight, fontSize, color } = getComputedStyle(leaf);
+    return { height: leaf.getBoundingClientRect().height, fontWeight, fontSize, color };
+  }));
+  await expect.poll(async () => {
+    const [name, includesTax] = await measure();
+    return Math.abs(includesTax.height - name.height);
+  }).toBeLessThanOrEqual(2);
+  const [name, includesTax] = await measure();
+  expect(name.fontWeight).toBe('400');
+  expect(includesTax.fontWeight).toBe('400');
+  expect(includesTax.fontSize).toBe(name.fontSize);
+  expect(includesTax.color).toBe(name.color);
+});
+
+test.describe('360x740 amount', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+  test('(F14) a four-digit Amount shows whole beside the unit toggle', async ({ page }) => {
+    const dialog = await openSheet(page);
+    const amount = dialog.getByRole('textbox', { name: 'Amount' });
+    await amount.fill('1250.00');
+    await expect.poll(() => amount.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const keyBottom = await dialog.evaluate(panel => {
+      const leaf = [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === 'Fee Name')!;
+      return leaf.getBoundingClientRect().bottom;
+    });
+    const nameTop = await dialog.getByRole('textbox', { name: 'Fee Name' }).evaluate(el => el.getBoundingClientRect().top);
+    expect(keyBottom).toBeLessThanOrEqual(nameTop);
+    const amountTop = await amount.evaluate(el => el.parentElement!.getBoundingClientRect().top);
+    const unitTop = await dialog.getByTestId('charge-form-unit').evaluate(el => el.getBoundingClientRect().top);
+    expect(Math.abs(unitTop - amountTop)).toBeLessThanOrEqual(1);
+  });
+});
+
 // Review shots: always in the test's output folder; copied to the directory CHARGE_SHEET_SHOTS names, when set, so CI never writes there.
 async function sheetShot(page: Page, name: string) {
   const path = test.info().outputPath(`${name}.png`);
@@ -256,5 +293,14 @@ test.describe('360x740 shot', () => {
     await openSheet(page);
     await page.waitForTimeout(400);
     await sheetShot(page, 'add-fee-360x740');
+  });
+});
+
+test.describe('390x844 shot', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test('(F9) shot: the open sheet at 390x844', async ({ page }) => {
+    await openSheet(page);
+    await page.waitForTimeout(400);
+    await sheetShot(page, 'add-fee-390x844');
   });
 });
