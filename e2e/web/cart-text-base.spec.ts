@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 
 test('a four-figure line keeps 8 px between Price and Total', async ({ page }) => {
   for (const url of [
-    '/pos/sale-charges?editor=popover&commit=close&cartWidth=480',
-    '/pos/sale-charges?editor=popover&commit=close',
+    '/pos/sale-charges?editor=popover&commit=close&cartWidth=480&dense=1',
+    '/pos/sale-charges?editor=popover&commit=close&dense=1',
   ]) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(url);
