@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Text, View } from 'react-native';
+import { CartChargeLine } from '../cart/cart-charge-line';
 import { CartLine } from '../cart/cart-line';
 import { I18nProvider } from '../i18n';
 import { renderedClassName, renderedProp } from './fiber';
@@ -18,8 +19,30 @@ describe('CartLine', () => {
   it('LN1: draws the name in regular weight, as v2', () => {
     render(<CartLine name="Coffee" quantity={1} unitPrice={eur(850)} lineTotal={eur(850)} locale="en" />);
     const classes = renderedClassName(screen.getByText('Coffee'))?.split(' ');
-    expect(classes).toContain('text-sm');
+    expect(classes).toContain('text-base');
+    expect(classes).not.toContain('text-sm');
     expect(classes).not.toContain('font-medium');
+  });
+
+  it('uses body text for the name and amounts while keeping the SKU, attributes and quantity smaller', () => {
+    render(<CartLine name="Shirt" sku="SHIRT" attributes={{ Size: 'M' }} quantity={2} locale="en"
+      unitPrice={eur(850)} regularUnitPrice={eur(1000)} lineSubtotal={eur(1700)} lineTotal={eur(1500)}
+      columns={{ name: { sku: true }, regularPrice: { show: true }, subtotal: { show: true }, sku: { show: true } }} />);
+    const struck = screen.getByLabelText('Regular price €10.00');
+    for (const cell of [
+      screen.getByText('Shirt'), screen.getByText('€8.50'), struck,
+      screen.getByTestId('cart-line-regular-price'), screen.getByTestId('cart-line-subtotal'), screen.getByText('€15.00'),
+    ]) {
+      const classes = renderedClassName(cell)?.split(' ');
+      expect(classes).toContain('text-base');
+      expect(classes).not.toContain('text-sm');
+    }
+    expect(renderedClassName(struck)).toContain('leading-tight');
+    const skus = screen.getAllByText('SHIRT');
+    expect(skus).toHaveLength(2);
+    for (const sku of skus) expect(renderedClassName(sku)).toContain('text-sm');
+    expect(renderedClassName(screen.getByText('Size: M'))).toContain('text-xs');
+    expect(renderedClassName(screen.getByTestId('cart-line-quantity-value'))).toContain('text-sm');
   });
 
   it('without a slot, the quantity clips to one line inside its cell', () => {
@@ -113,6 +136,17 @@ describe('CartLine', () => {
     const { container } = render(<CartLine name="Coffee" quantity={3} unitPrice={{ amount: 850, currency: 'XXX' }}
       lineTotal={{ amount: 2550, currency: 'XXX' }} />);
     expect(container.textContent).toBe('3Coffee——');
+  });
+});
+
+describe('CartChargeLine', () => {
+  it('uses body text for the name, price and total', () => {
+    render(<CartChargeLine name="Delivery" price={eur(400)} total={eur(500)} locale="en" />);
+    for (const cell of [screen.getByText('Delivery'), screen.getByTestId('cart-charge-price'), screen.getByTestId('cart-charge-total')]) {
+      const classes = renderedClassName(cell)?.split(' ');
+      expect(classes).toContain('text-base');
+      expect(classes).not.toContain('text-sm');
+    }
   });
 });
 
