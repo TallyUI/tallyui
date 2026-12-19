@@ -67,7 +67,7 @@ export interface CustomersListProps {
   /** True while the app's sync of this list runs: the sync button's refresh glyph turns (v2's SyncButton `active`). Default false. */
   syncing?: boolean;
   /** v2's "Clear and Refresh": with it, a long press on the sync button (and a right-click on web) opens a menu of Sync and
-   *  Clear and Refresh, and the button's name reads "Press to sync, long press for more options". Needs `onSync`; ignored without it. */
+   *  Clear and Refresh above the button, and the button's name reads "Press to sync, long press for more options". Needs `onSync`; ignored without it. */
   onClearAndSync?: () => void;
   /** With no rows and a blank query, draws skeleton rows; otherwise a loading row under the rows. */
   loading?: boolean;
@@ -249,6 +249,19 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
     {customers.length > 0 || onSync !== undefined ? <View testID={`${testID}-caption`} className="flex-row items-center justify-end gap-1 px-5 pt-1 pb-3">
       {customers.length > 0 ? <Text testID={`${testID}-count`} className="text-right text-sm text-muted-foreground">{count}</Text> : null}
       {onSync ? <View>
+        {/* The hidden trigger comes first, at the button's top edge, so the menu opens above the button (v2 sync-button.tsx). */}
+        {onClearAndSync ? <DropdownMenu>
+          <DropdownMenuTrigger ref={syncTrigger} tabIndex={-1} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+          <DropdownMenuContent testID={`${testID}-sync-menu`} overlayTestID={`${testID}-sync-scrim`} side="top" align="end">
+            <DropdownMenuItem testID={`${testID}-sync-menu-sync`} onPress={() => onSync()}>
+              <RefreshIcon size={16} /><Text>{t('common.sync')}</Text>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem testID={`${testID}-sync-menu-clear`} onPress={() => onClearAndSync()}>
+              <TrashIcon size={16} className="text-destructive" /><Text className="text-destructive">{t('common.clear_and_refresh')}</Text>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu> : null}
         <Tooltip>
           <TooltipTrigger asChild>
             <IconButton variant="ghost" className="h-6 w-6" testID={`${testID}-sync`} accessibilityLabel={syncLabel} aria-busy={syncing}
@@ -267,18 +280,6 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
           </TooltipTrigger>
           <TooltipContent><Text>{syncLabel}</Text></TooltipContent>
         </Tooltip>
-        {onClearAndSync ? <DropdownMenu>
-          <DropdownMenuTrigger ref={syncTrigger} tabIndex={-1} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-          <DropdownMenuContent testID={`${testID}-sync-menu`} overlayTestID={`${testID}-sync-scrim`}>
-            <DropdownMenuItem testID={`${testID}-sync-menu-sync`} onPress={() => onSync()}>
-              <RefreshIcon size={16} /><Text>{t('common.sync')}</Text>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem testID={`${testID}-sync-menu-clear`} onPress={() => onClearAndSync()}>
-              <TrashIcon size={16} className="text-destructive" /><Text className="text-destructive">{t('common.clear_and_refresh')}</Text>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu> : null}
       </View> : null}
     </View> : null}
   </View>;
