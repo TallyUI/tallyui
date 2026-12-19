@@ -116,10 +116,16 @@ describe('SaleWarningToast', () => {
     firstWarning();
     const card = screen.getByTestId('sale-warning-toast');
     expect(card.querySelectorAll('svg')).toHaveLength(1);
+    expect(card.querySelector('svg')?.getAttribute('width')).toBe('16');
     const cardClasses = classes(card);
-    expect(cardClasses).toEqual(expect.arrayContaining(['bg-warning-bg', 'border-warning/45', 'p-4', 'pr-8', 'gap-3']));
-    for (const token of ['p-6', 'bg-background', 'gap-4']) expect(cardClasses).not.toContain(token);
-    expect(classes(screen.getByText('Shirt · Blue will be backordered'))).toContain('text-warning-text');
+    expect(cardClasses).toEqual(
+      expect.arrayContaining(['bg-warning-bg', 'border-warning/45', 'max-w-[356px]', 'p-4', 'pr-8', 'pl-[13px]', 'gap-2.5']),
+    );
+    for (const token of ['p-6', 'bg-background', 'gap-4', 'max-w-sm', 'gap-3']) expect(cardClasses).not.toContain(token);
+    const titleClasses = classes(screen.getByText('Shirt · Blue will be backordered'));
+    expect(titleClasses).toContain('text-warning-text');
+    expect(titleClasses).toContain('font-medium');
+    expect(titleClasses).not.toContain('font-semibold');
     const closeClasses = classes(within(card).getByText('✕'));
     expect(closeClasses).toContain('text-warning-text');
     expect(closeClasses).not.toContain('text-foreground');
