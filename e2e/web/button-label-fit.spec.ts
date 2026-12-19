@@ -151,6 +151,7 @@ const rows: {
     maxHeight: { 360: 73, 1280: 73 },
     async open(page) {
       await page.goto('/pos/register/closure?presentation=side');
+      await settled(page.getByTestId('closure-footer'));
     },
     row: (page) => page.getByTestId('closure-footer'),
   },
