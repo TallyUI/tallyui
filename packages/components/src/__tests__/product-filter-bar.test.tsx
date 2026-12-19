@@ -29,17 +29,17 @@ describe('ProductFilterBar', () => {
     expect(screen.getByTestId('filter-chip-featured').getAttribute('aria-pressed')).toBe('false');
   });
 
-  it("the term pills read v2's Category, Tags and Brands", () => {
+  it("the term pills read v2's Category, Tag and Brand", () => {
     render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} />);
     expect(screen.getByTestId('filter-chip-category').textContent).toBe('Category');
-    expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Tags');
-    expect(screen.getByTestId('filter-chip-brand').textContent).toBe('Brands');
+    expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Tag');
+    expect(screen.getByTestId('filter-chip-brand').textContent).toBe('Brand');
   });
 
-  it('FB-PL2: the brand combobox reads Brands with no selection', () => {
+  it('FB-PL2: the brand combobox reads Brand with no selection', () => {
     render(<><ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()}
       terms={{ brand: { options: [{ value: 'acme', label: 'Acme' }], onChange: vi.fn() } }} /><PortalHost /></>);
-    expect(screen.getByTestId('filter-chip-brand').textContent).toBe('Brands');
+    expect(screen.getByTestId('filter-chip-brand').textContent).toBe('Brand');
   });
 
   it('hides term chips without onTermPress', () => {
@@ -109,7 +109,7 @@ describe('ProductFilterBar', () => {
 
   it('a term chip with terms picks a term', () => {
     const onChange = withTag();
-    expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Tags');
+    expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Tag');
     press('filter-chip-tag');
     press('filter-chip-tag-t2');
     expect(onChange).toHaveBeenCalledExactlyOnceWith('t2');
@@ -374,10 +374,10 @@ describe('order', () => {
 describe('level="variations"', () => {
   const termGroups = [{ id: 'colour', label: 'Colour', options: [], onChange: vi.fn() }];
 
-  it('FB-PL1: the dimmed term pills read Tags and Brands', () => {
+  it('FB-PL1: the dimmed term pills read Tag and Brand', () => {
     render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} />);
-    expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Tags');
-    expect(screen.getByTestId('filter-chip-brand').textContent).toBe('Brands');
+    expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Tag');
+    expect(screen.getByTestId('filter-chip-brand').textContent).toBe('Brand');
   });
 
   it('LV1: every pill but In Stock is dimmed and aria-disabled', () => {
@@ -851,7 +851,7 @@ describe('FILTER-TEXT-BASE: pill labels and picker rows are text-base (14 px), a
 
   it('a Chip label and a ComboboxPill option row', () => {
     withTag();
-    isBase(within(screen.getByTestId('filter-chip-tag')).getByText('Tags'));
+    isBase(within(screen.getByTestId('filter-chip-tag')).getByText('Tag'));
     press('filter-chip-tag');
     isBase(within(screen.getByTestId('filter-chip-tag-t1')).getByText('Summer'));
   });
@@ -875,7 +875,7 @@ describe('SELECTED-INK-UNIT-PINS: selected ink on the term Chip label and the In
 
     cleanup();
     withTag();
-    const unpicked = textClasses(within(screen.getByTestId('filter-chip-tag')).getByText('Tags'));
+    const unpicked = textClasses(within(screen.getByTestId('filter-chip-tag')).getByText('Tag'));
     expect(unpicked).toContain('text-foreground');
     expect(unpicked).not.toContain('text-selected-foreground');
   });

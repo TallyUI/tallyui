@@ -113,13 +113,13 @@ test('T5b: the Winter tag keeps the beanie, and the scarf once In Stock is off',
   await expectRows(page, ['beanie', 'scarf']);
 });
 
-test('T5c: the Tags pill sits right after Category, and its picker lists the three tags by name', async ({ page }) => {
+test('T5c: the Tag pill sits right after Category, and its picker lists the three tags by name', async ({ page }) => {
   const category = (await page.getByTestId('filter-chip-category').boundingBox())!;
   const tag = page.getByTestId('filter-chip-tag');
   const box = (await tag.boundingBox())!;
   expect(box.x).toBeGreaterThan(category.x + category.width - 1);
   expect(Math.abs(box.y + box.height / 2 - (category.y + category.height / 2))).toBeLessThanOrEqual(2);
-  await expect(tag).toHaveText('Tags');
+  await expect(tag).toHaveText('Tag');
   await tag.click();
   await expect(page.getByTestId('filter-chip-tag-gift-idea')).toBeVisible();
   await expect(page.getByTestId('filter-chip-tag-gift-idea')).toHaveText('Gift idea');
