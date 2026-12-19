@@ -83,6 +83,9 @@ describe('ConnectivityToast', () => {
     expect(card.querySelectorAll('svg')).toHaveLength(1);
     expect(classes(card)).toContain('bg-warning-bg');
     expect(classes(card)).toContain('max-w-[356px]');
+    expect(classes(card)).toContain('gap-2.5');
+    expect(classes(card)).toContain('pl-[13px]');
+    expect(classes(card)).not.toContain('gap-3');
     expect(classes(screen.getByText('Website is unreachable'))).toContain('text-warning-text');
     expect(classes(screen.getByText('Website is unreachable'))).toContain('font-medium');
   });

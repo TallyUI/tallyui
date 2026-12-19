@@ -94,3 +94,11 @@ test('S6: Order details has Print beside Close; Print closes the sheet and hands
   await expect(page.getByTestId('order-note-sheet')).toBeHidden();
   await expect(page.getByTestId('sale-note-print-requested')).toBeVisible();
 });
+
+test("S7: the cart foot's ⋮ and Checkout sit 8 px apart, as v2's sale-wide", async ({ page }) => {
+  await page.goto('/pos/sale-note');
+  await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+  const more = (await page.getByTestId('cart-foot-more').boundingBox())!;
+  const checkout = (await page.getByTestId('cart-checkout').boundingBox())!;
+  expect(Math.abs(checkout.x - (more.x + more.width) - 8)).toBeLessThanOrEqual(1);
+});

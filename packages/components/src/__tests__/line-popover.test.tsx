@@ -5,7 +5,7 @@ import { Popover, PortalHost } from '@tallyui/primitives';
 import { SPLIT_PART_QUANTITY } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { LinePopover, type LinePopoverProps } from '../sale/line-popover';
-import { findFiber } from './fiber';
+import { findFiber, renderedClasses } from './fiber';
 
 afterEach(cleanup);
 
@@ -310,15 +310,26 @@ it('commit="close": a 13-digit quantity stays one clipped line in its cell, and 
   expect(onApply).toHaveBeenCalledExactlyOnceWith(1234567890123);
 });
 
-it('commit="close": the quantity keypad is centred on its trigger with collisions off; price and apply placements stay', () => {
+it('commit="close": both keypads grow from their trigger with collisions off (quantity centred, price right-aligned); apply placements stay', () => {
   // The Content fiber itself, by type: its own props, never an ancestor's.
   const content = () => findFiber(screen.getByRole('dialog'), (fiber) => fiber.type === Popover.Content)!.memoizedProps!;
   open({ kind: 'quantity', commit: 'close' });
   expect(content()).toMatchObject({ align: 'center', avoidCollisions: false, side: 'bottom' });
   cleanup();
   open({ kind: 'price', commit: 'close' });
-  expect(content()).toMatchObject({ align: 'end', sideOffset: 4, avoidCollisions: true });
+  expect(content()).toMatchObject({ align: 'end', avoidCollisions: false, side: 'bottom' });
   cleanup();
   open({ kind: 'quantity' });
   expect(content()).toMatchObject({ align: 'start', sideOffset: 4, avoidCollisions: true });
+  cleanup();
+  open({ kind: 'price' });
+  expect(content()).toMatchObject({ align: 'end', sideOffset: 4, avoidCollisions: true });
+});
+
+it('price commit="close": growing down, the value row is the panel\'s first row with its hairline below it', () => {
+  open({ kind: 'price', commit: 'close', quickDiscounts: [10] });
+  const row = screen.getByTestId('price-popover-value-row');
+  expect(row.parentElement?.firstElementChild).toBe(row);
+  expect(renderedClasses(row)).toContain('border-b');
+  expect(renderedClasses(row)).not.toContain('border-t');
 });

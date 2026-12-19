@@ -64,8 +64,9 @@ function Table() {
   return (
     <>
       <View className="gap-2 p-3">
+        {/* v2's page bar caps its search at max-w-160 (640 px). */}
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('products_screen.search_products')} accessibilityLabel={t('products_screen.search_products_label')}
-          testID="products-search" className="max-w-xl" />
+          testID="products-search" className="max-w-[640px]" />
         <ProductFilterBar value={filters} onChange={setFilters} chips={['inStock', 'onSale', 'category']}
           terms={{ category: { options: categories, value: category, onChange: setCategory } }} />
       </View>

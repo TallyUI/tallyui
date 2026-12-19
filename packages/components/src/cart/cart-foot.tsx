@@ -89,7 +89,8 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
           })}
         </View>
       ) : null}
-      <View className="flex-row gap-3">
+      {/* v2's ⋮ and Checkout sit 8 px apart. */}
+      <View className="flex-row gap-2">
         {items.length > 0 ? (
           <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={direct ? more.label : t('pos_cart.more_actions')}
             aria-haspopup={direct ? 'dialog' : 'menu'} aria-expanded={direct ? undefined : menuOpen} testID="cart-foot-more"
