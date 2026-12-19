@@ -65,8 +65,9 @@ export function ClosuresRoom({ rows, sessions = [], currency, timezone, now, sco
 
   return (
     <View testID="reports-closures" className="min-h-0 flex-1">
+      {/* v2 parity: 14 px, as v2's default outline Button */}
       {onExportCsv && <Button testID="closures-export" variant="outline" className="min-h-11"
-        disabled={filter === 'open'} onPress={exportRows}><Text>{t('closures.export_csv')}</Text></Button>}
+        disabled={filter === 'open'} onPress={exportRows}><Text className="text-base">{t('closures.export_csv')}</Text></Button>}
       <ScrollView className="flex-1">
         {exportFailed && <Text testID="closures-export-error">{t('closures.export_failed')}</Text>}
         <ClosureStats rows={rows} sessions={inPeriod ? shown : []} currency={currency} blind={blind} partial={hasMore} unknown={unknown} />
