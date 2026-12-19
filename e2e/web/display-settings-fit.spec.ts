@@ -45,6 +45,26 @@ for (const { name, query, padding } of VARIANTS) {
           expect(itemBox.x + itemBox.width, `settings-scale-${id} right edge`).toBeLessThanOrEqual(groupRight + TOLERANCE);
         }
       });
+
+      test(`${name} Scale cells size to their labels on a phone`, async ({ page }) => {
+        await open(page, query);
+        const labels = { auto: 'Auto', compact: 'Compact', regular: 'Regular', spacious: 'Spacious' };
+        const labelBoxes = await Promise.all(SCALE_IDS.map((id) =>
+          box(page, page.getByTestId(`settings-scale-${id}`).getByText(labels[id], { exact: true })),
+        ));
+        const [autoLabel] = labelBoxes;
+        for (const [index, id] of SCALE_IDS.entries()) {
+          expect(Math.abs(labelBoxes[index].height - autoLabel.height), `${id} label stays on one line`).toBeLessThanOrEqual(1);
+        }
+        for (const id of SCALE_IDS) {
+          const item = page.getByTestId(`settings-scale-${id}`);
+          await expect(item, `${id} phone side padding`).toHaveCSS('padding-left', '8px');
+          await expect(item, `${id} phone side padding`).toHaveCSS('padding-right', '8px');
+        }
+        const auto = await box(page, page.getByTestId('settings-scale-auto'));
+        const spacious = await box(page, page.getByTestId('settings-scale-spacious'));
+        expect(spacious.width - auto.width, 'cells size to their labels').toBeGreaterThan(8);
+      });
     });
   }
 
@@ -55,6 +75,20 @@ for (const { name, query, padding } of VARIANTS) {
       await open(page, query);
       const groupBox = await box(page, page.getByRole('group', { name: 'Scale' }));
       expect(groupBox.width).toBeLessThan(420);
+    });
+
+    test(`${name} Scale cells are equal px-3 cells on a wide screen`, async ({ page }) => {
+      await open(page, query);
+      for (const id of SCALE_IDS) {
+        const item = page.getByTestId(`settings-scale-${id}`);
+        await expect(item).toHaveCSS('padding-left', '12px');
+        await expect(item).toHaveCSS('padding-right', '12px');
+      }
+      const items = await Promise.all(SCALE_IDS.map((id) => box(page, page.getByTestId(`settings-scale-${id}`))));
+      const [auto] = items;
+      for (const item of items) {
+        expect(Math.abs(item.width - auto.width)).toBeLessThanOrEqual(1);
+      }
     });
   });
 }
