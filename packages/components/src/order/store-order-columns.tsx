@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { minorUnitDigits, moneyToMajor, useFormatMoney, type Money, type StoreOrder } from '@tallyui/core';
 import { addressLines } from '../customer/address-lines';
 import { useT } from '../i18n';
-import { Text } from '../ui';
+import { HelpIcon, Text, Tooltip, TooltipContent, TooltipTrigger } from '../ui';
 import { OrderStatusBadge, useOrderStatusLabel, type OrderStatus } from './order-status-badge';
 import type { OrderTableColumn } from './order-table';
 
@@ -19,7 +19,7 @@ export interface StoreOrderColumnsOptions {
   registerLabel?(registerId: string): string | undefined;
   cashierLabel?(cashierId: string): string | undefined;
   /** Names a platform's created_via word and the glyph that draws it (WCPOS v2 created-via.tsx: woocommerce-pos →
-   * PosIcon, 'POS Store'). Without it, or when it returns undefined, the cell shows the word. */
+   * PosIcon, 'POS Store'). An unnamed word draws v2's help glyph labelled with the word. */
   createdVia?(createdVia: string): { icon: ReactNode; label: string } | undefined;
   /** Column ids to return, in the fixed order below; default the seven of DEFAULT_STORE_ORDER_COLUMNS. */
   visible?: readonly string[];
@@ -79,7 +79,15 @@ export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTa
       return named ? (
         <View testID={'store-order-created-via-' + o.id} accessibilityRole="image" accessibilityLabel={named.label}
           className="items-center">{named.icon}</View>
-      ) : <Text>{o.createdVia}</Text>;
+      ) : (
+        // v2 created-via.tsx: muted help glyph with the word as its label and tooltip.
+        <Tooltip delayDuration={150}>
+          <TooltipTrigger testID={'store-order-created-via-' + o.id} role="img" aria-label={o.createdVia} className="items-center">
+            <HelpIcon size={18} className="text-muted-foreground" />
+          </TooltipTrigger>
+          <TooltipContent><Text>{o.createdVia}</Text></TooltipContent>
+        </Tooltip>
+      );
     } },
     { id: 'cashier', header: t('store_order_columns.cashier'), render: (o) => {
       const text = (o.cashierId && cashierLabel?.(o.cashierId)) || o.cashierId || '';

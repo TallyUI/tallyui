@@ -99,7 +99,7 @@ async function inputHeights(page: Page) {
     const field = (label: string) => panel.querySelector(`input[aria-label="${label}"]`)!;
     return {
       name: height(field('Fee Name')), amount: height(field('Amount').parentElement!),
-      unit: height(panel.querySelector('[data-testid="charge-form-unit-amount"]')!),
+      unit: height(panel.querySelector('[data-testid="charge-form-unit"]')!),
     };
   });
   await expect.poll(async () => Math.round((await measure()).name), { message: 'Fee Name laid out' }).toBe(44);
@@ -158,6 +158,56 @@ test('(F8) the Amount box has no symbol, a 0.00 placeholder and right-aligned di
   await dialog.getByRole('button', { name: 'Add to Cart' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('add-fee-applied')).toHaveText('Fee Fee €12.50');
+});
+
+// v2 fee.jpg: the $ / % toggle is one joined 112 x 44 box, the halves split by a hairline, the selected half tinted.
+test('(F10) the unit toggle is one joined box with a hairline and a tinted selected half', async ({ page }) => {
+  const dialog = await openSheet(page);
+  const measure = () => dialog.evaluate(panel => {
+    const group = panel.querySelector('[data-testid="charge-form-unit"]')!;
+    const halves = ['amount', 'percent'].map(which => panel.querySelector(`[data-testid="charge-form-unit-${which}"]`)!);
+    const box = group.getBoundingClientRect();
+    const [amount, percent] = halves.map(half => ({ width: half.getBoundingClientRect().width, style: getComputedStyle(half) }));
+    return {
+      width: box.width, height: box.height, inner: group.clientWidth, halves: amount.width + percent.width,
+      hairline: percent.style.borderLeftWidth, amountBg: amount.style.backgroundColor, percentBg: percent.style.backgroundColor,
+    };
+  });
+  await expect.poll(async () => Math.round((await measure()).width), { message: 'unit box laid out' }).toBe(112);
+  const { width, height, inner, halves, hairline, amountBg, percentBg } = await measure();
+  expect(Math.abs(width - 112)).toBeLessThanOrEqual(1);
+  expect(Math.abs(height - 44)).toBeLessThanOrEqual(1);
+  expect(Math.abs(halves - inner)).toBeLessThanOrEqual(2);
+  expect(hairline).toBe('1px');
+  expect(amountBg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(amountBg).not.toBe(percentBg);
+});
+
+// v2 fee.jpg: Amount Includes Tax is a key row: its key under Fee Name's, its switch at the field column's right edge.
+test('(F11) Amount Includes Tax is a key row with its switch at the right edge, and the fee still applies', async ({ page }) => {
+  const dialog = await openSheet(page);
+  const toggle = dialog.getByRole('switch', { name: 'Amount Includes Tax' });
+  const measure = () => dialog.evaluate(panel => {
+    const leaf = (text: string) => [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === text)!;
+    const name = panel.querySelector('input[aria-label="Fee Name"]')!.getBoundingClientRect();
+    const toggle = panel.querySelector('[data-testid="charge-form-includes-tax"]')!.getBoundingClientRect();
+    return {
+      keyLeft: leaf('Amount Includes Tax').getBoundingClientRect().left - leaf('Fee Name').getBoundingClientRect().left,
+      rightEdge: toggle.right - name.right, height: toggle.height,
+    };
+  });
+  await expect.poll(async () => Math.round((await measure()).rightEdge), { message: 'switch at the field column edge' }).toBe(0);
+  const { keyLeft, rightEdge, height } = await measure();
+  expect(Math.abs(keyLeft)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rightEdge)).toBeLessThanOrEqual(1);
+  expect(height).toBeLessThanOrEqual(30);
+  const before = await toggle.getAttribute('aria-checked');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
+  await dialog.getByRole('textbox', { name: 'Amount' }).fill('2.50');
+  await dialog.getByRole('button', { name: 'Add to Cart' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('add-fee-applied')).toHaveText('Fee Fee €2.50');
 });
 
 // Review shots: always in the test's output folder; copied to the directory CHARGE_SHEET_SHOTS names, when set, so CI never writes there.

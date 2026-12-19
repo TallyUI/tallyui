@@ -152,6 +152,7 @@ test("T-geom: v2's 80 px centred thumb, centred Stock and text-sm secondary text
 
   // text-sm, as v2: the theme's v2 scale (packages/theme/src/scale.css) resolves it to 14 px x 0.929, up from text-xs's 12 px.
   await expect(manage).toHaveCSS('font-size', '13.006px');
+  await expect(manage).toHaveCSS('font-weight', '500');
   await expect(page.getByTestId('product-row-tee').getByTestId('product-variation-count')).toHaveCSS('font-size', '13.006px');
 });
 

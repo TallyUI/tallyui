@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Switch as SwitchPrimitive } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { MinTargetBand } from '../../scale/min-target';
 
 // Track, thumb and checked travel per size. Both keep border-2, so travel = inner width - thumb.
 const sizes = {
@@ -34,6 +35,8 @@ const Switch = React.forwardRef<React.ComponentRef<typeof SwitchPrimitive.Root>,
           props.checked ? s.on : 'translate-x-0',
         )}
       />
+      {/* As in v2's Switch (min-h-ctl min-w-ctl), a coarse pointer gets the control token both ways while the drawn track keeps its size. */}
+      <MinTargetBand square />
     </SwitchPrimitive.Root>
   );
 });

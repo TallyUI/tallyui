@@ -45,7 +45,7 @@ function ReadOnlyStock({ quantity }: { quantity: number | undefined }) {
       {/* Read-only, unlike v2's editable field and switch: edits go through each platform's own API (a later row). */}
       <HStack space="none" className="items-center gap-1.5">
         <Switch size="sm" disabled checked={quantity !== undefined} testID="product-manage-stock" accessibilityLabel={t('products_screen.manage')} />
-        <Text className="text-sm text-muted-foreground">{t('products_screen.manage')}</Text>
+        <Text className="text-sm font-medium text-muted-foreground">{t('products_screen.manage')}</Text>
       </HStack>
     </VStack>
   );

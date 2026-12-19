@@ -27,7 +27,7 @@ const CASHIERS: Record<string, string> = { usr_1: 'Brenda Walsh' };
 const STORES: Record<string, string> = { store_us: 'US Store' };
 // The demo's stand-in for a connector's register names.
 const REGISTERS: Record<string, string> = { reg_1: 'Register 1', reg_2: 'Register 2' };
-// The demo's stand-in for a connector's created_via names. v2's orders.jpg shows the POS glyph on every row.
+// The demo names only woocommerce-pos so order #1004 shows v2's help glyph for rest-api.
 const createdVia = (word: string) => (word === 'woocommerce-pos'
   ? { icon: <PosIcon size={18} className="text-muted-foreground" />, label: 'POS Store' } : undefined);
 
@@ -51,7 +51,7 @@ const orders: StoreOrder[] = [
       postcode: '75002', city: 'Paris', country: 'FR' },
     placedAt: '2026-12-01T16:30:00Z', payments: [cash(5600), card(10000)], totalMinor: 15600 }),
   demoOrder({ id: 'ord_1004', reference: '#1004', status: 'processing', customer: { id: 'cus_4', name: 'Dev Patel' },
-    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_2',
+    cashierId: 'usr_1', storeId: 'store_us', registerId: 'reg_2', createdVia: 'rest-api',
     billingAddress: { firstName: 'Dev', lastName: 'Patel', address1: '770 Spring Court', address2: 'Apt 4',
       city: 'Santa Fe', state: 'NM', postcode: '87595', country: 'US' },
     placedAt: '2026-12-02T08:55:00Z', payments: [card(2347)], totalMinor: 2347 }),

@@ -217,6 +217,20 @@ describe('OrderDetail', () => {
     expect(screen.getByTestId('order-detail-line-price-0').textContent).toBe('$82.80');
   });
 
+  it('(OP3) draws no struck price at quantity 2 when originalUnitPrice equals the unit price', () => {
+    const line = { name: 'Cup', quantity: 2, unitPrice: '$7.00', originalUnitPrice: '$7.00', total: '$14.00' };
+    const { unmount } = render(<OrderDetail {...base} lineItems={[line]} />);
+    expect(screen.queryByTestId('order-detail-line-original-price-0')).toBeNull();
+    expect(screen.getByTestId('order-detail-line-price-0').textContent).toBe('$7.00');
+    expect(screen.getByTestId('order-detail-line-total-0').textContent).toBe('$14.00');
+    unmount();
+    Object.assign(dimensions, { width: 360, height: 740 });
+    render(<OrderDetail {...base} lineItems={[line]} />);
+    expect(screen.queryByTestId('order-detail-line-original-price-0')).toBeNull();
+    expect(screen.getByTestId('order-detail-line-price-0').textContent).toBe('$7.00');
+    expect(screen.getByTestId('order-detail-line-total-0').textContent).toBe('$14.00');
+  });
+
   it('(OP4) draws no struck price without a unit price', () => {
     // Line 0 carries a unit price so the Price column is drawn; line 1 has an original but no unit price.
     const lines = [

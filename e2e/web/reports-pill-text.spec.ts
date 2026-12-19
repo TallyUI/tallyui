@@ -54,6 +54,9 @@ test('1280x800: the period trigger, its preset rows, hint and Done, Print summar
 
   await page.getByTestId('sales-filter-period').click();
   expect(await fontSize(await label(page.getByTestId('sales-filter-period-yesterday')))).toBe(14);
+  const today = page.getByTestId('sales-filter-period-today');
+  await expect(today).toHaveAttribute('aria-selected', 'true');
+  expect(await fontSize(await label(today))).toBe(14);
   expect(await fontSize(page.getByText('Tap a day, or two days for a range.', { exact: true }))).toBe(14);
   expect(await fontSize(await label(page.getByTestId('sales-filter-period-apply')))).toBe(14);
   await page.keyboard.press('Escape');

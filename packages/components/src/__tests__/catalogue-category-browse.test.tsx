@@ -292,6 +292,66 @@ describe('Catalogue category browse', () => {
     expect(screen.queryByTestId('category-browse-footer')).toBeNull();
   });
 
+  it('SY1: without onSync there is no sync button or extra footer row', () => {
+    const { rerender } = render(<Catalogue {...props} categoryBrowse="tiles" />);
+    expect(screen.queryByTestId('catalogue-sync')).toBeNull();
+    rerender(<Catalogue {...props} categoryBrowse="tiles" footer={<span>Showing 3 of 3</span>} />);
+    expect(screen.queryByTestId('catalogue-sync')).toBeNull();
+    rerender(<Catalogue {...props} />);
+    expect(screen.queryByTestId('catalogue-sync')).toBeNull();
+    expect(screen.queryByTestId('catalogue-footer')).toBeNull();
+  });
+
+  it('SY2: Sync follows the root tally at the right and calls onSync once per press', () => {
+    const onSync = vi.fn();
+    render(<Catalogue {...props} categoryBrowse="tiles" onSync={onSync} />);
+    const footer = screen.getByTestId('catalogue-footer');
+    const tally = within(footer).getByTestId('category-browse-footer');
+    const button = screen.getByRole('button', { name: 'Sync' });
+    expect(button.getAttribute('data-testid')).toBe('catalogue-sync');
+    expect(footer.contains(button)).toBe(true);
+    expect(tally.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(footer.lastElementChild?.contains(button)).toBe(true);
+    expect(renderedClasses(footer)).toContain('justify-end');
+    expect(tally.textContent).toBe('2 categories · 3 products');
+    fireEvent.click(button);
+    expect(onSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('SY3: Sync follows the host footer after the category count', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" footer={<span data-testid="host-foot">Showing 3 of 3</span>} onSync={vi.fn()} />);
+    const footer = screen.getByTestId('catalogue-footer');
+    const host = within(footer).getByTestId('host-foot');
+    const button = within(footer).getByTestId('catalogue-sync');
+    expect(host.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(footer.textContent).toBe('2 categories · Showing 3 of 3');
+  });
+
+  it('SY4: chips without a host footer draw Sync alone at the right', () => {
+    render(<Catalogue {...props} onSync={vi.fn()} />);
+    const footer = screen.getByTestId('catalogue-footer');
+    expect(within(footer).getByTestId('catalogue-sync')).toBeTruthy();
+    expect(renderedClasses(footer)).toContain('justify-end');
+    expect(footer.textContent).toBe('');
+  });
+
+  it('SY5: Sync follows the host footer in the chips browse', () => {
+    render(<Catalogue {...props} footer={<span data-testid="host-foot">Showing 3 of 3</span>} onSync={vi.fn()} />);
+    const footer = screen.getByTestId('catalogue-footer');
+    const host = within(footer).getByTestId('host-foot');
+    const button = within(footer).getByTestId('catalogue-sync');
+    expect(host.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('SY6: syncing marks Sync busy and spins the glyph until sync ends', () => {
+    const onSync = vi.fn();
+    const { rerender } = render(<Catalogue {...props} onSync={onSync} syncing />);
+    expect(renderedClassName(screen.getByTestId('catalogue-sync-glyph'))).toContain('animate-spin');
+    expect(screen.getByTestId('catalogue-sync').getAttribute('aria-busy')).toBe('true');
+    rerender(<Catalogue {...props} onSync={onSync} syncing={false} />);
+    expect(renderedClassName(screen.getByTestId('catalogue-sync-glyph'))).not.toContain('animate-spin');
+  });
+
   it('P6: when every supplied category is empty the root is the product grid', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" categories={[{ id: 'pcat_empty', name: 'Empty' }]} />);
     expect(screen.queryByTestId('category-browse')).toBeNull();

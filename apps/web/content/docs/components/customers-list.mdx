@@ -37,5 +37,7 @@ As in v2, the rows sit in a bordered, rounded card, and under it a muted caption
 | `actions` | `ReactNode` | --- | At the row's right end, after the search field, as v2's header icons (such as an Add button the app gates) |
 | `layout` | `'auto' \| 'table' \| 'list'` | `'auto'` | `'auto'` measures the list and draws the table from 768 wide, else the rows; before its first layout it goes by the window's width. `'table'` and `'list'` force one look |
 | `formatCreated` | `(createdAt: string) => string` | short weekday, day and month | The Date created cell; pass your own for the store's time zone or format. A customer without `createdAt` gets an empty cell |
+| `sort` | `CustomersListSort` | --- | The order the host sorted `customers` by: First name, Last name, Email and Date created carry `aria-sort` and the active head a chevron, up for ascending; absent, plain heads. The list never reorders the rows |
+| `onSortChange` | `(sort: CustomersListSort) => void` | --- | With `sort`, those heads are Sort by buttons: the active head flips its direction, another sorts by its column ascending; ignored without `sort` |
 | `className` | `string` | --- | The outer view's classes |
 | `testID` | `string` | `'customers-list'` | Prefix for every testID; rows are `<testID>-row-<id>` |

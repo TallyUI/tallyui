@@ -176,8 +176,9 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   }
   return <VStack space="none" className="items-center gap-1 self-stretch">
     {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined ? '—' : String(quantity)}</Text>
+      // The Manage switch's coarse-pointer band overlaps the input's bottom edge, so the input must win those taps.
       : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={t('products_screen.stock_on_hand')} inputMode="numeric"
-        className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-center text-foreground"
+        className="relative z-10 min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-center text-foreground"
         value={showSnapshot || (cell?.phase === 'reading' && typedDuringRead) ? text : String(quantity ?? '')} onFocus={() => edit.open(target, 'stockOnHand')}
         onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
         onChangeText={(next) => {
@@ -196,7 +197,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
           else readManage();
         }}
         testID="product-manage-stock" accessibilityLabel={t('products_screen.manage')} />
-      <Text className="text-sm text-muted-foreground">{t('products_screen.manage')}</Text>
+      <Text className="text-sm font-medium text-muted-foreground">{t('products_screen.manage')}</Text>
     </HStack>
     {target && (cell?.notice?.field === 'stockOnHand' || cell?.notice?.field === 'manageStock')
       ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}

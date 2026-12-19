@@ -44,6 +44,22 @@ function setup(props: Partial<OrderFilterBarProps> = {}) {
 }
 
 describe('OrderFilterBar', () => {
+  it('ORDERS-DONE-TEXT-BASE: Done and the selected preset row are text-base (14 px), as v2', () => {
+    setup({ value: { dateRange: { from: '2026-11-11', to: '2026-11-11' } } });
+    press('order-filter-date');
+    const today = screen.getByTestId('order-filter-date-today');
+    expect(today.getAttribute('aria-selected')).toBe('true');
+    for (const textElement of [
+      within(screen.getByTestId('order-filter-date-done')).getByText('Done'),
+      within(today).getByText('Today'),
+      within(screen.getByTestId('order-filter-date-yesterday')).getByText('Yesterday'),
+    ]) {
+      const classes = renderedClassName(textElement)?.split(' ');
+      expect(classes).toContain('text-base');
+      expect(classes).not.toContain('text-sm');
+    }
+  });
+
   it('DP4: picks yesterday from the phone date preset row', () => {
     dimensions = { ...tablet, width: 360, height: 640 };
     const onChange = setup({ fields: ['dateRange'] });
