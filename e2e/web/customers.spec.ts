@@ -212,7 +212,7 @@ test('(u2) after paging to 20, part of an email leaves one row; clearing it goes
   await expect(page.locator(ROWS)).toHaveCount(10);
 });
 
-test('(u3) Add saves a new customer to the top of the list', async ({ page }) => {
+test('(u3) Add saves a new customer, found by searching its name', async ({ page }) => {
   await page.getByTestId('customers-add').click();
   const dialog = page.getByTestId('customers-editor-dialog');
   await expect(dialog).toContainText('Add customer');
@@ -222,8 +222,26 @@ test('(u3) Add saves a new customer to the top of the list', async ({ page }) =>
   await shoot(page, 'tallyui-customer-add');
   await page.getByTestId('customer-editor-save').click();
   await expect(dialog).toHaveCount(0);
+  await page.getByTestId('customers-list-search').fill('newman');
+  await expect(page.locator(ROWS)).toHaveCount(1);
   await expect(page.locator(ROWS).first()).toHaveAttribute('data-testid', 'customers-list-row-new-1');
   await expect(page.locator(ROWS).first()).toContainText('Nina Newman');
+});
+
+test('(S1) the list opens sorted by last name with an up chevron; Enter on Last Name sorts Z to A and Tab then Space sorts by email', async ({ page }) => {
+  await expect(page.getByTestId('customers-list-sort-last_name-asc')).toBeVisible();
+  await expect(page.locator(ROWS).first()).toHaveAttribute('data-testid', 'customers-list-row-ada-abbott');
+  const lastName = page.getByRole('button', { name: 'Sort by Last Name' });
+  await lastName.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('customers-list-sort-last_name-desc')).toBeVisible();
+  await expect(page.locator(ROWS).first()).toHaveAttribute('data-testid', 'customers-list-row-yusuf-walsh');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Sort by Email' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('customers-list-sort-email-asc')).toBeVisible();
+  await expect(page.getByTestId('customers-list-sort-last_name-desc')).toHaveCount(0);
+  await expect(page.locator(ROWS).first()).toHaveAttribute('data-testid', 'customers-list-row-ada-abbott');
 });
 
 test('(u4) Edit shows email, both addresses and the tax id, and saves a new last name', async ({ page }) => {
