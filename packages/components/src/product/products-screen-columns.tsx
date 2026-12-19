@@ -53,7 +53,8 @@ function ReadOnlyStock({ quantity }: { quantity: number | undefined }) {
 
 /**
  * WCPOS v2's Products screen read columns: image, product (with its variation count), stock with the Manage switch,
- * stock status, categories and price. Pass them to `ProductTable columns={...}`. Supply `edit` for inline stock and separate regular/sale price inputs.
+ * stock status, categories and price. Pass them to `ProductTable columns={...}`. Supply `edit` for inline stock,
+ * and editable Regular price and Sale price columns after the read-only Price column, as v2.
  */
 export function productsScreenColumns(
   traits: ProductTraits, context?: TraitContext, options?: {
@@ -95,10 +96,9 @@ export function productsScreenColumns(
   ];
   if (edit) {
     const props = { edit, traits, context, currencySymbol: options?.currencySymbol };
-    columns.splice(-1, 1,
+    columns.push(
       { id: 'regularPrice', header: t('products_screen.regular_price'), flex: 1.5, align: 'right',
-        render: (doc) => <EditablePriceCell {...props} doc={doc} field="basePrice" />,
-        sortValue: (doc) => productSortValue(doc, 'price', traits, context) },
+        render: (doc) => <EditablePriceCell {...props} doc={doc} field="basePrice" /> },
       { id: 'salePrice', header: t('products_screen.sale_price'), flex: 1.5, align: 'right',
         render: (doc) => <EditablePriceCell {...props} doc={doc} field="salePrice" /> });
   }
