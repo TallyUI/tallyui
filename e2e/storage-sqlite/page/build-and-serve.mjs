@@ -55,6 +55,13 @@ async function build() {
   });
 
   await copyFile(path.join(here, 'index.html'), path.join(outDir, 'index.html'));
+
+  // The cart-reload page (cart-reload.spec.ts) mounts the real useSale hook with React. It imports `rxdb` directly
+  // too, so it needs the same alias; React resolves from the repo root.
+  bundle(path.join(here, 'cart.tsx'), path.join(outDir, 'cart.js'), {
+    rxdb: path.join(storageSqlite, 'node_modules/rxdb'),
+  });
+  await copyFile(path.join(here, 'cart.html'), path.join(outDir, 'cart.html'));
 }
 
 const CONTENT_TYPES = {

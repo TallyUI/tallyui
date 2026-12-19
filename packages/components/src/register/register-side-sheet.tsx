@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { View } from 'react-native';
 import type { TFunction } from 'i18next';
 import type { DrawerTerms, RegisterSession } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
 import { useT } from '../i18n';
+import { useIsPhone } from '../lib/use-is-phone';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { DialogDescription, DialogTitle } from '../ui/dialog';
@@ -81,9 +82,6 @@ export function RegisterSideOpener({ session, openedBy }: { session: RegisterSes
   );
 }
 
-// v2's wide-window boundary: narrower or shorter windows use the phone layout.
-const WIDE_MIN_WIDTH = 768;
-const WIDE_MIN_HEIGHT = 480;
 
 /**
  * The fixed footer: Cancel, Print X-report (when the host prints one; off while blind, without a
@@ -95,8 +93,8 @@ export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose
   onCancel: () => void;
 }) {
   const t = useT();
-  const { width, height } = useWindowDimensions();
-  const phone = width < WIDE_MIN_WIDTH || height < WIDE_MIN_HEIGHT;
+  // v2's useIsPhone: under 768 wide or 480 tall (the layout viewport on web, so an on-screen keyboard does not flip it).
+  const phone = useIsPhone();
   const buttonClass = phone ? 'min-h-14 w-full px-6' : 'min-h-14 px-6';
   const [printing, setPrinting] = useState(false);
   const [failed, setFailed] = useState(false);

@@ -180,7 +180,7 @@ describe('ChargeForm layout="dialog"', () => {
     render(<><ChargeForm {...props} /><PortalHost /></>);
     const inline = renderedClasses(screen.getByText('Fee Name'));
     expect(inline).toContain('font-medium');
-    expect(inline).not.toContain('text-muted-foreground');
+    expect(inline).toContain('text-muted-foreground');
   });
 
   it("KP1: on a phone the dialog's keys stack above their fields; the switch row stays one line", () => {

@@ -22,9 +22,11 @@ Label renders a styled `Text` element through `@tallyui/primitives` Label.Root. 
 Label applies these base classes:
 
 ```
-text-sm font-medium leading-none text-foreground
+text-sm font-medium leading-none text-muted-foreground
 web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70
 ```
+
+The muted ink is WCPOS v2's label colour; pass `text-foreground` or a status colour in `className` to override it.
 
 On web, when a sibling input has the `peer` class and is disabled, the label automatically dims and shows a `not-allowed` cursor.
 
@@ -67,7 +69,7 @@ import { Label, Input, Text } from '@tallyui/components';
 ### Custom styling
 
 ```tsx
-<Label className="text-base text-muted-foreground">
+<Label className="text-base">
   Optional notes
 </Label>
 ```

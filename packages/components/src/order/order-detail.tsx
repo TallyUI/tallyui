@@ -1,17 +1,15 @@
 import type { ReactNode } from 'react';
-import { ScrollView, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
+import { ScrollView, Text, View, type ViewProps } from 'react-native';
 
 import { Image } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { draws } from '../lib/draws';
+import { useIsPhone } from '../lib/use-is-phone';
 
 import { OrderDetailActions, type OrderDetailActionsProps } from './order-detail-actions';
 import { OrderStatusBadge, type OrderStatus } from './order-status-badge';
 
-// WCPOS v2's useIsPhone: a window narrower than 768 or shorter than 480 is a phone.
-const WIDE_MIN_WIDTH = 768;
-const WIDE_MIN_HEIGHT = 480;
 
 export interface OrderDetailLineItem {
   name: string;
@@ -107,8 +105,8 @@ export function OrderDetail({
 }: OrderDetailProps) {
   const t = useT();
   const showPrice = lineItems.some(item => item.unitPrice);
-  const { width, height } = useWindowDimensions();
-  const phone = width < WIDE_MIN_WIDTH || height < WIDE_MIN_HEIGHT;
+  // v2's useIsPhone: under 768 wide or 480 tall (the layout viewport on web, so an on-screen keyboard does not flip it).
+  const phone = useIsPhone();
   const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
   const separator = t('common.detail_separator');
   // As in WCPOS v2, the emphasized store name is 14 px (text-base) and in the foreground. It stays nested to share the meta line's baseline.

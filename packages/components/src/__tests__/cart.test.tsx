@@ -12,6 +12,11 @@ import { I18nProvider } from '../i18n';
 import { renderedClassName } from './fiber';
 import { blue, click, discount, pricing, SaleHarness, sale, totals, traits } from './sale-harness';
 
+const innerHeight = window.innerHeight;
+function setInnerHeight(value: number) {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value });
+}
+
 // jsdom has no window size; the Cart sees a tablet so its Price column shows, unless a test sets a phone.
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 let dimensions = tablet;
@@ -28,6 +33,7 @@ const notHead = { ignore: '[role="columnheader"] *' };
 const row = (name: string) => screen.getByText(name).parentElement!.parentElement!;
 
 afterEach(() => { cleanup(); dimensions = tablet; });
+afterEach(() => setInnerHeight(innerHeight));
 
 describe('Cart', () => {
   it('closes the open product strip when the lines scroll vertically', () => {
@@ -164,6 +170,14 @@ describe('Cart', () => {
     const fee = within(screen.getByTestId('cart-fee-0'));
     expect(fee.queryByTestId('cart-charge-price')).toBeNull();
     expect(fee.getByTestId('cart-charge-total')).toBeTruthy();
+  });
+
+  it("KB: an on-screen keyboard (visual 1024x300, layout 768 tall) keeps the Price column", () => {
+    dimensions = { width: 1024, height: 300, scale: 1, fontScale: 1 };
+    setInnerHeight(768);
+    render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    expect(screen.getByRole('columnheader', { name: 'Price' })).toBeTruthy();
   });
 
   it('keeps only one charge, discount or price form open', () => {
