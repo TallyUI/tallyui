@@ -106,12 +106,12 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     if (!value) return undefined;
     return value.amount === null ? t('product_edit.no_sale_price') : display({ amount: value.amount, currency: value.currency });
   };
-  return <VStack space="none" className="gap-1">
+  return <VStack space="none" className="gap-1 self-stretch">
     {cell.phase === 'open' && !price ? <>
       <Text>{pulled ? display(pulled) : '—'}</Text>
       <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text>
     </> : <><FontTextInput testID={`product-edit-${field}`} accessibilityLabel={t(field === 'basePrice' ? 'products_screen.regular_price' : 'products_screen.sale_price')}
-      inputMode="decimal" className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
+      inputMode="decimal" className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
       value={cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : ''}
       onFocus={() => edit.open(target, field)} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
       onChangeText={(next) => {
