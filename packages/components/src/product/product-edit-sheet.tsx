@@ -47,7 +47,7 @@ const IDLE: ProductEditCell = { phase: 'idle', snapshot: null, notice: null };
 // Stable stand-ins for an absent key, so a row's state never sees a "new" value.
 const NO_IDS: readonly string[] = [];
 const NO_VALUES: Readonly<Record<string, string>> = {};
-const INPUT = 'min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground';
+const INPUT = 'min-w-0 rounded-md border border-border bg-card px-3 py-2 text-foreground';
 // The price and stock cells show their own notices.
 const CELL_FIELDS: readonly ProductEditField[] = ['basePrice', 'salePrice', 'stockOnHand', 'manageStock'];
 

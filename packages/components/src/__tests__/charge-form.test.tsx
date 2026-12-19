@@ -257,6 +257,24 @@ describe('ChargeForm layout="dialog"', () => {
     }
   });
 
+  it('the Fee Name and Amount boxes are card-coloured, as v2\'s field box; the inline form keeps the background fill', () => {
+    const dialog = render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={vi.fn()} onClose={vi.fn()} />);
+    const name = renderedClasses(screen.getByRole('textbox', { name: 'Fee Name' }));
+    const amount = ownClassName(screen.getByRole('textbox', { name: 'Amount' }).parentElement!).split(/\s+/);
+    expect(name).toContain('bg-card');
+    expect(name).not.toContain('bg-background');
+    expect(amount).toContain('bg-card');
+    expect(amount).not.toContain('bg-background');
+    dialog.unmount();
+    render(<ChargeForm currency="EUR" kind="fee" allowPercent onApply={vi.fn()} onClose={vi.fn()} />);
+    const inlineName = renderedClasses(screen.getByRole('textbox', { name: 'Fee Name' }));
+    const inlineAmount = ownClassName(screen.getByRole('textbox', { name: 'Amount' }).parentElement!).split(/\s+/);
+    expect(inlineName).toContain('bg-background');
+    expect(inlineName).not.toContain('bg-card');
+    expect(inlineAmount).toContain('bg-background');
+    expect(inlineAmount).not.toContain('bg-card');
+  });
+
   // v2 fee.jpg: the dialog's inputs are min-h-11, level with the 44 px unit buttons.
   it('H11: the dialog Name, SKU and Amount boxes are min-h-11; the inline form keeps its classes', () => {
     render(<ChargeForm currency="EUR" kind="custom" layout="dialog" sku onApply={vi.fn()} onClose={vi.fn()} />);
