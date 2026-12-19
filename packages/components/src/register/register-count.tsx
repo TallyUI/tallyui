@@ -285,7 +285,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           </View>
         </View>
         <ScrollView testID="count-scroll" className="flex-1 basis-0 min-h-32" contentContainerClassName="gap-3 p-4" nestedScrollEnabled>
-          <Label testID="count-amount-label" nativeID={AMOUNT_LABEL_ID}>
+          <Label testID="count-amount-label" nativeID={AMOUNT_LABEL_ID} className="text-base font-normal text-muted-foreground">
             {t('register_count.cash_counted')}
           </Label>
           {/* The region: a blur leaving the field or a key for a target outside it collapses the keypad. */}
@@ -338,7 +338,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           )}
           {/* v2's count note, blind or not; the store keeps a blank one as null. */}
           {/* Caps input at the count note's wire limit (#1218); the till still cuts at 1000 code points before sending. */}
-          <Label testID="count-note-label" nativeID="count-note-label">{t('register_count.note')}</Label>
+          <Label testID="count-note-label" nativeID="count-note-label" className="text-muted-foreground">{t('register_count.note')}</Label>
           <Input>
             <Input.Field
               testID="count-note"

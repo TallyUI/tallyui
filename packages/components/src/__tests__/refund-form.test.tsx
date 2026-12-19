@@ -28,6 +28,23 @@ function renderForm(overrides: Partial<RefundFormProps> = {}) {
   return { ...render(<RefundForm {...props} />), props, onConfirm, onCancel };
 }
 
+it('NK2: refund fields and totals have muted labels and the unavailable method uses help text', () => {
+  renderForm({ refundableShippingMinor: 500, originalMethod: { title: 'Card', available: false } });
+  for (const id of ['refund-shipping-label', 'refund-adjustment-label', 'refund-reason-label']) {
+    const classes = renderedClasses(document.getElementById(id)!);
+    expect(classes).toContain('text-muted-foreground');
+    expect(classes).not.toContain('text-foreground');
+  }
+  const help = renderedClasses(screen.getByTestId('refund-method-unavailable'));
+  expect(help).toContain('text-xs');
+  expect(help).not.toContain('text-base');
+  for (const label of [screen.getByText('Total'), screen.getByText('Previously Refunded')]) {
+    const classes = renderedClasses(label);
+    expect(classes).toContain('text-muted-foreground');
+    expect(classes).not.toContain('text-foreground');
+  }
+});
+
 it('BC1 keeps the failed quote Retry label at text-sm', () => {
   const onSelectionChange = vi.fn<NonNullable<RefundFormProps['onSelectionChange']>>();
   const { props, rerender } = renderForm({ onSelectionChange, onRetry: vi.fn() });

@@ -195,6 +195,18 @@ it('disables Back to selling and Cancel while a close is in flight', async () =>
   );
 });
 
+it('NK2: the count labels are muted and the amount uses regular text at the base size', async () => {
+  await renderCounting();
+  const classes = screen.getByTestId('count-amount-label').getAttribute('data-class')!.split(' ');
+  expect(classes).toEqual(expect.arrayContaining(['text-base', 'font-normal', 'text-muted-foreground']));
+  expect(classes).not.toContain('text-sm');
+  expect(classes).not.toContain('font-medium');
+  expect(classes).not.toContain('text-foreground');
+  const note = screen.getByTestId('count-note-label').getAttribute('data-class')!.split(' ');
+  expect(note).toContain('text-muted-foreground');
+  expect(note).not.toContain('text-foreground');
+});
+
 it('labels the amount field, and shows a live result band against the expected float', async () => {
   await renderCounting();
   expect(screen.getByTestId('count-amount-label').textContent).toBe('Cash counted, float included');
