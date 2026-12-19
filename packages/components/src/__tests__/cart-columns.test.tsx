@@ -59,10 +59,19 @@ describe('amount columns grow to their figure', () => {
 
   it('trims the right padding of the Item head and cell', () => {
     const { head, cell } = CART_COLUMNS.name;
-    expect(cell.split(' ')).toContain('pr-2');
+    expect(cell.split(' ')).toContain('pr-1');
+    expect(cell.split(' ')).not.toContain('pr-2');
     expect(cell.split(' ')).toContain('pl-3');
     expect(cell.split(' ')).not.toContain('px-3');
     expect(cell).toBe(head);
+  });
+
+  it('gives the Total head and cell no left padding, as v2 does', () => {
+    for (const classes of [CART_COLUMNS.total.head.split(' '), CART_COLUMNS.total.cell.split(' ')]) {
+      expect(classes).toContain('pl-0');
+      expect(classes).toContain('pr-3');
+      expect(classes).not.toContain('pl-2');
+    }
   });
 
   it('applies the Price classes to the rendered head and cell for €123,456.00', () => {

@@ -10,16 +10,17 @@ import { Text } from '../ui';
 /**
  * The amount columns (Price, Regular Price, Subtotal, Total) hold a minimum width and grow to fit their figures
  * so money never ellipsizes or wraps. Item takes the space left over.
+ * Total has no left padding (v2's `table.tsx:75`) and Item keeps 4 px on its right so the item name fits on one line in a 300 px cart with six-figure amounts.
  */
 export const CART_COLUMNS = {
   quantity: { head: 'w-12 flex-none items-center pr-1 pl-2', cell: 'w-12 flex-none items-center pr-2 pl-3' },
   image: { head: 'w-14 flex-none items-center justify-center pl-3', cell: 'w-14 flex-none items-center justify-center pl-3' },
-  name: { head: 'min-w-0 flex-1 pl-3 pr-2', cell: 'min-w-0 flex-1 pl-3 pr-2' },
+  name: { head: 'min-w-0 flex-1 pl-3 pr-1', cell: 'min-w-0 flex-1 pl-3 pr-1' },
   sku: { head: 'w-24 flex-none px-2', cell: 'w-24 flex-none px-2' },
   price: { head: 'min-w-16 flex-none items-end px-1', cell: 'min-w-16 flex-none items-end px-1' },
   regularPrice: { head: 'min-w-18 flex-none items-end px-2', cell: 'min-w-18 flex-none items-end px-2' },
   subtotal: { head: 'min-w-20 flex-none items-end px-2', cell: 'min-w-20 flex-none items-end px-2' },
-  total: { head: 'w-20 flex-none items-end pr-3 pl-2', cell: 'min-w-20 flex-none items-end pr-3 pl-2' },
+  total: { head: 'w-20 flex-none items-end pr-3 pl-0', cell: 'min-w-20 flex-none items-end pr-3 pl-0' },
 };
 /** The quantity column while Cart's `picker` is on: w-48 (192px) fits v2's `− 99 of 99 +` stepper (two 44px buttons, two gaps and the count, about 175px) and its "This payment" head. */
 export const CART_PICKING_QUANTITY = { head: 'w-48 flex-none items-center px-2', cell: 'w-48 flex-none items-center px-2' };
