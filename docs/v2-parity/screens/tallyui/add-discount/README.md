@@ -35,5 +35,5 @@ empty-state shots show the same state. The differences that still hold beside it
   otherwise empty page, at the window's edge.
 - v2's disabled Apply is a pale blue with a white label; TallyUI's is the theme's selected pale blue (`bg-selected`,
   the Coupon segment's fill) with the selected ink as its label, since a white label on that fill would not read.
-- v2's sheet padding is 16 px; TallyUI's sheets keep their 24 px (`p-6`), so the body, the X and the footer sit 8 px
-  further in from the sheet's edges than v2's.
+- The sheet is now 16 px in (`p-4`, the left sheet's default) as v2's: the title, the X, the body and the footer
+  actions sit 16 px from the sheet's edges.

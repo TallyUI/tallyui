@@ -1,3 +1,4 @@
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { parityShot } from './parity-shot';
 
@@ -43,7 +44,7 @@ test('(F2) the fields start 12 px after their 128 px keys', async ({ page }) => 
         const { width, right } = leaf.getBoundingClientRect();
         return { width, right };
       }, name);
-      // The Amount field's border surrounds both the currency symbol and the textbox.
+      // The Amount box is the bordered wrapper round the textbox (beside the $ / % toggle it holds no symbol of its own).
       const left = await dialog.getByRole('textbox', { name }).evaluate((input, label) =>
         (label === 'Amount' ? input.parentElement! : input).getBoundingClientRect().left, name);
       return { width: Math.round(key.width), gap: Math.round(left - key.right) };
@@ -127,4 +128,59 @@ test('(shots) the Add Fee sheet, light and dark', async ({ page }) => {
     await page.waitForTimeout(400);
     await page.screenshot({ path: parityShot(`${DIR}/tallyui-fee-${colorScheme}.jpg`), type: 'jpeg', quality: 70 });
   }
+});
+
+// v2 fee.jpg: the left sheet is 16 px in. Insets are read from the sheet's inner edges (its 1 px border-r is outside them).
+test('(F7) the title, the Fee Name key and Add to Cart sit 16 px from the sheet edges', async ({ page }) => {
+  const dialog = await openSheet(page);
+  const measure = () => dialog.evaluate(panel => {
+    const left = panel.getBoundingClientRect().left + panel.clientLeft;
+    const right = left + panel.clientWidth;
+    const leaf = (text: string) => [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === text)!;
+    const submit = panel.querySelector('[data-testid="charge-form-submit"]')!.getBoundingClientRect();
+    return {
+      title: Math.round(leaf('Add Fee').getBoundingClientRect().left - left),
+      key: Math.round(leaf('Fee Name').getBoundingClientRect().left - left),
+      submit: Math.round(right - submit.right),
+    };
+  });
+  await expect.poll(measure, { message: 'insets from the sheet edges' }).toEqual({ title: 16, key: 16, submit: 16 });
+});
+
+// v2 fee.jpg: beside the $ / % toggle the Amount box shows a muted 0.00, right-aligned digits and no symbol of its own.
+test('(F8) the Amount box has no symbol, a 0.00 placeholder and right-aligned digits, and adds the typed fee', async ({ page }) => {
+  const dialog = await openSheet(page);
+  await expect(dialog.getByTestId('charge-form-currency')).toHaveCount(0);
+  const amount = dialog.getByRole('textbox', { name: 'Amount' });
+  await expect(amount).toHaveAttribute('placeholder', '0.00');
+  await expect(amount).toHaveCSS('text-align', 'right');
+  await amount.fill('12.50');
+  await dialog.getByRole('button', { name: 'Add to Cart' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('add-fee-applied')).toHaveText('Fee Fee €12.50');
+});
+
+// Review shots: always in the test's output folder; copied to the directory CHARGE_SHEET_SHOTS names, when set, so CI never writes there.
+async function sheetShot(page: Page, name: string) {
+  const path = test.info().outputPath(`${name}.png`);
+  await page.screenshot({ path });
+  const dir = process.env.CHARGE_SHEET_SHOTS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(path, `${dir}/tallyui-${name}.png`);
+}
+
+test('(F9) shot: the open sheet at 1280x800', async ({ page }) => {
+  await openSheet(page);
+  await page.waitForTimeout(400);
+  await sheetShot(page, 'add-fee-1280x800');
+});
+
+test.describe('360x740 shot', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+  test('(F9) shot: the open sheet at 360x740', async ({ page }) => {
+    await openSheet(page);
+    await page.waitForTimeout(400);
+    await sheetShot(page, 'add-fee-360x740');
+  });
 });

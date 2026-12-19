@@ -40,7 +40,7 @@ export interface ChargeFormProps {
   virtual?: boolean;
   /** On the custom kind, shows v2's "+ Downloadable" add-row. */
   downloadable?: boolean;
-  /** Shows the amount-unit toggle (currency symbol or %) on the fee kind, as v2's AmountUnitToggle. */
+  /** Shows the amount-unit toggle (currency symbol or %) on the fee kind, as v2's AmountUnitToggle; in `layout="dialog"` the symbol is then on the toggle only. */
   allowPercent?: boolean;
   /** The store's tax mode. Given, the fee and shipping kinds show the "Amount Includes Tax" switch (not on a percent fee), which starts at this
    * value (Desk Q4: default = store tax mode, ADR-075). */
@@ -160,11 +160,15 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       </Select>
     ) : null;
   const amountLabel = <Label nativeID={AMOUNT_LABEL_ID}>{t('common.amount')}</Label>;
+  // v2's Add Fee amount box: with the unit toggle beside it, the box has no symbol of its own, right-aligned digits and a zero placeholder.
+  const symbolOnToggle = dialog && showUnit;
   const amountField = (
     <View className={`flex-row items-center rounded-md border border-border bg-background${dialog ? ' flex-1 min-w-0 min-h-11' : ''}`}>
-      <Text testID="charge-form-currency" className="pl-3 text-muted-foreground">{percentMode ? '%' : currencySymbol(currency)}</Text>
+      {symbolOnToggle ? null
+        : <Text testID="charge-form-currency" className="pl-3 text-muted-foreground">{percentMode ? '%' : currencySymbol(currency)}</Text>}
       <FontTextInput accessibilityLabelledBy={AMOUNT_LABEL_ID} accessibilityLabel={t('common.amount')} value={text} onChangeText={setText} onSubmitEditing={apply}
-        inputMode="decimal" className="min-w-0 flex-1 px-3 py-2 text-foreground" />
+        {...(symbolOnToggle ? { placeholder: moneyInputText(0, currency, format), placeholderTextColorClassName: 'accent-muted-foreground' } : {})}
+        inputMode="decimal" className={`min-w-0 flex-1 px-3 py-2 text-foreground${symbolOnToggle ? ' text-right' : ''}`} />
     </View>
   );
   // v2's AmountUnitToggle (amount-unit-toggle.tsx): the currency symbol or %, on Add Fee only.
@@ -253,7 +257,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
         <Text className="text-foreground">{`+ ${label}`}</Text></Pressable>;
     })}
     {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
-    {dialog ? <DialogFooter bordered className="-mx-6 mt-auto px-6">{cancel}{submit}</DialogFooter>
+    {dialog ? <DialogFooter bordered className="-mx-4 mt-auto px-4">{cancel}{submit}</DialogFooter>
       : <View className="flex-row gap-2">{submit}{cancel}</View>}
   </View>;
 }

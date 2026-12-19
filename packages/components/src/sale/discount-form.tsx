@@ -128,8 +128,8 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
       {/* RN-web drops accessibilityHint; aria-describedby carries it on web. */}
       {onNewCoupon && newCouponDisabledReason ? <Text id={hintId} className="hidden">{newCouponDisabledReason}</Text> : null}
     </View>
-    {/* Both footers span the host sheet's p-6 while keeping their actions inset. */}
-    <DialogFooter bordered className="-mx-6 mt-auto px-6">
+    {/* Both footers span the host sheet's p-4 while keeping their actions inset. */}
+    <DialogFooter bordered className="-mx-4 mt-auto px-4">
       <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}><Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
       <Pressable testID="add-coupon-submit" accessibilityRole="button" disabled={code === null || applying} onPress={() => void apply()} className={`${button} ${code === null || applying ? 'bg-selected' : 'bg-primary'}`}>
         <Text className={`font-semibold ${code === null || applying ? 'text-selected-foreground' : 'text-primary-foreground'}`}>{t('common.apply')}</Text></Pressable>
@@ -200,7 +200,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
       {field}<View testID="discount-percent-switch" className="flex-row gap-2">{toggle}</View>
     </View> : <View className="flex-row gap-2">{toggle}{field}</View>}
     {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
-    {dialog ? <DialogFooter bordered className="-mx-6 mt-auto px-6">{cancel}<Pressable testID="add-discount-submit" accessibilityRole="button" onPress={apply}
+    {dialog ? <DialogFooter bordered className="-mx-4 mt-auto px-4">{cancel}<Pressable testID="add-discount-submit" accessibilityRole="button" onPress={apply}
       className={`${button} bg-primary`}><Text className="font-semibold text-primary-foreground">{t('pos_cart.add_discount')}</Text></Pressable></DialogFooter>
       : <View className="flex-row gap-2">
       <Pressable accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
