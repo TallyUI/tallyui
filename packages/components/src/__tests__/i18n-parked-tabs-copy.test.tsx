@@ -155,7 +155,7 @@ describe.each(LOCALES)('$name', (copy) => {
   it('OpenSaleTabs: the stale age, and the new tab on a blank cart', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(new Date('2026-11-17T12:00:00.000Z'));
-    render(copy.wrap(<OpenSaleTabs currency="EUR" onSelect={vi.fn()} onNew={vi.fn()} sales={[sale('a', { parkedAt: '2026-11-17T07:00:00Z' })]} />));
+    render(copy.wrap(<OpenSaleTabs currency="EUR" onSelect={vi.fn()} onNew={vi.fn()} sales={[sale('a', { openedAt: '2026-11-17T07:00:00Z' })]} />));
     expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe(copy.age);
     expect(screen.getByTestId('open-sale-tab-a-amount').textContent).toBe(`${eur(2250)}${copy.sep}${copy.age}`);
     expect(screen.getByRole('tab', { name: copy.newOrder })).toBe(screen.getByTestId('new-sale-tab'));

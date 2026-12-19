@@ -89,7 +89,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   return (
     <View testID="open-register-card" className={cn('bg-card gap-3 rounded-md p-4', className)}>
       <Text className="text-lg font-semibold">{t('register.open_register')}</Text>
-      <Label testID="open-register-amount-label" nativeID={AMOUNT_LABEL_ID}>
+      <Label testID="open-register-amount-label" nativeID={AMOUNT_LABEL_ID} className="text-base font-normal text-muted-foreground">
         {amountLabel}
       </Label>
       <Input>

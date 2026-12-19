@@ -8,11 +8,12 @@ async function openCheckout(page: Page, width: number, height: number) {
   await page.getByTestId('cart-checkout').click();
 }
 
-test('three tiles a row on a phone at 390x844, captions on two lines at most', async ({ page }) => {
+test('two tiles a row on a phone at 390x844, captions on two lines at most', async ({ page }) => {
   await openCheckout(page, 390, 844);
   const grid = (await page.getByTestId('tender-methods').boundingBox())!;
   const cash = (await page.getByTestId('tender-method-cash').boundingBox())!;
-  expect(cash.width).toBeGreaterThanOrEqual((grid.width - 2 * 8) / 3 - 2);
+  expect(cash.width).toBeGreaterThanOrEqual((grid.width - 8) / 2 - 2);
+  expect(cash.width).toBeLessThanOrEqual((grid.width - 8) / 2 + 2);
   const line = (await page.getByTestId('tender-method-cash-sent-later').getByText('Sent when back online').boundingBox())!;
   expect(line.height).toBeLessThanOrEqual(34);
 });
