@@ -139,6 +139,8 @@
 	"closure_panel.empty": "No closure to show",
 	"closure_panel.expected": "Expected",
 	"closure_panel.expected_amount": "Expected {amount}",
+	"closure_panel.refunds_amount": "Refunds {amount}",
+	"closure_panel.sales_amount": "Sales {amount}",
 	"closure_panel.loading": "Loading…",
 	"closure_panel.note": "Note · {note}",
 	"closure_panel.print": "Print closure",

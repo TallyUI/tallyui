@@ -78,7 +78,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   if (!closure) return null;
   const methods = [...new Set([...Object.keys(closure.counted), ...Object.keys(closure.expected)])];
   const { cardsToCheck, terminalRefundsOwed, discardedParkedSales, cashiers, transactionCount, movements,
-    itemsSold, discountMinor, discountCount } = closureFigures(closure);
+    itemsSold, discountMinor, discountCount, paymentMethods } = closureFigures(closure);
   const noSaleCount = movements.filter(({ type, voided }) => type === 'no_sale' && !voided).length;
   const ledger = presentation === 'side' ? closureDrawerLedger(closure) : null;
   const approvedByName = closure.breakdowns.approved_by_name;
@@ -197,6 +197,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
               </Text>
             )}
             {methods.filter((method) => method !== 'cash').map((method) => {
+              const entry = paymentMethods.find(({ id }) => id === method);
               const countedMinor = closure.counted[method];
               const expectedMinor = closure.expected[method] ?? 0;
               const varianceMinor = countedMinor === undefined ? undefined : closure.variance[method] ?? countVariance(countedMinor, expectedMinor);
@@ -206,6 +207,20 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                   <Text testID={`closure-counted-${method}`} className="min-h-11 tabular-nums">
                     {countedMinor === undefined ? t('closure_panel.not_counted') : t('closure_panel.counted_amount', { amount: formatMoney({ amount: countedMinor, currency }) })}
                   </Text>
+                  {entry && (
+                    <Text testID={`closure-sales-${method}`} className="min-h-11 tabular-nums">
+                      {t('closure_panel.sales_amount', { amount: formatMoney({ amount: entry.salesMinor, currency }) })}
+                    </Text>
+                  )}
+                  {entry && entry.refundsMinor !== 0 && (
+                    <Text testID={`closure-refunds-${method}`} className="min-h-11 tabular-nums">
+                      {t('closure_panel.refunds_amount', {
+                        amount: entry.refundsMinor > 0
+                          ? `−${formatMoney({ amount: entry.refundsMinor, currency })}`
+                          : `+${formatMoney({ amount: -entry.refundsMinor, currency })}`,
+                      })}
+                    </Text>
+                  )}
                   <Text testID={`closure-expected-${method}`} className="min-h-11 tabular-nums">
                     {t('closure_panel.expected_amount', { amount: formatMoney({ amount: expectedMinor, currency }) })}
                   </Text>

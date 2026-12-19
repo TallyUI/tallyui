@@ -14,7 +14,7 @@
 // - 'updates the title to the server number once acknowledged': no server-number adoption
 //   (registers c2); the local `number` never changes after the closure is written.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessibilityInfo } from 'react-native';
 import { ClosureSheet } from '../register/closure-sheet';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
@@ -599,6 +599,120 @@ it('DL7: the side ledger signs cash and late refunds, with the late refunds row 
     'Float€100.00', 'Cash sales€20.00', 'Cash refunds−€5.00', 'Late refunds−€3.00',
     'Paid in€7.00', 'Paid out−€3.00', 'Expected€116.00', 'Counted€116.00',
   ]);
+});
+
+describe('#2746 per-method sales and refunds', () => {
+  describe('card sale with a partial refund', () => {
+    beforeEach(async () => {
+      const session = await seedSession(db, 10000);
+      const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: 10000, card: 640 } });
+      const createdAt = '2026-10-07T10:00:00.000Z', sessionId = session.id, registerId = session.register_id;
+      const sale = { id: 'order', sessionId, syncStatus: 'applied', pricesIncludeTax: false, lines: [], taxMinor: 0,
+        payments: [{ id: 'p1', method: 'card', amountMinor: 1395 }] } as unknown as PosOrder;
+      const closure = await writeClosure({
+        closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted: 10000,
+        otherTenders: { card: 640 }, movements: [], softwareVersion: '1.0.0', orders: [sale], refunds: [{
+          id: 'refund', commandId: 'command', orderId: sale.id, sessionId, registerId, createdAt, updatedAt: createdAt,
+          status: 'applied', tax: { taxMinor: 0 }, result: { byMethod: { card: 755 }, totalMinor: 755, refunds: [] },
+          envelope: { id: 'command', type: 'order.refund', version: 1, createdAt, deviceId: 'till', attempt: 1,
+            payload: { clientRefundId: 'refund', orderId: sale.id, sessionId, registerId, createdAt, lines: [],
+              shippingMinor: 755, adjustmentMinor: 0, totalMinor: 755, destination: 'original_method', reason: 'Return' } },
+        }],
+      });
+      expect(closure.expected.card).toBe(640);
+    });
+
+    it.each(['dialog', 'side'])('R1: a card sale and a card refund show Sales, Refunds and Expected (%s)', async (presentation) => {
+      if (presentation === 'side') await renderSideClosure();
+      else await renderClosure();
+      const sales = screen.getByTestId('closure-sales-card');
+      const refunds = screen.getByTestId('closure-refunds-card');
+      const expected = screen.getByTestId('closure-expected-card');
+      expect(sales.textContent).toBe('Sales €13.95');
+      expect(refunds.textContent).toBe('Refunds −€7.55');
+      expect(expected.textContent).toBe('Expected €6.40');
+      expect(sales.compareDocumentPosition(refunds) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(refunds.compareDocumentPosition(expected) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('R7: a blind closer sees no Sales or Refunds rows', async () => {
+      await renderClosure({ blind: true });
+      expect(screen.queryByTestId('closure-sales-card')).toBeNull();
+      expect(screen.queryByTestId('closure-refunds-card')).toBeNull();
+    });
+  });
+
+  it('R2: a session with no refunds shows no Refunds row', async () => {
+    const session = await seedSession(db, 10000);
+    const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: 10000, card: 1395 } });
+    const sale = { id: 'order', sessionId: session.id, syncStatus: 'applied', pricesIncludeTax: false, lines: [], taxMinor: 0,
+      payments: [{ id: 'p1', method: 'card', amountMinor: 1395 }] } as unknown as PosOrder;
+    const closure = await writeClosure({
+      closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted: 10000,
+      otherTenders: { card: 1395 }, movements: [], softwareVersion: '1.0.0', orders: [sale],
+    });
+    expect(closure.expected.card).toBe(1395);
+    expect(closure.breakdowns).toHaveProperty('payment_methods.card.refunds_minor', 0);
+    await renderClosure();
+    expect(screen.getByTestId('closure-sales-card').textContent).toBe('Sales €13.95');
+    expect(screen.queryByTestId('closure-refunds-card')).toBeNull();
+    expect(screen.getByTestId('closure-expected-card').textContent).toBe('Expected €13.95');
+  });
+
+  it('R3: a refund-only method shows Sales €0.00 and its Refunds', async () => {
+    const closure = await closeWithMovements(10000, [], {
+      otherTenders: { card: -300 }, tillExpected: { cash: 10000, card: -300 },
+    });
+    await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+      payment_methods: { card: { sales_minor: 0, refunds_minor: 300 } },
+    } });
+    await renderClosure();
+    expect(screen.getByTestId('closure-sales-card').textContent).toBe('Sales €0.00');
+    expect(screen.getByTestId('closure-refunds-card').textContent).toBe('Refunds −€3.00');
+  });
+
+  it('R4: a method with no payment_methods entry shows no Sales or Refunds row', async () => {
+    await closeWithMovements(10000, [], {
+      otherTenders: { card: 2200 }, tillExpected: { cash: 10000, card: 2200 },
+    });
+    await renderClosure();
+    expect(screen.queryByTestId('closure-sales-card')).toBeNull();
+    expect(screen.queryByTestId('closure-refunds-card')).toBeNull();
+    expect(screen.getByTestId('closure-expected-card').textContent).toBe('Expected €22.00');
+  });
+
+  it('R5: each method shows its own Sales, and Refunds only where it has some', async () => {
+    const closure = await closeWithMovements(10000, [], {
+      otherTenders: { card: 640, gift: 500 }, tillExpected: { cash: 10000, card: 640, gift: 500 },
+    });
+    await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, payment_methods: {
+      card: { sales_minor: 1395, refunds_minor: 755 }, gift: { sales_minor: 500, refunds_minor: 0 },
+    } } });
+    await renderClosure();
+    expect(screen.getByTestId('closure-sales-card').textContent).toBe('Sales €13.95');
+    expect(screen.getByTestId('closure-refunds-card').textContent).toBe('Refunds −€7.55');
+    expect(screen.getByTestId('closure-expected-card').textContent).toBe('Expected €6.40');
+    expect(screen.getByTestId('closure-sales-gift').textContent).toBe('Sales €5.00');
+    expect(screen.queryByTestId('closure-refunds-gift')).toBeNull();
+    expect(screen.getByTestId('closure-expected-gift').textContent).toBe('Expected €5.00');
+  });
+
+  describe.each(['dialog', 'side'])('%s', (presentation) => {
+    it('R6: cash gets no Sales or Refunds row; its figures stay in the hero and the drawer ledger', async () => {
+      const closure = await closeWithMovements(11500, [], { tillExpected: { cash: 11500 } });
+      await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+        payment_methods: { cash: { sales_minor: 2000, refunds_minor: 500 } },
+      } });
+      if (presentation === 'side') {
+        await renderSideClosure();
+        expect(screen.getByTestId('closure-ledger-cash-sales').textContent).toBe('Cash sales€20.00');
+        expect(screen.getByTestId('closure-ledger-cash-refunds').textContent).toBe('Cash refunds−€5.00');
+      } else await renderClosure();
+      expect(screen.getByTestId('closure-expected-cash').textContent).toBe('€115.00');
+      expect(screen.queryByTestId('closure-sales-cash')).toBeNull();
+      expect(screen.queryByTestId('closure-refunds-cash')).toBeNull();
+    });
+  });
 });
 
 it('OT1: an uncounted other tender shows Not counted and its expected amount without a variance', async () => {
