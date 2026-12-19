@@ -57,6 +57,11 @@ const AMOUNT_LABEL_ID = 'charge-form-amount-label';
 const SKU_LABEL_ID = 'charge-form-sku-label';
 const METHOD_LABEL_ID = 'charge-form-method-label';
 const INCLUDES_TAX_LABEL_ID = 'charge-form-includes-tax-label';
+const TAX_LABEL_ID = 'charge-form-tax-label';
+
+/** v2 tax-select.tsx: the Tax select's values live in two namespaces, `status:none` and `class:<id>` (`class:` is No class). */
+const NOT_TAXABLE = 'status:none';
+const classValue = (id: string) => `class:${id}`;
 
 const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center justify-center';
 /** A blank name takes v2's default for the kind and the placeholder shows that default as v2's does: add-fee.tsx:71 (`pos_cart.fee`), add-shipping.tsx:73
@@ -100,6 +105,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   const showSku = Boolean(sku) && kind === 'custom';
   const storeShipping = kind === 'shipping' && shippingTaxFromStore;
   const showNoTax = storeShipping ? shippingNoTax : lineTax?.none;
+  const showClasses = Boolean(lineTax?.classes && taxClasses?.length);
   const showUnit = Boolean(allowPercent) && kind === 'fee';
   const percentMode = showUnit && unitPercent;
   // Desk ruling (#1060): a percent fee is of the cart in the store's mode, so it has no switch and no amountIncludesTax.
@@ -143,6 +149,18 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   const toggleIncludesTax = () => setIncludesTax(!includesTax);
   const toggleNoTax = () => setNoTax(!noTax);
   const dialog = layout === 'dialog';
+  const taxRow = dialog && !storeShipping && showClasses;
+  const taxValue = showNoTax && noTax ? { value: NOT_TAXABLE, label: t('pos_cart.no_tax') }
+    : taxClass === '' ? { value: classValue(''), label: t('pos_cart.no_class') }
+    : { value: classValue(taxClass), label: taxClasses?.find((option) => option.id === taxClass)?.label ?? taxClass };
+  function pickTax(value: string) {
+    if (value === NOT_TAXABLE) {
+      setNoTax(true);
+    } else {
+      setNoTax(false);
+      setTaxClass(value.slice('class:'.length));
+    }
+  }
   const inputClass = `min-w-0 ${dialog ? 'flex-1 min-h-11 ' : ''}rounded-md border border-border bg-background px-3 py-2 text-foreground`;
   const nameLabel = <Label nativeID={NAME_LABEL_ID}>{t(NAME_LABEL_KEY[kind])}</Label>;
   const nameField = <FontTextInput accessibilityLabelledBy={NAME_LABEL_ID} accessibilityLabel={t(NAME_LABEL_KEY[kind])} value={name} onChangeText={setName}
@@ -235,14 +253,33 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       accessibilityState={{ checked: includesTax }} aria-checked={includesTax} onPress={toggleIncludesTax}
       className={`${button} ${includesTax ? 'bg-primary' : 'bg-card'}`} {...spacePressProps(toggleIncludesTax)}>
       <Text className={includesTax ? 'text-primary-foreground' : 'text-foreground'}>{t('pos_cart.amount_includes_tax')}</Text></Pressable> : null}
-    {showNoTax ? <Pressable accessibilityRole="switch" accessibilityLabel={t('pos_cart.no_tax')}
+    {showNoTax && !taxRow ? <Pressable accessibilityRole="switch" accessibilityLabel={t('pos_cart.no_tax')}
       accessibilityState={{ checked: noTax }} aria-checked={noTax} onPress={toggleNoTax} className={`${button} ${noTax ? 'bg-primary' : 'bg-card'}`}
       {...spacePressProps(toggleNoTax)}>
       <Text className={noTax ? 'text-primary-foreground' : 'text-foreground'}>{t('pos_cart.no_tax')}</Text></Pressable> : null}
     {storeShipping ? shippingNoTax && noTax ? null
       : <Text className="text-muted-foreground">{t('pos_cart.shipping_tax_note')}</Text> : <>
-      {lineTax?.classes && taxClasses?.length ? <View role="group" accessibilityLabel={t('pos_cart.tax_class')} className="flex-row flex-wrap gap-2">
-        {[{ id: '', label: t('pos_cart.no_class') }, ...taxClasses].map((option) => <Pressable key={option.id} accessibilityRole="button"
+      {taxRow ? <View testID="charge-form-row-tax" className="flex-row items-center gap-3">
+        <View className="w-32 shrink-0"><Label nativeID={TAX_LABEL_ID}>{t('common.tax')}</Label></View>
+        <View className="min-w-0 flex-1">
+          <Select value={taxValue} onValueChange={(option) => { if (option) pickTax(option.value); }}>
+            <SelectTrigger testID="charge-form-tax" accessibilityLabelledBy={TAX_LABEL_ID} accessibilityLabel={t('common.tax')}>
+              <SelectValue placeholder={t('pos_cart.tax_class')} className="text-sm text-foreground" />
+            </SelectTrigger>
+            <SelectContent>
+              {showNoTax && <SelectItem testID="charge-form-tax-not-taxable" value={NOT_TAXABLE} label={t('pos_cart.no_tax')}>
+                <Text className="text-sm text-popover-foreground">{t('pos_cart.no_tax')}</Text>
+              </SelectItem>}
+              <SelectItem testID="charge-form-tax-no-class" value={classValue('')} label={t('pos_cart.no_class')}>
+                <Text className="text-sm text-popover-foreground">{t('pos_cart.no_class')}</Text>
+              </SelectItem>
+              {taxClasses?.map((option) => <SelectItem key={option.id} testID={`charge-form-tax-class-${option.id}`} value={classValue(option.id)}
+                label={option.label}><Text className="text-sm text-popover-foreground">{option.label}</Text></SelectItem>)}
+            </SelectContent>
+          </Select>
+        </View>
+      </View> : showClasses ? <View role="group" accessibilityLabel={t('pos_cart.tax_class')} className="flex-row flex-wrap gap-2">
+        {[{ id: '', label: t('pos_cart.no_class') }, ...taxClasses!].map((option) => <Pressable key={option.id} accessibilityRole="button"
           accessibilityState={{ selected: taxClass === option.id }} aria-selected={taxClass === option.id} onPress={() => setTaxClass(option.id)}
           className={`${button} ${taxClass === option.id ? 'bg-primary' : 'bg-card'}`}>
           <Text className={taxClass === option.id ? 'text-primary-foreground' : 'text-foreground'}>{option.label}</Text>
