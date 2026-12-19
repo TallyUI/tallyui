@@ -44,7 +44,9 @@ test.describe('Display settings at 1280x800', () => {
     const cardBox = await card.boundingBox();
     expect(navBox!.x + navBox!.width).toBeLessThanOrEqual(cardBox!.x);
     const themeBox = await page.getByRole('radiogroup', { name: 'Theme' }).boundingBox();
-    const descriptionBox = await card.getByText('Choose a theme for the app.').boundingBox();
+    const descriptionBox = await card
+      .getByText('Choose a theme for the app. Custom themes provide different color schemes.')
+      .boundingBox();
     expect(Math.abs(themeBox!.x - descriptionBox!.x)).toBeLessThanOrEqual(0.5);
     await page.screenshot({
       path: parityShot('docs/v2-parity/screens/tallyui/settings-demo-nav/demo-settings-display-light.png'),
