@@ -1,5 +1,11 @@
 # @tallyui/primitives
 
+## 6.49.0
+
+### Patch Changes
+
+- d21d465: Select's open list is a listbox on web and each option reports aria-selected, as WAI-ARIA and v2's Radix Select do; the chosen option still takes focus when the list opens.
+
 ## 6.48.0
 
 ## 6.47.0
