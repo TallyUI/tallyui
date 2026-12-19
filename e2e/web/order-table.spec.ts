@@ -314,6 +314,14 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(page.getByText('Online Store', { exact: true })).toBeVisible();
   });
 
+  test('(e19) one header bar: the root "pos" bar is hidden and the screen keeps its own bar', async ({ page }) => {
+    await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
+    const title = (await page.getByText('OrderTable', { exact: true }).boundingBox())!;
+    expect(title.y).toBeLessThan(64);
+    const search = (await page.getByTestId('orders-search').boundingBox())!;
+    expect(search.y).toBeLessThan(128);
+  });
+
   test('saves the parity screenshot beside v2', async ({ page }) => {
     const dir = `${SCREENS}/tallyui/order-table`;
     await page.screenshot({ path: parityShot(`${dir}/demo-order-table-light.jpg`), type: 'jpeg' });

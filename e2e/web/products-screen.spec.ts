@@ -244,3 +244,9 @@ test('T-search: the search box is 640 px at 1280 and full width at 390', async (
   expect(phone.width).toBeLessThan(390);
   expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 12 - 2);
 });
+
+test('T-H1: one header bar: the root "pos" bar is hidden and the screen keeps its own bar', async ({ page }) => {
+  await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
+  const title = (await page.getByText('Products screen', { exact: true }).boundingBox())!;
+  expect(title.y).toBeLessThan(64);
+});

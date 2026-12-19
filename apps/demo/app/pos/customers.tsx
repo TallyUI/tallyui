@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Stack, useNavigation } from 'expo-router';
 import {
-  Button, CustomerEditor, CustomersList, Dialog, DialogContent, DialogHeader, DialogTitle, UserPlusIcon,
+  Button, CustomerEditor, CustomersList, Dialog, DialogContent, DialogHeader, DialogTitle, UserPlusIcon, useT,
   type CustomersListSort,
 } from '@tallyui/components';
 import type { Customer, CustomerAddress, CustomerInput, CustomerPatch, CustomerTaxId } from '@tallyui/core';
@@ -11,8 +11,16 @@ import type { Customer, CustomerAddress, CustomerInput, CustomerPatch, CustomerT
 /** v2's "Showing 10 of …" page: the list shows this many more each time it reaches its end. */
 const PAGE_SIZE = 10;
 const CREATED_AT = '2026-12-06T09:00:00Z';
-/** Spread over a few days so the Date created column is not one repeated day. */
-const CREATED_DAYS = ['2026-08-21T10:00:00Z', '2026-09-14T15:30:00Z', '2026-10-03T08:15:00Z', '2026-11-19T12:45:00Z', CREATED_AT];
+/** Spread the days so the Date created column shows older days, Yesterday and Today. */
+const CREATED_DAYS = ['2026-08-21T10:00:00Z', '2026-09-14T15:30:00Z', '2026-10-03T08:15:00Z', '2026-12-05T12:45:00Z', CREATED_AT];
+// v2's use-store-day-label.ts shows a relative day, else a short weekday, day and month.
+const shortDayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+// v2's date-fns 'EEE d MMM' has no comma. Browsers differ on the en-AU comma, so join the parts with spaces.
+const shortDay = (iso: string) => shortDayFormat.formatToParts(new Date(iso))
+  .filter((part) => part.type !== 'literal').map((part) => part.value).join(' ');
+// The demo's today is the day its Add stamps on a new customer.
+const TODAY = CREATED_AT.slice(0, 10);
+const YESTERDAY = new Date(Date.parse(TODAY) - 86_400_000).toISOString().slice(0, 10);
 const WAIT_MS = 300;
 
 /** A small country list for the editor: GB and AU take free-text states, US picks from three. */
@@ -69,6 +77,11 @@ export default function CustomersScreen() {
     return () => parent?.setOptions({ headerShown: true });
   }, [navigation]);
   const { height } = useWindowDimensions();
+  const t = useT();
+  const formatCreated = (iso: string) => {
+    const day = iso.slice(0, 10);
+    return day === TODAY ? t('common.today') : day === YESTERDAY ? t('common.yesterday') : shortDay(iso);
+  };
   const [customers, setCustomers] = useState(CUSTOMERS);
   const [query, setQuery] = useState('');
   // v2's Customers screen opens sorted by last name, ascending.
@@ -130,6 +143,7 @@ export default function CustomersScreen() {
         ),
       }} />
       <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
+        formatCreated={formatCreated}
         sort={sort} onSortChange={(next) => { setSort(next); setShown(PAGE_SIZE); }}
         total={matches.length}
         // The demo has no server, so a sync waits the stub delay and re-reads its fixtures from the first page.
