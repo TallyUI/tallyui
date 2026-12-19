@@ -214,7 +214,7 @@ test('(E-D1) Date created reads v2 day labels: Today, Yesterday, else a short we
 });
 
 test.describe('phone 360', () => {
-  test.use({ viewport: { width: 360, height: 800 } });
+  test.use({ viewport: { width: 360, height: 640 } });
 
   test('(E-PH) at 360 the list runs edge to edge under a 16 px gutter, as v2', async ({ page }) => {
     const card = page.getByTestId('customers-list-card');
