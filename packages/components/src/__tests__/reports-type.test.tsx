@@ -74,4 +74,13 @@ describe('Reports hero chart height and card type (v2)', () => {
     expect(classes(cell)).toEqual(expect.arrayContaining(['gap-1', 'pr-2', 'basis-1/3']));
     expect(classes(cell.parentElement as HTMLElement)).toContain('gap-y-3');
   });
+
+  // v2 reports/hero/index.tsx:180 and :198.
+  it('T6: the hero total and its companions are tabular', () => {
+    render(<SalesHero figures={figures} filters={filters} onFiltersChange={vi.fn()} currency="EUR" />);
+    expect(classes(screen.getByTestId('hero-total'))).toEqual(expect.arrayContaining(['text-4xl', 'font-bold', 'tabular-nums']));
+    for (const id of ['hero-orders', 'hero-average', 'hero-items']) {
+      expect(classes(screen.getByTestId(id))).toEqual(expect.arrayContaining(['text-2xl', 'font-semibold', 'tabular-nums']));
+    }
+  });
 });

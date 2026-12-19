@@ -137,7 +137,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
   const figureRow = (
     <View testID="hero-figures" className={wide ? 'flex-row items-center justify-between gap-6' : 'gap-5'}>
       <View testID="hero-figure" className="gap-1">
-        <Text testID="hero-total" className="text-4xl font-bold text-foreground">{money(totals.grossMinor)}</Text>
+        <Text testID="hero-total" className="text-4xl font-bold text-foreground tabular-nums">{money(totals.grossMinor)}</Text>
         <Difference testID="hero-delta" diff={pct ?? 0} suffix={label}
           text={pct === undefined ? undefined : pct === 0 ? '±0%' : signed(pct, (n) => `${n.toFixed(1)}%`)} />
       </View>
@@ -145,7 +145,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
         {companions.map(({ id, name, value, prev, format }) => (
           <View key={id} className="min-w-0 flex-1 gap-1">
             <Text className="text-sm text-muted-foreground">{name}</Text>
-            <Text testID={`hero-${id}`} className="text-2xl font-semibold text-foreground">{format(value)}</Text>
+            <Text testID={`hero-${id}`} className="text-2xl font-semibold text-foreground tabular-nums">{format(value)}</Text>
             <Difference testID={`hero-${id}-delta`} diff={prev === undefined ? 0 : value - prev}
               text={prev === undefined ? undefined : signed(value - prev, format)} />
           </View>
