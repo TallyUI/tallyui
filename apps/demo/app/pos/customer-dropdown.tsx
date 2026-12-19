@@ -33,7 +33,8 @@ const US_STATES = [{ value: 'CA', label: 'California' }, { value: 'NY', label: '
 const statesFor = (country: string) => (country === 'US' ? US_STATES : undefined);
 
 export default function CustomerDropdownScreen() {
-  const { addressLocked } = useLocalSearchParams<{ addressLocked?: string }>();
+  const { addressLocked, customerAdd } = useLocalSearchParams<{ addressLocked?: string; customerAdd?: string }>();
+  const customerAddOff = customerAdd === 'off';
   const disabledReason = addressLocked === '1' ? 'Addresses are locked in this demo.' : undefined;
   const t = useT();
   const { height } = useWindowDimensions();
@@ -69,9 +70,9 @@ export default function CustomerDropdownScreen() {
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" testID="customer-dropdown-demo-add-menu">
-              {/* v2 enables this row only for a Pro store whose cashier may create customers.
-                  The demo has neither, so the row is greyed out and disabled. */}
-              <DropdownMenuItem testID="customer-dropdown-demo-menu-customer" disabled>
+              {/* TallyUI has no Pro tier, so the row is live by default. With ?customerAdd=off a host that cannot create customers shows it greyed out and disabled, as v2 does for a cashier without permission. */}
+              <DropdownMenuItem testID="customer-dropdown-demo-menu-customer" disabled={customerAddOff}
+                onPress={() => setPicked(t('common.add_new_customer'))}>
                 <UserPlusIcon size={18} /><Text>{t('common.add_new_customer')}</Text>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
