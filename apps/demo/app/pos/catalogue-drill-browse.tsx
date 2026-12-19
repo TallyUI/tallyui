@@ -10,6 +10,7 @@ import { Cart, Catalogue } from '@tallyui/components';
 import { woocommerceConnector, wooProductTraits } from '@tallyui/connector-woocommerce';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
+import { demoFilterChipIcon } from '../../lib/filter-chip-icons';
 
 const traits = wooProductTraits;
 const settings: StoreSettings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 250000 } };
@@ -64,6 +65,7 @@ function Sale() {
     <View className="flex-1">
       <Catalogue products={picked} traits={traits} currency="EUR" lastSyncedAt={null} showCategoryNav categoryBrowse="tiles"
         showFilterBar filterChips={['inStock', 'featured', 'onSale', 'category', 'tag', 'brand']} tileLayout="poster"
+        filterChipIcon={demoFilterChipIcon}
         filterTerms={{ category: term('category'), tag: term('tag'), brand: term('brand') }} filterBarWrap={phone}
         filterBarAccessory={<QuickFilterPill />}
         onSync={() => { setSyncing(true); setTimeout(() => setSyncing(false), 1200); }} syncing={syncing}

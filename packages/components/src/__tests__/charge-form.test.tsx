@@ -9,6 +9,10 @@ import { ownClassName, renderedClasses } from './fiber';
 afterEach(() => cleanup());
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const input = (name: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+const pick = (testID: string) => {
+  fireEvent.click(screen.getByTestId('charge-form-tax'));
+  fireEvent.click(screen.getByTestId(testID));
+};
 const taxClasses = [{ id: 'reduced', label: 'Reduced' }];
 const NAME_LABEL = { fee: 'Fee Name', shipping: 'Shipping Method Title', custom: 'Name' } as const;
 
@@ -40,12 +44,17 @@ describe('ChargeForm layout="dialog"', () => {
   it.each(['inline', 'dialog'] as const)('L3: %s applies the same fee and tax overrides and closes', (layout) => {
     const onApply = vi.fn().mockReturnValue(null);
     const onClose = vi.fn();
-    render(<ChargeForm currency="EUR" kind="fee" layout={layout} allowPercent pricesIncludeTax={false}
-      lineTax={{ none: true, classes: true }} taxClasses={taxClasses} onApply={onApply} onClose={onClose} />);
+    render(<><ChargeForm currency="EUR" kind="fee" layout={layout} allowPercent pricesIncludeTax={false}
+      lineTax={{ none: true, classes: true }} taxClasses={taxClasses} onApply={onApply} onClose={onClose} /><PortalHost /></>);
     input('Fee Name', ' Service ');
     input('Amount', '2,50');
-    fireEvent.click(screen.getByRole('switch', { name: 'No tax' }));
-    click('Reduced');
+    if (layout === 'dialog') {
+      pick('charge-form-tax-class-reduced');
+      pick('charge-form-tax-not-taxable');
+    } else {
+      fireEvent.click(screen.getByRole('switch', { name: 'No tax' }));
+      click('Reduced');
+    }
     fireEvent.click(screen.getByRole('switch', { name: 'Amount Includes Tax' }));
     click('Add to Cart');
     expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Service', amountMinor: 250,
@@ -250,6 +259,112 @@ describe('ChargeForm layout="dialog"', () => {
     const toggle = screen.getByRole('switch', { name: 'Amount Includes Tax' });
     expect(toggle.textContent).toBe('Amount Includes Tax');
     expect(ownClassName(toggle).split(/\s+/)).toEqual(expect.arrayContaining(['bg-card', 'border']));
+  });
+});
+
+describe('ChargeForm layout="dialog" Tax select (FEE-TAX-ROW-SELECT)', () => {
+  const classes = [{ id: 'reduced-rate', label: 'Reduced rate' }, { id: 'zero-rate', label: 'Zero rate' }];
+  const fee = (props: Partial<ChargeFormProps> = {}) => {
+    const onApply = vi.fn().mockReturnValue(null);
+    render(<><ChargeForm currency="EUR" kind="fee" layout="dialog" lineTax={{ none: true, classes: true }}
+      taxClasses={classes} onApply={onApply} onClose={vi.fn()} {...props} /><PortalHost /></>);
+    return onApply;
+  };
+
+  it('TS1: the Tax row defaults to No class and sends a taxable fee without a class', () => {
+    const onApply = fee();
+    expect(within(screen.getByTestId('charge-form-row-tax')).getByText('Tax')).toBeTruthy();
+    expect(screen.getByTestId('charge-form-tax').textContent).toBe('No class');
+    expect(screen.queryByRole('switch', { name: 'No tax' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Tax class' })).toBeNull();
+    input('Amount', '1');
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Fee', amountMinor: 100,
+      taxStatus: undefined, taxClass: undefined });
+  });
+
+  it('TS2: shows the selected label and sends the class id', () => {
+    const onApply = fee();
+    pick('charge-form-tax-class-reduced-rate');
+    expect(screen.getByTestId('charge-form-tax').textContent).toBe('Reduced rate');
+    input('Amount', '1');
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Fee', amountMinor: 100,
+      taxStatus: undefined, taxClass: 'reduced-rate' });
+  });
+
+  it('TS3: No tax keeps the class and No class clears both overrides', () => {
+    // Refuse the first submission so the same form stays open for the second pick.
+    const onApply = fee().mockReturnValueOnce('refused');
+    pick('charge-form-tax-class-reduced-rate');
+    pick('charge-form-tax-not-taxable');
+    expect(screen.getByTestId('charge-form-tax').textContent).toBe('No tax');
+    input('Amount', '1');
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Fee', amountMinor: 100,
+      taxStatus: 'none', taxClass: 'reduced-rate' });
+    pick('charge-form-tax-no-class');
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledTimes(2);
+    expect(onApply).toHaveBeenNthCalledWith(2, { kind: 'fee', name: 'Fee', amountMinor: 100,
+      taxStatus: undefined, taxClass: undefined });
+  });
+
+  it('TS4: omits No tax when lineTax.none is false', () => {
+    fee({ lineTax: { none: false, classes: true } });
+    fireEvent.click(screen.getByTestId('charge-form-tax'));
+    expect(screen.queryByTestId('charge-form-tax-not-taxable')).toBeNull();
+    expect(screen.getByTestId('charge-form-tax-no-class')).toBeTruthy();
+  });
+
+  it.each([
+    ['No tax', { taxStatus: 'none', taxClass: 'zero-rate' }, 'none', 'zero-rate'],
+    ['Zero rate', { taxClass: 'zero-rate' }, undefined, 'zero-rate'],
+    ['gone', { taxClass: 'gone' }, undefined, 'gone'],
+  ] as const)('TS5: an edited fee shows %s and saves its tax settings', (label, tax, taxStatus, taxClass) => {
+    const onApply = fee({ initial: { name: 'Bag', amountMinor: 100, ...tax } });
+    expect(screen.getByTestId('charge-form-tax').textContent).toBe(label);
+    click('Save');
+    const call = onApply.mock.calls[0][0];
+    expect(call).toMatchObject({ taxStatus, taxClass });
+    expect(call).toHaveProperty('taxStatus', taxStatus);
+  });
+
+  it.each([
+    [{ none: true, classes: false }, classes],
+    [{ none: true, classes: true }, []],
+  ] as const)('TS6: keeps the No tax switch without available classes (%s, %s)', (lineTax, taxClasses) => {
+    fee({ lineTax, taxClasses });
+    expect(screen.queryByTestId('charge-form-row-tax')).toBeNull();
+    expect(screen.getByRole('switch', { name: 'No tax' })).toBeTruthy();
+  });
+
+  it('TS7: inline keeps the Tax class chips and No tax switch', () => {
+    fee({ layout: 'inline' });
+    expect(screen.queryByTestId('charge-form-tax')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Tax class' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'No tax' })).toBeTruthy();
+  });
+
+  describe.each(['inline', 'dialog'] as const)('TS8: %s payload parity', (layout) => {
+    it.each([
+      ['default', undefined, undefined],
+      ['Reduced rate', undefined, 'reduced-rate'],
+      ['Reduced rate then No tax', 'none', 'reduced-rate'],
+    ] as const)('sends the same fee for %s', (steps, taxStatus, taxClass) => {
+      const onApply = fee({ layout });
+      if (steps !== 'default') {
+        if (layout === 'dialog') pick('charge-form-tax-class-reduced-rate');
+        else click('Reduced rate');
+      }
+      if (steps === 'Reduced rate then No tax') {
+        if (layout === 'dialog') pick('charge-form-tax-not-taxable');
+        else fireEvent.click(screen.getByRole('switch', { name: 'No tax' }));
+      }
+      input('Amount', '1');
+      click('Add to Cart');
+      expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'fee', name: 'Fee', amountMinor: 100, taxStatus, taxClass });
+    });
   });
 });
 

@@ -45,6 +45,8 @@ const fr = { fr: {
   'closure_panel.counted': 'Compté',
   'closure_panel.expected': 'Attendu',
   'closure_panel.counted_amount': 'Compté : {amount}',
+  'closure_panel.sales_amount': 'Ventes : {amount}',
+  'closure_panel.refunds_amount': 'Remboursements : {amount}',
   'closure_panel.expected_amount': 'Attendu : {amount}',
   'closure_panel.approved_by': 'Approuvé par {name}',
   'closure_panel.printing': 'Impression…',
@@ -159,6 +161,7 @@ describe('ClosureSheet in French', () => {
     });
     await saved.incrementalPatch({ breakdowns: { ...saved.breakdowns,
       cards_to_check: { count: 1, amount_minor: 700 }, terminal_refunds_owed: { count: 2, amount_minor: 450 },
+      payment_methods: { external: { sales_minor: 2500, refunds_minor: 300 } },
     } });
     let finish!: () => void;
     const onPrint = () => new Promise<void>((resolve) => { finish = resolve; });
@@ -175,6 +178,8 @@ describe('ClosureSheet in French', () => {
     expect(screen.getByText('Compté')).toBeTruthy();
     expect(screen.getByText('Attendu')).toBeTruthy();
     expect(screen.getByTestId('closure-counted-external').textContent).toBe('Compté : €22.00');
+    expect(screen.getByTestId('closure-sales-external').textContent).toBe('Ventes : €25.00');
+    expect(screen.getByTestId('closure-refunds-external').textContent).toBe('Remboursements : −€3.00');
     expect(screen.getByTestId('closure-expected-external').textContent).toBe('Attendu : €0.00');
     expect(screen.getByText('Paiements par carte à vérifier (1)')).toBeTruthy();
     expect(screen.getByText('Remboursements dus (2)')).toBeTruthy();

@@ -1,7 +1,8 @@
 // The v2 backorder warning proof: past stock on a notify product the add still happens, and the warning toast sits
 // in its own slot below the add toast.
+// Under 768 px the cart stacks below the catalogue, as in catalogue-drill.tsx.
 import { useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { Stack } from 'expo-router';
 import { AddedToCartToast, type AddedToCartEvent, Cart, Catalogue, SaleWarningToast } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
@@ -23,7 +24,8 @@ const stockFor = (variantId: string): StockLevel | undefined =>
 function Sale() {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } }, stockFor });
   const [added, setAdded] = useState<AddedToCartEvent | null>(null);
-  return <View className="flex-1 flex-row bg-background" testID="backorder-warning-screen">
+  const phone = useWindowDimensions().width < 768;
+  return <View className={phone ? 'flex-1 bg-background' : 'flex-1 flex-row bg-background'} testID="backorder-warning-screen">
     <Stack.Screen options={{ title: 'Backorder warning' }} />
     <View className="flex-1">
       <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} statusText="2 products"
@@ -32,7 +34,7 @@ function Sale() {
           setAdded((prev) => ({ key: (Number(prev?.key) || 0) + 1, name: traits.getName(entry.product) }));
         }} cartLines={sale.order.lineItems} />
     </View>
-    <View className="w-96 border-l border-border"><Cart sale={sale} /></View>
+    <View testID="backorder-warning-cart" className={phone ? 'h-72 border-t border-border' : 'w-96 border-l border-border'}><Cart sale={sale} /></View>
     <AddedToCartToast added={added} />
     <SaleWarningToast warning={sale.warning} />
   </View>;

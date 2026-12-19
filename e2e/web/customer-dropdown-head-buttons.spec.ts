@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 test.use({ viewport: { width: 1280, height: 800 } });
 
 for (const [testID, label] of [
-  ['customer-dropdown-demo-add', 'Add customer'],
+  ['customer-dropdown-demo-add', 'Add to cart'],
   ['customer-dropdown-demo-settings', 'Cart settings'],
 ]) {
   test(`${label} is v2's 44 px IconButton with an 18 px glyph`, async ({ page }) => {
@@ -26,7 +26,7 @@ for (const [testID, label] of [
 // WCPOS v2's default IconButton uses web:hover:bg-accent.
 test("the cart-head IconButtons are v2's rounded-lg and wash on hover", async ({ page }) => {
   await page.goto('/pos/customer-dropdown');
-  for (const label of ['Add customer', 'Cart settings']) {
+  for (const label of ['Add to cart', 'Cart settings']) {
     const button = page.getByRole('button', { name: label });
     await expect(button).toHaveCSS('border-top-left-radius', '8px');
     await page.mouse.move(5, 5);

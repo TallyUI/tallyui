@@ -165,7 +165,7 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
 /** The ListOrdersQuery filters Medusa's admin order list honours; it has no cashier, register, payment-method, store or created-via filter. */
 export const MEDUSA_ORDER_FILTERS: readonly OrderFilterField[] = ['status', 'customerId', 'dateRange'];
 
-/** An all-digits search this long or shorter is a display number (front desk, 2026-11-20); longer goes to `q`, so phone searches keep working. */
+/** Treat 1-6 digits as a display number. From contract 26, longer all-digit searches ask both the route and admin `q` (v2 search-fields.ts, front desk ruling 19 Dec 2026). */
 export const MEDUSA_DISPLAY_NUMBER_MAX_DIGITS = 6;
 /** The MedusaPOS plugin contract that adds GET /tally/v1/orders (medusapos versions.ts:18-19). */
 export const MEDUSA_ORDERS_PLUGIN_CONTRACT = 3;
@@ -175,6 +175,8 @@ export const MEDUSA_ALL_CHANNELS_PLUGIN_CONTRACT = 4;
 const REFUND_LINES_PLUGIN_CONTRACT = 6;
 /** The MedusaPOS plugin contract whose GET /tally/v1/orders lines carry soldTotalMinor, soldTaxMinor and returnedQuantity (medusapos/app#636). */
 const SOLD_FIGURES_PLUGIN_CONTRACT = 7;
+/** The first released MedusaPOS plugin contract whose GET /tally/v1/orders search also matches line items by title or SKU (plugin 0.5.0, medusapos#1429; #2745). */
+const ITEM_SEARCH_PLUGIN_CONTRACT = 26;
 /** The plugin's cap on `ids=` per request, its ORDERS_MAX_PER_PAGE (#1324). */
 const REFUND_LINES_IDS_MAX = 100;
 
@@ -365,7 +367,9 @@ export function createMedusaOrders(): Required<Pick<TallyConnector, 'listOrders'
      * Newest first. Filters on the server: status (verbatim; Medusa answers an unknown word with a 500, which rejects
      * as `server`), customerId (customer_id) and dateRange (created_at[$gte] / created_at[$lt]); search is Medusa's
      * `q`. Any other filter field is refused. An empty status matches no order, so it resolves an empty page without a request.
-     * Register filters and 1-6 digit searches go through the plugin's orders route at contract 3, which reads every sales channel from contract 4 (`allChannels=true`) and only the till's channel at contract 3 (#1125).
+     * Register filters and 1-6 digit searches go through the plugin's orders route from contract 3. The route reads every sales channel from contract 4 (`allChannels=true`) and only the till's channel at contract 3 (#1125).
+     * From contract 26, every search containing a non-digit also goes through the route, which matches line items by name or SKU (#2745).
+     * From contract 26, 7+ digits without a register filter ask both the route and admin `q` (v2 search-fields.ts, front desk ruling 19 Dec 2026).
      */
     async listOrders(context: SyncContext, query = {}) {
       assertOrderFiltersSupported(query, medusaOrderFilters(context.capabilities));
@@ -374,10 +378,10 @@ export function createMedusaOrders(): Required<Pick<TallyConnector, 'listOrders'
       const perPage = Math.max(1, Math.min(MAX_PER_PAGE, wholeNumber(query.perPage, 25)));
       const search = query.search?.trim();
       const { after, before } = query.dateRange ?? {};
-      // A registerId only gets past the filter check at contract 3, so it always has the route here.
-      if (query.registerId !== undefined || (search && DISPLAY_NUMBER.test(search) && hasOrdersRoute(context.capabilities))) {
+
+      function pluginPage(pageNumber: number): Promise<StoreOrderPage> {
         // The route clamps perPage to 1..100, needs page >= 1 (list.ts:38-48) and wants an admin user (middlewares.ts:62-64).
-        const params = new URLSearchParams({ page: String(page), perPage: String(perPage) });
+        const params = new URLSearchParams({ page: String(pageNumber), perPage: String(perPage) });
         if (search) params.set('search', search);
         if (query.status !== undefined) params.set('status', query.status);
         if (query.customerId !== undefined) params.set('customerId', query.customerId);
@@ -389,20 +393,55 @@ export function createMedusaOrders(): Required<Pick<TallyConnector, 'listOrders'
         if ((context.capabilities?.pluginContract ?? 0) >= MEDUSA_ALL_CHANNELS_PLUGIN_CONTRACT) params.set('allChannels', 'true'); // #1125: at contract 4 the route reads every sales channel, like the admin list.
         return listThroughPlugin(context, params);
       }
-      const offset = (page - 1) * perPage;
-      const params = new URLSearchParams({ limit: String(perPage), offset: String(offset), order: '-created_at', fields: ORDER_FIELDS });
-      if (search) params.set('q', search);
-      if (query.status !== undefined) params.set('status', query.status);
-      if (query.customerId !== undefined) params.set('customer_id', query.customerId);
-      if (after !== undefined) params.set('created_at[$gte]', after);
-      if (before !== undefined) params.set('created_at[$lt]', before);
-      const body = (await ordersRequest(context, '/admin/orders', params))!;
-      if (!Array.isArray(body.orders)) throw unexpected();
-      const { orders, unreadable } = readOrders(body.orders);
-      const { count } = body;
-      const counted = typeof count === 'number' && Number.isInteger(count) && count >= 0;
-      const hasMore = counted ? offset + body.orders.length < count : body.orders.length === perPage;
-      return { orders: await readRefundLines(context, orders), hasMore, ...(unreadable ? { unreadable } : {}), ...(counted ? { total: count } : {}) };
+
+      async function adminPage(pageNumber: number): Promise<StoreOrderPage> {
+        const offset = (pageNumber - 1) * perPage;
+        const params = new URLSearchParams({ limit: String(perPage), offset: String(offset), order: '-created_at', fields: ORDER_FIELDS });
+        if (search) params.set('q', search);
+        if (query.status !== undefined) params.set('status', query.status);
+        if (query.customerId !== undefined) params.set('customer_id', query.customerId);
+        if (after !== undefined) params.set('created_at[$gte]', after);
+        if (before !== undefined) params.set('created_at[$lt]', before);
+        const body = (await ordersRequest(context, '/admin/orders', params))!;
+        if (!Array.isArray(body.orders)) throw unexpected();
+        const { orders, unreadable } = readOrders(body.orders);
+        const { count } = body;
+        const counted = typeof count === 'number' && Number.isInteger(count) && count >= 0;
+        const hasMore = counted ? offset + body.orders.length < count : body.orders.length === perPage;
+        return { orders: await readRefundLines(context, orders), hasMore, ...(unreadable ? { unreadable } : {}), ...(counted ? { total: count } : {}) };
+      }
+
+      const itemSearch = (context.capabilities?.pluginContract ?? 0) >= ITEM_SEARCH_PLUGIN_CONTRACT;
+      if (query.registerId === undefined && search && /^\d+$/.test(search) && search.length > MEDUSA_DISPLAY_NUMBER_MAX_DIGITS && itemSearch) {
+        const byId = new Map<string, StoreOrder>();
+        let hasMore = false;
+        let unreadable = 0;
+        for (const readPage of [pluginPage, adminPage]) {
+          for (let current = 1; current <= page; current++) {
+            const result = await readPage(current);
+            for (const order of result.orders) {
+              if (!byId.has(order.id)) byId.set(order.id, order);
+            }
+            if (current === page) {
+              hasMore ||= result.hasMore;
+              unreadable += result.unreadable ?? 0;
+            }
+            if (!result.hasMore) break;
+          }
+        }
+        const orders = [...byId.values()].sort((a, b) => a.placedAt === b.placedAt ? 0 : a.placedAt > b.placedAt ? -1 : 1);
+        const end = page * perPage;
+        return { orders: orders.slice((page - 1) * perPage, end), hasMore: hasMore || orders.length > end, ...(unreadable ? { unreadable } : {}) };
+      }
+
+      // A registerId only gets past the filter check at contract 3, so it always has the route here.
+      // From contract 26, searches containing a non-digit also match line items (#2745).
+      if (
+        query.registerId !== undefined ||
+        (search && DISPLAY_NUMBER.test(search) && hasOrdersRoute(context.capabilities)) ||
+        (search && !/^\d+$/.test(search) && itemSearch)
+      ) return pluginPage(page);
+      return adminPage(page);
     },
 
     /** One request per id, in the order asked; an id the store does not have (404) is left out. */

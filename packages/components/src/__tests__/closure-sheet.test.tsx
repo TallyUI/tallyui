@@ -713,6 +713,19 @@ describe('#2746 per-method sales and refunds', () => {
       expect(screen.queryByTestId('closure-refunds-cash')).toBeNull();
     });
   });
+
+  it('R8: a negative refund total shows its Refunds as a plus figure', async () => {
+    const closure = await closeWithMovements(10000, [], {
+      otherTenders: { card: 1700 }, tillExpected: { cash: 10000, card: 1700 },
+    });
+    await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+      payment_methods: { card: { sales_minor: 1400, refunds_minor: -300 } },
+    } });
+    await renderClosure();
+    expect(screen.getByTestId('closure-sales-card').textContent).toBe('Sales €14.00');
+    expect(screen.getByTestId('closure-refunds-card').textContent).toBe('Refunds +€3.00');
+    expect(screen.getByTestId('closure-expected-card').textContent).toBe('Expected €17.00');
+  });
 });
 
 it('OT1: an uncounted other tender shows Not counted and its expected amount without a variance', async () => {

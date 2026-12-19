@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Platform } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { CatalogueView } from '@tallyui/pos';
@@ -71,6 +72,22 @@ describe('ViewToggle', () => {
     expect(document.activeElement).toBe(controlledGrid);
     fireEvent.keyDown(controlledGrid, { key: 'a' });
     expect(spy).not.toHaveBeenCalled();
+  });
+  it('on native leaves both radios focusable and adds no roving keys', () => {
+    const os = Platform.OS;
+    (Platform as { OS: string }).OS = 'android';
+    try {
+      const onChange = vi.fn();
+      render(<ViewToggle value="grid" onChange={onChange} />);
+      const grid = screen.getByTestId('view-toggle-grid');
+      const table = screen.getByTestId('view-toggle-table');
+      expect(grid.getAttribute('tabindex')).not.toBe('-1');
+      expect(table.getAttribute('tabindex')).not.toBe('-1');
+      fireEvent.keyDown(grid, { key: 'ArrowRight' });
+      fireEvent.keyDown(grid, { key: 'End' });
+      expect(onChange).not.toHaveBeenCalled();
+      expect(grid.getAttribute('aria-checked')).toBe('true');
+    } finally { (Platform as { OS: string }).OS = os; }
   });
   it('uses custom visible and accessible labels', () => {
     render(<ViewToggle value="grid" onChange={vi.fn()} labels={{ grid: 'Tiles', table: 'Rows' }} />);

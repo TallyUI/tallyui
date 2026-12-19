@@ -8,9 +8,9 @@ import type { SvgProps } from 'react-native-svg';
 export const ICON_NAMES = [
   'alert', 'address', 'addCustomer', 'backspace', 'calendar', 'card', 'cart', 'cartDone', 'cash', 'cashier', 'category', 'check', 'chevronDown', 'chevronLeft', 'chevronRight',
   'chevronUp',
-  'close', 'copy', 'customer', 'customers', 'desktop', 'discount', 'dragHandle', 'edit', 'filters', 'gift', 'health', 'help', 'info', 'invoice', 'lock', 'menu', 'moon', 'more',
+  'close', 'copy', 'currency', 'customer', 'customers', 'desktop', 'discount', 'dragHandle', 'edit', 'featured', 'filters', 'gift', 'health', 'help', 'info', 'invoice', 'lock', 'menu', 'moon', 'more',
   'note', 'openExternal', 'plus', 'print', 'product', 'receipt', 'refresh', 'register', 'reports', 'scan', 'search', 'settings', 'shipping', 'store', 'sun', 'support',
-  'tag', 'trash', 'viewGrid', 'viewList', 'warning',
+  'tag', 'trash', 'viewGrid', 'viewList', 'warehouse', 'warning',
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 /** One full SVG component per name, as v2's `IconSet`. It is drawn with the caller's width, height and color, and with

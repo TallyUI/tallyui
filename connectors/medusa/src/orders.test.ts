@@ -325,6 +325,7 @@ describe('Medusa order history through the plugin orders route (#1114)', () => {
   const ctx2: SyncContext = { ...context, capabilities: { orderCreate: 1, pluginContract: 2 } };
   const ctx3: SyncContext = { ...context, capabilities: { orderCreate: 1, pluginContract: 3 } };
   const ctx4: SyncContext = { ...context, capabilities: { orderCreate: 1, pluginContract: 4 } };
+  const ctx26: SyncContext = { ...context, capabilities: { orderCreate: 1, pluginContract: 26 } };
   const X = L[0];
   const Y = L[2];
   const pluginOf = (ids: string[], extra: Record<string, unknown> = { hasMore: false }) =>
@@ -486,6 +487,177 @@ describe('Medusa order history through the plugin orders route (#1114)', () => {
     const url = call(spy, 0);
     expect(path(url)).toBe(`${baseUrl}/admin/orders`);
     expect(entries(url)).toStrictEqual([['limit', '25'], ['offset', '0'], ['order', '-created_at'], ['fields', ORDER_FIELDS], ['q', 'jane']]);
+  });
+
+  it('S1 (#2745) searches by product name without a register at contract 26', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(pluginOf([]));
+    await listOrders(ctx26, { search: 'Earl Grey' });
+    expect(spy).toHaveBeenCalledOnce();
+    const url = call(spy, 0);
+    expect(path(url)).toBe(`${baseUrl}/tally/v1/orders`);
+    expect(entries(url).sort()).toStrictEqual([['allChannels', 'true'], ['page', '1'], ['perPage', '25'], ['search', 'Earl Grey']]);
+  });
+
+  it('S2 sends a trimmed SKU and the other filters through the route at contract 26', async () => {
+    const after = '2026-11-01T00:00:00.000Z';
+    const before = '2026-11-02T00:00:00.000Z';
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(pluginOf([]));
+    await listOrders(ctx26, { search: ' SHOW-MUG ', status: 'completed', customerId: 'cus_1', dateRange: { after, before } });
+    expect(spy).toHaveBeenCalledOnce();
+    const url = call(spy, 0);
+    expect(path(url)).toBe(`${baseUrl}/tally/v1/orders`);
+    expect(entries(url).sort()).toStrictEqual([
+      ['after', after], ['allChannels', 'true'], ['before', before], ['customerId', 'cus_1'],
+      ['page', '1'], ['perPage', '25'], ['search', 'SHOW-MUG'], ['status', 'completed'],
+    ]);
+  });
+
+  it('S3 reads product matches by id and returns them in the plugin’s order', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([X.id, Y.id], { hasMore: false, total: 2 }))
+      .mockResolvedValueOnce(listOf([Y, X]));
+    const page = await listOrders(ctx26, { search: 'mug' });
+    expect(page.orders.map((order) => order.id)).toStrictEqual([X.id, Y.id]);
+    expect(page.hasMore).toBe(false);
+    expect(page.total).toBe(2);
+    const second = call(spy, 1);
+    expect(path(second)).toBe(`${baseUrl}/admin/orders`);
+    expect(second.searchParams.getAll('id[]')).toStrictEqual([X.id, Y.id]);
+    expect(second.searchParams.has('q')).toBe(false);
+  });
+
+  it.each([
+    undefined,
+    { orderCreate: 1 },
+    { orderCreate: 1, pluginContract: 2 },
+    { orderCreate: 1, pluginContract: 3 },
+    { orderCreate: 1, pluginContract: 4 },
+    { orderCreate: 1, pluginContract: 25 },
+  ])('S4 keeps a word search on the admin path with capabilities %j', async (capabilities) => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(listOf([]));
+    await listOrders({ ...context, capabilities }, { search: 'Earl Grey' });
+    expect(spy).toHaveBeenCalledOnce();
+    const url = call(spy, 0);
+    expect(path(url)).toBe(`${baseUrl}/admin/orders`);
+    expect(url.searchParams.get('q')).toBe('Earl Grey');
+    expect(url.searchParams.has('search')).toBe(false);
+  });
+
+  it.each([
+    ['303', '/tally/v1/orders', 'search', '303'],
+    ['ab12', '/tally/v1/orders', 'search', 'ab12'],
+  ])('S5 sends %s to %s at contract 26', async (search, route, key, sent) => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(key === 'q' ? listOf([]) : pluginOf([]));
+    await listOrders(ctx26, { search });
+    expect(spy).toHaveBeenCalledOnce();
+    const url = call(spy, 0);
+    expect(path(url)).toBe(`${baseUrl}${route}`);
+    expect(url.searchParams.get(key)).toBe(sent);
+  });
+
+  it('U1 finds an EAN-13 through the route and also asks admin q', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([X.id]))
+      .mockResolvedValueOnce(listOf([X]))
+      .mockResolvedValueOnce(response({ status: 200, body: { orders: [], count: 0 } }));
+    const page = await listOrders(ctx26, { search: '4006381333931' });
+    expect(page.orders.map((order) => order.id)).toStrictEqual([X.id]);
+    const first = call(spy, 0);
+    expect(path(first)).toBe(`${baseUrl}/tally/v1/orders`);
+    expect(entries(first).sort()).toStrictEqual([
+      ['allChannels', 'true'], ['page', '1'], ['perPage', '25'], ['search', '4006381333931'],
+    ]);
+    const admin = call(spy, 2);
+    expect(path(admin)).toBe(`${baseUrl}/admin/orders`);
+    expect(admin.searchParams.get('q')).toBe('4006381333931');
+  });
+
+  it('U2 trims an all-digit SKU for both searches', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([X.id]))
+      .mockResolvedValueOnce(listOf([X]))
+      .mockResolvedValueOnce(response({ status: 200, body: { orders: [], count: 0 } }));
+    const page = await listOrders(ctx26, { search: ' 20481234 ' });
+    expect(page.orders.map((order) => order.id)).toStrictEqual([X.id]);
+    expect(call(spy, 0).searchParams.get('search')).toBe('20481234');
+    expect(call(spy, 2).searchParams.get('q')).toBe('20481234');
+  });
+
+  it.each(['1234567', ' 1234567 '])('U3 finds a phone or long order number %j through admin q', async (search) => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([]))
+      .mockResolvedValueOnce(response({ status: 200, body: { orders: [Y], count: 1 } }))
+      .mockResolvedValueOnce(pluginOf([]));
+    const page = await listOrders(ctx26, { search });
+    expect(page.orders.map((order) => order.id)).toStrictEqual([Y.id]);
+    expect(call(spy, 0).searchParams.get('search')).toBe('1234567');
+    expect(call(spy, 1).searchParams.get('q')).toBe('1234567');
+  });
+
+  it('U4 returns each order once, newest first, without a total', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([X.id], { hasMore: false, total: 1 }))
+      .mockResolvedValueOnce(listOf([X]))
+      .mockResolvedValueOnce(response({ status: 200, body: { orders: [Y, X], count: 2 } }))
+      .mockResolvedValueOnce(pluginOf([]));
+    const page = await listOrders(ctx26, { search: '4006381333931' });
+    expect(page.orders.map((order) => order.id)).toStrictEqual([X.id, Y.id]);
+    expect(page.total).toBeUndefined();
+    expect(page.hasMore).toBe(false);
+  });
+
+  it('U5 reads both route pages and stops at the first empty admin page for page 2', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([X.id], { hasMore: true }))
+      .mockResolvedValueOnce(listOf([X]))
+      .mockResolvedValueOnce(pluginOf([Y.id], { hasMore: false }))
+      .mockResolvedValueOnce(listOf([Y]))
+      .mockResolvedValueOnce(response({ status: 200, body: { orders: [], count: 0 } }));
+    const page = await listOrders(ctx26, { search: '4006381333931', page: 2, perPage: 1 });
+    expect(page.orders.map((order) => order.id)).toStrictEqual([Y.id]);
+    expect(page.hasMore).toBe(false);
+    expect(spy).toHaveBeenCalledTimes(5);
+    expect(call(spy, 0).searchParams.get('page')).toBe('1');
+    expect(call(spy, 2).searchParams.get('page')).toBe('2');
+    expect(call(spy, 4).searchParams.get('offset')).toBe('0');
+  });
+
+  it('U4b sorts the union newest first when admin q holds the newer order', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([Y.id]))
+      .mockResolvedValueOnce(listOf([Y]))
+      .mockResolvedValueOnce(response({ status: 200, body: { orders: [X], count: 1 } }));
+    const page = await listOrders(ctx26, { search: '4006381333931' });
+    expect(page.orders.map((order) => order.id)).toStrictEqual([X.id, Y.id]);
+  });
+
+  it('U5b reports more when the union is longer than the page though neither source has more', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([X.id], { hasMore: false }))
+      .mockResolvedValueOnce(listOf([X]))
+      .mockResolvedValueOnce(response({ status: 200, body: { orders: [Y], count: 1 } }));
+    const page = await listOrders(ctx26, { search: '4006381333931', page: 1, perPage: 1 });
+    expect(page.orders.map((order) => order.id)).toStrictEqual([X.id]);
+    expect(page.hasMore).toBe(true);
+  });
+
+  it('U6 keeps an EAN-13 on admin q alone at contract 4', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(listOf([]));
+    await listOrders(ctx4, { search: '4006381333931' });
+    expect(spy).toHaveBeenCalledOnce();
+    const url = call(spy, 0);
+    expect(path(url)).toBe(`${baseUrl}/admin/orders`);
+    expect(url.searchParams.get('q')).toBe('4006381333931');
+  });
+
+  it('U8 keeps an EAN-13 with a register filter on the route alone', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(pluginOf([]));
+    await listOrders(ctx26, { registerId: 'reg-1', search: '4006381333931' });
+    expect(spy).toHaveBeenCalledOnce();
+    const url = call(spy, 0);
+    expect(path(url)).toBe(`${baseUrl}/tally/v1/orders`);
+    expect(url.searchParams.get('search')).toBe('4006381333931');
+    expect(url.searchParams.get('registerId')).toBe('reg-1');
   });
 });
 
