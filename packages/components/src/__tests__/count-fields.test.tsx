@@ -35,3 +35,12 @@ it('CF3: labels the tender field, displays its value, and passes edits to the ca
   fireEvent.change(input, { target: { value: '22' } });
   expect(onChangeText).toHaveBeenCalledWith('22');
 });
+
+it('CF4: USD at 3 columns keys its last face and its empty fillers apart', () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  render(<DenominationGrid currency="USD" pieces={{}} onAdd={vi.fn()} />);
+
+  expect(screen.getAllByTestId(/^den-tile-/)).toHaveLength(denominations.USD.length);
+  expect(error.mock.calls.filter((args) => args.join(' ').includes('same key'))).toEqual([]);
+  error.mockRestore();
+});
