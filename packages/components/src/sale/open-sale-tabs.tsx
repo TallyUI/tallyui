@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { Animated, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import { isPartlyPaid, type OpenSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -12,9 +12,22 @@ import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { Text } from '../ui/text';
+import { centredOffset, leadingOffset, tabOffsets } from './tab-window';
 
 const AGE_TICK_MS = 60_000; // Ages tick once a minute (v2).
 const STALE_AFTER_MS = 60 * 60_000; // A sale parked for an hour is one somebody forgot (v2).
+// Below either number the window is a phone (v2 packages/components/src/lib/device.ts:15-24), as catalogue.tsx.
+const WIDE_MIN_WIDTH = 768;
+const WIDE_MIN_HEIGHT = 480;
+const SCROLL_IDLE_MS = 150; // Our own scroll is over 150 ms after its last tick: RN-web emits its final tick after 100 ms (v2 cart/tabs.tsx).
+
+type ScrollState = { active?: string | null; dragged: boolean; ours: boolean; settled: boolean; idle?: ReturnType<typeof setTimeout> };
+/** Our own scroll is in flight from scrollTo until SCROLL_IDLE_MS after its last tick (v2). */
+function holdOurs(state: ScrollState) {
+  clearTimeout(state.idle);
+  state.ours = true;
+  state.idle = setTimeout(() => { state.ours = false; }, SCROLL_IDLE_MS);
+}
 
 function useNowMs(intervalMs: number): number {
   const [now, setNow] = useState(() => Date.now());
@@ -114,6 +127,37 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
   const follow = (active: boolean) => (node: View | null) => {
     if (node && active && focusPending.current) { focusPending.current = false; node.focus?.(); }
   };
+  // v2 cart/tabs.tsx keeps the current tab in view while the strip overflows: the blank cart shows the end of the row, a phone
+  // leads with the tab before the current one when both fit (else the current one), a wide window centres it.
+  const window = useWindowDimensions();
+  const phone = window.width < WIDE_MIN_WIDTH || window.height < WIDE_MIN_HEIGHT;
+  const [rowWidth, setRowWidth] = useState(0);
+  const [contentWidth, setContentWidth] = useState(0);
+  const [tabWidths, setTabWidths] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const ids = sales.map((sale) => sale.id);
+  const measureTab = (id: string, tabWidth: number) => setTabWidths((previous) => previous.get(id) === tabWidth ? previous
+    : new Map([...[...previous].filter(([key]) => ids.includes(key)), [id, tabWidth]]));
+  const positions = tabOffsets(ids, tabWidths);
+  const currentAt = sales.findIndex((sale) => sale.current);
+  const currentId = currentAt < 0 ? null : sales[currentAt].id;
+  const at = currentId === null ? undefined : positions.get(currentId);
+  const offset = currentId === null ? Math.max(0, contentWidth - rowWidth) : at && (phone ? leadingOffset : centredOffset)({
+    rowWidth, contentWidth, tabX: at.x, tabWidth: at.width, previousX: currentAt > 0 ? positions.get(sales[currentAt - 1].id)?.x : undefined });
+  const scrollRef = useRef<ScrollView>(null);
+  // A cashier's drag holds the row until the current sale changes; on the web, whose ScrollView has no drag callbacks,
+  // a scroll tick that is not ours is the drag (v2).
+  const scroll = useRef<ScrollState>({ dragged: false, ours: false, settled: false });
+  useEffect(() => {
+    const state = scroll.current;
+    if (state.active !== currentId) { state.active = currentId; state.dragged = false; }
+    if (state.dragged || !overflowing || rowWidth <= 0 || offset === undefined) return;
+    holdOurs(state);
+    // v2: the first scroll is the strip finding its place on mount, not a move the cashier made: it lands without a slide.
+    scrollRef.current?.scrollTo({ x: offset, animated: state.settled && !reduced });
+    state.settled = true;
+  }, [currentId, offset, contentWidth, rowWidth, overflowing, reduced]);
+  useEffect(() => { const state = scroll.current; return () => clearTimeout(state.idle); }, []);
+  const onScroll = Platform.OS === 'web' ? () => { if (scroll.current.ours) holdOurs(scroll.current); else scroll.current.dragged = true; } : undefined;
   // The arrow keys step from any tab, + included: the strip is their one ancestor (v2, web only).
   const onKeyDown = Platform.OS === 'web' ? (event: { nativeEvent: KeyboardEvent; target: unknown; defaultPrevented: boolean; preventDefault: () => void }) => {
     const { key, altKey, ctrlKey, metaKey, shiftKey } = event.nativeEvent;
@@ -148,9 +192,11 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
           {showingAll ? <ChevronDownIcon size={16} className="text-muted-foreground" /> : <ChevronUpIcon size={16} className="text-muted-foreground" />}
         </Pressable>
       )}
-      <ScrollView horizontal accessibilityRole="tablist" showsHorizontalScrollIndicator={false} className="min-w-0 flex-1"
-        onLayout={(event) => { widths.current.viewport = event.nativeEvent.layout.width; report(); }}
-        onContentSizeChange={(contentWidth) => { widths.current.content = contentWidth; report(); }}>
+      <ScrollView ref={scrollRef} horizontal accessibilityRole="tablist" showsHorizontalScrollIndicator={false} className="min-w-0 flex-1"
+        onLayout={(event) => { widths.current.viewport = event.nativeEvent.layout.width; report(); setRowWidth(event.nativeEvent.layout.width); }}
+        onContentSizeChange={(content) => { widths.current.content = content; report(); setContentWidth(content); }}
+        scrollEventThrottle={16} onScroll={onScroll} onScrollBeginDrag={() => { scroll.current.dragged = true; }}
+        onMomentumScrollEnd={() => { clearTimeout(scroll.current.idle); scroll.current.ours = false; }}>
         {sales.map((sale) => {
           const awaiting = sale.awaitingStore === true;
           const partly = isPartlyPaid(sale);
@@ -162,6 +208,7 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
             // v2 cart/tabs.tsx fills tabs on hover or press. The open tab has only an underline at rest.
             <Pressable key={sale.id} testID={`open-sale-tab-${sale.id}`} ref={follow(sale.current)} accessibilityRole="tab"
               accessibilityState={{ selected: sale.current }} aria-selected={sale.current} onPress={select}
+              onLayout={(event) => measureTab(sale.id, event.nativeEvent.layout.width)}
               className={`h-full min-w-0 justify-center border-b-2 px-3 web:hover:bg-accent active:bg-accent ${sale.current ? 'border-primary' : 'border-transparent'}`}
               {...spacePressProps(select)}>
               {/* v2 tabs.tsx caps the name at max-w-52; RN-web's one-line Text sets maxWidth 100% above the class, so the 208 px also goes inline. */}

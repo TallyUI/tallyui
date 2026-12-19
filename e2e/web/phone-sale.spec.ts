@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { parityShot } from './parity-shot';
 
 // v2's register bar heads the phone sale screen and the Customer row heads the Cart tab.
@@ -135,5 +135,67 @@ test.describe('Phone sale at 390x844', () => {
     await page.getByTestId('phone-sale-open-sales-close').click();
     await expect(list).toBeHidden();
     await expect(count).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+// v2 cart/tabs.tsx keeps the current tab in view while the strip overflows: the blank cart shows the end of the row, and a
+// sale picked from the list scrolls into view. The demo's onSelect and onNew close the open-sales list.
+test.describe('Phone sale at 360x740', () => {
+  const inside = async (inner: Locator, outer: Locator) => {
+    const [a, b] = [await inner.boundingBox(), await outer.boundingBox()];
+    return !!a && !!b && a.x >= b.x - 1 && a.x + a.width <= b.x + b.width + 1;
+  };
+
+  test('the open-sale strip keeps the current tab in view, and its tabs and + close the open-sales list', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/pos/phone-sale');
+    const strip = page.getByTestId('open-sale-tabs');
+    const tablist = strip.locator('[role="tablist"]');
+    const tabs = strip.locator('[data-testid^="open-sale-tab-"][role="tab"]');
+    const newTab = page.getByTestId('new-sale-tab');
+    const ids = async () => Promise.all((await tabs.all()).map(async (tab) => (await tab.getAttribute('data-testid'))!));
+    let before: string[] = [];
+    for (let parked = 1; parked <= 6; parked += 1) {
+      before = await ids();
+      await page.getByTestId('pos-tab-products').click();
+      await page.getByTestId('product-tile-Shirt').click();
+      await page.getByTestId('pos-tab-cart').click();
+      await newTab.click();
+      await expect(tabs).toHaveCount(parked);
+    }
+    await expect(page.getByTestId('open-sales-count')).toBeVisible();
+    const last = page.getByTestId((await ids()).find((id) => !before.includes(id))!);
+
+    // The + cell widens to "+ New" (112 px) on the blank cart; measure once it has.
+    await expect.poll(async () => Math.abs((await newTab.boundingBox())!.width - 112)).toBeLessThanOrEqual(1);
+    await expect.poll(() => inside(newTab, strip)).toBe(true);
+    await expect.poll(() => inside(last, tablist)).toBe(true);
+    await strip.screenshot({ path: testInfo.outputPath('2026-12-19-tabs-visible-360.png') });
+
+    // A sale picked from the list closes it and scrolls its tab into view.
+    const firstId = (await tabs.first().getAttribute('data-testid'))!.replace('open-sale-tab-', '');
+    const first = page.getByTestId(`open-sale-tab-${firstId}`);
+    await page.getByTestId('open-sales-count').click();
+    const list = page.getByTestId('phone-sale-open-sales');
+    await expect(list).toBeVisible();
+    await page.getByTestId(`phone-sale-open-sale-${firstId}`).click();
+    await expect(list).toBeHidden();
+    await expect(first).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => inside(first, tablist)).toBe(true);
+
+    // onSelect closes the list: a tab pressed in the strip.
+    await page.getByTestId('open-sales-count').click();
+    await expect(list).toBeVisible();
+    const second = page.getByTestId((await tabs.nth(1).getAttribute('data-testid'))!);
+    await second.click();
+    await expect(list).toBeHidden();
+    await expect(second).toHaveAttribute('aria-selected', 'true');
+
+    // onNew closes the list: + pressed while a parked sale is current.
+    await page.getByTestId('open-sales-count').click();
+    await expect(list).toBeVisible();
+    await newTab.click();
+    await expect(list).toBeHidden();
+    await expect(newTab).toHaveAttribute('aria-selected', 'true');
   });
 });
