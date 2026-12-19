@@ -1,6 +1,6 @@
 import { View, Text } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { CartPanel, Button } from '@tallyui/components';
+import { CartPanel, Button, Text as UiText } from '@tallyui/components';
 
 export default function CartPanelScreen() {
   const { lines } = useLocalSearchParams<{ lines?: string }>();
@@ -32,7 +32,7 @@ export default function CartPanelScreen() {
         footer={
           <View testID="cart-footer">
             <Button testID="pay-button" size="lg">
-              <Text className="text-primary-foreground">Pay</Text>
+              <UiText>Pay</UiText>
             </Button>
           </View>
         }
