@@ -126,7 +126,7 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
         </ScrollView>
         {foot != null && foot !== false && <View testID="cashier-sheet-foot" className="flex-row flex-wrap items-center gap-4 border-t border-border px-4 py-3">{foot}</View>}
         <DialogFooter bordered className="gap-2 px-4 pb-4">
-          <Button variant="outline" className="h-11 border-destructive sm:mr-auto" testID="cashier-sheet-sign-out" disabled={signOutDisabled} onPress={onSignOut}>
+          <Button variant="outline-destructive" className="h-11 sm:mr-auto" testID="cashier-sheet-sign-out" disabled={signOutDisabled} onPress={onSignOut}>
             <Text>{t('cashier_sheet.sign_out')}</Text>
           </Button>
           {showClose && <Button variant="outline" className="h-11" testID="cashier-sheet-close" onPress={() => onOpenChange(false)}><Text>{t('common.close')}</Text></Button>}

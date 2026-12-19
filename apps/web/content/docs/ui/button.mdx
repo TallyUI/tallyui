@@ -26,9 +26,12 @@ Button uses `TextClassContext` to automatically style descendant `Text`, `Icon`,
 | `default` | `bg-primary active:opacity-90` |
 | `destructive` | `bg-destructive active:opacity-90` |
 | `outline` | `border border-input bg-background active:bg-accent` |
+| `outline-destructive` | `border border-destructive bg-card web:hover:bg-destructive active:bg-destructive` |
 | `secondary` | `bg-secondary active:opacity-80` |
 | `ghost` | `active:bg-accent` |
 | `link` | `web:underline-offset-4 web:hover:underline` |
+
+`outline-destructive` at rest draws a red border with a neutral label; on hover (web) or press it fills red with the `text-destructive-foreground` label, as WCPOS v2. Use it for a destructive action that is not the commit button.
 
 ## Sizes
 
@@ -43,7 +46,7 @@ Button uses `TextClassContext` to automatically style descendant `Text`, `Icon`,
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `variant` | `'default' \| 'destructive' \| 'outline' \| 'secondary' \| 'ghost' \| 'link'` | `'default'` | Visual style of the button |
+| `variant` | `'default' \| 'destructive' \| 'outline' \| 'outline-destructive' \| 'secondary' \| 'ghost' \| 'link'` | `'default'` | Visual style of the button |
 | `size` | `'default' \| 'sm' \| 'lg' \| 'icon'` | `'default'` | Controls height and padding |
 | `asChild` | `boolean` | `false` | When true, renders as a `Slot` instead of `Pressable`, merging props onto the child element |
 | `disabled` | `boolean` | `false` | Disables the button, applying `opacity-50` and blocking pointer events on web |
@@ -62,6 +65,7 @@ The text classes applied per variant:
 | `default` | `text-primary-foreground` |
 | `destructive` | `text-destructive-foreground` |
 | `outline` | `text-foreground` |
+| `outline-destructive` | `text-foreground`; `text-destructive-foreground` while hovered or pressed |
 | `secondary` | `text-secondary-foreground` |
 | `ghost` | `text-foreground` |
 | `link` | `text-primary` |
