@@ -310,6 +310,19 @@ it('the last closure row follows the locale', async () => {
   expect(row.textContent).not.toContain('Clôture 1 ·');
 });
 
+it('NK2: the opening amount label uses muted regular text at the base size', () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <OpenRegisterCard register={register} currency="EUR" />}
+    </RegisterHarness>,
+  );
+  const classes = renderedClasses(screen.getByTestId('open-register-amount-label'));
+  expect(classes).toEqual(expect.arrayContaining(['text-base', 'font-normal', 'text-muted-foreground']));
+  expect(classes).not.toContain('text-sm');
+  expect(classes).not.toContain('font-medium');
+  expect(classes).not.toContain('text-foreground');
+});
+
 it('omits the keypad by default', () => {
   render(
     <RegisterHarness db={db}>

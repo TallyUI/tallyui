@@ -30,14 +30,16 @@ exports[`renders RefundModal as on main 2`] = `
                   |flex-1|
                    |flex-1|
                        |flex-row justify-between gap-2|
-                          |text-foreground web:select-text text-base|
-                           |text-foreground web:select-text text-base|
+                         |text-muted-foreground|
+                          |web:select-text text-base text-muted-foreground|
+                           |web:select-text text-base text-muted-foreground|
                          refund-order-total||
                           refund-order-total|text-foreground web:select-text text-base|
                            refund-order-total|text-foreground web:select-text text-base|
                        |flex-row justify-between gap-2|
-                          |text-foreground web:select-text text-base|
-                           |text-foreground web:select-text text-base|
+                         |text-muted-foreground|
+                          |web:select-text text-base text-muted-foreground|
+                           |web:select-text text-base text-muted-foreground|
                          refund-previously-refunded||
                           refund-previously-refunded|text-foreground web:select-text text-base|
                            refund-previously-refunded|text-foreground web:select-text text-base|
@@ -122,8 +124,9 @@ exports[`renders RefundModal as on main 2`] = `
                                     |text-xs text-primary-foreground|
                                   min-target-band|absolute inset-0 items-center justify-center|
                        |gap-2|
-                          |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                            |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+                         |text-muted-foreground|
+                          |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                            |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                            |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                              refund-adjustment||
                               refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -132,8 +135,9 @@ exports[`renders RefundModal as on main 2`] = `
                           |web:select-text text-base text-muted-foreground|
                            |web:select-text text-base text-muted-foreground|
                        |gap-2|
-                          |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                            |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+                         |text-muted-foreground|
+                          |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                            |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                            |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                              refund-reason||
                               refund-reason|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -172,14 +176,16 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
       |flex-1|
        |flex-1|
            |flex-row justify-between gap-2|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+             |text-muted-foreground|
+              |web:select-text text-base text-muted-foreground|
+               |web:select-text text-base text-muted-foreground|
              refund-order-total||
               refund-order-total|text-foreground web:select-text text-base|
                refund-order-total|text-foreground web:select-text text-base|
            |flex-row justify-between gap-2|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+             |text-muted-foreground|
+              |web:select-text text-base text-muted-foreground|
+               |web:select-text text-base text-muted-foreground|
              refund-previously-refunded||
               refund-previously-refunded|text-foreground web:select-text text-base|
                refund-previously-refunded|text-foreground web:select-text text-base|
@@ -262,8 +268,9 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
                      |flex items-center justify-center text-current|
                       min-target-band|absolute inset-0 items-center justify-center|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-shipping||
                   refund-shipping|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -272,8 +279,9 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
               |web:select-text text-base text-muted-foreground|
                |web:select-text text-base text-muted-foreground|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-adjustment||
                   refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -282,8 +290,9 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
               |web:select-text text-base text-muted-foreground|
                |web:select-text text-base text-muted-foreground|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-reason||
                   refund-reason|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -335,14 +344,16 @@ exports[`renders a filled form, its confirm step and its payload as on main 4`] 
       |flex-1|
        |flex-1|
            |flex-row justify-between gap-2|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+             |text-muted-foreground|
+              |web:select-text text-base text-muted-foreground|
+               |web:select-text text-base text-muted-foreground|
              refund-order-total||
               refund-order-total|text-foreground web:select-text text-base|
                refund-order-total|text-foreground web:select-text text-base|
            |flex-row justify-between gap-2|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+             |text-muted-foreground|
+              |web:select-text text-base text-muted-foreground|
+               |web:select-text text-base text-muted-foreground|
              refund-previously-refunded||
               refund-previously-refunded|text-foreground web:select-text text-base|
                refund-previously-refunded|text-foreground web:select-text text-base|
@@ -425,8 +436,9 @@ exports[`renders a filled form, its confirm step and its payload as on main 4`] 
                      |flex items-center justify-center text-current|
                       min-target-band|absolute inset-0 items-center justify-center|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-shipping||
                   refund-shipping|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -435,8 +447,9 @@ exports[`renders a filled form, its confirm step and its payload as on main 4`] 
               |web:select-text text-base text-muted-foreground|
                |web:select-text text-base text-muted-foreground|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-adjustment||
                   refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -445,8 +458,9 @@ exports[`renders a filled form, its confirm step and its payload as on main 4`] 
               |web:select-text text-base text-muted-foreground|
                |web:select-text text-base text-muted-foreground|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-reason||
                   refund-reason|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -531,14 +545,16 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
       |flex-1|
        |flex-1|
            |flex-row justify-between gap-2|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+             |text-muted-foreground|
+              |web:select-text text-base text-muted-foreground|
+               |web:select-text text-base text-muted-foreground|
              refund-order-total||
               refund-order-total|text-foreground web:select-text text-base|
                refund-order-total|text-foreground web:select-text text-base|
            |flex-row justify-between gap-2|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+             |text-muted-foreground|
+              |web:select-text text-base text-muted-foreground|
+               |web:select-text text-base text-muted-foreground|
              refund-previously-refunded||
               refund-previously-refunded|text-foreground web:select-text text-base|
                refund-previously-refunded|text-foreground web:select-text text-base|
@@ -621,8 +637,9 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
                      |flex items-center justify-center text-current|
                       min-target-band|absolute inset-0 items-center justify-center|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-shipping||
                   refund-shipping|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -631,8 +648,9 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
               |web:select-text text-base text-muted-foreground|
                |web:select-text text-base text-muted-foreground|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-adjustment||
                   refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -641,8 +659,9 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
               |web:select-text text-base text-muted-foreground|
                |web:select-text text-base text-muted-foreground|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-reason||
                   refund-reason|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -694,14 +713,16 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
       |flex-1|
        |flex-1|
            |flex-row justify-between gap-2|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+             |text-muted-foreground|
+              |web:select-text text-base text-muted-foreground|
+               |web:select-text text-base text-muted-foreground|
              refund-order-total||
               refund-order-total|text-foreground web:select-text text-base|
                refund-order-total|text-foreground web:select-text text-base|
            |flex-row justify-between gap-2|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+             |text-muted-foreground|
+              |web:select-text text-base text-muted-foreground|
+               |web:select-text text-base text-muted-foreground|
              refund-previously-refunded||
               refund-previously-refunded|text-foreground web:select-text text-base|
                refund-previously-refunded|text-foreground web:select-text text-base|
@@ -786,8 +807,9 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
                         |text-xs text-primary-foreground|
                       min-target-band|absolute inset-0 items-center justify-center|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-adjustment||
                   refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -796,8 +818,9 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
               |web:select-text text-base text-muted-foreground|
                |web:select-text text-base text-muted-foreground|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-reason||
                   refund-reason|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -842,14 +865,16 @@ exports[`renders the untouched form as on main 2`] = `
       |flex-1|
        |flex-1|
            |flex-row justify-between gap-2|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+             |text-muted-foreground|
+              |web:select-text text-base text-muted-foreground|
+               |web:select-text text-base text-muted-foreground|
              refund-order-total||
               refund-order-total|text-foreground web:select-text text-base|
                refund-order-total|text-foreground web:select-text text-base|
            |flex-row justify-between gap-2|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+             |text-muted-foreground|
+              |web:select-text text-base text-muted-foreground|
+               |web:select-text text-base text-muted-foreground|
              refund-previously-refunded||
               refund-previously-refunded|text-foreground web:select-text text-base|
                refund-previously-refunded|text-foreground web:select-text text-base|
@@ -934,8 +959,9 @@ exports[`renders the untouched form as on main 2`] = `
                         |text-xs text-primary-foreground|
                       min-target-band|absolute inset-0 items-center justify-center|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-adjustment||
                   refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none|
@@ -944,8 +970,9 @@ exports[`renders the untouched form as on main 2`] = `
               |web:select-text text-base text-muted-foreground|
                |web:select-text text-base text-muted-foreground|
            |gap-2|
-              |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
-                |text-sm font-medium leading-none text-foreground web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70|
+             |text-muted-foreground|
+              |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
+                |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-reason||
                   refund-reason|min-w-0 flex-1 text-sm text-foreground web:outline-none|

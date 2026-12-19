@@ -46,22 +46,22 @@ describe('Tender method tiles', () => {
     expect(grid.children[0].children).toHaveLength(5);
   });
 
-  it('lays the tiles out in rows of three on a phone (v2)', () => {
+  it('lays the tiles out in rows of two on a phone (v2)', () => {
     dimensions = { ...tablet, width: 390, height: 844 };
     start(2500);
     const grid = screen.getByTestId('tender-methods');
     expect(grid.children).toHaveLength(1);
-    expect(grid.children[0].children).toHaveLength(3);
+    expect(grid.children[0].children).toHaveLength(2);
   });
 
-  it('wraps a fourth method onto a second row on a phone', () => {
+  it('fills two rows of two cells with four methods on a phone', () => {
     dimensions = { ...tablet, width: 390, height: 844 };
     const card = paymentMethodOf('external');
     start(2500, 'cash', [paymentMethodOf('cash'), card, { ...card, id: 'voucher' }, { ...card, id: 'transfer' }]);
     const grid = screen.getByTestId('tender-methods');
     expect(grid.children).toHaveLength(2);
-    expect(grid.children[0].children).toHaveLength(3);
-    expect(grid.children[1].children).toHaveLength(3);
+    expect(grid.children[0].children).toHaveLength(2);
+    expect(grid.children[1].children).toHaveLength(2);
   });
 
   it('uses five columns from 768 px', () => {
@@ -72,12 +72,12 @@ describe('Tender method tiles', () => {
     expect(grid.children[0].children).toHaveLength(5);
   });
 
-  it('uses three columns on a phone on its side (844 x 390), as v2', () => {
+  it('uses two columns on a phone on its side (844 x 390), as v2', () => {
     dimensions = { ...tablet, width: 844, height: 390 };
     start(2500);
     const grid = screen.getByTestId('tender-methods');
     expect(grid.children).toHaveLength(1);
-    expect(grid.children[0].children).toHaveLength(3);
+    expect(grid.children[0].children).toHaveLength(2);
   });
 
   it('uses five columns at 768 x 480', () => {
@@ -104,12 +104,16 @@ describe('Tender method tiles', () => {
 });
 
 describe('tenderTileColumns', () => {
-  it('gives a phone window three columns, whatever the grid width', () => {
+  it('gives a phone window two columns, whatever the grid width', () => {
     for (const window of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
-      expect(tenderTileColumns(window)).toBe(3);
-      expect(tenderTileColumns(window, 0)).toBe(3);
-      expect(tenderTileColumns(window, 1000)).toBe(3);
+      expect(tenderTileColumns(window)).toBe(2);
+      expect(tenderTileColumns(window, 0)).toBe(2);
+      expect(tenderTileColumns(window, 1000)).toBe(2);
     }
+  });
+
+  it('gives a 360 x 780 phone two columns (v2 TileGrid columns={phone ? 2 : 5})', () => {
+    expect(tenderTileColumns({ width: 360, height: 780 }, 328)).toBe(2);
   });
 
   it('gives a wide window five columns before the grid is measured', () => {

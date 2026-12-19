@@ -266,7 +266,8 @@ describe('Menu rows at v2 MenuRow size (MENU-ROW-44)', () => {
     const { getByTestId, getByText } = fixture();
     for (const [id, name] of [['row-check', 'Check'], ['row-radio', 'Radio']] as const) {
       const row = renderedClasses(getByTestId(id));
-      expect(row).toEqual(expect.arrayContaining(['min-h-11', 'pl-8', 'pr-2.5', 'rounded-md', 'text-base']));
+      expect(row).toEqual(expect.arrayContaining(['min-h-11', 'px-2.5', 'rounded-md', 'text-base', 'gap-2']));
+      expect(row).not.toContain('pl-8');
       expect(row).not.toContain('pr-2');
       expect(row).not.toContain('text-sm');
       const text = renderedClasses(getByText(name));
@@ -288,5 +289,23 @@ describe('Menu rows at v2 MenuRow size (MENU-ROW-44)', () => {
     const label = renderedClasses(getByTestId('row-label'));
     expect(label).toEqual(expect.arrayContaining(['px-2.5', 'text-sm', 'font-semibold']));
     expect(label).not.toContain('px-2');
+  });
+
+  it("MR5 both panels are v2's min-w-50", () => {
+    const { getByTestId } = fixture();
+    for (const id of ['row-panel', 'row-subpanel']) {
+      const panel = renderedClasses(getByTestId(id));
+      expect(panel).toContain('min-w-50');
+      expect(panel).not.toContain('min-w-[8rem]');
+    }
+  });
+
+  it("MR6 the sub trigger draws v2's trailing chevron and a gap-2 row", () => {
+    const { getByTestId } = fixture();
+    expect(renderedClasses(getByTestId('row-sub'))).toContain('gap-2');
+    const chevron = getByTestId('row-sub').querySelector('svg');
+    expect(chevron).not.toBeNull();
+    expect(chevron?.getAttribute('width')).toBe('18');
+    expect(getByTestId('row-item').querySelector('svg')).toBeNull();
   });
 });

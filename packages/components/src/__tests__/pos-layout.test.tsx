@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { Text } from 'react-native';
 import { POSLayout } from '../layout/pos-layout';
 
@@ -62,6 +62,56 @@ describe('POSLayout', () => {
     );
     expect(screen.getByText('Browse')).toBeDefined();
     expect(screen.queryByTestId('pos-tab-bar')).toBeNull();
+  });
+
+  describe('cartHeadSlot', () => {
+    const browse = <Text testID="browse-pane">Products</Text>;
+    const cart = <Text testID="cart-pane">Cart Items</Text>;
+    const head = <Text testID="cart-head">Bar</Text>;
+
+    it('CH1: split puts the head above the cart and outside the browse column', () => {
+      render(<POSLayout layout="split" browseSlot={browse} cartSlot={cart} cartHeadSlot={head} />);
+      const column = screen.getByTestId('pos-cart-column');
+      const bar = within(column).getByTestId('cart-head');
+      const pane = within(column).getByTestId('cart-pane');
+      expect(bar.compareDocumentPosition(pane) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByTestId('pos-column-fade').contains(bar)).toBe(false);
+    });
+
+    it('CH2: split keeps the head in the cart column at tender', () => {
+      render(<POSLayout layout="split" browseSlot={browse} cartSlot={cart} cartHeadSlot={head}
+        renderCheckout={() => <Text>Tender</Text>} />);
+      expect(within(screen.getByTestId('pos-cart-column')).getByTestId('cart-head')).toBeDefined();
+      expect(screen.getByTestId('pos-checkout-column')).toBeDefined();
+    });
+
+    it.each(['top', 'bottom'] as const)('CH3: stacked %s tabs ignore the head on both tabs', (tabBar) => {
+      render(<POSLayout layout="stacked" tabBar={tabBar} browseSlot={browse} cartSlot={cart} cartHeadSlot={head} />);
+      expect(screen.queryByTestId('cart-head')).toBeNull();
+      fireEvent.click(screen.getByText('Cart'));
+      expect(screen.getByTestId('cart-pane')).toBeDefined();
+      expect(screen.queryByTestId('cart-head')).toBeNull();
+    });
+
+    it('CH3: stacked checkout ignores the head', () => {
+      render(<POSLayout layout="stacked" browseSlot={browse} cartSlot={cart} cartHeadSlot={head}
+        renderCheckout={() => <Text>Tender</Text>} />);
+      expect(screen.queryByTestId('cart-head')).toBeNull();
+    });
+
+    it.each([
+      ['split', 'top'], ['stacked', 'top'], ['stacked', 'bottom'],
+    ] as const)('CH4: omitted, undefined and null heads have identical markup (%s, %s)', (layout, tabBar) => {
+      const props = { layout, tabBar, browseSlot: browse, cartSlot: cart };
+      const { container } = render(<POSLayout {...props} />);
+      if (layout === 'split') {
+        expect(screen.queryByTestId('pos-cart-column-body')).toBeNull();
+        expect(screen.getByTestId('cart-pane').parentElement).toBe(screen.getByTestId('pos-cart-column'));
+      }
+      const markup = container.innerHTML;
+      expect(render(<POSLayout {...props} cartHeadSlot={undefined} />).container.innerHTML).toBe(markup);
+      expect(render(<POSLayout {...props} cartHeadSlot={null} />).container.innerHTML).toBe(markup);
+    });
   });
 
   describe('renderCheckout (v2 pos-columns.tsx:118-162)', () => {

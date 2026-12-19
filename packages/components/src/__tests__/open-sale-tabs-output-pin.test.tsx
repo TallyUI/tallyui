@@ -24,7 +24,7 @@ describe('OpenSaleTabs output pin', () => {
       sale('f', { paidMinor: 1000, balanceDueMinor: 1250 }),
       sale('g', { awaitingStore: true, paidMinor: 2250, balanceDueMinor: 0 }),
       sale('h', { awaitingStore: true, balanceDueMinor: 2250 }),
-      sale('i', { parkedAt: '2026-12-19T07:00:00Z' }),
+      sale('i', { openedAt: '2026-12-19T07:00:00Z' }),
       sale('j', { current: true, paidMinor: 1000, balanceDueMinor: 1250 }),
     ];
     const { container, unmount } = render(<OpenSaleTabs currency="EUR" onSelect={vi.fn()} onNew={vi.fn()} sales={sales} />);

@@ -33,6 +33,16 @@ On a phone, `tabBar="bottom"` puts WCPOS v2's Products / Cart tab bar at the foo
 />
 ```
 
+On a wide screen, put the register bar in `cartHeadSlot` so the catalogue starts at the top of the screen. The bar stays above the cart at tender. On a phone, use `headerSlot` for the bar.
+
+```tsx
+<POSLayout
+  cartHeadSlot={<RegisterBar {...barProps} />}
+  browseSlot={<Catalogue {...catalogueProps} />}
+  cartSlot={<Cart sale={sale} />}
+/>
+```
+
 At tender, `renderCheckout` is WCPOS v2's checkout column: its result takes the products column's place and the catalogue unmounts. In the split layout the cart stays beside it, so the cart can draw the tender ledger; in the stacked layout it is the whole body, with no tabs, so the pane draws its own ledger:
 
 ```tsx
@@ -52,6 +62,7 @@ In the split layout the column fades in over 200 ms (v2's crossfade) each time c
 | `browseSlot` | `ReactNode` | required | Product browsing content |
 | `cartSlot` | `ReactNode` | required | Shopping cart content |
 | `headerSlot` | `ReactNode` | --- | Optional top header bar |
+| `cartHeadSlot` | `ReactNode` | --- | Drawn at the top of the split layout's cart column, above `cartSlot`, as WCPOS v2's register bar heads its cart column. The stacked layout ignores it. |
 | `layout` | `'split' \| 'stacked'` | auto | Force a layout mode instead of using the breakpoint |
 | `breakpoint` | `number` | `768` | Width threshold for switching between split and stacked |
 | `className` | `string` | --- | Override container styles |
@@ -67,3 +78,4 @@ In the split layout the column fades in over 200 ms (v2's crossfade) each time c
 | `browseSlot` | Main product browsing area (left side in split, first tab in stacked); unmounted while `renderCheckout` is set (in split, once its 200 ms fade-out ends) |
 | `cartSlot` | Cart panel (right side in split, second tab in stacked); in stacked, not rendered while `renderCheckout` is set |
 | `headerSlot` | Top bar rendered above the layout with a bottom border |
+| `cartHeadSlot` | Header above the cart in split layout, including at tender |

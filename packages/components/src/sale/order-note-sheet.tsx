@@ -141,7 +141,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
           <View testID="order-tax-exempt-row" className="flex-row items-center justify-between gap-3">
             <View className="min-w-0 flex-1 gap-1">
               <Label nativeID="order-tax-exempt-label" className={KEY_LABEL}>{t('common.tax_exempt')}</Label>
-              <Text className="text-sm text-muted-foreground">{t('pos_cart.tax_exempt_hint')}</Text>
+              <Text testID="order-tax-exempt-hint" className="text-xs text-muted-foreground">{t('pos_cart.tax_exempt_hint')}</Text>
             </View>
             <Switch testID="order-tax-exempt-switch" accessibilityLabel={t('common.tax_exempt')} accessibilityLabelledBy="order-tax-exempt-label"
               checked={taxExempt.checked} onCheckedChange={taxExempt.onCheckedChange} />
@@ -164,7 +164,9 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
         </View> : null}
         {customFields ? <View className="gap-2" testID="order-custom-fields">
           {customFields.entries.some((entry) => !entry.key.startsWith('_')) || draft !== null ?
-            <Label testID="order-custom-fields-heading" nativeID="order-custom-fields-label">{t('common.custom_fields')}</Label> : null}
+            <View className="pt-2">
+              <Text testID="order-custom-fields-heading" nativeID="order-custom-fields-label" role="heading" aria-level={2} className="text-base font-semibold text-foreground">{t('common.custom_fields')}</Text>
+            </View> : null}
           {customFields.entries.map((entry, index) => entry.key.startsWith('_') ? null :
             <View key={entry.key} className="flex-row items-center gap-3">
               <Text className={phone ? 'flex-1 text-sm text-muted-foreground' : 'w-32 shrink-0 text-sm text-muted-foreground'} testID={`order-custom-field-key-${index}`}>{entry.key}</Text>

@@ -30,6 +30,19 @@ afterEach(async () => {
 
 const confirmButton = () => screen.getByTestId('movement-confirm') as HTMLButtonElement;
 
+it('NK2: the movement reason label uses muted regular text at the base size', () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <MovementSheet register={register} type="paid_in" currency="EUR" onOpenChange={vi.fn()} />}
+    </RegisterHarness>,
+  );
+  const classes = renderedClasses(screen.getByTestId('movement-reason-label'));
+  expect(classes).toEqual(expect.arrayContaining(['text-base', 'font-normal', 'text-muted-foreground']));
+  expect(classes).not.toContain('text-sm');
+  expect(classes).not.toContain('font-medium');
+  expect(classes).not.toContain('text-foreground');
+});
+
 it('will not record a movement the server would refuse for a blank reason', () => {
   render(
     <RegisterHarness db={db}>
