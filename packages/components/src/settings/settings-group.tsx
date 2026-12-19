@@ -3,6 +3,7 @@ import { Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
 
+import { draws } from '../lib/draws';
 import { SettingsFlatContext } from './flat-context';
 
 export interface SettingsGroupProps extends Omit<ViewProps, 'children'> {
@@ -31,8 +32,9 @@ export function SettingsGroup({ title, description, children, className, titleCl
         {description ? <Text className={cn('text-xs text-muted-foreground', descriptionClassName)}>{description}</Text> : null}
         {status ? <Text className={cn('mt-2 text-xs text-muted-foreground', statusClassName)}>{status}</Text> : null}
       </View>
-      {/* A group with nothing in it, such as Printers while loading, shows its header and no empty card, as v2's section does. */}
-      {children != null && children !== false && (variant === 'flat'
+      {/* A group with nothing in it, such as Printers while loading, shows its header and no empty card, as v2's section does.
+          Children that draw nothing (an empty array or fragment) get no card either. */}
+      {draws(children) && (variant === 'flat'
         ? <SettingsFlatContext.Provider value={true}><View>{children}</View></SettingsFlatContext.Provider>
         : <SettingsFlatContext.Provider value={false}>
             <View className="rounded-lg border border-border bg-card">{children}</View>

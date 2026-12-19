@@ -60,6 +60,20 @@ describe('ProductFilterBar', () => {
       'filter-chip-category', 'filter-chip-tag', 'filter-chip-brand', 'filter-chip-group-facet']);
   });
 
+  it('(PF1) keeps the in-stock chip when the accessory disappears and returns', () => {
+    const props = { value: DEFAULT_PRODUCT_FILTERS, onChange: vi.fn() };
+    const accessory = <Text testID="bar-accessory">Saved</Text>;
+    const { rerender } = render(<ProductFilterBar {...props} accessory={accessory} />);
+    const chip = screen.getByTestId('filter-chip-inStock');
+    expect(screen.getByTestId('product-filter-bar-accessory')).toBeTruthy();
+    rerender(<ProductFilterBar {...props} accessory={[]} />);
+    expect(screen.queryByTestId('product-filter-bar-accessory')).toBeNull();
+    expect(screen.getByTestId('filter-chip-inStock')).toBe(chip);
+    rerender(<ProductFilterBar {...props} accessory={accessory} />);
+    expect(screen.getByTestId('product-filter-bar-accessory')).toBeTruthy();
+    expect(screen.getByTestId('filter-chip-inStock')).toBe(chip);
+  });
+
   it('renders the same row for an empty accessory as for an omitted one', () => {
     // React draws nothing for these values anyway: this pins that no wrapper is drawn around an absent accessory.
     const props = { value: DEFAULT_PRODUCT_FILTERS, onChange: vi.fn() };

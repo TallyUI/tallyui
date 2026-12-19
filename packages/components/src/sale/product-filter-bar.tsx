@@ -7,6 +7,7 @@ import { Text as MenuText } from '../ui/text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { XIcon } from '../ui/icon/x-icon';
 import { useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { reasonDisabledProps } from '../lib/reason-disabled';
 
 export type { FilterOption };
@@ -62,7 +63,7 @@ export interface ProductFilterBarProps {
   onTermPress?: (chip: TermChip) => void;
   /** Drawn at the end of the chip row, after the term pills and inside the same horizontal scroll (or the wrapped row with `wrap`): e.g. the app's
    *  saved filter buttons and its Save as / Customise controls (v2's quick filters). The app stores and applies them
-   *  through the bar's own props. At 'variations' it is dimmed and inert as one block. An empty accessory (`false`, `null`, `''`) draws nothing.
+   *  through the bar's own props. At 'variations' it is dimmed and inert as one block. An accessory that draws nothing (`null`, a boolean, `''`, `0`, an empty array or fragment) draws no wrapper.
    *  Pass elements, not bare text or numbers: React Native needs text inside `<Text>`. */
   accessory?: ReactNode;
   /** Draw the pills in a wrapping row (flex-row flex-wrap gap-2) instead of the horizontal scroll. Default false. */
@@ -225,7 +226,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
     <>
       {entries.map((entry) => entry.kind === 'chip' ? chipNode(entry.chip) : groupNode(entry.group))}
       {reason ? <Text id={hintId} className="hidden">{reason}</Text> : null}
-      {accessory != null && typeof accessory !== 'boolean' && accessory !== '' ? (
+      {draws(accessory) ? (
         <View ref={markInert} testID="product-filter-bar-accessory" aria-disabled={drilled || undefined} pointerEvents={drilled ? 'none' : 'auto'}
           accessibilityElementsHidden={drilled} importantForAccessibility={drilled ? 'no-hide-descendants' : 'auto'}
           className={cn('flex-row gap-2', wrap && 'flex-wrap', drilled && 'opacity-45')}>{accessory}</View>

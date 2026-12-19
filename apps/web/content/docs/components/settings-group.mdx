@@ -26,7 +26,7 @@ Wraps a set of SettingsRow children in a bordered card with a section title and 
 |------|------|---------|-------------|
 | `title` | `string` | required | Section heading text |
 | `description` | `string` | --- | Secondary description below the title |
-| `children` | `ReactNode` | required | SettingsRow items or other content |
+| `children` | `ReactNode` | required | SettingsRow items or other content; children that draw nothing (`null`, `false`, an empty array or fragment) leave the header without an empty card |
 | `variant` | `'card' \| 'flat'` | `'card'` | `card` boxes the children in a bordered card. `flat` draws no box: the header drops its side padding, and so do the `SettingsRow`s inside it, so the title and rows line up as on WCPOS v2's settings page. The flat header has no padding and its title is 14 px, as v2's section heading, and each row is v2's 44 px line with 4 px above and below. The page card, the dividers between sections, and the padding of children that are not rows are left to the host. A row's own `className` (for example `px-4`) still wins, and a card group nested in a flat one pads its rows again |
 | `titleClassName` | `string` | --- | Classes merged after the default title text classes |
 | `descriptionClassName` | `string` | --- | Classes merged after the default description text classes |

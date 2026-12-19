@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Text } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ORDER_META_MAX } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
@@ -333,6 +334,37 @@ describe('OrderNoteSheet', () => {
     expect(screen.queryByTestId('order-note-print')).toBeNull();
     expect(screen.queryByTestId('order-note-footer')).toBeNull();
     expect(screen.getByTestId('order-note-close')).toBeTruthy();
+  });
+
+  it.each([[], <></>, false, true, '', 0].map(actions => ({ actions })))('(ON1) shows only Close for $actions without Print', ({ actions }) => {
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} actions={actions} /><PortalHost /></>);
+    expect(screen.queryByTestId('order-note-footer')).toBeNull();
+    expect(screen.queryByTestId('order-note-actions')).toBeNull();
+    expect(screen.getByTestId('order-note-close')).toBeTruthy();
+  });
+
+  it.each([[], <></>].map(actions => ({ actions })))('(ON2) keeps the Print footer without an actions box for $actions', ({ actions }) => {
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} onPrint={vi.fn()} actions={actions} /><PortalHost /></>);
+    expect(screen.getByTestId('order-note-footer')).toBeTruthy();
+    expect(screen.getByTestId('order-note-print')).toBeTruthy();
+    expect(screen.queryByTestId('order-note-actions')).toBeNull();
+  });
+
+  it('(ON3) keeps Close and Print when actions disappear and return', () => {
+    const props = { value: '', onChangeText: vi.fn(), onOpenChange: vi.fn(), onPrint: vi.fn() };
+    const actions = <Text testID="void">Void</Text>;
+    const { rerender } = render(<><OrderNoteSheet {...props} actions={actions} /><PortalHost /></>);
+    const close = screen.getByTestId('order-note-close');
+    const print = screen.getByTestId('order-note-print');
+    expect(screen.getByTestId('order-note-actions')).toBeTruthy();
+    rerender(<><OrderNoteSheet {...props} actions={[]} /><PortalHost /></>);
+    expect(screen.queryByTestId('order-note-actions')).toBeNull();
+    expect(screen.getByTestId('order-note-close')).toBe(close);
+    expect(screen.getByTestId('order-note-print')).toBe(print);
+    rerender(<><OrderNoteSheet {...props} actions={actions} /><PortalHost /></>);
+    expect(screen.getByTestId('order-note-actions')).toBeTruthy();
+    expect(screen.getByTestId('order-note-close')).toBe(close);
+    expect(screen.getByTestId('order-note-print')).toBe(print);
   });
 
   it('P2 Print closes the sheet, then calls onPrint', { timeout: 20_000 }, () => {

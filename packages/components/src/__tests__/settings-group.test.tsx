@@ -56,6 +56,24 @@ describe('SettingsGroup', () => {
     expect(card()).toBeNull();
   });
 
+  it.each([[], <></>].map(children => ({ children })))('(SG1) draws the title without a card for $children', ({ children }) => {
+    render(<SettingsGroup title="General">{children}</SettingsGroup>);
+    expect(screen.getByText('General')).toBeDefined();
+    expect(card()).toBeNull();
+  });
+
+  it('(SG2) keeps the title when the card disappears and returns', () => {
+    const { rerender } = render(<SettingsGroup title="General"><Text>child</Text></SettingsGroup>);
+    const title = screen.getByText('General');
+    expect(card()).not.toBeNull();
+    rerender(<SettingsGroup title="General">{[]}</SettingsGroup>);
+    expect(card()).toBeNull();
+    expect(screen.getByText('General')).toBe(title);
+    rerender(<SettingsGroup title="General"><Text>child</Text></SettingsGroup>);
+    expect(card()).not.toBeNull();
+    expect(screen.getByText('General')).toBe(title);
+  });
+
   it('with children, draws the card', () => {
     render(<SettingsGroup title="Printers"><Text>row</Text></SettingsGroup>);
     expect(card()).not.toBeNull();
