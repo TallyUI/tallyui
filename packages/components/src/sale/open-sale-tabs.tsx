@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { Animated, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import { isPartlyPaid, type OpenSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
 import { spacePressProps } from '../lib/space-press';
+import { useIsPhone } from '../lib/use-is-phone';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { useShortcut } from '../shell/shortcuts';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
@@ -15,9 +16,6 @@ import { Text } from '../ui/text';
 import { AGE_TICK_MS, STALE_AFTER_MS, saleStatus, useNowMs, who } from './open-sale-text';
 import { centredOffset, leadingOffset, tabOffsets } from './tab-window';
 
-// Below either number the window is a phone (v2 packages/components/src/lib/device.ts:15-24), as catalogue.tsx.
-const WIDE_MIN_WIDTH = 768;
-const WIDE_MIN_HEIGHT = 480;
 const SCROLL_IDLE_MS = 150; // Our own scroll is over 150 ms after its last tick: RN-web emits its final tick after 100 ms (v2 cart/tabs.tsx).
 
 type ScrollState = { active?: string | null; dragged: boolean; ours: boolean; settled: boolean; idle?: ReturnType<typeof setTimeout> };
@@ -118,8 +116,8 @@ export function OpenSaleTabs({ sales, currency, ageWarningAfterMs = STALE_AFTER_
   };
   // v2 cart/tabs.tsx keeps the current tab in view while the strip overflows: the blank cart shows the end of the row, a phone
   // leads with the tab before the current one when both fit (else the current one), a wide window centres it.
-  const window = useWindowDimensions();
-  const phone = window.width < WIDE_MIN_WIDTH || window.height < WIDE_MIN_HEIGHT;
+  // v2's useIsPhone: under 768 wide or 480 tall (the layout viewport on web, so an on-screen keyboard does not flip it).
+  const phone = useIsPhone();
   const [rowWidth, setRowWidth] = useState(0);
   const [contentWidth, setContentWidth] = useState(0);
   const [tabWidths, setTabWidths] = useState<ReadonlyMap<string, number>>(() => new Map());

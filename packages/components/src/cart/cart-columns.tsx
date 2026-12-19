@@ -29,14 +29,10 @@ export const CART_PICKING_QUANTITY = { head: 'w-48 flex-none items-center px-2',
 
 /** Under this cart width the Price column folds away, so the item name keeps room to read. */
 const PRICE_COLUMN_MIN_WIDTH = 300;
-/** A window narrower or shorter than this is a phone, which has no Price column either. */
-const WIDE_MIN_WIDTH = 768;
-const WIDE_MIN_HEIGHT = 480;
 
-/** Whether the Price column shows. An unmeasured cart (`cartWidth` undefined) counts as wide. */
-export function cartShowsPrice({ cartWidth, windowWidth, windowHeight }:
-  { cartWidth?: number; windowWidth: number; windowHeight: number }): boolean {
-  return (cartWidth ?? Infinity) >= PRICE_COLUMN_MIN_WIDTH && windowWidth >= WIDE_MIN_WIDTH && windowHeight >= WIDE_MIN_HEIGHT;
+/** Whether the Price column shows. An unmeasured cart (`cartWidth` undefined) counts as wide. A phone (useIsPhone) has no Price column, as v2's cart table. */
+export function cartShowsPrice({ cartWidth, phone }: { cartWidth?: number; phone: boolean }): boolean {
+  return !phone && (cartWidth ?? Infinity) >= PRICE_COLUMN_MIN_WIDTH;
 }
 
 /**

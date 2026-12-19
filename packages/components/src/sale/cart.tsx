@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { buildReceiptData, capturedMinor, displayLineTotalMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
 import type { useSale } from '@tallyui/pos';
 import type { SaleRemoval } from '@tallyui/pos';
@@ -21,6 +21,7 @@ import { CheckoutTitle } from './checkout-title';
 import { Notice, ShoppingCartIcon } from '../ui';
 import { TextClassContext } from '@tallyui/primitives';
 import { useT } from '../i18n';
+import { useIsPhone } from '../lib/use-is-phone';
 import { useShortcut } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
 import { DiscardPayBack } from './discard-pay-back';
@@ -196,8 +197,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const pay = `min-h-12 flex-1 justify-center rounded-md bg-primary px-4 py-3 ${!order.lineItems.length ? 'opacity-50' : ''}`;
   // The Price column folds on a narrow cart or a phone window (v2's rule), in the heads and every line alike.
   const [cartWidth, setCartWidth] = useState<number>();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const showPrice = cartShowsPrice({ cartWidth, windowWidth, windowHeight });
+  const phone = useIsPhone();
+  const showPrice = cartShowsPrice({ cartWidth, phone });
   // The price popover needs the Price column; on a narrow cart the Price action and form stay.
   const pricePopover = lineEditor === 'popover' && canEditPrice && showPrice;
   // A line's price write, from the Price form or the price popover; the reason is passed only to onPriceChange.
