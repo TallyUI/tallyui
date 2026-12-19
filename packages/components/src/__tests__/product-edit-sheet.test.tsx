@@ -341,6 +341,8 @@ describe('ProductEditSheet', () => {
       expect(close.textContent).toBe('Close');
       expect(byId('tabs').compareDocumentPosition(foot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(ownClassName(foot).split(' ')).toEqual(expect.arrayContaining(['border-t', 'sm:justify-between', 'px-4']));
+      expect(ownClassName(slot).split(' ')).toEqual(expect.arrayContaining(['sm:flex-row', 'sm:flex-wrap']));
+      expect(ownClassName(slot).split(' ')).not.toContain('flex-row');
       cleanup();
     }
   });

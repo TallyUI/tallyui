@@ -342,7 +342,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
       }]} />
       {footer !== undefined && footer !== null && footer !== false ? (
         <DialogFooter bordered testID={id('footer')} className="gap-2 px-4 pb-4 sm:items-center sm:justify-between">
-          <View testID={id('footer-slot')} className="flex-row flex-wrap gap-2">{footer}</View>
+          <View testID={id('footer-slot')} className="gap-2 sm:flex-row sm:flex-wrap">{footer}</View>
           <DialogClose asChild>
             <Button variant="outline" className="h-11" testID={id('footer-close')}><Text>{t('common.close')}</Text></Button>
           </DialogClose>

@@ -241,4 +241,6 @@ test('on a phone the foot stacks Close above Sync', async ({ page }) => {
   const closeBox = (await page.getByTestId('product-edit-sheet-footer-close').boundingBox())!;
   const syncBox = (await page.getByTestId('products-edit-sync').boundingBox())!;
   expect(closeBox.y).toBeLessThan(syncBox.y);
+  expect(Math.abs(syncBox.width - closeBox.width)).toBeLessThan(2);
+  expect(Math.abs(syncBox.x - closeBox.x)).toBeLessThanOrEqual(1);
 });
