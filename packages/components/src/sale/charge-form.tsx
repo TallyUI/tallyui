@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { normalizeMoneyText, ORDER_CUSTOM_LINE_SKU_MAX, ORDER_NAME_MAX, useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
 import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { moneyInputText } from '../lib/money-input';
 import { spacePressProps } from '../lib/space-press';
+import { useIsPhone } from '../lib/use-is-phone';
 import { DialogFooter } from '../ui/dialog';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -60,9 +61,6 @@ const SKU_LABEL_ID = 'charge-form-sku-label';
 const METHOD_LABEL_ID = 'charge-form-method-label';
 const INCLUDES_TAX_LABEL_ID = 'charge-form-includes-tax-label';
 const TAX_LABEL_ID = 'charge-form-tax-label';
-/** WCPOS v2's useIsPhone (property-row): a window narrower than 768 or shorter than 480 is a phone; there the dialog's keys stack above their fields. */
-const WIDE_MIN_WIDTH = 768;
-const WIDE_MIN_HEIGHT = 480;
 
 /** v2 tax-select.tsx: the Tax select's values live in two namespaces, `status:none` and `class:<id>` (`class:` is No class). */
 const NOT_TAXABLE = 'status:none';
@@ -91,7 +89,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   pricesIncludeTax, shippingMethods, virtual, downloadable, skuMaxLength = ORDER_CUSTOM_LINE_SKU_MAX, onApply, onClose }: ChargeFormProps) {
   // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   useShortcutBlock(true);
-  const { width, height } = useWindowDimensions();
+  const isPhone = useIsPhone();
   const currencySymbol = useCurrencySymbol();
   const format = useMoneyFormat();
   const t = useT();
@@ -163,7 +161,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   const toggleIncludesTax = () => setIncludesTax(!includesTax);
   const toggleNoTax = () => setNoTax(!noTax);
   const dialog = layout === 'dialog';
-  const phone = dialog && (width < WIDE_MIN_WIDTH || height < WIDE_MIN_HEIGHT);
+  const phone = dialog && isPhone;
   const keyClass = dialog ? 'font-normal text-muted-foreground' : undefined;
   const taxRow = dialog && !storeShipping && showClasses;
   const taxValue = showNoTax && noTax ? { value: NOT_TAXABLE, label: t('pos_cart.no_tax') }

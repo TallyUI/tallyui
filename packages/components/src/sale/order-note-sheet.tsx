@@ -5,9 +5,10 @@
 // packages/components/src/dialog/index.tsx (DialogFooter).
 // The exemption reason fields are TallyUI's own; v2 has none.
 import { useState, type JSX, type ReactNode } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { ORDER_META_KEY_MAX, ORDER_META_MAX, ORDER_NOTE_MAX } from '@tallyui/core';
 import { useT } from '../i18n';
+import { useIsPhone } from '../lib/use-is-phone';
 import { RecordTabs } from '../record/record-tabs';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { PlusIcon } from '../ui/icon/plus-icon';
@@ -61,10 +62,6 @@ export interface OrderNoteSheetProps {
   actions?: ReactNode;
 }
 
-/** v2's one layout boundary, as AppShell: a window under 768 wide or under 480 tall is a phone, one on its side (844 x 390) included. */
-const WIDE_MIN_WIDTH = 768;
-const WIDE_MIN_HEIGHT = 480;
-
 /** v2's form row (note.jpg): the label in a 128 px column left of its field, 12 px apart; stacked on a phone. */
 function FieldRow({ phone, testID, label, children }: { phone: boolean; testID: string; label: ReactNode; children: ReactNode }): JSX.Element {
   return <View testID={testID} className={phone ? 'gap-2' : 'flex-row items-start gap-3'}>
@@ -112,8 +109,7 @@ function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children
 
 export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxExempt, taxExemptReason, customFields, json, onPrint, side = 'left', actions }: OrderNoteSheetProps): JSX.Element {
   const t = useT();
-  const { width, height } = useWindowDimensions();
-  const phone = width < WIDE_MIN_WIDTH || height < WIDE_MIN_HEIGHT;
+  const phone = useIsPhone();
   const name = label ?? t('common.customer_note');
   const [draft, setDraft] = useState<{ key: string; value: string } | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
