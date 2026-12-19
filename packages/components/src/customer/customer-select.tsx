@@ -41,7 +41,7 @@ export interface CustomerSelectProps<Doc = any> extends Omit<VStackProps, 'child
  * are passed in.
  *
  * Built on top of the Select primitive for proper accessibility
- * semantics (combobox role, option roles, aria-expanded, aria-checked).
+ * semantics (combobox role, option roles, aria-expanded, aria-selected).
  *
  * ```tsx
  * <CustomerSelect

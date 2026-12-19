@@ -58,9 +58,30 @@ describe('Select', () => {
     expect(screen.getByTestId('item-apple').getAttribute('role')).toBe('option');
   });
 
-  it('content has list role', () => {
+  it('content has listbox role', () => {
     renderSelect({ defaultOpen: true });
-    expect(screen.getByTestId('content').getAttribute('role')).toBe('list');
+    expect(screen.getByTestId('content').getAttribute('role')).toBe('listbox');
+  });
+
+  it('SLR-1 exposes the open content as a listbox', () => {
+    renderSelect({ defaultOpen: true, defaultValue: { value: 'banana', label: 'Banana' } });
+    expect(screen.getByRole('listbox')).toBe(screen.getByTestId('content'));
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+
+  it('SLR-2 reports aria-selected and omits aria-checked on both options', () => {
+    renderSelect({ defaultOpen: true, defaultValue: { value: 'banana', label: 'Banana' } });
+    const banana = screen.getByTestId('item-banana');
+    const apple = screen.getByTestId('item-apple');
+    expect(banana.getAttribute('aria-selected')).toBe('true');
+    expect(apple.getAttribute('aria-selected')).toBe('false');
+    expect(banana.hasAttribute('aria-checked')).toBe(false);
+    expect(apple.hasAttribute('aria-checked')).toBe(false);
+  });
+
+  it('SLR-3 exposes Banana as the selected option', () => {
+    renderSelect({ defaultOpen: true, defaultValue: { value: 'banana', label: 'Banana' } });
+    expect(screen.getByRole('option', { selected: true })).toBe(screen.getByTestId('item-banana'));
   });
 
   it('closes after item selection', () => {

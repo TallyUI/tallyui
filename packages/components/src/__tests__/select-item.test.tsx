@@ -44,7 +44,7 @@ describe('SelectItem', () => {
       expect(screen.getByTestId(`item-${item.value}`).textContent).toBe(item.label);
     }
     const chosen = screen.getByRole('option', { name: 'B' });
-    expect(chosen.getAttribute('aria-checked')).toBe('true');
+    expect(chosen.getAttribute('aria-selected')).toBe('true');
     expect(chosen.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   });
 

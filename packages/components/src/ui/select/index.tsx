@@ -85,7 +85,7 @@ const SelectContent = React.forwardRef<
     const node = contentRef.current;
     if (Platform.OS !== 'web' || !open || !mounted || !node) return;
     const returnTarget = document.activeElement;
-    const selected = node.querySelector<HTMLElement>('[role="option"][aria-checked="true"]:not([aria-disabled="true"])');
+    const selected = node.querySelector<HTMLElement>('[role="option"][aria-selected="true"]:not([aria-disabled="true"])');
     (selected ?? node).focus({ preventScroll: true });
     return () => {
       const active = document.activeElement;
@@ -196,7 +196,7 @@ const SelectItem = React.forwardRef<
       ) : (
         <>
           {/* v2's leading check on the chosen row (monorepo menu-row/index.tsx:74-79), in the pl-8
-              slot; inset-y-0 keeps it centred on a taller row. Decorative: aria-checked says it. */}
+              slot; inset-y-0 keeps it centred on a taller row. Decorative: aria-selected says it. */}
           <View className="absolute inset-y-0 left-2 w-4 items-center justify-center" pointerEvents="none">
             <SelectPrimitive.ItemIndicator>
               <CheckIcon size={16} />
