@@ -269,6 +269,20 @@ describe('OpenSaleTabs age', () => {
     expect(screen.queryByTestId('open-sale-tab-d-age')).toBeNull();
   });
 
+  it('ageWarningAfterMs moves the threshold', () => {
+    const props = { currency: 'EUR', onSelect: vi.fn(), onNew: vi.fn() };
+    const sales = [
+      sale('a', { parkedAt: '2026-11-17T11:30:00Z' }),
+      sale('b', { parkedAt: '2026-11-17T11:55:00Z' }),
+    ];
+    const { rerender } = render(<OpenSaleTabs {...props} sales={sales} ageWarningAfterMs={10 * 60_000} />);
+    expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe('1 h');
+    expect(screen.queryByTestId('open-sale-tab-b-age')).toBeNull();
+
+    rerender(<OpenSaleTabs {...props} sales={[sale('a', { parkedAt: '2026-11-17T10:00:00Z' })]} ageWarningAfterMs={3 * 3_600_000} />);
+    expect(screen.queryByTestId('open-sale-tab-a-age')).toBeNull();
+  });
+
   it('rounds to the nearest hour', () => {
     renderTabs([sale('a', { parkedAt: '2026-11-17T09:20:00Z' })]);
     expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe('3 h');

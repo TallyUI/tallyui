@@ -28,10 +28,10 @@ function holdOurs(state: ScrollState) {
   state.idle = setTimeout(() => { state.ours = false; }, SCROLL_IDLE_MS);
 }
 
-function staleAge(parkedAt: string | undefined, nowMs: number, t: ReturnType<typeof useT>): string | null {
+function staleAge(parkedAt: string | undefined, nowMs: number, t: ReturnType<typeof useT>, threshold: number): string | null {
   if (!parkedAt) return null;
   const parsed = Date.parse(parkedAt);
-  if (Number.isNaN(parsed) || nowMs - parsed < STALE_AFTER_MS) return null;
+  if (Number.isNaN(parsed) || nowMs - parsed < threshold) return null;
   return t('pos_cart.stale_hours', { hours: Math.round((nowMs - parsed) / 3_600_000) });
 }
 
@@ -39,6 +39,9 @@ function staleAge(parkedAt: string | undefined, nowMs: number, t: ReturnType<typ
 export interface OpenSaleTabsProps {
   sales: OpenSale[];
   currency: string;
+  /** How long a parked sale waits before its tab adds its age in the warning colour, in ms. Default one hour (v2
+   * STALE_AFTER_MS); pass the same value as OpenSalesList's `ageWarningAfterMs`. */
+  ageWarningAfterMs?: number;
   onSelect: (id: string) => void;
   onNew: () => void;
   /** Called when + is pressed on the blank cart, where `onNew` is not called (+ is already the blank cart's place).
@@ -61,7 +64,7 @@ export interface OpenSaleTabsProps {
  * The open sales as cart tabs (v2 cart/tabs.tsx): who, then the awaiting store or Partly paid status, or else the total. The open sale's
  * tab is underlined even when it is the only one; a blank cart has no tab, the + cell is its tab and reads "New".
  */
-export function OpenSaleTabs({ sales, currency, onSelect, onNew, onNewWhenBlank, onOverflowChange, onShowAll, showingAll = false, className }: OpenSaleTabsProps): JSX.Element {
+export function OpenSaleTabs({ sales, currency, ageWarningAfterMs = STALE_AFTER_MS, onSelect, onNew, onNewWhenBlank, onOverflowChange, onShowAll, showingAll = false, className }: OpenSaleTabsProps): JSX.Element {
   const t = useT();
   const formatMoney = useFormatMoney();
   const now = useNowMs(AGE_TICK_MS);
@@ -185,7 +188,7 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onNewWhenBlank,
         {sales.map((sale) => {
           const awaiting = sale.awaitingStore === true;
           const partly = isPartlyPaid(sale);
-          const age = staleAge(sale.parkedAt, now, t);
+          const age = staleAge(sale.parkedAt, now, t, ageWarningAfterMs);
           const status = saleStatus(sale, t, formatMoney, currency)?.label;
           const select = () => onSelect(sale.id);
           return (

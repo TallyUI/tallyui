@@ -72,4 +72,4 @@ The current row is selected and takes focus when the list opens. Pressing it or 
 | `onClose` | `() => void` | required | Called after any row press or when the close button is pressed |
 | `ageWarningAfterMs` | `number` | `3600000` | Time in milliseconds before the age takes the warning colour |
 | `className` | `string` | — | Classes merged onto the root, for example `absolute inset-0` |
-| `testID` | `string` | `open-sales-list` | Test id of the list's root |
+| `testID` | `string` | `open-sales-list` | Test id of the root; child ids derive from it, such as `{testID}-close` and `{testID}-row-{id}`, and keep the `open-sales-` prefix without it |
