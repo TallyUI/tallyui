@@ -10,12 +10,12 @@ export default function IconButtonScreen() {
         <VStack className="gap-3">
           <Text className="text-lg font-bold">Variants</Text>
           <HStack className="gap-2">
-            <IconButton variant="default">
+            <IconButton variant="default" testID="icon-button-default" accessibilityLabel="Save">
               <Icon>
                 <Text>S</Text>
               </Icon>
             </IconButton>
-            <IconButton variant="destructive">
+            <IconButton variant="destructive" testID="icon-button-destructive" accessibilityLabel="Delete">
               <Icon>
                 <Text>X</Text>
               </Icon>
@@ -25,7 +25,7 @@ export default function IconButtonScreen() {
                 <Text>...</Text>
               </Icon>
             </IconButton>
-            <IconButton variant="secondary">
+            <IconButton variant="secondary" testID="icon-button-secondary" accessibilityLabel="Add">
               <Icon>
                 <Text>+</Text>
               </Icon>
@@ -88,7 +88,7 @@ export default function IconButtonScreen() {
                 <Text>S</Text>
               </Icon>
             </IconButton>
-            <IconButton variant="destructive" disabled>
+            <IconButton variant="destructive" disabled testID="icon-button-destructive-disabled" accessibilityLabel="Delete">
               <Icon>
                 <Text>X</Text>
               </Icon>

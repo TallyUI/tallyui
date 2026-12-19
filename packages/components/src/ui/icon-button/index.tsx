@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Pressable, type PressableProps } from 'react-native';
 import { Slot } from '@tallyui/primitives';
+import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { cva, type VariantProps } from 'class-variance-authority';
 
@@ -10,10 +11,11 @@ const iconButtonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary active:opacity-90',
-        destructive: 'bg-destructive active:opacity-90',
+        // v2's primary, destructive and secondary use a tinted glyph with a 15% wash on hover and press, never a filled square. Its secondary is muted-foreground.
+        default: 'web:hover:bg-primary/15 active:bg-primary/15',
+        destructive: 'web:hover:bg-destructive/15 active:bg-destructive/15',
         outline: 'border border-input bg-card web:hover:bg-accent active:bg-accent',
-        secondary: 'bg-secondary active:opacity-80',
+        secondary: 'web:hover:bg-muted-foreground/15 active:bg-muted-foreground/15',
         ghost: 'web:hover:bg-accent active:bg-accent',
       },
       size: {
@@ -33,11 +35,13 @@ type IconButtonProps = PressableProps & VariantProps<typeof iconButtonVariants> 
   asChild?: boolean;
 };
 
+const glyphTints: Partial<Record<NonNullable<IconButtonProps['variant']>, string>> = { default: 'text-primary', destructive: 'text-bad', secondary: 'text-muted-foreground' };
 const IconButton = React.forwardRef<React.ComponentRef<typeof Pressable>, IconButtonProps>(
   function IconButton({ className, variant, size, asChild = false, disabled, ...props }, ref) {
     const Component = asChild ? Slot : Pressable;
+    const tint = variant && glyphTints[variant];
 
-    return (
+    const button = (
       <Component
         ref={ref}
         role="button"
@@ -50,6 +54,7 @@ const IconButton = React.forwardRef<React.ComponentRef<typeof Pressable>, IconBu
         {...props}
       />
     );
+    return tint ? <TextClassContext.Provider value={tint}>{button}</TextClassContext.Provider> : button;
   }
 );
 

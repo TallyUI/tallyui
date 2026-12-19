@@ -24,15 +24,15 @@ IconButton is a streamlined alternative to `Button` when you only need to displa
 
 ## Variants
 
-| Variant | Class |
-|---------|-------|
-| `default` | `bg-primary active:opacity-90` |
-| `destructive` | `bg-destructive active:opacity-90` |
-| `outline` | `border border-input bg-card web:hover:bg-accent active:bg-accent` |
-| `secondary` | `bg-secondary active:opacity-80` |
-| `ghost` | `web:hover:bg-accent active:bg-accent` |
+| Variant | Class | Glyph |
+|---------|-------|-------|
+| `default` | `web:hover:bg-primary/15 active:bg-primary/15` | `text-primary` |
+| `destructive` | `web:hover:bg-destructive/15 active:bg-destructive/15` | `text-bad` |
+| `outline` | `border border-input bg-card web:hover:bg-accent active:bg-accent` | - |
+| `secondary` | `web:hover:bg-muted-foreground/15 active:bg-muted-foreground/15` | `text-muted-foreground` |
+| `ghost` | `web:hover:bg-accent active:bg-accent` | - |
 
-All variants are `rounded-lg`; `ghost` and `outline` wash with the accent on web hover as well as on press.
+All variants are `rounded-lg`; `default`, `destructive` and `secondary` have no surface at rest, tint their glyph and wash 15 % of their colour on web hover and press, as WCPOS v2; `ghost` and `outline` wash with the accent.
 
 ## Sizes
 
@@ -60,7 +60,7 @@ Plus all React Native `PressableProps` (`onPress`, `onLongPress`, `accessibility
 |-|--------|------------|
 | Default variant | `default` | `ghost` |
 | Sizes | `default`, `sm`, `lg`, `icon` | `sm`, `md`, `lg` |
-| TextClassContext | Yes -- cascades text/icon colors | No |
+| TextClassContext | Yes -- cascades text/icon colors | Tinted variants only |
 | Typical children | `<Text>` + optional `<Icon>` | `<Icon>` only |
 
 If you need text-color cascading inside an icon-only button, use `<Button size="icon">` instead.
