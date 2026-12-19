@@ -21,9 +21,9 @@ beforeEach(async () => {
 });
 afterEach(async () => { await db.remove(); });
 
-function sale(): Order {
+function sale(quantity = 1): Order {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext });
-  builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: 1000, currency: 'EUR' } });
+  builder.addLine({ productId: 'p', name: 'Item', quantity, unitPrice: { amount: 1000, currency: 'EUR' } });
   builder.addPayment({ method: 'external', amountMinor: 400, status: 'pending', takenAt: '2026-11-21T10:15:00.000Z' });
   builder.addPayment({ method: 'cash', amountMinor: 600 });
   return builder.getSnapshot();
@@ -227,6 +227,38 @@ describe('recorded parked discard', () => {
 describe('T10 parkedBy stamp in the draft data', () => {
   const stored = async (id: string) => (await db.order_drafts.findOne(id).exec())!.data;
   const summary = async (id: string) => (await firstValueFrom(parkedOrderSummaries$(db.order_drafts))).find((row) => row.id === id)!;
+
+  it("lists the draft's openedAt and lines from its data", async () => {
+    const order = sale(2);
+    const id = await writeOrderDraft(db.order_drafts, {
+      ...order, createdAt: '2026-11-21T09:00:00.000Z', updatedAt: '2026-11-21T11:30:00.000Z',
+    });
+    const row = await summary(id);
+    expect(row.openedAt).toBe('2026-11-21T09:00:00.000Z');
+    expect(row.lines).toEqual([{ name: 'Item', quantity: 2 }]);
+
+    await writeOrderDraft(db.order_drafts, { ...order, lineItems: [] });
+    expect((await summary(id)).lines).toEqual([]);
+
+    await db.order_drafts.insert({ id: 'bad', data: 'not json' });
+    const bad = await summary('bad');
+    expect(bad).not.toHaveProperty('openedAt');
+    expect(bad).not.toHaveProperty('lines');
+  });
+
+  it('a malformed line drops only itself, not the other extras', async () => {
+    const order = sale();
+    await db.order_drafts.insert({
+      id: 'mixed',
+      data: JSON.stringify({ ...order, lineItems: [order.lineItems[0], null, 7, { name: 'Ghost' }], parkedBy: 'alice' }),
+    });
+    const row = await summary('mixed');
+    expect(row.parkedBy).toBe('alice');
+    expect(row.paidMinor).toBe((await summary(await writeOrderDraft(db.order_drafts, order))).paidMinor);
+    expect(row.paidMinor).toBeGreaterThan(0);
+    expect(row.lines).toEqual([{ name: 'Item', quantity: 1 }]);
+    expect(row.openedAt).toBe(order.createdAt);
+  });
 
   it('lists the billing name only when the guest draft has one', async () => {
     const named = await writeOrderDraft(db.order_drafts, {

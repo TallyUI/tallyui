@@ -38,6 +38,43 @@ describe('openSales', () => {
     expect(sales[2].parkedAt).toBeUndefined();
   });
 
+  it("carries openedAt from the current order's createdAt and a parked draft's openedAt", () => {
+    const order = {
+      id: '3', createdAt: '2026-12-19T09:00:00.000Z', lineItems: [{ name: 'Beanie', quantity: 1 }],
+    } as unknown as Order;
+    const [parked, undated, current] = openSales(order, [
+      { id: '1', itemCount: 1, totalMinor: 2250, source: 'local',
+        openedAt: '2026-12-19T08:00:00.000Z', parkedAt: '2026-12-19T08:30:00.000Z' },
+      { id: '2', itemCount: 1, totalMinor: 1800, source: 'local', parkedAt: '2026-12-19T08:45:00.000Z' },
+    ]);
+    expect(current.openedAt).toBe('2026-12-19T09:00:00.000Z');
+    expect(parked.openedAt).toBe('2026-12-19T08:00:00.000Z');
+    expect(parked.parkedAt).toBe('2026-12-19T08:30:00.000Z');
+    expect(parked.openedAt).not.toBe(parked.parkedAt);
+    expect(undated).not.toHaveProperty('openedAt');
+  });
+
+  it("carries the lines' names and quantities", () => {
+    const order = {
+      id: '3', lineItems: [{ name: 'Beanie', quantity: 2, productId: 'p' }, { name: 'Cap', quantity: 1 }],
+    } as unknown as Order;
+    const lines = [{ name: 'Scarf', quantity: 3 }];
+    const [parked, missing, current] = openSales(order, [
+      { id: '1', itemCount: 1, totalMinor: 2250, parkedAt: '', source: 'local', lines },
+      { id: '2', itemCount: 1, totalMinor: 1800, parkedAt: '', source: 'local' },
+    ]);
+    expect(current.lines).toEqual([{ name: 'Beanie', quantity: 2 }, { name: 'Cap', quantity: 1 }]);
+    expect(parked.lines).toEqual(lines);
+    expect(missing).not.toHaveProperty('lines');
+  });
+
+  it('a current sale with no lines (a fee only) has empty lines', () => {
+    const order = {
+      id: '1', lineItems: [], fees: [{ id: 'f', name: 'Delivery', amountMinor: 500 }],
+    } as unknown as Order;
+    expect(openSales(order, [])[0].lines).toEqual([]);
+  });
+
   it("T10: carries a draft's parkedBy; an unstamped draft and the current sale have none", () => {
     const order = { id: '3', lineItems: [{ name: 'Beanie' }], totalMinor: 1800, paidMinor: 0, balanceDueMinor: 1800, customer: null } as unknown as Order;
     const parked: ParkedOrderSummary[] = [

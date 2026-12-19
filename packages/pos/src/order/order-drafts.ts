@@ -40,6 +40,10 @@ export interface ParkedOrderSummary {
   paidMinor?: number;
   balanceDueMinor?: number;
   firstItem?: string;
+  /** When the sale was opened: the saved order's `createdAt` (ISO), read from the draft's data (v2 ages a cart from `date_created_gmt`). Absent when the data cannot be read or has no non-empty string `createdAt`. */
+  openedAt?: string;
+  /** The saved order's line items as name and quantity, in cart order (v2 cartContents' lines); `[]` for a draft with no lines. Absent when the data cannot be read or `lineItems` is not an array. */
+  lines?: { name: string; quantity: number }[];
   /** T10: the `cashierRef` of the cashier who last parked it, read from the draft's data; absent on a draft written without one (before T10, OrderManager, a reopened order), which every cashier sees. */
   parkedBy?: string;
   /** U3 (b): set on a demoted live draft: the session it was taken in and when it was last saved; the UI labels it an unfinished sale. */
@@ -139,13 +143,17 @@ function restorePartial({ method, status: legStatus, partial }: Payment): Pick<P
   return {};
 }
 
-function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'balanceDueMinor' | 'firstItem' | 'billingName' | 'parkedBy' | 'unfinished'> {
+function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'balanceDueMinor' | 'firstItem' | 'billingName' | 'parkedBy' | 'unfinished' | 'openedAt' | 'lines'> {
   try {
     const saved = savedDraft(data);
     const billingName = addressPersonName(saleAddresses({ customer: saved.customer ?? null, addresses: saved.addresses }).billing);
     const { parkedBy } = saved as { parkedBy?: unknown };
     const unfinished = unfinishedRecord(data);
     return { paidMinor: capturedMinor(saved.payments ?? []), balanceDueMinor: saved.balanceDueMinor, firstItem: saved.lineItems?.[0]?.name,
+      ...(typeof saved.createdAt === 'string' && saved.createdAt ? { openedAt: saved.createdAt } : {}),
+      ...(Array.isArray(saved.lineItems) ? { lines: saved.lineItems
+        .filter(line => line !== null && typeof line === 'object' && typeof line.name === 'string' && Number.isFinite(line.quantity))
+        .map(({ name, quantity }) => ({ name, quantity })) } : {}),
       ...(billingName ? { billingName } : {}),
       ...(unfinished ? { unfinished } : {}),
       ...(typeof parkedBy === 'string' && parkedBy ? { parkedBy } : {}) };
