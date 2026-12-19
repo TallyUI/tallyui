@@ -250,6 +250,14 @@ test.describe('Phone cart head', () => {
       }
       const priyaPin = (await pin.boundingBox())!;
       expect(priyaPin.x + priyaPin.width).toBeLessThanOrEqual((await add.boundingBox())!.x);
+      // A long name truncates in the chip and the controls on the right stay put.
+      await chip.boundingBox();
+      const priyaAdd = (await add.boundingBox())!;
+      const priyaSettings = (await settings.boundingBox())!;
+      expect(priyaAdd.x + priyaAdd.width).toBeLessThanOrEqual(priyaSettings.x);
+      expect(priyaSettings.x + priyaSettings.width).toBeLessThanOrEqual(viewport.width);
+      expect(Math.abs(priyaAdd.x - addBox.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(priyaSettings.x - settingsBox.x)).toBeLessThanOrEqual(1);
       await expect(page.getByRole('button', { name: 'Order discount' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Add charge' })).toHaveCount(0);
 
