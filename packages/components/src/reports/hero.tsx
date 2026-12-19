@@ -159,7 +159,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
       <Pressable ref={pill} testID="hero-compare" accessibilityRole="button" accessibilityState={{ expanded: compareOpen }} aria-expanded={compareOpen}
         onPress={() => setCompareOpen(!compareOpen)}
         className="min-h-11 flex-row items-center self-start rounded-full border border-border bg-card px-3 active:opacity-80">
-        <Text className="text-sm text-foreground">{label}</Text>
+        <Text className="text-base text-foreground">{label}</Text>
       </Pressable>
       {compareOpen && (
         <View testID="hero-compare-menu" className="rounded-md border border-border bg-card py-1">
@@ -173,7 +173,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
               accessibilityState={{ checked: filters.compare === compare }} aria-checked={filters.compare === compare}
               onPress={choose} {...spacePressProps(choose)}
               className={cn('px-3 py-2', filters.compare === compare && 'bg-muted')}>
-              <Text className="text-sm text-foreground">{compareLabel({ ...filters, compare }, t, locale)}</Text>
+              <Text className="text-base text-foreground">{compareLabel({ ...filters, compare }, t, locale)}</Text>
             </Pressable>;
           })}
         </View>
@@ -181,7 +181,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
     </View>
   ) : (
     <View testID="hero-compare" className="min-h-11 flex-row items-center self-start rounded-full border border-border bg-card px-3 opacity-60">
-      <Text className="text-sm text-foreground">{label}</Text>
+      <Text className="text-base text-foreground">{label}</Text>
     </View>
   );
 
