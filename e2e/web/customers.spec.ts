@@ -9,11 +9,11 @@ let errors: string[] = [];
 const DEMO = readFileSync('apps/demo/app/pos/customers.tsx', 'utf8');
 const TOTAL = (DEMO.slice(DEMO.indexOf('const ROWS'), DEMO.indexOf('];', DEMO.indexOf('const ROWS'))).match(/\['/g) ?? []).length;
 
-// At 1280 wide the list is v2's table. It starts 129 px down, inside the card; under the card is the 34 px count caption.
+// At 1280 wide the list is v2's table. It starts 133 px down, inside the card; under the card is the 34 px count caption.
 // Its 38 px head and ten rows (93 px with a four-line address, 112 px with five) are 1039 px tall. The list loads its next
-// page at once while the rows come within a tenth of its height of filling it (#1881): from 1173 high (a 945 px list) page
+// page at once while the rows come within a tenth of its height of filling it (#1881): from 1177 high (a 945 px list) page
 // 2 loads at once. Before its first layout the list goes by the window's width, so at 1280 the first frame is already the
-// table. At 640 the list is 412 px: the table overflows it by 627 px, more than 41.2, so 10, 20, 25 come by scrolling.
+// table. At 640 the list is 408 px: the table overflows it by 631 px, more than 40.8, so 10, 20, 25 come by scrolling.
 // customers-fill.spec.ts covers the rows-fit case at 1300.
 test.use({ viewport: { width: 1280, height: 640 } });
 test.beforeEach(async ({ page }) => {
@@ -55,6 +55,11 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   // The search row's padding sets both card gutters. The card's left edge meets the search field's bordered frame.
   const box = (await card.boundingBox())!;
   const search = (await page.getByTestId('customers-list-search').locator('..').boundingBox())!;
+  const root = (await page.getByTestId('customers-list').boundingBox())!;
+  // v2's 12 px page gutter from the rail's right edge; the demo has no rail, so the list's left edge is that edge.
+  expect(Math.abs(search.x - root.x - 12)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.x - root.x - 12)).toBeLessThanOrEqual(1);
+  expect(Math.abs((root.x + root.width) - (box.x + box.width) - 12)).toBeLessThanOrEqual(1);
   expect(Math.abs(box.x - search.x)).toBeLessThanOrEqual(1);
   expect(Math.abs((page.viewportSize()!.width - (box.x + box.width)) - box.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(box.y - (search.y + search.height) - 12)).toBeLessThanOrEqual(1);
