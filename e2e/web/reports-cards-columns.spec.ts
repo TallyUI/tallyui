@@ -14,22 +14,28 @@ for (const [width, height] of [[1280, 800], [1000, 800], [360, 740]] as const) {
     await expect(section).toBeVisible();
     await expect(page.getByTestId('card-payments')).toBeVisible();
 
-    const box = await section.boundingBox();
-    expect(box).not.toBeNull();
-    const W = box?.width ?? 0;
-    const expected = W >= 1000 ? 3 : W >= 600 ? 2 : 1;
-    // Cards in document order with their page tops.
-    const cards = await section.evaluate((el, pattern) => {
-      const id = new RegExp(pattern);
-      return Array.from(el.querySelectorAll('[data-testid^="card-"]'))
-        .filter((card) => id.test(card.getAttribute('data-testid') ?? ''))
-        .map((card) => ({ id: card.getAttribute('data-testid'), top: card.getBoundingClientRect().top }));
-    }, CARD_ID);
-    expect(cards.length).toBeGreaterThan(expected);
-    if (expected === 1) expect(cards.slice(0, 2).map((card) => card.id)).toEqual(['card-orders', 'card-payments']);
-    const first = cards.slice(0, expected);
-    for (const card of first) expect(Math.abs(card.top - first[0].top), card.id ?? '').toBeLessThanOrEqual(1);
-    expect(cards[expected].top).toBeGreaterThan(first[0].top + 1);
+    let W = 0;
+    let expected = 0;
+    let cards: { id: string | null; top: number }[] = [];
+    // Retry the read: the section's onLayout relayout (3 to 2 columns at 1000x800) lands after first paint.
+    await expect(async () => {
+      const box = await section.boundingBox();
+      expect(box).not.toBeNull();
+      W = box?.width ?? 0;
+      expected = W >= 1000 ? 3 : W >= 600 ? 2 : 1;
+      // Cards in document order with their page tops.
+      cards = await section.evaluate((el, pattern) => {
+        const id = new RegExp(pattern);
+        return Array.from(el.querySelectorAll('[data-testid^="card-"]'))
+          .filter((card) => id.test(card.getAttribute('data-testid') ?? ''))
+          .map((card) => ({ id: card.getAttribute('data-testid'), top: card.getBoundingClientRect().top }));
+      }, CARD_ID);
+      expect(cards.length).toBeGreaterThan(expected);
+      if (expected === 1) expect(cards.slice(0, 2).map((card) => card.id)).toEqual(['card-orders', 'card-payments']);
+      const first = cards.slice(0, expected);
+      for (const card of first) expect(Math.abs(card.top - first[0].top), card.id ?? '').toBeLessThanOrEqual(1);
+      expect(cards[expected].top).toBeGreaterThan(first[0].top + 1);
+    }).toPass({ timeout: 5_000 });
 
     await testInfo.attach(`reports-cols-${width}.json`, {
       body: JSON.stringify({ viewport: [width, height], width: W, columns: expected, cards }, null, 2), contentType: 'application/json',
