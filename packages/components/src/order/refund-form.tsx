@@ -39,7 +39,7 @@ export interface RefundFormProps {
   /**
    * The store's unrounded line values (UnroundedRefundBasis, #2495): with it the lines are priced under the floor of their unrounded value
    * and the refund that returns the last unit takes what is left of what was paid; refundTaxOf gets the same basis. A basis priceRefund
-   * refuses (an id not on the order, a malformed figure, a gross more than one minor unit per unit from the line's paid figure) refuses the form.
+   * refuses (an id not on the order, a malformed figure, a gross more than one minor unit per unit from the line's paid figure) refuses the form unless a matching ready quote prices it.
    * Set the basis's refundedMinor when earlier refunds on the order were priced any other way; without it a refund of units worth under one minor unit can return 0.
    * Set the basis's paidMinor to the order's line money when the store rounds the order total once rather than line by line.
    * Omit it and the form prices as before.
@@ -51,7 +51,7 @@ export interface RefundFormProps {
    * Own-payment-only mode (`originalMethod.only`): the emptying refund's remainder share, signed, in minor units, when the store prices
    * the last units at the money left (#2026). Added to the refund total the form shows and sends (`totalMinor`) on the refund that takes every
    * line's whole remaining quantity; never folded into `adjustmentMinor` or sent as `cashRoundingMinor`. Ignored outside only-mode and on
-   * any other refund. A value that is not a safe integer refuses the form. Default 0.
+   * any other refund. A value that is not a safe integer refuses the form unless a matching ready quote prices it. Default 0.
    * When the share applies, `extra.tax` is absent, so the Z flags the refund's tax as partial (#2029).
    */
   remainderShareMinor?: number;
@@ -85,6 +85,9 @@ export interface RefundFormProps {
    * the total and the sent `totalMinor` are the quote's totalMinor, and `extra.tax` is the quote's tax. Any other quote shows
    * priceRefund's figure marked Estimate and disables confirming; a matching `refused` quote shows its message and a matching `failed`
    * one offers Retry. With a quote the local "at most" check is skipped, and a ready quote whose lines are all stock-only confirms at 0.
+   * A matching ready quote also lifts the local pricing refusals (a basis priceRefund refuses, a basis with a remainder share, missing sold
+   * figures, a remainder share that is not a safe integer); the shipping cap, nothing chosen, a total not above 0, the reason, the
+   * own-payment-only cash rounding refusal and the offline guard still apply.
    * Omit it and the form prices as before.
    */
   quote?: RefundQuote;
@@ -182,13 +185,15 @@ export function RefundForm({
     && ready.lines.every((line) => line.stockOnly);
   const shownTotalMinor = ready !== undefined ? ready.totalMinor as number : totalMinor;
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof shownTotalMinor === 'number' && shownTotalMinor > 0 && shownTotalMinor % cashIncrementMinor! !== 0;
-  const invalid = basisRefused ? t('refund_form.invalid_basis')
-    : unroundedBasis !== undefined && remainderMinor !== 0 ? t('refund_form.invalid_basis')
+  // #2744: with a matching ready quote the store is the pricer, so the local pricer's own refusals give way to its figure.
+  const localPricing = ready === undefined;
+  const invalid = localPricing && basisRefused ? t('refund_form.invalid_basis')
+    : localPricing && unroundedBasis !== undefined && remainderMinor !== 0 ? t('refund_form.invalid_basis')
     : ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')
-    : ownPaymentOnly && !Number.isSafeInteger(remainderShareMinor) ? t('refund_form.invalid_remainder')
+    : localPricing && ownPaymentOnly && !Number.isSafeInteger(remainderShareMinor) ? t('refund_form.invalid_remainder')
     : typeof shippingMinor === 'string' ? saleErrorText(t, shippingMinor)
     : typeof adjustmentMinor === 'string' ? saleErrorText(t, adjustmentMinor)
-    : missingSoldFigures ? t('refund_form.invalid_update_plugin', { name: lines.find((line) => line.id === missingSoldFigures.orderLineId)!.name })
+    : localPricing && missingSoldFigures ? t('refund_form.invalid_update_plugin', { name: lines.find((line) => line.id === missingSoldFigures.orderLineId)!.name })
     : shippingMinor > refundableShippingMinor ? t('refund_form.invalid_shipping_max', { amount: fmt(refundableShippingMinor) })
     : priced.lines.length === 0 && shippingMinor === 0 && adjustmentMinor === 0 ? t('refund_form.invalid_nothing')
     : !stockOnly && shownTotalMinor! <= 0 ? t('refund_form.invalid_not_positive')
