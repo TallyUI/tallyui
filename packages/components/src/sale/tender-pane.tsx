@@ -93,18 +93,20 @@ export interface TenderPaneProps {
 
 /** order.create's bound on `payments[].reference`, in UTF-16 units. */
 const REFERENCE_MAX = 255;
-/** v2 tender-pane.tsx: five method tiles a row (TileGrid columns), three on a phone (WCPOS wiki register-screen.md: "five per row, three on the phone"). */
+/** v2 tender-pane.tsx:514-515 uses `TileGrid columns={phone ? 2 : 5}` for two columns on a phone so six gateways' names fit in three rows, never an ellipsis. */
 const TILE_COLUMNS = 5;
-const PHONE_TILE_COLUMNS = 3;
+const PHONE_TILE_COLUMNS = 2;
+/** The 768 px tablet's checkout column needs three tiles a row (#2180). This differs from v2, which uses only the window size. */
+const NARROW_GRID_TILE_COLUMNS = 3;
 /** v2's one layout boundary, as AppShell: a window under 768 wide or under 480 tall is a phone, one on its side (844 x 390) included. */
 const WIDE_MIN_WIDTH = 768;
 const WIDE_MIN_HEIGHT = 480;
 /** A conservative floor for a tile: at 79 px "Sent when back online" wraps to three lines (#2180); a 320 px phone's 91 px tiles keep it to two. */
 const TILE_MIN_WIDTH = 96;
-/** Tile columns: three on a phone window (v2); on a wide window, five unless the measured grid would make a tile under TILE_MIN_WIDTH, then three (not v2, which is window-only; #2180). */
+/** A phone window gets two columns (v2). A wide window gets five unless the measured grid would make a tile narrower than TILE_MIN_WIDTH, then three (#2180). */
 export function tenderTileColumns(window: { width: number; height: number }, gridWidth?: number): number {
   if (window.width < WIDE_MIN_WIDTH || window.height < WIDE_MIN_HEIGHT) return PHONE_TILE_COLUMNS;
-  if (gridWidth !== undefined && gridWidth > 0) return gridWidth >= TILE_COLUMNS * TILE_MIN_WIDTH + (TILE_COLUMNS - 1) * 8 ? TILE_COLUMNS : PHONE_TILE_COLUMNS;
+  if (gridWidth !== undefined && gridWidth > 0) return gridWidth >= TILE_COLUMNS * TILE_MIN_WIDTH + (TILE_COLUMNS - 1) * 8 ? TILE_COLUMNS : NARROW_GRID_TILE_COLUMNS;
   return TILE_COLUMNS;
 }
 /** v2 tender-pane.tsx keypadRows: 123 / 456 / 789, then C, 0, backspace. No decimal key: digits shift in from the right. */

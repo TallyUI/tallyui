@@ -131,16 +131,17 @@ export function PrinterForm({
       <View testID="printer-form-row-name" className="flex-row items-center gap-2"><Text className="w-32 shrink-0 text-base text-foreground">{t('common.name')}</Text>
         <View className="min-w-0 flex-1 gap-1"><Input><Input.Field testID="printer-form-name" accessibilityLabel={t('common.name')} value={name} onChangeText={setName} /></Input></View>
       </View>
-      <View testID="printer-form-row-connection" className="flex-row items-start gap-2"><Text className="w-32 shrink-0 pt-2 text-base text-foreground">{t('printer_form.connection')}</Text>
-        <View className="min-w-0 flex-1 gap-1"><ToggleGroup type="single" variant="outline" value={connectionType} aria-label={t('printer_form.connection')} className="flex-wrap justify-start"
+      {/* v2's printer Connection and Vendor are full-width SegmentedControls. Below sm the label stacks above the control as in v2's PropertyRow on a phone. */}
+      <View testID="printer-form-row-connection" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.connection')}</Text>
+        <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" attached value={connectionType} aria-label={t('printer_form.connection')}
           onValueChange={(value) => { if (value) changeConnection(value as PrinterConnection); }}>
           {offered.map(([value, labelKey]) => (
             <ToggleGroupItem key={value} value={value} testID={`printer-form-connection-${value}`}><Text>{t(labelKey)}</Text></ToggleGroupItem>
           ))}
         </ToggleGroup></View>
       </View>
-      <View testID="printer-form-row-vendor" className="flex-row items-start gap-2"><Text className="w-32 shrink-0 pt-2 text-base text-foreground">{t('printer_form.vendor')}</Text>
-        <View className="min-w-0 flex-1 gap-1"><ToggleGroup type="single" variant="outline" value={vendor} aria-label={t('printer_form.vendor')} className="flex-wrap justify-start"
+      <View testID="printer-form-row-vendor" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.vendor')}</Text>
+        <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" attached value={vendor} aria-label={t('printer_form.vendor')}
           onValueChange={(value) => { if (value) setVendor(value as typeof vendor); }}>
           {([['epson', 'Epson'], ['star', 'Star'], ['generic', t('printer_form.vendor_generic')]] as const).map(([value, label]) => (
             <ToggleGroupItem key={value} value={value} testID={`printer-form-vendor-${value}`}><Text>{label}</Text></ToggleGroupItem>

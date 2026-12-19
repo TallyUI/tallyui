@@ -24,8 +24,8 @@ const button = 'min-h-11 flex-1 items-center justify-center rounded-md border bo
 const insetFocus = 'web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-inset web:focus-visible:ring-ring';
 // v2's flat keypad cell for the stepper row.
 const stepCell = `h-12 flex-1 items-center justify-center px-0 web:hover:bg-accent active:bg-accent ${insetFocus}`;
-// v2's sizeFor steps down after five characters.
-const qtySize = (display: string) => (display.length <= 5 ? 'text-lg' : 'text-xs');
+// In v2's quantity-keypad/index.tsx, sizeFor steps down after five characters.
+const qtySize = (display: string) => (display.length <= 5 ? 'text-base' : 'text-xs');
 
 export interface LinePopoverProps {
   /** `quantity` takes whole numbers only, with no decimal key (decimal quantities need an ADR first, TallyUI#486). */
@@ -152,7 +152,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   const valueRow = (last: boolean) => compact && price ? <View testID="price-popover-value-row"
     className={cn('h-12 items-end justify-center border-border px-1', last ? 'border-t' : 'border-b')}>
     <Text testID="price-popover-value" numberOfLines={1}
-      className="max-w-full text-sm font-semibold tabular-nums text-popover-foreground">{text}</Text>
+      className="max-w-full text-base font-semibold tabular-nums text-popover-foreground">{text}</Text>
   </View> : null;
 
   return <Popover.Root open={open} onOpenChange={openChange}>

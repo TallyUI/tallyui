@@ -4,6 +4,8 @@ import { ContextMenu as ContextMenuPrimitive, TextClassContext, useControllableS
 import { cn } from '@tallyui/theme';
 import { useSubMenuHover } from '../../lib/sub-menu-hover';
 import { useShortcutBlock } from '../../shell/shortcuts';
+import { CheckIcon } from '../icon/check-icon';
+import { ChevronRightIcon } from '../icon/chevron-right-icon';
 
 const ContextMenu = ContextMenuPrimitive.Root;
 // On the web, Shift+F10 and the Menu key open the menu from a focused trigger, anchored as a long press anchors it
@@ -107,7 +109,8 @@ const ContextMenuContent = React.forwardRef<
       <ContextMenuPrimitive.Content
         ref={Platform.OS === 'web' ? setContentRef : ref}
         className={cn(
-          'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md web:outline-none',
+          // v2 dropdown-menu/index.tsx anchored panel class (min-w-50, p-1.5).
+          'z-50 min-w-50 overflow-hidden rounded-md border border-border bg-popover p-1.5 text-popover-foreground shadow-md web:outline-none',
           className,
         )}
         {...props}
@@ -122,13 +125,14 @@ const ContextMenuItem = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Item> & { inset?: boolean }
 >(function ContextMenuItem({ className, inset, ...props }, ref) {
+  // v2 MenuRow (menu-row/index.tsx:60,69) uses a 44 px row with text-base.
   return (
-    <TextClassContext.Provider value="select-none text-sm">
+    <TextClassContext.Provider value="select-none text-base">
       <ContextMenuPrimitive.Item
         ref={ref}
         // v2's MenuRow dims a disabled row (opacity-45); the primitive already blocks its press.
         className={cn(
-          'relative flex cursor-default select-none flex-row items-center rounded-sm px-2 py-1.5 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+          'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md px-2.5 py-1.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
           inset && 'pl-8',
           props.disabled && 'opacity-45',
           className,
@@ -140,24 +144,34 @@ const ContextMenuItem = React.forwardRef<
 });
 ContextMenuItem.displayName = 'ContextMenuItem';
 
+// v2 menu-row/index.tsx:72-79 reserves the leading slot for checks and the checkbox BOX at :106-110.
 const ContextMenuCheckboxItem = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.CheckboxItem>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.CheckboxItem>
 >(function ContextMenuCheckboxItem({ className, children, checked, ...props }, ref) {
-  return (
+  const row = (
     <ContextMenuPrimitive.CheckboxItem
       ref={ref}
       checked={checked}
       className={cn(
-        'relative flex cursor-default select-none flex-row items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+        'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 px-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
         props.disabled && 'opacity-45',
         className,
       )}
       {...props}
     >
-      {children}
+      {props.asChild ? children : (state) => (
+        <>
+          <View aria-hidden
+            className={cn('size-5 items-center justify-center rounded-sm border', checked ? 'border-primary bg-primary' : 'border-border bg-card')}>
+            {checked ? <CheckIcon size={12} className="text-primary-foreground" /> : null}
+          </View>
+          {typeof children === 'function' ? children(state) : children}
+        </>
+      )}
     </ContextMenuPrimitive.CheckboxItem>
   );
+  return <TextClassContext.Provider value="select-none text-base">{row}</TextClassContext.Provider>;
 });
 ContextMenuCheckboxItem.displayName = 'ContextMenuCheckboxItem';
 
@@ -165,19 +179,27 @@ const ContextMenuRadioItem = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.RadioItem>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.RadioItem>
 >(function ContextMenuRadioItem({ className, children, ...props }, ref) {
-  return (
+  const row = (
     <ContextMenuPrimitive.RadioItem
       ref={ref}
       className={cn(
-        'relative flex cursor-default select-none flex-row items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+        'relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 px-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
         props.disabled && 'opacity-45',
         className,
       )}
       {...props}
     >
-      {children}
+      {props.asChild ? children : (state) => (
+        <>
+          <View aria-hidden className="w-5 items-center">
+            <ContextMenuPrimitive.ItemIndicator><CheckIcon size={16} /></ContextMenuPrimitive.ItemIndicator>
+          </View>
+          {typeof children === 'function' ? children(state) : children}
+        </>
+      )}
     </ContextMenuPrimitive.RadioItem>
   );
+  return <TextClassContext.Provider value="select-none text-base">{row}</TextClassContext.Provider>;
 });
 ContextMenuRadioItem.displayName = 'ContextMenuRadioItem';
 
@@ -188,7 +210,8 @@ const ContextMenuLabel = React.forwardRef<
   return (
     <ContextMenuPrimitive.Label
       ref={ref}
-      className={cn('px-2 py-1.5 text-sm font-semibold', inset && 'pl-8', className)}
+      // v2 dropdown-menu/index.tsx label class (px-2.5 py-1.5).
+      className={cn('px-2.5 py-1.5 text-sm font-semibold', inset && 'pl-8', className)}
       {...props}
     />
   );
@@ -200,7 +223,8 @@ const ContextMenuSeparator = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Separator>
 >(function ContextMenuSeparator({ className, ...props }, ref) {
   return (
-    <ContextMenuPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-muted', className)} {...props} />
+    // v2 dropdown-menu/index.tsx separator class (-mx-1.5).
+    <ContextMenuPrimitive.Separator ref={ref} className={cn('-mx-1.5 my-1 h-px bg-muted', className)} {...props} />
   );
 });
 ContextMenuSeparator.displayName = 'ContextMenuSeparator';
@@ -265,11 +289,12 @@ const ContextMenuSubTrigger = React.forwardRef<
     }
   };
   return (
-    <TextClassContext.Provider value="select-none text-sm">
+    // v2 MenuRow (menu-row/index.tsx:60,69) uses gap-2 before the chevron.
+    <TextClassContext.Provider value="select-none text-base">
       <ContextMenuPrimitive.SubTrigger
         ref={Platform.OS === 'web' ? setTriggerRef : ref}
         className={cn(
-          'flex cursor-default select-none flex-row items-center rounded-sm px-2 py-1.5 text-sm outline-none web:focus:bg-accent',
+          'flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md px-2.5 py-1.5 text-base outline-none web:focus:bg-accent',
           // v2 AnchoredSubTrigger: an open sub menu's trigger rests on bg-muted; focus still paints bg-accent
           open && 'bg-muted',
           inset && 'pl-8',
@@ -297,7 +322,13 @@ const ContextMenuSubTrigger = React.forwardRef<
           },
         })}
       >
-        {children}
+        {props.asChild ? children : (state) => (
+          <>
+            {typeof children === 'function' ? children(state) : children}
+            {/* v2 dropdown-menu/index.tsx AnchoredSubTrigger trailing={<Icon name="chevronRight" />} */}
+            <View className="ml-auto"><ChevronRightIcon size={18} /></View>
+          </>
+        )}
       </ContextMenuPrimitive.SubTrigger>
     </TextClassContext.Provider>
   );
@@ -345,7 +376,8 @@ const ContextMenuSubContent = React.forwardRef<
     <ContextMenuPrimitive.SubContent
       ref={Platform.OS === 'web' ? setContentRef : ref}
       className={cn(
-        'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg',
+        // v2 dropdown-menu/index.tsx anchored sub panel class (min-w-50, p-1.5).
+        'z-50 min-w-50 overflow-hidden rounded-md border border-border bg-popover p-1.5 text-popover-foreground shadow-lg',
         className,
       )}
       {...props}

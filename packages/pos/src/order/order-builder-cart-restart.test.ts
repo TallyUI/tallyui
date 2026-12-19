@@ -54,6 +54,15 @@ describe('cart restart', () => {
     expect((await firstValueFrom(builder.order$)).createdAt).toBe(eleven);
   });
 
+  it.each(['addFee', 'addShipping'] as const)('keeps the time of a first %s when the first line follows', async (add) => {
+    const builder = createOrderBuilder(options);
+    vi.setSystemTime(new Date(eleven));
+    builder[add]({ name: 'Charge', amountMinor: 100 });
+    vi.setSystemTime(new Date('2026-12-01T11:20:00Z'));
+    builder.addLine(line);
+    expect((await firstValueFrom(builder.order$)).createdAt).toBe(eleven);
+  });
+
   it.each(['coupon', 'note'])('starts at the first line even with a %s', async (entry) => {
     const builder = createOrderBuilder(options);
     vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));

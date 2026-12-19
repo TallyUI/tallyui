@@ -16,7 +16,7 @@ export interface OpenSale {
   totalMinor: number;
   paidMinor: number;
   balanceDueMinor: number;
-  /** When a parked sale was last parked (ISO); absent on the current sale. The tab's age reads it. */
+  /** When a parked sale was last parked (ISO); absent on the current sale. Parked-sales lists print it; a tab's or a row's age reads `openedAt` instead. */
   parkedAt?: string;
   /** T10: who parked it (ParkedOrderSummary.parkedBy); absent on the current sale and on an unstamped draft. */
   parkedBy?: string;
