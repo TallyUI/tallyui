@@ -84,7 +84,8 @@ function Table() {
       </View>
       {/* v2's Products table sits in a bordered card, as in CustomersList. */}
       <View testID="products-card" className="mx-3 flex-1 overflow-hidden rounded-lg border border-border bg-card">
-        <ProductTable items={shown} columns={columns} defaultSort={DEFAULT_SORT} resizableColumns />
+        {/* v2 draws touch rows on a phone. */}
+        <ProductTable items={shown} columns={columns} defaultSort={DEFAULT_SORT} resizableColumns layout="auto" />
       </View>
       <View className="flex-row items-center justify-end gap-1 p-3">
         <Text testID="products-showing" className="text-sm text-muted-foreground">

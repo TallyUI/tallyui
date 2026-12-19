@@ -724,6 +724,15 @@ switch, variations and prices, edited in place.
 
 **Closes it:** the shared products screen is done (9f3e83e6 `productsScreenColumns`, 89d0f763 edit cells, ADR-095, demo `products-edit` dcc71a5c, expandable variations in `product-table.tsx`), as is the demo toolbar (#1871). Stock edits are each platform's own API.
 
+**Products on a phone.** v2 (monorepo 22547bb05, `products.tsx`
+`renderCoarseItem`, `row.tsx` `ProductRow`) draws the list as touch rows under
+a coarse pointer: a 40 px image, the name and SKU, and the price over the stock
+badge with a chevron; a variable product adds its variations button. TallyUI's
+`ProductTable layout="auto"` draws those rows under 768 px (the CustomersList
+rule) and adds the categories and option lines to the row, since the demo has
+no editor behind the row press. The demo Products screen opts in
+(PRODUCTS-PHONE-LAYOUT).
+
 ## Register: open, cash in and out
 
 **v2:** the register side sheet: the drawer total, Paid in, Paid out, No
