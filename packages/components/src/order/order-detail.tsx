@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ScrollView, Text, View, type ViewProps } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
 
 import { Image } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
@@ -9,13 +9,17 @@ import { draws } from '../lib/draws';
 import { OrderDetailActions, type OrderDetailActionsProps } from './order-detail-actions';
 import { OrderStatusBadge, type OrderStatus } from './order-status-badge';
 
+// WCPOS v2's useIsPhone: a window narrower than 768 or shorter than 480 is a phone.
+const WIDE_MIN_WIDTH = 768;
+const WIDE_MIN_HEIGHT = 480;
+
 export interface OrderDetailLineItem {
   name: string;
   quantity: number;
   total: string;
   /** The line's SKU, in a chip under the name. */
   sku?: string;
-  /** Formatted unit price, drawn muted in the Price column. */
+  /** Formatted unit price, drawn muted in the Price column; on a phone (window under 768 x 480) in the line's sub-line instead. */
   unitPrice?: string;
   /** The product image, in a 28 px muted thumbnail box beside the name. */
   imageUrl?: string;
@@ -99,6 +103,8 @@ export function OrderDetail({
 }: OrderDetailProps) {
   const t = useT();
   const showPrice = lineItems.some(item => item.unitPrice);
+  const { width, height } = useWindowDimensions();
+  const phone = width < WIDE_MIN_WIDTH || height < WIDE_MIN_HEIGHT;
   const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
   const separator = t('common.detail_separator');
   // As in WCPOS v2, the emphasized store name is 14 px (text-base) and in the foreground. It stays nested to share the meta line's baseline.
@@ -131,7 +137,7 @@ export function OrderDetail({
             <View role="columnheader" className="min-w-0 flex-1 px-2">
               <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_item')}</Text>
             </View>
-            {showPrice ? (
+            {showPrice && !phone ? (
               <View role="columnheader" className="w-20 items-end">
                 <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_price')}</Text>
               </View>
@@ -155,14 +161,21 @@ export function OrderDetail({
                 </View>
                 <View className="min-w-0 flex-1 items-start gap-1">
                   <Text className="text-base font-medium text-foreground">{item.name}</Text>
-                  {item.sku ? (
-                    <View testID={`order-detail-line-sku-${i}`} className="rounded bg-primary/10 px-1.5 py-0.5">
-                      <Text className="text-xs font-medium text-primary">{item.sku}</Text>
+                  {item.sku || (phone && item.unitPrice) ? (
+                    <View testID={`order-detail-line-sub-${i}`} className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                      {item.sku ? (
+                        <View testID={`order-detail-line-sku-${i}`} className="rounded bg-primary/10 px-1.5 py-0.5">
+                          <Text className="text-xs font-medium text-primary">{item.sku}</Text>
+                        </View>
+                      ) : null}
+                      {phone && item.unitPrice ? (
+                        <Text testID={`order-detail-line-price-${i}`} className="text-xs tabular-nums text-muted-foreground">{item.unitPrice}</Text>
+                      ) : null}
                     </View>
                   ) : null}
                 </View>
               </View>
-              {showPrice ? (
+              {showPrice && !phone ? (
                 <View className="w-20 items-end">
                   {item.unitPrice ? (
                     <Text testID={`order-detail-line-price-${i}`} className="text-sm text-muted-foreground">{item.unitPrice}</Text>
