@@ -2,7 +2,7 @@
 // reducer.ts), lib/decimal-entry.ts and keypad/index.tsx's decimalRow, as the cart cells open them
 // (packages/core/src/screens/main/pos/cart/cells/quantity-keypad.tsx and cells/price.tsx); MIT, WCPOS.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Dimensions, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
@@ -14,6 +14,7 @@ import { POPOVER_MOTION, useOverlayMotion } from '../ui/dialog/motion';
 import { CheckIcon } from '../ui/icon/check-icon';
 import { TrashIcon } from '../ui/icon/trash-icon';
 import { lessPercent, parsePrice, QuickDiscountKeys, quickKeys } from './price-form';
+import { growFrame } from './grow-frame';
 import { saleErrorText } from './sale-error-text';
 
 /** nav-drawer.tsx's focus targets. */
@@ -132,6 +133,22 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
     else if ((key === '.' || key === ',') && places) press('decimal');
   };
 
+  // Growing up, the stepper row comes last and still lands on the trigger (v2's GrowKeypad), its hairline above it.
+  const stepRow = (last: boolean) => steppers ? <View testID="quantity-popover-steppers" className={cn('flex-row items-center border-border', last ? 'border-t' : 'border-b')}>
+    {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_line')}
+      onPress={remove} className={stepCell}><TrashIcon size={20} className="text-destructive" /></Pressable>
+      : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
+        disabled={shown <= 1} accessibilityState={{ disabled: shown <= 1 }} onPress={() => { if (shown > 1) step(shown - 1); }}
+        className={cn(stepCell, shown <= 1 && 'opacity-50')}><Text className="text-lg text-popover-foreground">−</Text></Pressable>}
+    {/* The quantity shows only between − and + (v2 line-quantity.jpg has no value line). */}
+    <View testID="quantity-popover-qty" className="h-12 min-w-0 flex-1 items-center justify-center overflow-hidden px-0">
+      <Text testID="quantity-popover-qty-value" numberOfLines={1}
+        className={cn('max-w-full font-semibold tabular-nums text-popover-foreground', qtySize(text))}>{text}</Text>
+    </View>
+    <Pressable testID="quantity-popover-step-up" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
+      onPress={() => step(shown + 1)} className={stepCell}><Text className="text-lg text-popover-foreground">+</Text></Pressable>
+  </View> : null;
+
   return <Popover.Root open={open} onOpenChange={openChange}>
     {/* The borderless trigger shows a wash on hover and press, like v2's ghost Button. */}
     {/* The Price cell grows to fit the price (minimum 64 px). The trigger's 4 px bleed reaches each edge of the cell. */}
@@ -145,13 +162,16 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
       {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
       <Popover.Overlay testID={`${kind}-popover-overlay`} style={StyleSheet.absoluteFill}
         tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
-      <Popover.Content forceMount testID={`${kind}-popover`} align={price ? 'end' : 'start'} sideOffset={4}
+      {/* commit="close" quantity: v2's GrowKeypad, centred on the trigger with its stepper row landing on it. */}
+      <GrowFrame active={steppers}>{(frame) =>
+      <Popover.Content forceMount testID={`${kind}-popover`} align={frame ? 'center' : price ? 'end' : 'start'}
+        side={frame?.grow === 'up' ? 'top' : 'bottom'} sideOffset={frame?.offset ?? 4} avoidCollisions={!frame}
         aria-label={title} aria-labelledby={undefined} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
         pointerEvents={open ? 'auto' : 'none'}>
         <Animated.View testID={`${kind}-popover-panel`}
           className={compact ? cn('overflow-hidden rounded-md border border-border bg-popover shadow-md', price ? 'w-[194px]' : 'w-[146px]')
             : 'w-64 rounded-md border border-border bg-popover p-4 shadow-md'}
-          style={{ opacity: panel, transform: Platform.OS === 'web' ? [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] : undefined }}
+          style={{ opacity: panel, transform: Platform.OS === 'web' ? [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [frame?.grow === 'up' ? 6 : -6, 0] }) }] : undefined }}
           pointerEvents={open ? 'auto' : 'none'}>
         <Panel onKey={onKey} active={open} className={compact ? 'gap-0' : undefined}>
           {!compact ? <View className="items-end">
@@ -161,20 +181,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
             <Text testID={`${kind}-popover-value`} numberOfLines={1} className="max-w-full text-2xl font-semibold tabular-nums text-popover-foreground">
               {text}</Text>
           </View> : null}
-          {steppers ? <View testID="quantity-popover-steppers" className="flex-row items-center border-b border-border">
-            {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_line')}
-              onPress={remove} className={stepCell}><TrashIcon size={20} className="text-destructive" /></Pressable>
-              : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
-                disabled={shown <= 1} accessibilityState={{ disabled: shown <= 1 }} onPress={() => { if (shown > 1) step(shown - 1); }}
-                className={cn(stepCell, shown <= 1 && 'opacity-50')}><Text className="text-lg text-popover-foreground">−</Text></Pressable>}
-            {/* The quantity shows only between − and + (v2 line-quantity.jpg has no value line). */}
-            <View testID="quantity-popover-qty" className="h-12 min-w-0 flex-1 items-center justify-center overflow-hidden px-0">
-              <Text testID="quantity-popover-qty-value" numberOfLines={1}
-                className={cn('max-w-full font-semibold tabular-nums text-popover-foreground', qtySize(text))}>{text}</Text>
-            </View>
-            <Pressable testID="quantity-popover-step-up" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
-              onPress={() => step(shown + 1)} className={stepCell}><Text className="text-lg text-popover-foreground">+</Text></Pressable>
-          </View> : null}
+          {frame?.grow === 'up' ? null : stepRow(false)}
           {compact && price ? <View testID="price-popover-value-row" className="h-12 items-end justify-center border-b border-border px-1">
             <Text testID="price-popover-value" numberOfLines={1}
               className="max-w-full text-sm font-semibold tabular-nums text-popover-foreground">{text}</Text>
@@ -200,11 +207,27 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
             <Pressable testID={`${kind}-popover-cancel`} accessibilityRole="button" onPress={() => setOpen(false)} className={`${button} bg-card`}>
               <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
           </View>}
+          {frame?.grow === 'up' ? stepRow(true) : null}
         </Panel>
         </Animated.View>
-      </Popover.Content>
+      </Popover.Content>}</GrowFrame>
     </Popover.Portal> : null}
   </Popover.Root>;
+}
+
+type Frame = ReturnType<typeof growFrame>;
+
+/** v2's grow frame while `active`, else null (the popover's own placement), fixed by the first render of an open with trigger
+ * and panel measured (the content is hidden before that); a panel resize (an error line) never moves it. */
+function GrowFrame({ active, children }: { active: boolean; children: (frame: Frame | null) => ReactNode }) {
+  const { open, triggerPosition, contentLayout } = Popover.useRootContext();
+  const [held, setHeld] = useState<{ trigger: object; frame: Frame } | null>(null);
+  // Keyed on the trigger's measurement: a close by Done keeps the last one, so the press's fresh one refixes it.
+  if (active && open && triggerPosition && contentLayout && held?.trigger !== triggerPosition) {
+    const size = Dimensions.get(Platform.OS === 'web' ? 'window' : 'screen'); // as the popover primitive reads it
+    setHeld({ trigger: triggerPosition, frame: growFrame({ top: triggerPosition.pageY, height: triggerPosition.height }, contentLayout.height, size.height) });
+  }
+  return <>{children(active ? held?.frame ?? growFrame(undefined, 0, 0) : null)}</>;
 }
 
 /** The open panel. Web: focus moves into it and back to where it was on close; keys go to `onKey` (nav-drawer's pattern). */

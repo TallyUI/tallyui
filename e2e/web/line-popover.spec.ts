@@ -1,5 +1,9 @@
 import { test, expect, type Locator } from '@playwright/test';
 
+type Box = { x: number; y: number; width: number; height: number };
+const midX = (box: Box) => box.x + box.width / 2;
+const midY = (box: Box) => box.y + box.height / 2;
+
 /** A box the same as `before`, give or take a pixel. */
 async function expectSameBox(locator: Locator, before: { x: number; y: number; width: number; height: number }) {
   const after = (await locator.boundingBox())!;
@@ -117,10 +121,13 @@ test.describe('Line quantity keypad, commit="close"', () => {
       await page.keyboard.type('1234567890123');
       const value = page.getByTestId('quantity-popover-qty-value');
       await expect(value).toHaveText('1234567890123');
-      // The popover mounts at x = 0 and moves beside its trigger a few frames later: measure once it has.
+      // The popover mounts at x = 0 and moves beside its trigger a few frames later: measure once it has (centred on
+      // it, or at the window's left edge when centring would cross it).
       const trigger = (await page.getByTestId('quantity-popover-trigger').first().boundingBox())!;
-      await expect.poll(async () => Math.abs((await page.getByTestId('quantity-popover').boundingBox())!.x - trigger.x))
-        .toBeLessThanOrEqual(SUBPIXEL);
+      await expect.poll(async () => {
+        const panel = (await page.getByTestId('quantity-popover').boundingBox())!;
+        return trigger.x + trigger.width / 2 - panel.width / 2 < 0 ? Math.abs(panel.x) : Math.abs(midX(panel) - midX(trigger));
+      }).toBeLessThanOrEqual(SUBPIXEL);
       const text = (await value.boundingBox())!;
       const cell = (await page.getByTestId('quantity-popover-qty').boundingBox())!;
       const down = (await page.getByTestId('quantity-popover-step-down').boundingBox())!;
@@ -129,6 +136,44 @@ test.describe('Line quantity keypad, commit="close"', () => {
       expect(text.x + text.width).toBeLessThanOrEqual(cell.x + cell.width + SUBPIXEL);
       expect(text.x).toBeGreaterThanOrEqual(down.x + down.width - SUBPIXEL);
       expect(text.x + text.width).toBeLessThanOrEqual(up.x + SUBPIXEL);
+    });
+  }
+
+  // v2's GrowKeypad: the stepper row lands on the trigger, so the number seems to grow into the keypad. sale-charges's cart
+  // spans the window, its qty a few px from the left edge, so the centring is shown on product-table's right-hand cart.
+  const growCases = [
+    { name: 'grows down centred on the trigger at 1280x800', width: 1280, height: 800, line: 0, grow: 'down' },
+    { name: 'stays in the window at the left edge at 360x740', width: 360, height: 740, line: 0, grow: 'down' },
+    // Two lines cannot put a trigger low enough at 740 px: a shorter window leaves no room below the second.
+    { name: 'grows up, the stepper row last, when it does not fit below at 360x600', width: 360, height: 600, line: 1, grow: 'up' },
+  ] as const;
+  for (const { name, width, height, line, grow } of growCases) {
+    test(`the quantity keypad ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      if (width === 1280) {
+        await page.goto('/pos/product-table');
+        await page.getByTestId('product-row-shirt').getByRole('button', { name: 'Add to cart' }).click();
+      } else {
+        await page.goto('/pos/sale-charges?editor=popover&commit=close');
+        await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+        await page.getByRole('button', { name: 'Add Mug', exact: true }).click();
+      }
+      const trigger = page.getByTestId('quantity-popover-trigger').nth(line);
+      await trigger.click();
+      const box = (await trigger.boundingBox())!;
+      const steppers = page.getByTestId('quantity-popover-steppers');
+      // Measure once the open motion has settled: the stepper row's centre on the trigger's.
+      await expect.poll(async () => Math.abs(midY((await steppers.boundingBox())!) - midY(box))).toBeLessThanOrEqual(SUBPIXEL);
+      const panel = (await page.getByTestId('quantity-popover').boundingBox())!;
+      const keypad = (await page.getByTestId('quantity-popover-keypad').boundingBox())!;
+      const row = (await steppers.boundingBox())!;
+      if (width === 1280) expect(Math.abs(midX(panel) - midX(box))).toBeLessThanOrEqual(SUBPIXEL);
+      else expect(panel.x).toBeGreaterThanOrEqual(-SUBPIXEL);
+      expect(panel.y).toBeGreaterThanOrEqual(-SUBPIXEL);
+      expect(panel.x + panel.width).toBeLessThanOrEqual(width + SUBPIXEL);
+      expect(panel.y + panel.height).toBeLessThanOrEqual(height + SUBPIXEL);
+      if (grow === 'down') expect(row.y).toBeLessThan(keypad.y);
+      else expect(row.y).toBeGreaterThanOrEqual(keypad.y + keypad.height);
     });
   }
 });

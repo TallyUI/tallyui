@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi, type Mock } from 'vitest';
 import { formatMoney, MoneyFormatProvider } from '@tallyui/core';
-import { PortalHost } from '@tallyui/primitives';
+import { Popover, PortalHost } from '@tallyui/primitives';
 import { SPLIT_PART_QUANTITY } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { LinePopover, type LinePopoverProps } from '../sale/line-popover';
+import { findFiber } from './fiber';
 
 afterEach(cleanup);
 
@@ -307,4 +308,17 @@ it('commit="close": a 13-digit quantity stays one clipped line in its cell, and 
   expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
   fireEvent.click(screen.getByTestId('quantity-popover-done'));
   expect(onApply).toHaveBeenCalledExactlyOnceWith(1234567890123);
+});
+
+it('commit="close": the quantity keypad is centred on its trigger with collisions off; price and apply placements stay', () => {
+  // The Content fiber itself, by type: its own props, never an ancestor's.
+  const content = () => findFiber(screen.getByRole('dialog'), (fiber) => fiber.type === Popover.Content)!.memoizedProps!;
+  open({ kind: 'quantity', commit: 'close' });
+  expect(content()).toMatchObject({ align: 'center', avoidCollisions: false, side: 'bottom' });
+  cleanup();
+  open({ kind: 'price', commit: 'close' });
+  expect(content()).toMatchObject({ align: 'end', sideOffset: 4, avoidCollisions: true });
+  cleanup();
+  open({ kind: 'quantity' });
+  expect(content()).toMatchObject({ align: 'start', sideOffset: 4, avoidCollisions: true });
 });
