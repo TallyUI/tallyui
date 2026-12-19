@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CartFoot } from '../cart';
 import { CustomerPicker } from '../customer/customer-picker';
 import { salesFigures } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
 import { POSLayout } from '../layout/pos-layout';
 import { StoreSettingsChoiceScreen } from '../layout/store-settings-choice-screen';
 import { spacePressProps } from '../lib/space-press';
@@ -152,7 +153,7 @@ describe('Space presses each accessibilityRole site', () => {
   it('SalesHero: Space chooses a compare option', () => {
     const onFiltersChange = vi.fn();
     const figures = salesFigures({ orders: [], range: filters.range, timezone: 'UTC' });
-    render(<SalesHero figures={figures} filters={filters} onFiltersChange={onFiltersChange} currency="EUR" />);
+    render(<><SalesHero figures={figures} filters={filters} onFiltersChange={onFiltersChange} currency="EUR" /><PortalHost /></>);
     fireEvent.click(screen.getByTestId('hero-compare'));
     space('hero-compare-week');
     expect(onFiltersChange).toHaveBeenCalledExactlyOnceWith({ ...filters, compare: 'week' });
@@ -161,8 +162,8 @@ describe('Space presses each accessibilityRole site', () => {
 
   it('SalesFiltersBar: Space chooses a filter option and closes the list', () => {
     const onFiltersChange = vi.fn();
-    render(<SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} timezone="UTC" now={() => new Date('2026-11-11T12:00:00Z')}
-      statusOptions={[{ value: 'done', label: 'Completed' }, { value: 'all', label: 'Every status' }]} cashierOptions={[]} registerOptions={[]} />);
+    render(<><SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} timezone="UTC" now={() => new Date('2026-11-11T12:00:00Z')}
+      statusOptions={[{ value: 'done', label: 'Completed' }, { value: 'all', label: 'Every status' }]} cashierOptions={[]} registerOptions={[]} /><PortalHost /></>);
     fireEvent.click(screen.getByTestId('sales-filter-status'));
     space('sales-filter-status-option-all');
     expect(onFiltersChange).toHaveBeenCalledExactlyOnceWith({ ...filters, status: 'all' });
