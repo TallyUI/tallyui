@@ -5,6 +5,29 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/pos/products-edit');
 });
 
+test('renames a product from its Product cell', async ({ page }) => {
+  const row = page.getByTestId('product-row-beanie');
+  const name = row.getByRole('textbox', { name: 'Name' });
+  await expect(name).toHaveValue('Wool Beanie');
+  await name.click();
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await name.fill('Wool Hat');
+  await name.press('Enter');
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await expect(name).toHaveValue('Wool Hat');
+  await expect(row.getByTestId('product-edit-notice')).toHaveCount(0);
+});
+
+test('refuses a blank name from the Product cell', async ({ page }) => {
+  const row = page.getByTestId('product-row-beanie');
+  const name = row.getByRole('textbox', { name: 'Name' });
+  await name.click();
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await name.fill('   ');
+  await name.press('Enter');
+  await expect(row.getByTestId('product-edit-error')).toHaveText('Enter a name.');
+});
+
 test('saves a regular price and reads it back on focus', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
   const regular = row.getByRole('textbox', { name: 'Regular price' });
@@ -154,7 +177,7 @@ test.describe('the edit sheet', () => {
     await expect(page.getByTestId('product-edit-sheet-busy')).toHaveCount(0);
     await expect(name).toHaveValue('Wool Hat');
     await expect(page.getByTestId('product-edit-sheet-notice-name')).toHaveCount(0);
-    await expect(page.getByTestId('product-row-beanie')).toContainText('Wool Beanie');
+    await expect(page.getByTestId('product-row-beanie').getByTestId('product-edit-name')).toHaveValue('Wool Hat');
     await closeSheet(page);
     await openSheet(page, 'beanie');
     await expect(name).toHaveValue('Wool Hat');

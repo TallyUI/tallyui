@@ -9,6 +9,7 @@ import { moneyInputText } from '../lib/money-input';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
 import { HStack, Switch, Text, Toast, ToastClose, ToastDescription, VStack } from '../ui';
+import { ProductTitle } from './product-title';
 
 type Describe = (field: ProductEditField, snapshot: ProductEditSnapshot) => string | undefined;
 
@@ -43,6 +44,59 @@ function ProductEditNoticeToast({ notice, describe, dismiss }: {
 }
 
 interface CellProps { doc: unknown; edit: ProductEditController; traits: ProductTraits }
+
+export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps & { numberOfLines?: number }) {
+  const t = useT();
+  const target = edit.targetOf(doc);
+  const cell = target ? edit.stateOf(target) : null;
+  const snapshot = cell?.snapshot;
+  const name = snapshot?.name;
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string>();
+  const [typedDuringRead, setTypedDuringRead] = useState(false);
+  const [commitQueued, setCommitQueued] = useState(false);
+  const latest = useRef({ typedDuringRead, commit });
+  useEffect(() => { latest.current = { typedDuringRead, commit }; });
+  useEffect(() => {
+    if (latest.current.typedDuringRead) setTypedDuringRead(false);
+    else setText(snapshot?.name?.value ?? '');
+    setError(undefined);
+  }, [snapshot]);
+  useEffect(() => {
+    if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
+    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
+  }, [cell?.phase, commitQueued]);
+
+  if (!target || !cell) return <ProductTitle doc={doc} numberOfLines={numberOfLines} />;
+  function blurOrSubmit() {
+    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(true);
+    else commit();
+  }
+  function commit() {
+    if (!target || cell?.phase !== 'open' || !name) return;
+    const next = text.trim();
+    if (!next) setError(t('product_edit.name_required'));
+    else if (next !== name.value.trim()) edit.commit(target, 'name', next);
+  }
+  const describe: Describe = (field, fresh) => field === 'name' && fresh.name ? '“' + fresh.name.value + '”' : undefined;
+  return <VStack space="none" className="gap-1 self-stretch">
+    {cell.phase === 'open' && !name ? <>
+      <ProductTitle doc={doc} numberOfLines={numberOfLines} />
+      <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text>
+    </> : <FontTextInput testID="product-edit-name" accessibilityLabel={t('common.name')}
+      className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-left text-base font-bold text-foreground"
+      value={cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : traits.getName(doc)}
+      onFocus={() => edit.open(target, 'name')} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
+      onChangeText={(next) => {
+        if (cell.phase !== 'open' && cell.phase !== 'reading') return;
+        setText(next); setError(undefined);
+        if (cell.phase === 'reading') setTypedDuringRead(true);
+      }} />}
+    {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
+    {error ? <Text testID="product-edit-error">{error}</Text> : null}
+    {cell.notice?.field === 'name' ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
+  </VStack>;
+}
 
 /** The snapshot's basis as a short line, when it differs from the price the table shows; undefined when they agree. A shown price without its own tax flag
  * (the store-level setting applies) never differs on tax. */
