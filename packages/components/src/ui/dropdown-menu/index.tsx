@@ -124,20 +124,22 @@ const DropdownMenuCheckboxItem = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.CheckboxItem>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.CheckboxItem>
 >(function DropdownMenuCheckboxItem({ className, children, checked, ...props }, ref) {
-  return <TextClassContext.Provider value="select-none text-base">
-    <DropdownMenuPrimitive.CheckboxItem
-      ref={ref}
-      checked={checked}
-      className={cn(
-        'relative flex cursor-default select-none flex-row items-center min-h-11 rounded-md py-1.5 pl-8 pr-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
-        props.disabled && 'opacity-45',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </DropdownMenuPrimitive.CheckboxItem>
-  </TextClassContext.Provider>;
+  return (
+    <TextClassContext.Provider value="select-none text-base">
+      <DropdownMenuPrimitive.CheckboxItem
+        ref={ref}
+        checked={checked}
+        className={cn(
+          'relative flex cursor-default select-none flex-row items-center min-h-11 rounded-md py-1.5 pl-8 pr-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+          props.disabled && 'opacity-45',
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </DropdownMenuPrimitive.CheckboxItem>
+    </TextClassContext.Provider>
+  );
 });
 DropdownMenuCheckboxItem.displayName = 'DropdownMenuCheckboxItem';
 
@@ -145,19 +147,21 @@ const DropdownMenuRadioItem = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.RadioItem>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.RadioItem>
 >(function DropdownMenuRadioItem({ className, children, ...props }, ref) {
-  return <TextClassContext.Provider value="select-none text-base">
-    <DropdownMenuPrimitive.RadioItem
-      ref={ref}
-      className={cn(
-        'relative flex cursor-default select-none flex-row items-center min-h-11 rounded-md py-1.5 pl-8 pr-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
-        props.disabled && 'opacity-45',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </DropdownMenuPrimitive.RadioItem>
-  </TextClassContext.Provider>;
+  return (
+    <TextClassContext.Provider value="select-none text-base">
+      <DropdownMenuPrimitive.RadioItem
+        ref={ref}
+        className={cn(
+          'relative flex cursor-default select-none flex-row items-center min-h-11 rounded-md py-1.5 pl-8 pr-2.5 text-base outline-none web:focus:bg-accent web:focus:text-accent-foreground',
+          props.disabled && 'opacity-45',
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </DropdownMenuPrimitive.RadioItem>
+    </TextClassContext.Provider>
+  );
 });
 DropdownMenuRadioItem.displayName = 'DropdownMenuRadioItem';
 
