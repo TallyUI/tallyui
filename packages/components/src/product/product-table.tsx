@@ -218,6 +218,7 @@ export function ProductTable({
             windowSize={WINDOW_SIZE}
             renderItem={({ item, index }) => {
               const key = String(item.id ?? index);
+              const image = traits ? <ProductImage doc={item} size={40} showPlaceholder className="rounded-md" /> : null;
               const sub = traits ? [
                 traits.getVariantCount(item) > 1 ? undefined : traits.getSku(item),
                 traits.getCategoryNames(item).join(', '),
@@ -225,7 +226,11 @@ export function ProductTable({
               return (
                 <ListRow testID={'product-row-' + key}
                   onPress={onSelect ? () => onSelect(item) : undefined}
-                  leading={traits ? <ProductImage doc={item} size={40} showPlaceholder className="rounded-md" /> : null}
+                  leading={onSelect && image ? (
+                    <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                      {image}
+                    </View>
+                  ) : image}
                   trailing={<>
                     {traits ? <View className="items-end gap-1">
                       <ProductPrice doc={item} currencySymbol={currencySymbol} className="font-normal text-foreground" />

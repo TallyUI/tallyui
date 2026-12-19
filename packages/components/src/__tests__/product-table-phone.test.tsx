@@ -164,4 +164,20 @@ describe('ProductTable phone layout', () => {
     expect(screen.getByTestId('product-table-list')).toBeDefined();
     expect(screen.queryByTestId('product-table-head-name')).toBeNull();
   });
+
+  it('PP-T13: a selectable phone row reads the product name once', () => {
+    renderTable({ layout: 'auto', onSelect: vi.fn() });
+    let name = '';
+    within(screen.getByTestId('product-table-list')).getByRole('button', {
+      name: (accessibleName, el) => {
+        if (el !== row('beanie')) return false;
+        name = accessibleName;
+        return true;
+      },
+    });
+    expect(name.split('Wool Beanie')).toHaveLength(2);
+    expect(name).toContain('Hats');
+    expect(name).toContain('18.00');
+    expect(within(row('beanie')).queryByRole('img')).toBeNull();
+  });
 });

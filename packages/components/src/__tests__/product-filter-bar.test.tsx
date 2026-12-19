@@ -36,6 +36,12 @@ describe('ProductFilterBar', () => {
     expect(screen.getByTestId('filter-chip-brand').textContent).toBe('Brands');
   });
 
+  it('FB-PL2: the brand combobox reads Brands with no selection', () => {
+    render(<><ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()}
+      terms={{ brand: { options: [{ value: 'acme', label: 'Acme' }], onChange: vi.fn() } }} /><PortalHost /></>);
+    expect(screen.getByTestId('filter-chip-brand').textContent).toBe('Brands');
+  });
+
   it('hides term chips without onTermPress', () => {
     render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
     expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale']);
@@ -291,6 +297,12 @@ describe('termGroups', () => {
 
 describe('level="variations"', () => {
   const termGroups = [{ id: 'colour', label: 'Colour', options: [], onChange: vi.fn() }];
+
+  it('FB-PL1: the dimmed term pills read Tags and Brands', () => {
+    render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} />);
+    expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Tags');
+    expect(screen.getByTestId('filter-chip-brand').textContent).toBe('Brands');
+  });
 
   it('LV1: every pill but In Stock is dimmed and aria-disabled', () => {
     render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} termGroups={termGroups} />);

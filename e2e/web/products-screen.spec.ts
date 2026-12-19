@@ -39,6 +39,22 @@ test.describe('Phone', () => {
   });
 });
 
+test("(GLYPHS) each filter pill draws v2's glyph before its label", async ({ page }) => {
+  const folder = 'M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2';
+  for (const [chip, d] of [
+    ['inStock', 'M3 21V8l9-4l9 4v13M13 13h4v8H7v-6h6M13 21v-9a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v3'],
+    ['onSale', 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M14.8 9A2 2 0 0 0 13 8h-2a2 2 0 1 0 0 4h2a2 2 0 1 1 0 4h-2a2 2 0 0 1-1.8-1M12 7v10'],
+    ['category', folder],
+    ['tag', folder],
+  ] as const) {
+    const glyph = page.getByTestId(`chip-icon-${chip}`);
+    await expect(glyph.locator('svg')).toBeVisible();
+    await expect(glyph.locator('svg path')).toHaveAttribute('d', d);
+    await expect(glyph).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.getByTestId(`filter-chip-${chip}`).getByTestId(`chip-icon-${chip}`)).toHaveCount(1);
+  }
+});
+
 test('T1: In Stock is on at load and hides the out-of-stock scarf', async ({ page }) => {
   await expect(page.getByTestId('filter-chip-inStock')).toHaveAttribute('aria-pressed', 'true');
   await expectRows(page, ['beanie', 'gift-card', 'mug', 'tee']);
