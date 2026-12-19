@@ -148,6 +148,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
   const paymentShares = shares(payments.rows, (row) => ({
     label: paymentLabel(row, t), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders, t),
   }), money, otherLabel);
+  const whereSoldGross = Math.max(totals.grossMinor, whereSold.channel.reduce((sum, row) => sum + row.amountMinor, 0));
   const whereSoldShares = shares(whereSold.channel, (row) => ({
     label: channelLabel(row, t), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders, t),
   }), money, otherLabel).map((share, i) => ({ ...share, swatch: CHANNEL_SWATCHES[i] }));
@@ -196,12 +197,12 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
           <><ProportionalBar shares={paymentShares} /><Legend testID="card-payments-legend" shares={paymentShares} /></>
         )}
       </ReportCard>),
-      shows('where-sold') && (<ReportCard key="card-where-sold" id="where-sold" name={t('sales_cards.card_where_sold')} figure={money(totals.grossMinor)} {...card}>
+      shows('where-sold') && (<ReportCard key="card-where-sold" id="where-sold" name={t('sales_cards.card_where_sold')} figure={money(whereSoldGross)} {...card}>
         {whereSold.channel.length === 0 ? <Empty testID="card-where-sold-empty">{t('sales_cards.no_sales')}</Empty> : (
           <DonutRing testID="card-where-sold-ring"
             parts={whereSold.channel.map((row) => ({ key: row.key, value: row.amountMinor }))}
-            total={totals.grossMinor}
-            centre={{ figure: formatWholeMoney({ amount: totals.grossMinor, currency }) ?? '', label: t('sales_cards.channels_count', { count: whereSold.channel.length }) }}>
+            total={whereSoldGross}
+            centre={{ figure: formatWholeMoney({ amount: whereSoldGross, currency }) ?? '', label: t('sales_cards.channels_count', { count: whereSold.channel.length }) }}>
             <Legend testID="card-where-sold-legend" shares={whereSoldShares} />
           </DonutRing>
         )}
