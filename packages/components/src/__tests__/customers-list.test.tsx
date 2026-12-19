@@ -201,6 +201,61 @@ describe('CustomersList table', () => {
     act(() => root.__reactLayoutHandler({ nativeEvent: { layout: { x: 0, y: 0, width, height: 600 } } }));
   };
 
+  it('CS0: without sort the heads stay plain: no aria-sort, no sort buttons, no chevron, even with onSortChange', () => {
+    const onSortChange = vi.fn();
+    for (const extra of [{}, { onSortChange }]) {
+      render(<CustomersList {...props({ layout: 'table', ...extra })} />);
+      expect(head()!.querySelector('[aria-sort]')).toBeNull();
+      expect(within(head()!).queryAllByRole('button')).toHaveLength(0);
+      expect(screen.queryAllByTestId(/^customers-list-sort-/)).toHaveLength(0);
+      fireEvent.click(within(head()!).getByText('Last Name'));
+      expect(onSortChange).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  it('CS1: sort last_name asc marks Last Name ascending with the one chevron, the other sortable heads none, and Billing Address and the avatar head nothing', () => {
+    render(<CustomersList {...props({ layout: 'table', sort: { field: 'last_name', dir: 'asc' }, onSortChange: vi.fn() })} />);
+    const headers = head()!.querySelectorAll('[role="columnheader"]');
+    expect(Array.from(headers, (node) => node.getAttribute('aria-sort'))).toEqual([null, 'none', 'ascending', 'none', null, 'none']);
+    const chevron = screen.getByTestId(/^customers-list-sort-.+-(asc|desc)$/);
+    expect(chevron.getAttribute('data-testid')).toBe('customers-list-sort-last_name-asc');
+    expect(headers[2].contains(chevron)).toBe(true);
+    expect(renderedProp(chevron, 'style', { skipHost: true })).toEqual({ transform: [{ rotate: '180deg' }] });
+  });
+
+  it('CS2: the four sortable heads are Sort by buttons reachable by Tab; pressing the active head flips it, another head sorts ascending', () => {
+    const onSortChange = vi.fn();
+    const { rerender } = render(<CustomersList {...props({ layout: 'table', sort: { field: 'last_name', dir: 'asc' }, onSortChange })} />);
+    const buttons = within(head()!).getAllByRole('button');
+    const names = ['Sort by First Name', 'Sort by Last Name', 'Sort by Email', 'Sort by Date Created'];
+    expect(buttons).toEqual(names.map((name) => within(head()!).getByRole('button', { name })));
+    for (const button of buttons) expect(button.getAttribute('tabindex')).toBe('0');
+    fireEvent.click(buttons[1]);
+    expect(onSortChange).toHaveBeenNthCalledWith(1, { field: 'last_name', dir: 'desc' });
+    fireEvent.click(buttons[2]);
+    expect(onSortChange).toHaveBeenNthCalledWith(2, { field: 'email', dir: 'asc' });
+    rerender(<CustomersList {...props({ layout: 'table', sort: { field: 'last_name', dir: 'desc' }, onSortChange })} />);
+    fireEvent.click(within(head()!).getByRole('button', { name: 'Sort by Last Name' }));
+    expect(onSortChange).toHaveBeenNthCalledWith(3, { field: 'last_name', dir: 'asc' });
+  });
+
+  it('CS3: a desc sort draws an unrotated chevron and the rows keep the given order', () => {
+    render(<CustomersList {...props({ layout: 'table', customers: [eve, dan], sort: { field: 'date_created', dir: 'desc' } })} />);
+    const chevron = screen.getByTestId('customers-list-sort-date_created-desc');
+    expect(chevron.style.transform).not.toContain('rotate');
+    expect(screen.getAllByTestId(/^customers-list-row-/).map((node) => node.getAttribute('data-testid')))
+      .toEqual(['customers-list-row-eve', 'customers-list-row-dan']);
+  });
+
+  it('CS4: sort without onSortChange shows aria-sort and the chevron but no buttons', () => {
+    render(<CustomersList {...props({ layout: 'table', sort: { field: 'email', dir: 'asc' } })} />);
+    const headers = head()!.querySelectorAll('[role="columnheader"]');
+    expect(headers[3].getAttribute('aria-sort')).toBe('ascending');
+    expect(screen.getByTestId('customers-list-sort-email-asc')).toBeDefined();
+    expect(within(head()!).queryAllByRole('button')).toHaveLength(0);
+  });
+
   it('formats the creation date in the app language by default', () => {
     render(<I18nProvider locale="de"><CustomersList {...props({ customers: [dan], layout: 'table' })} /></I18nProvider>);
     const date = new Date(dan.createdAt!);

@@ -10,6 +10,7 @@ import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { EmptyState } from '../ui/empty-state';
+import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { RefreshIcon } from '../ui/icon/refresh-icon';
 import { TrashIcon } from '../ui/icon/trash-icon';
@@ -31,13 +32,22 @@ const TABLE_MIN_WIDTH = 768;
 const AVATAR_FLEX = 1;
 // The actions column is fixed at 56; the rest share the width by these weights.
 const OPEN_WIDTH = 56;
-const COLUMNS = [['common.first_name', 1], ['common.last_name', 1], ['common.email', 2], ['common.billing_address', 2], ['common.date_created', 1]] as const;
+const COLUMNS = [
+  ['common.first_name', 1, 'first_name'],
+  ['common.last_name', 1, 'last_name'],
+  ['common.email', 2, 'email'],
+  ['common.billing_address', 2, undefined],
+  ['common.date_created', 1, 'date_created'],
+] as const;
 /** Keeps an unparseable value as is, as OrdersList does, since `Intl` throws on an invalid date. */
 const dayOf = (createdAt: string, day: Intl.DateTimeFormat) => {
   const date = new Date(createdAt);
   return Number.isNaN(date.getTime()) ? createdAt : day.format(date);
 };
 const CELL = 'justify-center px-3 py-2';
+
+/** v2's customers sort: one field and a direction (v2 opens it at last name, ascending). Shaped like OrderTable's OrderTableSort. */
+export type CustomersListSort = { field: 'first_name' | 'last_name' | 'email' | 'date_created'; dir: 'asc' | 'desc' };
 
 export interface CustomersListProps {
   /** The rows, in the order the app's search returned them. */
@@ -71,6 +81,12 @@ export interface CustomersListProps {
   /** The Date created cell's text. Default: short weekday, day and month in the app's language and device time zone. The host passes its
    * own to use the store's time zone or format, as OrderTable leaves the day to the host. */
   formatCreated?: (createdAt: string) => string;
+  /** The order the host sorted `customers` by. The sortable heads (First name, Last name, Email, Date created) carry
+   * aria-sort, and the active one a chevron, up for ascending. Absent: plain heads. The list never reorders the rows. */
+  sort?: CustomersListSort;
+  /** With `sort`, the sortable heads are "Sort by {column}" buttons: the active head flips its direction, another head
+   * sorts by its column ascending. Needs `sort`; ignored without it. */
+  onSortChange?: (sort: CustomersListSort) => void;
   className?: string;
   /** Default `customers-list`; rows are `${testID}-row-${id}`. */
   testID?: string;
@@ -80,7 +96,7 @@ export interface CustomersListProps {
  * paging, the route and the editor. */
 export function CustomersList({ customers, query, onQueryChange, onOpen, onEndReached, total, onSync, syncing = false, onClearAndSync,
   loading = false, error, actions, layout = 'auto',
-  formatCreated: formatCreatedProp, className, testID = 'customers-list' }: CustomersListProps) {
+  formatCreated: formatCreatedProp, sort, onSortChange, className, testID = 'customers-list' }: CustomersListProps) {
   const t = useT();
   const locale = useIntlLocale();
   const day = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }), [locale]);
@@ -165,9 +181,31 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
       {table ? <Table>
         <TableHeader testID={`${testID}-head`}><TableRow>
           <TableHead style={{ flex: AVATAR_FLEX }} className="h-11 px-3 py-0" />
-          {COLUMNS.map(([label, flex]) => <TableHead key={label} style={{ flex }} className="h-11 justify-center px-3 py-0">
-            <Text numberOfLines={1} className="text-xs uppercase tracking-wide text-muted-foreground">{t(label)}</Text>
-          </TableHead>)}
+          {COLUMNS.map(([label, flex, field]) => {
+            const sortable = sort !== undefined && field !== undefined;
+            const active = sortable && sort.field === field;
+            const content = sortable ? <>
+              <Text numberOfLines={1} className="shrink text-xs uppercase tracking-wide text-muted-foreground">{t(label)}</Text>
+              {active ? (
+                <View testID={`${testID}-sort-${field}-${sort.dir}`} className="text-muted-foreground"
+                  style={sort.dir === 'asc' ? { transform: [{ rotate: '180deg' }] } : undefined}>
+                  <ChevronDownIcon size={14} className="text-muted-foreground" />
+                </View>
+              ) : null}
+            </> : null;
+            return <TableHead key={label} style={{ flex }} className="h-11 justify-center px-3 py-0"
+              {...(sortable ? { 'aria-sort': active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
+              {!sortable ? <Text numberOfLines={1} className="text-xs uppercase tracking-wide text-muted-foreground">{t(label)}</Text>
+                : onSortChange ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('customers.sort_by', { column: t(label) })}
+                    testID={`${testID}-sort-${field}`} className="flex-row items-center gap-1"
+                    onPress={() => onSortChange(sort.field === field
+                      ? { field, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { field, dir: 'asc' })}>
+                    {content}
+                  </Pressable>
+                ) : <View className="flex-row items-center gap-1">{content}</View>}
+            </TableHead>;
+          })}
           {onOpen ? <TableHead style={{ width: OPEN_WIDTH }} className="flex-none" /> : null}
         </TableRow></TableHeader>
         <TableBody>{customers.map(tableRow)}</TableBody>

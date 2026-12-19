@@ -130,6 +130,7 @@ export {
   type CustomerDropdownProps,
   CustomersList,
   type CustomersListProps,
+  type CustomersListSort,
   AddressFields,
   ShippingAddressFields,
   type AddressFieldsProps,
