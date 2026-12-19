@@ -27,8 +27,11 @@ import { draws } from '../lib/draws';
 import { SearchInput } from '../input';
 import { useShortcut, useShortcutBlock } from '../shell/shortcuts';
 import { VStack, EmptyState, IconButton, PlusIcon, ChevronDownIcon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui';
+import { RefreshIcon } from '../ui/icon/refresh-icon';
 import { skeletonCount } from '../ui/skeleton';
-import { useMinTarget } from '../scale/min-target';
+import { Text as UiText } from '../ui/text';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import { MinTargetBand, useMinTarget } from '../scale/min-target';
 import { usePointer } from '../scale/use-pointer';
 
 // ProductTable's add column (product-table.tsx ACTION_WIDTH), so a variant row's + sits under its parent row's +.
@@ -108,7 +111,7 @@ function VariationPopoverBlock() {
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, codePrefix, codeSuffix, onCodeMiss,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, query: queryProp, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], filterTerms, onFilterTermPress, inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
-  filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
+  filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer, onSync, syncing = false,
   filterChipMenu, filterGroupMenu,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, resizableColumns = false, rowsSlot, tileFields, tileLayout = 'card', searchDebounceMs = 0, searchText }: {
   products: Doc[];
@@ -272,6 +275,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
    *  is the whole line so the host can join the tally into its own as v2's ProductsFooter `prefix` does.
    *  Default none. An empty node or result draws no host footer. */
   footer?: ReactNode | ((prefix: string | undefined) => ReactNode);
+  /** v2's sync button (its ProductsFooter SyncButton): a muted refresh icon button at the end of the catalogue footer row; a press calls it.
+   *  With no tally and no host footer, the footer row draws with the button alone at its right. Absent: no button and no extra row. */
+  onSync?: () => void;
+  /** True while the app's catalogue sync runs: the sync button's refresh glyph turns and the button is marked busy. Needs `onSync`. Default false. */
+  syncing?: boolean;
   /** v2's Product settings › Tile Fields: which words a grid tile shows. Merged over DEFAULT_TILE_FIELDS (today's tile:
    * name, price with its on-sale strike, stock status). Apps feed it from the `catalogue.tileFields` app setting. The grid
    * tiles, the drill's variant tiles and, in the card layout, the loading skeleton follow it; the table does not. */
@@ -540,6 +548,21 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const hasFooter = draws(footerNode);
   // v2 products/footer.tsx `prefix`: a footer function joins the browse tally into its own.
   const ownsTally = typeof footer === 'function' && hasFooter;
+  const syncLabel = t('common.sync');
+  const syncButton = onSync ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <IconButton variant="ghost" className="h-6 w-6" testID="catalogue-sync" accessibilityLabel={syncLabel} aria-busy={syncing}
+          onPress={() => onSync()}>
+          <View testID="catalogue-sync-glyph" className={cn('text-muted-foreground', syncing && 'animate-spin')}>
+            <RefreshIcon size={16} className="text-muted-foreground" />
+          </View>
+          <MinTargetBand square />
+        </IconButton>
+      </TooltipTrigger>
+      <TooltipContent><UiText>{syncLabel}</UiText></TooltipContent>
+    </Tooltip>
+  ) : null;
   // The variant's option values in the product's group order, then any other options; the title when it has none.
   function chipsOf(entry: CatalogueEntry<Doc>) {
     const options = entry.variant.options ?? {};
@@ -937,7 +960,15 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
             <Text aria-hidden className="text-sm text-muted-foreground">{' · '}</Text>
             <View className="min-w-0 flex-1">{footerNode}</View>
           </> : null}
+          {syncButton}
         </View>
+      ) : hasFooter && onSync ? (
+        <View testID="catalogue-footer" className="flex-row items-center gap-1 px-4 py-2">
+          <View className="min-w-0 flex-1">{footerNode}</View>
+          {syncButton}
+        </View>
+      ) : onSync ? (
+        <View testID="catalogue-footer" className="flex-row items-center justify-end gap-1 px-4 py-2">{syncButton}</View>
       ) : hasFooter ? <View testID="catalogue-footer" className="px-4 py-2">{footerNode}</View> : null}
     </View>
   );
