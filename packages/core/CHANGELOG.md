@@ -1,5 +1,11 @@
 # @tallyui/core
 
+## 6.49.0
+
+### Minor Changes
+
+- 60a91f7: SalesCards: the Where sold card draws its channels as WCPOS v2's donut ring, one arc per channel over the period's gross, with the gross in whole units and "N channels" in its centre and the legend beside or under the ring. The card head and legend amounts are unchanged. `@tallyui/core` adds `useFormatWholeMoney()`, which formats money with no decimal places in the nearest MoneyFormatProvider's locale and store format.
+
 ## 6.48.0
 
 ## 6.47.0

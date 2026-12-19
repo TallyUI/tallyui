@@ -1,5 +1,12 @@
 # @tallyui/connector-vendure
 
+## 6.49.0
+
+### Patch Changes
+
+- Updated dependencies [60a91f7]
+  - @tallyui/core@6.49.0
+
 ## 6.48.0
 
 ### Patch Changes
