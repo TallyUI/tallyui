@@ -3,7 +3,7 @@
  * (`card.tsx`, `primitives.tsx`, `orders.tsx`, `payments.tsx`, `where-sold.tsx`, `top-products.tsx`,
  * `categories.tsx`, `brands.tsx`, `cashiers.tsx`, `taxes.tsx`, `refunds.tsx`); copy is v2's English (`core.json`). An unknown
  * figure (margin with no costed line, kept share of no sales) shows `—`, never 0.
- * Where sold shows v2's channel view only; Brands follows Categories (net, lines with no brand left out).
+ * Where sold draws v2's donut ring (`donut.tsx`) for channels only. Brands follows Categories (net, lines with no brand left out).
  */
 import { useState, type JSX, type ReactNode } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
@@ -13,6 +13,7 @@ import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { Card } from '../ui/card';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
+import { DonutRing } from './donut';
 
 export type SalesCardId = 'orders' | 'payments' | 'where-sold' | 'products' | 'categories' | 'brands' | 'cashiers' | 'taxes' | 'refunds';
 export interface SalesCardsProps {
@@ -29,6 +30,7 @@ export interface SalesCardsProps {
 }
 
 const SWATCHES = ['bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-destructive'];
+const CHANNEL_SWATCHES = ['bg-c1', 'bg-c2', 'bg-c3', 'bg-c4', 'bg-c5'];
 const OTHER_SWATCH = 'bg-muted-foreground';
 const LEGEND_ROWS = 5;
 const TOP_PRODUCTS = 4;
@@ -147,7 +149,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
   }), money, otherLabel);
   const whereSoldShares = shares(whereSold.channel, (row) => ({
     label: channelLabel(row, t), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders, t),
-  }), money, otherLabel);
+  }), money, otherLabel).map((share, i) => ({ ...share, swatch: CHANNEL_SWATCHES[i] }));
   const categoryShares = shares(categories, (row) => ({
     label: categoryLabel(row, t), value: row.netMinor, text: money(row.netMinor), note: t('sales_cards.sold', { count: row.quantity }),
   }), money, otherLabel);
@@ -195,7 +197,12 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
       </ReportCard>),
       shows('where-sold') && (<ReportCard id="where-sold" name={t('sales_cards.card_where_sold')} figure={money(totals.grossMinor)} {...card}>
         {whereSold.channel.length === 0 ? <Empty testID="card-where-sold-empty">{t('sales_cards.no_sales')}</Empty> : (
-          <><ProportionalBar shares={whereSoldShares} /><Legend testID="card-where-sold-legend" shares={whereSoldShares} /></>
+          <DonutRing testID="card-where-sold-ring"
+            parts={whereSold.channel.map((row) => ({ key: row.key, value: row.amountMinor }))}
+            total={totals.grossMinor}
+            centre={{ figure: money(totals.grossMinor), label: t('sales_cards.channels_count', { count: whereSold.channel.length }) }}>
+            <Legend testID="card-where-sold-legend" shares={whereSoldShares} />
+          </DonutRing>
         )}
       </ReportCard>),
       shows('products') && (<ReportCard id="products" name={t('sales_cards.card_products')} figure={String(totals.items)} {...card}>

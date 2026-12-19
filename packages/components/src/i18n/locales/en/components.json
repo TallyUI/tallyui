@@ -1615,6 +1615,8 @@
 	"sales_cards.card_refunds": "Refunds",
 	"sales_cards.card_taxes": "Taxes",
 	"sales_cards.card_where_sold": "Where sold",
+	"sales_cards.channels_count_one": "{count} channel",
+	"sales_cards.channels_count_other": "{count} channels",
 	"sales_cards.cost_missing_one": "Cost missing on {missing} of {count} items",
 	"sales_cards.cost_missing_other": "Cost missing on {missing} of {count} items",
 	"sales_cards.discounts": "Discounts",
