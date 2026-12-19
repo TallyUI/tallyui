@@ -174,7 +174,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   function readManage() {
     if (target && cell?.phase === 'idle') edit.open(target, 'manageStock');
   }
-  return <VStack space="none" className="items-center gap-1">
+  return <VStack space="none" className="items-center gap-1 self-stretch">
     {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined ? '—' : String(quantity)}</Text>
       : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={t('products_screen.stock_on_hand')} inputMode="numeric"
         className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-center text-foreground"

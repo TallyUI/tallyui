@@ -77,6 +77,7 @@ test('stock input spans the centred Stock cell with centred digits', async ({ pa
   const box = (await stock.boundingBox())!;
   expect(Math.abs(box.x + box.width / 2 - cellCentre)).toBeLessThanOrEqual(2);
   expect(box.width).toBeGreaterThanOrEqual(cellBox.width - 2 * 12 - 2);
+  expect(box.width).toBeLessThanOrEqual(cellBox.width - 2 * 12 + 1);
   const toggle = (await cell.getByTestId('product-manage-stock').boundingBox())!;
   const label = (await cell.getByText('Manage', { exact: true }).boundingBox())!;
   const rowCentre = (Math.min(toggle.x, label.x) + Math.max(toggle.x + toggle.width, label.x + label.width)) / 2;
