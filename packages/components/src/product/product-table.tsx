@@ -43,6 +43,8 @@ const SKELETON_THUMB_PAD = 13;
 
 // Place column content horizontally inside column-direction Views.
 const ALIGN = { left: 'items-start', center: 'items-center', right: 'items-end' } as const;
+// The stretched sort button carries the head's alignment (v2 header.tsx:37-48).
+const JUSTIFY = { left: 'justify-start', center: 'justify-center', right: 'justify-end' } as const;
 
 export interface ProductTableColumn<Doc = any> {
   /** Stable id; the default columns use PRODUCT_SORT_FIELDS. */
@@ -179,6 +181,7 @@ export function ProductTable({
   const resolvedColumns = useMemo(() => columns ?? (traits
     ? defaultProductColumns(traits, context, { currencySymbol, t }) : []), [columns, traits, context, currencySymbol, t]);
   const [internalSort, setInternalSort] = useState(defaultSort);
+  const [hoveredSort, setHoveredSort] = useState<string | null>(null);
   const flexIds = useMemo(() => resolvedColumns.filter((column) => column.width === undefined).map((column) => column.id), [resolvedColumns]);
   const columnWidths = useColumnWidths(flexIds);
   const [resizing, setResizing] = useState(false);
@@ -274,17 +277,24 @@ export function ProductTable({
                     ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
                   {column.sortValue ? (
                     <Pressable accessibilityRole="button" accessibilityLabel={t('pos_products.sort_by_column', { column: column.header })}
-                      testID={'product-table-sort-' + column.id} onPress={() => changeSort(column.id)}>
-                      <View className="flex-row items-center gap-1">
-                        <Text className="shrink" numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>
-                        {activeSort?.field === column.id ? (
-                          <View testID={'product-table-sort-' + column.id + '-' + activeSort.dir}>
-                            {activeSort.dir === 'asc'
-                              ? <ChevronUpIcon size={14} className="text-muted-foreground" />
-                              : <ChevronDownIcon size={14} className="text-muted-foreground" />}
-                          </View>
-                        ) : null}
-                      </View>
+                      testID={'product-table-sort-' + column.id} onPress={() => changeSort(column.id)}
+                      onHoverIn={() => setHoveredSort(column.id)}
+                      onHoverOut={() => setHoveredSort((current) => (current === column.id ? null : current))}
+                      className={cn('flex-1 flex-row items-center gap-1 self-stretch', column.align && JUSTIFY[column.align])}>
+                      <Text className="shrink" numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>
+                      {/* v2 sort-icon/index.tsx:21 uses the foreground color for the active sort. */}
+                      {activeSort?.field === column.id ? (
+                        <View testID={'product-table-sort-' + column.id + '-' + activeSort.dir} className="text-foreground">
+                          {activeSort.dir === 'asc'
+                            ? <ChevronUpIcon size={14} className="text-foreground" />
+                            : <ChevronDownIcon size={14} className="text-foreground" />}
+                        </View>
+                      ) : null}
+                      {activeSort?.field !== column.id && hoveredSort === column.id ? (
+                        <View testID={'product-table-sort-' + column.id + '-hover'} className="text-muted-foreground">
+                          <ChevronUpIcon size={14} className="text-muted-foreground" />
+                        </View>
+                      ) : null}
                     </Pressable>
                   ) : <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>}
                   {resizableColumns && column.resizable !== false && column.width === undefined
