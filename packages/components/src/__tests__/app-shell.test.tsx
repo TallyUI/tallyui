@@ -8,6 +8,11 @@ import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
 import { RegisterBar } from '../register/register-bar';
 import { PlusIcon } from '../ui';
 
+const innerHeight = window.innerHeight;
+function setInnerHeight(value: number) {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value });
+}
+
 const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -54,8 +59,12 @@ function Probe({ run }: { run: () => void }) {
   return null;
 }
 
-beforeEach(() => Object.assign(dimensions, { width: 1280, height: 800 }));
+beforeEach(() => {
+  Object.assign(dimensions, { width: 1280, height: 800 });
+  setInnerHeight(800);
+});
 afterEach(() => cleanup());
+afterEach(() => setInnerHeight(innerHeight));
 
 it('shows the rail and no menu at 1280x800', () => {
   render(<Shell />);
@@ -69,10 +78,27 @@ it.each([
   [1024, 400],
 ])('shows the menu and no rail at %ix%i', (width, height) => {
   Object.assign(dimensions, { width, height });
+  setInnerHeight(height);
   render(<Shell />);
   expect(screen.queryByTestId('nav-rail')).toBeNull();
   expect(screen.getByTestId('register-bar-menu')).toBeDefined();
   expect(screen.queryByTestId('nav-drawer')).toBeNull();
+});
+
+it('KB1: an on-screen keyboard (only the visual height shrinks) keeps the rail', () => {
+  Object.assign(dimensions, { width: 1024, height: 300 });
+  setInnerHeight(768);
+  render(<Shell />);
+  expect(screen.getByTestId('nav-rail')).toBeDefined();
+  expect(screen.queryByTestId('register-bar-menu')).toBeNull();
+});
+
+it('KB2: a short layout viewport is a phone even when the visual height is tall', () => {
+  Object.assign(dimensions, { width: 1024, height: 800 });
+  setInnerHeight(400);
+  render(<Shell />);
+  expect(screen.queryByTestId('nav-rail')).toBeNull();
+  expect(screen.getByTestId('register-bar-menu')).toBeDefined();
 });
 
 it('calls onNavigate with the pressed item', () => {

@@ -1,20 +1,13 @@
 // Port of WCPOS v2 `apps/main/app/(app)/(drawer)/_layout.tsx` (the permanent rail on wide, the front
 // drawer on phones) and the layout boundary of `packages/components/src/lib/device.ts`, MIT, WCPOS.
 import * as React from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { View } from 'react-native';
 import { cn } from '@tallyui/theme';
+import { useIsPhone } from '../lib/use-is-phone';
 import type { ShellNavItem } from './nav-item';
 import { NavDrawer } from './nav-drawer';
 import { NavRail } from './nav-rail';
 import { ShellContext, type ShellState } from './shell-context';
-
-/**
- * v2's one layout boundary (owner, 2026-10-02): a window at least 768 wide AND 480 tall gets the
- * rail; anything smaller, a phone on its side included (844 x 390), gets the drawer. There is no
- * layout in between.
- */
-const WIDE_MIN_WIDTH = 768;
-const WIDE_MIN_HEIGHT = 480;
 
 export interface AppShellProps {
   navItems: ShellNavItem[];
@@ -41,8 +34,8 @@ export function AppShell({
   className,
   testID = 'app-shell',
 }: AppShellProps) {
-  const { width, height } = useWindowDimensions();
-  const phone = width < WIDE_MIN_WIDTH || height < WIDE_MIN_HEIGHT;
+  // v2's useIsPhone: under 768 wide or 480 tall (the layout viewport on web, so an on-screen keyboard does not flip the shell).
+  const phone = useIsPhone();
   const [menuOpen, setMenuOpen] = React.useState(false);
   // Widening past the boundary swaps the drawer for the rail; it must not reopen on the next shrink.
   if (!phone && menuOpen) setMenuOpen(false);
