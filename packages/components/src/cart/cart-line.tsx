@@ -76,7 +76,7 @@ export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPri
         style={{ width: 40, height: 40 }} /> : null}
     </View>,
     name: <View key="name" className={CART_COLUMNS.name.cell}>
-      <Text className="text-sm font-medium" numberOfLines={2}>{name}</Text>
+      <Text className="text-sm" numberOfLines={2}>{name}</Text>
       {options ? <Text className="text-xs text-muted-foreground" numberOfLines={2}>{options}</Text> : null}
       {columns?.name?.sku && sku ? <Text testID="cart-line-sku" className="text-sm text-muted-foreground">{sku}</Text> : null}
     </View>,

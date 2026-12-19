@@ -170,6 +170,42 @@ describe('OrderDetail', () => {
     }
   });
 
+  it('(LR1) draws py-2.5 rows with a hairline between lines and none under the last', () => {
+    const { rerender } = render(<OrderDetail {...base} lineItems={[lineItems[0], { name: 'Cup', quantity: 1, total: '5.00' }]} />);
+    const first = screen.getByTestId('order-detail-line-0').dataset.class?.split(' ');
+    expect(first).toEqual(expect.arrayContaining(['py-2.5', 'border-b', 'border-border/60']));
+    const last = screen.getByTestId('order-detail-line-1').dataset.class?.split(' ');
+    expect(last).toContain('py-2.5');
+    expect(last).not.toContain('border-b');
+    rerender(<OrderDetail {...base} />);
+    expect(screen.getByTestId('order-detail-line-0').dataset.class?.split(' ')).not.toContain('border-b');
+  });
+
+  it('(LR2) always draws a 28 px muted thumbnail box with no border, holding the image when there is one', () => {
+    const { rerender } = render(<OrderDetail {...base} lineItems={[{ ...lineItems[0], imageUrl: 'https://example.test/w.png' }]} />);
+    const expectBox = () => {
+      const thumb = screen.getByTestId('order-detail-line-thumb-0');
+      const classes = thumb.dataset.class?.split(' ') ?? [];
+      expect(classes).toEqual(expect.arrayContaining(['h-7', 'w-7', 'rounded', 'bg-muted']));
+      expect(classes.filter((c) => c.startsWith('border'))).toEqual([]);
+      return thumb;
+    };
+    expect(within(expectBox()).getByTestId('order-detail-line-image-0')).toBeDefined();
+    rerender(<OrderDetail {...base} />);
+    expectBox();
+    expect(screen.queryByTestId('order-detail-line-image-0')).toBeNull();
+  });
+
+  it('(LR3) draws the section headings, line name and line total at text-base', () => {
+    render(<OrderDetail {...base} />);
+    for (const node of [screen.getByText('Items'), screen.getByText('Totals'), screen.getByText('Widget'),
+      screen.getByTestId('order-detail-line-total-0')]) {
+      const classes = node.dataset.class?.split(' ');
+      expect(classes).toContain('text-base');
+      expect(classes).not.toContain('text-sm');
+    }
+  });
+
   it('renders the meta line joined with " · ", dropping empty parts', () => {
     render(<OrderDetail {...base} meta={['Today · 14:30', '', 'US Store', 'Brenda Walsh']} />);
     expect(screen.getByTestId('order-detail-meta').textContent).toBe('Today · 14:30 · US Store · Brenda Walsh');
