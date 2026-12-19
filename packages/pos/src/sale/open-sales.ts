@@ -9,6 +9,10 @@ export interface OpenSale {
   billingName?: string;
   itemCount: number;
   firstItem?: string;
+  /** When the sale was opened (ISO): the current order's `createdAt`, or the parked draft's (`ParkedOrderSummary.openedAt`), never reset by a re-park as `parkedAt` is. Absent only on a parked draft whose data cannot be read or carries no `createdAt`. */
+  openedAt?: string;
+  /** The sale's line items as name and quantity, in cart order (v2 cartContents' lines), for an open-sales list's item line; `[]` on a sale of fees or shipping only. Absent only on a parked draft whose data cannot be read. */
+  lines?: { name: string; quantity: number }[];
   totalMinor: number;
   paidMinor: number;
   balanceDueMinor: number;
@@ -37,6 +41,8 @@ export function openSales(order: Order, parked: readonly ParkedOrderSummary[]): 
   const live = order.lineItems.length > 0 || !!order.fees?.length || !!order.shipping?.length;
   const sales: OpenSale[] = parked.filter((draft) => draft.id !== order.id).map((draft) => ({
     id: draft.id, customerName: draft.customerName, itemCount: draft.itemCount, firstItem: draft.firstItem,
+    ...(draft.openedAt ? { openedAt: draft.openedAt } : {}),
+    ...(draft.lines ? { lines: draft.lines } : {}),
     ...(draft.billingName ? { billingName: draft.billingName } : {}),
     totalMinor: draft.totalMinor, paidMinor: draft.paidMinor ?? 0, balanceDueMinor: draft.balanceDueMinor ?? 0, current: false,
     parkedAt: draft.parkedAt || undefined, ...(draft.parkedBy ? { parkedBy: draft.parkedBy } : {}),
@@ -45,6 +51,8 @@ export function openSales(order: Order, parked: readonly ParkedOrderSummary[]): 
     const billingName = addressPersonName(saleAddresses(order).billing);
     sales.push({
       id: order.id, customerName: order.customer?.name || undefined, itemCount: order.lineItems.length,
+      ...(order.createdAt ? { openedAt: order.createdAt } : {}),
+      lines: order.lineItems.map(({ name, quantity }) => ({ name, quantity })),
       ...(billingName ? { billingName } : {}),
       firstItem: order.lineItems[0]?.name, totalMinor: order.totalMinor, paidMinor: order.paidMinor,
       balanceDueMinor: order.balanceDueMinor, current: true,

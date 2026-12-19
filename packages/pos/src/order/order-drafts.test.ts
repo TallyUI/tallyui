@@ -228,6 +228,22 @@ describe('T10 parkedBy stamp in the draft data', () => {
   const stored = async (id: string) => (await db.order_drafts.findOne(id).exec())!.data;
   const summary = async (id: string) => (await firstValueFrom(parkedOrderSummaries$(db.order_drafts))).find((row) => row.id === id)!;
 
+  it("lists the draft's openedAt and lines from its data", async () => {
+    const order = sale();
+    const id = await writeOrderDraft(db.order_drafts, order);
+    const row = await summary(id);
+    expect(row.openedAt).toBe(order.createdAt);
+    expect(row.lines).toEqual(order.lineItems.map(({ name, quantity }) => ({ name, quantity })));
+
+    await writeOrderDraft(db.order_drafts, { ...order, lineItems: [] });
+    expect((await summary(id)).lines).toEqual([]);
+
+    await db.order_drafts.insert({ id: 'bad', data: 'not json' });
+    const bad = await summary('bad');
+    expect(bad).not.toHaveProperty('openedAt');
+    expect(bad).not.toHaveProperty('lines');
+  });
+
   it('lists the billing name only when the guest draft has one', async () => {
     const named = await writeOrderDraft(db.order_drafts, {
       ...sale(), addresses: { billing: { firstName: 'Jane', lastName: 'Doe' } }, addressSource: 'entered',
