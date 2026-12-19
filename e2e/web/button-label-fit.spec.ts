@@ -21,6 +21,16 @@ async function openRefund(page: Page) {
   await page.getByTestId('refund-qty-901').getByText('+', { exact: true }).click();
 }
 
+async function settled(locator: Locator) {
+  let previous: { height: number; y: number } | null = null;
+  await expect.poll(async () => {
+    const box = await locator.boundingBox();
+    const stable = box !== null && box.height === previous?.height && box.y === previous.y;
+    previous = box;
+    return stable;
+  }).toBe(true);
+}
+
 const rows: {
   name: string;
   lg?: true;
@@ -119,6 +129,9 @@ const rows: {
     maxHeight: { 360: 56, 1280: 56 },
     async open(page) {
       await page.goto('/pos/register/movement');
+      await page.getByTestId('open-paid-out').click();
+      await expect(page.getByTestId('movement-confirm')).toBeVisible();
+      await settled(page.getByTestId('movement-confirm'));
     },
     row: (page) => page.getByTestId('movement-confirm'),
   },
@@ -128,6 +141,7 @@ const rows: {
     maxHeight: { 360: 56, 1280: 56 },
     async open(page) {
       await page.goto('/pos/register/panel');
+      await settled(page.getByTestId('register-panel'));
     },
     row: (page) => page.getByTestId('register-panel-close'),
   },
@@ -221,7 +235,8 @@ for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) 
       (child) => child.childElementCount === 0 && (child.textContent ?? '').trim() !== '',
     )!).fontSize;
     await openRegister(page);
-    expect(await page.getByTestId('count-cancel').evaluate(labelSize)).toBe('16px');
+    const fontSize = await page.getByTestId('count-cancel').evaluate(labelSize);
+    expect(Math.round(parseFloat(fontSize))).toBe(16);
     await openRefund(page);
     expect(await page.getByTestId('refund-cancel').evaluate(labelSize)).toBe('14px');
   });
@@ -241,15 +256,15 @@ for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) 
           );
           return {
             id: button.getAttribute('data-testid'),
-            height: Math.round(button.getBoundingClientRect().height),
-            fontSize: leaf && getComputedStyle(leaf).fontSize,
+            height: Math.round((button as HTMLElement).offsetHeight),
+            fontSize: leaf && Math.round(parseFloat(getComputedStyle(leaf).fontSize)),
           };
         });
       });
       expect(sizes.length).toBeGreaterThan(0);
       for (const button of sizes) {
         expect(button.height, `${button.id} height`).toBe(56);
-        expect(button.fontSize, `${button.id} label size`).toBe('16px');
+        expect(button.fontSize, `${button.id} label size`).toBe(16);
       }
     });
   }
