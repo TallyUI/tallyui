@@ -199,6 +199,7 @@ test('(SYNC) the footer sync button ends the line and a press runs the demo sync
 test('(FOOTER-ORDER) the host caption starts the footer and the tally and sync sit at its right, as v2 sale-wide', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/pos/catalogue-drill-browse');
+  await expect(page.getByTestId('category-browse-footer')).toHaveText(/^\d+ categories · \d+ products$/);
   await page.getByTestId('category-tile-15').click();
   const footer = (await page.getByTestId('catalogue-footer').boundingBox())!;
   const caption = (await page.getByTestId('demo-catalogue-caption').boundingBox())!;
