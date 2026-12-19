@@ -10,6 +10,7 @@ import { useFormatMoney } from '@tallyui/core';
 import { daysOf, presetRange, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
+import { radioRovingProps } from '../lib/radio-roving';
 import { spacePressProps } from '../lib/space-press';
 import { Card } from '../ui/card';
 import { WIDE_MIN_WIDTH } from './date-range-menu';
@@ -196,19 +197,10 @@ export function SalesHero({ figures, filters, onFiltersChange, currency, chartMo
             const selected = shownMode === option;
             const second = option === 'running';
             const choose = () => chooseMode(option);
-            const onKeyDown = Platform.OS === 'web' ? (event: KeyboardEvent) => {
-              if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-                return spacePressProps(choose).onKeyDown?.(event);
-              }
-              event.preventDefault();
-              const next = event.key === 'Home' ? 'period' : event.key === 'End' ? 'running' : second ? 'period' : 'running';
-              chooseMode(next);
-              modeRefs[next].current?.focus();
-            } : undefined;
             return (
               <Pressable key={option} testID={`hero-chart-toggle-${option}`} role="radio" aria-checked={selected}
-                ref={modeRefs[option]} tabIndex={selected ? 0 : -1}
-                accessibilityState={{ checked: selected }} onPress={choose} {...{ onKeyDown }}
+                ref={modeRefs[option]} accessibilityState={{ checked: selected }} onPress={choose}
+                {...radioRovingProps({ options: ['period', 'running'], option, selected: shownMode, choose: chooseMode, refs: modeRefs })}
                 className={cn('min-h-11 flex-1 items-center justify-center px-3 py-1.5', second && 'border-l border-border', selected && 'bg-selected')}>
                 <Text className={cn('text-base font-medium', selected ? 'text-selected-foreground' : 'text-muted-foreground')}>
                   {second ? t('hero.running_total') : hourly ? t('hero.by_hour') : t('hero.by_day')}
