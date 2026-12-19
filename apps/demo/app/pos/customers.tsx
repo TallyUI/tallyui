@@ -15,6 +15,9 @@ const CREATED_AT = '2026-12-06T09:00:00Z';
 const CREATED_DAYS = ['2026-08-21T10:00:00Z', '2026-09-14T15:30:00Z', '2026-10-03T08:15:00Z', '2026-12-05T12:45:00Z', CREATED_AT];
 // v2's use-store-day-label.ts shows a relative day, else a short weekday, day and month.
 const shortDayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+// v2's date-fns 'EEE d MMM' has no comma. Browsers differ on the en-AU comma, so join the parts with spaces.
+const shortDay = (iso: string) => shortDayFormat.formatToParts(new Date(iso))
+  .filter((part) => part.type !== 'literal').map((part) => part.value).join(' ');
 // The demo's today is the day its Add stamps on a new customer.
 const TODAY = CREATED_AT.slice(0, 10);
 const YESTERDAY = new Date(Date.parse(TODAY) - 86_400_000).toISOString().slice(0, 10);
@@ -77,7 +80,7 @@ export default function CustomersScreen() {
   const t = useT();
   const formatCreated = (iso: string) => {
     const day = iso.slice(0, 10);
-    return day === TODAY ? t('common.today') : day === YESTERDAY ? t('common.yesterday') : shortDayFormat.format(new Date(iso));
+    return day === TODAY ? t('common.today') : day === YESTERDAY ? t('common.yesterday') : shortDay(iso);
   };
   const [customers, setCustomers] = useState(CUSTOMERS);
   const [query, setQuery] = useState('');
