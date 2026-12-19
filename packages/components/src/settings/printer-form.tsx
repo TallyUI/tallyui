@@ -152,7 +152,7 @@ export function PrinterForm({
         <View className="min-w-0 flex-1 gap-1">
           <Input><Input.Field testID="printer-form-address" accessibilityLabel={t('printer_form.address')} value={address} onChangeText={setAddress} /></Input>
           {onDiscover && (
-            <Button variant="outline" testID="printer-form-discover" className="self-start" onPress={discover}
+            <Button variant="outline" size="sm" testID="printer-form-discover" className="self-start" onPress={discover}
               disabled={searchingKind === connectionType} aria-busy={searchingKind === connectionType}>
               {searchingKind === connectionType && <Loader size="sm" />}
               <Text>{t('printer_form.find_printers')}</Text>

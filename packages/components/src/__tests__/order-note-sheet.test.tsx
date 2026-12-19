@@ -69,6 +69,13 @@ describe('OrderNoteSheet', () => {
   const change = (name: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
   const gift = { key: 'Gift', value: 'Yes' };
 
+  it('BC2 keeps the custom field Remove label at text-sm', () => {
+    render(sheet({ entries: [gift], onSet: vi.fn() }));
+    const classes = renderedClasses(within(screen.getByTestId('order-custom-field-remove-0')).getByText('Remove'));
+    expect(classes).toContain('text-sm');
+    expect(classes).not.toContain('text-base');
+  });
+
   it('CF1 draws no custom fields without the prop', { timeout: 20_000 }, () => {
     render(sheet());
     expect(screen.queryByTestId('order-custom-fields')).toBeNull();

@@ -54,7 +54,7 @@ function LockedRow({ id, label, value, onOpen }: { id: string; label: string; va
         {onOpen ? (
           <Button testID={`settings-tax-locked-${id}-link`} variant="link" size="sm" role="link" onPress={onOpen}
             className={cn('self-start px-0', coarse ? 'h-11' : 'h-auto py-0')}>
-            <Text className="text-xs">{t('tax_settings.set_in_woocommerce')}</Text>
+            <Text>{t('tax_settings.set_in_woocommerce')}</Text>
           </Button>
         ) : <Text className="text-xs text-muted-foreground">{t('tax_settings.set_in_woocommerce')}</Text>}
       </View>

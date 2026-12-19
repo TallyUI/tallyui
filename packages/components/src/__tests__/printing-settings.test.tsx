@@ -153,6 +153,14 @@ describe('PrintingSettings', () => {
 });
 
 describe('PrintingSettings report and help link', () => {
+  it('BC7 uses text-sm for the Having trouble? link label', () => {
+    show({ onOpenHelp: vi.fn() });
+    const label = within(screen.getByTestId('printing-having-trouble')).getByText('Having trouble?');
+    const classes = label.getAttribute('data-class')?.split(/\s+/);
+    expect(classes).toContain('text-sm');
+    expect(classes).not.toContain('text-xs');
+  });
+
   it('P1: report and help link are off by default', () => {
     show();
     expect(screen.queryByTestId('printer-row-dialog-menu')).toBeNull();

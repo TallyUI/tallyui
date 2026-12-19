@@ -1,9 +1,10 @@
 import type { ReactElement, ReactNode } from 'react';
-import { act, cleanup, fireEvent, render as renderUi, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as renderUi, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CustomerAddress } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderEditForm, type OrderEditCustomer, type OrderEditFormProps, type OrderEditSaveResult } from '../order/order-edit-form';
+import { renderedClasses } from './fiber';
 
 const ID = 'order-edit-form';
 // The status Select opens into a portal.
@@ -30,6 +31,13 @@ const status = (onSave?: ReturnType<typeof saver<string>>) =>
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('OrderEditForm', { timeout: 20_000 }, () => {
+  it('BC6 uses text-base for the note row Save label', () => {
+    render(<OrderEditForm note={{ value: 'old', onSave: saver<string>() }} />);
+    const classes = renderedClasses(within(byId(`${ID}-note-save`)).getByText('Save'));
+    expect(classes).toContain('text-base');
+    expect(classes).not.toContain('text-sm');
+  });
+
   it('(f1) flag-off: with no row props only the empty text shows', () => {
     const { container } = render(<OrderEditForm />);
     expect(byId(`${ID}-empty`).textContent).toBe('Nothing on this order can be edited here.');

@@ -256,7 +256,7 @@ export function PrintingSettings({
                 {onOpenHelp && (
                   <View className="mt-1 items-center">
                     <Button testID="printers-empty-guide-link" variant="link" size="sm" role="link" className="h-auto gap-1 px-0 py-0" onPress={onOpenHelp}>
-                      <Text className="text-xs">{t('printing_settings.open_printer_guide')}</Text>
+                      <Text>{t('printing_settings.open_printer_guide')}</Text>
                       <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
                       <MinTargetBand />
                     </Button>
@@ -277,7 +277,7 @@ export function PrintingSettings({
               <View className={flat ? 'pt-0.5' : 'px-4 pb-4'}>
                 <Button testID="printing-having-trouble" variant="link" size="sm" role="link" className={cn('self-start gap-1 px-0', coarse ? 'h-11' : 'h-auto py-0')}
                   onPress={onOpenHelp}>
-                  <Text className="text-xs">{t('printing_settings.having_trouble')}</Text>
+                  <Text>{t('printing_settings.having_trouble')}</Text>
                   <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
                 </Button>
               </View>

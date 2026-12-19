@@ -445,6 +445,14 @@ describe('PrinterForm connections and discovery', () => {
     expect(pressed('connection-usb')).toBe('true');
   });
 
+  it('BC3 keeps the Find Printers label at text-sm', () => {
+    setup({ onDiscover: vi.fn(async () => found) });
+    const label = within(screen.getByTestId('printer-form-discover')).getByText('Find Printers');
+    const classes = label.getAttribute('data-class')?.split(/\s+/);
+    expect(classes).toContain('text-sm');
+    expect(classes).not.toContain('text-base');
+  });
+
   it('C5: shows Find Printers only with onDiscover and not for Print Dialog', () => {
     setup();
     expect(screen.queryByTestId('printer-form-discover')).toBeNull();
