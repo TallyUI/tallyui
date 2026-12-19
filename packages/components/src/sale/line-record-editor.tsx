@@ -34,8 +34,8 @@ export function LineRecordEditor({ line, currency, canEditPrice, skuMaxLength, o
 
   function save() {
     const patch: Parameters<typeof onApply>[0] = {};
-    if (name.trim() !== line.name) patch.name = name;
-    if (sku.trim() !== (line.sku ?? '')) patch.sku = sku;
+    if (name.trim() !== line.name.trim()) patch.name = name;
+    if (sku.trim() !== (line.sku ?? '').trim()) patch.sku = sku;
     if (patch.name !== undefined && name.trim().length > ORDER_NAME_MAX) {
       return setError(t('pos_cart.name_too_long', { max: ORDER_NAME_MAX }));
     }

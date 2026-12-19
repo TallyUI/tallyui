@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { Cart } from '../sale/cart';
 import { renderedClasses } from './fiber';
@@ -127,6 +127,32 @@ describe('Cart line record editor', { timeout: 20_000 }, () => {
       click('Save');
       expect(screen.getByRole('alert').textContent).toBe('Use at most 255 characters for the name.');
       expect(sale.order.lineItems[0].name).toBe('Shirt');
+    });
+  });
+
+  describe('padded stored values', () => {
+    beforeEach(() => {
+      render(<SaleHarness>{(sale) => <Cart sale={sale} canEditPrice />}</SaleHarness>);
+      act(() => sale.addCustomLine({ name: ' Misc ', priceMinor: 100, sku: ' M1 ' }));
+      openEditor('Misc');
+    });
+
+    it('LP1: Save with no typing leaves a padded name and SKU as stored', () => {
+      click('Save');
+      expect(sale.order.lineItems[0]).toMatchObject({ name: ' Misc ', sku: ' M1 ' });
+      expect(editor()).toBeNull();
+    });
+
+    it('LP2: a changed name on a padded line sends the name and leaves the padded SKU', () => {
+      change('Name', 'Gift');
+      click('Save');
+      expect(sale.order.lineItems[0]).toMatchObject({ name: 'Gift', sku: ' M1 ' });
+    });
+
+    it('LP3: a changed SKU on a padded line leaves the padded name', () => {
+      change('SKU', 'G1');
+      click('Save');
+      expect(sale.order.lineItems[0]).toMatchObject({ name: ' Misc ', sku: 'G1' });
     });
   });
 
