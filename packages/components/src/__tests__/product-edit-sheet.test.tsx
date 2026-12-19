@@ -50,6 +50,13 @@ const press = (part: string) => act(() => { fireEvent.click(byId(part)); });
 const type = (part: string, value: string) => fireEvent.change(byId(part), { target: { value } });
 const valueOf = (part: string) => (byId(part) as HTMLInputElement).value;
 const pick = (value: string) => { fireEvent.click(byId('status-select')); fireEvent.click(byId(`status-select-${value}`)); };
+const expectNoFooter = () => {
+  expect(queryId('footer')).toBeNull();
+  expect(queryId('footer-slot')).toBeNull();
+  expect(queryId('footer-close')).toBeNull();
+  expect(within(screen.getByTestId(ID)).getByRole('button', { name: 'Close' })).toBe(byId('close'));
+  expect(byId('tabs').nextElementSibling?.contains(byId('close'))).toBe(true);
+};
 
 afterEach(cleanup);
 
@@ -93,10 +100,10 @@ describe('ProductEditSheet', () => {
   });
 
   it('text inputs are card-coloured on the white sheet', () => {
-    renderSheet({ name: { value: 'Mug' } });
-    const name = renderedClasses(byId('input-name'));
-    expect(name).toContain('bg-card');
-    expect(name).not.toContain('bg-background');
+    renderSheet({ name: { value: 'Mug' }, sku: { value: 'GREY' }, meta });
+    for (const part of ['input-name', 'input-sku', 'meta-origin-value', 'meta-size-value', 'meta-add-key', 'meta-add-value']) {
+      expect(renderedClasses(byId(part)).filter((c) => c.startsWith('bg-'))).toEqual(['bg-card']);
+    }
   });
 
   it('ES4 saves a trimmed name and refuses a blank one', async () => {
@@ -324,13 +331,6 @@ describe('ProductEditSheet', () => {
   it("ES-F1 absent footer pins today's sheet", () => {
     const { edit } = fakeController();
     const { rerender } = render(sheet(edit));
-    const expectNoFooter = () => {
-      expect(queryId('footer')).toBeNull();
-      expect(queryId('footer-slot')).toBeNull();
-      expect(queryId('footer-close')).toBeNull();
-      expect(within(screen.getByTestId(ID)).getByRole('button', { name: 'Close' })).toBe(byId('close'));
-      expect(byId('tabs').nextElementSibling?.contains(byId('close'))).toBe(true);
-    };
     expectNoFooter();
     rerender(sheet(edit, true, { footer: null }));
     expectNoFooter();
@@ -340,6 +340,29 @@ describe('ProductEditSheet', () => {
     expectNoFooter();
     rerender(sheet(edit, true, { footer: true }));
     expectNoFooter();
+  });
+
+  it('ES-F4 a footer array or fragment with nothing renderable draws no foot', () => {
+    const { edit } = fakeController();
+    const { rerender } = render(sheet(edit));
+    for (const footer of [[], <></>, <>{null}{false}</>, [null, false, undefined], <><></>{[]}</>, <>{0}{''}</>]) {
+      rerender(sheet(edit, true, { footer }));
+      expectNoFooter();
+    }
+  });
+
+  it('ES-F5 a fragment or array holding a real node still draws the foot', () => {
+    for (const footer of [
+      <><Button testID="app-sync"><Text>Sync</Text></Button></>,
+      [null, <Button key="s" testID="app-sync"><Text>Sync</Text></Button>],
+      <>{false}<><Button testID="app-sync"><Text>Sync</Text></Button></></>,
+    ]) {
+      renderSheet(undefined, product, { footer });
+      expect(byId('footer')).toBeDefined();
+      expect(byId('footer-slot').contains(screen.getByTestId('app-sync'))).toBe(true);
+      expect(byId('footer-close')).toBeDefined();
+      cleanup();
+    }
   });
 
   it('ES-F2 draws the slot before its own Close in a ruled foot, for product and variant', () => {
