@@ -19,7 +19,7 @@ const figures = salesFigures(input);
   onOpenCard={openPanel} />
 ```
 
-The room stacks a [SalesFiltersBar](./sales-filters-bar), a [SalesHero](./sales-hero) and [SalesCards](./sales-cards). It takes the figures and the filter state as props; the screen works the figures out and owns the state. Without `cashierName`, the Cashiers card names a cashier id by its label in `cashierOptions`. Pass the same `cashierName` function to [SalesCardPanel](./sales-card-panel).
+The room stacks a [SalesFiltersBar](./sales-filters-bar), a [SalesHero](./sales-hero) and [SalesCards](./sales-cards). The optional `tillRow` draws v2's till strip above the bar; today that is the "No register on this device" card. It takes the figures and the filter state as props; the screen works the figures out and owns the state. Without `cashierName`, the Cashiers card names a cashier id by its label in `cashierOptions`. Pass the same `cashierName` function to [SalesCardPanel](./sales-card-panel).
 
 ## Props
 
@@ -33,3 +33,4 @@ The room stacks a [SalesFiltersBar](./sales-filters-bar), a [SalesHero](./sales-
 | `onOpenCard` | `(card: SalesCardId) => void` | — | Opens a card's panel |
 | `hideCards` | `SalesCardId[]` | — | Forwarded to SalesCards as `hide` |
 | `allLeftOut` | `boolean` | `false` | Forwarded to SalesCards |
+| `tillRow` | `{ onOpenClosures?: () => void }` | — | v2's till strip above the filters (today the unbound "No register on this device" card). Pass `onOpenClosures` to show the Closures button |
