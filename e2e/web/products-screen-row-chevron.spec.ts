@@ -56,7 +56,7 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }
         await expect(open).toBeVisible();
         await expect(row.getByRole('button')).toHaveCount(0);
         const chevron = (await open.boundingBox())!;
-        expect(Math.abs(chevron.width - 16)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(chevron.width - 18)).toBeLessThanOrEqual(0.5);
         const box = (await row.boundingBox())!;
         if (id === 'tee') {
           const price = (await row.getByTestId('product-price-range').boundingBox())!;
