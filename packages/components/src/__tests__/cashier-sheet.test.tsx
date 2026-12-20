@@ -415,6 +415,19 @@ describe('CashierSheet', () => {
       expect(avatar).not.toBeNull();
       expect(avatar!.getAttribute('aria-hidden')).toBeNull();
     });
+
+    it("CW1: the drawer door and both notices run the content's full width, no inset (v2 user-sheet.tsx:216-222, :253, :738-745)", () => {
+      show({ drawer: openDrawer(), awaitingStore: 2, paying: true });
+      const classes = renderedClasses(screen.getByTestId('cashier-sheet-drawer'));
+      expect(classes).toEqual(expect.arrayContaining(['rounded-lg', 'border', 'border-border']));
+      expect(classes.filter(c => /^(m[xlr]|px)-/.test(c))).toEqual([]);
+
+      for (const id of ['cashier-sheet-awaiting-store', 'cashier-sheet-hold']) {
+        const tokens = screen.getByTestId(id).getAttribute('data-class')!.split(/\s+/);
+        expect(tokens).toContain('mt-2');
+        expect(tokens.filter(c => /^m[xlr]-/.test(c))).toEqual([]);
+      }
+    });
   });
 
   describe('hand the till to and hold notices', () => {
