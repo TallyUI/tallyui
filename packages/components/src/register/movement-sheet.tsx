@@ -105,7 +105,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   useEffect(() => {
     if (inline && autoFocus) (amountRef.current ?? backRef.current)?.focus();
   }, [inline, autoFocus]);
-  // RNW's TextInput stops keydown bubbling, so the host Dialog never hears a field's Escape: inline, it is Back (#2375).
+  // A Dialog hears Escape first. This handler is for hosts that show the inline form without a Dialog (#2375).
   const escape = inline ? { onKeyPress: (e: NativeSyntheticEvent<TextInputKeyPressEventData>) => {
     if (e.nativeEvent.key === 'Escape' && !busy) onOpenChange(false);
   } } : {};
@@ -270,7 +270,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   );
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent testID="movement-sheet">
+      <DialogContent testID="movement-sheet" onEscapeKeyDown={(event) => { if (busyRef.current) event.preventDefault(); }}>
         <DialogTitle>{t(LABEL_KEYS[type])}</DialogTitle>
         {!!drawerLine.length && <DialogDescription testID="movement-drawer-line">{drawerLine}</DialogDescription>}
         {body}

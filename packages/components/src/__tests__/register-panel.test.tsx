@@ -1349,3 +1349,34 @@ it('K6: with movementInline, Escape in the amount field while recording keeps th
   expect(screen.getByTestId('movement-sheet')).toBeTruthy();
   expect(onOpenChange).not.toHaveBeenCalledWith(false);
 });
+
+it('K7: with movementInline, Escape outside a field while recording keeps the step, and works again after a failure', async () => {
+  const onOpenChange = vi.fn();
+  let reject: (error: Error) => void = () => {};
+  const recordMovement = () => new Promise<never>((_, fail) => { reject = fail; });
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <RegisterPanel
+          register={{ ...register, actions: { ...register.actions, recordMovement } }}
+          currency="EUR" registerName="Front" open onOpenChange={onOpenChange} movementInline
+        />
+      )}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '5' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Float top-up' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect((screen.getByTestId('movement-back') as HTMLButtonElement).disabled).toBe(true));
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+  await act(async () => reject(new Error('offline')));
+  await waitFor(() => expect((screen.getByTestId('movement-back') as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.queryByTestId('movement-sheet')).toBeNull();
+  expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalledWith(false);
+});

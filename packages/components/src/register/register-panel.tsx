@@ -121,6 +121,7 @@ export function RegisterPanel({
   const { height: windowHeight } = useWindowDimensions();
   const maxHeight = Math.max(280, windowHeight - DIALOG_VERTICAL_MARGIN);
   const [movementType, setMovementType] = useState<MovementType | null>(null);
+  const recording = useRef(false);
   const step = !!movementInline && movementType !== null;
   // A closed panel forgets its inline step, so reopening shows the overview (#2306 review). React's
   // "adjust state when a prop changes" pattern: set during render, guarded so it settles in one pass.
@@ -174,8 +175,11 @@ export function RegisterPanel({
         side={side ? 'right' : 'center'}
         className={`flex-col overflow-hidden ${side ? 'gap-0 p-0 ' : ''}${className ?? ''}`}
         style={side ? undefined : { maxHeight }}
-        // While a step shows, Escape is its Back (#2375): the step closes and the panel stays open.
-        onEscapeKeyDown={step ? (event) => { event.preventDefault(); closeStep(); } : undefined}
+        // Escape acts like Back (#2375), which is disabled while recording.
+        onEscapeKeyDown={step ? (event) => {
+          event.preventDefault();
+          if (!recording.current) closeStep();
+        } : undefined}
       >
         {/* The heading stays visible; a phone-height viewport must never push it under the page
             header (the Front desk review, 2026-09-28) — only the body below it scrolls. */}
@@ -201,7 +205,20 @@ export function RegisterPanel({
             <MovementSheet
               inline
               autoFocus={Platform.OS === 'web'}
-              register={register}
+              register={{
+                ...register,
+                actions: {
+                  ...actions,
+                  recordMovement: async (movement) => {
+                    recording.current = true;
+                    try {
+                      return await actions.recordMovement(movement);
+                    } finally {
+                      recording.current = false;
+                    }
+                  },
+                },
+              }}
               type={movementType}
               currency={currency}
               registerName={registerName}
