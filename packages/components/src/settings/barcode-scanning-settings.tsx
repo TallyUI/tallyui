@@ -182,10 +182,10 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
             {analysis.detectedAsScan ? (
               <>
                 <View className="min-h-9 flex-row items-center gap-2">
-                  <CheckIcon className="shrink-0 text-success" />
+                  <CheckIcon size={18} className="shrink-0 text-success" />
                   <Text testID="barcode-test-headline" className="min-w-0 flex-1 wrap-anywhere text-base font-medium text-foreground">{t('barcode_scanning.detected', { code: analysis.code })}</Text>
                 </View>
-                <Text testID="barcode-test-detail" className="text-sm text-muted-foreground">
+                <Text testID="barcode-test-detail" className="text-xs text-muted-foreground">
                   {t('barcode_scanning.detected_detail', { avg, threshold: values.threshold })}
                 </Text>
               </>
@@ -193,11 +193,11 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
               <Notice tone="warning" testID="barcode-test-headline"
                 title={t('barcode_scanning.near_miss', { avg, threshold: values.threshold })} />
             ) : !Number.isFinite(analysis.avgGapMs) ? (
-              <Text testID="barcode-test-headline">
+              <Text testID="barcode-test-headline" className="text-sm text-muted-foreground">
                 {t('barcode_scanning.single_key')}
               </Text>
             ) : (
-              <Text testID="barcode-test-headline">
+              <Text testID="barcode-test-headline" className="text-sm text-muted-foreground">
                 {t('barcode_scanning.ignored', { avg })}
               </Text>
             )}

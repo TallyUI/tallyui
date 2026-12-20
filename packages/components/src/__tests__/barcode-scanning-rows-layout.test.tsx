@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { TraceAnalysis } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
 import { BarcodeScanningSettings } from '../settings/barcode-scanning-settings';
 
 vi.mock('react-native', async (importOriginal) => {
@@ -394,5 +395,44 @@ describe('BarcodeScanningSettings flat sections', () => {
     expect(headlineTokens).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'wrap-anywhere']));
     const iconTokens = headline.parentElement?.firstElementChild?.getAttribute('class')?.split(' ');
     expect(iconTokens).toContain('shrink-0');
+  });
+
+  it('(BF7) ranks the no-setup hint and the unlisted-scanner line as v2 subheadings (input-sources.tsx:333, :464)', () => {
+    render(<>
+      <BarcodeScanningSettings values={values} onChange={vi.fn()} inputSources={{
+        profiles: [], controls: { hid: device, serial: { ...device, available: true } },
+        onRemove: vi.fn(), onOpenGuide: vi.fn(), onAddProfile: vi.fn(),
+      }} />
+      <PortalHost />
+    </>);
+    fireEvent.click(screen.getByTestId('scanner-advanced-trigger'));
+    for (const element of [
+      screen.getByTestId('scanner-no-setup-needed'),
+      screen.getByText('My scanner isn’t in the list'),
+    ]) {
+      const tokens = element.getAttribute('data-class')?.split(' ');
+      expect(tokens).toEqual(expect.arrayContaining(['text-base', 'font-medium', 'text-foreground']));
+      expect(tokens).not.toContain('text-sm');
+    }
+  });
+
+  it('(BF8) draws the scan detail as v2 help and the check icon at 18 px (test-panel.tsx:229, :234)', () => {
+    renderSections();
+    const tokens = screen.getByTestId('barcode-test-detail').getAttribute('data-class')?.split(' ');
+    expect(tokens).toEqual(expect.arrayContaining(['text-xs', 'text-muted-foreground']));
+    expect(tokens).not.toContain('text-sm');
+    const icon = screen.getByTestId('barcode-test-headline').previousElementSibling;
+    expect(icon?.getAttribute('width')).toBe('18');
+  });
+
+  it('(BF9) draws the single-key and typing verdicts as v2 key text (test-panel.tsx:244)', () => {
+    for (const avgGapMs of [Infinity, 180]) {
+      render(<BarcodeScanningSettings values={values} onChange={vi.fn()} test={{
+        analysis: { ...scan, detectedAsScan: false, avgGapMs },
+      }} />);
+      const tokens = screen.getByTestId('barcode-test-headline').getAttribute('data-class')?.split(' ');
+      expect(tokens).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
+      cleanup();
+    }
   });
 });
