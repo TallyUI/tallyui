@@ -167,6 +167,11 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(showing).toHaveText('Showing 9 of 9');
     const cardBox = (await card.boundingBox())!;
     expect((await showing.boundingBox())!.y).toBeGreaterThanOrEqual(cardBox.y + cardBox.height - 1);
+    const footer = (await showing.locator('xpath=..').boundingBox())!;
+    expect(Math.abs(footer.y - (cardBox.y + cardBox.height) - 8)).toBeLessThanOrEqual(1);
+    const search = (await page.getByTestId('orders-search').locator('xpath=..').boundingBox())!;
+    const bar = (await page.getByTestId('order-filter-bar').boundingBox())!;
+    expect(Math.abs(bar.y - (search.y + search.height) - 12)).toBeLessThanOrEqual(1);
     await expect(page.getByTestId('order-table-opened')).toBeHidden();
   });
 
@@ -373,8 +378,13 @@ test.describe('OrderTable on a phone (360)', () => {
     await expect(card).toHaveCSS('border-top-left-radius', '0px');
     await expect(card).toHaveCSS('border-top-width', '1px');
     const search = (await page.getByTestId('orders-search').locator('xpath=..').boundingBox())!;
-    expect(Math.abs(search.x - 16)).toBeLessThanOrEqual(1);
+    expect(Math.abs(search.x - 8)).toBeLessThanOrEqual(1);
+    const bar = (await page.getByTestId('order-filter-bar').boundingBox())!;
+    expect(Math.abs(bar.y - (search.y + search.height) - 16)).toBeLessThanOrEqual(1);
     const footer = page.getByTestId('orders-showing').locator('xpath=..');
+    const footerBox = (await footer.boundingBox())!;
+    expect(Math.abs(footerBox.y - (box.y + box.height) - 8)).toBeLessThanOrEqual(1);
+    await expect(footer).toHaveCSS('padding-top', '0px');
     await expect(footer).toHaveCSS('padding-left', '16px');
     await expect(footer).toHaveCSS('padding-bottom', '16px');
   });
@@ -414,5 +424,5 @@ test('the orders search box is 640 px at 1280 and full width at 390', async ({ p
   await expect(page.getByTestId('orders-search')).toBeVisible();
   const phone = (await box())!;
   expect(phone.width).toBeLessThan(390);
-  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 16 - 2);
+  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 8 - 2);
 });
