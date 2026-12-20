@@ -129,6 +129,15 @@ describe('OrderFilterBar', () => {
     }
   });
 
+  it('FILTER-PILL-CLEAR-X: the picked status has a 44 px clear cell and a 16 px X', () => {
+    setup({ value: { status: 'completed' } });
+    const remove = screen.getByTestId('order-filter-status-remove');
+    const classes = renderedClassName(remove)?.split(' ');
+    expect(classes).toContain('min-w-11');
+    expect(classes).toContain('-mr-3');
+    expect(remove.querySelector('svg')?.getAttribute('width')).toBe('16');
+  });
+
   it('hides a pill whose field the connector does not support, and shows only the store groups it supports', () => {
     setup({ fields: ['status', 'createdVia', 'dateRange'] });
     expect(chipIds()).toEqual(['order-filter-status', 'order-filter-store', 'order-filter-date']);
