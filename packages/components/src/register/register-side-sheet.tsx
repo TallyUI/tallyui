@@ -6,6 +6,7 @@ import type { CashMovement, DrawerTerms, RegisterSession } from '@tallyui/pos';
 import { useFormatMoney } from '@tallyui/core';
 import { useT } from '../i18n';
 import { useIsPhone } from '../lib/use-is-phone';
+import { useHeroFigureStyle } from '../scale/hero-figure';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { DialogDescription, DialogTitle } from '../ui/dialog';
@@ -174,6 +175,7 @@ interface FiguresProps {
 
 /** The hero (cash expected, "in the drawer") and the session sales line; `—` and no sales while blind. */
 export function RegisterSideHero({ terms, blind, currency, salesCount }: FiguresProps & { salesCount: number }) {
+  const hero = useHeroFigureStyle();
   const t = useT();
   const formatMoney = useFormatMoney();
   const shown = !blind && terms ? terms : null;
@@ -181,7 +183,7 @@ export function RegisterSideHero({ terms, blind, currency, salesCount }: Figures
     <View className="gap-1">
       <View testID="register-panel-hero" className="gap-1">
         <Text className="text-muted-foreground">{t('register_side.in_the_drawer')}</Text>
-        <Text className="text-4xl font-semibold tabular-nums">
+        <Text testID="register-panel-hero-figure" className="font-bold tabular-nums" style={hero}>
           {shown ? formatMoney({ amount: shown.expected.cash ?? 0, currency }) : '—'}
         </Text>
       </View>

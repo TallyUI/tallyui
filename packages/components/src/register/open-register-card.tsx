@@ -10,6 +10,7 @@ import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
+import { useHeroFigureStyle } from '../scale/hero-figure';
 import { Button } from '../ui/button';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { Input } from '../ui/input';
@@ -48,6 +49,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   const formatMoney = useFormatMoney();
   const currencySymbol = useCurrencySymbol();
   const format = useMoneyFormat();
+  const hero = useHeroFigureStyle();
   const digits = minorUnitDigits(currency);
   const separator = format?.decimalSeparator || '.';
   const { lastClosure } = register;
@@ -100,7 +102,8 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
             setEnteredAmount(text);
             setFromChip(false);
           }}
-          className="text-4xl font-semibold tabular-nums"
+          className="font-bold tabular-nums"
+          style={{ fontSize: hero.fontSize }}
           {...(keypad && { showSoftInputOnFocus: false })}
           keyboardType="decimal-pad"
           accessibilityLabel={amountLabel}

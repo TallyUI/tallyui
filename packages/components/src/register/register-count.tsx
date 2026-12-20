@@ -17,6 +17,7 @@ import { Keypad } from '../input/keypad';
 import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
 import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
+import { useHeroFigureStyle } from '../scale/hero-figure';
 import { Button } from '../ui/button';
 import { IconButton } from '../ui/icon-button';
 import { ArrowDownIcon } from '../ui/icon/arrow-down-icon';
@@ -128,6 +129,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const currencySymbol = useCurrencySymbol();
   const { session, expected, blind, varianceThreshold, actions } = register;
   const format = useMoneyFormat();
+  const hero = useHeroFigureStyle();
   const separator = format?.decimalSeparator || '.';
   const digits = minorUnitDigits(currency);
   const [pieces, setPieces] = useState<Record<number, number>>({});
@@ -302,7 +304,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             </Input.Left>
             <Input.Field
               testID="count-amount"
-              className="text-4xl font-bold tabular-nums pl-1.5 placeholder:font-normal"
+              className="font-bold tabular-nums pl-1.5 placeholder:font-normal"
+              style={{ fontSize: hero.fontSize }}
               placeholder={moneyInputText(0, currency, format)}
               value={displayAmount}
               onChangeText={(value) => {
