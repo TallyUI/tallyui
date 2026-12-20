@@ -1,11 +1,11 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { Text, TextInput } from 'react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { type LayoutChangeEvent, Text, TextInput } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { deriveDrawerTerms } from '@tallyui/pos';
 import { OpenRegisterCard } from '../register/open-register-card';
 import { RegisterCount } from '../register/register-count';
 import { RegisterSideHero } from '../register/register-side-sheet';
-import { useHeroFigureStyle } from '../scale/hero-figure';
+import { fitHeroFontSize, useHeroFigureStyle } from '../scale/hero-figure';
 import { ScaleProvider } from '../scale/scale-provider';
 import { findFiber, renderedClasses } from './fiber';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
@@ -24,6 +24,18 @@ it("useHeroFigureStyle is the scale's --text-amt with a 1.1 line height", () => 
   expect(screen.getByTestId('probe').textContent).toBe('34/37');
   rerender(<ScaleProvider scale="spacious"><Probe /></ScaleProvider>);
   expect(screen.getByTestId('probe').textContent).toBe('48/53');
+});
+
+it.each([
+  ['12345678.90', 0, 40, 40],
+  ['', 270, 40, 40],
+  ['200.00', 270, 40, 40],
+  ['12345678.90', 270, 40, 36],
+  ['12345678.90', 245, 40, 33],
+  ['12345678.90', 20, 40, 12],
+  ['12345678.90', 1200, 48, 48],
+])('fitHeroFontSize(%s, %i, %i) returns %i', (text, width, max, expected) => {
+  expect(fitHeroFontSize(text, width, max)).toBe(expected);
 });
 
 it("the side sheet's in-the-drawer figure is bold at 40 px", () => {
@@ -66,6 +78,22 @@ describe('register amount fields', () => {
     expect(classes).not.toContain('text-4xl');
   });
 
+  it('shrinks a long opening amount to fit and restores the hero size for a short amount', () => {
+    render(
+      <RegisterHarness db={db}>
+        {(register) => <OpenRegisterCard register={register} currency="EUR" />}
+      </RegisterHarness>,
+    );
+    const field = screen.getByTestId('open-register-amount');
+    const fiber = findFiber(field, (fiber) => fiber.type === TextInput);
+    fireEvent.change(field, { target: { value: '12345678.90' } });
+    const onLayout = fiber?.memoizedProps?.onLayout as (event: LayoutChangeEvent) => void;
+    act(() => onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 270, height: 62 } } } as LayoutChangeEvent));
+    expect(field.style.fontSize).toBe('36px');
+    fireEvent.change(field, { target: { value: '200.00' } });
+    expect(field.style.fontSize).toBe('40px');
+  });
+
   describe('counting', () => {
     beforeEach(async () => {
       const session = await seedSession(db, 10000);
@@ -87,6 +115,22 @@ describe('register amount fields', () => {
       expect(classes).toContain('placeholder:font-normal');
       expect(classes).not.toContain('font-semibold');
       expect(classes).not.toContain('text-4xl');
+    });
+
+    it('shrinks a long count amount to fit and restores the hero size for a short amount', async () => {
+      render(
+        <RegisterHarness db={db}>
+          {(register) => <RegisterCount register={register} currency="EUR" />}
+        </RegisterHarness>,
+      );
+      const field = await screen.findByTestId('count-amount');
+      const fiber = findFiber(field, (fiber) => fiber.type === TextInput);
+      fireEvent.change(field, { target: { value: '12345678.90' } });
+      const onLayout = fiber?.memoizedProps?.onLayout as (event: LayoutChangeEvent) => void;
+      act(() => onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 245, height: 62 } } } as LayoutChangeEvent));
+      expect(field.style.fontSize).toBe('33px');
+      fireEvent.change(field, { target: { value: '200.00' } });
+      expect(field.style.fontSize).toBe('40px');
     });
 
     it('the count amount follows a Compact scale', async () => {

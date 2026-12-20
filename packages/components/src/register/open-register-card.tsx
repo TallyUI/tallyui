@@ -10,7 +10,7 @@ import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
-import { useHeroFigureStyle } from '../scale/hero-figure';
+import { useHeroFieldFit } from '../scale/hero-figure';
 import { Button } from '../ui/button';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { Input } from '../ui/input';
@@ -49,7 +49,6 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   const formatMoney = useFormatMoney();
   const currencySymbol = useCurrencySymbol();
   const format = useMoneyFormat();
-  const hero = useHeroFigureStyle();
   const digits = minorUnitDigits(currency);
   const separator = format?.decimalSeparator || '.';
   const { lastClosure } = register;
@@ -58,6 +57,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   const [enteredAmount, setEnteredAmount] = useState<string | null>(null);
   const [fromChip, setFromChip] = useState(false);
   const amount = enteredAmount ?? (expectedFloatMinor != null ? moneyInputText(expectedFloatMinor, currency, format) : '');
+  const hero = useHeroFieldFit(amount);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const canonical = readMoneyText(amount, format);
@@ -104,6 +104,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
           }}
           className="font-bold tabular-nums"
           style={{ fontSize: hero.fontSize }}
+          onLayout={hero.onLayout}
           {...(keypad && { showSoftInputOnFocus: false })}
           keyboardType="decimal-pad"
           accessibilityLabel={amountLabel}

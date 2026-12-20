@@ -17,7 +17,7 @@ import { Keypad } from '../input/keypad';
 import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
 import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
-import { useHeroFigureStyle } from '../scale/hero-figure';
+import { useHeroFieldFit } from '../scale/hero-figure';
 import { Button } from '../ui/button';
 import { IconButton } from '../ui/icon-button';
 import { ArrowDownIcon } from '../ui/icon/arrow-down-icon';
@@ -129,7 +129,6 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const currencySymbol = useCurrencySymbol();
   const { session, expected, blind, varianceThreshold, actions } = register;
   const format = useMoneyFormat();
-  const hero = useHeroFigureStyle();
   const separator = format?.decimalSeparator || '.';
   const digits = minorUnitDigits(currency);
   const [pieces, setPieces] = useState<Record<number, number>>({});
@@ -155,6 +154,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const usingTiles = Object.keys(pieces).length > 0;
   const tilesTotal = denominationTotal(pieces);
   const displayAmount = usingTiles ? moneyInputText(tilesTotal, currency, format) : cashText;
+  const hero = useHeroFieldFit(displayAmount);
   const cashCanonical = readMoneyText(cashText, format);
   const valid = usingTiles || (cashCanonical !== undefined && validAmount(cashCanonical, digits));
   const amountMinor = usingTiles ? tilesTotal : valid && cashCanonical !== undefined ? parseMinor(cashCanonical, digits) : NaN;
@@ -306,6 +306,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
               testID="count-amount"
               className="font-bold tabular-nums pl-1.5 placeholder:font-normal"
               style={{ fontSize: hero.fontSize }}
+              onLayout={hero.onLayout}
               placeholder={moneyInputText(0, currency, format)}
               value={displayAmount}
               onChangeText={(value) => {
