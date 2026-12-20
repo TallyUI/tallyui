@@ -20,7 +20,7 @@ vi.mock('react-native', async (importOriginal) => {
 
 type Fields = Pick<StoreOrder, 'id'> & Partial<StoreOrder>;
 const order = (fields: Fields): StoreOrder => ({
-  reference: '#' + fields.id, status: 'completed', placedAt: '2026-12-01T09:00:00Z', customer: { id: 'cus_' + fields.id, name: 'N' + fields.id },
+  reference: fields.id, status: 'completed', placedAt: '2026-12-01T09:00:00Z', customer: { id: 'cus_' + fields.id, name: 'N' + fields.id },
   lines: [], fees: [], shipping: [], coupons: [], taxLines: [], refunds: [], payments: [],
   discountMinor: 0, discountTaxMinor: 0, taxMinor: 0, totalMinor: 1000, currency: 'USD', pricesIncludeTax: false, ...fields,
 });
@@ -78,14 +78,20 @@ describe('useStoreOrderListRow', () => {
 });
 
 describe('useStoreOrderColumns', () => {
+  it('(n1) draws the Order Number cell as the bare reference', () => {
+    render(<Table items={[order({ id: 'a', reference: '35896' })]} />);
+    expect(screen.getByText('35896')).toBeDefined();
+    expect(screen.queryByText('#35896')).toBeNull();
+  });
+
   it('(s1) gives each column its sortValue', () => {
     const columns = columnsOf({ visible: all });
     const sortOf = (id: string, o: StoreOrder) => columns.find((c) => c.id === id)!.sortValue?.(o);
-    const o = order({ id: 'a', status: 'on-hold', reference: '#12', totalMinor: 1234,
+    const o = order({ id: 'a', status: 'on-hold', reference: '12', totalMinor: 1234,
       payments: [{ method: 'pos_cash', title: 'Cash', amountMinor: 1000 }, { method: 'pos_card', title: 'Card', amountMinor: 234 }] });
     const guest = order({ id: 'g', customer: null, paidAt: '2026-12-02T10:00:00Z' });
     expect(sortOf('status', o)).toBe('on-hold');
-    expect(sortOf('number', o)).toBe('#12');
+    expect(sortOf('number', o)).toBe('12');
     expect(sortOf('customer', o)).toBe('Na');
     expect(sortOf('customer', guest)).toBeUndefined();
     expect(sortOf('customer', order({ id: 'e', customer: { id: 'cus_e', email: 'e@x.test' } }))).toBe('e@x.test');

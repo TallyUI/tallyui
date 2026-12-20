@@ -21,6 +21,7 @@ import { ProductTable } from '../product/product-table';
 import { RecordTabs } from '../record/record-tabs';
 import { RegisterOpenClose } from '../register/register-open-close';
 import { SalesFiltersBar, type SalesFilters } from '../reports/filters-bar';
+import { MenuChip } from '../reports/menu-chip';
 import { Catalogue } from '../sale/catalogue';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar } from '../sale/product-filter-bar';
 import { CustomerDisplaySettings } from '../settings/customer-display-settings';
@@ -82,6 +83,10 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
   ['SalesFiltersBar', ['actions'], props => (
     <SalesFiltersBar filters={filters} onFiltersChange={vi.fn()} timezone="UTC" statusOptions={[{ value: 'done', label: 'Done' }]}
       cashierOptions={[]} registerOptions={[]} {...props} />
+  )],
+  ['MenuChip', ['icon'], props => (
+    <MenuChip testID="chip" menuTestID="chip-menu" optionTestID={(v) => `chip-${v}`} label="Status" value="a"
+      options={[{ value: 'a', label: 'A' }]} onChange={vi.fn()} {...props} />
   )],
 ];
 

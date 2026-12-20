@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { PillIcon } from '../filter/filter-pills';
+import { draws } from '../lib/draws';
 import { spacePressProps } from '../lib/space-press';
 import { CheckIcon } from '../ui/icon/check-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
@@ -61,7 +62,7 @@ export function MenuChip({
           </>
         ) : (
           <>
-            {icon && <PillIcon testID={`${testID}-icon`} on={false}>{icon}</PillIcon>}
+            {draws(icon) && <PillIcon testID={`${testID}-icon`} on={false}>{icon}</PillIcon>}
             <Text className="text-base text-foreground">{label}</Text>
           </>
         )}

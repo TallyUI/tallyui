@@ -42,11 +42,13 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(rows(page).first()).toHaveAttribute('data-testid', 'order-table-row-ord_1002');
   });
 
-  test('sorts Order Number naturally: #9 before #10', async ({ page }) => {
+  test('sorts Order Number naturally: 9 before 10', async ({ page }) => {
     await page.getByRole('button', { name: 'Sort by Order Number' }).click();
     await expect(page.getByTestId('order-table-sort-number-asc')).toBeVisible();
     await expect(rows(page).nth(0)).toHaveAttribute('data-testid', 'order-table-row-ord_9');
     await expect(rows(page).nth(1)).toHaveAttribute('data-testid', 'order-table-row-ord_10');
+    await expect(rows(page).nth(1).getByText('10', { exact: true })).toBeVisible();
+    await expect(page.getByText('#10', { exact: true })).toHaveCount(0);
   });
 
   test('heads each day under the date sort, in either direction, and not under Total', async ({ page }) => {
@@ -173,7 +175,7 @@ test.describe('OrderTable (v2 orders list)', () => {
     await search.fill('ana');
     await expectRows(page, ['ord_9']);
     await expect(page.getByTestId('orders-showing')).toHaveText('Showing 1 of 9');
-    await search.fill('#1009');
+    await search.fill('1009');
     await expectRows(page, ['ord_1009']);
     await search.fill('100');
     await expectRows(page, ['ord_1001', 'ord_1002', 'ord_1004', 'ord_1007', 'ord_1009']);
