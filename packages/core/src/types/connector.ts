@@ -13,6 +13,7 @@ import type { RegisterInfo } from './registers';
 import type { ClosureReads } from './closures';
 import type { ProductEdit } from './product-edit';
 import type { OrderEdit } from './order-edit';
+import type { OrderPay } from './order-pay';
 import type { Cashier } from './cashier';
 import type { PaymentMethodKind } from './commands';
 import type { FailureClass } from '../connectivity';
@@ -109,6 +110,8 @@ export interface ServerCapabilities {
   decimalQuantity?: 1;
   /** Amendment 2 R9: `'store'` when the store's `/tally/v1` wire carries money in the store's own units, from `/info`'s top-level `moneyUnits`. Absent: the wire is in ISO minor units, as before. Each connector says what it does with it. */
   moneyUnits?: 'store';
+  /** True when the store serves an order-pay page that takes one order's whole payment through a web gateway (WOO-ORDER-PAY). Absent: it serves none. */
+  orderPay?: true;
 }
 
 /** #287, ADR-071. `custom`: the till computes as when absent; that server never emits `figures_mismatch` for subtotal or tax. */
@@ -558,6 +561,11 @@ export interface TallyConnector {
    * `undefined`: the app shows no Edit tab.
    */
   orderEdit?: OrderEdit;
+  /**
+   * Reads whether the store's order-pay page can take one order's whole payment, with the page and its web gateways
+   * (WOO-ORDER-PAY). Online only, read-only. `undefined`: the store has no such page.
+   */
+  orderPay?: OrderPay;
   /**
    * The signed-in cashier and their neutral POS permissions (v2 parity A12), mapped from the platform's own roles or
    * capabilities. Read-only. `null` when the connector has no cashier to describe; `undefined` (no method) when the

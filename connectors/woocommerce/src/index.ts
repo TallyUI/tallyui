@@ -20,6 +20,7 @@ import { wooSettleRefusedOrder } from './commands/settle';
 import { wooOrderEdit } from './order-edit';
 import { wooProductEdit } from './product-edit';
 import { version } from '../package.json';
+import { wooOrderPay } from './order-pay';
 
 /** One part of X-WCPOS-Client as WCPOS keeps it: lowercase [a-z0-9._-], at most 32 characters. */
 export function wcposClientPart(part: string): string {
@@ -94,6 +95,8 @@ const wooConnectorParts = {
   receiptTemplates: wooReceiptTemplates,
   // WCPOS wcpos/v2/push/orders: cancels an order the store refused, only when its own record shows nothing paid.
   settleRefusedOrder: wooSettleRefusedOrder,
+  // WCPOS 2.0.7+ order-pay page: GETs only; the link's order key never leaves the page object.
+  orderPay: wooOrderPay,
   // WCPOS wcpos/v2/push/orders update, one field per call (ADR-100).
   orderEdit: wooOrderEdit,
   productEdit: wooProductEdit,
@@ -168,3 +171,4 @@ export { wooProductTraits } from './traits/product';
 export { wooProductSync } from './sync/products';
 export { wooProductReplication, WooDateFilterError, WooTokenRefusedError, WooMissingUuidError, WooTillUpdateRequiredError } from './replication/products';
 export { wooCatalogueReconcile, wooReconcileFingerprint } from './reconcile/catalogue';
+export { wooPluginSupportsOrderPay } from './store-settings';
