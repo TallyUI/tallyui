@@ -105,8 +105,9 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   expect(Math.abs(root.x - (rail.x + rail.width))).toBeLessThanOrEqual(1);
   expect(Math.abs(box.y - (search.y + search.height) - 12)).toBeLessThanOrEqual(1);
   const firstName = (await page.getByRole('columnheader', { name: 'First Name' }).boundingBox())!;
-  expect(firstName.x - box.x).toBeGreaterThanOrEqual(150);
-  expect(firstName.x - box.x).toBeLessThanOrEqual(170);
+  // The avatar column takes one of eight shares after the borders, the 56 px open column and the six columns' padding.
+  const expected = 1 + 24 + (box.width - 2 - 56 - 6 * 24) / 8;
+  expect(Math.abs(firstName.x - box.x - expected)).toBeLessThanOrEqual(1);
   // The avatar column's head is as wide as its cells, so First Name stays over the first row's First Name cell.
   const firstNameCell = (await page.locator(ROWS).first().locator('[role="cell"]').nth(1).boundingBox())!;
   expect(Math.abs(firstName.x - firstNameCell.x)).toBeLessThanOrEqual(1);
