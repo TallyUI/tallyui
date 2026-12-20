@@ -5,6 +5,7 @@ import { I18nProvider } from '../i18n';
 import { Cart } from '../sale/cart';
 import { CheckoutTitle } from '../sale/checkout-title';
 import { orderReference } from '../sale/order-reference';
+import { renderedProp } from './fiber';
 import { blue, sale, SaleHarness, traits } from './sale-harness';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
@@ -94,17 +95,59 @@ describe('CheckoutTitle', () => {
   it("sets v2's ink, body size, 44 px line and bottom rule", () => {
     render(<CheckoutTitle order={order} locale="en-GB" hour12={false} now={now} />);
     const title = screen.getByTestId('checkout-title');
-    const classes = title.getAttribute('data-class')?.split(/\s+/u);
-    expect(classes).toContain('text-base');
-    expect(classes).toContain('text-muted-foreground');
-    expect(classes).not.toContain('text-sm');
-    expect(classes).not.toContain('text-foreground');
     const bold = title.querySelectorAll('[data-class~="font-semibold"]');
     expect(bold).toHaveLength(1);
-    expect(bold[0]?.getAttribute('data-class')?.split(/\s+/u)).toContain('text-foreground');
+    for (const run of Array.from(title.querySelectorAll('[data-class]'))) {
+      const classes = run.getAttribute('data-class')?.split(/\s+/u);
+      expect(classes).toContain('text-base');
+      expect(classes).not.toContain('text-sm');
+      expect(classes).toContain(run === bold[0] ? 'text-foreground' : 'text-muted-foreground');
+    }
     const line = title.parentElement;
     expect(line?.getAttribute('data-class')?.split(/\s+/u)).toEqual(expect.arrayContaining(['min-h-11', 'justify-center']));
-    expect(line?.parentElement?.getAttribute('data-class')?.split(/\s+/u)).toEqual(expect.arrayContaining(['border-b', 'border-border', 'py-2']));
+    const row = line?.parentElement?.getAttribute('data-class')?.split(/\s+/u);
+    expect(row).toEqual(expect.arrayContaining(['border-b', 'border-border', 'px-2', 'py-2']));
+    expect(row).not.toContain('px-3');
+  });
+
+  it('names the heading with its whole line', () => {
+    const customer = { name: 'Bartholomew Fitzgerald-Vanderbilt of Upper Snodsbury' };
+    render(<CheckoutTitle order={{ ...order, serverRefs: { displayId: '35898' }, customer }} locale="en-GB" hour12={false} now={now} />);
+    const name = '89abcdef · #35898 · Bartholomew Fitzgerald-Vanderbilt of Upper Snodsbury · Today · 15:07';
+    const title = screen.getByRole('heading', { level: 2, name });
+    expect(title).toBe(screen.getByTestId('checkout-title'));
+    expect(title.getAttribute('aria-label')).toBe(name);
+    expect(title.textContent).toBe(name);
+  });
+
+  it('lays the line out as one row where only the customer name shrinks, as v2', () => {
+    render(<CheckoutTitle order={order} locale="en-GB" hour12={false} now={now} />);
+    const title = screen.getByTestId('checkout-title');
+    expect(title.getAttribute('data-class')?.split(/\s+/u)).toEqual(expect.arrayContaining(['flex-row', 'min-w-0']));
+    const customer = screen.getByTestId('checkout-title-customer');
+    const classes = customer.getAttribute('data-class')?.split(/\s+/u);
+    expect(renderedProp(customer, 'numberOfLines', { skipHost: true })).toBe(1);
+    expect(classes).toEqual(expect.arrayContaining(['min-w-0', 'shrink']));
+    expect(classes).not.toContain('shrink-0');
+    for (const run of Array.from(title.querySelectorAll('[data-class]'))) {
+      if (run === customer) continue;
+      expect(run.getAttribute('data-class')?.split(/\s+/u)).toContain('shrink-0');
+      expect(renderedProp(run, 'numberOfLines', { skipHost: true })).toBeUndefined();
+    }
+  });
+
+  it('keeps the separator spaces outside the truncating name', () => {
+    render(<CheckoutTitle order={order} locale="en-GB" hour12={false} now={now} />);
+    const customer = screen.getByTestId('checkout-title-customer');
+    expect(customer.textContent).toBe('Guest');
+    expect(customer.nextElementSibling?.textContent).toBe(' · Today · 15:07');
+  });
+
+  it('drops the date and time run when the date is invalid', () => {
+    render(<CheckoutTitle order={{ ...order, createdAt: 'not a date' }} locale="en-GB" hour12={false} now={now} />);
+    const title = screen.getByTestId('checkout-title');
+    expect(title.querySelectorAll('[data-class]')).toHaveLength(3);
+    expect(title.textContent).toBe('89abcdef · Guest');
   });
 });
 
