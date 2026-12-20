@@ -83,7 +83,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
       : undefined}>
       {/* v2's input sources stack is a VStack with gap-2 and pt-1. */}
       <View className="gap-2 pt-1">
-        {empty && <Text testID="scanner-no-setup-needed" className="text-sm font-medium text-foreground">{t('barcode_sources.no_setup_hint')}</Text>}
+        {empty && <Text testID="scanner-no-setup-needed" className="text-base font-medium text-foreground">{t('barcode_sources.no_setup_hint')}</Text>}
         {/* Like v2's DeviceList, this always renders so its empty box and two gaps leave 16 px between the no-setup line and the guide link. */}
         <View testID="scanner-device-list">
       {profiles.map((profile) => {
@@ -168,7 +168,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
           </Text>
           {onAddProfile && serial.available && (
             <View testID="bluetooth-service-class-id-control" className="gap-2">
-              <Text className="text-sm font-medium">{t('barcode_sources.unlisted_scanner')}</Text>
+              <Text className="text-base font-medium text-foreground">{t('barcode_sources.unlisted_scanner')}</Text>
               <View className="flex-row gap-2">
                 <Input className="flex-1">
                   <Input.Field testID="bluetooth-service-class-id-input" accessibilityLabel={t('barcode_sources.uuid_label')}
