@@ -115,7 +115,7 @@ export function CustomerDropdown({ search, browse, selected, addresses, onSelect
         <Popover.Overlay testID="customer-dropdown-overlay" style={StyleSheet.absoluteFill}
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
         {/* v2 centres the panel under the chip (ComboboxContent sets no align). Collision handling keeps it on screen. */}
-        <Popover.Content testID="customer-dropdown" align="center" sideOffset={4} className="z-50 w-80 rounded-md border border-border bg-popover p-2 shadow-md outline-none">
+        <Popover.Content testID="customer-dropdown" align="center" sideOffset={4} className="z-50 w-80 rounded-lg border border-border bg-popover p-2 outline-none">
           <Panel chip={chip} onClose={() => openChange(false)}>
             {/* v2's dropdown field uses one 2 px primary border as in SearchInput (SEARCH-CLEAR-X) instead of the shared Input's offset ring. */}
             <Input className={cn('mb-2 h-[46px]', searchFocused ? 'border-2 border-primary px-[11px] ring-0 ring-offset-0' : 'border border-input px-3')}>

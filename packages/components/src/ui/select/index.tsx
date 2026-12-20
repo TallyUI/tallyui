@@ -155,7 +155,7 @@ const SelectContent = React.forwardRef<
         // v2's `min-w-32` floor (monorepo select/index.tsx:171-174); the primitive's
         // Content raises it to the trigger's width with an inline minWidth.
         className={cn(
-          'relative z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md web:outline-none',
+          'relative z-50 min-w-[8rem] overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground web:outline-none',
           className,
         )}
         {...props}
@@ -215,7 +215,7 @@ const SelectSeparator = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Separator>
 >(function SelectSeparator({ className, ...props }, ref) {
   return (
-    <SelectPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-muted', className)} {...props} />
+    <SelectPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-border', className)} {...props} />
   );
 });
 SelectSeparator.displayName = 'SelectSeparator';

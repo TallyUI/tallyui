@@ -64,7 +64,7 @@ const ComboboxContent = React.forwardRef<
           className={cn(
             // v2's list size (monorepo combobox.tsx `max-h-75 w-80`): 20rem wide, 18.75rem tall at
             // most. The primitive's inline minWidth (the trigger's width) still wins over `w-80`.
-            'z-50 max-h-75 w-80 overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
+            'z-50 max-h-75 w-80 overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground',
             className,
           )}
           {...props}
