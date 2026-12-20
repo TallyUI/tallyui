@@ -49,9 +49,17 @@ The Template and Printer labels occupy a fixed `140px` column; the picker fills 
 
 ## Email form
 
-Pass `email` and Email Receipt opens WCPOS v2's email form inside the sheet, between the preview and the footer: an "Email Address" field prefilled from `defaultAddress`, a "Save email to the customer" switch (off) when `saveToCustomer` is set, v2's offline notice when `offline` is set, and Send, which reads "Send when online" when offline. Each opening starts from `defaultAddress` with the switch off; closing the sheet closes the form.
+Pass `email` and Email Receipt opens WCPOS v2's email form in its own dialog over the sheet. The dialog is titled "Email Receipt" and has Cancel and Send in its footer. Escape or a press outside the dialog closes it and leaves the sheet open. Closing the sheet also closes the dialog.
 
-Send refuses an address that is not `name@domain` (one `@`, no spaces) inline ("Enter an email address."). Otherwise it calls `onSend({ address, saveToCustomer })` with the trimmed address. The sheet sends nothing: the app sends or queues the receipt in `onSend` and returns `null` to close the form, or a message to show in it. While a returned promise is pending, Send shows a spinner and cannot be pressed; an `Error` that `onSend` throws or rejects with shows its message (anything else thrown or rejected, an empty string and an empty message show "Could not send the receipt."). When `email` is given it takes the place of `onEmail`, which is then not called. After `null`, the sheet shows "Email sent" in the form's place, or "Receipt email queued" when `offline` is set (keys `receipt.email_sent` and `receipt.email_queued`, testID `receipt-email-sent`), until the form opens again or the sheet closes. The same form is exported as [ReceiptEmailForm](/docs/components/receipt-email-form) for apps that draw the receipt inline.
+Each opening prefills "Email Address" from `defaultAddress` and starts the "Save email to the customer" switch off. The switch appears when `saveToCustomer` is set. When `offline` is set, the dialog shows v2's offline notice and Send reads "Send when online".
+
+Send refuses an address that is not `name@domain` (one `@`, no spaces) inline ("Enter an email address."). Otherwise it calls `onSend({ address, saveToCustomer })` with the trimmed address. The app sends or queues the receipt in `onSend`. While a returned promise is pending, Send shows a spinner and cannot be pressed.
+
+Returning `null` closes the dialog. Below the preview, the sheet shows "Email sent" or, when `offline` is set, "Receipt email queued" (keys `receipt.email_sent` and `receipt.email_queued`, testID `receipt-email-sent`). The line stays until the dialog opens again or the sheet closes.
+
+A refusal keeps the dialog open with the typed address and shows the returned message. An `Error` that `onSend` throws or rejects with shows its message. Anything else thrown or rejected, an empty string and an empty message show "Could not send the receipt."
+
+When `email` is given it takes the place of `onEmail`, which is then not called. The same form is exported as [ReceiptEmailForm](/docs/components/receipt-email-form) for apps that draw the receipt inline.
 
 ```tsx
 <ReceiptSheet
@@ -90,7 +98,7 @@ Send refuses an address that is not `name@domain` (one `@`, no spaces) inline ("
 | `printed` | `boolean` | `false` | Print reads "Print again" instead of "Print receipt" |
 | `printLabel` | `string` | the catalogue's `receipt.print_receipt` (`Print receipt` in English) | Print's text until printed; a report preview passes "Print report" |
 | `onEmail` | `() => void` | — | Draws Email Receipt, which calls it |
-| `email` | `ReceiptSheetEmail` | — | Draws Email Receipt, which opens the sheet's email form; takes the place of `onEmail` |
+| `email` | `ReceiptSheetEmail` | — | Draws Email Receipt, which opens the sheet's email dialog and takes the place of `onEmail` |
 | `onDownloadPdf` | `() => void` | — | Draws Download PDF, which calls it |
 | `downloadingPdf` | `boolean` | `false` | Download PDF shows a spinner and cannot be pressed |
 | `paperWidth` | `number` | available width | Paper width in pixels; when set, the initial zoom fits the paper to the well |
