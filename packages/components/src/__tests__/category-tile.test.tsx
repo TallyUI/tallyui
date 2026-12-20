@@ -22,7 +22,7 @@ describe('tints (v2 tintOf)', () => {
     expect(renderedClassName(screen.getByText('C'))).toContain('text-primary');
   });
 
-  it('T3: draws no initial on a tint, and uses foreground ink for the count', () => {
+  it('T3: draws no initial on a tint, and draws the count at foreground/70 ink', () => {
     render(<CategoryTile name="Clothing" tintKey="a" count={3} />);
     expect(screen.queryByTestId('category-tile-fallback')).toBeNull();
     expect(screen.queryByText('C')).toBeNull();
