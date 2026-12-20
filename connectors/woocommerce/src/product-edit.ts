@@ -36,7 +36,8 @@ function prices(row: Row, revision: unknown, store: Store): Prices {
       (store.collection === 'products' && row.type !== 'simple')) return { snapshot };
   const regular = price(row.regular_price, store.iso);
   const sale = price(row.sale_price, store.iso);
-  if (regular?.exact) snapshot.basePrice = { ...store.basis, amount: regular.floor };
+  // An unreadable sale price could be cleared by a regular price edit.
+  if (regular?.exact && (row.sale_price === '' || sale !== undefined)) snapshot.basePrice = { ...store.basis, amount: regular.floor };
   if (!row.date_on_sale_from && !row.date_on_sale_to && (row.sale_price === '' || sale?.exact)) {
     snapshot.salePrice = { ...store.basis, amount: sale?.floor ?? null };
   }
@@ -68,15 +69,18 @@ function conflictBody(answer: Answer, store: Store) {
   return { ...prices(body.current, revision, store), revision };
 }
 
-function answerResult(answer: Answer, store: Store, change: PriceChange): ProductEditResult {
+function answerResult(answer: Answer, store: Store, change: PriceChange, previousSaleFloor: number | undefined): ProductEditResult {
   const { status } = answer;
   const body = isRow(answer.body) ? answer.body : {};
   const code = text(body.code);
   const message = typeof body.message === 'string' ? { message: body.message.slice(0, 200) } : {};
   if (status === 200 && isRow(body.document) && text(body.currentRevision)) {
-    const { snapshot } = prices(body.document, body.currentRevision, store);
+    const { snapshot, saleFloor } = prices(body.document, body.currentRevision, store);
     if (snapshot[change.field]?.amount !== change.to) {
       throw new CustomerServiceError('server', 'The store saved a different price; read the product again.');
+    }
+    if (change.field === 'basePrice' && saleFloor !== previousSaleFloor) {
+      throw new CustomerServiceError('server', 'The store changed the sale price; read the product again.');
     }
     return { status: 'saved', snapshot };
   }
@@ -154,14 +158,14 @@ export function createWooProductEdit(options?: { newId?: () => string }): Produc
       const push = (baseRevision: string) => call(`push/${collection}`, { method: 'POST',
         body: { mutationId: newId(), operation: 'update', collection, recordId: uuid, baseRevision, payload } });
       const answer = await push(revision);
-      if (!isConflict(answer)) return answerResult(answer, store, change);
+      if (!isConflict(answer)) return answerResult(answer, store, change, fresh.saleFloor);
       const current = conflictBody(answer, store);
       const again = decideProductEdit(change, current.snapshot);
       if ('status' in again) return again;
       if (saleNotBelowRegular(change, current)) return invalid;
       const retried = await push(current.revision);
       if (isConflict(retried)) return { status: 'conflict', snapshot: conflictBody(retried, store).snapshot };
-      return answerResult(retried, store, change);
+      return answerResult(retried, store, change, current.saleFloor);
     },
   };
 }

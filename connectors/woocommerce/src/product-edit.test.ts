@@ -66,7 +66,7 @@ function shop({ row = product, store = settings, version = '2.0.4', unauthorized
 
 describe('WooCommerce product prices', () => {
   it('writes a regular price as a d-place string', async () => {
-    const store = shop({ pushes: [saved({ ...product, regular_price: '12.50', sale_price: '' })] });
+    const store = shop({ row: { ...product, sale_price: '' }, pushes: [saved({ ...product, regular_price: '12.50', sale_price: '' })] });
     expect(await store.update(regular(1250))).toEqual({ status: 'saved', snapshot: snapshot(1250, null) });
     expect(store.fetch.mock.calls.filter(([, init]) => init?.method === 'GET').map(([url]) => url).sort()).toEqual([
       `${baseUrl}/products?include=23&per_page=1`, `${baseUrl}/site`, `${baseUrl}/stores`,
@@ -85,6 +85,33 @@ describe('WooCommerce product prices', () => {
     const large = shop({ pushes: [saved({ ...product, regular_price: '90071992547409.90' })] });
     expect((await large.update(regular(9007199254740990))).status).toBe('saved');
     expect(large.posts[0].body.payload).toEqual({ regular_price: '90071992547409.90' });
+  });
+
+  it('does not offer the regular price beside a sale price it cannot read', async () => {
+    for (const sale_price of ['-5', 'abc', undefined, null]) {
+      const store = shop({ row: { ...product, sale_price } });
+      expect(await store.read()).not.toHaveProperty('basePrice');
+      expect((await store.update(regular(1250))).status).toBe('conflict');
+      expect(store.posts).toEqual([]);
+    }
+    const store = shop({ pushes: [stale({ ...product, sale_price: '-5' })] });
+    expect((await store.update(regular(1250))).status).toBe('conflict');
+    expect(store.posts).toHaveLength(1);
+  });
+
+  it('throws when a regular price write changed the sale price', async () => {
+    for (const sale_price of ['', '7.00']) {
+      const store = shop({ pushes: [saved({ ...product, regular_price: '12.50', sale_price })] });
+      const result = store.update(regular(1250));
+      await expect(result).rejects.toBeInstanceOf(CustomerServiceError);
+      await expect(result).rejects.toMatchObject({ code: 'server', message: 'The store changed the sale price; read the product again.' });
+      expect(store.posts).toHaveLength(1);
+    }
+    const current = { ...product, sale_price: '7.00' };
+    const resend = shop({ pushes: [stale(current), saved({ ...current, regular_price: '12.50' })] });
+    expect((await resend.update(regular(1250))).status).toBe('saved');
+    const rounded = shop({ row: { ...product, sale_price: '8.001' }, pushes: [saved({ ...product, regular_price: '12.50' })] });
+    expect((await rounded.update(regular(1250))).status).toBe('saved');
   });
 
   it('refuses a regular price at or below the sale price', async () => {
