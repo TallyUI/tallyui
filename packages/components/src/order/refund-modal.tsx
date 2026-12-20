@@ -6,7 +6,7 @@ import { IconButton } from '../ui/icon-button';
 import { XIcon } from '../ui/icon/x-icon';
 import { RefundForm, type RefundFormProps } from './refund-form';
 
-export interface RefundModalProps extends Omit<RefundFormProps, 'onCancel'> {
+export interface RefundModalProps extends Omit<RefundFormProps, 'onCancel' | 'layout'> {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -27,7 +27,7 @@ export function RefundModal({ open, onOpenChange, ...formProps }: RefundModalPro
             </IconButton>
           </DialogClose>
         </View>
-        <RefundForm {...formProps} onCancel={() => onOpenChange(false)} />
+        <RefundForm {...formProps} layout="dialog" onCancel={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
