@@ -104,7 +104,7 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
         {/* v2's commit button (Button size lg): the commit radius, px-6 and a text-lg label at weight 600. */}
         <Pressable accessibilityRole="button" testID="cart-checkout" disabled={disabled} onPress={onCheckout}
           className={cn('min-h-14 flex-1 justify-center rounded-lg bg-primary px-6 py-3', disabled && 'opacity-50')}>
-          <Text className="text-center text-lg font-semibold text-primary-foreground">{`Checkout ${formatMoney(total, locale) ?? '—'}`}</Text>
+          <Text className="text-center text-lg font-semibold text-primary-foreground">{t('pos_cart.checkout', { order_total: formatMoney(total, locale) ?? '—' })}</Text>
         </Pressable>
       </View>
     </View>
