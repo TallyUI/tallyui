@@ -34,9 +34,10 @@ export default function CashierSheetScreen() {
           Last pressed: {last}
         </Text>
         {open && (
+          // With one register, v2 user-sheet.tsx omits the register name from the header and hides the Register row.
           <CashierSheet
             cashier={{ name: DEMO_ACTOR.name }}
-            description={`Main Street · Front counter · since ${clock(signedInAt)}`}
+            description={`Main Street · since ${clock(signedInAt)}`}
             signedInAt={signedInAt}
             salesToday={{ amountMinor: 123450, currency: 'EUR' }}
             onSignOut={() => setLast('Sign out')}
@@ -48,7 +49,6 @@ export default function CashierSheetScreen() {
             paying={paying}
             awaitingStore={3}
             store={{ name: 'Main Street', onSwitch: () => setLast('Switch store') }}
-            register={{ name: 'Front counter', onSwitch: () => setLast('Switch register') }}
             foot={
               <>
                 <FootLink testID="cashier-sheet-foot-admin" label="WordPress Admin" onPress={() => setLast('WordPress Admin')} />

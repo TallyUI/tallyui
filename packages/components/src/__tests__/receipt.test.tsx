@@ -230,6 +230,27 @@ describe('Receipt', () => {
     expect(screen.queryByTestId('receipt-footer')).toBeNull();
   });
 
+  it.each([[], [[]], <></>, 0, '', false, true].map(footerSlot => ({ footerSlot })))('(RF1) omits the footer for $footerSlot', ({ footerSlot }) => {
+    render(<SaleHarness>{() => null}</SaleHarness>);
+    render(<Receipt order={sale.order} store={store} cashier="Alex" registerId="register-1" newSale={() => {}} footerSlot={footerSlot} />);
+    expect(screen.queryByTestId('receipt-footer')).toBeNull();
+  });
+
+  it('(RF2) keeps Print receipt when the footer disappears and returns', () => {
+    render(<SaleHarness>{() => null}</SaleHarness>);
+    const props = { order: sale.order, store, cashier: 'Alex', registerId: 'register-1', newSale: () => {} };
+    const footer = <Text>Register: Front till</Text>;
+    const { rerender } = render(<Receipt {...props} footerSlot={footer} />);
+    const print = screen.getByText('Print receipt');
+    expect(screen.getByTestId('receipt-footer')).toBeTruthy();
+    rerender(<Receipt {...props} footerSlot={[]} />);
+    expect(screen.queryByTestId('receipt-footer')).toBeNull();
+    expect(screen.getByText('Print receipt')).toBe(print);
+    rerender(<Receipt {...props} footerSlot={footer} />);
+    expect(screen.getByTestId('receipt-footer')).toBeTruthy();
+    expect(screen.getByText('Print receipt')).toBe(print);
+  });
+
   it('actions={false} draws no buttons and still renders the receipt body', () => {
     render(<SaleHarness>{() => null}</SaleHarness>);
     render(<Receipt order={sale.order} store={store} cashier="Alex" registerId="register-1" actions={false} />);

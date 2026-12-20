@@ -3,6 +3,7 @@
 // v2's Customer row (chip with its address pin, + add menu, sliders) heads the cart under the register bar, shared with the phone sale.
 // When the tabs overflow, the count cell opens the list as in v2 cart/tabs.tsx:
 // "the list comes out of the strip and covers the cart beside it; the strip stays put".
+// v2 sale-wide.jpg catalogue chrome: search controls, six filter pills and a footer tally with sync.
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Stack, useNavigation } from 'expo-router';
@@ -12,19 +13,16 @@ import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, openSales, taxProviderProps, useParkedSales, useSale } from '@tallyui/pos';
 import { DEMO_NAV } from '../../lib/demo-nav';
 import { useSaleCartHead } from '../../lib/sale-cart-head';
+import { useSaleCatalogueChrome } from '../../lib/sale-catalogue-chrome';
 import { DEMO_ACTOR, useDemoRegister, type DemoRegisterDb } from '../../lib/use-demo-register';
 
-const traits = medusaConnector.traits.product;
 const settings: StoreSettings = {
   currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 250000, 'reduced-rate': 100000 },
 };
-const products = [
-  { id: 'shirt', title: 'Shirt', status: 'published', variants: [{ id: 'shirt-blue', title: 'Blue', sku: 'SHIRT', prices: [{ amount: 12.5, currency_code: 'eur' }] }] },
-  { id: 'mug', title: 'Mug', status: 'published', variants: [{ id: 'mug-white', title: 'White', sku: 'MUG', prices: [{ amount: 8, currency_code: 'eur' }] }] },
-];
 
 function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', drafts: db.order_drafts, capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
+  const catalogue = useSaleCatalogueChrome((entry) => sale.add(entry, catalogue.traits));
   const { parked } = useParkedSales(db.order_drafts);
   const [showingAll, setShowingAll] = useState(false);
   const [columns, setColumns] = useState<CartColumnSettings>({});
@@ -32,8 +30,9 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
   const sales = openSales(sale.order, parked);
   const { stage } = sale;
   const tender = useTender(sale);
+  // Enable completeOnPaid because v2 completes the sale on the leg that pays it in full (land-answer.ts / sale-completion.ts isSaleComplete).
   const renderCheckout = stage.kind === 'tender'
-    ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1"><Tender sale={sale} tender={tender} ledger={layout === 'stacked'} /></ScrollView>
+    ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1"><Tender sale={sale} tender={tender} ledger={layout === 'stacked'} completeOnPaid /></ScrollView>
     : stage.kind === 'receipt'
       ? () => <ScrollView testID="sale-receipt" className="flex-1">
         <Receipt order={stage.order} posOrder={stage.posOrder} store={{ name: 'Demo store' }} cashier="Demo cashier"
@@ -57,8 +56,8 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
     </View>;
   return <POSLayout cartHeadSlot={header} cartSlot={cart} renderCheckout={renderCheckout}
     columnKey={stage.kind === 'receipt' ? `receipt:${stage.posOrder.id}` : undefined}
-    browseSlot={<Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} statusText="2 products"
-      onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />} />;
+    browseSlot={<Catalogue products={catalogue.products} traits={catalogue.traits} currency="EUR" lastSyncedAt={null} {...catalogue.chrome}
+      onSelect={(entry) => sale.add(entry, catalogue.traits)} cartLines={sale.order.lineItems} />} />;
 }
 
 export default function WideSaleScreen() {

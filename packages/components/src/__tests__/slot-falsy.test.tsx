@@ -18,11 +18,17 @@ import { ProductList } from '../product/product-list';
 import { ProductTable } from '../product/product-table';
 import { RecordTabs } from '../record/record-tabs';
 import { RegisterOpenClose } from '../register/register-open-close';
+import { SalesFiltersBar, type SalesFilters } from '../reports/filters-bar';
 import { Catalogue } from '../sale/catalogue';
+import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar } from '../sale/product-filter-bar';
 import { CustomerDisplaySettings } from '../settings/customer-display-settings';
+import { SettingsGroup } from '../settings/settings-group';
 import { NavDrawer } from '../shell/nav-drawer';
 import { NavRail } from '../shell/nav-rail';
 import { ConfirmDialog } from '../ui/confirm-dialog';
+
+const day = { from: '2026-11-11', to: '2026-11-11' };
+const filters: SalesFilters = { preset: 'today', range: day, compare: 'previous', status: 'done', cashierId: null, registerId: null };
 
 const components: [string, string[], (props: Record<string, ReactNode>) => ReactElement][] = [
   ['CartPanel', ['header', 'footer', 'afterItems', 'emptyState'], props => <CartPanel items={[]} renderItem={() => null} {...props} />],
@@ -62,6 +68,12 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
   )],
   ['NavRail', ['footer'], props => <NavRail items={[]} onNavigate={vi.fn()} {...props} />],
   ['OrderTable', ['footer', 'emptyState'], props => <OrderTable items={[]} columns={[]} getRowId={(row: { id: string }) => row.id} {...props} />],
+  ['SettingsGroup', ['children'], props => <SettingsGroup title="General">{props.children}</SettingsGroup>],
+  ['ProductFilterBar', ['accessory'], props => <ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} {...props} />],
+  ['SalesFiltersBar', ['actions'], props => (
+    <SalesFiltersBar filters={filters} onFiltersChange={vi.fn()} timezone="UTC" statusOptions={[{ value: 'done', label: 'Done' }]}
+      cashierOptions={[]} registerOptions={[]} {...props} />
+  )],
 ];
 
 const values: [string, ReactNode][] = [

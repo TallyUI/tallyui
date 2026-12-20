@@ -8,6 +8,7 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { ORDER_META_KEY_MAX, ORDER_META_MAX, ORDER_NOTE_MAX } from '@tallyui/core';
 import { useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { useIsPhone } from '../lib/use-is-phone';
 import { RecordTabs } from '../record/record-tabs';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
@@ -58,7 +59,7 @@ export interface OrderNoteSheetProps {
    * An edge only: the body has no height cap for a centred dialog. */
   side?: 'left' | 'right';
   /** The host's own footer buttons (v2's Void), drawn at the footer's left before Close and Print. The host owns
-   * their press, including closing the sheet. Absent: the footer is as before. */
+   * their press, including closing the sheet. Absent, or a value that draws nothing (an empty array or fragment, a boolean, `''`, `0`): the footer is as before. */
   actions?: ReactNode;
 }
 
@@ -78,12 +79,13 @@ function FieldRow({ phone, testID, label, children }: { phone: boolean; testID: 
 function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children }: { phone: boolean; json: unknown; onClose: () => void; onPrint?: () => void;
   side: 'left' | 'right'; actions?: ReactNode; children: ReactNode }): JSX.Element {
   const t = useT();
+  const hasActions = draws(actions);
   return (
     <DialogContent side={side} testID="order-note-sheet" className="max-w-160 p-4" showClose closeLabel={t('common.close')}>
       <DialogTitle>{t('pos_cart.order_details')}</DialogTitle>
       {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} inset={false} tabs={[{ value: 'form', label: t('common.form'),
         content: <ScrollView className="flex-1" contentContainerClassName="gap-4 pt-4">{children}</ScrollView> }]} />}
-      {onPrint || actions ? phone ?
+      {onPrint || hasActions ? phone ?
         // v2's DialogFooter phone branch (MIT, WCPOS): full-width Print above Close, Void last, set apart by 28 px and a rule.
         <View testID="order-note-footer" className="gap-2">
           {onPrint ? <Button variant="outline" className="w-full" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}>
@@ -93,9 +95,9 @@ function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children
             <Text>{t('common.print')}</Text>
           </Button> : null}
           <Button variant="outline" className="w-full" testID="order-note-close" onPress={onClose}><Text>{t('common.close')}</Text></Button>
-          {actions ? <View testID="order-note-actions" className="mt-5 gap-2 border-t border-border pt-7">{actions}</View> : null}
+          {hasActions ? <View testID="order-note-actions" className="mt-5 gap-2 border-t border-border pt-7">{actions}</View> : null}
         </View> : <View testID="order-note-footer" className="-mx-4 flex-row flex-wrap justify-end gap-2 border-t border-border px-4 pt-4">
-        {actions ? <View testID="order-note-actions" className="mr-auto flex-row flex-wrap gap-2">{actions}</View> : null}
+        {hasActions ? <View testID="order-note-actions" className="mr-auto flex-row flex-wrap gap-2">{actions}</View> : null}
         <Button variant="outline" className="h-11" testID="order-note-close" onPress={onClose}><Text>{t('common.close')}</Text></Button>
         {onPrint ? <Button variant="outline" className="h-11" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}>
           <View testID="order-note-print-icon" aria-hidden className="text-foreground">

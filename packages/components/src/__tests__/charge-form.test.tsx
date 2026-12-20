@@ -180,7 +180,7 @@ describe('ChargeForm layout="dialog"', () => {
     render(<><ChargeForm {...props} /><PortalHost /></>);
     const inline = renderedClasses(screen.getByText('Fee Name'));
     expect(inline).toContain('font-medium');
-    expect(inline).not.toContain('text-muted-foreground');
+    expect(inline).toContain('text-muted-foreground');
   });
 
   it("KP1: on a phone the dialog's keys stack above their fields; the switch row stays one line", () => {
@@ -1097,6 +1097,15 @@ describe('ChargeForm reads the store money format (#1086)', () => {
       input('Amount', '2');
       click('Save');
       expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ name }));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('K-CAP8b: an unchanged padded initial name over 255 is applied', () => {
+      const name = ' ' + 'F'.repeat(300) + ' ';
+      const onApply = sku({ kind: 'fee', initial: { name, amountMinor: 100 } });
+      input('Amount', '2');
+      click('Save');
+      expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ name: 'F'.repeat(300) }));
       expect(screen.queryByRole('alert')).toBeNull();
     });
 

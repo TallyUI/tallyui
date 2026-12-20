@@ -8,6 +8,7 @@ import { useWindowDimensions, View } from 'react-native';
 import type { DatePreset, DayRange, StoreDay } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { CashRegisterIcon, ShoppingCartCheckIcon, UserStarIcon } from '../ui';
 import { DateRangeMenu, WIDE_MIN_WIDTH } from './date-range-menu';
 import { MenuChip } from './menu-chip';
@@ -69,7 +70,7 @@ export function SalesFiltersBar({
         onChange={({ preset, range }) => onFiltersChange({ ...filters, preset, range })} />
     </View>
   );
-  const end = actions != null && actions !== false && (
+  const end = draws(actions) && (
     <View testID={`${testIDPrefix}-filters-actions`} className={cn('shrink-0 items-end', !wide && 'ml-auto')}>{actions}</View>
   );
   const cashierId = `${testIDPrefix}-filter-cashier`;

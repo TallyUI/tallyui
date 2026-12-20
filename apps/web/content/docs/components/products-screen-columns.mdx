@@ -37,7 +37,7 @@ function ProductsScreen({ products }) {
 |--------|------|---------|-------------|
 | `currencySymbol` | `string` | — | Passed to the price column's `ProductPrice` |
 | `edit` | `ProductEditController` | — | The `ProductEditController` from `useProductEdit` (`@tallyui/pos`). Without it the table is read-only and unchanged. |
-| `nameEdit` | `ProductEditController` | — | A controller whose `targetOf` returns the product record that carries the name. With it the Product cell's name is an inline field: focus reads the store, blur or Enter saves a changed, non-blank name. Without it the name is plain text. |
+| `nameEdit` | `ProductEditController` | — | A controller whose `targetOf` returns the product record that carries the name. With it the Product cell's name is v2's outline button; a press turns it into a growing text field and reads the store, and blur or Enter saves a changed, non-blank name. Without it the name is plain text. |
 
 ## Editing
 

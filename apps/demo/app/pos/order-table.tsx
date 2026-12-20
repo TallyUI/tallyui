@@ -2,7 +2,7 @@
 // in a bordered card below the search field and v2's seven filter pills (cashier and store preselected). The Showing count under the card ends with v2's sync button.
 // On a phone the screen draws v2's two-line order rows.
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { Stack, useNavigation } from 'expo-router';
 import {
   CalendarIcon, CreditCardIcon, DEFAULT_STORE_ORDER_COLUMNS, GlobeIcon, OrderFilterBar, type OrderFilterPill, OrderTable, PosIcon,
@@ -143,6 +143,8 @@ export default function OrderTableScreen() {
     return () => parent?.setOptions({ headerShown: true });
   }, [navigation]);
   const t = useT();
+  const { width, height } = useWindowDimensions();
+  const phone = width < 768 || height < 480; // v2's useIsPhone
   const [opened, setOpened] = useState<string>();
   const [filter, setFilter] = useState<OrderFilterValue>(INITIAL_FILTER);
   const [query, setQuery] = useState('');
@@ -169,19 +171,19 @@ export default function OrderTableScreen() {
   return (
     <View className="flex-1 bg-background" testID="order-table-screen">
       <Stack.Screen options={{ title: 'OrderTable' }} />
-      <View className="gap-2 p-3">
+      <View className={phone ? 'gap-2 p-4' : 'gap-2 p-3'}>
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('order_table.search_orders')}
           accessibilityLabel={t('order_table.search_orders_label')}
           testID="orders-search" className="max-w-[640px]" />
         <OrderFilterBar value={filter} onChange={setFilter} fields={FILTER_FIELDS} initial={INITIAL_FILTER} options={filterOptions} timezone="UTC"
           now={() => DEMO_NOW} pillIcon={pillIcon} />
       </View>
-      {/* v2 places the orders table inside a bordered card. */}
-      <View testID="orders-card" className="mx-3 flex-1 overflow-hidden rounded-lg border border-border bg-card">
+      {/* v2's ground.ts uses PHONE p-4 and surface.tsx draws the phone card edge to edge. */}
+      <View testID="orders-card" className={`flex-1 overflow-hidden border-border bg-card ${phone ? 'border-t' : 'mx-3 rounded-lg border'}`}>
         <OrderTable items={items} columns={columns} getRowId={(o) => o.id} dayOf={dayOf} onOpen={(o) => setOpened(o.id)}
           listRow={listRow} resizableColumns />
       </View>
-      <View className="flex-row items-center justify-end gap-1 p-3">
+      <View className={`flex-row items-center justify-end gap-1 ${phone ? 'p-4' : 'p-3'}`}>
         <Text testID="orders-showing" className="text-sm text-muted-foreground">
           {t('common.showing_of', { shown: items.length, total: orders.length })}
         </Text>

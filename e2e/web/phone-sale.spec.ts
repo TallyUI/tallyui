@@ -139,6 +139,18 @@ test.describe('Phone sale at 390x844', () => {
     await expect(list).toBeHidden();
     await expect(count).toHaveAttribute('aria-expanded', 'false');
   });
+
+  test('the cash leg that pays the sale in full completes it, as v2', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/pos/phone-sale');
+    await page.getByTestId('product-tile-Shirt').click();
+    await page.getByTestId('pos-tab-cart').click();
+    await page.getByTestId('cart-checkout').click();
+    await expect(page.getByTestId('pos-checkout-column')).toBeVisible();
+    await page.getByTestId('tender-quick-exact').click();
+    await page.getByTestId('tender-take').click();
+    await expect(page.getByTestId('sale-receipt')).toBeVisible();
+  });
 });
 
 // v2 cart/tabs.tsx keeps the current tab in view while the strip overflows: the blank cart shows the end of the row, and a
@@ -292,3 +304,45 @@ test.describe('Phone cart head', () => {
     });
   }
 });
+
+for (const [width, height] of [[390, 844], [360, 740]] as const) {
+  test(`at ${width} the Products tab fits v2's search controls, scrolling filter pills and footer tally`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/pos/phone-sale');
+    const products = page.getByTestId('pos-tab-products');
+    await products.click();
+    await expect(products).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('filter-chip-inStock')).toBeVisible();
+    const pillTops: number[] = [];
+    let previousX = -Infinity;
+    for (const chip of ['inStock', 'featured', 'onSale', 'category', 'tag', 'brand']) {
+      const pill = page.getByTestId(`filter-chip-${chip}`);
+      await expect(pill).toBeAttached();
+      const box = (await pill.boundingBox())!;
+      expect(box.x).toBeGreaterThan(previousX);
+      previousX = box.x;
+      pillTops.push(box.y);
+    }
+    expect(Math.max(...pillTops) - Math.min(...pillTops)).toBeLessThanOrEqual(1);
+
+    const search = (await page.getByRole('searchbox', { name: 'Search products' }).boundingBox())!;
+    expect(search.width).toBeGreaterThanOrEqual(120);
+    for (const id of ['camera-scan-button', 'view-toggle', 'demo-product-settings']) {
+      const control = page.getByTestId(id);
+      await expect(control).toBeVisible();
+      const box = (await control.boundingBox())!;
+      expect(Math.abs(box.y + box.height / 2 - (search.y + search.height / 2))).toBeLessThanOrEqual(4);
+    }
+
+    const footer = page.getByTestId('catalogue-footer');
+    const tally = footer.getByTestId('sale-catalogue-tally');
+    const sync = footer.getByTestId('catalogue-sync');
+    await expect(tally).toHaveText('2 products');
+    await expect(tally).toBeVisible();
+    await expect(sync).toBeVisible();
+    const tallyBox = (await tally.boundingBox())!;
+    const syncBox = (await sync.boundingBox())!;
+    expect(Math.abs(syncBox.y + syncBox.height / 2 - (tallyBox.y + tallyBox.height / 2))).toBeLessThanOrEqual(1);
+    expect(tallyBox.y + tallyBox.height).toBeLessThan((await products.boundingBox())!.y);
+  });
+}

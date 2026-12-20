@@ -6,6 +6,7 @@ import { countVariance } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
 import { useIntlLocale, useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog';
@@ -82,7 +83,7 @@ export interface RegisterPanelProps {
   movementInline?: boolean;
   /** Passed to MovementSheet's `onOpenDrawer`: a recorded no-sale calls it to open the cash drawer. Without it, a no-sale only records the row. */
   onOpenDrawer?: () => void;
-  /** The host's notices, drawn at the top of the panel body, above the approval card and the figures, in both presentations; hidden while an inline movement step shows. WCPOS v2 keeps its refused-update notice here. The panel draws no frame around it. While notices are given, the panel shows even with no session and no closure. Pass undefined, null or false when there is nothing to show: an empty array or empty string still counts as a notice. */
+  /** The host's notices, drawn at the top of the panel body, above the approval card and the figures, in both presentations; hidden while an inline movement step shows. WCPOS v2 keeps its refused-update notice here. The panel draws no frame around it. While notices are given, the panel shows even with no session and no closure. A value that draws nothing (undefined, null, a boolean, '', 0, an empty array or fragment) is no notice: it draws no notices container and does not keep the panel showing. */
   notices?: ReactNode;
   /** Ids of movements the host's outbox refused. Each such movement row (Paid in, Paid out or No sale) gets a 'Refused' mark beside its text. The row itself is unchanged. */
   refusedMovementIds?: ReadonlySet<string>;
@@ -137,7 +138,7 @@ export function RegisterPanel({
       setError(errorText(t, e));
     }
   };
-  const hasNotices = notices !== undefined && notices !== null && notices !== false;
+  const hasNotices = draws(notices);
   // Besides a session or a written closure, a host notice (for example a refused movement in the host's outbox) also keeps it worth showing.
   if (!session && !lastClosure && !hasNotices) return null;
   const closureParts: (string | undefined)[] = [];

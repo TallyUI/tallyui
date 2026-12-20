@@ -41,6 +41,6 @@ Renders store and cashier details, the customer and their tax IDs, line items, d
 | `doneLabel` | `string` | the catalogue's `pos_checkout.new_sale` (`New sale` in English) | The second button's text |
 | `topInset` | `number` | `0` | Height of the space above the receipt, hidden when printing |
 | `formatDate` | `(iso: string) => string` | `defaultFormatDate` | Formats the receipt time; the default uses the locale's medium date and short time |
-| `footerSlot` | `ReactNode` | --- | Printed content after the Change row and above the on-screen buttons |
+| `footerSlot` | `ReactNode` | --- | Printed content after the Change row and above the on-screen buttons; a value that draws nothing (an empty array or fragment) draws no footer rule |
 | `actions` | `ReactNode \| false` | --- | Replaces Print receipt and New sale with the host's own controls, never printed; `false` draws no buttons |
 | `printed` | `boolean` | `false` | Print reads 'Print again'; the app sets it once its print was dispatched |

@@ -357,6 +357,27 @@ test.describe('OrderTable cold load at 390', () => {
   }
 });
 
+test.describe('OrderTable on a phone (360)', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test('(E-PH) at 360 the list runs edge to edge under a 16 px gutter, as v2', async ({ page }) => {
+    await page.goto('/pos/order-table');
+    await expect(rows(page)).toHaveCount(9);
+    const card = page.getByTestId('orders-card');
+    const box = (await card.boundingBox())!;
+    expect(Math.abs(box.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.width - 360)).toBeLessThanOrEqual(1);
+    await expect(card).toHaveCSS('border-left-width', '0px');
+    await expect(card).toHaveCSS('border-top-left-radius', '0px');
+    await expect(card).toHaveCSS('border-top-width', '1px');
+    const search = (await page.getByTestId('orders-search').locator('xpath=..').boundingBox())!;
+    expect(Math.abs(search.x - 16)).toBeLessThanOrEqual(1);
+    const footer = page.getByTestId('orders-showing').locator('xpath=..');
+    await expect(footer).toHaveCSS('padding-left', '16px');
+    await expect(footer).toHaveCSS('padding-bottom', '16px');
+  });
+});
+
 test.describe('OrderTable on a phone (390)', () => {
   test.use({ hasTouch: true });
   test.beforeEach(async ({ page }) => {
@@ -391,5 +412,5 @@ test('the orders search box is 640 px at 1280 and full width at 390', async ({ p
   await expect(page.getByTestId('orders-search')).toBeVisible();
   const phone = (await box())!;
   expect(phone.width).toBeLessThan(390);
-  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 12 - 2);
+  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 16 - 2);
 });
