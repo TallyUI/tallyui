@@ -206,7 +206,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
           on ? 'border-selected bg-selected' : 'border-border bg-card')}>
         {iconFor(chip, on, chipIcon?.(chip))}
         <Text className={cn('text-base', on ? 'text-selected-foreground' : 'text-foreground')}>{t(LABELS[chip])}</Text>
-        {on && chip === 'inStock' ? <View className="text-selected-foreground"><XIcon size={14} className="text-selected-foreground" /></View> : null}
+        {on && chip === 'inStock' ? <View className="text-selected-foreground"><XIcon size={16} className="text-selected-foreground" /></View> : null}
       </Pressable>
       )}</ChipMenu>
     );

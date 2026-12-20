@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { Tender } from '../sale/tender';
+import { findFiber, ownClassName, renderedClasses } from './fiber';
 import { blue, click, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 afterEach(() => cleanup());
@@ -20,6 +21,21 @@ function start(priceMinor: number, method: 'cash' | 'external' = 'cash') {
 }
 
 describe('Tender split', () => {
+  it('draws Split as a pill with selected fill and ink when open', () => {
+    start(1000);
+    const off = ownClassName(chip()).split(/\s+/);
+    expect(off).toEqual(expect.arrayContaining(['rounded-full', 'border-border', 'bg-card']));
+    expect(off).not.toContain('rounded-md');
+    expect(off).not.toContain('border-primary');
+    expect(off).not.toContain('bg-muted');
+    const label = renderedClasses(within(chip()).getByText('Split'));
+    expect(label).toEqual(expect.arrayContaining(['font-normal', 'text-foreground']));
+    expect(label).not.toContain('font-semibold');
+    fireEvent.click(chip());
+    expect(ownClassName(chip()).split(/\s+/)).toEqual(expect.arrayContaining(['bg-selected', 'border-selected']));
+    expect(renderedClasses(within(chip()).getByText('Split'))).toContain('text-selected-foreground');
+  });
+
   it('shows Split while something is due; it opens the ways and closes them', () => {
     start(1000);
     expect(chip().getAttribute('aria-pressed')).toBe('false');
@@ -33,6 +49,18 @@ describe('Tender split', () => {
     fireEvent.click(chip());
     expect(screen.queryByTestId('tender-split-ways')).toBeNull();
     expect(chip().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('keeps the ways in one horizontally scrolling row', () => {
+    start(1000);
+    fireEvent.click(chip());
+    const ways = screen.getByTestId('tender-split-ways');
+    const scroll = findFiber(ways, (f) => f.memoizedProps?.horizontal === true);
+    expect(scroll).toBeDefined();
+    expect((scroll?.memoizedProps?.contentContainerClassName as string).split(/\s+/))
+      .toEqual(expect.arrayContaining(['grow', 'gap-2']));
+    expect(findFiber(ways, (f) => typeof f.memoizedProps?.className === 'string'
+      && (f.memoizedProps.className as string).split(/\s+/).includes('flex-wrap'))).toBeUndefined();
   });
 
   it('a 3-way split paid card, cash, card: each tile prefills what is still due', () => {

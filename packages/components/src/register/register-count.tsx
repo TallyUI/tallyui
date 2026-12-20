@@ -17,9 +17,13 @@ import { Keypad } from '../input/keypad';
 import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
 import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
+import { useHeroFieldFit } from '../scale/hero-figure';
 import { Button } from '../ui/button';
 import { IconButton } from '../ui/icon-button';
+import { ArrowDownIcon } from '../ui/icon/arrow-down-icon';
+import { ArrowUpIcon } from '../ui/icon/arrow-up-icon';
 import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
+import { CheckIcon } from '../ui/icon/check-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { ChevronLeftIcon } from '../ui/icon/chevron-left-icon';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
@@ -31,11 +35,11 @@ import { DenominationGrid, TenderAmountField } from './count-fields';
 
 const AMOUNT_LABEL_ID = 'count-amount-label';
 
-/** The count's result band by variance sign, as v2's (words capitalised as v2's; no icon, TallyUI has no arrow glyphs). */
+/** The count's result band by variance sign, with v2's glyph and capitalised word. */
 const BAND = {
-  bad: { band: 'bg-bad-bg', text: 'text-destructive-text', wordKey: 'register_count.short' },
-  ok: { band: 'bg-ok-bg', text: 'text-ok', wordKey: 'register_count.over' },
-  muted: { band: 'bg-muted', text: 'text-muted-foreground', wordKey: 'register_count.exact' },
+  bad: { band: 'bg-bad-bg', text: 'text-destructive-text', wordKey: 'register_count.short', icon: ArrowDownIcon },
+  ok: { band: 'bg-ok-bg', text: 'text-ok', wordKey: 'register_count.over', icon: ArrowUpIcon },
+  muted: { band: 'bg-muted', text: 'text-muted-foreground', wordKey: 'register_count.exact', icon: CheckIcon },
 } as const;
 
 /** The exact refusal shown when Close is over `varianceThreshold` and the host gives no `approve` (the Front desk, 2026-09-28).
@@ -150,11 +154,13 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const usingTiles = Object.keys(pieces).length > 0;
   const tilesTotal = denominationTotal(pieces);
   const displayAmount = usingTiles ? moneyInputText(tilesTotal, currency, format) : cashText;
+  const hero = useHeroFieldFit(displayAmount);
   const cashCanonical = readMoneyText(cashText, format);
   const valid = usingTiles || (cashCanonical !== undefined && validAmount(cashCanonical, digits));
   const amountMinor = usingTiles ? tilesTotal : valid && cashCanonical !== undefined ? parseMinor(cashCanonical, digits) : NaN;
   const variance = countVariance(amountMinor, expected.cash ?? 0);
   const tone = variance < 0 ? 'bad' : variance > 0 ? 'ok' : 'muted';
+  const Icon = BAND[tone].icon;
   const needsApproval = valid && closeNeedsApproval(amountMinor, expected.cash ?? 0, varianceThreshold);
 
   const otherMethods = Object.keys(expected).filter((method) => method !== 'cash');
@@ -283,12 +289,12 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             {!!description && <Text testID="count-description" className="text-sm text-muted-foreground" numberOfLines={1}>{description}</Text>}
           </View>
         </View>
-        <ScrollView testID="count-scroll" className="flex-1 basis-0 min-h-32" contentContainerClassName="gap-3 p-4" nestedScrollEnabled>
+        <ScrollView testID="count-scroll" className="flex-1 basis-0 min-h-32" contentContainerClassName="gap-4 px-4 py-5" nestedScrollEnabled>
           <Label testID="count-amount-label" nativeID={AMOUNT_LABEL_ID} className="text-base font-normal text-muted-foreground">
             {t('register_count.cash_counted')}
           </Label>
           {/* The region: a blur leaving the field or a key for a target outside it collapses the keypad. */}
-          <View ref={regionRef} testID="count-entry" className="gap-3" onBlur={leaveRegion}>
+          <View ref={regionRef} testID="count-entry" className="gap-4" onBlur={leaveRegion}>
           {/* v2's count: the amount is a hero figure typed in place, its currency symbol in the field. */}
           <Input className="h-16">
             <Input.Left>
@@ -298,7 +304,9 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             </Input.Left>
             <Input.Field
               testID="count-amount"
-              className="text-4xl font-bold tabular-nums pl-1.5 placeholder:font-normal"
+              className="font-bold tabular-nums pl-1.5 placeholder:font-normal"
+              style={{ fontSize: hero.fontSize }}
+              onLayout={hero.onLayout}
               placeholder={moneyInputText(0, currency, format)}
               value={displayAmount}
               onChangeText={(value) => {
@@ -330,15 +338,19 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
                 <Text testID="count-expected" className="tabular-nums">{formatMoney({ amount: expected.cash ?? 0, currency })}</Text>
               </View>
               <View testID="count-band" className={cn('min-h-11 flex-row items-center justify-between px-3', BAND[tone].band)}>
-                <Text testID="count-result-word" className={cn('font-semibold', BAND[tone].text)}>{t(BAND[tone].wordKey)}</Text>
+                <View testID="count-result-lead" className="flex-row items-center gap-2">
+                  <Icon size={18} testID="count-result-icon" className={BAND[tone].text} />
+                  <Text testID="count-result-word" className={cn('font-semibold', BAND[tone].text)}>{t(BAND[tone].wordKey)}</Text>
+                </View>
                 <Text testID="count-variance" className="font-semibold tabular-nums">{formatMoney({ amount: Math.abs(variance), currency })}</Text>
               </View>
             </View>
           )}
+          <View testID="count-note-field" className="gap-2">
           {/* v2's count note, blind or not; the store keeps a blank one as null. */}
           {/* Caps input at the count note's wire limit (#1218); the till still cuts at 1000 code points before sending. */}
           <Label testID="count-note-label" nativeID="count-note-label" className="text-muted-foreground">{t('register_count.note')}</Label>
-          <Input>
+          <Input className="h-16">
             <Input.Field
               testID="count-note"
               maxLength={COUNT_NOTE_MAX_CODE_POINTS}
@@ -348,6 +360,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
               accessibilityLabelledBy="count-note-label"
             />
           </Input>
+          </View>
+          <View testID="count-denominations-fold" className="border-t border-border">
           <Button
             testID="count-denominations"
             variant="ghost"
@@ -358,6 +372,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             <View className="text-muted-foreground">{notesOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
             <Text>{t('register_count.by_notes_and_coins')}</Text>
           </Button>
+          </View>
           {notesOpen && (
           <View testID="count-denomination-tiles" className="gap-2">
             <DenominationGrid currency={currency} pieces={pieces} onAdd={addPieces} />
@@ -376,6 +391,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           )}
           {/* Deviation from v2: v2 shows this toggle even when there is no other tender to open. */}
           {otherMethods.length > 0 && (
+          <View testID="count-other-tenders-fold" className="border-t border-border">
           <Button
             testID="count-other-tenders"
             variant="ghost"
@@ -386,6 +402,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             <View className="text-muted-foreground">{tendersOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
             <Text>{t('register_count.other_tenders')}</Text>
           </Button>
+          </View>
           )}
           {tendersOpen && otherMethods.map((method) => {
             const label = t('register_count.tender_counted', { tender: tenderText(method, t), symbol: currencySymbol(currency) });

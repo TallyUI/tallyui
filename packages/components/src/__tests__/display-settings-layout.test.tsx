@@ -121,11 +121,26 @@ it('outlines only the selected theme card', () => {
   render(display);
   const light = screen.getByTestId('settings-theme-light').getAttribute('data-class')?.split(' ');
   expect(light).toContain('border-primary');
-  expect(light).toContain('bg-selected');
+  expect(light).toContain('bg-muted');
+  expect(light).not.toContain('bg-selected');
   for (const id of ['system', 'dark']) {
     const classes = screen.getByTestId(`settings-theme-${id}`).getAttribute('data-class')?.split(' ');
     expect(classes).toContain('border-border');
     expect(classes).not.toContain('border-primary');
+    expect(classes).not.toContain('bg-muted');
+  }
+});
+
+it('THEME-TILE-TITLE-INK: uses base-size medium titles and small muted descriptions on every theme tile', () => {
+  render(display);
+  for (const id of ['system', 'light', 'dark']) {
+    const [title, description] = within(screen.getByTestId(`settings-theme-${id}`)).getAllByText(/.+/).map(classesOf);
+    expect(title).toContain('text-base');
+    expect(title).toContain('font-medium');
+    expect(title).not.toContain('text-sm');
+    expect(title).not.toContain('font-semibold');
+    expect(description).toContain('text-xs');
+    expect(description).toContain('text-muted-foreground');
   }
 });
 

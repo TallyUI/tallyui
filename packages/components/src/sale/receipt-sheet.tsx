@@ -5,7 +5,7 @@
  * after a send the sheet shows v2's 'Email sent' / 'Receipt email queued' as a line, not a toast.
  * Props-only: the sheet renders no receipt and prints nothing itself.
  */
-import { useState, type JSX, type ReactNode } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -17,6 +17,7 @@ import { PrinterIcon } from '../ui/icon/printer-icon';
 import { Loader } from '../ui/loader';
 import { Text } from '../ui/text';
 import { useT } from '../i18n';
+import { useIsPhone } from '../lib/use-is-phone';
 
 export interface ReceiptSheetTemplate {
   id: string;
@@ -89,12 +90,20 @@ function SheetRow({ testID, label, children }: { testID: string; label: string; 
   );
 }
 
-/** v2's muted property key in a 128 px (`w-32`) column, with the value filling the rest. */
+/** As in v2's PropertyRow, the muted key stacks over the value on a phone and takes a 128 px column otherwise. */
 function KeyRow({ testID, label, children }: { testID: string; label: string; children: ReactNode }) {
+  const phone = useIsPhone();
   return (
-    <View testID={testID} className="min-h-11 flex-row items-center gap-3">
-      <Text className="w-32 shrink-0 text-sm text-muted-foreground">{label}</Text>
-      <View className="min-w-0 flex-1">{children}</View>
+    <View testID={testID} className={phone ? 'gap-1 py-1' : 'min-h-11 flex-row items-center gap-3'}>
+      {phone ? (
+        // v2's PropertyRow uses a 36 px key column.
+        <View className="min-h-9 justify-center">
+          <Text className="text-sm text-muted-foreground">{label}</Text>
+        </View>
+      ) : (
+        <Text className="w-32 shrink-0 text-sm text-muted-foreground">{label}</Text>
+      )}
+      <View className={phone ? 'min-w-0' : 'min-w-0 flex-1'}>{children}</View>
     </View>
   );
 }
@@ -107,14 +116,14 @@ function TemplateValue({ templates, templateId, onTemplateChange }:
   return (
     <Select value={current ? { value: current.id, label: current.title } : undefined}
       onValueChange={(option) => { if (option && option.value !== templateId) onTemplateChange?.(option.value); }}>
-      <SelectTrigger testID="receipt-template-select" accessibilityLabel={t('print_sheet.template')} className="h-11 w-full gap-2">
+      <SelectTrigger testID="receipt-template-select" accessibilityLabel={t('print_sheet.template')} className="min-h-12 w-full gap-2">
         <SelectValue placeholder={t('receipt.select_template')} className="shrink text-base text-foreground" numberOfLines={1} />
       </SelectTrigger>
       <SelectContent>
         {templates.map((template) => (
           <SelectItem key={template.id} value={template.id} label={template.title} disabled={template.disabled}
-            testID={`receipt-template-${template.id}`} className={cn('min-h-11', template.disabled && 'opacity-50')}>
-            <Text className="text-sm">{template.title}</Text>
+            testID={`receipt-template-${template.id}`} className={cn('min-h-12', template.disabled && 'opacity-50')}>
+            <Text className="text-base">{template.title}</Text>
           </SelectItem>
         ))}
       </SelectContent>
@@ -137,16 +146,16 @@ function PrinterValue({ printers, printerId, autoPrinterName, onPrinterChange }:
     <Select value={value} onValueChange={(option) => {
       if (option && option.value !== value.value) onPrinterChange?.(option.value === AUTO ? null : option.value);
     }}>
-      <SelectTrigger testID="receipt-printer-select" accessibilityLabel={t('print_sheet.printer')} className="h-11 w-full gap-2">
+      <SelectTrigger testID="receipt-printer-select" accessibilityLabel={t('print_sheet.printer')} className="min-h-12 w-full gap-2">
         <SelectValue placeholder={t('receipt.select_printer')} className="shrink text-base text-foreground" numberOfLines={1} />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={AUTO} label={t('common.auto')} testID="receipt-printer-auto" className="min-h-11">
-          <Text className="text-sm">{t('common.auto')}</Text>
+        <SelectItem value={AUTO} label={t('common.auto')} testID="receipt-printer-auto" className="min-h-12">
+          <Text className="text-base">{t('common.auto')}</Text>
         </SelectItem>
         {printers.map((printer) => (
-          <SelectItem key={printer.id} value={printer.id} label={labelOf(printer)} testID={`receipt-printer-${printer.id}`} className="min-h-11">
-            <Text className="text-sm">{labelOf(printer)}</Text>
+          <SelectItem key={printer.id} value={printer.id} label={labelOf(printer)} testID={`receipt-printer-${printer.id}`} className="min-h-12">
+            <Text className="text-base">{labelOf(printer)}</Text>
           </SelectItem>
         ))}
       </SelectContent>
@@ -257,7 +266,7 @@ function PreviewWell({ paperWidth, pickedZoom, onPickZoom, children }: Pick<Rece
   const frameStyle = canvasW !== null && contentHeight !== null ? { width: canvasW * scale, height: contentHeight * scale } : undefined;
   const canvasStyle = canvasW === null ? undefined : { width: canvasW, transform: [{ scale }], transformOrigin: 'top left' };
   return (
-    <View testID="receipt-preview" onLayout={({ nativeEvent }) => setWellWidth(nativeEvent.layout.width)} className="relative min-h-0 flex-1 rounded-md border border-border bg-muted">
+    <View testID="receipt-preview" onLayout={({ nativeEvent }) => setWellWidth(nativeEvent.layout.width)} className="relative min-h-32 flex-1 basis-0 rounded-md border border-border bg-muted">
       <View testID="receipt-preview-zoom" className="absolute top-2 right-2 z-10 flex-row items-stretch overflow-hidden rounded-lg border border-border bg-background/95">
         <Pressable testID="receipt-preview-zoom-out" accessibilityRole="button" accessibilityLabel={t('receipt.zoom_out')}
           disabled={zoom <= 10} accessibilityState={{ disabled: zoom <= 10 }} className="h-7 w-7 items-center justify-center"
@@ -274,7 +283,7 @@ function PreviewWell({ paperWidth, pickedZoom, onPickZoom, children }: Pick<Rece
         </Pressable>
       </View>
       {/* Vertical scroll outside, horizontal pan inside: a frame wider than the well starts at its left pad and scrolls to its right edge; a narrower one is centred. */}
-      <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ paddingVertical: CANVAS_PAD }}>
+      <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ paddingVertical: CANVAS_PAD }} nestedScrollEnabled>
         <ScrollView horizontal testID="receipt-preview-pan"
           contentContainerStyle={{ flexGrow: 1, paddingHorizontal: CANVAS_PAD, justifyContent: canvasW === null ? 'flex-start' : 'center' }}>
           <View testID="receipt-preview-frame" className="overflow-hidden bg-background" style={frameStyle}>
@@ -290,6 +299,8 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
   printerLabel, printers, printerId, autoPrinterName, onPrinterChange,
   onPrint, printing = false, printed = false, printLabel, onEmail, email, onDownloadPdf, downloadingPdf = false, paperWidth, children }: ReceiptSheetProps): JSX.Element {
   const t = useT();
+  const phone = useIsPhone();
+  const bodyRef = useRef<ScrollView>(null);
   const [sent, setSent] = useState<'sent' | 'queued' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [pickedZoom, setPickedZoom] = useState<number | null>(null);
@@ -303,7 +314,12 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
           {/* v2 titles a refund document "Refund receipt"; TallyUI's app passes `title` for that. */}
           <DialogTitle>{title ?? t('common.receipt')}</DialogTitle>
         </DialogHeader>
-        <View className="gap-2">
+        {/* On short windows the well keeps its minimum height and this whole part scrolls.
+            py-1, as v2's DialogBody, leaves room for a focus ring at the edges the scroller clips. */}
+        <ScrollView ref={bodyRef} testID="receipt-body" className="-mx-4 min-h-0 flex-1"
+          contentContainerClassName="grow gap-4 px-4 py-1" keyboardShouldPersistTaps="handled">
+        {/* v2's PropertyList uses gap-0 so stacked rows are spaced by their own py-1. */}
+        <View className={phone ? 'gap-0' : 'gap-2'}>
           {templates.length === 0 ? null : (
             <KeyRow testID="print-sheet-template" label={t('print_sheet.template')}>
               <TemplateValue templates={templates} templateId={templateId} onTemplateChange={onTemplateChange} />
@@ -318,8 +334,13 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
         </View>
         {/* v2's preview well and zoom; TallyUI measures the app's children in place of a WebView. */}
         <PreviewWell paperWidth={paperWidth} pickedZoom={pickedZoom} onPickZoom={setPickedZoom}>{children}</PreviewWell>
-        {email && emailOpen ? <ReceiptEmailForm email={email} onDone={(queued) => { setEmailOpen(false); setSent(queued ? 'queued' : 'sent'); }} /> : null}
-        {email && sent ? <EmailSentLine queued={sent === 'queued'} /> : null}
+        {email && (emailOpen || sent) ? (
+          <View onLayout={() => bodyRef.current?.scrollToEnd({ animated: false })}>
+            {email && emailOpen ? <ReceiptEmailForm email={email} onDone={(queued) => { setEmailOpen(false); setSent(queued ? 'queued' : 'sent'); }} /> : null}
+            {email && sent ? <EmailSentLine queued={sent === 'queued'} /> : null}
+          </View>
+        ) : null}
+        </ScrollView>
         {/* v2's footer also has Sync order, which TallyUI does not have. `email` draws v2's form above, and the app sends. Download PDF is drawn when `onDownloadPdf` is given. */}
         <DialogFooter bordered className="-mx-4 gap-2 px-4" testID="receipt-footer">
           <DialogClose asChild>
@@ -337,7 +358,7 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
           ) : null}
           <Button className="h-11" testID="receipt-print-button" onPress={onPrint} disabled={printing}
             accessibilityState={{ disabled: printing, busy: printing }}>
-            {printing ? <Loader size="sm" /> : <PrinterIcon size={16} className="text-primary-foreground" />}
+            {printing ? <Loader size="sm" /> : <PrinterIcon size={18} className="text-primary-foreground" />}
             <Text>{printed ? t('receipt.print_again') : printLabel ?? t('receipt.print_receipt')}</Text>
           </Button>
         </DialogFooter>

@@ -206,6 +206,8 @@ test('(E6) the coupon trigger ends with a chevron', async ({ page }) => {
   const chevron = trigger.getByTestId('add-coupon-chevron');
   await expect(chevron).toBeVisible();
   const triggerBox = (await trigger.boundingBox())!;
+  // v2's FieldBox h-ctl is 44 px.
+  expect(Math.abs(triggerBox.height - 44)).toBeLessThanOrEqual(1);
   const chevronBox = (await chevron.boundingBox())!;
   expect(triggerBox.x + triggerBox.width - (chevronBox.x + chevronBox.width)).toBeLessThanOrEqual(16);
   expect(chevronBox.x + chevronBox.width).toBeLessThanOrEqual(triggerBox.x + triggerBox.width);

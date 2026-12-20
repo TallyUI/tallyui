@@ -50,7 +50,7 @@ The floating panel containing menu items.
 
 | Classes |
 |---------|
-| `z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md` |
+| `z-50 min-w-50 overflow-hidden rounded-lg border border-border bg-popover p-1.5 text-popover-foreground web:outline-none` |
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
@@ -63,8 +63,9 @@ A single actionable item. A disabled item is drawn at 45% opacity and cannot be 
 
 | Classes |
 |---------|
-| `relative flex cursor-default select-none flex-row items-center rounded-sm px-2 py-1.5 text-sm outline-none` |
+| `relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md px-2.5 py-1.5 text-base outline-none` |
 | Focus (web): `bg-accent text-accent-foreground` |
+| Disabled: `opacity-45` |
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
@@ -77,8 +78,9 @@ A menu item that toggles a checkmark.
 
 | Classes |
 |---------|
-| `relative flex cursor-default select-none flex-row items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none` |
+| `relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 px-2.5 text-base outline-none` |
 | Focus (web): `bg-accent text-accent-foreground` |
+| Disabled: `opacity-45` |
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
@@ -91,8 +93,9 @@ A radio-style item, used inside `ContextMenuRadioGroup`.
 
 | Classes |
 |---------|
-| `relative flex cursor-default select-none flex-row items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none` |
+| `relative flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md py-1.5 px-2.5 text-base outline-none` |
 | Focus (web): `bg-accent text-accent-foreground` |
+| Disabled: `opacity-45` |
 
 ### ContextMenuLabel
 
@@ -100,7 +103,7 @@ A non-interactive heading for a group of items.
 
 | Classes |
 |---------|
-| `px-2 py-1.5 text-sm font-semibold` |
+| `px-2.5 py-1.5 text-sm font-semibold` |
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
@@ -112,7 +115,7 @@ A visual divider between sections.
 
 | Classes |
 |---------|
-| `-mx-1 my-1 h-px bg-muted` |
+| `-mx-1.5 my-1 h-px bg-border` |
 
 ### ContextMenuSubTrigger
 
@@ -120,8 +123,10 @@ An item that opens a sub-menu.
 
 | Classes |
 |---------|
-| `flex cursor-default select-none flex-row items-center rounded-sm px-2 py-1.5 text-sm outline-none` |
+| `flex cursor-default select-none flex-row items-center gap-2 min-h-11 rounded-md px-2.5 py-1.5 text-base outline-none` |
 | Focus (web): `bg-accent` |
+| Open: `bg-muted` |
+| Disabled: `opacity-45` |
 
 ### ContextMenuSubContent
 
@@ -129,7 +134,7 @@ The floating panel for a nested sub-menu.
 
 | Classes |
 |---------|
-| `z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg` |
+| `z-50 min-w-50 overflow-hidden rounded-lg border border-border bg-popover p-1.5 text-popover-foreground` |
 
 ## Examples
 

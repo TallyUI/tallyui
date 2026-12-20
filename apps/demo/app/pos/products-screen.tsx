@@ -10,6 +10,7 @@ import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, resolvePrice, useProductTraits, type TallyConnector } from '@tallyui/core';
 import { hasTerm, inCategory, listCategories, listTermGroups, searchProducts, type ProductSort, type TaxDerivation } from '@tallyui/pos';
 import { CaptionSyncButton } from '../../lib/caption-sync-button';
+import { DemoShell } from '../../lib/demo-shell';
 import { demoFilterChipIcon } from '../../lib/filter-chip-icons';
 
 // v2's Products screen opens sorted by Product name, A to Z, with the up arrow on that header.
@@ -102,10 +103,13 @@ function Table() {
   }, [traits, query, filters, category, tag]);
   return (
     <>
-      <View className={phone ? 'gap-2 p-4' : 'gap-2 p-3'}>
+      {/* v2's page-bar uses px-2 on a phone. ChipRow uses p-4 on a phone and p-gutter elsewhere. */}
+      <View className={phone ? 'px-2 pt-4' : 'px-3 pt-3'}>
         {/* v2's page bar caps its search at max-w-160 (640 px). */}
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('products_screen.search_products')} accessibilityLabel={t('products_screen.search_products_label')}
           testID="products-search" className="max-w-[640px]" />
+      </View>
+      <View className={phone ? 'p-4' : 'p-3'}>
         <ProductFilterBar value={filters} onChange={setFilters} chips={['inStock', 'onSale', 'category', 'tag']}
           chipIcon={demoFilterChipIcon}
           terms={{
@@ -114,15 +118,15 @@ function Table() {
           }} />
       </View>
       {/* v2's ground.ts uses PHONE p-4 and surface.tsx draws the phone card edge to edge. */}
-      <View testID="products-card" className={`flex-1 overflow-hidden border-border bg-card ${phone ? 'border-t' : 'mx-3 rounded-lg border'}`}>
+      <View testID="products-card" className={`mb-2 flex-1 overflow-hidden border-border bg-card ${phone ? 'border-t' : 'mx-3 rounded-lg border'}`}>
         {/* v2 draws touch rows on a phone. Its phone rows read the range when variant prices differ. */}
         <ProductTable items={shown} columns={tableColumns} defaultSort={DEFAULT_SORT} resizableColumns layout="auto" listVariantPrices="range" />
       </View>
-      <View className={`flex-row items-center gap-1 ${phone ? 'p-4' : 'p-3'}`}>
+      <View className={`flex-row items-center gap-1 ${phone ? 'px-4 pb-4' : 'px-3 pb-3'}`}>
         {/* v2's caption slot: fills the row's start, its trigger keeps its own width. */}
         <View className="min-w-0 flex-1 flex-row">
-          {/* v2's caption row is its content's height: the 44 px target overhangs the padding, as the sync button's band does. */}
-          <TaxBasedOn derivation={TAX_DERIVATION} className="-my-2.5" />
+          {/* -my-2 uses the 8 px gap and keeps the 44 px trigger between the card's bottom edge and the footer's bottom edge. */}
+          <TaxBasedOn derivation={TAX_DERIVATION} className="-my-2" />
         </View>
         <Text testID="products-showing" className="text-sm text-muted-foreground">
           {t('common.showing_of', { shown: shown.length, total: products.length })}
@@ -137,17 +141,19 @@ function Table() {
 export default function ProductsScreen() {
   const navigation = useNavigation();
   useEffect(() => {
-    // v2's Products screen has one bar, so hide the root stack's `pos` bar while this screen shows.
+    // v2's Products screen has no bar, so hide the root stack's `pos` bar too.
     const parent = navigation.getParent();
     parent?.setOptions({ headerShown: false });
     return () => parent?.setOptions({ headerShown: true });
   }, [navigation]);
   return (
     <ConnectorProvider connector={connector}>
-      <View className="flex-1 bg-background" testID="products-screen">
-        <Stack.Screen options={{ title: 'Products screen' }} />
-        <Table />
-      </View>
+      <DemoShell active="products">
+        <View className="flex-1 bg-background" testID="products-screen">
+          <Stack.Screen options={{ title: 'Products screen', headerShown: false }} />
+          <Table />
+        </View>
+      </DemoShell>
     </ConnectorProvider>
   );
 }

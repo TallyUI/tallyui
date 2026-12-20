@@ -41,7 +41,7 @@ export interface CategoryTileProps {
    * on the primary wash when there is no `tintKey`. A new URL gets its own chance to load.
    */
   imageUrl?: string;
-  /** Without a photo, the tile takes one of six tile tints chosen from this key (v2 `tintOf`), with no initial (as v2), and its name and count use foreground ink. Pass the category id. Without it, the primary wash and the name's initial as before. A digits-only key counts as its number modulo six, as v2 does for numeric ids. */
+  /** Without a photo, the tile takes one of six tile tints chosen from this key (v2 `tintOf`), with no initial (as v2), and its name uses foreground ink and its count foreground/70. Pass the category id. Without it, the primary wash and the name's initial as before. A digits-only key counts as its number modulo six, as v2 does for numeric ids. */
   tintKey?: string;
   /** Fills the tile with the primary colour, with no photo and no initial, and inks the name and count primary-foreground, as v2's All products tile. Wins over `imageUrl` and `tintKey` (default false). */
   filled?: boolean;
@@ -94,7 +94,7 @@ export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, s
         <View testID={`${id}-band`} style={{ height: POSTER_BAND }} />
         <PosterWords scrim={!!photo} testID={`${id}-words`}>
           <Text className={cn('font-bold', filled ? 'text-primary-foreground' : 'text-foreground')} numberOfLines={2}>{name}</Text>
-          {count !== undefined && count > 0 ? <Text className={cn('text-xs', filled ? 'text-primary-foreground' : tinted ? 'text-foreground' : 'text-muted-foreground')}>{t('pos_products.n_products', { count })}</Text> : null}
+          {count !== undefined && count > 0 ? <Text className={cn('text-xs', filled ? 'text-primary-foreground' : 'text-foreground/70')}>{t('pos_products.n_products', { count })}</Text> : null}
         </PosterWords>
         {mark ? (
           <View testID={`${id}-mark`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"

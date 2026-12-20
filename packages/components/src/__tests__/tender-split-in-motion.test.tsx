@@ -63,7 +63,7 @@ describe('Tender split with a leg in motion', () => {
     act(() => { sale.addTender({ method: 'external', amountMinor: 1563, status: 'pending' }); });
     expect(text('tender-plan')).toBe('2 of 2');
     expect(text('tender-entry-amount')).toBe(money(1562));
-    expect(within(screen.getByTestId('tender-quick')).getAllByRole('button')[0].textContent).toBe(`Exact ${money(1562)}`);
+    expect(within(screen.getByTestId('tender-quick')).getAllByRole('button').at(-1)!.textContent).toBe(`Exact ${money(1562)}`);
     click(`Take ${money(1562)} in Cash`);
     expect(sale.order.payments.at(-1)).toMatchObject({ method: 'cash', amountMinor: 1562 });
   });

@@ -656,6 +656,29 @@ describe('filter pill remove X colour', () => {
   });
 });
 
+describe('FILTER-PILL-CLEAR-X: v2 chip clear cell and glyph size', () => {
+  it('gives the picked tag a 44 px clear cell that cancels the end padding', () => {
+    withTag({ value: 't2' });
+    const classes = renderedClassName(screen.getByTestId('filter-chip-tag-remove'))?.split(' ');
+    expect(classes).toContain('min-w-11');
+    expect(classes).toContain('-mr-3');
+    expect(classes).not.toContain('min-w-8');
+  });
+
+  it('draws a 16 px X in the picked tag', () => {
+    withTag({ value: 't2' });
+    const svg = screen.getByTestId('filter-chip-tag-remove').querySelector('svg');
+    expect(svg?.getAttribute('width')).toBe('16');
+    expect(svg?.getAttribute('height')).toBe('16');
+  });
+
+  it('draws a 16 px X when In Stock is on', () => {
+    render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} />);
+    const svg = screen.getByTestId('filter-chip-inStock').querySelector('svg');
+    expect(svg?.getAttribute('width')).toBe('16');
+  });
+});
+
 describe('chip menu', () => {
   type Item = { key: string; label: string; onSelect: () => void; destructive?: boolean };
   const items = (): Item[] => [{ key: 'hide', label: 'Hide from bar', onSelect: vi.fn() }, { key: 'customise', label: 'Customise filter bar', onSelect: vi.fn() }];

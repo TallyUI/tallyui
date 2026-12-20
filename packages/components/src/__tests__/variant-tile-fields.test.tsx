@@ -26,6 +26,20 @@ describe('VariantTile fields', () => {
     expect(tile().getAttribute('aria-label')).toBeNull();
   });
 
+  it('V1b: the parent name is text-xs at v2\'s foreground/70 ink on the card and the poster (variation-tile.tsx:182)', () => {
+    mount();
+    const card = renderedClasses(screen.getByText('Tee'));
+    expect(card).toContain('text-xs');
+    expect(card).toContain('text-foreground/70');
+    expect(card).not.toContain('text-muted-foreground');
+    cleanup();
+    mount({ poster: true });
+    const poster = renderedClasses(screen.getByText('Tee'));
+    expect(poster).toContain('text-xs');
+    expect(poster).toContain('text-foreground/70');
+    expect(poster).not.toContain('text-muted-foreground');
+  });
+
   it('V2: with name off, no name and no chips; the tile is labelled with the name and chips', () => {
     mount({ fields: { name: false } });
     expect(text()).not.toContain('Tee');

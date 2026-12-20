@@ -3,7 +3,7 @@ title: RefundModal
 description: A dialog hosting RefundForm with controlled open state
 ---
 
-Hosts `RefundForm` in a dialog with the same props except `onCancel`, plus `open` and `onOpenChange`. The form's initial Cancel button calls `onOpenChange(false)` to request closing the dialog. Cancel within the confirmation step returns to the form.
+Hosts `RefundForm` in a dialog with the same props except `onCancel` and `layout`, plus `open` and `onOpenChange`. The form's initial Cancel button calls `onOpenChange(false)` to request closing the dialog. Cancel within the confirmation step returns to the form.
 
 ## Usage
 
@@ -28,4 +28,4 @@ import { RefundModal } from '@tallyui/components';
 |------|------|---------|-------------|
 | `open` | `boolean` | --- | Required controlled dialog open state |
 | `onOpenChange` | `(open: boolean) => void` | --- | Required callback for changes to the dialog's open state |
-| Other form props | `Omit<RefundFormProps, 'onCancel'>` | See [RefundForm](/docs/components/refund-form) | All other `RefundFormProps`; the modal supplies `onCancel` |
+| Other form props | `Omit<RefundFormProps, 'onCancel' \| 'layout'>` | See [RefundForm](/docs/components/refund-form) | All other `RefundFormProps`; the modal supplies `onCancel` and `layout` |

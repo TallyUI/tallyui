@@ -106,9 +106,17 @@ test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
       const row = page.getByTestId('print-sheet-template');
       const rowBox = (await row.boundingBox())!;
       const trigger = (await row.getByTestId('receipt-template-select').boundingBox())!;
-      // v2's w-32 key column and 12 px gap start the value 140 px right of the key, as in the shot.
-      expect(Math.abs(trigger.x - rowBox.x - (128 + 12))).toBeLessThanOrEqual(2);
+      // v2's template-switcher.tsx uses min-h-12 for the trigger.
+      expect(Math.abs(trigger.height - 48)).toBeLessThanOrEqual(1);
       const key = row.getByText('Template');
+      if (size.width === 1280) {
+        // v2's w-32 key column and 12 px gap start the value 140 px right of the key, as in the shot.
+        expect(Math.abs(trigger.x - rowBox.x - (128 + 12))).toBeLessThanOrEqual(2);
+      } else {
+        expect(Math.abs(trigger.x - rowBox.x)).toBeLessThanOrEqual(2);
+        const keyBox = (await key.boundingBox())!;
+        expect(keyBox.y + keyBox.height).toBeLessThanOrEqual(trigger.y);
+      }
       await expect(key).toHaveCSS('font-weight', '400');
       expect(await key.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(13, 1);
       expect(Math.abs(trigger.x + trigger.width - rowBox.x - rowBox.width)).toBeLessThanOrEqual(2);
@@ -176,9 +184,13 @@ test.describe('ReceiptSheet edges (receipt.jpg)', () => {
         const title = Array.from(sheet.querySelectorAll('*')).find(
           (child) => child.childElementCount === 0 && child.textContent === 'Receipt',
         )!;
+        const printerKey = Array.from(part('print-sheet-printer').querySelectorAll('*')).find(
+          (child) => child.childElementCount === 0 && child.textContent === 'Printer',
+        )!;
         const footer = part('receipt-footer');
         return {
           sheet: box(sheet), title: box(title), template: box(part('print-sheet-template')), well: box(part('receipt-preview')),
+          printerRow: box(part('print-sheet-printer')), printerKey: box(printerKey),
           templateSelect: box(part('receipt-template-select')), printerSelect: box(part('receipt-printer-select')),
           footer: box(footer), print: box(part('receipt-print-button')),
           buttons: Array.from(footer.querySelectorAll('[role="button"]')).map(box),
@@ -203,7 +215,83 @@ test.describe('ReceiptSheet edges (receipt.jpg)', () => {
       const lowest = Math.max(...m.buttons.map((b) => b.y + b.height));
       expect(Math.abs(s.y + s.height - lowest - 16)).toBeLessThanOrEqual(2);
       for (const b of m.buttons) expect(Math.abs(b.height - 44)).toBeLessThanOrEqual(1);
-      expect(Math.abs(m.printerSelect.y - (m.templateSelect.y + m.templateSelect.height) - 8)).toBeLessThanOrEqual(2);
+      if (size.width < 768) {
+        // Between selects, 4 px bottom padding + 4 px top padding + 36 px key + 4 px gap = 48 px.
+        expect(Math.abs(m.printerSelect.y - (m.templateSelect.y + m.templateSelect.height) - 48)).toBeLessThanOrEqual(2);
+        // From the row top, 4 px padding + 36 px key + 4 px gap = 44 px.
+        expect(Math.abs(m.printerSelect.y - m.printerRow.y - 44)).toBeLessThanOrEqual(2);
+        expect(m.printerKey.y + m.printerKey.height).toBeLessThanOrEqual(m.printerSelect.y + 1);
+      } else {
+        expect(Math.abs(m.printerSelect.y - (m.templateSelect.y + m.templateSelect.height) - 8)).toBeLessThanOrEqual(2);
+      }
     });
   }
+});
+
+test.describe('ReceiptSheet short windows', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  for (const [width, height] of [[640, 360], [360, 640], [1280, 800]] as const) {
+    test(`SW1 ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/receipt-sheet?open=1');
+      const preview = page.getByTestId('receipt-preview');
+      const body = page.getByTestId('receipt-body');
+      const footer = page.getByTestId('receipt-footer');
+      await expect(async () => {
+        const well = (await preview.boundingBox())!;
+        const zoom = (await page.getByTestId('receipt-preview-zoom').boundingBox())!;
+        expect(well.height).toBeGreaterThanOrEqual(127);
+        expect(zoom.y).toBeGreaterThanOrEqual(well.y - 1);
+        expect(zoom.y + zoom.height).toBeLessThanOrEqual(well.y + well.height + 1);
+        expect(zoom.x).toBeGreaterThanOrEqual(well.x - 1);
+        expect(zoom.x + zoom.width).toBeLessThanOrEqual(well.x + well.width + 1);
+        for (const id of ['receipt-close-button', 'receipt-email-button', 'receipt-download-pdf-button', 'receipt-print-button']) {
+          const button = (await page.getByTestId(id).boundingBox())!;
+          expect(button.x).toBeGreaterThanOrEqual(0);
+          expect(button.y).toBeGreaterThanOrEqual(0);
+          expect(button.x + button.width).toBeLessThanOrEqual(width);
+          expect(button.y + button.height).toBeLessThanOrEqual(height);
+        }
+        const box = (await body.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual((await footer.boundingBox())!.y + 1);
+        if (width === 1280) {
+          const template = (await page.getByTestId('receipt-template-select').boundingBox())!;
+          expect(template.y - box.y).toBeGreaterThanOrEqual(4 - 0.5);
+          expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+        }
+      }).toPass({ timeout: 5000 });
+
+      await preview.scrollIntoViewIfNeeded();
+      await expect(async () => {
+        const well = (await preview.boundingBox())!;
+        expect(well.y + well.height).toBeLessThanOrEqual((await footer.boundingBox())!.y + 1);
+      }).toPass({ timeout: 5000 });
+    });
+  }
+
+  test('SW2 360x640', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto('/pos/receipt-sheet?open=1');
+    const body = page.getByTestId('receipt-body');
+    const footer = page.getByTestId('receipt-footer');
+    const send = page.getByTestId('receipt-email-send');
+    await page.getByTestId('receipt-email-button').click();
+    await expect(async () => {
+      const button = (await send.boundingBox())!;
+      const box = (await body.boundingBox())!;
+      expect(box.y + box.height - (button.y + button.height)).toBeGreaterThanOrEqual(4 - 0.5);
+      expect(button.y).toBeGreaterThanOrEqual((await body.boundingBox())!.y);
+      expect(button.y + button.height).toBeLessThanOrEqual((await footer.boundingBox())!.y);
+      expect((await page.getByTestId('receipt-preview').boundingBox())!.height).toBeGreaterThanOrEqual(127);
+    }).toPass({ timeout: 5000 });
+
+    await page.getByTestId('receipt-email-address').fill('sam@example.com');
+    await send.click();
+    await expect(async () => {
+      const sent = (await page.getByTestId('receipt-email-sent').boundingBox())!;
+      expect(sent.y).toBeGreaterThanOrEqual((await body.boundingBox())!.y);
+      expect(sent.y + sent.height).toBeLessThanOrEqual((await footer.boundingBox())!.y);
+    }).toPass({ timeout: 5000 });
+  });
 });

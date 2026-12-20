@@ -71,6 +71,8 @@ export interface RefundFormProps {
   defaultRestock?: boolean;
   /** Refunds are online only (ADR-080); false disables confirming. Default true. */
   online?: boolean;
+  /** In 'dialog' the footer rule runs the full width of a host panel padded 24 px; inline it stays inside the form. */
+  layout?: 'inline' | 'dialog';
   /** A refusal from the caller's last attempt, shown above the actions. */
   error?: string;
   /**
@@ -110,6 +112,7 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
   refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
+  layout = 'inline',
   refundVersion = 1,
   error, onSelectionChange, quote, onRetry, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
@@ -243,9 +246,13 @@ export function RefundForm({
         {refundedMinor > 0 && <View className="flex-row justify-between gap-2">
           <Text className="text-muted-foreground">{t('refund_form.previously_refunded')}</Text><Text testID="refund-previously-refunded">{fmt(-refundedMinor)}</Text>
         </View>}
-        <View className="flex-row flex-wrap items-center gap-2">
-          <Text className="flex-[3]">{t('common.product')}</Text><Text>{t('common.price')}</Text><Text>{t('refund_form.qty')}</Text><Text>{t('refund_form.refund_qty')}</Text>
-          <Text>{t('refund_form.refund_amount')}</Text><Text>{t('refund_form.restock')}</Text>
+        <View className="flex-row flex-wrap items-center gap-2 border-b border-border pb-2">
+          <Text className="flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('common.product')}</Text>
+          <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('common.price')}</Text>
+          <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('refund_form.qty')}</Text>
+          <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('refund_form.refund_qty')}</Text>
+          <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('refund_form.refund_amount')}</Text>
+          <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('refund_form.restock')}</Text>
         </View>
         {lines.map(({ id, name, quantity, totalMinor, taxMinor, soldTotalMinor, soldTaxMinor }, index) => {
           const { refundableQuantity } = available[index];
@@ -313,7 +320,7 @@ export function RefundForm({
         {remainderMinor !== 0 && <View className="flex-row justify-between gap-2">
           <Text>{t('refund_form.remainder')}</Text><Text testID="refund-remainder">{fmt(remainderMinor)}</Text>
         </View>}
-        <View className="flex-row justify-between gap-2">
+        <View className="flex-row justify-between gap-2 border-t border-border pt-2">
           {estimate ? <Text testID="refund-estimate-label" className="text-muted-foreground">{t('refund_form.estimate')}</Text>
             : <Text className="font-semibold">{t('refund_form.refund_total')}</Text>}
           <Text testID="refund-total" className={estimate ? 'text-muted-foreground' : 'font-semibold'}>{fmt(shownTotalMinor ?? 0)}</Text>
@@ -331,7 +338,9 @@ export function RefundForm({
         {onRetry && <Button testID="refund-quote-retry" variant="outline" size="sm" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>}
       </View>}
       {!!(error ?? thrown) && <Text testID="refund-error" className="text-destructive">{error ?? thrown}</Text>}
-      {!confirming ? <View className="flex-row gap-2">
+      {!confirming ? <View className={layout === 'dialog'
+        ? '-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4'
+        : 'flex-row justify-end gap-2 border-t border-border pt-4'}>
         <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
         <Button testID="refund-submit" disabled={disabled} onPress={() => setConfirming(true)}>
           <Text>{disabled ? t('refund_form.process')

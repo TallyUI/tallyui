@@ -22,12 +22,14 @@ describe('tints (v2 tintOf)', () => {
     expect(renderedClassName(screen.getByText('C'))).toContain('text-primary');
   });
 
-  it('T3: draws no initial on a tint, and uses foreground ink for the count', () => {
+  it('T3: draws no initial on a tint, and draws the count at foreground/70 ink', () => {
     render(<CategoryTile name="Clothing" tintKey="a" count={3} />);
     expect(screen.queryByTestId('category-tile-fallback')).toBeNull();
     expect(screen.queryByText('C')).toBeNull();
-    const count = renderedClassName(screen.getByText('3 products'));
-    expect(count).toContain('text-foreground');
+    const count = renderedClassName(screen.getByText('3 products'))?.split(/\s+/);
+    expect(count).toContain('text-foreground/70');
+    expect(count).toContain('text-xs');
+    expect(count).not.toContain('text-foreground');
     expect(count).not.toContain('text-muted-foreground');
   });
 
@@ -41,6 +43,7 @@ describe('tints (v2 tintOf)', () => {
     expect(screen.queryByTestId('category-tile-fallback')).toBeNull();
     expect(renderedClassName(screen.getByText('Clothing'))).toContain('text-primary-foreground');
     expect(renderedClassName(screen.getByText('2 products'))).toContain('text-primary-foreground');
+    expect(renderedClassName(screen.getByText('2 products'))?.split(/\s+/)).not.toContain('text-foreground/70');
   });
 
   it('T5: a photo wins over the tint', () => {
@@ -48,9 +51,18 @@ describe('tints (v2 tintOf)', () => {
     expect(renderedClassName(screen.getByTestId('category-tile-face'))).toContain('bg-card');
   });
 
-  it('T5b: a photo keeps the count muted even with a tint key', () => {
+  it('T5b: a photo draws the count at v2\'s foreground/70 ink even with a tint key', () => {
     render(<CategoryTile name="Clothing" tintKey="a" imageUrl="https://example.test/clothing.jpg" count={3} />);
-    expect(renderedClassName(screen.getByText('3 products'))).toContain('text-muted-foreground');
+    const count = renderedClassName(screen.getByText('3 products'))?.split(/\s+/);
+    expect(count).toContain('text-foreground/70');
+    expect(count).not.toContain('text-muted-foreground');
+  });
+
+  it('T5c: the primary-wash count (no photo, no key) is foreground/70, not muted (v2 term-tile.tsx:124)', () => {
+    render(<CategoryTile name="Clothing" count={3} />);
+    const count = renderedClassName(screen.getByText('3 products'))?.split(/\s+/);
+    expect(count).toContain('text-foreground/70');
+    expect(count).not.toContain('text-muted-foreground');
   });
 
   it('T8: a failed photo falls back to the keyed tint with no initial', () => {

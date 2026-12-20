@@ -1,9 +1,23 @@
 // Guard R8a/R8g parity: Order details shows Tax exempt and Custom fields,
 // both Paid in flows show a keypad, and wide tender keeps the cart lines read-only.
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { parityShot } from './parity-shot';
 
 const SHOTS = 'docs/v2-parity/screens/tallyui/demo-v2-switches';
+
+// The sheet is still sliding in, so both boxes must come from one frame.
+async function voidAndClose(footer: Locator) {
+  await expect(footer.getByTestId('sale-note-void')).toBeVisible();
+  await expect(footer.getByTestId('order-note-close')).toBeVisible();
+  return footer.evaluate((element) => {
+    const voidRect = element.querySelector('[data-testid="sale-note-void"]')!.getBoundingClientRect();
+    const closeRect = element.querySelector('[data-testid="order-note-close"]')!.getBoundingClientRect();
+    return {
+      voidBox: { x: voidRect.x, y: voidRect.y, width: voidRect.width, height: voidRect.height },
+      closeBox: { x: closeRect.x, y: closeRect.y, width: closeRect.width, height: closeRect.height },
+    };
+  });
+}
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -95,7 +109,7 @@ test('S6: Order details has Print beside Close; Print closes the sheet and hands
   await expect(page.getByTestId('sale-note-print-requested')).toBeVisible();
 });
 
-test("S6b: Order details leads its footer with v2's outlined red Void, left of Close; it hands off to the host", async ({ page }) => {
+test("S6b: Order details leads its footer with v2's outlined red Void, left of Close at Close's 44 px height; it hands off to the host", async ({ page }) => {
   await page.goto('/pos/sale-note');
   await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
   await page.getByTestId('cart-foot-more').click();
@@ -103,12 +117,25 @@ test("S6b: Order details leads its footer with v2's outlined red Void, left of C
   const voidButton = footer.getByTestId('sale-note-void');
   await expect(voidButton).toBeVisible();
   await expect(voidButton).toHaveText('Void');
-  const voidBox = (await voidButton.boundingBox())!;
-  const closeBox = (await footer.getByTestId('order-note-close').boundingBox())!;
+  const { voidBox, closeBox } = await voidAndClose(footer);
+  expect(Math.abs(voidBox.height - closeBox.height)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(voidBox.height - 44)).toBeLessThanOrEqual(0.5);
   expect(voidBox.x).toBeLessThan(closeBox.x);
   await expect(voidButton).toHaveCSS('border-top-width', '1px');
   await voidButton.click();
   await expect(page.getByTestId('sale-note-void-requested')).toBeVisible();
+});
+
+test("S6c: on a phone Void runs full width at Close's height, as v2's phone DialogFooter", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/pos/sale-note');
+  await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+  await page.getByTestId('cart-foot-more').click();
+  const footer = page.getByTestId('order-note-footer');
+  const { voidBox, closeBox } = await voidAndClose(footer);
+  expect(Math.abs(voidBox.width - closeBox.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(voidBox.x - closeBox.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(voidBox.height - closeBox.height)).toBeLessThanOrEqual(0.5);
 });
 
 test("S7: the cart foot's ⋮ and Checkout sit 8 px apart, as v2's sale-wide", async ({ page }) => {

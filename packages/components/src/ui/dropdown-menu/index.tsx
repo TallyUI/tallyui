@@ -87,8 +87,8 @@ const DropdownMenuContent = React.forwardRef<
         ref={Platform.OS === 'web' ? setContentRef : ref}
         sideOffset={sideOffset}
         className={cn(
-          // v2 dropdown-menu/index.tsx anchored panel class (min-w-50).
-          'z-50 min-w-50 overflow-hidden rounded-md border border-border bg-popover p-1.5 text-popover-foreground shadow-md web:outline-none',
+          // v2's flat anchored panel (rounded-lg, hairline border, no shadow) with p-1.5 from dropdown-menu/index.tsx.
+          'z-50 min-w-50 overflow-hidden rounded-lg border border-border bg-popover p-1.5 text-popover-foreground web:outline-none',
           className,
         )}
         {...props}
@@ -205,7 +205,7 @@ const DropdownMenuSeparator = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Separator>
 >(function DropdownMenuSeparator({ className, ...props }, ref) {
   return (
-    <DropdownMenuPrimitive.Separator ref={ref} className={cn('-mx-1.5 my-1 h-px bg-muted', className)} {...props} />
+    <DropdownMenuPrimitive.Separator ref={ref} className={cn('-mx-1.5 my-1 h-px bg-border', className)} {...props} />
   );
 });
 DropdownMenuSeparator.displayName = 'DropdownMenuSeparator';
@@ -357,8 +357,8 @@ const DropdownMenuSubContent = React.forwardRef<
     <DropdownMenuPrimitive.SubContent
       ref={Platform.OS === 'web' ? setContentRef : ref}
       className={cn(
-        // v2 dropdown-menu/index.tsx anchored sub panel class (min-w-50).
-        'z-50 min-w-50 overflow-hidden rounded-md border border-border bg-popover p-1.5 text-popover-foreground shadow-lg',
+        // v2's flat anchored panel (rounded-lg, hairline border, no shadow) with p-1.5 from dropdown-menu/index.tsx.
+        'z-50 min-w-50 overflow-hidden rounded-lg border border-border bg-popover p-1.5 text-popover-foreground',
         className,
       )}
       {...props}

@@ -109,8 +109,8 @@ const ContextMenuContent = React.forwardRef<
       <ContextMenuPrimitive.Content
         ref={Platform.OS === 'web' ? setContentRef : ref}
         className={cn(
-          // v2 dropdown-menu/index.tsx anchored panel class (min-w-50, p-1.5).
-          'z-50 min-w-50 overflow-hidden rounded-md border border-border bg-popover p-1.5 text-popover-foreground shadow-md web:outline-none',
+          // v2's flat anchored panel (rounded-lg, hairline border, no shadow) with p-1.5 from dropdown-menu/index.tsx.
+          'z-50 min-w-50 overflow-hidden rounded-lg border border-border bg-popover p-1.5 text-popover-foreground web:outline-none',
           className,
         )}
         {...props}
@@ -224,7 +224,7 @@ const ContextMenuSeparator = React.forwardRef<
 >(function ContextMenuSeparator({ className, ...props }, ref) {
   return (
     // v2 dropdown-menu/index.tsx separator class (-mx-1.5).
-    <ContextMenuPrimitive.Separator ref={ref} className={cn('-mx-1.5 my-1 h-px bg-muted', className)} {...props} />
+    <ContextMenuPrimitive.Separator ref={ref} className={cn('-mx-1.5 my-1 h-px bg-border', className)} {...props} />
   );
 });
 ContextMenuSeparator.displayName = 'ContextMenuSeparator';
@@ -376,8 +376,8 @@ const ContextMenuSubContent = React.forwardRef<
     <ContextMenuPrimitive.SubContent
       ref={Platform.OS === 'web' ? setContentRef : ref}
       className={cn(
-        // v2 dropdown-menu/index.tsx anchored sub panel class (min-w-50, p-1.5).
-        'z-50 min-w-50 overflow-hidden rounded-md border border-border bg-popover p-1.5 text-popover-foreground shadow-lg',
+        // v2's flat anchored panel (rounded-lg, hairline border, no shadow) with p-1.5 from dropdown-menu/index.tsx.
+        'z-50 min-w-50 overflow-hidden rounded-lg border border-border bg-popover p-1.5 text-popover-foreground',
         className,
       )}
       {...props}

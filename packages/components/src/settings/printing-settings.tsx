@@ -101,7 +101,7 @@ function PrinterRow({ printer, first, flat, testing, onTest, onEdit, onSetDefaul
     <View testID={`printer-row-${id}`} className={cn('gap-3 py-3 sm:flex-row sm:items-center', !flat && 'px-4', !first && 'border-t border-border')}>
       <View className="flex-1 gap-0.5">
         <View className="flex-row items-center gap-2">
-          <Text className="text-sm font-medium text-foreground">{name}</Text>
+          <Text className="text-base font-medium text-foreground">{name}</Text>
           {isDefault && (
             <Text testID={`printer-row-${id}-default`} className="rounded border border-border px-1.5 text-xs text-muted-foreground">
               {t('printing_settings.default')}
@@ -185,7 +185,7 @@ function TemplateRow({ template, first, flat, printers, overrideId, onRoutingCha
   return (
     <View testID={`template-row-${id}`} className={cn('gap-3 py-3 sm:flex-row sm:items-center', !flat && 'px-4', !first && 'border-t border-border')}>
       <View className="flex-1 flex-row items-center gap-2">
-        <Text className="min-w-0 flex-1 text-sm font-medium text-foreground">{title}</Text>
+        <Text className="min-w-0 flex-1 text-base font-medium text-foreground">{title}</Text>
         <View testID={`template-row-${id}-type`} className="h-5 shrink-0 justify-center rounded bg-muted px-1.5">
           <Text className="text-xs font-semibold text-muted-foreground">{typeLabel}</Text>
         </View>
@@ -247,10 +247,10 @@ export function PrintingSettings({
             )) : (
               <View testID="printers-empty-state" className={flat ? 'gap-1 py-6' : 'gap-1 px-4 py-6'}>
                 <View testID="printers-empty-icon" aria-hidden className="items-center pb-1 text-muted-foreground">
-                  <PrinterIcon size={28} className="text-muted-foreground" />
+                  <PrinterIcon size={32} className="text-muted-foreground" />
                 </View>
-                <Text className="text-center text-sm font-medium text-foreground">{t('printing_settings.no_printers')}</Text>
-                <Text className="text-center text-sm text-muted-foreground">
+                <Text className="text-center text-base font-medium text-foreground">{t('printing_settings.no_printers')}</Text>
+                <Text className="text-center text-base text-muted-foreground">
                   {t('printing_settings.no_printers_hint')}
                 </Text>
                 {onOpenHelp && (

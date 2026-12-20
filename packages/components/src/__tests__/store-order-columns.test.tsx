@@ -45,11 +45,12 @@ describe('useStoreOrderListRow', () => {
     return <Table items={items} layout="list" listRow={listRow} />;
   }
 
-  it('(R1) pairs the reference with the customer name or Guest on the first line', () => {
-    render(<List items={[order({ id: 'a' }), order({ id: 'g', customer: null })]} />);
+  it('(R1) pairs the order reference (not its id) with the customer name or Guest on the first line', () => {
+    render(<List items={[order({ id: 'a', reference: '1042' }), order({ id: 'g', customer: null })]} />);
     const customer = screen.getByTestId('store-order-list-customer-a');
     expect(customer.textContent).toBe('· Na');
-    expect(customer.parentElement).toBe(screen.getByText('#a').parentElement);
+    expect(customer.parentElement).toBe(screen.getByText('#1042').parentElement);
+    expect(screen.queryByText('#a')).toBeNull();
     expect(screen.getByTestId('store-order-list-customer-g').textContent).toBe('· Guest');
   });
 

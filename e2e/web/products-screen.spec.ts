@@ -21,6 +21,45 @@ async function expectRows(page: Page, ids: string[]) {
   }
 }
 
+test.describe('Navigation at 1280x800', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('(W1) the rail marks products current and links back to the POS index', async ({ page }) => {
+    const rail = page.getByTestId('nav-rail');
+    await expect(rail).toBeVisible();
+    await expect(rail.getByTestId('nav-item-products')).toHaveAttribute('aria-current', 'page');
+    const ids = await rail
+      .locator('[data-testid^="nav-item-"]:not([data-testid$="-badge"])')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('data-testid')));
+    expect(ids).toEqual([
+      'nav-item-pos', 'nav-item-products', 'nav-item-orders',
+      'nav-item-customers', 'nav-item-reports', 'nav-item-settings',
+    ]);
+    await rail.getByTestId('nav-item-pos').click();
+    await expect(page).toHaveURL((url) => url.pathname === '/pos');
+    await expect(page.getByRole('link', { name: 'Customers screen' })).toBeVisible();
+  });
+});
+
+test.describe('Navigation at 360x640', () => {
+  test.use({ viewport: { width: 360, height: 640 } });
+
+  test('(W2) the menu at the top opens the drawer with a link back to the POS index', async ({ page }) => {
+    await expect(page.getByTestId('nav-rail')).toHaveCount(0);
+    const menu = page.getByTestId('register-bar-menu');
+    await expect(menu).toBeVisible();
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    const box = (await menu.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(48);
+    await menu.click();
+    const panel = page.getByTestId('nav-drawer-panel');
+    await expect(panel).toBeVisible();
+    await panel.getByTestId('nav-item-pos').click();
+    await expect(page).toHaveURL((url) => url.pathname === '/pos');
+    await expect(page.getByRole('link', { name: 'Customers screen' })).toBeVisible();
+  });
+});
+
 test("(PRICE-RANGE) the Tee's Price cell reads v2's range once, labelled as one string", async ({ page }) => {
   const price = page.getByTestId('product-row-tee').getByTestId('product-price-range');
   await expect(price).toHaveCount(1);
@@ -40,8 +79,13 @@ test.describe('Phone 360', () => {
     await expect(card).toHaveCSS('border-top-left-radius', '0px');
     await expect(card).toHaveCSS('border-top-width', '1px');
     const search = (await page.getByTestId('products-search').locator('xpath=..').boundingBox())!;
-    expect(Math.abs(search.x - 16)).toBeLessThanOrEqual(1);
+    expect(Math.abs(search.x - 8)).toBeLessThanOrEqual(1);
+    const bar = (await page.getByTestId('product-filter-bar').boundingBox())!;
+    expect(Math.abs(bar.y - (search.y + search.height) - 16)).toBeLessThanOrEqual(1);
     const footer = page.getByTestId('products-showing').locator('xpath=..');
+    const footerBox = (await footer.boundingBox())!;
+    expect(Math.abs(footerBox.y - (box.y + box.height) - 8)).toBeLessThanOrEqual(1);
+    await expect(footer).toHaveCSS('padding-top', '0px');
     await expect(footer).toHaveCSS('padding-left', '16px');
     await expect(footer).toHaveCSS('padding-bottom', '16px');
   });
@@ -164,6 +208,11 @@ test('T7: the table sits in a bordered card with Showing under it', async ({ pag
   const cardBox = await card.boundingBox();
   const showingBox = await page.getByTestId('products-showing').boundingBox();
   expect(showingBox!.y).toBeGreaterThanOrEqual(cardBox!.y + cardBox!.height - 1);
+  const footer = (await page.getByTestId('products-showing').locator('xpath=..').boundingBox())!;
+  expect(Math.abs(footer.y - (cardBox!.y + cardBox!.height) - 8)).toBeLessThanOrEqual(1);
+  const search = (await page.getByTestId('products-search').locator('xpath=..').boundingBox())!;
+  const bar = (await page.getByTestId('product-filter-bar').boundingBox())!;
+  expect(Math.abs(bar.y - (search.y + search.height) - 12)).toBeLessThanOrEqual(1);
 });
 
 test('T8: the tee shows its Size line and "5 variations" with the chevron after', async ({ page }) => {
@@ -276,11 +325,12 @@ test('T-search: the search box is 640 px at 1280 and full width at 390', async (
   await expect(page.getByTestId('products-search')).toBeVisible();
   const phone = (await box())!;
   expect(phone.width).toBeLessThan(390);
-  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 16 - 2);
+  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 8 - 2);
 });
 
-test('T-H1: one header bar: the root "pos" bar is hidden and the screen keeps its own bar', async ({ page }) => {
+test('T-H1: no header bar: neither the root "pos" bar nor a "Products screen" title draws, as v2', async ({ page }) => {
   await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
-  const title = (await page.getByText('Products screen', { exact: true }).boundingBox())!;
-  expect(title.y).toBeLessThan(64);
+  await expect(page.getByText('Products screen', { exact: true })).toHaveCount(0);
+  const frame = (await page.getByTestId('products-search').locator('xpath=..').boundingBox())!;
+  expect(frame.y).toBeLessThan(24);
 });

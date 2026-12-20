@@ -172,15 +172,15 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
 
   return <View className={cn('flex-1', className)} testID={testID}
     onLayout={layout === 'auto' ? (event) => setWidth(event.nativeEvent.layout.width) : undefined}>
-    <View className={cn('flex-row items-center gap-2', phone ? 'p-4' : 'p-3')}>
+    <View className={cn('flex-row items-center gap-2', phone ? 'px-2 py-4' : 'p-3')}>
       {/* v2's search field: the magnifier, at most 640 wide at the row's left; the actions at its right end. */}
       <SearchInput className="max-w-[640px] flex-1" accessibilityLabel={t('common.search_customers')}
         placeholder={t('common.search_customers')} testID={`${testID}-search`} value={query} onChangeText={onQueryChange} />
       {draws(actions) ? <View className="ml-auto flex-row items-center gap-2">{actions}</View> : null}
     </View>
     {error ? <Text role="alert" testID={`${testID}-error`} className="px-3 py-2 text-sm text-destructive">{error}</Text> : null}
-    {/* v2's ground.ts uses PHONE p-4 and surface.tsx draws the phone card edge to edge. */}
-    <View testID={`${testID}-card`} className={cn('flex-1 overflow-hidden border-border bg-card', phone ? 'border-t' : 'mx-3 rounded-lg border')}>
+    {/* v2's TableSurface in surface.tsx uses mb-2 at every width and runs edge to edge on a phone. */}
+    <View testID={`${testID}-card`} className={cn('mb-2 flex-1 overflow-hidden border-border bg-card', phone ? 'border-t' : 'mx-3 rounded-lg border')}>
     <ScrollView testID={`${testID}-scroll`} onScroll={onScroll} scrollEventThrottle={16}
       onLayout={fill.onLayout} onContentSizeChange={fill.onContentSizeChange}>
       {table ? <Table>
@@ -248,10 +248,9 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         action={{ label: t('customers.clear_search'), onPress: () => onQueryChange(''), testID: `${testID}-clear-search` }} /> : null}
     </ScrollView>
     </View>
-    {/* Off a phone, v2's caption row lines up with the cells (card's 12 + cell's 12) and keeps a 12 px page gutter below it
-        (CaptionRowInset's pb-gutter), clear of the bottom edge. The sync button sits at its end (v2's SyncButton in the data-table footer). */}
+    {/* v2's CaptionRowInset has no top padding. The card's mb-2 leaves 8 px above the caption. */}
     {customers.length > 0 || onSync !== undefined ? <View testID={`${testID}-caption`}
-      className={cn('flex-row items-center justify-end gap-1 pt-1', phone ? 'px-4 pb-4' : 'px-6 pb-3')}>
+      className={cn('flex-row items-center justify-end gap-1', phone ? 'px-4 pb-4' : 'px-6 pb-3')}>
       {customers.length > 0 ? <Text testID={`${testID}-count`} className="text-right text-sm text-muted-foreground">{count}</Text> : null}
       {onSync ? <View>
         {/* The hidden trigger comes first, at the button's top edge, so the menu opens above the button (v2 sync-button.tsx). */}
