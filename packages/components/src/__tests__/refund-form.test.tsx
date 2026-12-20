@@ -128,6 +128,21 @@ it("shows each line's refundable quantity and clamps the stepper at it", () => {
   expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe(eur(400));
 });
 
+it('TOGGLE-ARIA-PRESSED: refund destination switches from the original method to cash', () => {
+  renderForm({ originalMethod: { title: 'Card', available: true } });
+  const original = screen.getByTestId('refund-destination-original_method');
+  const cash = screen.getByTestId('refund-destination-cash');
+  expect(original.getAttribute('aria-pressed')).toBe('true');
+  expect(cash.getAttribute('aria-pressed')).toBe('false');
+  expect(original.getAttribute('aria-selected')).toBeNull();
+  expect(cash.getAttribute('aria-selected')).toBeNull();
+  fireEvent.click(cash);
+  expect(original.getAttribute('aria-pressed')).toBe('false');
+  expect(cash.getAttribute('aria-pressed')).toBe('true');
+  expect(original.getAttribute('aria-selected')).toBeNull();
+  expect(cash.getAttribute('aria-selected')).toBeNull();
+});
+
 it('hands back the payload priced by priceRefund', async () => {
   const { onConfirm } = renderForm({
     refundableShippingMinor: 500, originalMethod: { title: 'Card', available: true },
@@ -139,7 +154,8 @@ it('hands back the payload priced by priceRefund', async () => {
   fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '2,50' } });
   fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '-1.00' } });
   fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: ' Damaged ' } });
-  expect(screen.getByTestId('refund-destination-original_method').getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByTestId('refund-destination-original_method').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByTestId('refund-destination-original_method').getAttribute('aria-selected')).toBeNull();
   fireEvent.click(screen.getByTestId('refund-destination-cash'));
   expect(screen.getByTestId('refund-total').textContent).toBe(eur(1150));
   expect(screen.getByTestId('refund-submit').textContent).toBe(`Refund ${eur(1150)} in cash`);
@@ -238,7 +254,8 @@ it('refunds a cash sale in cash and falls back when the original method is unava
   fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
   expect(screen.getByTestId('refund-submit').textContent).toBe(`Refund ${eur(600)} in cash`);
   rerender(<RefundForm {...props} originalMethod={{ title: 'Card', available: false }} />);
-  expect(screen.getByTestId('refund-destination-cash').getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByTestId('refund-destination-cash').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByTestId('refund-destination-cash').getAttribute('aria-selected')).toBeNull();
   expect(screen.getByText('Original payment method refunds are unavailable for this order.')).toBeTruthy();
   expect(screen.getByTestId('refund-submit').textContent).toBe(`Refund ${eur(600)} in cash`);
   rerender(<RefundForm {...props} originalMethod={{ title: 'Card', available: true }} />);

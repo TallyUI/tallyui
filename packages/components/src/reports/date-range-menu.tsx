@@ -65,7 +65,8 @@ export function DatePresetList({ testID, selected, onChoose, className, layout =
         const active = selected === preset;
         return (
           <Pressable key={preset} testID={`${testID}-${preset}`} accessibilityRole="button"
-            accessibilityState={{ selected: active }} aria-selected={active} onPress={() => onChoose(preset)}
+            // v2 Chip: a toggle button is aria-pressed on web (aria-selected is not allowed on role button); accessibilityState.selected is the native announcement.
+            accessibilityState={{ selected: active }} aria-pressed={active} onPress={() => onChoose(preset)}
             className={cn('min-h-11 justify-center rounded-full border px-3 active:opacity-80', active ? 'border-selected bg-selected' : 'border-border bg-card')}>
             <Text className={cn('text-base', active ? 'font-medium text-selected-foreground' : 'text-foreground')}>{t(PRESET_KEYS[preset])}</Text>
           </Pressable>
@@ -79,7 +80,7 @@ export function DatePresetList({ testID, selected, onChoose, className, layout =
         const active = selected === preset;
         return (
           <Pressable key={preset} testID={`${testID}-${preset}`} accessibilityRole="button"
-            accessibilityState={{ selected: active }} aria-selected={active} onPress={() => onChoose(preset)}
+            accessibilityState={{ selected: active }} aria-pressed={active} onPress={() => onChoose(preset)}
             className={cn('rounded-md px-2 py-2 active:bg-accent', active && 'bg-muted')}>
             <Text className={cn('text-base text-foreground', active && 'font-medium')}>{t(PRESET_KEYS[preset])}</Text>
           </Pressable>

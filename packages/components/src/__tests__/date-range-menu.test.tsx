@@ -31,6 +31,25 @@ function open(value: DateRangeMenuProps['value'] = today) {
 }
 
 describe('DateRangeMenu', () => {
+  it('TOGGLE-ARIA-PRESSED: preset rows and phone pills switch from Today to Yesterday', () => {
+    for (const size of [tablet, { ...tablet, width: 1280, height: 800 }, { ...tablet, width: 390, height: 844 }]) {
+      dimensions = size;
+      const onChange = open(today);
+      expect(screen.getByTestId('reports-period-today').getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByTestId('reports-period-yesterday').getAttribute('aria-pressed')).toBe('false');
+      expect(screen.getByTestId('reports-period-today').getAttribute('aria-selected')).toBeNull();
+      expect(screen.getByTestId('reports-period-yesterday').getAttribute('aria-selected')).toBeNull();
+      press('reports-period-yesterday');
+      cleanup();
+      open(onChange.mock.calls[0][0]);
+      expect(screen.getByTestId('reports-period-today').getAttribute('aria-pressed')).toBe('false');
+      expect(screen.getByTestId('reports-period-yesterday').getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByTestId('reports-period-today').getAttribute('aria-selected')).toBeNull();
+      expect(screen.getByTestId('reports-period-yesterday').getAttribute('aria-selected')).toBeNull();
+      cleanup();
+    }
+  });
+
   it('REPORTS-PERIOD-TEXT-BASE: the trigger, rows, hint, Done and phone pills are text-base (14 px), as v2', () => {
     render(<><DateRangeMenu value={today} onChange={vi.fn()} timezone="Pacific/Auckland" now={now} /><PortalHost /></>);
     const trigger = screen.getByTestId('reports-period-preset').parentElement;
@@ -51,7 +70,8 @@ describe('DateRangeMenu', () => {
   it('DATE-PRESET-SELECTED-SIZE-TEST: the selected preset row and pill are text-base, as v2', () => {
     open(today);
     const row = screen.getByTestId('reports-period-today');
-    expect(row.getAttribute('aria-selected')).toBe('true');
+    expect(row.getAttribute('aria-pressed')).toBe('true');
+    expect(row.getAttribute('aria-selected')).toBeNull();
     textBase(within(row).getByText('Today', { exact: true }));
 
     cleanup();
@@ -59,7 +79,8 @@ describe('DateRangeMenu', () => {
     open();
     const pills = within(screen.getByTestId('reports-period-presets'));
     const pill = pills.getByTestId('reports-period-today');
-    expect(pill.getAttribute('aria-selected')).toBe('true');
+    expect(pill.getAttribute('aria-pressed')).toBe('true');
+    expect(pill.getAttribute('aria-selected')).toBeNull();
     textBase(within(pill).getByText('Today', { exact: true }));
   });
 
@@ -101,7 +122,8 @@ describe('DateRangeMenu', () => {
     dimensions = { ...tablet, width: 360, height: 640 };
     const onChange = open();
     const row = within(screen.getByTestId('reports-period-presets'));
-    expect(row.getByTestId('reports-period-today').getAttribute('aria-selected')).toBe('true');
+    expect(row.getByTestId('reports-period-today').getAttribute('aria-pressed')).toBe('true');
+    expect(row.getByTestId('reports-period-today').getAttribute('aria-selected')).toBeNull();
     fireEvent.click(row.getByTestId('reports-period-thisWeek'));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ preset: 'thisWeek', range: { from: '2026-11-09', to: '2026-11-11' } });
     expect(screen.queryByTestId('reports-period-menu')).toBeNull();
@@ -137,7 +159,8 @@ describe('DateRangeMenu', () => {
 
   it('reports a preset row at once with its range in store time, and closes', () => {
     const onChange = open();
-    expect(screen.getByTestId('reports-period-today').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('reports-period-today').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('reports-period-today').getAttribute('aria-selected')).toBeNull();
     press('reports-period-thisWeek');
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ preset: 'thisWeek', range: { from: '2026-11-09', to: '2026-11-11' } });
     expect(screen.queryByTestId('reports-period-menu')).toBeNull();
