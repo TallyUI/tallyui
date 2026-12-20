@@ -14,7 +14,7 @@ import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { Text } from '../ui/text';
 import { AGE_TICK_MS, STALE_AFTER_MS, saleStatus, useNowMs, who } from './open-sale-text';
-import { centredOffset, leadingOffset, tabOffsets } from './tab-window';
+import { TAB_MIN, centredOffset, leadingOffset, tabOffsets } from './tab-window';
 
 const SCROLL_IDLE_MS = 150; // Our own scroll is over 150 ms after its last tick: RN-web emits its final tick after 100 ms (v2 cart/tabs.tsx).
 
@@ -192,20 +192,23 @@ export function OpenSaleTabs({ sales, currency, ageWarningAfterMs = STALE_AFTER_
             // v2 cart/tabs.tsx fills tabs on hover or press. The open tab has only an underline at rest.
             <Pressable key={sale.id} testID={`open-sale-tab-${sale.id}`} ref={follow(sale.current)} accessibilityRole="tab"
               accessibilityState={{ selected: sale.current }} aria-selected={sale.current} onPress={select}
+              accessibilityLabel={phone && status ? [who(sale, t), status.label].join(t('common.list_separator')) : undefined}
               onLayout={(event) => measureTab(sale.id, event.nativeEvent.layout.width)}
+              style={{ minWidth: TAB_MIN, flexShrink: 0 }}
               className={`h-full min-w-0 justify-center border-b-2 px-3 web:hover:bg-accent active:bg-accent ${sale.current ? 'border-primary' : 'border-transparent'}`}
               {...spacePressProps(select)}>
               {/* v2 tabs.tsx caps the name at max-w-52; RN-web's one-line Text sets maxWidth 100% above the class, so the 208 px also goes inline. */}
               <Text testID={`open-sale-tab-${sale.id}-who`} numberOfLines={1} style={{ maxWidth: 208 }}
                 className={sale.current ? 'max-w-52 font-semibold text-foreground' : 'max-w-52 font-medium text-muted-foreground'}>{who(sale, t)}</Text>
+              {/* v2 tabs.tsx:539 passes compact to tab-chip.tsx on phones: dot only when inactive, nothing when current. */}
               {status && !sale.current ? (
-                // v2 cart/tab-chip.tsx uses a warning tone while awaiting the store; the open tab keeps only the muted words.
-                <View testID={`open-sale-chip-${sale.id}`} className={cn('flex-row items-center gap-1 self-start rounded-sm px-1.5 py-0.5', status.tone === 'warning' ? 'bg-warning/15' : status.tone === 'ok' ? 'bg-success/15' : 'bg-info/15')}>
+                <View testID={`open-sale-chip-${sale.id}`} aria-hidden={phone ? true : undefined}
+                  className={phone ? 'self-start py-1' : cn('flex-row items-center gap-1 self-start rounded-sm px-1.5 py-0.5', status.tone === 'warning' ? 'bg-warning/15' : status.tone === 'ok' ? 'bg-success/15' : 'bg-info/15')}>
                   <View className={cn('h-1.5 w-1.5 rounded-full', status.tone === 'warning' ? 'bg-warning' : status.tone === 'ok' ? 'bg-success' : 'bg-info')} />
-                  <Text className="text-xs font-semibold text-foreground">{status.label}</Text>
+                  {!phone && <Text className="text-xs font-semibold text-foreground">{status.label}</Text>}
                 </View>
               ) : status ? (
-                <Text testID={`open-sale-status-${sale.id}`} className="text-xs text-muted-foreground">{status.label}</Text>
+                !phone && <Text testID={`open-sale-status-${sale.id}`} className="text-xs text-muted-foreground">{status.label}</Text>
               ) : (
                 <Text testID={`open-sale-tab-${sale.id}-amount`} className="text-sm text-muted-foreground tabular-nums">
                   {formatMoney({ amount: sale.totalMinor, currency })}

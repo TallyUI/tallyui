@@ -1,3 +1,6 @@
+/** v2 cart/tab-window.ts TAB_MIN: every tab remains a touch target even when its label is short. */
+export const TAB_MIN = 96;
+
 /** Where the open-sale strip scrolls so its current tab is in view (v2 cart/tab-window.ts). */
 export interface TabWindow {
   rowWidth: number;

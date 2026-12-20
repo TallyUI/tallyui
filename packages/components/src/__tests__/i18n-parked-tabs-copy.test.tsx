@@ -12,6 +12,12 @@ import catalogue from '../i18n/locales/en/components.json';
 import { OpenSaleTabs } from '../sale/open-sale-tabs';
 import { ParkedSales, type ParkedSalesProps } from '../sale/parked-sales';
 
+const dimensions = { width: 1280, height: 800 };
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => ({ ...dimensions, scale: 1, fontScale: 1 }),
+}));
+
 // ADR-102 point 7, slice 5d: the parked-sales panel and the open-sale tabs read their copy through `t`, in the same English as before.
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 

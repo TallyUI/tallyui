@@ -48,3 +48,17 @@ test('the pressed tab scrolls into view at 1280x800', async ({ page }, testInfo)
   await expect(strip.getByTestId('open-sale-tab-1')).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => inside('open-sale-tab-1')).toBe(true);
 });
+
+for (const [width, height] of [[1280, 800], [360, 740]] as const) {
+  test(`every tab is at least 96 px wide at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/pos/open-sale-tabs');
+    const strips = page.getByTestId('open-sale-tabs');
+    await expect(strips.first().getByTestId('open-sale-tab-1')).toBeVisible();
+    for (const strip of [strips.first(), strips.nth(1)]) {
+      for (const tab of await strip.locator('[role="tab"][data-testid^="open-sale-tab-"]').all()) {
+        expect((await tab.boundingBox())?.width).toBeGreaterThanOrEqual(95.5);
+      }
+    }
+  });
+}

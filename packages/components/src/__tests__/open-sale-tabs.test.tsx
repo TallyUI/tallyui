@@ -7,6 +7,12 @@ import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
 import { OpenSaleTabs } from '../sale/open-sale-tabs';
 import { findFiber, renderedClassName, renderedClasses } from './fiber';
 
+const dimensions = { width: 1280, height: 800 };
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => ({ ...dimensions, scale: 1, fontScale: 1 }),
+}));
+
 const sale = (id: string, extra: Partial<OpenSale> = {}): OpenSale => ({
   id, itemCount: 1, totalMinor: 2250, paidMinor: 0, balanceDueMinor: 2250, current: false, ...extra,
 });
@@ -46,6 +52,15 @@ describe('OpenSaleTabs', () => {
       expect(who?.memoizedProps?.numberOfLines).toBe(1);
       // RN-web's one-line maxWidth 100% outranks the class on web, so the cap is inline too.
       expect(whoNode.style.maxWidth).toBe('208px');
+    }
+  });
+
+  it('MW1: every tab has v2\'s 96 px floor and does not shrink', () => {
+    renderTabs([sale('a', { current: true }), sale('b', { itemCount: 0, totalMinor: 0 })]);
+    for (const id of ['a', 'b']) {
+      const tab = screen.getByTestId(`open-sale-tab-${id}`);
+      expect(tab.style.minWidth).toBe('96px');
+      expect(tab.style.flexShrink).toBe('0');
     }
   });
 
@@ -94,6 +109,11 @@ describe('OpenSaleTabs', () => {
     expect(renderedClassName(chip)).toContain('bg-success/15');
     expect(renderedClassName(chip)).not.toContain('bg-warning');
     expect(renderedClassName(chip)).not.toContain('bg-info');
+    const dot = renderedClasses(chip.children[0]);
+    expect(dot).toContain('bg-success');
+    expect(dot).toContain('h-1.5');
+    expect(dot).not.toContain('bg-info');
+    expect(dot).not.toContain('bg-warning');
   });
 
   it('OT3: awaiting store takes precedence over the receipt', () => {
