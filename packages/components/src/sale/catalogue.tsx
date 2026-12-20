@@ -1007,7 +1007,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
                 <Popover.Overlay testID="variation-popover-overlay" style={StyleSheet.absoluteFill}
                   tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
                 <Popover.Content align="center" sideOffset={4}
-                  className="z-50 w-auto max-w-80 rounded-md border border-border bg-popover p-2 shadow-md outline-none">
+                  className="z-50 w-auto max-w-80 rounded-lg border border-border bg-popover p-2 outline-none">
                   <VariationPicker key={id} title={traits.getName(product)} groups={groups} currency={currency}
                     variants={(entriesById.get(id) ?? []).map(({ variant }) => variant)}
                     onAdd={(variant, anyPicks) => addFromPopover(id, variant, anyPicks)} />

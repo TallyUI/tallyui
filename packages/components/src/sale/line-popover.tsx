@@ -180,8 +180,8 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
         aria-label={title} aria-labelledby={undefined} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
         pointerEvents={open ? 'auto' : 'none'}>
         <Animated.View testID={`${kind}-popover-panel`}
-          className={compact ? cn('overflow-hidden rounded-md border border-border bg-popover shadow-md', price ? 'w-[194px]' : 'w-[146px]')
-            : 'w-64 rounded-md border border-border bg-popover p-4 shadow-md'}
+          className={compact ? cn('overflow-hidden rounded-lg border border-border bg-popover', price ? 'w-[194px]' : 'w-[146px]')
+            : 'w-64 rounded-lg border border-border bg-popover p-4'}
           style={{ opacity: panel, transform: Platform.OS === 'web' ? [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [frame?.grow === 'up' ? 6 : -6, 0] }) }] : undefined }}
           pointerEvents={open ? 'auto' : 'none'}>
         <Panel onKey={onKey} active={open} grow={frame?.grow} className={compact ? 'gap-0' : undefined}>

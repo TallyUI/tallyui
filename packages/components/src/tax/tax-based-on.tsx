@@ -135,7 +135,7 @@ export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countr
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
         <Popover.Content testID="tax-based-on-content" side="top" align="start" sideOffset={4}
           aria-label={t('tax_based_on.title')} aria-labelledby={undefined} aria-describedby={undefined}
-          className="max-h-full w-96 max-w-full rounded-md border border-border bg-popover p-2 shadow-md">
+          className="max-h-full w-96 max-w-full rounded-lg border border-border bg-popover p-2">
           <ScrollView className="min-h-0 shrink" contentContainerClassName="p-2">
             <Step n={1} state="fact" label={t('tax_based_on.calculated_from')} title={setting}>
               {onChangeSetting ? (
