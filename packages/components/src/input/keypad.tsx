@@ -2,6 +2,8 @@
 import type { ComponentType } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { cn } from '@tallyui/theme';
+import { useIsPhone } from '../lib/use-is-phone';
+import { useScale } from '../scale/scale-provider';
 import type { SvgIconProps } from '../ui/icon/svg-icon';
 
 // The panel's overflow-hidden clips an outset ring, so compact cells draw it inset.
@@ -37,12 +39,18 @@ export const DIGIT_ROWS: KeypadKey[][] = ['123', '456', '789'].map((row) => [...
 
 /** Rows of keys with no display or value, as v2's Keypad: the caller owns the entry. */
 export function Keypad({ rows, onPress, testID, className, face = 'key', flush }: KeypadProps) {
+  const phone = useIsPhone();
+  const { variables } = useScale();
   const cell = face === 'cell';
+  // v2's Keypad fit="tile" uses h-tile. Phones keep the 44 px floor of fit="shrink" (min-h-ctl).
+  // Popover cell keys and flush keys keep their own sizes. As in Skeleton, use a numeric style because scale.css is opt-in.
+  const height = flush || cell || phone ? undefined : variables['--spacing-tile'];
   const ink = cell ? 'text-popover-foreground' : 'text-foreground';
   return <View testID={testID} className={cn(flush ? 'gap-0' : 'gap-2', className)}>
     {rows.map((row, index) => <View key={index} className={flush ? 'flex-row' : 'flex-row gap-2'}>
       {row.map(({ name, label, text, icon: Icon, span }) => <Pressable key={name} testID={testID && `${testID}-key-${name}`} accessibilityRole="button"
-        accessibilityLabel={label} onPress={() => onPress(name)} style={{ flex: span ?? 1 }}
+        accessibilityLabel={label} onPress={() => onPress(name)}
+        style={height === undefined ? { flex: span ?? 1 } : { flex: span ?? 1, height }}
         className={cn(flush ? 'h-12 items-center justify-center' : 'min-h-11 items-center justify-center px-4 py-2',
           cell ? 'rounded-md web:hover:bg-accent active:bg-accent' : 'rounded-lg bg-muted active:opacity-70', flush && insetFocus)}>
         {Icon ? <Icon size={18} className={ink} />

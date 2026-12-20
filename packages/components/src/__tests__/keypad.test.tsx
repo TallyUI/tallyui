@@ -4,16 +4,24 @@ import type { TFunction } from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
 import { decimalRows } from '../input/decimal-entry';
 import { DIGIT_ROWS, Keypad } from '../input/keypad';
+import { ScaleProvider } from '../scale';
 import { BackspaceIcon } from '../ui/icon/backspace-icon';
+
+const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
+const innerHeight = window.innerHeight;
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Pressable: withClass(rn.Pressable) };
+  return { ...rn, View: withClass(rn.View), Pressable: withClass(rn.Pressable), useWindowDimensions: () => dimensions };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  Object.assign(dimensions, { width: 1280, height: 800 });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: innerHeight });
+});
 
 it('draws each key as a button by its label with its text, and a press reports its name', () => {
   const onPress = vi.fn();
@@ -80,4 +88,48 @@ it('flush cells sit edge to edge', () => {
   expect(padded).not.toContain('web:focus-visible:ring-inset');
   const paddedRow = screen.getByTestId('pad-key-1').parentElement!.getAttribute('data-class')!.split(/\s+/);
   expect(paddedRow).toContain('gap-2');
+});
+
+it.each([[1280, 800], [1280, 720], [1024, 768]])('K64-1: filled keys are tile height at %i x %i', (width, height) => {
+  Object.assign(dimensions, { width, height });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: height });
+  render(<Keypad testID="pad" rows={DIGIT_ROWS} onPress={() => {}} />);
+  expect(getComputedStyle(screen.getByTestId('pad-key-1')).height).toBe('64px');
+  render(<Keypad testID="span" rows={[DIGIT_ROWS[0], [{ name: '0', label: '0', span: 2 }]]} onPress={() => {}} />);
+  expect(getComputedStyle(screen.getByTestId('span-key-0')).height).toBe('64px');
+});
+
+it.each([[360, 640], [360, 740]])('K64-2: phone keys keep the 44 px floor at %i x %i', (width, height) => {
+  Object.assign(dimensions, { width, height });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: height });
+  render(<Keypad testID="pad" rows={DIGIT_ROWS} onPress={() => {}} />);
+  const key = screen.getByTestId('pad-key-1');
+  expect(getComputedStyle(key).height).toBe('');
+  expect(key.getAttribute('data-class')).toContain('min-h-11');
+});
+
+it('K64-3: a landscape phone at 844 x 390 keeps automatic key height', () => {
+  Object.assign(dimensions, { width: 844, height: 390 });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 390 });
+  render(<Keypad testID="pad" rows={DIGIT_ROWS} onPress={() => {}} />);
+  expect(getComputedStyle(screen.getByTestId('pad-key-1')).height).toBe('');
+});
+
+it('K64-4: cell and flush cell keys keep their own heights on a wide window', () => {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: dimensions.height });
+  render(<Keypad testID="pad" face="cell" rows={DIGIT_ROWS} onPress={() => {}} />);
+  expect(getComputedStyle(screen.getByTestId('pad-key-1')).height).toBe('');
+  render(<Keypad testID="flush" face="cell" flush rows={DIGIT_ROWS} onPress={() => {}} />);
+  const key = screen.getByTestId('flush-key-1');
+  expect(getComputedStyle(key).height).not.toBe('64px');
+  expect(key.style.height).toBe('');
+  expect(key.getAttribute('data-class')).toContain('h-12');
+});
+
+it.each([['compact', '56px'], ['spacious', '80px']] as const)('K64-5: filled keys use the %s tile height', (scale, height) => {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: dimensions.height });
+  render(<ScaleProvider scale={scale}>
+    <Keypad testID="pad" rows={DIGIT_ROWS} onPress={() => {}} />
+  </ScaleProvider>);
+  expect(getComputedStyle(screen.getByTestId('pad-key-1')).height).toBe(height);
 });
