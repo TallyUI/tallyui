@@ -25,6 +25,20 @@ describe('CartFoot size', () => {
     expect(classes).not.toContain('min-w-12');
   });
 
+  it("draws v2's 18 px more icon on a rounded-lg box", () => {
+    render(<CartFoot total={{ amount: 3125, currency: 'EUR' }} onCheckout={() => {}}
+      actions={[{ label: 'Order details', onPress: () => {} }]} />);
+    const more = screen.getByTestId('cart-foot-more');
+    const classes = (more.getAttribute('data-class') ?? '').split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['rounded-lg', 'h-11', 'w-11']));
+    expect(classes).not.toContain('rounded-md');
+    const svg = more.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.getAttribute('width')).toBe('18');
+    expect(svg?.getAttribute('height')).toBe('18');
+    expect(more.textContent).not.toContain('⋮');
+  });
+
   it('gives Checkout a 56 px minimum height and fills the remaining width', () => {
     render(<CartFoot total={{ amount: 3125, currency: 'EUR' }} onCheckout={() => {}} />);
     const classes = (screen.getByTestId('cart-checkout').getAttribute('data-class') ?? '').split(/\s+/);

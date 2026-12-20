@@ -7,6 +7,7 @@ import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
 import { useShortcut, type ShortcutId } from '../shell/shortcuts';
+import { MoreIcon } from '../ui/icon/more-icon';
 import { CartNoteRow } from './cart-note-row';
 
 export interface CartFootAction {
@@ -91,12 +92,13 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
       ) : null}
       {/* v2's ⋮ and Checkout sit 8 px apart. */}
       <View className="flex-row gap-2">
+        {/* v2's IconButton name="more" variant="outline": an 18 px glyph on the rounded-lg control box. */}
         {items.length > 0 ? (
           <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={direct ? more.label : t('pos_cart.more_actions')}
             aria-haspopup={direct ? 'dialog' : 'menu'} aria-expanded={direct ? undefined : menuOpen} testID="cart-foot-more"
             onPress={() => direct ? more.onPress() : setOpen((value) => !value)}
-            className="h-11 w-11 self-center items-center justify-center rounded-md border border-border bg-card">
-            <Text className="text-lg text-foreground">⋮</Text>
+            className="h-11 w-11 self-center items-center justify-center rounded-lg border border-border bg-card">
+            <MoreIcon size={18} className="text-foreground" />
           </Pressable>
         ) : null}
         {/* v2's commit button (Button size lg): the commit radius, px-6 and a text-lg label at weight 600. */}
