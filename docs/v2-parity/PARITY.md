@@ -708,7 +708,7 @@ history.
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | A table with day headings, paging, search, scan and tap-to-filter, but fetched online a page at a time, with six columns, no payment-method or register pill and no sort (row 144 missing) (code read 23 Nov, rows 142, 143, 144, 145, 146, 147, 148, 149). The shared Payment Method and Register pills (#737, `order/order-filter-bar.tsx`) and the sortable `OrderTable` (#1648) are done; the app adopts them. | host |
 | medusapos | done | feature | | The store's orders from `listOrders`, with `OrderFilterBar` and the app's own table. | - |
-| vendurepos | close | feature | vendurepos | An "All orders / This till" table with Status, Customer, Cashier, register and Date filters. There is no payment-method filter. connector-vendure lists no `orderFilters` (`store-orders.ts:152`; checked 20 Dec 2026). | shared |
+| vendurepos | close | feature | vendurepos | An "All orders / This till" table with Status, Customer, Cashier, register and Date filters. There is no payment-method filter. connector-vendure lists its `orderFilters` since #2983 and leaves payment method out, because Vendure's order list cannot filter on it (`store-orders.ts:162`; checked 20 Dec 2026); that filter needs a field from the app's own Vendure plugin. | host |
 
 | v2 | medusapos | vendurepos |
 |---|---|---|
