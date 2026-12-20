@@ -130,11 +130,11 @@ export function CashierSheet({ cashier, description, signedInAt, salesToday, onS
             </View>
           )}
           {drawer && <DrawerDoor drawer={drawer} />}
-          {awaitingStore > 0 && <Notice tone="warning" testID="cashier-sheet-awaiting-store" className="mx-3 mt-2"
+          {awaitingStore > 0 && <Notice tone="warning" testID="cashier-sheet-awaiting-store" className="mt-2"
             title={t('cashier_sheet.awaiting_store', { count: awaitingStore })}>
             <Text testID="cashier-sheet-awaiting-store-description" className="text-muted-foreground">{t('cashier_sheet.sent_when_online')}</Text>
           </Notice>}
-          {paying && <Notice tone="info" testID="cashier-sheet-hold" className="mx-3 mt-2" title={t('cashier_sheet.finish_payment_first')} />}
+          {paying && <Notice tone="info" testID="cashier-sheet-hold" className="mt-2" title={t('cashier_sheet.finish_payment_first')} />}
           {handTo && (handTo.cashiers.length > 0 || handTo.onAnotherAccount) && <HandTo handTo={handTo} paying={paying} />}
           {(store || register) && <View testID="cashier-sheet-places" className="mt-2">
             {store && <PlaceRow id="store" label={t('cashier_sheet.store')} place={store} paying={paying} />}
@@ -215,7 +215,7 @@ function DrawerDoor({ drawer }: { drawer: CashierSheetDrawer }) {
   const opened = drawer.state === 'closed' ? '' : drawer.opener ? t('cashier_sheet.opened_at_by', { time: drawer.openedAt }) : t('cashier_sheet.opened_at', { time: drawer.openedAt });
   const openerLine = drawer.state !== 'closed' && drawer.registerName ? t('cashier_sheet.register_opened', { register: drawer.registerName, opened }) : opened;
   return (
-    <Pressable testID="cashier-sheet-drawer" accessibilityRole="button" disabled={drawer.disabled} onPress={drawer.onOpen} className="mx-3 rounded-lg border border-border">
+    <Pressable testID="cashier-sheet-drawer" accessibilityRole="button" disabled={drawer.disabled} onPress={drawer.onOpen} className="rounded-lg border border-border">
       {({ pressed }) => <>
         <View className="flex-row items-center gap-3 px-3 py-2.5">
           <ToneDisc tone="muted" icon={CashRegisterIcon} size="sm" />

@@ -864,6 +864,16 @@ it('the Paid in, Paid out and No sale tiles show an icon above their label', asy
   expect(drawings[2]).not.toBe(drawings[1]);
 });
 
+it("the Paid in, Paid out and No sale tile icons are v2's 18 px Icon default (v2 register-panel.tsx:416-420)", async () => {
+  await renderPanel();
+  for (const label of ['Paid in', 'Paid out', 'No sale']) {
+    const tile = screen.getByTestId(`register-panel-${label.toLowerCase().replace(' ', '-')}`);
+    const svg = tile.querySelector('svg');
+    expect(svg?.getAttribute('width')).toBe('18');
+    expect(svg?.getAttribute('height')).toBe('18');
+  }
+});
+
 it('side: Print X-report calls onPrintXReport, and a rejection says printing failed', async () => {
   const onPrintXReport = vi.fn(async () => {});
   await renderSide({ onPrintXReport });
