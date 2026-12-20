@@ -525,6 +525,11 @@ describe('CashierSheet', () => {
     it('CN1: the awaiting-store notice has a sale count and a muted base-size description', () => {
       show({ awaitingStore: 2 });
       expect(screen.getByTestId('cashier-sheet-awaiting-store').getAttribute('role')).toBe('status');
+      const classes = screen.getByTestId('cashier-sheet-awaiting-store').getAttribute('data-class')?.split(/\s+/);
+      expect(classes).toContain('bg-warning-bg');
+      expect(classes).toContain('border-warning/45');
+      expect(classes).not.toContain('bg-card');
+      expect(classes).not.toContain('border-border');
       expect(screen.getByTestId('cashier-sheet-awaiting-store-title').textContent).toBe('Awaiting store · 2 sales');
       const description = screen.getByTestId('cashier-sheet-awaiting-store-description');
       expect(description.textContent).toBe('Sent when you are signed in online.');
@@ -538,6 +543,11 @@ describe('CashierSheet', () => {
       expect(hold.getAttribute('role')).toBe('status');
       expect(screen.getByTestId('cashier-sheet-hold-title').textContent).toBe('Finish the payment first');
       expect(hold.getAttribute('data-class')).not.toContain('bg-info/10');
+      const classes = hold.getAttribute('data-class')?.split(/\s+/);
+      expect(classes).toContain('bg-card');
+      expect(classes).toContain('border-border');
+      expect(classes).not.toContain('bg-warning-bg');
+      expect(classes).not.toContain('border-warning/45');
     });
 
     it('T4: one row per cashier with its name and open carts, singular and plural', () => {
