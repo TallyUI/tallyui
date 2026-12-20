@@ -49,6 +49,15 @@ describe('OpenSaleTabs', () => {
     }
   });
 
+  it('MW1: every tab has v2\'s 96 px floor and does not shrink', () => {
+    renderTabs([sale('a', { current: true }), sale('b', { itemCount: 0, totalMinor: 0 })]);
+    for (const id of ['a', 'b']) {
+      const tab = screen.getByTestId(`open-sale-tab-${id}`);
+      expect(tab.style.minWidth).toBe('96px');
+      expect(tab.style.flexShrink).toBe('0');
+    }
+  });
+
   it("labels each tab by its customer or contents, with the sale's total", () => {
     renderTabs([
       sale('a', { customerName: 'Alice', itemCount: 2, firstItem: 'Shirt' }),

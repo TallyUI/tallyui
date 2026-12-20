@@ -14,7 +14,7 @@ import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { Text } from '../ui/text';
 import { AGE_TICK_MS, STALE_AFTER_MS, saleStatus, useNowMs, who } from './open-sale-text';
-import { centredOffset, leadingOffset, tabOffsets } from './tab-window';
+import { TAB_MIN, centredOffset, leadingOffset, tabOffsets } from './tab-window';
 
 const SCROLL_IDLE_MS = 150; // Our own scroll is over 150 ms after its last tick: RN-web emits its final tick after 100 ms (v2 cart/tabs.tsx).
 
@@ -193,6 +193,7 @@ export function OpenSaleTabs({ sales, currency, ageWarningAfterMs = STALE_AFTER_
             <Pressable key={sale.id} testID={`open-sale-tab-${sale.id}`} ref={follow(sale.current)} accessibilityRole="tab"
               accessibilityState={{ selected: sale.current }} aria-selected={sale.current} onPress={select}
               onLayout={(event) => measureTab(sale.id, event.nativeEvent.layout.width)}
+              style={{ minWidth: TAB_MIN, flexShrink: 0 }}
               className={`h-full min-w-0 justify-center border-b-2 px-3 web:hover:bg-accent active:bg-accent ${sale.current ? 'border-primary' : 'border-transparent'}`}
               {...spacePressProps(select)}>
               {/* v2 tabs.tsx caps the name at max-w-52; RN-web's one-line Text sets maxWidth 100% above the class, so the 208 px also goes inline. */}

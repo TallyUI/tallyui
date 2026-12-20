@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { centredOffset, leadingOffset, tabOffsets } from '../sale/tab-window';
+import { TAB_MIN, centredOffset, leadingOffset, tabOffsets } from '../sale/tab-window';
+
+describe('TAB_MIN', () => {
+  it('TAB_MIN is v2\'s 96', () => expect(TAB_MIN).toBe(96));
+});
 
 describe('centredOffset', () => {
   it('centres a middle tab', () => {
