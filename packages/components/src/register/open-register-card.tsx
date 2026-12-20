@@ -11,6 +11,7 @@ import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
 import { useHeroFieldFit } from '../scale/hero-figure';
+import { useRowChevronSize } from '../scale/sort-icon-size';
 import { Button } from '../ui/button';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { Input } from '../ui/input';
@@ -58,6 +59,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   const [fromChip, setFromChip] = useState(false);
   const amount = enteredAmount ?? (expectedFloatMinor != null ? moneyInputText(expectedFloatMinor, currency, format) : '');
   const hero = useHeroFieldFit(amount);
+  const rowChevronSize = useRowChevronSize();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const canonical = readMoneyText(amount, format);
@@ -150,7 +152,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       </Button>
       {lastClosure && (onLastClosure ? (
         <Pressable {...closureRowProps} accessibilityRole="button" onPress={onLastClosure}>
-          <ChevronRightIcon size={16} className="text-muted-foreground" />
+          <ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" />
           {closureTexts}
         </Pressable>
       ) : <View {...closureRowProps}>{closureTexts}</View>)}
