@@ -8,6 +8,7 @@ import {
   type LayoutRectangle,
 } from 'react-native';
 import { useAugmentedRef, useControllableState, useRelativePosition, type LayoutPosition } from '../hooks';
+import { listenBackDismiss } from '../hooks/back-dismiss';
 import { measureTrigger } from '../hooks/measure-trigger';
 import { listenOutsidePress } from '../hooks/outside-press';
 import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
@@ -262,10 +263,17 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     onOpenChange(false);
   };
 
-  // Web only: Escape and a press outside content and trigger dismiss the topmost open layer
+  // Android back dismisses the topmost open layer. On web, Escape and a press outside
+  // content and trigger dismiss the topmost open layer
   // (see layer-stack.ts). Mouse and pen at pointerdown; touch waits for the click (outside-press.ts),
-  // so a scroll that starts outside keeps it open. Native is untouched.
+  // so a scroll that starts outside keeps it open.
   React.useEffect(() => {
+    if (open && Platform.OS === 'android') {
+      return listenBackDismiss(nativeID, undefined, (event) => {
+        onEscapeKeyDownRef.current?.(event);
+        if (!event.defaultPrevented) closeRef.current();
+      });
+    }
     if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
     pushLayer(nativeID);
     const onKeyDown = (event: KeyboardEvent) => {

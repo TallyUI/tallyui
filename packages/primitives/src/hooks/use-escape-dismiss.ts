@@ -1,12 +1,14 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
 import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
+import { listenBackDismiss } from './back-dismiss';
 import { listenOutsidePress } from './outside-press';
 
 // Id of the nearest enclosing dismissable layer that provides it (menu Content and SubContent), so layer-stack.ts orders by the tree.
 export const LayerParentContext = React.createContext<string | undefined>(undefined);
 
-// Web only: while `active`, this content is a layer in layer-stack.ts, and Escape
+// Android back uses the same layer stack as web Escape, without outside presses.
+// On web, while `active`, this content is a layer in layer-stack.ts, and Escape
 // in the capture phase (a focused input cannot swallow it) closes it when top, then is stopped (one Escape, one layer).
 // `onEscapeKeyDown` runs first and may call preventDefault() to keep it open.
 // With `outside`, a press on a node `isInside` rejects also closes it when top (popover.tsx's dismiss):
@@ -29,6 +31,12 @@ export function useEscapeDismiss(
   const withOutside = outside !== undefined;
 
   React.useEffect(() => {
+    if (active && Platform.OS === 'android') {
+      return listenBackDismiss(id, parent, (event) => {
+        onEscapeKeyDownRef.current?.(event);
+        if (!event.defaultPrevented) closeRef.current();
+      });
+    }
     if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
     pushLayer(id, parent);
     const onKeyDown = (event: KeyboardEvent) => {

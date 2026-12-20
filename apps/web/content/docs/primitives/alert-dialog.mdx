@@ -82,7 +82,7 @@ The alert dialog panel.
 |------|------|---------|-------------|
 | `forceMount` | `true` | — | Always render the content |
 | `asChild` | `boolean` | `false` | Merge props onto child instead of rendering |
-| `onEscapeKeyDown` | `(event: KeyboardEvent) => void` | — | Web only. Called on Escape before the dialog closes; call `event.preventDefault()` to keep it open |
+| `onEscapeKeyDown` | `(event: KeyboardEvent) => void` | — | Called on web Escape and Android back. Call `preventDefault()` to keep it open |
 
 Plus all React Native `ViewProps`.
 
@@ -133,3 +133,4 @@ Plus all React Native `PressableProps`.
 - Focus is not moved into the alert dialog or trapped there on the web yet (#1548)
 - Unlike Dialog, clicking the overlay does not close an AlertDialog -- the user must pick an explicit action
 - On web, Escape closes an open AlertDialog by calling `onOpenChange(false)`, as Cancel does (WAI-ARIA's alertdialog pattern). An `onPress` passed to `AlertDialog.Cancel` does not run on Escape. It closes only the top layer: Escape on a Select inside an AlertDialog closes the Select, and Escape on an AlertDialog over a Dialog closes the AlertDialog. `onEscapeKeyDown` on Content can call `preventDefault()` to keep it open
+- Each press of the Android back button closes only the top open layer. Call `preventDefault()` in `onEscapeKeyDown` to keep it open.

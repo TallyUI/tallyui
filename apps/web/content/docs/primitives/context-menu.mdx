@@ -220,3 +220,4 @@ Plus all React Native `ViewProps`.
 - Role: `menu` on Content, `menuitem` on Item
 - Triggered by right-click on web, long-press on native
 - Arrow key navigation, typeahead search, and Escape to close on web
+- Each press of the Android back button closes only the top open layer. Call `preventDefault()` in `onEscapeKeyDown` to keep it open.
