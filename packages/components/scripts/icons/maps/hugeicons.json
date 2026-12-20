@@ -1,5 +1,7 @@
 {
   "alert": "alert-circle",
+  "arrowDown": "arrow-down-02",
+  "arrowUp": "arrow-up-02",
   "address": "location-01",
   "addCustomer": "user-plus",
   "backspace": "tabler:backspace",

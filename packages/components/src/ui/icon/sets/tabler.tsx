@@ -12,6 +12,22 @@ function TablerAlert(props: SvgProps) {
   );
 }
 
+function TablerArrowDown(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M12 5v14m6-6l-6 6m-6-6l6 6" />
+    </Svg>
+  );
+}
+
+function TablerArrowUp(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M12 5v14m6-8l-6-6m-6 6l6-6" />
+    </Svg>
+  );
+}
+
 function TablerAddress(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -555,6 +571,8 @@ function TablerWordpress(props: SvgProps) {
 /** Tabler glyphs by generic name (WCPOS v2's tabler map). */
 export const tablerIconSet: Required<IconSet> = {
   alert: TablerAlert,
+  arrowDown: TablerArrowDown,
+  arrowUp: TablerArrowUp,
   address: TablerAddress,
   addCustomer: TablerAddCustomer,
   backspace: TablerBackspace,

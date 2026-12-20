@@ -34,6 +34,8 @@ export { ActivityHeartbeatIcon } from './icon/activity-heartbeat-icon';
 export { SettingsIcon } from './icon/settings-icon';
 export { MessageQuestionIcon } from './icon/message-question-icon';
 export { CheckIcon } from './icon/check-icon';
+export { ArrowUpIcon } from './icon/arrow-up-icon';
+export { ArrowDownIcon } from './icon/arrow-down-icon';
 export { TrashIcon } from './icon/trash-icon';
 export { AlertTriangleIcon } from './icon/alert-triangle-icon';
 export { AlertCircleIcon } from './icon/alert-circle-icon';

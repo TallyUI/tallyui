@@ -1,5 +1,7 @@
 {
   "alert": "warning-circle",
+  "arrowDown": "arrow-down",
+  "arrowUp": "arrow-up",
   "address": "map-pin",
   "addCustomer": "user-plus",
   "backspace": "backspace",

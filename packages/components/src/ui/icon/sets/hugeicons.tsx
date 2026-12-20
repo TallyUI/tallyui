@@ -15,6 +15,22 @@ function HugeiconsAlert(props: SvgProps) {
   );
 }
 
+function HugeiconsArrowDown(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M12 18.502v-13.5m6 8s-4.419 6-6 6s-6-6-6-6" />
+    </Svg>
+  );
+}
+
+function HugeiconsArrowUp(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M12 5.5V19m6-8s-4.419-6-6-6s-6 6-6 6" />
+    </Svg>
+  );
+}
+
 function HugeiconsAddress(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -613,6 +629,8 @@ function HugeiconsWordpress(props: SvgProps) {
 /** Hugeicons glyphs by generic name (WCPOS v2's hugeicons map). */
 export const hugeiconsIconSet: Required<IconSet> = {
   alert: HugeiconsAlert,
+  arrowDown: HugeiconsArrowDown,
+  arrowUp: HugeiconsArrowUp,
   address: HugeiconsAddress,
   addCustomer: HugeiconsAddCustomer,
   backspace: HugeiconsBackspace,
