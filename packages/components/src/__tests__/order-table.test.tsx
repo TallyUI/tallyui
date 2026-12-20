@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { forwardRef, useEffect, type ElementType, type ReactNode } from 'react';
 import { FlatList, Text } from 'react-native';
 import { OrderTable, type OrderTableColumn, type OrderTableProps } from '../order/order-table';
+import { ScaleProvider } from '../scale/scale-provider';
 import { renderedClassName } from './fiber';
 
 // react-native-web atomizes className into hashed classes, so copy it to data-class (as avatar.test.tsx does),
@@ -78,6 +79,16 @@ describe('OrderTable', () => {
   it('(sh2) the active chevron is text-foreground', () => {
     render(table());
     expect(screen.getByTestId('order-table-sort-date_created-desc').getAttribute('data-class')).toBe('text-foreground');
+  });
+
+  it("(sh4) the sort chevrons are v2's xs, 3.5 spacing units", () => {
+    for (const [scale, width] of [[undefined, '14'], ['spacious', '17.5']] as const) {
+      render(scale ? <ScaleProvider scale={scale}>{table()}</ScaleProvider> : table());
+      act(() => { fireEvent.pointerEnter(screen.getByTestId('order-table-sort-total'), { pointerType: 'mouse' }); });
+      expect(screen.getByTestId('order-table-sort-date_created-desc').querySelector('svg')?.getAttribute('width')).toBe(width);
+      expect(screen.getByTestId('order-table-sort-total-hover').querySelector('svg')?.getAttribute('width')).toBe(width);
+      cleanup();
+    }
   });
 
   it('(sh3) each Sort by button fills its head and carries the column\'s alignment', () => {

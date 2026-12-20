@@ -115,7 +115,17 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
       value={shown} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
       onChangeText={(next) => {
         if (cell.phase !== 'open' && cell.phase !== 'reading') return;
-        setText(next.replace(/\s*[\r\n]+\s*/g, ' ')); setError(undefined);
+        const normalised = next.replace(/\s*[\r\n]+\s*/g, ' ');
+        if (Platform.OS === 'web' && normalised !== next) {
+          const node = textareaRef.current as unknown as HTMLTextAreaElement | null;
+          if (node && typeof node.selectionStart === 'number') {
+            const caret = Math.min(normalised.length, next.slice(0, node.selectionStart).replace(/\s*[\r\n]+\s*/g, ' ').length);
+            // Write now so React's controlled restore after layout effects won't move the caret to the end.
+            node.value = normalised;
+            node.setSelectionRange(caret, caret);
+          }
+        }
+        setText(normalised); setError(undefined);
         if (cell.phase === 'reading') setTypedDuringRead(true);
       }} />}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}

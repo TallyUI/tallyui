@@ -11,6 +11,7 @@ import en from '../i18n/locales/en/components.json';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, VStack, IconButton, PlusIcon, ChevronRightIcon,
   ChevronDownIcon, ChevronUpIcon, ListRow, Skeleton, skeletonCount } from '../ui';
 import { MinTargetBand } from '../scale/min-target';
+import { useSortIconSize } from '../scale/sort-icon-size';
 import { usePointer } from '../scale/use-pointer';
 import { ProductImage } from './product-image';
 import { ProductTitle } from './product-title';
@@ -182,6 +183,7 @@ export function ProductTable({
     ? defaultProductColumns(traits, context, { currencySymbol, t }) : []), [columns, traits, context, currencySymbol, t]);
   const [internalSort, setInternalSort] = useState(defaultSort);
   const [hoveredSort, setHoveredSort] = useState<string | null>(null);
+  const sortIconSize = useSortIconSize();
   const flexIds = useMemo(() => resolvedColumns.filter((column) => column.width === undefined).map((column) => column.id), [resolvedColumns]);
   const columnWidths = useColumnWidths(flexIds);
   const [resizing, setResizing] = useState(false);
@@ -286,13 +288,13 @@ export function ProductTable({
                       {activeSort?.field === column.id ? (
                         <View testID={'product-table-sort-' + column.id + '-' + activeSort.dir} className="text-foreground">
                           {activeSort.dir === 'asc'
-                            ? <ChevronUpIcon size={14} className="text-foreground" />
-                            : <ChevronDownIcon size={14} className="text-foreground" />}
+                            ? <ChevronUpIcon size={sortIconSize} className="text-foreground" />
+                            : <ChevronDownIcon size={sortIconSize} className="text-foreground" />}
                         </View>
                       ) : null}
                       {activeSort?.field !== column.id && hoveredSort === column.id ? (
                         <View testID={'product-table-sort-' + column.id + '-hover'} className="text-muted-foreground">
-                          <ChevronUpIcon size={14} className="text-muted-foreground" />
+                          <ChevronUpIcon size={sortIconSize} className="text-muted-foreground" />
                         </View>
                       ) : null}
                     </Pressable>

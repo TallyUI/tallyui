@@ -5,6 +5,7 @@ import { cn } from '@tallyui/theme';
 import { ColumnResizeHandle, useColumnWidths } from '../lib/column-resize';
 import { draws } from '../lib/draws';
 import { useT } from '../i18n';
+import { useSortIconSize } from '../scale/sort-icon-size';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, Button, ChevronDownIcon, ChevronRightIcon, Skeleton,
   skeletonCount } from '../ui';
 import { ListRow } from '../ui/list-row';
@@ -113,6 +114,7 @@ export function OrderTable<Row>({
     ? columnWidths.style(column.id, column.flex ?? 1) : columnStyle(column);
   const [internalSort, setInternalSort] = useState(defaultSort);
   const [hoveredSort, setHoveredSort] = useState<string | null>(null);
+  const sortIconSize = useSortIconSize();
   const [skeletonHeight, setSkeletonHeight] = useState(0);
   const activeSort = sort ?? internalSort;
   const rows = sortItems ? sortProducts([...items], activeSort,
@@ -179,13 +181,13 @@ export function OrderTable<Row>({
                     {active ? (
                       <View testID={`${testID}-sort-${column.id}-${activeSort.dir}`} className="text-foreground"
                         style={activeSort.dir === 'asc' ? { transform: [{ rotate: '180deg' }] } : undefined}>
-                        <ChevronDownIcon size={14} className="text-foreground" />
+                        <ChevronDownIcon size={sortIconSize} className="text-foreground" />
                       </View>
                     ) : null}
                     {!active && hoveredSort === column.id ? (
                       <View testID={`${testID}-sort-${column.id}-hover`} className="text-muted-foreground"
                         style={{ transform: [{ rotate: '180deg' }] }}>
-                        <ChevronDownIcon size={14} className="text-muted-foreground" />
+                        <ChevronDownIcon size={sortIconSize} className="text-muted-foreground" />
                       </View>
                     ) : null}
                   </Pressable>

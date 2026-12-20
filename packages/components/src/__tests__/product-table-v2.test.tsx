@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Text, View } from 'react-native';
 import { ProductTable, type ProductTableColumn } from '../product/product-table';
+import { ScaleProvider } from '../scale/scale-provider';
+import { ChevronDownIcon, ChevronUpIcon } from '../ui';
 import { renderedClassName } from './fiber';
 
 // Preserve View class names before react-native-web turns them into hashed classes.
@@ -97,6 +99,15 @@ describe('ProductTable sortable heads (v2 header.tsx:44-79)', () => {
     const chevron = screen.getByTestId('product-table-sort-price-hover');
     expect(classes(chevron)).toEqual(['text-muted-foreground']);
     expect(chevron.querySelector('svg')).not.toBeNull();
+    const glyph = (Icon: typeof ChevronUpIcon) => {
+      const { container, unmount } = render(<Icon size={14} />);
+      const html = container.querySelector('svg')?.innerHTML;
+      unmount();
+      return html;
+    };
+    const hover = chevron.querySelector('svg')!.innerHTML;
+    expect(hover).toBe(glyph(ChevronUpIcon));
+    expect(hover).not.toBe(glyph(ChevronDownIcon));
     expect(screen.getByTestId('product-table-sort-name-asc')).toBeDefined();
     act(() => { fireEvent.pointerLeave(price, { pointerType: 'mouse' }); });
     expect(screen.queryByTestId('product-table-sort-price-hover')).toBeNull();
@@ -106,6 +117,20 @@ describe('ProductTable sortable heads (v2 header.tsx:44-79)', () => {
     act(() => { fireEvent.pointerEnter(screen.getByTestId('product-table-sort-name'), { pointerType: 'mouse' }); });
     expect(screen.queryAllByTestId(/-hover$/)).toHaveLength(0);
     expect(classes(screen.getByTestId('product-table-sort-name-asc'))).toEqual(['text-foreground']);
+  });
+
+  it("PS4: the sort chevrons are v2's xs, 3.5 spacing units", () => {
+    for (const [scale, width] of [[undefined, '14'], ['spacious', '17.5'], ['compact', '12.25']] as const) {
+      if (scale) {
+        cleanup();
+        render(<ScaleProvider scale={scale}>
+          <ProductTable items={items} columns={sortColumns} defaultSort={{ field: 'name', dir: 'asc' }} />
+        </ScaleProvider>);
+      }
+      act(() => { fireEvent.pointerEnter(screen.getByTestId('product-table-sort-price'), { pointerType: 'mouse' }); });
+      expect(screen.getByTestId('product-table-sort-name-asc').querySelector('svg')?.getAttribute('width')).toBe(width);
+      expect(screen.getByTestId('product-table-sort-price-hover').querySelector('svg')?.getAttribute('width')).toBe(width);
+    }
   });
 
   it('PS3: each Sort by button fills its head and carries the column\'s alignment', () => {
