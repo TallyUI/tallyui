@@ -7,9 +7,10 @@ import { sendOrderRefund, type OrderRefundOutcome } from './send-order-refund';
 
 /** A refund transport. With `readRefund`, a refund whose answer is unknown is read from the store before it is sent again. */
 export interface OrderRefundTransport extends CommandTransport<OrderRefundEnvelope> {
-  /** `envelope` is the stored one. The till stamps `lastSentAt` just before its last send.
+  /** `envelope` is the stored one. The till stamps `lastSentAt` just before its last send, or when a `needs_admin` answer to it arrives.
    * The store may receive that send later, by up to the send's own timeout.
-   * The read must settle (give it a timeout) because every refund of the order waits for it. */
+   * The read must settle (give it a timeout) because every refund of the order waits for it.
+   * Never answer `found` while a part of the refund is still owed: the till cannot tell from a leg's `state`. */
   readRefund?(attempt: { envelope: OrderRefundEnvelope; lastSentAt: string }): Promise<OrderRefundReading>;
 }
 

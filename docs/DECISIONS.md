@@ -5915,15 +5915,21 @@ interface OrderCreatePayload {
     refused with `RefundAnswerPendingError`, which carries the pending record; nothing is written. Calls for one
     order run one at a time. Only the read clears it, never a timer or a cashier's tap.
     After `absent`, a refused or unauthorized resend also stays `pending` and holds the order. An app must show that; none does yet.
-  - `lastSentAt` is the record's `updatedAt`, stamped just before the last send. The store may receive that send
-    later, by up to the send's timeout, so a connector adds that as margin. The envelope's `createdAt` is never
-    later than the first send. A connector judges from the two whether the store may still hold the key.
-  - `updatedAt` moves only on a resend that followed a read. A connector that already sends refunds and gains
-    `readRefund` later inherits pending records whose `lastSentAt` may be the first send. None does today: the
-    WooCommerce connector must ship its refund command and its read together.
+  - `lastSentAt` is the record's `updatedAt`, stamped just before the last send, or when a `needs_admin` answer to it
+    arrived. The store may receive a send after its stamp, by up to the send's timeout, so a connector adds that as
+    margin. The envelope's `createdAt` is never later than the first send. A connector judges from the two whether
+    the store may still hold the key.
+  - **A connector ships its refund command and its read together.** A connector that already sends refunds and gains
+    `readRefund` later inherits old pending records. Their `lastSentAt` may be the first send, and one order may have
+    two of them; each is then read and settled by itself, so `absent` for one sends it while the other is still
+    unknown. No connector is in that position today.
   - The read must settle, so a connector gives it a timeout: every refund of that order waits for it.
   - **A refund paid back only in part is not recorded yet.** Nothing in `OrderRefundResult` or the record can say
     that a leg is still owed, so a `found` refund with another total stays `pending` (TallyUI#3003).
+    - The till compares totals only on a `found` reading. It does not know what a leg's `state` means. So a connector
+      never answers `found`, `applied` or `duplicate` while a leg is owed.
+    - A store that reprices the refund (a store-unit `wire`, as Vendure's) can return a complete refund with another
+      total, which `found` would hold for good. Such a connector needs another comparison before it gets a read.
   - No schema change: the statuses are those of amendment 1.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
