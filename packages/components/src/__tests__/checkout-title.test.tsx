@@ -116,6 +116,7 @@ describe('CheckoutTitle', () => {
     const name = '89abcdef · #35898 · Bartholomew Fitzgerald-Vanderbilt of Upper Snodsbury · Today · 15:07';
     const title = screen.getByRole('heading', { level: 2, name });
     expect(title).toBe(screen.getByTestId('checkout-title'));
+    expect(title.getAttribute('aria-label')).toBe(name);
     expect(title.textContent).toBe(name);
   });
 

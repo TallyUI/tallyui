@@ -41,9 +41,10 @@ export function CheckoutTitle({ order, locale, hour12, now = new Date(), testID 
   // v2's stilled cart header row (cart-header.tsx) uses px-2 and stays on one line.
   // Only the customer name shrinks and truncates. The heading's aria-label keeps the whole line
   // as its name. Only the reference is bold (#1954).
+  // The View is accessible so VoiceOver on iOS reads it as one heading element.
   return <View className="border-b border-border px-2 py-2">
     <View className="min-h-11 justify-center">
-      <View testID={testID} role="heading" aria-level={2} aria-label={label} className="min-w-0 flex-row items-center">
+      <View testID={testID} accessible role="heading" aria-level={2} aria-label={label} className="min-w-0 flex-row items-center">
         <Text className="shrink-0 text-base font-semibold text-foreground">{orderReference(order)}</Text>
         <Text className="shrink-0 text-base text-muted-foreground">{separator}</Text>
         <Text testID={`${testID}-customer`} numberOfLines={1} className="min-w-0 shrink text-base text-muted-foreground">{name}</Text>
