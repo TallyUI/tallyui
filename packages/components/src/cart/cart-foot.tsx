@@ -99,9 +99,10 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
             <Text className="text-lg text-foreground">⋮</Text>
           </Pressable>
         ) : null}
+        {/* v2's commit button (Button size lg): the commit radius, px-6 and a text-lg label at weight 600. */}
         <Pressable accessibilityRole="button" testID="cart-checkout" disabled={disabled} onPress={onCheckout}
-          className={cn('min-h-14 flex-1 justify-center rounded-md bg-primary px-4 py-3', disabled && 'opacity-50')}>
-          <Text className="text-center font-semibold text-primary-foreground">{`Checkout ${formatMoney(total, locale) ?? '—'}`}</Text>
+          className={cn('min-h-14 flex-1 justify-center rounded-lg bg-primary px-6 py-3', disabled && 'opacity-50')}>
+          <Text className="text-center text-lg font-semibold text-primary-foreground">{`Checkout ${formatMoney(total, locale) ?? '—'}`}</Text>
         </Pressable>
       </View>
     </View>

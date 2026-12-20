@@ -10,7 +10,7 @@ vi.mock('react-native', async (importOriginal) => {
     React.forwardRef((props: { className?: string }, ref) => (
       <Base ref={ref} {...props} dataSet={{ class: props.className }} />
     ));
-  return { ...rn, View: withClass(rn.View), Pressable: withClass(rn.Pressable) };
+  return { ...rn, View: withClass(rn.View), Pressable: withClass(rn.Pressable), Text: withClass(rn.Text) };
 });
 
 afterEach(cleanup);
@@ -30,6 +30,18 @@ describe('CartFoot size', () => {
     const classes = (screen.getByTestId('cart-checkout').getAttribute('data-class') ?? '').split(/\s+/);
     expect(classes).toEqual(expect.arrayContaining(['min-h-14', 'flex-1']));
     expect(classes).not.toContain('min-h-12');
+  });
+
+  it("gives Checkout v2's commit radius, padding and label size", () => {
+    render(<CartFoot total={{ amount: 3125, currency: 'EUR' }} onCheckout={() => {}} />);
+    const checkout = screen.getByTestId('cart-checkout');
+    const classes = (checkout.getAttribute('data-class') ?? '').split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['rounded-lg', 'px-6']));
+    expect(classes).not.toContain('rounded-md');
+    expect(classes).not.toContain('px-4');
+    const label = checkout.querySelector('[data-class~="text-primary-foreground"]');
+    const labelClasses = (label?.getAttribute('data-class') ?? '').split(/\s+/);
+    expect(labelClasses).toEqual(expect.arrayContaining(['text-lg', 'font-semibold']));
   });
 
   it('keeps the Checkout minimum height and opacity when disabled', () => {
