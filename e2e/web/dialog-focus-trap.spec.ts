@@ -37,6 +37,8 @@ test('FTE1: Escape and Got it return focus to the dialog trigger', async ({ page
   await trigger.focus();
   await page.keyboard.press('Enter');
   await expect(panel).toBeVisible();
+  await page.keyboard.press('Tab');
+  expect(await focusInside(page, 'demo-basic-dialog')).toBe(true);
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await expect(trigger).toBeFocused();
@@ -72,7 +74,7 @@ test.describe('Overlays in a Dialog', () => {
     await page.keyboard.press('Escape');
     await expect(content).toBeHidden();
     await expect(trigger).toBeFocused();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       await page.keyboard.press('Tab');
       expect(await focusInsideOverlayDialog(page), `focus after Tab ${i + 1}`).toBe(true);
     }
@@ -85,7 +87,7 @@ test.describe('Overlays in a Dialog', () => {
     await page.keyboard.press('Escape');
     await expect(item).toBeHidden();
     await expect(page.getByTestId('nested-select-trigger')).toBeVisible();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       await page.keyboard.press('Tab');
       expect(await focusInsideOverlayDialog(page), `focus after Tab ${i + 1}`).toBe(true);
     }

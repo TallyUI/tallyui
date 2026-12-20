@@ -8,9 +8,19 @@ const traps: string[] = [];
 
 // Web only. Keep Tab inside the top open panel and return focus when it closes.
 export function useFocusTrap(active: boolean, panelId: string, layerId: string): void {
+  const beforeAutoFocus = React.useRef<HTMLElement | null>(null);
+  React.useInsertionEffect(() => {
+    if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    beforeAutoFocus.current = document.activeElement as HTMLElement | null;
+  }, [active]);
+
   React.useEffect(() => {
     if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const opener = document.activeElement as HTMLElement | null;
+    // An autoFocus field inside the panel is already focused when this effect runs.
+    const current = document.activeElement as HTMLElement | null;
+    const opener = document.getElementById(panelId)?.contains(current)
+      ? beforeAutoFocus.current
+      : current;
     traps.push(panelId);
 
     const onKeyDown = (event: KeyboardEvent) => {

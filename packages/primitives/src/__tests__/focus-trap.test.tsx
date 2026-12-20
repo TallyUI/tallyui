@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Platform, Pressable } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as AlertDialog from '../alert-dialog';
@@ -180,5 +180,62 @@ describe('dialog focus trap', () => {
     last.focus();
     expect(fireEvent.keyDown(last, { key: 'Tab' })).toBe(true);
     expect(document.activeElement).toBe(last);
+  });
+
+  it('FT12: Escape returns focus to the trigger after an input autofocuses', () => {
+    const { trigger } = openDialog(<input data-testid="field" autoFocus />);
+    const field = screen.getByTestId('field');
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByTestId('panel')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('FT13: replacing dialog A with B returns focus to A’s trigger when B closes', () => {
+    function Dialogs() {
+      const [openA, setOpenA] = useState(false);
+      const [openB, setOpenB] = useState(false);
+      return (
+        <>
+          <Dialog.Root open={openA} onOpenChange={setOpenA}>
+            <Dialog.Trigger testID="trigger">Open A</Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Content>
+                <Pressable
+                  testID="open-b"
+                  onPress={() => {
+                    setOpenA(false);
+                    setOpenB(true);
+                  }}
+                />
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+          <Dialog.Root open={openB} onOpenChange={setOpenB}>
+            <Dialog.Portal>
+              <Dialog.Content>
+                <Pressable testID="inside-b" />
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+          <PortalHost />
+        </>
+      );
+    }
+
+    render(<Dialogs />);
+    const trigger = screen.getByTestId('trigger');
+    trigger.focus();
+    fireEvent.click(trigger);
+    const openB = screen.getByTestId('open-b');
+    openB.focus();
+    expect(document.activeElement).toBe(openB);
+    fireEvent.click(openB);
+    expect(screen.queryByTestId('open-b')).toBeNull();
+    const insideB = screen.getByTestId('inside-b');
+    insideB.focus();
+    fireEvent.keyDown(insideB, { key: 'Escape' });
+    expect(screen.queryByTestId('inside-b')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 });
