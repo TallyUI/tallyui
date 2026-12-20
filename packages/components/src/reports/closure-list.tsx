@@ -4,6 +4,7 @@ import { minorUnitDigits, useFormatMoney } from '@tallyui/core';
 import { presetRange, settledOf, varianceText } from '@tallyui/pos';
 import { useIntlLocale, useT } from '../i18n';
 import { varianceWord } from '../register/register-count';
+import { useRowChevronSize } from '../scale/sort-icon-size';
 import { Badge, badgeTextVariants } from '../ui/badge';
 import { Card } from '../ui/card';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
@@ -39,6 +40,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
   filter: controlledFilter, onFilterChange, onSelect }: ClosureListProps): JSX.Element {
   const t = useT();
   const locale = useIntlLocale();
+  const rowChevronSize = useRowChevronSize();
   const [localFilter, setLocalFilter] = useState<ClosureFilter>('all');
   const filter = controlledFilter ?? localFilter;
   const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
@@ -133,7 +135,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
             const tone = resultTone(diff);
             const tint = diff < 0 ? 'bg-destructive/15' : diff > 0 ? 'bg-success/15' : 'bg-muted';
             const result = figures && <Badge testID={`closure-result-${id}`} className={tint}><Text className={`${badgeTextVariants()} ${dayTone(diff)}`}>{word}</Text></Badge>;
-            const chevron = <ChevronRightIcon testID={`closure-chevron-${id}`} size={16} className="text-muted-foreground" />;
+            const chevron = <ChevronRightIcon testID={`closure-chevron-${id}`} size={rowChevronSize} className="text-muted-foreground" />;
             const badge = row.unsynced ? t('closures.badge_unsynced') : closure.reason === 'store_switch' ? t('closures.badge_carried')
               : (closure.correctionsCount ?? closure.corrections?.length ?? 0) > 0 ? t('closures.badge_corrected') : null;
             const expectedText = figures ? money(expected) : '—', countedText = figures ? money(counted) : '—';
