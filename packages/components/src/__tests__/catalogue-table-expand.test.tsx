@@ -7,6 +7,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { variantPriceLabel } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { Catalogue } from '../sale/catalogue';
+import { ScaleProvider } from '../scale/scale-provider';
 
 afterEach(cleanup);
 const wrapper = ({ children }: { children: ReactNode }) =>
@@ -70,6 +71,16 @@ it("C4: a subrow + takes the chooser's path for local Any options", () => {
   press('variation-row-add-83');
   expect(onSelect).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Choose options')).toBeTruthy();
+});
+
+it("C5: a variable product's add-cell chevron is v2's default icon, 4.5 spacing units (18 Regular, 22.5 Spacious)", () => {
+  const catalogue = <Catalogue products={[tee]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null}
+    defaultViewState={{ view: 'table' }} tableRow={{ thumbnail: true, addButton: true }} />;
+  render(catalogue, { wrapper });
+  expect(screen.getByTestId('product-row-add-80').querySelector('svg')?.getAttribute('width')).toBe('18');
+  cleanup();
+  render(<ScaleProvider scale="spacious">{catalogue}</ScaleProvider>, { wrapper });
+  expect(screen.getByTestId('product-row-add-80').querySelector('svg')?.getAttribute('width')).toBe('22.5');
 });
 
 it('V6: variationsButton without a thumbnail shows and expands the variant rows', () => {

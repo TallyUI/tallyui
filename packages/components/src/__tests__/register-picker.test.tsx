@@ -44,7 +44,7 @@ it("RP-C: each row's chevron is v2's default icon, 4.5 spacing units (18 Regular
     render(scale ? <ScaleProvider scale={scale}>{picker}</ScaleProvider> : picker);
     for (const { id } of registers) {
       const row = screen.getByTestId(`register-picker-row-${id}`);
-      expect(row.lastElementChild?.querySelector('svg')?.getAttribute('width')).toBe(width);
+      expect(row.querySelector('svg')?.getAttribute('width')).toBe(width);
     }
     cleanup();
   }
