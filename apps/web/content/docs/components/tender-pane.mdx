@@ -42,8 +42,10 @@ Complete sale is enabled once nothing is due and no leg is in motion, and calls 
 
 When money was taken here, Back depends on whether the sale is paid, as in WCPOS v2:
 
-- Fully paid: Back does what Complete sale does, once. While that save runs, Back does nothing.
-- Part paid, `offline`, or a sale that cannot complete or whose save failed: Back opens the cancel-payment view.
+- Fully paid: Back does what Complete sale does, once. While the save it started runs, Back does nothing.
+- Part paid, `offline`, a sale that cannot complete, or one whose save failed or was refused: Back opens the cancel-payment view.
+
+On a fully paid sale, a payment is still cancelled from its own Cancel payment in the payments ledger. A host that passes `ledger={false}` shows that ledger elsewhere, such as Cart's `tenderLedger`.
 
 The cancel-payment view lists each payment: Return cash to the customer (the amount the payment kept, after its change), Void on its method, or Refund from the order for a payment the till cannot void. Keep taking payment closes it. Cancel and void voids the payments it can and returns to the cart; a payment that can only be refunded stays on the sale, which completes at a later checkout or is parked. With nothing to void, the view offers Back instead. The sale's error and its Continue control show as the sale state requires.
 
