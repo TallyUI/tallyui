@@ -229,6 +229,7 @@ function EmailForm({ email, onDone, inDialog }: ReceiptEmailFormProps & { inDial
     <View testID="receipt-email-form" className={inDialog ? 'gap-4' : 'gap-2 py-2'}>
       <Text className="text-sm font-medium text-foreground">{t('receipt.email_address')}</Text>
       <Input><Input.Field testID="receipt-email-address" accessibilityLabel={t('receipt.email_address')} value={text} onChangeText={setText}
+        onSubmitEditing={() => void send()}
         keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoFocus={inDialog} /></Input>
       {email.saveToCustomer ? (
         <SheetRow testID="receipt-email-save-row" label={t('receipt.save_email_to_billing_address')}>
@@ -247,7 +248,10 @@ function EmailForm({ email, onDone, inDialog }: ReceiptEmailFormProps & { inDial
   if (!inDialog) return form;
   return (
     <>
-      {form}
+      <ScrollView testID="receipt-email-scroll" className="-mx-6 min-h-0 shrink grow-0"
+        contentContainerClassName="px-6 py-1" keyboardShouldPersistTaps="handled">
+        {form}
+      </ScrollView>
       <DialogFooter className="gap-2">
         <DialogClose asChild>
           <Button variant="outline" testID="receipt-email-cancel"><Text>{t('common.cancel')}</Text></Button>
@@ -329,6 +333,11 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
   const [sent, setSent] = useState<'sent' | 'queued' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [round, setRound] = useState(0);
+  const [seenOpen, setSeenOpen] = useState(open);
+  const [gen, setGen] = useState(0);
+  if (open !== seenOpen) { setSeenOpen(open); setGen((n) => n + 1); }
+  const latest = useRef({ gen, round, emailOpen });
+  useEffect(() => { latest.current = { gen, round, emailOpen }; });
   const emailButtonRef = useRef<View>(null);
   const wasEmailOpen = useRef(false);
   useEffect(() => {
@@ -340,6 +349,7 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
   const [pickedZoom, setPickedZoom] = useState<number | null>(null);
   // Closing the sheet resets the form and the cashier's zoom.
   if (!open && (emailOpen || sent || pickedZoom !== null)) { setEmailOpen(false); setSent(null); setPickedZoom(null); }
+  if (!email && emailOpen) setEmailOpen(false);
   const onEmailPress = email ? () => { setSent(null); setRound((n) => n + 1); setEmailOpen(true); } : onEmail;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -397,9 +407,17 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
         </DialogFooter>
         {email ? (
           <Dialog open={emailOpen} onOpenChange={setEmailOpen}>
-            <DialogContent testID="receipt-email-dialog" className="max-w-96" showClose closeLabel={t('common.close')}>
+            <DialogContent testID="receipt-email-dialog" className="max-h-full max-w-96" showClose closeLabel={t('common.close')}>
               <DialogHeader><DialogTitle>{t('receipt.email_receipt')}</DialogTitle></DialogHeader>
-              <EmailForm key={round} inDialog email={email} onDone={(queued) => { setEmailOpen(false); setSent(queued ? 'queued' : 'sent'); }} />
+              <EmailForm key={round} inDialog email={email} onDone={(queued) => {
+                const now = latest.current;
+                // A send from before the sheet last opened or closed belongs to another order: drop it.
+                if (gen !== now.gen) return;
+                // A send from an earlier opening leaves a newer open dialog alone, and draws its line only when no dialog is open.
+                if (round !== now.round && now.emailOpen) return;
+                setEmailOpen(false);
+                setSent(queued ? 'queued' : 'sent');
+              }} />
             </DialogContent>
           </Dialog>
         ) : null}

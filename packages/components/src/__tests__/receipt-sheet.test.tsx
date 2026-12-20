@@ -273,13 +273,12 @@ describe('ReceiptSheet', () => {
     expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
   });
 
-  it('ED4: two presses on Send while onSend is pending call it once, and after null the dialog closes and the line shows', async () => {
+  it('ED4: two presses in one tick while onSend is pending call it once, then null closes the dialog and the line shows', async () => {
     let resolve!: (value: null) => void;
     const onSend = vi.fn(() => new Promise<null>((done) => { resolve = done; }));
     setup({ email: { defaultAddress: 'sam@shop.co', onSend } });
     openForm();
-    fireEvent.click(send());
-    fireEvent.click(send());
+    act(() => { fireEvent.click(send()); fireEvent.click(send()); });
     expect(onSend).toHaveBeenCalledTimes(1);
     await act(async () => { resolve(null); });
     expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
@@ -288,12 +287,98 @@ describe('ReceiptSheet', () => {
     expect(screen.getByTestId('receipt-body').contains(line)).toBe(true);
   });
 
+  it('ED4b: a synchronous null with two presses in one tick sends once', () => {
+    const onSend = vi.fn(() => null);
+    setup({ email: { defaultAddress: 'sam@shop.co', onSend } });
+    openForm();
+    act(() => { fireEvent.click(send()); fireEvent.click(send()); });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+    expect(screen.getByTestId('receipt-email-sent').textContent).toBe('Email sent');
+  });
+
   it('ED5: Cancel returns focus to Email Receipt', () => {
     setup({ email: { onSend: vi.fn() } });
     openForm();
     expect(document.activeElement).toBe(address());
     fireEvent.click(screen.getByTestId('receipt-email-cancel'));
     expect(document.activeElement).toBe(screen.getByTestId('receipt-email-button'));
+  });
+
+  it('ED6: Enter in the address field sends through the same guard', () => {
+    const onSend = vi.fn(() => null);
+    setup({ email: { defaultAddress: 'sam@shop.co', onSend } });
+    openForm();
+    act(() => { fireEvent.keyDown(address(), { key: 'Enter' }); fireEvent.click(send()); });
+    expect(onSend).toHaveBeenCalledExactlyOnceWith({ address: 'sam@shop.co', saveToCustomer: false });
+  });
+
+  it('ED7: the dialog closes when email goes away, and stays closed when it comes back', () => {
+    const props = { templates: TEMPLATES, onPrint: vi.fn(), onOpenChange: vi.fn(), email: { onSend: vi.fn() } };
+    const { rerender } = render(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    openForm();
+    rerender(<><ReceiptSheet open {...props} email={undefined}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+    rerender(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+  });
+
+  it('ED8: the dialog body scrolls between the pinned title and footer', () => {
+    setup({ email: { onSend: vi.fn() } });
+    openForm();
+    const dialog = within(screen.getByTestId('receipt-email-dialog'));
+    const scroll = dialog.getByTestId('receipt-email-scroll');
+    expect(scroll.contains(dialog.getByTestId('receipt-email-form'))).toBe(true);
+    expect(scroll.contains(dialog.getByTestId('receipt-email-send'))).toBe(false);
+    expect(scroll.contains(dialog.getByTestId('receipt-email-cancel'))).toBe(false);
+    expect(scroll.contains(dialog.getByRole('heading', { name: 'Email Receipt' }))).toBe(false);
+  });
+
+  it('ST1: a send from an earlier opening leaves the reopened dialog and its typed address alone', async () => {
+    let resolve!: (value: null) => void;
+    const onSend = vi.fn(() => new Promise<null>((done) => { resolve = done; }));
+    setup({ email: { defaultAddress: 'a@b.co', onSend } });
+    openForm();
+    fireEvent.click(send());
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
+    openForm();
+    typeAddress('second@shop.co');
+    await act(async () => { resolve(null); });
+    expect(screen.getByTestId('receipt-email-dialog')).toBeTruthy();
+    expect(address().value).toBe('second@shop.co');
+    expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
+  });
+
+  it('ST1b: that send, resolving with no dialog open, still shows the line', async () => {
+    let resolve!: (value: null) => void;
+    const onSend = vi.fn(() => new Promise<null>((done) => { resolve = done; }));
+    setup({ email: { defaultAddress: 'a@b.co', onSend } });
+    openForm();
+    fireEvent.click(send());
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
+    openForm();
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
+    await act(async () => { resolve(null); });
+    expect(screen.getByTestId('receipt-email-sent').textContent).toBe('Email sent');
+  });
+
+  it('ST2: a send from before the sheet closed draws nothing on the reopened sheet and leaves its dialog open', async () => {
+    let resolve!: (value: null) => void;
+    const onSend = vi.fn(() => new Promise<null>((done) => { resolve = done; }));
+    const props = { templates: TEMPLATES, onPrint: vi.fn(), onOpenChange: vi.fn(), email: { defaultAddress: 'a@b.co', onSend } };
+    const { rerender } = render(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    openForm();
+    fireEvent.click(send());
+    rerender(<><ReceiptSheet open={false} {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    rerender(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    openForm();
+    typeAddress('next@shop.co');
+    await act(async () => { resolve(null); });
+    expect(screen.getByTestId('receipt-email-dialog')).toBeTruthy();
+    expect(address().value).toBe('next@shop.co');
+    expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
+    expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
   });
 
   it('closing the sheet closes the form', () => {
