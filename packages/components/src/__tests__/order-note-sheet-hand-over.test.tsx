@@ -46,6 +46,9 @@ it("HO1 a host that passes nothing sees today's sheet", { timeout: 20_000 }, () 
   expect(screen.queryByTestId('order-hand-over')).toBeNull();
   expect(empty).toBe(absent);
   expect(blank).toBe(absent);
+  cleanup();
+  renderSheet({ handOver: { status: '  ', cashier: '  ', store: '  ', register: '  ' } });
+  expect(screen.getByTestId('order-note-sheet').innerHTML).toBe(absent);
 });
 
 it("HO2 the band sits under the note, before Tax exempt, with v2's rows in order", { timeout: 20_000 }, () => {
@@ -75,6 +78,10 @@ it('HO3 only the values passed draw rows', { timeout: 20_000 }, () => {
   expect(within(block.getByTestId('order-hand-over-register')).getByTestId('order-hand-over-register-value').textContent).toBe('Till 2');
   expect(block.queryByTestId('order-hand-over-cashier')).toBeNull();
   expect(block.queryByTestId('order-hand-over-store')).toBeNull();
+  cleanup();
+  renderSheet({ handOver: { status: ' Pending ', cashier: '   ', register: 'Till 2' } });
+  expect(screen.queryByTestId('order-hand-over-cashier')).toBeNull();
+  expect(screen.getByTestId('order-hand-over-status-value').textContent).toBe(' Pending ');
 });
 
 it('HO4 text ranks follow v2', { timeout: 20_000 }, () => {
@@ -84,6 +91,7 @@ it('HO4 text ranks follow v2', { timeout: 20_000 }, () => {
   expect(renderedClasses(screen.getByTestId('order-hand-over-status-label'))).toEqual(
     expect.arrayContaining(['text-sm', 'font-normal', 'text-muted-foreground', 'w-32']));
   expect(renderedClasses(screen.getByTestId('order-hand-over-status-value'))).toEqual(expect.arrayContaining(['text-base', 'text-foreground']));
+  expect(renderedClasses(screen.getByTestId('order-hand-over-status-value'))).toEqual(expect.arrayContaining(['flex-1', 'min-w-0']));
   expect(renderedClasses(screen.getByTestId('order-hand-over-status'))).toContain('flex-row');
 });
 
@@ -94,6 +102,7 @@ it('HO5 on a phone the label stacks over its value', { timeout: 20_000 }, () => 
   expect(row).toContain('gap-1');
   expect(row).not.toContain('flex-row');
   expect(renderedClasses(screen.getByTestId('order-hand-over-status-label'))).not.toContain('w-32');
+  expect(renderedClasses(screen.getByTestId('order-hand-over-status-value'))).not.toContain('flex-1');
 });
 
 it('HO6 Cart passes handOver through', { timeout: 20_000 }, () => {

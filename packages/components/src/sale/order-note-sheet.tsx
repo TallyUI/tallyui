@@ -63,8 +63,8 @@ export interface OrderNoteSheetProps {
    * their press, including closing the sheet. Absent, or a value that draws nothing (an empty array or fragment, a boolean, `''`, `0`): the footer is as before. */
   actions?: ReactNode;
   /** v2's Hand over block (edit-order-meta/form.tsx): where the order waits, display only. Each value is the text the host
-   * already resolved (a status label, a cashier's name, a store and register name). A row is drawn only for a non-empty value,
-   * in v2's order Status, Cashier, Store, Register; with no non-empty value, no block. Nothing here edits or sends the order. */
+   * already resolved (a status label, a cashier's name, a store and register name). A row is drawn only for a value that is not blank,
+   * in v2's order Status, Cashier, Store, Register; with none, no block. Nothing here edits or sends the order. */
   handOver?: { status?: string; cashier?: string; store?: string; register?: string };
 }
 
@@ -140,7 +140,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
     ['cashier', t('common.cashier'), handOver.cashier],
     ['store', t('common.store'), handOver.store],
     ['register', t('register.register'), handOver.register],
-  ] as const).filter(([, , text]) => text) : [];
+  ] as const).filter(([, , text]) => text?.trim()) : [];
   return (
     <Dialog open onOpenChange={onOpenChange}>
       {/* v2 opens the order sheet away from the cart so the cart's note row stays in view. */}
@@ -156,7 +156,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
             {handOverRows.map(([field, caption, text]) =>
               <View key={field} testID={`order-hand-over-${field}`} className={phone ? 'gap-1' : 'flex-row items-center gap-3'}>
                 <Text testID={`order-hand-over-${field}-label`} className={phone ? `text-sm ${KEY_LABEL}` : `w-32 shrink-0 text-sm ${KEY_LABEL}`}>{caption}</Text>
-                <Text testID={`order-hand-over-${field}-value`} className="min-w-0 flex-1 text-base text-foreground">{text}</Text>
+                <Text testID={`order-hand-over-${field}-value`} className={phone ? 'text-base text-foreground' : 'min-w-0 flex-1 text-base text-foreground'}>{text}</Text>
               </View>)}
           </View>
         </Notice> : null}
