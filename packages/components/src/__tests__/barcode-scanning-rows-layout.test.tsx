@@ -358,4 +358,19 @@ describe('BarcodeScanningSettings flat sections', () => {
       expect(tokens).not.toContain('p-4');
     }
   });
+
+  it('(BF5) draws the scan headline and Recent attempts as subheadings, the headline in a min-h-9 row (v2 test-panel.tsx:228-232, :299)', () => {
+    renderSections();
+    const headline = screen.getByTestId('barcode-test-headline');
+    const headlineTokens = headline.getAttribute('data-class')?.split(' ');
+    expect(headlineTokens).toEqual(expect.arrayContaining(['text-base', 'font-medium', 'text-foreground', 'flex-1']));
+    expect(headlineTokens).not.toContain('text-sm');
+
+    const rowTokens = headline.parentElement?.getAttribute('data-class')?.split(' ');
+    expect(rowTokens).toEqual(expect.arrayContaining(['min-h-9', 'items-center']));
+
+    const recentTokens = screen.getByText('Recent attempts').getAttribute('data-class')?.split(' ');
+    expect(recentTokens).toEqual(expect.arrayContaining(['text-base', 'font-medium', 'text-foreground']));
+    expect(recentTokens).not.toContain('text-sm');
+  });
 });

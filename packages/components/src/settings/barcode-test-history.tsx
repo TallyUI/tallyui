@@ -68,7 +68,7 @@ export function BarcodeTestHistory({ history }: { history: readonly TraceAnalysi
   const t = useT();
   return (
     <View testID="barcode-test-history" className="gap-2 pb-4">
-      <Text className="text-sm font-medium text-foreground">{t('barcode_scanning.recent_attempts')}</Text>
+      <Text className="text-base font-medium text-foreground">{t('barcode_scanning.recent_attempts')}</Text>
       {history.map((entry, index) => {
         const testID = `barcode-test-history-${index}`;
         const result = historyResult(entry);
