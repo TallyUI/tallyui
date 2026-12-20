@@ -200,6 +200,15 @@ describe('Products screen inline name editing', () => {
     expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Two Lines');
   });
 
+  it('N16b spaces around a line break go with it', () => {
+    const { edit } = renderEditable(fresh);
+    const name = input();
+    change(name, 'Two \n Lines');
+    expect(name.value).toBe('Two Lines');
+    fireEvent.blur(name);
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Two Lines');
+  });
+
   it('N17 a failed read closes the field back to the button', () => {
     const { setCell } = renderEditable();
     setCell({ ...idle, phase: 'reading' });
@@ -228,5 +237,23 @@ describe('Products screen inline name editing', () => {
     } finally {
       Reflect.deleteProperty(HTMLTextAreaElement.prototype, 'scrollHeight');
     }
+  });
+
+  it('N19 a line break typed mid-name leaves the caret where the break was (web)', () => {
+    renderEditable(fresh);
+    const name = input();
+    fireEvent.change(name, { target: { value: 'Fr\nesh', selectionStart: 3, selectionEnd: 3 } });
+    expect(name.value).toBe('Fr esh');
+    expect(name.selectionStart).toBe(3);
+    expect(name.selectionEnd).toBe(3);
+  });
+
+  it('N20 a pasted multi-line chunk leaves the caret after it', () => {
+    renderEditable(fresh);
+    const name = input();
+    fireEvent.change(name, { target: { value: 'Fr A \n B esh', selectionStart: 8, selectionEnd: 8 } });
+    expect(name.value).toBe('Fr A B esh');
+    expect(name.selectionStart).toBe(6);
+    expect(name.selectionEnd).toBe(6);
   });
 });

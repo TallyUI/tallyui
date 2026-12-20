@@ -19,6 +19,33 @@ test('renames a product from its Product cell', async ({ page }) => {
   await expect(row.getByTestId('product-edit-notice')).toHaveCount(0);
 });
 
+test('Shift+Enter mid-name keeps the caret where the break was', async ({ page }) => {
+  const row = page.getByTestId('product-row-beanie');
+  await row.getByTestId('product-edit-name').click();
+  const name = row.getByRole('textbox', { name: 'Name' });
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await name.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(4, 4));
+  await page.keyboard.type('X');
+  await name.press('Shift+Enter');
+  await expect(name).toHaveValue('WoolX Beanie');
+  expect(await name.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(6);
+  await page.keyboard.type('Z');
+  await expect(name).toHaveValue('WoolX ZBeanie');
+});
+
+test('a pasted multi-line name keeps the caret after the paste', async ({ page }) => {
+  const row = page.getByTestId('product-row-beanie');
+  await row.getByTestId('product-edit-name').click();
+  const name = row.getByRole('textbox', { name: 'Name' });
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await name.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(5, 5));
+  await page.keyboard.insertText('Red\nKnit ');
+  await expect(name).toHaveValue('Wool Red Knit Beanie');
+  expect(await name.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(14);
+  await page.keyboard.type('Z');
+  await expect(name).toHaveValue('Wool Red Knit ZBeanie');
+});
+
 test('refuses a blank name from the Product cell', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
   await row.getByTestId('product-edit-name').click();
