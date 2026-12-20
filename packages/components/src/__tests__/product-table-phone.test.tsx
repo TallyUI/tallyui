@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider, type TallyConnector } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ProductPrice } from '../product/product-price';
-import { ProductTable, type ProductTableProps } from '../product/product-table';
+import { ProductTable, type ProductTableColumn, type ProductTableProps } from '../product/product-table';
 import { useProductsScreenColumns } from '../product/products-screen-columns';
 import { findFiber } from './fiber';
 
@@ -186,6 +186,40 @@ describe('ProductTable phone layout', () => {
     expect(name).toContain('Hats');
     expect(name).toContain('18.00');
     expect(within(row('beanie')).queryByRole('img')).toBeNull();
+  });
+
+  function TableWithOpen() {
+    const open: ProductTableColumn = {
+      id: 'open', header: 'Actions', hideHeader: true, width: 60, listTrailing: true,
+      render: (doc) => <Text testID={'open-' + doc.id}>›</Text>,
+    };
+    return <ProductTable testID="products" layout="auto" items={[beanie, tee]} columns={[...useProductsScreenColumns(), open]} />;
+  }
+  const renderTableWithOpen = () => render(
+    <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}><TableWithOpen /></ConnectorProvider>,
+  );
+
+  it('PP-L1: a listTrailing column draws its cell at the end of each phone row, after the price and stock', () => {
+    renderTableWithOpen();
+    const beanieTrailing = within(row('beanie')).getByTestId('product-list-trailing-open');
+    const teeTrailing = within(row('tee')).getByTestId('product-list-trailing-open');
+    const openBeanie = within(beanieTrailing).getByTestId('open-beanie');
+    expect(within(teeTrailing).getByTestId('open-tee')).toBeDefined();
+    const price = within(row('beanie')).getByText(/18\.00/);
+    expect(price.compareDocumentPosition(openBeanie) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('PP-L2: columns without listTrailing draw nothing in the phone rows', () => {
+    renderTable({ layout: 'auto' });
+    expect(screen.queryAllByTestId(/^product-list-trailing-/)).toHaveLength(0);
+  });
+
+  it('PP-L3: at 1280 the listTrailing column is an ordinary table column, drawn once per row', () => {
+    dimensions.width = 1280; dimensions.height = 800;
+    renderTableWithOpen();
+    expect(screen.queryByTestId('product-table-list')).toBeNull();
+    expect(screen.getAllByTestId('open-beanie')).toHaveLength(1);
+    expect(screen.queryAllByTestId(/^product-list-trailing-/)).toHaveLength(0);
   });
 });
 
