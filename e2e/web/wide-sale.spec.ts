@@ -238,5 +238,12 @@ test.describe('Wide sale (TU#2851)', () => {
     await page.getByTestId('tender-quick-exact').click();
     await page.getByTestId('tender-take').click();
     await expect(page.getByTestId('sale-receipt')).toBeVisible();
+    await expect(page.getByTestId('wide-sale-receipt-cart')).toBeVisible();
+    await expect(page.getByTestId('cart-checkout-title')).toBeVisible();
+    await expect(page.getByTestId('cart-payments')).toBeVisible();
+    await expect(page.getByTestId('tender-ledger-lead')).toContainText('Paid in full');
+    await expect(page.getByRole('button', { name: 'Cancel payment' })).toHaveCount(0);
+    await expect(page.getByTestId('cart-checkout')).toHaveCount(0);
+    await expect(page.locator('[role="tab"][aria-selected="true"][data-testid^="open-sale-tab-"]')).toContainText('Paid · receipt');
   });
 });

@@ -58,7 +58,7 @@ The second line lists item names and adds the quantity when it differs from one.
 
 The total appears on the right. Below it, a valid `openedAt` shows how long the sale has been open, from `just now` to seconds, minutes or hours. The list updates all ages every 60 seconds. At one hour the age turns semibold in the warning colour. Set `ageWarningAfterMs` to change that threshold.
 
-A partly paid sale shows a chip with the balance due. When `awaitingStore` is set, the chip instead reads `Awaiting store · {amount} due` or, with no balance left, `Paid · awaiting store`.
+A partly paid sale shows a chip with the balance due. When `awaitingStore` is set, the chip instead reads `Awaiting store · {amount} due` or, with no balance left, `Paid · awaiting store`. Otherwise, a sale marked `atReceipt` reads `Paid · receipt`.
 
 The current row is selected and takes focus when the list opens. Pressing it or the header's close button closes the list. Pressing another row calls `onSelect` with its sale id before calling `onClose`.
 

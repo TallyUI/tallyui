@@ -1,6 +1,6 @@
 /**
  * The payments ledger, as WCPOS v2's LedgerLegs (monorepo main, packages/core/src/screens/main/pos/checkout/tender/ledger-pane.tsx):
- * each leg with its status, Next and Cancel payment. `closing` is v2's checkout cart (cart/stilled-cart.tsx): a Payments
+ * each leg with its status, Next and Cancel payment. On the receipt the ledger is read-only, as in v2's LedgerLegs. `closing` is v2's checkout cart (cart/stilled-cart.tsx): a Payments
  * heading, the legs, then Total, Paid and a Remaining (or Paid in full) lead row. Internal: TenderPane and Cart render it.
  */
 import { useEffect, useState, type JSX } from 'react';
@@ -79,7 +79,8 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const { order, stage } = sale;
   const taking = useTakeInFlight(order.id);
   useEffect(() => { warnUnpairedBeforeVoid(beforeVoid, afterVoid); }, [beforeVoid, afterVoid]);
-  if (stage.kind !== 'tender') return null;
+  const finished = stage.kind === 'receipt';
+  if (stage.kind !== 'tender' && !finished) return null;
 
   const offered = offeredMethods(methods);
   /** The leg's offered descriptor: its own id and its wire method both match, so a card-kind `cash` id never reads as Cash. */
@@ -242,14 +243,14 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         {closing && leg.method === 'cash' && leg.tenderedMinor !== undefined && !voided ? <Text testID={`tender-leg-${leg.id}-tendered`} className="text-sm text-muted-foreground">{t('pos_checkout.tendered_change', { tendered: money(leg.tenderedMinor), change: money(leg.changeMinor ?? 0) })}</Text> : null}
         {leg.takenAt ? <Text testID={`tender-leg-${leg.id}-time`} className="text-sm text-muted-foreground">{shortTime(leg.takenAt, locale)}</Text> : null}
         {note ? <Text testID={`tender-leg-${leg.id}-note`} className="text-sm text-muted-foreground">{note}</Text> : null}
-        {leg === firstPending ? <Text className="text-sm text-muted-foreground">{t('pos_checkout.next_leg')}</Text> : null}
+        {!finished && leg === firstPending ? <Text className="text-sm text-muted-foreground">{t('pos_checkout.next_leg')}</Text> : null}
         {partial ? <>
           <Text testID={`tender-leg-${leg.id}-partial`}>{partial.resolution
             ? t(partial.resolution === 'voided' ? 'pos_checkout.partial_voided' : 'pos_checkout.partial_marked_refunded', { taken, time: shortTime(partial.resolvedAt!, locale) })
             : t(partial.chargedMinor > leg.amountMinor ? 'pos_checkout.partial_taken_over' : 'pos_checkout.partial_taken', { taken, requested: money(leg.amountMinor) })}</Text>
           {partial.reference ? <Text testID={`tender-leg-${leg.id}-partial-ref`}>{t('pos_checkout.partial_ref', { reference: partial.reference })}</Text> : null}
           {!partial.resolution ? <>
-            {result?.outcome === 'unrecorded' ? null : typeof driver?.void === 'function' && result?.outcome !== 'void_unsupported' ? <Pressable testID={`tender-leg-${leg.id}-partial-void`} accessibilityRole="button" accessibilityLabel={voidLabel}
+            {result?.outcome === 'unrecorded' ? null : typeof driver?.void === 'function' && result?.outcome !== 'void_unsupported' ? !finished && <Pressable testID={`tender-leg-${leg.id}-partial-void`} accessibilityRole="button" accessibilityLabel={voidLabel}
               disabled={disabled} accessibilityState={{ disabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
                 setResults((prev) => ({ ...prev, [leg.id]: undefined }));
                 setResolving((ids) => new Set(ids).add(leg.id));
@@ -258,11 +259,11 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
                 setResolving((ids) => { const nextIds = new Set(ids); nextIds.delete(leg.id); return nextIds; });
               }}><Text>{voidLabel}</Text></Pressable>
               : <Text testID={`tender-leg-${leg.id}-partial-hint`}>{t('pos_checkout.partial_no_void', { taken })}</Text>}
-            <Pressable testID={`tender-leg-${leg.id}-partial-refunded`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.partial_refunded_button')}
+            {!finished && <Pressable testID={`tender-leg-${leg.id}-partial-refunded`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.partial_refunded_button')}
               disabled={disabled} accessibilityState={{ disabled }} className="self-start min-h-11 justify-center border border-border px-2" onPress={() => {
                 if (result?.outcome !== 'void_unsupported' && result?.outcome !== 'unrecorded') setResults((prev) => ({ ...prev, [leg.id]: undefined }));
                 setAskingRefund(leg.id);
-              }}><Text>{t('pos_checkout.partial_refunded_button')}</Text></Pressable>
+              }}><Text>{t('pos_checkout.partial_refunded_button')}</Text></Pressable>}
             {result?.outcome === 'void_failed' || result?.outcome === 'unrecorded' || result?.outcome === 'refused' ? <Text testID={`tender-leg-${leg.id}-partial-error`} className="text-sm text-destructive">{result.outcome === 'void_failed'
               ? t('pos_checkout.partial_void_failed', { reason: result.reason! }) : result.outcome === 'unrecorded' ? t('pos_checkout.partial_void_unrecorded', { taken }) : t('pos_checkout.partial_refused')}</Text> : null}
           </> : null}
@@ -270,7 +271,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         {restartUnknown ? <Text testID={`tender-leg-${leg.id}-restart-unknown`}>{t(lookup ? 'pos_checkout.restart_lookup_note' : 'pos_checkout.restart_unknown_note')}</Text> : null}
         {restartRecheck ? <Text testID={`tender-leg-${leg.id}-restart-recheck`}>{t(kind === 'store_cannot_find' ? 'pos_checkout.restart_not_found_note' : 'pos_checkout.restart_recheck_note')}</Text> : null}
         {lookup || (restartRecheck && kind !== 'store_cannot_find') ? <>
-          {typeof check?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-restart-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
+          {!finished && typeof check?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-restart-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
               setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
               setHeldBusy((ids) => new Set(ids).add(leg.id));
@@ -284,12 +285,12 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         </> : null}
         {change || over ? <Text testID={`tender-leg-${leg.id}-restart-amount`}>{change ? t('pos_checkout.restart_amount_changed', { till: money(change.tillMinor), server: money(change.serverMinor) }) : t('pos_checkout.restart_amount_changed_to', { server: money(leg.amountMinor) })}</Text> : null}
         {over ? <Text testID={`tender-leg-${leg.id}-restart-amount-over`}>{t('pos_checkout.restart_amount_over_note')}</Text> : null}
-        {over || (!change && ((restartUnknown && kind === 'no_charge_found') || (restartRecheck && kind === 'store_cannot_find'))) ? <Pressable testID={`tender-leg-${leg.id}-restart-release`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.release_payment')}
+        {!finished && (over || (!change && ((restartUnknown && kind === 'no_charge_found') || (restartRecheck && kind === 'store_cannot_find')))) ? <Pressable testID={`tender-leg-${leg.id}-restart-release`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.release_payment')}
           disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={() => setRestartReleasing(leg.id)}>
           <Text className="text-destructive">{t('pos_checkout.release_payment')}</Text></Pressable> : null}
         {held ? <>
           {!releasable(leg) ? <Text testID={`tender-leg-${leg.id}-unknown`}>{t('pos_checkout.server_leg_unknown')}</Text> : null}
-          {leg.paymentIntentId && typeof provider?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
+          {!finished && leg.paymentIntentId && typeof provider?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
               setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
               setHeldBusy((ids) => new Set(ids).add(leg.id));
@@ -300,19 +301,19 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
             }}><Text>{t('pos_checkout.check_payment')}</Text></Pressable> : null}
         </> : null}
         {held || isReopenedHold(leg) ? <>
-          <Pressable testID={`tender-leg-${leg.id}-held-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
+          {!finished && <Pressable testID={`tender-leg-${leg.id}-held-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={() => (confirmVoid ? setAsking(leg.id) : void (held ? voidHeld(leg) : voidReopenedHold(leg)))}>
             <Text className="text-destructive">{t('pos_checkout.cancel_payment')}</Text>
-          </Pressable>
+          </Pressable>}
           {heldErrors[leg.id] !== undefined && heldErrors[leg.id] !== 'restart_lookup_retry' && heldErrors[leg.id] !== 'restart_pending' ? <Text testID={`tender-leg-${leg.id}-held-error`} className="text-sm text-destructive">{releasable(leg) ? t('pos_checkout.server_leg_unknown')
             : heldErrors[leg.id] === 'already_captured' || heldErrors[leg.id] === 'payment_recorded' ? t('pos_checkout.held_void_already_taken')
             : heldErrors[leg.id] === 'declined' ? t('pos_checkout.held_void_declined') : t('pos_checkout.partial_void_failed', { reason: heldErrors[leg.id] })}</Text> : null}
-          {releasable(leg) ? <Pressable testID={`tender-leg-${leg.id}-release`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.release_payment')}
+          {!finished && releasable(leg) ? <Pressable testID={`tender-leg-${leg.id}-release`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.release_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={() => setReleasing(leg.id)}>
             <Text className="text-destructive">{t('pos_checkout.release_payment')}</Text>
           </Pressable> : null}
         </> : null}
-        {!partial && descriptor && canVoidLeg(leg, descriptor) && !heldTillLeg(order, leg) && !restartUnknown ? <Pressable testID={`tender-leg-${leg.id}-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
+        {!finished && !partial && descriptor && canVoidLeg(leg, descriptor) && !heldTillLeg(order, leg) && !restartUnknown ? <Pressable testID={`tender-leg-${leg.id}-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
           disabled={inFlight} accessibilityState={{ disabled: inFlight }}
           onPress={() => (confirmVoid ? setAsking(leg.id) : void cancel(leg))} className="self-start min-h-11 justify-center px-2">
           <Text className="text-destructive">{t('pos_checkout.cancel_payment')}</Text>

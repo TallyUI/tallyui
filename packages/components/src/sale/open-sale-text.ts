@@ -29,9 +29,10 @@ export function who(sale: OpenSale, t: ReturnType<typeof useT>): string {
 }
 
 export function saleStatus(sale: OpenSale, t: ReturnType<typeof useT>, formatMoney: ReturnType<typeof useFormatMoney>, currency: string): {
-  label: string; tone: 'warning' | 'info';
+  label: string; tone: 'warning' | 'info' | 'ok';
 } | null {
   const awaiting = sale.awaitingStore === true;
+  if (!awaiting && sale.atReceipt === true) return { label: t('pos_checkout.chip_paid_receipt'), tone: 'ok' };
   if (!awaiting && !isPartlyPaid(sale)) return null;
   const label = awaiting && sale.balanceDueMinor <= 0 ? t('pos_checkout.chip_paid_awaiting_store')
     : t(awaiting ? 'pos_checkout.chip_awaiting_store_due' : 'pos_checkout.chip_partly_paid', { due: formatMoney({ amount: sale.balanceDueMinor, currency }) });
