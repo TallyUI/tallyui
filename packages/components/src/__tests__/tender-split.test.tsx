@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { Tender } from '../sale/tender';
-import { findFiber, ownClassName } from './fiber';
+import { findFiber, ownClassName, renderedClasses } from './fiber';
 import { blue, click, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 afterEach(() => cleanup());
@@ -28,12 +28,12 @@ describe('Tender split', () => {
     expect(off).not.toContain('rounded-md');
     expect(off).not.toContain('border-primary');
     expect(off).not.toContain('bg-muted');
-    const label = ownClassName(within(chip()).getByText('Split')).split(/\s+/);
+    const label = renderedClasses(within(chip()).getByText('Split'));
     expect(label).toEqual(expect.arrayContaining(['font-normal', 'text-foreground']));
     expect(label).not.toContain('font-semibold');
     fireEvent.click(chip());
     expect(ownClassName(chip()).split(/\s+/)).toEqual(expect.arrayContaining(['bg-selected', 'border-selected']));
-    expect(ownClassName(within(chip()).getByText('Split')).split(/\s+/)).toContain('text-selected-foreground');
+    expect(renderedClasses(within(chip()).getByText('Split'))).toContain('text-selected-foreground');
   });
 
   it('shows Split while something is due; it opens the ways and closes them', () => {

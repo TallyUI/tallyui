@@ -4,7 +4,7 @@ import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tal
 import { Tender } from '../sale/tender';
 import type { TenderPaneProps } from '../sale/tender-pane';
 import { useTender } from '../sale/use-tender';
-import { ownClassName } from './fiber';
+import { ownClassName, renderedClasses } from './fiber';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 type Props = Pick<TenderPaneProps, 'percentSplit' | 'beforeTake'>;
@@ -84,8 +84,12 @@ it('highlights the chosen percent pill and keeps both labels at regular weight',
   const other = screen.getByTestId('tender-percent-10');
   expect(ownClassName(selected).split(/\s+/)).toEqual(expect.arrayContaining(['bg-selected', 'rounded-full']));
   expect(ownClassName(other).split(/\s+/)).toContain('bg-card');
-  expect(ownClassName(within(selected).getByText('25 %')).split(/\s+/)).not.toContain('font-semibold');
-  expect(ownClassName(within(other).getByText('10 %')).split(/\s+/)).not.toContain('font-semibold');
+  const selectedLabel = renderedClasses(within(selected).getByText('25 %'));
+  const otherLabel = renderedClasses(within(other).getByText('10 %'));
+  expect(selectedLabel).toEqual(expect.arrayContaining(['font-normal', 'text-selected-foreground']));
+  expect(selectedLabel).not.toContain('font-semibold');
+  expect(otherLabel).toEqual(expect.arrayContaining(['font-normal', 'text-foreground']));
+  expect(otherLabel).not.toContain('font-semibold');
 });
 
 it('P14: Card terminal takes the half-up share', async () => {

@@ -6,7 +6,7 @@ import { createOrderBuilder, CUSTOMER_RETAX_REFUSED, initialTenderState, NOTHING
 import { PortalHost } from '@tallyui/primitives';
 import { Tender } from '../sale/tender';
 import { TenderPane } from '../sale/tender-pane';
-import { ownClassName } from './fiber';
+import { ownClassName, renderedClasses } from './fiber';
 import { blue, click, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 afterEach(() => cleanup());
@@ -75,7 +75,7 @@ describe('Tender', () => {
       const classes = ownClassName(chip).split(/\s+/);
       expect(classes).toContain('rounded-full');
       expect(classes).not.toContain('rounded-md');
-      const label = ownClassName(within(chip).getByText(/.+/)).split(/\s+/);
+      const label = renderedClasses(within(chip).getByText(/.+/));
       expect(label).toContain('font-normal');
       expect(label).not.toContain('font-semibold');
     }
