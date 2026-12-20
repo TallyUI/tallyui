@@ -145,6 +145,21 @@ it('NK2: Tax exempt has small help text and Custom fields is a level-two section
   expect(classes(heading.parentElement!)).toContain('pt-2');
 });
 
+it("NK3: the Hidden fields count and the opened hidden values are v2's foreground value ink, not the muted key ink", () => {
+  const customFields = { entries: [{ key: 'Table', value: '12' }, { key: '_secret', value: 'x' }], onSet: vi.fn(() => true) };
+  for (const isPhone of [false, true]) {
+    if (isPhone) Object.assign(dimensions, phone);
+    renderSheet({ customFields });
+    fireEvent.click(screen.getByTestId('order-hidden-fields-toggle'));
+    for (const id of ['order-hidden-fields-count', 'order-hidden-field-value-1']) {
+      const ink = classes(screen.getByTestId(id));
+      expect(ink).not.toContain('text-muted-foreground');
+      expect(ink).not.toContain('text-sm');
+    }
+    cleanup();
+  }
+});
+
 const actions = <Button testID="host-void"><Text>Void</Text></Button>;
 function footerButtons(footer: HTMLElement) {
   return within(footer).getAllByRole('button').map((button) => button.getAttribute('data-testid'));

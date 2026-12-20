@@ -65,6 +65,8 @@ export interface ProductTableColumn<Doc = any> {
   width?: number;
   /** With `resizableColumns`, false draws no resize handle on this column (a thumbnail with a fixed size). Default true. */
   resizable?: boolean;
+  /** Also draws this column's cell at the end of each phone row (layout "list", or "auto" under 768 px), after the price and stock, as v2's Products row ends with its open chevron. With `onSelect`, the row skips this cell because it draws its own chevron. The table draws the column as usual. Default false. */
+  listTrailing?: boolean;
 }
 
 // The web keydown fields the selectable row reads.
@@ -79,7 +81,8 @@ export interface ProductTableProps extends Omit<ViewProps, 'children'> {
    * measured by its own layout and seeded by the window's width on the first frame. `'list'` always draws the rows.
    * Each row shows a 40 px thumbnail, the name with the SKU and categories under it, option lines and "N variations"
    * for products with variants, and the price over the stock badge (with the quantity when tracked). Rows read the traits
-   * instead of `columns` and have no header, sort or add button. They are read-only, with `onSelect` for row presses. */
+   * instead of `columns`, except columns with `listTrailing`, drawn at the row's end without `onSelect`. Rows have no header, sort or add button.
+   * They are read-only, with `onSelect` for row presses. */
   layout?: 'auto' | 'table' | 'list';
   /** How phone rows (`layout="list"`, or `"auto"` under 768 px) show differing variant prices.
    * `'from'` (default) shows `from <lowest>`, `'range'` shows v2's `<lowest> – <highest>`. Table columns are unaffected. */
@@ -246,7 +249,11 @@ export function ProductTable({
                         {...(listVariantPrices === 'range' ? { variantPrices: listVariantPrices, rangeSeparator: PHONE_PRICE_RANGE_SEPARATOR } : {})} />
                       <ProductStockBadge doc={item} showQuantity showAsOf={false} />
                     </View> : null}
-                    {onSelect ? <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View> : null}
+                    {onSelect ? <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View>
+                      : resolvedColumns.filter((column) => column.listTrailing === true).map((column) => {
+                        const cell = column.render(item);
+                        return draws(cell) ? <View key={column.id} testID={'product-list-trailing-' + column.id}>{cell}</View> : null;
+                      })}
                   </>}>
                   {traits ? <ProductTitle doc={item} numberOfLines={1} /> : null}
                   {sub ? <Text testID="product-list-sub" numberOfLines={1} className="text-sm text-muted-foreground">{sub}</Text> : null}

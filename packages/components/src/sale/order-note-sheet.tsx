@@ -180,7 +180,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
           {/* v2's meta-data-form.tsx "Hidden fields" row; its rows open read-only here, as TallyUI refuses every "_" write. */}
           {hiddenCount > 0 ? <View className="flex-row items-center gap-3" testID="order-hidden-fields">
             <Text testID="order-hidden-fields-label" className={phone ? 'text-sm text-muted-foreground' : 'w-32 shrink-0 text-sm text-muted-foreground'}>{t('common.hidden_fields')}</Text>
-            <Text testID="order-hidden-fields-count" className="flex-1 text-muted-foreground">{t('pos_cart.fields_count', { count: hiddenCount })}</Text>
+            <Text testID="order-hidden-fields-count" className="flex-1">{t('pos_cart.fields_count', { count: hiddenCount })}</Text>
             <Button variant="link" size="sm" testID="order-hidden-fields-toggle" aria-expanded={hiddenOpen}
               accessibilityLabel={hiddenOpen ? t('pos_cart.hide_hidden_fields') : t('pos_cart.show_hidden_fields')}
               onPress={() => setHiddenOpen(!hiddenOpen)}><Text>{hiddenOpen ? t('common.hide') : t('common.show')}</Text></Button>
@@ -188,7 +188,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
           {hiddenOpen ? customFields.entries.map((entry, index) => entry.key.startsWith('_') ?
             <View key={entry.key} className="flex-row items-center gap-3 pl-4">
               <Text className={phone ? 'flex-1 text-sm text-muted-foreground' : 'w-32 shrink-0 text-sm text-muted-foreground'} testID={`order-hidden-field-key-${index}`}>{entry.key}</Text>
-              <Text className="flex-1 text-muted-foreground" testID={`order-hidden-field-value-${index}`}>{entry.value}</Text>
+              <Text className="flex-1" testID={`order-hidden-field-value-${index}`}>{entry.value}</Text>
             </View> : null) : null}
           {customFields.readOnly ? <Text testID="order-custom-fields-read-only" className="text-sm text-muted-foreground">{t('pos_cart.custom_fields_read_only')}</Text>
           : draft !== null ? <View className="gap-2" testID="order-custom-field-new">
