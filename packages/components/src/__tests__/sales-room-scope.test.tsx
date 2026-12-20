@@ -74,6 +74,16 @@ describe('SalesRoom scope', () => {
     expect(screen.getByTestId('sales-scope').textContent).toBe('All registers');
   });
 
+  it('builds the scope ids from testIDPrefix', () => {
+    setup({ scope, testIDPrefix: 'till' });
+    expect(screen.getByTestId('till-scope').textContent).toBe('US Store · All registers');
+    expect(screen.getByTestId('till-scope-chevron')).toBeTruthy();
+    expect(screen.queryByTestId('sales-scope')).toBeNull();
+    fireEvent.click(screen.getByTestId('till-scope'));
+    expect(screen.getByTestId('till-scope-menu')).toBeTruthy();
+    expect(screen.getByTestId('till-scope-option-r1')).toBeTruthy();
+  });
+
   it('keeps the register chip in the bar without scope', () => {
     setup();
     expect(screen.queryByTestId('sales-scope')).toBeNull();
