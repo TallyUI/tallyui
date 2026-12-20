@@ -427,6 +427,20 @@ describe('OrderTable list layout', () => {
       expect(screen.getByTestId('order-table-list-row-' + item.id).querySelector('svg')).toBeNull();
     }
   });
+
+  it("(L9) row chevrons 4.5 spacing units (18 Regular, 22.5 Spacious), table open caret 4 units (16, 20) as v2's IconButton sm", () => {
+    for (const [scale, rowWidth, caretWidth] of [[undefined, '18', '16'], ['spacious', '22.5', '20']] as const) {
+      const list = table({ layout: 'list', listRow, onOpen: vi.fn() });
+      render(scale ? <ScaleProvider scale={scale}>{list}</ScaleProvider> : list);
+      const icons = screen.getByTestId('order-table-list-row-b').querySelectorAll('svg');
+      expect(icons[icons.length - 1].getAttribute('width')).toBe(rowWidth);
+      cleanup();
+      const grid = table({ layout: 'table', onOpen: vi.fn() });
+      render(scale ? <ScaleProvider scale={scale}>{grid}</ScaleProvider> : grid);
+      expect(screen.getByTestId('order-table-open-b').querySelector('svg')?.getAttribute('width')).toBe(caretWidth);
+      cleanup();
+    }
+  });
 });
 
 describe('row keyboard (web)', () => {

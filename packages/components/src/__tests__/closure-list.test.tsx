@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney, type StoreClosure } from '@tallyui/core';
 import { I18nProvider } from '../i18n';
 import { ClosureList, type ClosureListProps, type ClosureRow } from '../reports';
+import { ScaleProvider } from '../scale/scale-provider';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 let dimensions = tablet;
@@ -80,6 +81,14 @@ describe('ClosureList', () => {
     dimensions = { ...tablet, width };
     setup([row('first'), row('second')]);
     for (const id of ['first', 'second']) expect(within(get(`closure-row-${id}`)).getByTestId(`closure-chevron-${id}`)).toBeTruthy();
+  });
+
+  it("has v2's default-size chevron, 4.5 spacing units (18 Regular, 22.5 Spacious)", () => {
+    setup([row('first')]);
+    expect(get('closure-chevron-first').getAttribute('width')).toBe('18');
+    cleanup();
+    render(<ScaleProvider scale="spacious"><ClosureList {...defaults} rows={[row('first')]} /></ScaleProvider>);
+    expect(get('closure-chevron-first').getAttribute('width')).toBe('22.5');
   });
 
   it('groups stamped days newest first and keeps input order within a day', () => {

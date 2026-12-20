@@ -11,7 +11,7 @@ export function useHeroFigureStyle(): { fontSize: number; lineHeight: number } {
   return { fontSize, lineHeight: Math.round(fontSize * HERO_LINE_HEIGHT) };
 }
 
-const DIGIT_EM = 0.68; // Allow room for a bold tabular digit.
+const DIGIT_EM = 0.71; // The widest bold digit we ship: DM Sans 700's zero, 0.704 em.
 const OTHER_EM = 0.34; // Separators take about half a digit.
 const FIELD_INSET = 8; // Reserve pixels for padding and the caret.
 const MIN_FONT_SIZE = 12; // Keep the amount legible in narrow fields.

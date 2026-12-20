@@ -1,12 +1,30 @@
 import type { ReactElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { MoneyFormatProvider, moneyFromDecimalString, useFormatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { COUPONS_NEED_CONNECTION, DISCOUNTS_UNSUPPORTED, type AppliedDiscount, type CouponRefusal } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { DiscountChips, DiscountForm, discountLabel, parseDiscount, type DiscountCoupon } from '../sale/discount-form';
 import { ownClassName, renderedClassName, renderedClasses } from './fiber';
+
+const innerHeight = window.innerHeight;
+function setInnerHeight(value: number) {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value });
+}
+
+const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => dimensions,
+}));
+
+beforeEach(() => {
+  Object.assign(dimensions, { width: 1280, height: 800 });
+  setInnerHeight(800);
+});
+afterEach(() => cleanup());
+afterEach(() => setInnerHeight(innerHeight));
 
 // react-native-web 0.21 drops accessibilityHint from the DOM, so the real IconButton renders through a wrapper that
 // records the props it was given, by testID.
@@ -72,7 +90,7 @@ describe('DiscountForm', () => {
     const props = { currency: 'EUR', onApply: vi.fn(), onClose: vi.fn() };
     const dialog = render(<DiscountForm layout="dialog" {...props} />);
     const amountKey = () => screen.getAllByText('Amount').find(node => !node.closest('button, [role="button"]'));
-    expect(classes(amountKey()!)).toEqual(expect.arrayContaining(['w-32', 'shrink-0']));
+    expect(classes(amountKey()!.parentElement!)).toEqual(expect.arrayContaining(['w-32', 'shrink-0']));
     expect(classes(screen.getByTestId('discount-amount-input'))).toContain('bg-card');
     dialog.unmount();
     render(<DiscountForm {...props} />);
@@ -84,11 +102,40 @@ describe('DiscountForm', () => {
     render(<><DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} /><PortalHost /></>);
     for (const name of ['Amount', 'Coupon']) {
       if (name === 'Coupon') fireEvent.click(screen.getByTestId('add-discount-kind-coupon'));
-      const key = screen.getAllByText(name).find(node => classes(node).includes('w-32'));
+      const key = screen.getAllByText(name).find(node => classes(node.parentElement!).includes('w-32'));
       const ink = classes(key!);
-      expect(ink).toEqual(expect.arrayContaining(['w-32', 'text-sm', 'text-muted-foreground']));
+      expect(ink).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
       expect(ink).not.toContain('text-base');
       expect(ink).not.toContain('text-foreground');
+    }
+  });
+
+  it("DP1: on a phone the dialog's keys stack above their fields", () => {
+    Object.assign(dimensions, { width: 390, height: 844 });
+    setInnerHeight(844);
+    render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} />);
+    const amount = screen.getByTestId('discount-row-amount');
+    expect(ownClassName(amount).split(/\s+/)).not.toContain('flex-row');
+    expect(ownClassName(amount).split(/\s+/)).toContain('gap-2');
+    expect(ownClassName(amount.firstElementChild!).split(/\s+/)).not.toContain('w-32');
+    const line = within(amount).getByTestId('discount-percent-switch').parentElement!;
+    expect(ownClassName(line).split(/\s+/)).toContain('flex-row');
+    expect(line.contains(screen.getByTestId('discount-amount-input'))).toBe(true);
+
+    fireEvent.click(screen.getByTestId('add-discount-kind-coupon'));
+    const coupon = screen.getByTestId('discount-row-coupon');
+    expect(ownClassName(coupon).split(/\s+/)).not.toContain('flex-row');
+    expect(ownClassName(coupon.firstElementChild!).split(/\s+/)).not.toContain('w-32');
+    expect(within(coupon).getByTestId('add-coupon-combobox')).toBeTruthy();
+  });
+
+  it('DP2: off a phone the keys keep their 128 px column', () => {
+    render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} />);
+    for (const name of ['amount', 'coupon']) {
+      if (name === 'coupon') fireEvent.click(screen.getByTestId('add-discount-kind-coupon'));
+      const row = screen.getByTestId(`discount-row-${name}`);
+      expect(ownClassName(row).split(/\s+/)).toEqual(expect.arrayContaining(['flex-row', 'gap-3']));
+      expect(ownClassName(row.firstElementChild!).split(/\s+/)).toEqual(expect.arrayContaining(['w-32', 'shrink-0']));
     }
   });
 
@@ -507,9 +554,9 @@ describe('DiscountForm coupon tab', () => {
 
   it('(K3) spaces the Coupon key and picker 12 px apart', () => {
     renderTabs();
-    const segment = screen.getByTestId('add-discount-kind-coupon');
-    const key = screen.getAllByText('Coupon').find(node => !segment.contains(node))!;
-    expect(classes(key.parentElement!)).toContain('gap-3');
+    const row = screen.getByTestId('discount-row-coupon');
+    expect(within(row).getByText('Coupon')).toBeTruthy();
+    expect(classes(row)).toContain('gap-3');
   });
 
   it('(D1) draws the Quick discount / Coupon tabs as an attached segmented control with the selected fill', () => {

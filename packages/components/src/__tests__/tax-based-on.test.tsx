@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PortalHost } from '@tallyui/primitives';
+import { Popover, PortalHost } from '@tallyui/primitives';
 import type { TaxDerivation } from '@tallyui/pos';
 import { TaxBasedOn, type TaxBasedOnProps } from '../tax';
 import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
+import { findFiber } from './fiber';
 
 afterEach(cleanup);
 
@@ -36,6 +37,16 @@ describe('TaxBasedOn', () => {
     const hidden = icons[0].closest('[aria-hidden="true"]');
     expect(hidden).not.toBeNull();
     expect(trigger.contains(hidden)).toBe(true);
+  });
+
+  it("the panel is v2's flat panel: rounded-lg, no shadow", () => {
+    open(base);
+    const panel = findFiber(screen.getByTestId('tax-based-on-content'), (fiber) => fiber.type === Popover.Content);
+    expect(panel).toBeTruthy();
+    const tokens = String(panel?.memoizedProps?.className ?? '').split(/\s+/);
+    expect(tokens).toContain('rounded-lg');
+    expect(tokens).not.toContain('rounded-md');
+    expect(tokens.some((name) => name.startsWith('shadow'))).toBe(false);
   });
 
   it('keeps the tax overlay out of the tab order and hidden from screen readers', () => {

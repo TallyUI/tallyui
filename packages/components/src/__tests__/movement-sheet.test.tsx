@@ -11,11 +11,14 @@ import { MovementSheet } from '../register/movement-sheet';
 import { renderedClasses } from './fiber';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
+const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
+const innerHeight = window.innerHeight;
+
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: ElementType) => forwardRef((props: { className?: string; dataSet?: object }, ref) =>
     <Base ref={ref} {...props} dataSet={{ ...props.dataSet, class: props.className }} />);
-  return { ...rn, Text: withClass(rn.Text) };
+  return { ...rn, Text: withClass(rn.Text), useWindowDimensions: () => dimensions };
 });
 
 let db: RegisterDb;
@@ -25,6 +28,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   cleanup();
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: innerHeight });
   await db.remove();
 });
 
@@ -689,6 +693,12 @@ describe('movement keypad', () => {
     const [row] = await db.cash_movements.find().exec();
     expect(row?.toJSON()).toMatchObject({ type, amountMinor });
   };
+
+  it('KF-6: the Paid in dialog uses the shrink keypad maximum height at 1280 x 800', () => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: dimensions.height });
+    mount(true, 'paid_in');
+    expect(screen.getByTestId('movement-keypad').style.maxHeight).toBe('280px');
+  });
 
   it('K1: flag off leaves just the typed amount field', () => {
     mount(false, 'paid_in');

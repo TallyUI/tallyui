@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ConnectorProvider } from '@tallyui/core';
 import { woocommerceConnector, wooProductTraits } from '@tallyui/connector-woocommerce';
-import { PortalHost } from '@tallyui/primitives';
+import { Popover, PortalHost } from '@tallyui/primitives';
 import { Catalogue } from '../sale/catalogue';
 import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
+import { findFiber } from './fiber';
 
 afterEach(cleanup);
 const wrapper = ({ children }: { children: ReactNode }) =>
@@ -95,6 +96,17 @@ it("opens the popover from a tile, adds the picked variant only on Add, and clos
   expect(onSelect).toHaveBeenCalledExactlyOnceWith({ product: tee, variant: variants(tee)[0] });
   expect(screen.queryByTestId('variation-popover')).toBeNull();
   expect(screen.queryByLabelText('Choose options')).toBeNull();
+});
+
+it("the variation popover is v2's flat panel: rounded-lg, no shadow", () => {
+  mount({ variationsStyle: 'popover' });
+  press('product-tile-Tee');
+  const panel = findFiber(screen.getByTestId('variation-popover'), (fiber) => fiber.type === Popover.Content);
+  expect(panel).toBeTruthy();
+  const tokens = String(panel?.memoizedProps?.className ?? '').split(/\s+/);
+  expect(tokens).toContain('rounded-lg');
+  expect(tokens).not.toContain('rounded-md');
+  expect(tokens.some((name) => name.startsWith('shadow'))).toBe(false);
 });
 
 it('keeps the list chooser with the default style', () => {

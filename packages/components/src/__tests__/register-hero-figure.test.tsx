@@ -30,8 +30,8 @@ it.each([
   ['12345678.90', 0, 40, 40],
   ['', 270, 40, 40],
   ['200.00', 270, 40, 40],
-  ['12345678.90', 270, 40, 36],
-  ['12345678.90', 245, 40, 33],
+  ['12345678.90', 270, 40, 35],
+  ['12345678.90', 245, 40, 31],
   ['12345678.90', 20, 40, 12],
   ['12345678.90', 1200, 48, 48],
 ])('fitHeroFontSize(%s, %i, %i) returns %i', (text, width, max, expected) => {
@@ -89,7 +89,7 @@ describe('register amount fields', () => {
     fireEvent.change(field, { target: { value: '12345678.90' } });
     const onLayout = fiber?.memoizedProps?.onLayout as (event: LayoutChangeEvent) => void;
     act(() => onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 270, height: 62 } } } as LayoutChangeEvent));
-    expect(field.style.fontSize).toBe('36px');
+    expect(field.style.fontSize).toBe('35px');
     fireEvent.change(field, { target: { value: '200.00' } });
     expect(field.style.fontSize).toBe('40px');
   });
@@ -128,9 +128,26 @@ describe('register amount fields', () => {
       fireEvent.change(field, { target: { value: '12345678.90' } });
       const onLayout = fiber?.memoizedProps?.onLayout as (event: LayoutChangeEvent) => void;
       act(() => onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 245, height: 62 } } } as LayoutChangeEvent));
-      expect(field.style.fontSize).toBe('33px');
+      expect(field.style.fontSize).toBe('31px');
       fireEvent.change(field, { target: { value: '200.00' } });
       expect(field.style.fontSize).toBe('40px');
+    });
+
+    it('fits the count amount to the denomination-tile total', async () => {
+      render(
+        <RegisterHarness db={db}>
+          {(register) => <RegisterCount register={register} currency="EUR" />}
+        </RegisterHarness>,
+      );
+      const field = await screen.findByTestId('count-amount') as HTMLInputElement;
+      fireEvent.click(screen.getByTestId('count-denominations'));
+      fireEvent.click(screen.getByTestId('den-tile-5000'));
+      fireEvent.click(screen.getByTestId('den-tile-5000'));
+      expect(field.value).toBe('100.00');
+      const fiber = findFiber(field, (fiber) => fiber.type === TextInput);
+      const onLayout = fiber?.memoizedProps?.onLayout as (event: LayoutChangeEvent) => void;
+      act(() => onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 150, height: 62 } } } as LayoutChangeEvent));
+      expect(field.style.fontSize).toBe('36px');
     });
 
     it('the count amount follows a Compact scale', async () => {

@@ -199,7 +199,8 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
               />
             </Input>
             {keypad && (
-              <Keypad testID="movement-keypad" rows={decimalRows(t, digits, separator)}
+              // The dialog has no height cap, so tile keys would push the confirm button off a short window.
+              <Keypad testID="movement-keypad" fit="shrink" rows={decimalRows(t, digits, separator)}
                 onPress={(key) => editAmount((a) => typeDecimal(a, key, digits, separator, format))} />
             )}
           </>
@@ -256,7 +257,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
     </>
   );
   if (inline) return (
-    <View testID="movement-sheet" className="gap-3">
+    <View testID="movement-sheet" className="grow gap-3">
       <View className="flex-row items-center gap-2">
         <Button ref={backRef} testID="movement-back" variant="ghost" className="min-h-11" disabled={busy} onPress={() => onOpenChange(false)}>
           <Text>{t('common.back')}</Text>

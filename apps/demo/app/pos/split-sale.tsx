@@ -25,7 +25,7 @@ function Sale() {
   const { stage } = sale;
   const tender = useTender(sale);
   const renderCheckout = stage.kind === 'tender'
-    ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1"><Tender sale={sale} tender={tender} ledger={layout === 'stacked'}
+    ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1" contentContainerClassName="grow"><Tender sale={sale} tender={tender} ledger={layout === 'stacked'}
       offline={offline === '1'} settlesLater={offline === '1' ? (method) => method.kind === 'cash' : undefined}
       pickList={layout === 'stacked' ? <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} picker={tender.picker} /> : undefined} /></ScrollView>
     : stage.kind === 'receipt'

@@ -30,7 +30,7 @@ Renders a title, percentage or fixed-amount selector, discount input, and Apply 
 </DialogContent>
 ```
 
-As in WCPOS v2, the right-aligned amount field has a zero placeholder and sits beside one joined toggle showing the currency symbol and %. The Quick discount and Coupon tabs use a 128 px label column. The body has no side padding, so it lines up with the host's title. The footer rule spans the full width of a `p-4` host (the left sheet's default, v2's 16 px).
+As in WCPOS v2, the right-aligned amount field has a zero placeholder and sits beside one joined toggle showing the currency symbol and %. The Quick discount and Coupon tabs use a 128 px label column; on a phone (a window under 768 x 480) the label stacks above its field. The body has no side padding, so it lines up with the host's title. The footer rule spans the full width of a `p-4` host (the left sheet's default, v2's 16 px).
 
 ### Coupon tab
 
@@ -47,7 +47,7 @@ With `onApplyCoupon`, the dialog opens on a "Quick discount" tab (the body above
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `title` | `string` | `'Discount'` (group label) | Inline layout only: the heading and the accessible group label; omitted, no heading renders and the group is labelled Discount. With `layout="dialog"` the form names no group of its own, since the host's dialog title names it |
-| `layout` | `'inline' \| 'dialog'` | `'inline'` | `'dialog'` uses WCPOS v2's Add Discount layout. The 128 px Amount label precedes a right-aligned field with a zero placeholder and one joined toggle showing the currency symbol and %. Amount starts selected. The host supplies the heading and group name. The body fills the host (`flex-1`) to keep the bordered `DialogFooter` with Cancel and "Add Discount" at the bottom, or fits its content in an auto-height host |
+| `layout` | `'inline' \| 'dialog'` | `'inline'` | `'dialog'` uses WCPOS v2's Add Discount layout. The 128 px Amount label precedes a right-aligned field with a zero placeholder and one joined toggle showing the currency symbol and %. On a phone the label stacks above the field. Amount starts selected. The host supplies the heading and group name. The body fills the host (`flex-1`) to keep the bordered `DialogFooter` with Cancel and "Add Discount" at the bottom, or fits its content in an auto-height host |
 | `autoFocus` | `boolean` | `false` | Focus the amount field when the form mounts, and again when the Quick discount tab is shown, as v2's Alt+D. Off by default so a touch device opening the form from a menu keeps its keyboard down; pass it from a keyboard shortcut, as `Cart` does for Alt+D |
 | `currency` | `string` | required | Currency used to parse fixed amounts into minor units and label the amount input |
 | `onApply` | `(discount: Discount) => string \| null` | required | Receives the parsed discount; return a refusal to show inline or `null` once applied |

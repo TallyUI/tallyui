@@ -123,6 +123,17 @@ describe('CustomerDropdown', () => {
     expect(panel?.memoizedProps?.avoidCollisions).not.toBe(false);
   });
 
+  it("CP7 the search panel is v2's flat panel: rounded-lg, no shadow", () => {
+    render(ui(props()));
+    fireEvent.click(chip());
+    const panel = findFiber(screen.getByTestId('customer-dropdown'), (fiber) => fiber.type === Popover.Content);
+    expect(panel).toBeTruthy();
+    const tokens = String(panel?.memoizedProps?.className ?? '').split(/\s+/);
+    expect(tokens).toContain('rounded-lg');
+    expect(tokens).not.toContain('rounded-md');
+    expect(tokens.some((name) => name.startsWith('shadow'))).toBe(false);
+  });
+
   it('(SH1) the chip and its name can shrink; the label and pin cannot', () => {
     render(ui(props({ selected: alice, onEditAddress: vi.fn() })));
     for (const element of [chip(), chip().parentElement!, screen.getByText('Customer').parentElement!]) {

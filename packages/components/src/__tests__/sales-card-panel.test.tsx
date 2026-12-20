@@ -4,6 +4,7 @@ import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { csvFromCells, salesFigures, type ReportOrder, type ReportRefund, type ReportTable, type SalesFigures } from '@tallyui/pos';
 import { SalesCardPanel, SalesCards, type SalesCardPanelProps, type SalesPanelId } from '../reports';
+import { ScaleProvider } from '../scale/scale-provider';
 
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
@@ -232,6 +233,15 @@ describe('SalesCards heads', () => {
     render(<SalesCards figures={payments} currency="EUR" />);
     expect(screen.queryByTestId('card-payments-chevron')).toBeNull();
     expect(screen.queryByTestId('card-payments-open')).toBeNull();
+  });
+
+  it("the card chevron is v2's default icon, 4.5 spacing units (18 Regular, 22.5 Spacious)", () => {
+    for (const [scale, width] of [[undefined, '18'], ['spacious', '22.5']] as const) {
+      const cards = <SalesCards figures={payments} currency="EUR" onOpenCard={vi.fn()} />;
+      render(scale ? <ScaleProvider scale={scale}>{cards}</ScaleProvider> : cards);
+      expect(screen.getByTestId('card-payments-chevron').getAttribute('width')).toBe(width);
+      cleanup();
+    }
   });
 });
 
