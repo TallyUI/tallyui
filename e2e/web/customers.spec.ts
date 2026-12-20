@@ -95,12 +95,14 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   const box = (await card.boundingBox())!;
   const search = (await page.getByTestId('customers-list-search').locator('..').boundingBox())!;
   const root = (await page.getByTestId('customers-list').boundingBox())!;
-  // v2's 12 px page gutter from the rail's right edge; the demo has no rail, so the list's left edge is that edge.
+  // v2's 12 px page gutter, from the rail's right edge, where the list starts.
   expect(Math.abs(search.x - root.x - 12)).toBeLessThanOrEqual(1);
   expect(Math.abs(box.x - root.x - 12)).toBeLessThanOrEqual(1);
   expect(Math.abs((root.x + root.width) - (box.x + box.width) - 12)).toBeLessThanOrEqual(1);
   expect(Math.abs(box.x - search.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs((page.viewportSize()!.width - (box.x + box.width)) - box.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs((page.viewportSize()!.width - (box.x + box.width)) - (box.x - root.x))).toBeLessThanOrEqual(1);
+  const rail = (await page.getByTestId('nav-rail').boundingBox())!;
+  expect(Math.abs(root.x - (rail.x + rail.width))).toBeLessThanOrEqual(1);
   expect(Math.abs(box.y - (search.y + search.height) - 12)).toBeLessThanOrEqual(1);
   const firstName = (await page.getByRole('columnheader', { name: 'First Name' }).boundingBox())!;
   expect(firstName.x - box.x).toBeGreaterThanOrEqual(150);
