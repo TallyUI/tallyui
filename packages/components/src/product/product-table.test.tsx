@@ -497,3 +497,20 @@ describe('ProductTable loading', () => {
     expect(rows[0].style.minHeight).toBe('69px');
   });
 });
+
+describe('ProductTable phone row price', () => {
+  it('PHONE-ROW-WAS-PRICE: a phone row draws only the sale price, without the was price', () => {
+    render(table({ layout: 'list' }));
+    const row = screen.getByTestId('product-row-2');
+    expect(row.textContent).toMatch(/5\.00/);
+    expect(row.textContent).not.toMatch(/20\.00/);
+    expect(row.textContent).not.toMatch(/was/);
+  });
+
+  it('PHONE-ROW-WAS-PRICE: the table Price column still draws the was price', () => {
+    render(table());
+    const row = screen.getByTestId('product-row-2');
+    expect(row.textContent).toMatch(/5\.00/);
+    expect(row.textContent).toMatch(/\(was [^)]*20\.00\)/);
+  });
+});
