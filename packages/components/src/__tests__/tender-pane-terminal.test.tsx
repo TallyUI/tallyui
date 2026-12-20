@@ -774,13 +774,28 @@ it('T-split-ref: the startTender card leg reference is not drawn while a device 
 });
 
 it('S1: the cancel-payment view titles a captured device leg by its method', { timeout: 20_000 }, async () => {
-  await startOn('sim-approve');
+  await startOn('sim-approve', { offline: true });
   await act(async () => { press('tender-take'); });
   await waitFor(() => expect(sale.order.payments[0]?.status).toBe('captured'));
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   const line = screen.getByTestId(`tender-cancel-leg-${sale.order.payments[0].id}`).textContent;
   expect(line).toContain('Simulated card reader');
   expect(line).not.toContain(' on reader ');
+});
+
+it('X16: Back completes a captured reader payment once and puts it on the receipt', { timeout: 20_000 }, async () => {
+  const complete = vi.fn(() => sale.complete());
+  saleWith = { complete };
+  await startOn('sim-approve');
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(sale.order.payments[0]?.status).toBe('captured'));
+  await waitFor(() => expect(disabled('tender-complete')).toBe(false));
+  const id = sale.order.payments[0].id;
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back' })); });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+  if (sale.stage.kind !== 'receipt') throw new Error('no receipt');
+  expect(sale.stage.order.payments).toMatchObject([{ id, methodId: 'reader', status: 'captured', amountMinor: 1000 }]);
 });
 
 it('N3: the reader line is disabled once the selected reader becomes unavailable', { timeout: 20_000 }, () => {
