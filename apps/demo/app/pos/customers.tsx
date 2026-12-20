@@ -68,7 +68,7 @@ const later = <T,>(value: () => T) => new Promise<T>((resolve) => setTimeout(() 
 export default function CustomersScreen() {
   const navigation = useNavigation();
   useEffect(() => {
-    // v2's Customers screen has one bar, so hide the root stack's `pos` bar while this screen shows.
+    // v2's Customers screen has no bar, so hide the root stack's `pos` bar too.
     const parent = navigation.getParent();
     parent?.setOptions({ headerShown: false });
     return () => parent?.setOptions({ headerShown: true });
@@ -130,16 +130,14 @@ export default function CustomersScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{
-        title: 'Customers',
-        // v2's Add customer icon sits on the right side of the header bar.
-        headerRight: () => (
+      <Stack.Screen options={{ title: 'Customers', headerShown: false }} />
+      <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
+        // v2's ManagementBar: no title, Add customer right of the search (customers/index.tsx:151).
+        actions={
           <Button variant="ghost" size="icon" accessibilityLabel="Add customer" testID="customers-add" onPress={() => edit()}>
             <View className="text-muted-foreground"><UserPlusIcon size={20} className="text-muted-foreground" /></View>
           </Button>
-        ),
-      }} />
-      <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
+        }
         formatCreated={formatCreated}
         sort={sort} onSortChange={(next) => { setSort(next); setShown(PAGE_SIZE); }}
         total={matches.length}

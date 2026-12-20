@@ -157,7 +157,7 @@ test('(E-SYNC-ABOVE) at 1280x800 the sync menu opens above its button, right edg
   await expect(menu).toHaveCount(0);
 });
 
-test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits in the header bar above it', async ({ page }) => {
+test("(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits right of it on its row, as v2's ManagementBar", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const searchbox = page.getByRole('searchbox', { name: 'Search customers' });
   await expect(searchbox).toBeVisible();
@@ -167,16 +167,16 @@ test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add s
   // The floor pins the field's flex-1: without it the field shrinks to its content, about 200 wide.
   expect(frame.width).toBeGreaterThanOrEqual(640 - 2);
   const add = (await page.getByTestId('customers-add').boundingBox())!;
-  expect(add.y + add.height).toBeLessThanOrEqual(frame.y);
+  expect(Math.abs((add.y + add.height / 2) - (frame.y + frame.height / 2))).toBeLessThanOrEqual(4);
+  expect(add.x).toBeGreaterThanOrEqual(frame.x + frame.width);
   expect(page.viewportSize()!.width - (add.x + add.width)).toBeLessThanOrEqual(24);
 });
 
-test('(E-H1) one header bar: the root "pos" bar is hidden and Add sits in the "Customers" bar', async ({ page }) => {
+test('(E-H1) no header bar: neither the root "pos" bar nor a "Customers" title draws, as v2', async ({ page }) => {
   await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
-  const title = (await page.getByText('Customers', { exact: true }).boundingBox())!;
-  const add = (await page.getByTestId('customers-add').boundingBox())!;
-  expect(Math.abs((add.y + add.height / 2) - (title.y + title.height / 2))).toBeLessThanOrEqual(4);
-  expect(title.y).toBeLessThan(64);
+  await expect(page.getByText('Customers', { exact: true })).toHaveCount(0);
+  const frame = (await page.getByRole('searchbox', { name: 'Search customers' }).locator('..').boundingBox())!;
+  expect(frame.y).toBeLessThan(24);
 });
 
 test('(E4) after scrolling loads the next page, the caption reads "Showing 20 of N"', async ({ page }) => {
@@ -226,6 +226,11 @@ test.describe('phone 360', () => {
     await expect(card).toHaveCSS('border-top-width', '1px');
     const search = (await page.getByTestId('customers-list-search').locator('..').boundingBox())!;
     expect(Math.abs(search.x - 16)).toBeLessThanOrEqual(1);
+    const button = page.getByTestId('customers-add');
+    await expect(button).toBeVisible();
+    const add = (await button.boundingBox())!;
+    expect(add.x + add.width).toBeLessThanOrEqual(360);
+    expect(Math.abs((add.y + add.height / 2) - (search.y + search.height / 2))).toBeLessThanOrEqual(4);
     const caption = page.getByTestId('customers-list-caption');
     await expect(caption).toHaveCSS('padding-left', '16px');
     await expect(caption).toHaveCSS('padding-bottom', '16px');

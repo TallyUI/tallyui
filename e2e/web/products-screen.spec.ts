@@ -279,8 +279,9 @@ test('T-search: the search box is 640 px at 1280 and full width at 390', async (
   expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 16 - 2);
 });
 
-test('T-H1: one header bar: the root "pos" bar is hidden and the screen keeps its own bar', async ({ page }) => {
+test('T-H1: no header bar: neither the root "pos" bar nor a "Products screen" title draws, as v2', async ({ page }) => {
   await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
-  const title = (await page.getByText('Products screen', { exact: true }).boundingBox())!;
-  expect(title.y).toBeLessThan(64);
+  await expect(page.getByText('Products screen', { exact: true })).toHaveCount(0);
+  const frame = (await page.getByTestId('products-search').locator('xpath=..').boundingBox())!;
+  expect(frame.y).toBeLessThan(24);
 });

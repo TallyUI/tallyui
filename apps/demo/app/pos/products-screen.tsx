@@ -137,7 +137,7 @@ function Table() {
 export default function ProductsScreen() {
   const navigation = useNavigation();
   useEffect(() => {
-    // v2's Products screen has one bar, so hide the root stack's `pos` bar while this screen shows.
+    // v2's Products screen has no bar, so hide the root stack's `pos` bar too.
     const parent = navigation.getParent();
     parent?.setOptions({ headerShown: false });
     return () => parent?.setOptions({ headerShown: true });
@@ -145,7 +145,7 @@ export default function ProductsScreen() {
   return (
     <ConnectorProvider connector={connector}>
       <View className="flex-1 bg-background" testID="products-screen">
-        <Stack.Screen options={{ title: 'Products screen' }} />
+        <Stack.Screen options={{ title: 'Products screen', headerShown: false }} />
         <Table />
       </View>
     </ConnectorProvider>
