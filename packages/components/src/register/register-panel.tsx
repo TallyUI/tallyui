@@ -61,6 +61,7 @@ export interface RegisterPanelProps {
    * `'dialog'` (the default) is the centred panel; `'side'` is WCPOS v2's right-hand sheet (Paul,
    * 2026-10-30: "Cashier and Register modal come from the right"): the cash expected, session
    * sales, the drawer ledger, Other tenders, and a Print X-report / Close register footer.
+   * The side sheet lists each movement and its Undo under its line in the Expected ledger.
    */
   presentation?: 'dialog' | 'side';
   /** `'side'`: the store's name, first in the header line. */
@@ -93,6 +94,7 @@ export interface RegisterPanelProps {
  * The register's drawer panel: expected figures, cash movements with Undo, and Close register.
  * Port provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c` `register-panel.tsx` (LEDGER
  * 54, 56, 58); `presentation="side"` follows WCPOS v2's side sheet (TallyUI#716).
+ * The side sheet lists each movement and its Undo under its line in the Expected ledger.
  * `movementInline` shows Pay in / Pay out / No sale as a step inside the panel, as WCPOS v2 does (TallyUI#1958).
  *
  * Leaves out (registers job c2 or a later job, per `useRegisterSession`'s own "Not ported"
@@ -266,7 +268,13 @@ export function RegisterPanel({
               </Button>
             ))}
           </View>
-          {side && <RegisterSideLedger terms={terms} blind={blind} currency={currency} />}
+          {side && <RegisterSideLedger
+            terms={terms} blind={blind} currency={currency}
+            movements={activeMovements}
+            onUndo={(id) => attempt(() => actions.voidMovement(id))}
+            undoDisabled={session?.status !== 'open'}
+            refusedMovementIds={refusedMovementIds}
+          />}
           {!side && !blind && (
             <View testID="register-panel-expected" className="gap-1">
               <Text className="text-muted-foreground text-sm font-semibold">{t('register_panel.expected_in_drawer')}</Text>
@@ -298,6 +306,7 @@ export function RegisterPanel({
           {!side && !blind && terms?.terminalRefundsOwed && terms.terminalRefundsOwed.count > 0 && <View testID="register-panel-terminal-refunds-owed" className="min-h-11 flex-row items-center justify-between">
             <Text>{t('register.label_count', { label: t('register_panel.refunds_owed'), number: terms.terminalRefundsOwed.count })}</Text>
             <Text className="tabular-nums">{formatMoney({ amount: terms.terminalRefundsOwed.amountMinor, currency })}</Text></View>}
+          {(!side || blind) && <>
           <Button
             testID="register-panel-movements"
             variant="ghost"
@@ -326,6 +335,7 @@ export function RegisterPanel({
                 </Button>
               </View>;
             })}
+          </>}
           {!!error && <Text className="text-destructive">{error}</Text>}
           {lastClosure && (
             <View testID="register-panel-last-closure" className="min-h-11 flex-row items-center justify-between gap-2 border-t border-border pt-3">
