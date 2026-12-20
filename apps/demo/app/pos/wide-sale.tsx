@@ -5,6 +5,7 @@
 // When the tabs overflow, the count cell opens the list as in v2 cart/tabs.tsx:
 // "the list comes out of the strip and covers the cart beside it; the strip stays put".
 // v2 sale-wide.jpg catalogue chrome: search controls, six filter pills and a footer tally with sync.
+// v2 cart/foot.tsx: the outline ⋮ left of Checkout opens Order details (note.jpg), as on the phone sale.
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Stack, useNavigation } from 'expo-router';
@@ -58,7 +59,7 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
     : <View className="flex-1">
       <View testID="wide-sale-cart" className="flex-1">
         {head.row}
-        <Cart sale={sale} orderActions={false} columns={columns} lineEditor="popover" lineCommit="close" showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />
+        <Cart sale={sale} orderActions={false} columns={columns} lineEditor="popover" lineCommit="close" showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} noteSheet={{}} />
         {list}
         {head.dialogs}
       </View>

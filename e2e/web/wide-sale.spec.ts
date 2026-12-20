@@ -174,6 +174,36 @@ test.describe('Wide sale (TU#2851)', () => {
       expect(checkoutBox.y + checkoutBox.height).toBeLessThanOrEqual(stripBox.y + 1);
       expect(checkoutBox.y).toBeGreaterThan(columnBox.y + columnBox.height / 2);
     });
+
+    test(`at ${width} the cart foot has v2's ⋮ Order details left of Checkout`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/wide-sale');
+      await page.getByTestId('product-tile-Shirt').click();
+      const more = page.getByTestId('cart-foot-more');
+      const checkout = page.getByTestId('cart-checkout');
+      await expect(more).toBeVisible();
+      await expect(checkout).toBeVisible();
+      await expect(more).toHaveAccessibleName('Order details');
+
+      const moreBox = (await more.boundingBox())!;
+      const checkoutBox = (await checkout.boundingBox())!;
+      const columnBox = (await page.getByTestId('pos-cart-column').boundingBox())!;
+      expect(moreBox.x + moreBox.width).toBeLessThanOrEqual(checkoutBox.x);
+      expect(Math.abs(moreBox.y + moreBox.height / 2 - (checkoutBox.y + checkoutBox.height / 2))).toBeLessThanOrEqual(1);
+      expect(moreBox.x).toBeGreaterThanOrEqual(columnBox.x);
+      expect(moreBox.y).toBeGreaterThanOrEqual(columnBox.y);
+      expect(moreBox.x + moreBox.width).toBeLessThanOrEqual(columnBox.x + columnBox.width);
+      expect(moreBox.y + moreBox.height).toBeLessThanOrEqual(columnBox.y + columnBox.height);
+
+      await more.click();
+      const sheet = page.getByTestId('order-note-sheet');
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByText('Order details', { exact: true })).toBeVisible();
+      await expect.poll(async () => (await sheet.boundingBox())?.x ?? -1).toBeLessThanOrEqual(1);
+      await expect.poll(async () => (await sheet.boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(-1);
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+    });
   }
 
   test('at 1280 the open-sale strip\'s count cell opens the open-sales list over the cart, as v2', async ({ page }, testInfo) => {
