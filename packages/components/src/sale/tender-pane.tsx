@@ -6,7 +6,7 @@
  * The caption row and the hero figure follow tender-pane.tsx's caption row and AmountFigure (v2 :390-459).
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX, type ReactNode } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
@@ -676,7 +676,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         <Text testID="tender-split-heading" className="text-center text-sm text-muted-foreground">
           {typed ? t('pos_checkout.after_this_payment', { amount: money(restMinor) }) : t('pos_checkout.split_the_rest')}
         </Text>
-        <View testID="tender-split-ways" className="flex-row flex-wrap justify-center gap-2">
+        {/* v2 tender-pane.tsx:783-795 keeps one row that scrolls sideways, never a second row. This supersedes the wrap of #1478. */}
+        <View className="w-full"><ScrollView testID="tender-split-ways" horizontal showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled" contentContainerClassName="grow gap-2">
           {percentSplit === true && pick === null && state.plan === null ? <View className="min-w-28 flex-1">
             <Pressable testID="tender-percent" accessibilityRole="button" disabled={pending} onPress={() => send({ type: 'set-entry-mode', mode: 'percent' })}
               className="min-h-16 items-center justify-center gap-1 rounded-md border border-border bg-card px-2 py-2">
@@ -694,7 +696,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
               <Text className="text-sm text-muted-foreground">{t('pos_checkout.amount_each', { amount: money(evenSplitShareMinor(restMinor, count)) })}</Text>
             </Pressable>
           </View>)}
-        </View>
+        </ScrollView></View>
         {/* A plain button whose label names the action (v2's Pick items / Back to keypad); no aria-pressed, which would contradict the label. */}
         {pickOffered ? <Pressable testID="tender-pick-items" accessibilityRole="button" disabled={pending || hasReturn}
           onPress={() => setPicking(!pickView)} className={cn(button, hasReturn && 'opacity-50', pickView && 'border-primary bg-muted')}>
