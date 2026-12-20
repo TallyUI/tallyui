@@ -813,6 +813,15 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toMatchObject({ orderCreate: 3 });
   });
 
+  it.each([
+    ['2.0.6', false], ['2.0.7-beta.1', false], ['1.10.20', false], ['2.0.7', true], ['2.0.11', true],
+  ])('declares orderPay only from WCPOS 2.0.7: %s', async (wcpos_version, has) => {
+    siteBody = { wcpos_version };
+    const capabilities = await readWooCapabilities(context);
+    if (has) expect(capabilities).toHaveProperty('orderPay', true);
+    else expect(capabilities).not.toHaveProperty('orderPay');
+  });
+
   it.each(['2.0.7-beta.1', '2.0.7+build.1'])('keeps order version 3 for site version %s', async (wcpos_version) => {
     statusBody = { capabilities: ['products_id_fast_path'] };
     siteBody = { wcpos_version };

@@ -58,6 +58,13 @@ Each `cashRoundings` entry on a sale is sent as a fee line `{ name: 'Rounding', 
 
 A tax-exempt sale sends `{ key: 'is_vat_exempt', value: 'yes' }` in `meta_data` immediately after the order UUID. Inclusive and coupon-bearing exempt sales are refused without a request as `tax_exempt_inclusive` and `tax_exempt_coupons`, respectively. For an eligible sale, the transport reads `/status` and `/site` and uses the same gate that declares `taxExempt`; there is no app option to wire. The gate requires stock WCPOS without `order_create_v5`, exclusive prices, and a plain `1.10.N` (N ≥ 20) or `2.0.N` (N ≥ 5). A closed gate refuses the sale as `tax_exempt_unsupported`. A failed read retries the batch (after sign-in if unauthorized); it never refuses the sale. A total that differs from the till’s by even one minor unit rejects the ledger sale with `total_mismatch` before payment; on 1.10 the sale is applied with a `total_mismatch` warning.
 
+## Order pay
+
+`orderPay.read(context, orderId)` reads a fresh order online and returns the WCPOS 2.0.7+ order-pay page, total and web gateways when the page can take the whole payment.
+It can refuse with `unsupported`, `not_found`, `paid`, `not_payable`, `nothing_due`, `not_pos_order`, `ledger_unreadable`, `payment_in_motion`, `till_payment`, `no_link`, `insecure_link`, `foreign_link` or `no_methods`.
+The link's secret order key stays inside `page`. Use `page.withToken(token)` only for the host's frame.
+`capabilities` reports `orderPay: true` from WCPOS 2.0.7. Nothing in the till uses it yet.
+
 ## Customers
 
 On WCPOS 1.10.x, `searchCustomers` uses `GET wcpos/v2/customers` with `role=customer`.

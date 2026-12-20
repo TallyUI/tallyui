@@ -1,0 +1,27 @@
+{
+  "id": 1240,
+  "number": "1240",
+  "status": "pending",
+  "currency": "AUD",
+  "total": "25.00",
+  "customer_id": 7,
+  "created_via": "woocommerce-pos",
+  "date_paid": null,
+  "date_paid_gmt": null,
+  "meta_data": [
+    {
+      "id": 501,
+      "key": "_woocommerce_pos_uuid",
+      "value": "1c2d3e4f-5a6b-4c7d-8e9f-a0b1c2d3e4f5"
+    },
+    {
+      "id": 503,
+      "key": "_wcpos_payments",
+      "value": { "schema": 1, "payments": [] }
+    }
+  ],
+  "links": {
+    "payment": [{ "href": "https://shop.example/wcpos-checkout/order-pay/1240/?pay_for_order=1&key=wc_order_TESTKEYs3cr3t" }],
+    "receipt": [{ "href": "https://shop.example/wcpos-checkout/wcpos-receipt/1240/?key=wc_order_TESTKEYs3cr3t" }]
+  }
+}
