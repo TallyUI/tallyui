@@ -21,6 +21,12 @@ Every row has:
   - `missing`: there is no such screen or control.
   - `not reachable`: no public demo to look at, and for Tally Woo no
     row of the code read covers it (see below).
+  - `done`: the app's own check found the job closed on its main, read
+    from the code and its demo notes. Nobody has put a fresh screenshot
+    beside v2's yet, so it is not `match`.
+  - `disputed`: the same check found the rest of the row closed, and what
+    is left is a difference the app keeps on purpose or a decision has
+    parked. The row names it. It stays open until the front desk rules.
 - a **kind**:
   - `feature`: the cashier cannot do the job, or does it another way;
   - `visual`: the job is the same, but the screen looks or is laid out
@@ -29,7 +35,7 @@ Every row has:
 - a **fix location**: `@tallyui/components` when one shared change reaches
   every app, or the one app (`medusapos`, `vendurepos`) when the shared part
   already exists and the app has not adopted it or the gap is its own.
-- an **owner**, on every open row (`-` on a `match` row), read from the
+- an **owner**, on every open row (`-` on a `match` or `done` row), read from the
   code on main, not from the row text:
   - `host`: every shared part the row needs is on main, so the app
     closes it alone;
@@ -84,32 +90,39 @@ Motion clips are GIFs of a Playwright video:
 
 There are 32 screen sections and 5 motion rows. The counts are per app.
 
-| App | match | close | gap | missing | not reachable |
-|---|---|---|---|---|---|
-| Tally Woo | 0 | 3 | 27 | 2 | 5 |
-| medusapos | 1 | 16 | 15 | 5 | 0 |
-| vendurepos | 1 | 19 | 14 | 3 | 0 |
+| App | match | done | disputed | close | gap | missing | not reachable |
+|---|---|---|---|---|---|---|---|
+| Tally Woo | 0 | 0 | 0 | 3 | 27 | 2 | 5 |
+| medusapos | 1 | 27 | 5 | 2 | 1 | 1 | 0 |
+| vendurepos | 1 | 0 | 0 | 19 | 14 | 3 | 0 |
 
-Rows that are not `match`, by kind:
+Open rows (neither `match` nor `done`), by kind:
 
 | App | feature | visual | motion | open in all |
 |---|---|---|---|---|
 | Tally Woo | 27 | 5 | 5 | 37 |
-| medusapos | 19 | 12 | 5 | 36 |
+| medusapos | 7 | 2 | 0 | 9 |
 | vendurepos | 19 | 12 | 5 | 36 |
 
 Recounted from the rows on 2026-12-20 (1780d1f50): the tables above had
 left out the Partial terminal capture section, one `missing` feature row
 per app. No row's status changed.
 
-Open rows by owner, checked against main on 2026-12-20 (1780d1f50):
+Later that day the medusapos rows moved to what medusapos's own check found
+on its main (ae3558fe, `@tallyui/*` 6.50.0): 27 rows are `done` and 5
+`disputed`. Its 4 shared rows stay open; two of them name the part the app
+has since closed. The check read the code and the app's demo notes. It does
+not show how the motion rows look. The screenshots and clips below, and the
+text under each table, are from before it.
+
+Open rows by owner, recounted on 2026-12-20:
 
 | App | host | shared | open in all |
 |---|---|---|---|
 | Tally Woo | 27 | 10 | 37 |
-| medusapos | 32 | 4 | 36 |
+| medusapos | 5 | 4 | 9 |
 | vendurepos | 32 | 4 | 36 |
-| All | 91 | 18 | 109 |
+| All | 64 | 18 | 82 |
 
 Re-checked against main on 2026-12-19 (856fc9ea1), from the code, not the row
 text: 44 open rows whose shared part is now done on main name the app as
@@ -145,6 +158,10 @@ What changed since 2026-11-10:
 ## Next, by what a cashier notices first
 
 Shared rows first: one fix reaches both apps.
+
+medusapos has since closed its part of this list, except the `disputed`
+points in its rows (2026-12-20). What is left here is for vendurepos and
+Tally Woo.
 
 1. **Category tiles** ([Categories](#categories); visual; each app adopts #823).
    The first screen shows a row of chips. In v2 it is coloured tiles with
@@ -207,9 +224,9 @@ Rows only one app has:
     keypad, at both 1280x800 and 1280x720. Fixed in `@tallyui/primitives`
     (f1748d1b, #867); vendurepos takes the new version.
 14. **medusapos orders, order detail and refund** ([Orders list](#orders-list),
-    [Order detail](#order-detail), [Refund](#refund); medusapos). The app has
-    a "Recent" card list only: no detail and no refund. The Medusa
-    `listOrders` connector unit is merged (9dc9ce38, #540); the app adopts it.
+    [Order detail](#order-detail), [Refund](#refund); medusapos). Done
+    in the app (2026-12-20), except the two `disputed` points in the order
+    detail row.
 15. **vendurepos cart note** ([Cart note](#cart-note); vendurepos). The app
     should adopt the cart note row (#820).
 16. **vendurepos cashier sheet**
@@ -227,7 +244,8 @@ Each app keeps its own audit. All three were last dated 2026-11-10 and were
 read here without changes.
 
 - **medusapos** `AUDIT.md` (and `DEMO-PARITY.md`, 2026-11-16, "1/44 match")
-  disagrees with the demo:
+  disagreed with the demo. Both have been updated since, and the rows below
+  follow them as of 2026-12-20. In November:
   - it says Reports are missing, but there is a Reports screen;
   - it says Theme is missing, but there are ten themes;
   - it says tender has no keypad, but the tender pane has one;
@@ -253,7 +271,7 @@ for a new device.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Connect and saved sites match, but a store behind a Cloudflare challenge fails to connect, the first store is always taken, and there is one local register (rows 3, 4, 134 missing) (code read 23 Nov, rows 1, 2, 3, 4, 134). | host |
-| medusapos | close | feature | medusapos | A demo page with "Enter the demo" (cashier or manager), then a register card on the sale screen. | host |
+| medusapos | done | feature | | The demo sign-in, then the shared `RegisterPicker` and `OpenRegisterCard`. | - |
 | vendurepos | close | feature | vendurepos | A demo card with one "Enter the demo" button; the register opens straight onto an opening-float form. | host |
 
 | v2 | Tally Woo (11-10) | medusapos | vendurepos |
@@ -280,7 +298,7 @@ each platform's own.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | The rail, screen bar and cart header match, but the rail has a fixed width, 640 to 899 px gets the phone layout, taxes always itemise as "Tax n%", and with no outbox the tender reads "Taking payment arrives in the next update" (code read 23 Nov, rows 9, 10, 12, 14, 15, 49, 83, 92, 93). On main (checked 20 Dec 2026): `POSLayout` `breakpoint` sets where the wide layout starts, and `Cart` `taxDisplay="single"` shows one tax line (f20b7d290). | host |
-| medusapos | gap | visual | medusapos | The shell matches v2 (rail, cart table, Checkout, tabs). The tiles are text only, with no photos. | host |
+| medusapos | done | visual | | `Catalogue` with poster tiles and product thumbnails in the tiles and the table. | - |
 | vendurepos | close | visual | `@tallyui/components` | The same shell, with photo tiles. There is a title bar with "Sync now" and "Register ›" over the rail, and the cart column is narrower. | host |
 
 | v2 | medusapos | vendurepos |
@@ -301,7 +319,7 @@ re-read from `sale-phone.jpg`, 19 Dec 2026).
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | visual | Tally Woo | The Products and Cart tab bar and the phone drawer are there; the tab bar has no count animation or haptic (code read 23 Nov, rows 11, 17). | host |
-| medusapos | close | visual | medusapos | Products fill the screen, with a "Cart · 1 item €2.50 ›" bar instead of tabs. The shared bottom tabs are done (#961); the app adopts them. | host |
+| medusapos | done | visual | | The app's own bottom tabs, with the cart count and a "New" badge. | - |
 | vendurepos | close | visual | vendurepos | Products and Cart are tabs at the top, not the bottom. The shared bottom tabs are done (#961); the app passes `tabBar="bottom"`. | host |
 
 | v2 | medusapos | vendurepos |
@@ -319,7 +337,7 @@ Featured, On Sale, Category, Tags, Brands); results stay as tiles.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Search and scan work locally, but search has no debounce or meta keys, there is no Featured or Brands pill, an out-of-stock scan is always refused, there is no BLE, and nothing looks the store up when a search or scan misses (row 53 missing) (code read 23 Nov, rows 52, 53, 56, 57, 59, 60, 61, 62, 63). On main (checked 20 Dec 2026): `Catalogue` `searchDebounceMs` and `searchText` (78b75dd9b), the Featured pill (`getFeatured`, #1419), the Brands pill (26377f65), `DeviceScanControls` for BLE (#1558) and `onCodeMiss` for a miss (56155368c); an out-of-stock scan is refused only under `preventOverselling` (#1575). | host |
-| medusapos | close | feature | medusapos | "Search or scan barcode / SKU" filters the tiles; only an In Stock pill. Every v2 pill is in the shared `ProductFilterBar` (#1352, #1419, d96bfc25, 26377f65); the app adopts them. | host |
+| medusapos | disputed | feature | medusapos | In Stock, On Sale, Tag and Collection pills, and a store lookup on a scan miss. One point is open: no Featured or Brand pill, since Medusa has neither. | host |
 | vendurepos | close | feature | vendurepos | The same, plus a scan button; only an In Stock pill. The shared pills are the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -341,7 +359,7 @@ count ("Clothing · 160 products"), then a breadcrumb.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Browse by categories and tags is there; brands and shortcuts are listed but disabled (row 55 missing) (code read 23 Nov, rows 54, 55). | host |
-| medusapos | gap | visual | medusapos | A row of chips (All products, Bakery, …); no tiles, counts or nesting. | host |
+| medusapos | done | visual | | `Catalogue`'s category tiles and category nav; tiles are the default. | - |
 | vendurepos | gap | visual | vendurepos | The same chips. | host |
 
 | v2 | medusapos | vendurepos |
@@ -359,7 +377,7 @@ to pick the variation.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | close | visual | Tally Woo | Variations in place, as a popover or as expanded rows, with the attribute picker; look not compared (code read 23 Nov, row 58). | host |
-| medusapos | close | visual | medusapos | A "from €10.00" tile opens a list of variants (name, price, stock) over the grid. The shared attribute chips are done (`variant-tile.tsx`, `variation-picker.tsx`); the app adopts them. | host |
+| medusapos | done | visual | | `Catalogue`'s variant tiles and attribute chips. | - |
 | vendurepos | close | visual | vendurepos | The same variant list. The shared chips are the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -377,7 +395,7 @@ button.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | `@tallyui/components`, Tally Woo | The quantity keypad and add or split line are there, but a decimal quantity throws and nothing guards against overselling (rows 66, 67 missing) (code read 23 Nov, rows 65, 66, 67, 69). On main (checked 20 Dec 2026): the overselling guard (#1575, #1646) and decimal quantities on the wire (order.create 16, #2425, #2427, #2429); the decimal keypad (D1-PR4) is still held. | shared |
-| medusapos | close | visual | medusapos | A keypad popover with Remove, Apply and Cancel buttons instead of −, + and trash. The shared −, + and trash keypad is done (#989); the app adopts it. | host |
+| medusapos | done | visual | | The shared keypad popover; Done or a press outside commits. | - |
 | vendurepos | close | visual | vendurepos | The same keypad, with Discount added. The shared keypad is the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -422,7 +440,7 @@ categories and meta, plus a JSON tab
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | The app's lines edit per cell (quantity and price popovers) until it takes the components release with R4's record form (name, SKU, regular price; no categories, meta or JSON tab). The shared form is done (#1565); the app adopts it. | host |
-| medusapos | gap | feature | medusapos | The same. | host |
+| medusapos | done | feature | | The swipe strip's Edit opens the shared `LineRecordEditor`. | - |
 | vendurepos | gap | feature | vendurepos | The same. | host |
 
 **Closes it:** `@tallyui/components` Cart's product-line strip offers Edit
@@ -441,7 +459,7 @@ Discount and Shipping. The fee sheet has a name, an amount in $ or %,
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | The add menu is there, but the fee add form has no percent or includes-tax switch, shipping has no method select, and the misc product has no SKU, virtual, downloadable or categories (code read 23 Nov, rows 73, 74, 75, 92). Virtual and downloadable: the ChargeForm rows are in components (D6-1, #1658); the wire (ADR-099, order.create 14) is carried by connector-woocommerce (`commands/transport.ts:234`). On main (checked 20 Dec 2026): `ChargeForm` `allowPercent` and `amountIncludesTax` (2c680adb4), `shippingMethods` (1387aa1ed) and the misc `sku` (aab706bd3). | host |
-| medusapos | gap | feature | medusapos | The "+" menu holds Misc product, Fee, Discount and Shipping. The fee is a small modal with a name and an EUR amount: no %, no tax. | host |
+| medusapos | disputed | feature | medusapos | The fee takes a percent and an includes-tax switch. One point is open: the shipping form has no store shipping methods. | host |
 | vendurepos | close | feature | vendurepos | "Add charge" expands inline (Fee, Shipping, Custom item), with a name, an amount and tax-class chips; no %. | host |
 
 | v2 | medusapos | vendurepos |
@@ -459,7 +477,7 @@ tab picks from the store's coupons.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Coupon validation is faithful, but coupons are picked from synced ones only with no typed code, and the order discount is a library discount, not v2's server coupon line (code read 23 Nov, rows 76, 77). On main (checked 20 Dec 2026): the Coupon tab applies a typed code (`DiscountForm`, f64c6082c), and connector-woocommerce writes `coupon_lines` (`commands/transport.ts:298`). | host |
-| medusapos | gap | feature | medusapos | A Discount entry in the "+" menu; the cart's ⋮ menu holds Void only. No coupon code anywhere. | host |
+| medusapos | done | feature | | `DiscountForm`'s Coupon tab, with the store's coupons or a typed code. | - |
 | vendurepos | gap | feature | vendurepos | "Order discount" (Percent or Amount) inline; no coupon code. | host |
 
 | v2 | medusapos | vendurepos |
@@ -479,7 +497,7 @@ store's customers, with an address button beside it.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Customer search is online only, so no customer can be picked offline, and the cart customer's billing and shipping cannot be edited (row 81 missing) (code read 23 Nov, rows 79, 81). | shared |
-| medusapos | close | visual | medusapos | "Customer: Guest" opens a modal with a search and "New customer". The shared `CustomerDropdown` is done; the app adopts it. | host |
+| medusapos | done | visual | | `CustomerDropdown`, with Edit address. | - |
 | vendurepos | close | visual | vendurepos | The search opens inline above the cart, with "New customer". The shared dropdown is the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -496,7 +514,7 @@ phone, and billing and shipping addresses.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Name, email and phone; no addresses (code read 23 Nov, row 80). | host |
-| medusapos | close | feature | medusapos | A "New customer" modal: first and last name, email, phone; no addresses. The shared form's addresses are done (#1035); the app adopts them. | host |
+| medusapos | done | feature | | `CustomerForm` with the app's own billing and shipping address fields; state or province is free text. | - |
 | vendurepos | close | feature | vendurepos | The same short form, inline. The shared addresses are the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -518,7 +536,7 @@ are done (a95ffbf7; `customer-form.tsx` with `AddressEditor`).
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | The order note is there, but the Order details sheet holds Note, Void, Print and Close only, with no hand-over or custom fields, no tax exempt and no save to the server (rows 85, 88 missing) (code read 23 Nov, rows 85, 86, 87, 88). | shared |
-| medusapos | close | feature | medusapos | An "Order note" field over the cart lines; no hand-over, tax exempt or sync. | shared |
+| medusapos | close | feature | medusapos | The app's own note sheet now has the note, custom fields, print, void and JSON. The hand-over block is the shared part still open. | shared |
 | vendurepos | missing | feature | vendurepos | "Order details" holds only Void and Close; no note. | shared |
 
 | v2 | medusapos | vendurepos |
@@ -540,7 +558,7 @@ a count and a "+" for a new one.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Tabs, ages and a new order are there, but open orders are local to this device, with no server pos-open orders (code read 23 Nov, row 89). | shared |
-| medusapos | close | visual | medusapos | Tabs under the cart with a "+", plus a parked-sales chip; no ages. The shared tab ages are done (#863); the app adopts them. | host |
+| medusapos | done | visual | | `OpenSaleTabs`, with the age warning on. | - |
 | vendurepos | close | visual | vendurepos | Tabs under the cart plus "Parked (1)" over the cart. The shared tabs are the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -561,7 +579,7 @@ a count and a "+" for a new one.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo, `@tallyui/connector-woocommerce` | The cash keypad, quick-cash chips, change and slow-save notice are there, but the tender is two hard-coded tiles (cash and a typed card reference), with no store gateways, order-pay webview, readers, tips or pay later, no rounded due at 4.2.0, and a hard-coded order status (rows 95, 96, 103, 104, 106, 110 missing) (code read 23 Nov, rows 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 106, 110, 112, 113, 114). | shared |
-| medusapos | gap | visual | medusapos | Tender sits inside the cart column: Cash and Card terminal, chips, a keypad, "Take", then a separate "Complete sale" and Back. There is no ledger beyond "No payments yet". The shared layout, ledger and one-step completion are done (below); the app adopts them. | host |
+| medusapos | disputed | visual | medusapos | The pane covers the products and the cart is the payments ledger, as v2. One point is open: Take and Complete sale stay two steps (`completeOnPaid` is not passed), by a front desk decision of 2026-12-11. | host |
 | vendurepos | gap | visual | vendurepos | The same pane across the full width. The shared pieces are the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -633,7 +651,7 @@ and a leg can be voided.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo, `@tallyui/connector-woocommerce` | Split by ways and by percent is there, but the ledger needs a store that reports `order_payments_list`, a cancelled payment is only written to a local journal, and split by items is not mounted (row 109 missing) (code read 23 Nov, rows 107, 108, 109, 111). | shared |
-| medusapos | missing | feature | medusapos | There is no Split control on the tender pane. The shared Split is done (#894); the app adopts it. | host |
+| medusapos | done | feature | | The tender pane's Split: by ways, by percent and by items through the picker. The chips and the one-row ways strip of #2969 come with the release after 6.50.0. | - |
 | vendurepos | missing | feature | vendurepos | There is no Split control, although the demo card says "Split a payment". The shared Split is the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -652,7 +670,7 @@ Download PDF and Print.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Store templates, zoom, email with its offline queue and order sync are there, but every print is the browser dialog, with no printer switcher, PDF or real printer output, and no logo or QR outside store templates (rows 118, 120, 126 missing) (code read 23 Nov, rows 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126). On main (checked 20 Dec 2026): the printer switcher (#1033), Download PDF (#1150) and ESC/POS output (`packages/pos/src/print/escpos`). | host |
-| medusapos | gap | feature | medusapos | A centred card with "Email receipt", "Print receipt" and "New sale". No preview, template or PDF. The shared `ReceiptSheet` has them all (below); the app adopts it. | shared |
+| medusapos | gap | feature | medusapos | The app's own paid screen now has the preview with zoom, Download PDF, an email queue, and template and printer pickers. Email through `@tallyui/connector-medusa` is the shared part still open. | shared |
 | vendurepos | gap | feature | vendurepos | A receipt in the cart column with "Print receipt" and "New sale". No email, template or PDF. The shared sheet is the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -677,7 +695,7 @@ history.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | A table with day headings, paging, search, scan and tap-to-filter, but fetched online a page at a time, with six columns, no payment-method or register pill and no sort (row 144 missing) (code read 23 Nov, rows 142, 143, 144, 145, 146, 147, 148, 149). The shared Payment Method and Register pills (#737, `order/order-filter-bar.tsx`) and the sortable `OrderTable` (#1648) are done; the app adopts them. | host |
-| medusapos | gap | feature | medusapos | A "Recent" card list of this till's sales only ("No sales yet" until one is made). | host |
+| medusapos | done | feature | | The store's orders from `listOrders`, with `OrderFilterBar` and the app's own table. | - |
 | vendurepos | close | feature | vendurepos | An "All orders / This till" table with Status, Customer, Cashier, register and Date filters. There is no payment-method filter. connector-vendure lists no `orderFilters` (`store-orders.ts:152`; checked 20 Dec 2026). | shared |
 
 | v2 | medusapos | vendurepos |
@@ -702,7 +720,7 @@ payments, plus Delete, Refund, Sync, Close, Receipt and Re-open.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | The View tab shows items, totals, payments, refunds and the customer, with print and per-order sync, but there is no Edit or JSON tab and no re-open, delete, invoice actions or edit (rows 154, 155, 156, 157 missing) (code read 23 Nov, rows 130, 150, 151, 152, 153, 154, 155, 156, 157, 158). | host |
-| medusapos | missing | feature | medusapos | A "Recent" card does not open. | host |
+| medusapos | disputed | feature | medusapos | `OrderDetail` with Re-open, Receipt, Refund and Sync. Two points are open: no Edit tab (the app offers Re-open instead) and no Delete (Medusa has no order delete). | host |
 | vendurepos | close | feature | vendurepos | A full page with lines, totals and paid, "Refund items", "Receipt" and "Back to orders". No Re-open or Sync. | host |
 
 | v2 | medusapos | vendurepos |
@@ -725,7 +743,7 @@ Process Refund.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | missing | feature | Tally Woo, `@tallyui/connector-woocommerce` | The app imports no refund code, though the library has the form, and the connector has no refund write; only refunded orders display (code read 23 Nov, rows 131, 132, 133). | shared |
-| medusapos | missing | feature | medusapos | There is no order to refund from. | host |
+| medusapos | done | feature | | `RefundModal`, opened from the order. | - |
 | vendurepos | close | feature | vendurepos | Inline on the order page: a quantity per item, a restock switch, a reason, Refund and Cancel. There is no custom amount. | host |
 
 | v2 | medusapos | vendurepos |
@@ -743,7 +761,7 @@ billing address, date created) and an add button.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | A customers table with server search and an add form, but one server page only, fewer columns, a four-field add form, and rows that cannot be opened or edited (row 170 missing) (code read 23 Nov, rows 167, 168, 169, 170, 171). | host |
-| medusapos | gap | feature | medusapos | A Customers screen that stays empty until a search, plus "Add customer". | host |
+| medusapos | done | feature | | The app's own list: it fills on open and pages with Load more. | - |
 | vendurepos | close | feature | vendurepos | A customers table with search (#822). | host |
 
 | v2 | medusapos | vendurepos |
@@ -762,7 +780,7 @@ switch, variations and prices, edited in place.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | A read-only products table with search, scan and count, but no inline price, sale price or stock edit and no edit dialog, with fewer columns, sorts and filter chips (rows 160, 161, 162 missing) (code read 23 Nov, rows 159, 160, 161, 162, 163, 164, 165, 166). connector-woocommerce has no `productEdit` (connector-medusa and connector-vendure do; checked 20 Dec 2026). | shared |
-| medusapos | gap | feature | medusapos | Only the sale screen's "Table" view, read-only. The shared Products screen is done (#945 and the rest below); the app adopts it and writes stock through its own API. | host |
+| medusapos | done | feature | | `ProductTable` with the edit sheet; writes go through `connector-medusa`. | - |
 | vendurepos | gap | feature | vendurepos | The same read-only table view. The shared screen is the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -805,7 +823,7 @@ coins", and "Close & print".
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | The denomination count with over and short and session sync are there, but a close over the variance threshold is refused with nowhere to approve, and closures have no recount (row 139 missing) (code read 23 Nov, rows 138, 139, 140, 141). | host |
-| medusapos | close | visual | medusapos | A grid of notes and coins first, with "Back to selling" and "Close register"; no keypad-first count. The shared keypad-first count, note and "Close & print" are done (#948, `register/register-count.tsx`); the app adopts them. | host |
+| medusapos | done | visual | | `RegisterCount`, and `RecountSheet` on a closure. | - |
 | vendurepos | close | visual | vendurepos | The same count. The shared count is the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -831,7 +849,7 @@ Where-sold cards, and Print summary.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Periods, presets, compare and the hourly chart are there, but reports cover this device only, count rejected and pending sales, subtract no refunds, and have no Brands or Refunds cards or panels (code read 23 Nov, rows 176, 177, 178, 179, 180). | host |
-| medusapos | close | visual | medusapos | The same layout of hero and cards, with fewer cards. The shared cards and panels are done (unit 26, below); the app adopts them. | host |
+| medusapos | done | visual | | `SalesCards`; a card opens the app's own panel, with CSV and print. No Brands card, since Medusa has no product brand. | - |
 | vendurepos | close | visual | vendurepos | The same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -849,7 +867,7 @@ Left out of the Orders panel: v2's "Rung up later" badge on a late order (`order
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | visual | Tally Woo | Light, dark and system, ten themes, fonts and Scale are there; there is no icon-set choice (code read 23 Nov, rows 19, 20). On main (checked 20 Dec 2026): icon sets in `DisplaySettings` (#1604). | host |
-| medusapos | close | visual | medusapos | Theme with the ten themes; no Scale or icon set. | host |
+| medusapos | done | visual | | Scale, icon sets and fonts in the app's own settings screen. | - |
 | vendurepos | close | visual | vendurepos | General (prices, quick discounts, products per row) and Theme; no Scale. | host |
 
 | v2 | medusapos | vendurepos |
@@ -868,7 +886,7 @@ templates.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Network printer profiles and a printer per template are saved, then never used at print, with no code page, columns or cut; auto print opens the browser dialog, and there is no discovery, test print or setup report (row 128 missing) (code read 23 Nov, rows 124, 127, 128). On main (checked 20 Dec 2026): `PrinterForm` code page and columns (999bccc90) and discovery (`onDiscover`, #2100), and `PrintingSettings` test print and setup report (`onTest`, `onCopySetupReport`, 508526191). | host |
-| medusapos | missing | feature | medusapos | Settings has Store, Register, Scanner, Theme and Danger zone; no printing. The shared `PrintingSettings` is done (#941); the app adopts it. | host |
+| medusapos | disputed | feature | medusapos | A Printing section with `PrinterForm`: test print, open drawer, code page and width. Two points are open: USB and Bluetooth discovery, and the setup report, both parked by the front desk on 2026-12-11. | host |
 | vendurepos | gap | feature | vendurepos | Printing holds one "Print after each sale" switch. The shared section is the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -886,7 +904,7 @@ length, prefix and suffix, sound, direct connection, and a test field.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Thresholds, prefix, suffix, sound and the test panel are there; no BLE, keyboard register flow, device chooser or reset notice (code read 23 Nov, row 42). | host |
-| medusapos | close | feature | medusapos | Scanner: average time per key, minimum characters and a test field; no prefix, suffix or sound. The shared section has prefix, suffix and the Sound section (#943, #1563, `settings/barcode-sound-section.tsx`); the app adopts them with its own sound player. | host |
+| medusapos | done | feature | | `BarcodeScanningSettings` with prefix, suffix and the Sound section. | - |
 | vendurepos | close | feature | vendurepos | Scanner: minimum length, prefix, suffix, sounds and a test field; no key timing. The shared section has the key-timing threshold (#943); the app adopts it. | host |
 
 | v2 | medusapos | vendurepos |
@@ -917,7 +935,7 @@ merged (#825–#827).
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Sales today, the drawer, "Hand the till to" and Sign out are there, but there is no store or register switch or open-carts count, though the library sheet has those rows (row 6 missing) (code read 23 Nov, rows 5, 6). | host |
-| medusapos | close | feature | medusapos | Sales today, the drawer, "Hand the till to the next cashier" and Sign out; no store switch. | host |
+| medusapos | done | feature | | `CashierSheet`, with Hand the till to. | - |
 | vendurepos | gap | feature | vendurepos | The email, the store and Sign out only. | host |
 
 | v2 | medusapos | vendurepos |
@@ -941,7 +959,7 @@ pill; search and sales carry on.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | close | visual | Tally Woo | The online, offline and unreachable toasts, the pill and the session hold banner are there (code read 23 Nov, rows 23, 24). | host |
-| medusapos | gap | feature | medusapos | Search carries on, but nothing says the till is offline: the footer keeps "Sales are up to date". The shared toast and Offline pill exist (below); the app adopts them. | host |
+| medusapos | done | feature | | The app's own "Device went offline" toast, after 5 seconds as in v2, and an Offline state in the header. | - |
 | vendurepos | gap | feature | vendurepos | The same; no indicator. | host |
 
 | v2 | medusapos | vendurepos |
@@ -988,7 +1006,7 @@ an "added to cart" toast slides in.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | not reachable | motion | | No table row states this animation's presence or absence in code (code read 23 Nov, no covering row). | host |
-| medusapos | gap | motion | medusapos | No press state, no count badge, no toast; the line just appears. The shared pieces are done (below); the app adopts them. | host |
+| medusapos | done | motion | | The shared press state and count badge, with the app's own added toast. | - |
 | vendurepos | gap | motion | vendurepos | A count badge and a toast; no press state. The shared press veil is done (below); the app adopts it. | host |
 
 | v2 | medusapos | vendurepos |
@@ -1013,7 +1031,7 @@ aware). Open-order tabs themselves do not animate: the only tab motion is the
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | not reachable | motion | | No table row states this animation's presence or absence in code (code read 23 Nov, no covering row). | host |
-| medusapos | gap | motion | medusapos | A line pops in; Remove makes it vanish. The shared enter pulse, leave collapse and swipe are done (below); the app takes the version that carries them. | host |
+| medusapos | done | motion | | The shared `Cart` rows: add pulse, leave collapse and swipe. | - |
 | vendurepos | gap | motion | vendurepos | The same. | host |
 
 The same clips as above (add, then remove the line).
@@ -1036,7 +1054,7 @@ sheet slides from the right, and Escape closes it.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | not reachable | motion | | No table row states this animation's presence or absence in code (code read 23 Nov, no covering row). | host |
-| medusapos | gap | motion | medusapos | Add Fee is a centred modal; the modal and the register sheet appear and go with no slide. The shared sheet and dialog slide is in `@tallyui/components` (`ui/dialog/motion.ts`). | host |
+| medusapos | done | motion | | Add Fee is a side sheet; the shared dialog motion draws the slide. | - |
 | vendurepos | gap | motion | vendurepos | The register sheet appears with no slide; Add charge expands inline. The shared slide is the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -1061,7 +1079,7 @@ Customers → Sale.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | not reachable | motion | | No table row states this animation's presence or absence in code (code read 23 Nov, no covering row). | host |
-| medusapos | gap | motion | medusapos | Screens swap at once; an empty list shows until the data comes; no skeletons. The shared skeletons, column fades and category deal are done (progress above); the app adopts them. | host |
+| medusapos | done | motion | | Skeletons on Products, Orders, Customers and Coupons; the shared column fades and category deal. | - |
 | vendurepos | gap | motion | vendurepos | The same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -1076,7 +1094,7 @@ the products stay visible behind it.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | not reachable | motion | | No table row states this animation's presence or absence in code (code read 23 Nov, no covering row). | host |
-| medusapos | close | motion | medusapos | The popover opens beside the line and the till stays visible. The recording shows no open animation; that part is done in the library (see below), and medusapos gets it with the `@tallyui/components` version that carries it. | host |
+| medusapos | done | motion | | The shared popover fade (`POPOVER_MOTION`). | - |
 | vendurepos | gap | motion | vendurepos | The popover opens low on the left. A white backdrop blanks the products grid and the cart below the popover's top edge, at 1280x800 and at 1280x720. This confirms the Steward's report. | host |
 
 | | v2 | medusapos | vendurepos |
