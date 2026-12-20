@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import type { AddressEditorValue } from '../customer/address-editor';
 import { addressName } from '../customer/address-name';
 import { useIntlLocale, useT } from '../i18n';
@@ -35,9 +35,14 @@ export function CheckoutTitle({ order, locale, hour12, now = new Date(), testID 
     rest.push(created.toLocaleTimeString(locale ?? appLocale, { hour: '2-digit', minute: '2-digit', hour12 }));
   }
   const separator = t('common.detail_separator');
-  // Only the reference is bold, as in v2's title (#1954); the rest is normal weight.
-  return <Text testID={testID} role="heading" aria-level={2} className="px-3 py-2 text-sm text-foreground">
-    <Text className="font-semibold">{orderReference(order)}</Text>
-    {`${separator}${rest.join(separator)}`}
-  </Text>;
+  // v2's stilled cart header: a ruled row, py-2 around a 44 px line; the reference semibold in the
+  // foreground, the rest muted, all at body size (#1954 kept: only the reference is bold).
+  return <View className="border-b border-border px-3 py-2">
+    <View className="min-h-11 justify-center">
+      <Text testID={testID} role="heading" aria-level={2} className="text-base text-muted-foreground">
+        <Text className="font-semibold text-foreground">{orderReference(order)}</Text>
+        {`${separator}${rest.join(separator)}`}
+      </Text>
+    </View>
+  </View>;
 }
