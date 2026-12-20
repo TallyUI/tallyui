@@ -93,7 +93,7 @@ There are 32 screen sections and 5 motion rows. The counts are per app.
 | App | match | done | disputed | close | gap | missing | not reachable |
 |---|---|---|---|---|---|---|---|
 | Tally Woo | 0 | 0 | 0 | 3 | 27 | 2 | 5 |
-| medusapos | 1 | 27 | 5 | 2 | 1 | 1 | 0 |
+| medusapos | 1 | 28 | 5 | 1 | 1 | 1 | 0 |
 | vendurepos | 1 | 0 | 0 | 19 | 14 | 3 | 0 |
 
 Open rows (neither `match` nor `done`), by kind:
@@ -101,7 +101,7 @@ Open rows (neither `match` nor `done`), by kind:
 | App | feature | visual | motion | open in all |
 |---|---|---|---|---|
 | Tally Woo | 27 | 5 | 5 | 37 |
-| medusapos | 7 | 2 | 0 | 9 |
+| medusapos | 7 | 1 | 0 | 8 |
 | vendurepos | 19 | 12 | 5 | 36 |
 
 Recounted from the rows on 2026-12-20 (1780d1f50): the tables above had
@@ -109,9 +109,10 @@ left out the Partial terminal capture section, one `missing` feature row
 per app. No row's status changed.
 
 Later that day the medusapos rows moved to what medusapos's own check found
-on its main (ae3558fe, `@tallyui/*` 6.50.0): 27 rows are `done` and 5
-`disputed`. Its 4 shared rows stay open; two of them name the part the app
-has since closed. The check read the code and the app's demo notes. It does
+on its main (ae3558fe, `@tallyui/*` 6.50.0): 28 rows are `done` and 5
+`disputed`. Its 3 shared rows stay open; two of them name the part the app
+has since closed. The price row lost its shared part on all three apps the
+same day, since v2 does not apply the price as you type. The check read the code and the app's demo notes. It does
 not show how the motion rows look. The screenshots and clips below, and the
 text under each table, are from before it.
 
@@ -119,18 +120,17 @@ Open rows by owner, recounted on 2026-12-20:
 
 | App | host | shared | open in all |
 |---|---|---|---|
-| Tally Woo | 27 | 10 | 37 |
-| medusapos | 5 | 4 | 9 |
-| vendurepos | 32 | 4 | 36 |
-| All | 64 | 18 | 82 |
+| Tally Woo | 28 | 9 | 37 |
+| medusapos | 5 | 3 | 8 |
+| vendurepos | 33 | 3 | 36 |
+| All | 66 | 15 | 81 |
 
 Re-checked against main on 2026-12-19 (856fc9ea1), from the code, not the row
 text: 44 open rows whose shared part is now done on main name the app as
 their fix location, with the PR or path in the row or its Closes it. Their
 status is unchanged, since a status scores what each app's demo shows and
 only a fresh screenshot moves it. 14 open rows still name a shared package,
-each for a part still open there (for example applying the price as you type,
-partial-as-tender, connector writes).
+each for a part still open there (for example partial-as-tender, connector writes).
 
 What changed since 2026-11-10:
 
@@ -407,15 +407,15 @@ Apply are done (42e15170, #989, `line-popover.tsx`; demo `?commit=close`, #1785)
 
 ## Cart line: price and discount
 
-**v2:** the price opens a keypad with −5%, −10% and −15%. The keypad applies
-as you type, and the old price shows struck through. There is no separate
-line-discount form.
+**v2:** the price opens a keypad with −5%, −10% and −15%. ✓, Enter or a press
+outside writes the new price, and the old one shows struck through; typing
+alone changes nothing on the line. There is no separate line-discount form.
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | close | visual | `@tallyui/components` | The price keypad with quick-discount keys is the library's line popover; look not compared (code read 23 Nov, row 69). | shared |
-| medusapos | close | visual | `@tallyui/components` | The same keypad and quick discounts, plus Discount, Apply and Cancel buttons. | shared |
-| vendurepos | close | visual | `@tallyui/components` | The same. | shared |
+| Tally Woo | close | visual | Tally Woo | The price keypad with quick-discount keys is the library's line popover; look not compared (code read 23 Nov, row 69). v2's commit on close is `lineCommit="close"`. | host |
+| medusapos | done | visual | | The shared keypad popover with `lineCommit="close"`: no Apply or Cancel, and Done or a press outside writes the price. | - |
+| vendurepos | close | visual | vendurepos | On 17 Nov: the keypad and quick discounts, plus Discount, Apply and Cancel buttons. The app takes v2's commit on close with `lineCommit="close"`. | host |
 
 | v2 | medusapos | vendurepos |
 |---|---|---|
@@ -425,9 +425,11 @@ line-discount form.
 `commit="close"` the popover is v2's grow keypad, and Done or a press outside
 writes the price (42e15170, #989; `packages/components/src/sale/line-popover.tsx:54`),
 which the apps take by passing it. The old price struck through is done on the
-line (`packages/components/src/cart/cart-line.tsx:87`). Still open, so the rows
-keep `@tallyui/components`: the line does not change while the cashier types,
-as v2's does (re-checked 19 Dec 2026). Applying as you type is `new`; see also
+line (`packages/components/src/cart/cart-line.tsx:87`). Nothing shared is
+open. This map used to say that v2's line changes while the cashier types; it
+does not (read 20 Dec 2026): v2's price keypad calls `onChange` only when it
+closes, and its own test pins that (`packages/components/src/price-keypad` in
+the WCPOS monorepo). See also
 [Motion: price keypad over the till](#motion-price-keypad-over-the-till).
 
 ## Cart line: edit the whole line
