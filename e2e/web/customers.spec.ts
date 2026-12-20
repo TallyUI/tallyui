@@ -9,11 +9,11 @@ let errors: string[] = [];
 const DEMO = readFileSync('apps/demo/app/pos/customers.tsx', 'utf8');
 const TOTAL = (DEMO.slice(DEMO.indexOf('const ROWS'), DEMO.indexOf('];', DEMO.indexOf('const ROWS'))).match(/\['/g) ?? []).length;
 
-// At 1280 wide the list is v2's table. It starts 133 px down, inside the card; under the card is the 34 px count caption.
+// At 1280 wide the list is v2's table. It starts 69 px down, inside the card; under the card is the 34 px count caption.
 // Its 38 px head and ten rows (93 px with a four-line address, 112 px with five) are 1039 px tall. The list loads its next
-// page at once while the rows come within a tenth of its height of filling it (#1881): from 1177 high (a 945 px list) page
+// page at once while the rows come within a tenth of its height of filling it (#1881): from 1113 high (a 945 px list) page
 // 2 loads at once. Before its first layout the list goes by the window's width, so at 1280 the first frame is already the
-// table. At 640 the list is 408 px: the table overflows it by 631 px, more than 40.8, so 10, 20, 25 come by scrolling.
+// table. At 640 the list is 472 px: the table overflows it by 567 px, more than 47.2, so 10, 20, 25 come by scrolling.
 // customers-fill.spec.ts covers the rows-fit case at 1300.
 test.use({ viewport: { width: 1280, height: 640 } });
 test.beforeEach(async ({ page }) => {
@@ -238,7 +238,8 @@ test.describe('phone 360', () => {
 });
 
 test.describe('narrow', () => {
-  test.use({ viewport: { width: 600, height: 640 } });
+  // Without a title bar the list at 640 high has room for its first ten rows and loads page 2 at once (#1881), so this window is 560 high.
+  test.use({ viewport: { width: 600, height: 560 } });
   test('(E2) at 600 wide the list keeps its rows and draws no table head', async ({ page }) => {
     await expect(page.getByTestId('customers-list-head')).toHaveCount(0);
     await expect(page.locator(ROWS)).toHaveCount(10);

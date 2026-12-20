@@ -4,7 +4,7 @@ import { parityShot } from './parity-shot';
 const DIR = 'docs/v2-parity/screens/tallyui/customers';
 const ROWS = '[data-testid^="customers-list-row-"]';
 
-// #1881: at 1280x1300 the list has 1068 px inside its card, above the count caption, so both the first-paint list (570 px)
+// #1881: at 1280x1300 the list has 1132 px inside its card, above the count caption, so both the first-paint list (570 px)
 // and v2's table (1039 px for its head and first ten rows) fit, and page 2 loads at once whichever look asks first (#2009).
 // Twenty rows (2041 px) overflow, so the third page waits for a scroll.
 test.use({ viewport: { width: 1280, height: 1300 } });
