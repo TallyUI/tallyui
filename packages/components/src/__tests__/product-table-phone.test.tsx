@@ -188,15 +188,16 @@ describe('ProductTable phone layout', () => {
     expect(within(row('beanie')).queryByRole('img')).toBeNull();
   });
 
-  function TableWithOpen() {
+  type OpenProps = Pick<ProductTableProps, 'onSelect'> & { renderOpen?: ProductTableColumn['render'] };
+  function TableWithOpen({ onSelect, renderOpen }: OpenProps) {
     const open: ProductTableColumn = {
       id: 'open', header: 'Actions', hideHeader: true, width: 60, listTrailing: true,
-      render: (doc) => <Text testID={'open-' + doc.id}>›</Text>,
+      render: renderOpen ?? ((doc) => <Text testID={'open-' + doc.id}>›</Text>),
     };
-    return <ProductTable testID="products" layout="auto" items={[beanie, tee]} columns={[...useProductsScreenColumns(), open]} />;
+    return <ProductTable testID="products" layout="auto" items={[beanie, tee]} columns={[...useProductsScreenColumns(), open]} onSelect={onSelect} />;
   }
-  const renderTableWithOpen = () => render(
-    <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}><TableWithOpen /></ConnectorProvider>,
+  const renderTableWithOpen = (props: OpenProps = {}) => render(
+    <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}><TableWithOpen {...props} /></ConnectorProvider>,
   );
 
   it('PP-L1: a listTrailing column draws its cell at the end of each phone row, after the price and stock', () => {
@@ -220,6 +221,19 @@ describe('ProductTable phone layout', () => {
     expect(screen.queryByTestId('product-table-list')).toBeNull();
     expect(screen.getAllByTestId('open-beanie')).toHaveLength(1);
     expect(screen.queryAllByTestId(/^product-list-trailing-/)).toHaveLength(0);
+  });
+
+  it('PP-L4: selectable phone rows skip listTrailing cells', () => {
+    renderTableWithOpen({ onSelect: vi.fn() });
+    expect(screen.getByTestId('product-table-list')).toBeDefined();
+    expect(screen.queryAllByTestId(/^product-list-trailing-/)).toHaveLength(0);
+    expect(screen.queryByTestId('open-beanie')).toBeNull();
+  });
+
+  it('PP-L5: a listTrailing cell gets a wrapper only in rows where it draws', () => {
+    renderTableWithOpen({ renderOpen: (doc) => doc.id === 'beanie' ? null : <Text>›</Text> });
+    expect(within(row('beanie')).queryByTestId('product-list-trailing-open')).toBeNull();
+    expect(within(row('tee')).getAllByTestId('product-list-trailing-open')).toHaveLength(1);
   });
 });
 

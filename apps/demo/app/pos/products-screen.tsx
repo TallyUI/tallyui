@@ -71,6 +71,7 @@ function Table() {
   // chevron is drawn disabled, as v2 draws it for a cashier who cannot edit products; /pos/products-edit opens a sheet.
   const openColumn = useMemo<ProductTableColumn>(() => ({
     id: 'open', header: t('common.actions'), hideHeader: true, width: 60, align: 'center',
+    listTrailing: true,
     render: (doc) => (
       <IconButton size="sm" disabled testID={'products-open-' + doc.id} accessibilityLabel={'Open ' + doc.title}>
         <View className="text-muted-foreground"><ChevronRightIcon size={18} className="text-muted-foreground" /></View>

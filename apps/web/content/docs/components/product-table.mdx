@@ -67,7 +67,7 @@ Each column has a stable `id`, a `header` label and a `render(doc)` function. Op
 
 `align` (`'left'`, `'center'` or `'right'`) places the head and the cells together; the default Price column is right-aligned. `hideHeader` draws no head label while `header` stays the head's accessible name, for an image column.
 
-`listTrailing` also draws the column's cell at the end of each phone row (`layout="list"`, or `"auto"` under 768 px), after the price and stock. The Products screen sets it on its open chevron column, as v2's phone row ends with that chevron. Other columns stay out of the phone rows.
+`listTrailing` also draws the column's cell at the end of each phone row (`layout="list"`, or `"auto"` under 768 px), after the price and stock. With `onSelect`, the row draws its own chevron and skips these cells so it never holds a second press target. The Products screen sets it on its open chevron column, as v2's phone row ends with that chevron. Other columns stay out of the phone rows.
 
 Heads are one line and 44 px tall; cells are padded `px-3 py-1.5`, WCPOS v2's table.
 
