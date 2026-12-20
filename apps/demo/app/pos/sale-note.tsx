@@ -18,8 +18,8 @@ const entries = catalogueEntries([
 function Sale() {
   const phone = useIsPhone();
   // ?void=1 gives the cart a checkout action, so the ⋮ is a menu (Order details, Void).
-  const { void: voidParam } = useLocalSearchParams<{ void?: string }>();
-  // v2 screens/v2/note.jpg: Order details carries the Tax exempt switch and Custom fields under the note.
+  const { void: voidParam, handover } = useLocalSearchParams<{ void?: string; handover?: string }>();
+  // v2 screens/v2/note.jpg: ?handover=1 shows Hand over under the note, before the Tax exempt switch and Custom fields.
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 7, taxExempt: true } });
   const [printRequested, setPrintRequested] = useState(false);
   const [voidRequested, setVoidRequested] = useState(false);
@@ -38,6 +38,7 @@ function Sale() {
     <Cart sale={sale} showTotal={false} checkout={voidParam === '1'
       ? { onCheckout: () => {}, actions: [{ label: 'Void', destructive: true, onPress: () => setVoidRequested(true) }] }
       : { onCheckout: () => {} }} noteSheet={{ customFields: true, json: true, onPrint: () => setPrintRequested(true),
+        handOver: handover === '1' ? { status: 'POS - Open', cashier: 'Brenda Walsh', store: 'US Store', register: 'Front Counter' } : undefined,
         actions: <Button variant="outline-destructive" className={phone ? 'w-full' : 'h-11'} testID="sale-note-void" onPress={() => setVoidRequested(true)}>
           <UiText>Void</UiText>
         </Button>,
