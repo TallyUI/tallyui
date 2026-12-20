@@ -18,6 +18,7 @@ import { wooPaymentMethods } from './payment-methods';
 import { wooReceiptTemplates } from './receipt-templates';
 import { wooSettleRefusedOrder } from './commands/settle';
 import { wooOrderEdit } from './order-edit';
+import { wooProductEdit } from './product-edit';
 import { version } from '../package.json';
 
 /** One part of X-WCPOS-Client as WCPOS keeps it: lowercase [a-z0-9._-], at most 32 characters. */
@@ -95,6 +96,7 @@ const wooConnectorParts = {
   settleRefusedOrder: wooSettleRefusedOrder,
   // WCPOS wcpos/v2/push/orders update, one field per call (ADR-100).
   orderEdit: wooOrderEdit,
+  productEdit: wooProductEdit,
 
   auth: {
     type: 'WCPOS token',

@@ -17,6 +17,8 @@ Connects to WooCommerce stores via the REST API. Supports WooCommerce v3 API and
 
 **Auth:** Consumer Key + Consumer Secret (Basic Auth)
 
+**Product edit:** on WCPOS 2.0.4 or later, `productEdit` changes the regular price and the sale price of a simple product or a variation. An edit that would leave the sale price at or above the regular price is refused, and nothing is written. A scheduled sale price, the prices of other product types and every other product field cannot be edited.
+
 **Built on it:** [tallyui-woocommerce](https://github.com/wcpos/tallyui-woocommerce) · [live demo](https://tallyui-woocommerce.vercel.app)
 
 ### MedusaJS

@@ -82,6 +82,14 @@ on the till") on an order whose POS sale was completed. When Cancelled is unavai
 "Can't check payments", a pending or authorized row gives "Payment in progress. Finish or cancel it first.", and other
 evidence of money gives "Refund the payment first".
 
+`productEdit` (WCPOS 2.0.4+) reads a simple product or a variation, with the store's currency and tax setting, through
+`GET wcpos/v2/products` or `GET wcpos/v2/variations`, and writes one price per call with an `update` push to
+`POST wcpos/v2/push/products` or `push/variations`, keyed by `_woocommerce_pos_uuid` and `_rxdb_revision`. It covers
+`basePrice` (`regular_price`) and `salePrice` (`sale_price`; `null` clears it). An edit that would leave the sale price at
+or above the regular price is refused and not sent, because WooCommerce would otherwise drop the sale price without saying
+so. A stale revision is retried once, only when the same checks on the store's current record still pass. A scheduled sale
+price and a price finer than the currency's minor unit are not offered.
+
 ## Errors
 
 - `ConnectorUnauthorizedError`, from `@tallyui/core` and re-exported here: the store refused the request (401: the token is missing, expired or revoked; 403: signed in but not allowed), or `WooMissingTokenError` (a subclass) was thrown for a missing token. `error.status` is `401` (`code: 'unauthorized'`, sign in again) or `403` (`code: 'forbidden'`, signed in but not allowed: the pull retries on the store schedule; don't sign out).
