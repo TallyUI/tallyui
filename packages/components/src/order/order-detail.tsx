@@ -202,43 +202,43 @@ export function OrderDetail({
           })}
         </View>
 
-        <View testID="order-detail-totals" className="-mx-4 gap-1 border-t border-border px-4 pt-3">
+        <View testID="order-detail-totals" className="-mx-4 gap-2 border-t border-border px-4 pt-3">
           <Text className="text-base font-semibold text-foreground">{t('order_detail.totals')}</Text>
           <View className="flex-row items-center justify-between">
-            <Text className="text-sm text-muted-foreground">{t('common.subtotal')}</Text>
-            <Text className="text-sm text-foreground">{subtotal}</Text>
+            <Text className="text-base text-muted-foreground">{t('common.subtotal')}</Text>
+            <Text className="text-base tabular-nums text-foreground">{subtotal}</Text>
           </View>
           {discount ? (
             <View testID="order-detail-discount" className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-2">
-                <Text className="text-sm text-muted-foreground">{t('common.discount')}</Text>
+                <Text className="text-base text-muted-foreground">{t('common.discount')}</Text>
                 {couponCodes ? (
                   <View className="rounded bg-primary/10 px-1.5 py-0.5">
                     <Text className="text-xs font-medium text-primary">{couponCodes}</Text>
                   </View>
                 ) : null}
               </View>
-              <Text className="text-sm text-foreground">{discount}</Text>
+              <Text className="text-base tabular-nums text-foreground">{discount}</Text>
             </View>
           ) : null}
           {shipping ? (
             <View testID="order-detail-shipping" className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-2">
-                <Text className="text-sm text-muted-foreground">{t('common.shipping')}</Text>
+                <Text className="text-base text-muted-foreground">{t('common.shipping')}</Text>
                 {shippingMethod ? <Text className="text-xs text-muted-foreground">· {shippingMethod}</Text> : null}
               </View>
-              <Text className="text-sm text-foreground">{shipping}</Text>
+              <Text className="text-base tabular-nums text-foreground">{shipping}</Text>
             </View>
           ) : null}
           {fees ? (
             <View testID="order-detail-fees" className="flex-row items-center justify-between">
-              <Text className="text-sm text-muted-foreground">{t('order_detail.fees')}</Text>
-              <Text className="text-sm text-foreground">{fees}</Text>
+              <Text className="text-base text-muted-foreground">{t('order_detail.fees')}</Text>
+              <Text className="text-base tabular-nums text-foreground">{fees}</Text>
             </View>
           ) : null}
           <View className="flex-row items-center justify-between">
-            <Text className="text-sm text-muted-foreground">{t('common.tax')}</Text>
-            <Text className="text-sm text-foreground">{tax}</Text>
+            <Text className="text-base text-muted-foreground">{t('common.tax')}</Text>
+            <Text className="text-base tabular-nums text-foreground">{tax}</Text>
           </View>
           {taxLines?.map((line, i) => (
             <View key={i} testID={`order-detail-tax-line-${i}`} className="flex-row items-center justify-between pl-3">
@@ -257,9 +257,9 @@ export function OrderDetail({
             </View> : null}
             {taxExemptReason.notSent ? <Text className="text-xs text-muted-foreground">{t('order_detail.not_sent')}</Text> : null}
           </View> : null}
-          <View className="flex-row items-center justify-between border-t border-border pt-2 mt-1">
-            <Text className="text-sm font-bold text-foreground">{t('common.total')}</Text>
-            <Text className="text-sm font-bold text-foreground">{total}</Text>
+          <View testID="order-detail-total" className="flex-row items-center justify-between border-t border-border pt-2">
+            <Text className="text-base font-semibold text-foreground">{t('common.total')}</Text>
+            <Text className="text-base font-semibold tabular-nums text-foreground">{total}</Text>
           </View>
         </View>
 
