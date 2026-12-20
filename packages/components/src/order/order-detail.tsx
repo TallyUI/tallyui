@@ -208,12 +208,13 @@ export function OrderDetail({
             <Text className="text-base text-muted-foreground">{t('common.subtotal')}</Text>
             <Text className="text-base tabular-nums text-foreground">{subtotal}</Text>
           </View>
+          {/* As in v2 MoneyList, gap-2 and min-w-0 flex-1 let a long coupon or method shrink the label side, never the amount. */}
           {discount ? (
-            <View testID="order-detail-discount" className="flex-row items-center justify-between">
-              <View className="flex-row items-center gap-2">
-                <Text className="text-base text-muted-foreground">{t('common.discount')}</Text>
+            <View testID="order-detail-discount" className="flex-row items-center justify-between gap-2">
+              <View className="min-w-0 flex-1 flex-row items-center gap-2">
+                <Text className="shrink text-base text-muted-foreground">{t('common.discount')}</Text>
                 {couponCodes ? (
-                  <View className="rounded bg-primary/10 px-1.5 py-0.5">
+                  <View className="shrink rounded bg-primary/10 px-1.5 py-0.5">
                     <Text className="text-xs font-medium text-primary">{couponCodes}</Text>
                   </View>
                 ) : null}
@@ -222,10 +223,10 @@ export function OrderDetail({
             </View>
           ) : null}
           {shipping ? (
-            <View testID="order-detail-shipping" className="flex-row items-center justify-between">
-              <View className="flex-row items-center gap-2">
-                <Text className="text-base text-muted-foreground">{t('common.shipping')}</Text>
-                {shippingMethod ? <Text className="text-xs text-muted-foreground">· {shippingMethod}</Text> : null}
+            <View testID="order-detail-shipping" className="flex-row items-center justify-between gap-2">
+              <View className="min-w-0 flex-1 flex-row items-center gap-2">
+                <Text className="shrink text-base text-muted-foreground">{t('common.shipping')}</Text>
+                {shippingMethod ? <Text className="shrink text-xs text-muted-foreground">· {shippingMethod}</Text> : null}
               </View>
               <Text className="text-base tabular-nums text-foreground">{shipping}</Text>
             </View>

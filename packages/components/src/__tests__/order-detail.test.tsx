@@ -451,7 +451,7 @@ describe('OrderDetail', () => {
         expect(classes).toEqual(expect.arrayContaining(['text-base', 'text-muted-foreground']));
         expect(classes).not.toContain('text-sm');
       }
-      for (const amount of ['20.00', '2.00']) {
+      for (const amount of ['20.00', '-$2.00', '$5.00', '$1.50', '2.00']) {
         const classes = totals.getByText(amount).dataset.class?.split(' ');
         expect(classes).toEqual(expect.arrayContaining(['text-base', 'tabular-nums', 'text-foreground']));
         expect(classes).not.toContain('text-sm');
@@ -482,6 +482,33 @@ describe('OrderDetail', () => {
       for (const text of [taxLines[0].label, taxLines[0].amount]) {
         expect(within(line).getByText(text).dataset.class?.split(' ')).toContain('text-xs');
       }
+    });
+
+    it("(TT4) the Discount and Shipping rows shrink their label side as v2's MoneyList", () => {
+      render(<OrderDetail {...base} {...extras} />);
+      for (const [id, label] of [
+        ['order-detail-discount', 'Discount'],
+        ['order-detail-shipping', 'Shipping'],
+      ]) {
+        const row = screen.getByTestId(id);
+        expect(row.dataset.class?.split(' ')).toContain('gap-2');
+        const text = within(row).getByText(label);
+        expect(text.dataset.class?.split(' ')).toContain('shrink');
+        expect(text.parentElement?.dataset.class?.split(' ')).toEqual(expect.arrayContaining(['min-w-0', 'flex-1']));
+      }
+      expect(screen.getByText('SAVE10, VIP').parentElement?.dataset.class?.split(' ')).toContain('shrink');
+      expect(screen.getByText('· Flat rate').dataset.class?.split(' ')).toContain('shrink');
+    });
+
+    it('(TT5) draws the exemption block at text-xs', () => {
+      const { rerender } = render(<OrderDetail {...base} taxExemptReason={{ text: 'Charity', certificateId: 'ST5-0042' }} />);
+      const block = within(screen.getByTestId('order-detail-tax-exempt-reason'));
+      for (const text of ['Exemption reason', 'Charity', 'Certificate', 'ST5-0042']) {
+        const classes = block.getByText(text).dataset.class?.split(' ');
+        expect(classes).toEqual(expect.arrayContaining(['text-xs', 'text-muted-foreground']));
+      }
+      rerender(<OrderDetail {...base} taxExemptReason={{ text: 'Charity', notSent: true }} />);
+      expect(screen.getByText('Kept on this till; not sent to the store.').dataset.class?.split(' ')).toContain('text-xs');
     });
   });
 
