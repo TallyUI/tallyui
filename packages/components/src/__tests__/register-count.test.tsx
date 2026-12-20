@@ -134,6 +134,32 @@ it('titles the count "Close {registerName}" with the description under it, as v2
   expect(screen.getByTestId('count-description').textContent).toBe('US Store · open since 03:38');
 });
 
+describe('COUNT-HEADER-TONE-DISC', () => {
+  it('D1: the register mark is a round 44 px muted disc', async () => {
+    await renderCounting();
+    const classes = (screen.getByTestId('count-header-mark').getAttribute('data-class') ?? '').split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['rounded-full', 'size-11', 'bg-muted']));
+    expect(classes).not.toContain('h-9');
+    expect(classes).not.toContain('w-9');
+  });
+
+  it('D2: the header contains the register mark with an 18 px glyph', async () => {
+    await renderCounting();
+    const mark = screen.getByTestId('count-header-mark');
+    const svg = mark.querySelector('svg');
+    expect(svg?.getAttribute('width')).toBe('18');
+    expect(svg?.getAttribute('height')).toBe('18');
+    expect(screen.getByTestId('count-header').contains(mark)).toBe(true);
+  });
+
+  it('D3: the header keeps its horizontal padding without a bottom rule', async () => {
+    await renderCounting();
+    const classes = (screen.getByTestId('count-header').getAttribute('data-class') ?? '').split(' ');
+    expect(classes).toContain('px-4');
+    expect(classes).not.toContain('border-b');
+  });
+});
+
 it('puts Back to selling in the header as a labelled back button', async () => {
   await renderCounting();
   const back = screen.getByTestId('count-back');

@@ -29,7 +29,7 @@ export const PRODUCT_FILTER_CHIPS: readonly ProductFilterChip[] = ['inStock', 'f
 
 // Catalogue keys, read through `t` at render.
 const LABELS = {
-  inStock: 'common.in_stock', featured: 'common.featured', onSale: 'common.on_sale', category: 'common.category', tag: 'common.tags', brand: 'common.brands',
+  inStock: 'common.in_stock', featured: 'common.featured', onSale: 'common.on_sale', category: 'common.category', tag: 'common.tag', brand: 'common.brand',
 } as const satisfies Record<ProductFilterChip, string>;
 const SEARCH = { category: 'pos_products.search_categories', tag: 'pos_products.search_tags', brand: 'pos_products.search_brands' } as const satisfies Record<TermChip, string>;
 
