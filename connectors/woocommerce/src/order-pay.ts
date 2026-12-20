@@ -19,7 +19,7 @@ function attemptsInMotion(row: Row, ledgerIds: Set<string>): null | 'in_motion' 
     try { value = JSON.parse(value); } catch { return 'unreadable'; }
   }
   if (!isRow(value)) return 'unreadable';
-  if (!('attempts' in value)) return null;
+  if (!('attempts' in value)) return Object.keys(value).length === 0 ? null : 'unreadable';
   if (!isRow(value.attempts)) return 'unreadable';
   let inMotion = false;
   for (const [id, entry] of Object.entries(value.attempts)) {
@@ -114,7 +114,7 @@ export const wooOrderPay: OrderPay = {
       return refuse('insecure_link');
     }
     const store = new URL(context.baseUrl);
-    const rest = store.pathname.indexOf('/wp-json');
+    const rest = store.pathname.search(/\/wp-json(\/|$)/);
     const root = rest < 0 ? '' : store.pathname.slice(0, rest).replace(/\/+$/, '');
     if (link.username || link.password || link.hostname.replace(/^www\./, '') !== store.hostname.replace(/^www\./, '')
       || (root !== '' && link.pathname !== root && !link.pathname.startsWith(root + '/'))

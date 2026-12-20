@@ -150,6 +150,15 @@ describe('WooCommerce order pay', () => {
     expect(await store.read()).toMatchObject({ status: 'payable' });
   });
 
+  it('refuses a pay link outside a store path that starts with wp-json', async () => {
+    await refused({ base: `${origin}/wp-json-shop/wp-json/wcpos/v2`, order: atOrigin(`${origin}/other`) }, 'foreign_link');
+  });
+
+  it('allows a pay link under a store path that starts with wp-json', async () => {
+    const store = shop({ base: `${origin}/wp-json-shop/wp-json/wcpos/v2`, order: atOrigin(`${origin}/wp-json-shop`) });
+    expect(await store.read()).toMatchObject({ status: 'payable' });
+  });
+
   it('treats one leading www. as the same store', async () => {
     const www = 'https://www.shop.example';
     expect(await shop({ order: atOrigin(www) }).read()).toMatchObject({ status: 'payable', page: { origin: www } });
@@ -238,8 +247,13 @@ describe('WooCommerce order pay', () => {
   });
 
   it('matches a paid attempt to a captured ledger row regardless of id case', async () => {
-    const meta_data = [attempts({ ATT1: { fate: 'paid', awaiting: null } }), ledger([{ id: 'att1', status: 'captured' }])];
+    const meta_data = [attempts({ aTT1: { fate: 'paid', awaiting: null } }), ledger([{ id: 'Att1', status: 'captured' }])];
     await refused({ order: { meta_data } }, 'till_payment');
+  });
+
+  it.each([{}, '{}', ''])('allows empty gateway attempts stored as %j', async (value) => {
+    const meta_data = [{ key: '_wcpos_gateway_attempts', value }];
+    expect(await shop({ order: { meta_data } }).read()).toMatchObject({ status: 'payable' });
   });
 
   it.each(['settled', 'cancelled', 'superseded'])('allows a %s attempt with nothing awaiting', async (fate) => {
@@ -252,6 +266,7 @@ describe('WooCommerce order pay', () => {
     ['authorized', [ledger([{ status: 'authorized' }])]],
     ['sent', [attempts({ attempt1: { fate: 'sent', awaiting: null } })]],
     ['sent and awaiting', [attempts({ attempt1: { fate: 'sent', awaiting: {} } })]],
+    ['paid with an empty ledger', [attempts({ attempt1: { fate: 'paid', awaiting: null } }), ledger([])]],
     ['paid without a matching row', [attempts({ attempt1: { fate: 'paid', awaiting: null } }), ledger([{ id: 'other', status: 'captured' }])]],
     ['settled and awaiting', [attempts({ attempt1: { fate: 'settled', awaiting: {} } })]],
     ['cancelled and awaiting', [attempts({ attempt1: { fate: 'cancelled', awaiting: {} } })]],
@@ -274,6 +289,8 @@ describe('WooCommerce order pay', () => {
     ['unreadable attempts', [ledger([{ status: 'authorized' }]), attempts([])]],
     ['unknown attempt fate', [attempts({ attempt1: { fate: 'pending', awaiting: null } })]],
     ['malformed attempts JSON', [{ key: '_wcpos_gateway_attempts', value: '{' }]],
+    ['legacy attempt map', [{ key: '_wcpos_gateway_attempts', value: { a1: 'sent' } }]],
+    ['legacy attempt map in JSON', [{ key: '_wcpos_gateway_attempts', value: '{"a1":"sent"}' }]],
   ])('refuses an order whose ledger it cannot read: %s', async (_label, meta_data) => {
     await refused({ order: { meta_data } }, 'ledger_unreadable');
   });
