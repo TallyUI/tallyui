@@ -77,6 +77,8 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   await expect(count).toBeVisible();
   await expect(count).toHaveText(`Showing 10 of ${TOTAL}`);
   expect((await count.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+  const caption = (await page.getByTestId('customers-list-caption').boundingBox())!;
+  expect(Math.abs(caption.y - (box.y + box.height) - 8)).toBeLessThanOrEqual(1);
   expect(await page.getByTestId('customers-list-caption').evaluate((el) => getComputedStyle(el).paddingBottom)).toBe('12px');
   const countBox = (await count.boundingBox())!;
   expect(countBox.y + countBox.height).toBeLessThanOrEqual(page.viewportSize()!.height);
@@ -216,7 +218,7 @@ test('(E-D1) Date created reads v2 day labels: Today, Yesterday, else a short we
 test.describe('phone 360', () => {
   test.use({ viewport: { width: 360, height: 640 } });
 
-  test('(E-PH) at 360 the list runs edge to edge under a 16 px gutter, as v2', async ({ page }) => {
+  test('(E-PH) at 360 the list runs edge to edge, the search 8 px in, as v2', async ({ page }) => {
     const card = page.getByTestId('customers-list-card');
     const box = (await card.boundingBox())!;
     expect(Math.abs(box.x)).toBeLessThanOrEqual(1);
@@ -225,8 +227,11 @@ test.describe('phone 360', () => {
     await expect(card).toHaveCSS('border-top-left-radius', '0px');
     await expect(card).toHaveCSS('border-top-width', '1px');
     const search = (await page.getByTestId('customers-list-search').locator('..').boundingBox())!;
-    expect(Math.abs(search.x - 16)).toBeLessThanOrEqual(1);
+    expect(Math.abs(search.x - 8)).toBeLessThanOrEqual(1);
     const caption = page.getByTestId('customers-list-caption');
+    const captionBox = (await caption.boundingBox())!;
+    expect(Math.abs(captionBox.y - (box.y + box.height) - 8)).toBeLessThanOrEqual(1);
+    await expect(caption).toHaveCSS('padding-top', '0px');
     await expect(caption).toHaveCSS('padding-left', '16px');
     await expect(caption).toHaveCSS('padding-bottom', '16px');
   });

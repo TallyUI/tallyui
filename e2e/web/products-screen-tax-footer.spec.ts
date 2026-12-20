@@ -25,7 +25,7 @@ test(`(TF1) at 1280 the footer opens with v2's "% Shop base" trigger before the 
   expect(button.x).toBeLessThan(card.x + 40);
   expect(button.height).toBeGreaterThanOrEqual(43);
   const footer = (await page.getByTestId('products-showing').locator('xpath=..').boundingBox())!;
-  expect(Math.abs(footer.height - 48)).toBeLessThanOrEqual(1);
+  expect(Math.abs(footer.height - 40)).toBeLessThanOrEqual(1);
 });
 
 test('(TF2) opening the trigger shows the derivation and changes no price', async ({ page }) => {
@@ -53,6 +53,6 @@ test.describe('Phone', () => {
     expect(Math.abs(button.y + button.height / 2 - (count.y + count.height / 2))).toBeLessThanOrEqual(4);
     expect(button.height).toBeGreaterThanOrEqual(43);
     const footer = (await page.getByTestId('products-showing').locator('xpath=..').boundingBox())!;
-    expect(Math.abs(footer.height - 56)).toBeLessThanOrEqual(1);
+    expect(Math.abs(footer.height - 44)).toBeLessThanOrEqual(1);
   });
 });
