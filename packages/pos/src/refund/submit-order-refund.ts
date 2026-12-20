@@ -7,7 +7,9 @@ import { sendOrderRefund, type OrderRefundOutcome } from './send-order-refund';
 
 /** A refund transport. With `readRefund`, a refund whose answer is unknown is read from the store before it is sent again. */
 export interface OrderRefundTransport extends CommandTransport<OrderRefundEnvelope> {
-  /** `envelope` is the stored one; `lastSentAt` is when the till last sent it, or later. */
+  /** `envelope` is the stored one. The till stamps `lastSentAt` just before its last send.
+   * The store may receive that send later, by up to the send's own timeout.
+   * The read must settle (give it a timeout) because every refund of the order waits for it. */
   readRefund?(attempt: { envelope: OrderRefundEnvelope; lastSentAt: string }): Promise<OrderRefundReading>;
 }
 
@@ -146,6 +148,10 @@ async function submitOnce({ refunds, transport, envelope, wire, tax, openSession
       try {
         const { refund } = parseCommandResult({ id: envelope.id, status: 'duplicate', refund: reading.refund });
         if (!refund) return { outcome: { kind: 'unknown', reason: 'bad_result' }, record };
+        // A record cannot yet say that part of a refund is still owed.
+        if (refund.totalMinor !== record.envelope.payload.totalMinor) {
+          return { outcome: { kind: 'unknown', reason: 'refund_total_differs' }, record };
+        }
         readOutcome = { kind: 'applied', refund, duplicate: true };
       } catch {
         return { outcome: { kind: 'unknown', reason: 'bad_result' }, record };

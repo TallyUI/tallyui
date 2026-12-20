@@ -839,4 +839,77 @@ describe('a transport that reads refunds', () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(readRefund).not.toHaveBeenCalled();
   });
+
+  it('R16: a found refund with a different total leaves the pending record unchanged without a send', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    const first = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(first.record.status).toBe('pending');
+    readRefund.mockResolvedValueOnce({ kind: 'found', refund: {
+      totalMinor: 600, byMethod: { cash: 600 },
+      refunds: [{ id: 'refund-1', paymentId: 'payment-1', totalMinor: 600, state: 'Settled' }],
+    } });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'unknown', reason: 'refund_total_differs' });
+    expect(record).toStrictEqual(first.record);
+    expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(first.record);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('R17: blocks a new envelope for a rejected refund while another refund on the order is pending', async () => {
+    send.mockResolvedValueOnce({ kind: 'results', results: [rejected] }).mockRejectedValueOnce(new Error('network'));
+    const first = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(first.record.status).toBe('rejected');
+    const pending = await submitOrderRefund({ refunds, transport, envelope: other, now });
+    expect(pending.record.status).toBe('pending');
+    const retryEnvelope = { ...nextEnvelope, id: '019d0e2e-0000-7000-8000-000000000005' };
+    const retry = submitOrderRefund({ refunds, transport, envelope: retryEnvelope, now });
+    await expect(retry).rejects.toBeInstanceOf(RefundAnswerPendingError);
+    await expect(retry).rejects.toHaveProperty('record', pending.record);
+    expect((await refunds.findOne(first.record.id).exec())!.toJSON()).toStrictEqual(first.record);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(readRefund).not.toHaveBeenCalled();
+  });
+
+  it('R18: reads both pending refunds of one order with their own envelopes without resending', async () => {
+    send.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network'));
+    const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    const second = await submitOrderRefund({ refunds, transport: { send }, envelope: other, now });
+    expect(first.record.status).toBe('pending');
+    expect(second.record.status).toBe('pending');
+    readRefund.mockResolvedValueOnce({ kind: 'found', refund }).mockResolvedValueOnce({ kind: 'released', error });
+    const found = await submitOrderRefund({ refunds, transport, envelope, now });
+    const released = await submitOrderRefund({ refunds, transport, envelope: other, now });
+    expect(found.record.status).toBe('applied');
+    expect(released.record.status).toBe('rejected');
+    expect(readRefund.mock.calls).toStrictEqual([
+      [{ envelope: first.record.envelope, lastSentAt: firstAt }],
+      [{ envelope: second.record.envelope, lastSentAt: secondAt }],
+    ]);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<{ kind: string; response: TransportOutcome }>([
+    { kind: 'unauthorized', response: { kind: 'unauthorized' } },
+    { kind: 'refused', response: { kind: 'refused', status: 403, reason: 'forbidden' } },
+    { kind: 'needs_admin', response: needsAdmin },
+    { kind: 'rejected', response: { kind: 'results', results: [rejected] } },
+  ])('R19: handles $kind on resend after an absent read', async ({ kind, response }) => {
+    send.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(response);
+    const first = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(first.record.status).toBe('pending');
+    readRefund.mockResolvedValueOnce({ kind: 'absent' });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(outcome.kind).toBe(kind);
+    if (kind === 'rejected') {
+      expect(record).toMatchObject({ status: 'rejected', error });
+    } else if (kind === 'needs_admin') {
+      expect(record).toMatchObject({ status: 'pending', error: { code: 'needs_admin' } });
+    } else {
+      expect(record.status).toBe('pending');
+      expect(record).not.toHaveProperty('error');
+      await expect(submitOrderRefund({ refunds, transport, envelope: other, now })).rejects.toBeInstanceOf(RefundAnswerPendingError);
+    }
+    expect(readRefund.mock.calls).toStrictEqual([[{ envelope, lastSentAt: firstAt }]]);
+    expect(send.mock.calls).toStrictEqual([[[envelope]], [[envelope]]]);
+  });
 });
