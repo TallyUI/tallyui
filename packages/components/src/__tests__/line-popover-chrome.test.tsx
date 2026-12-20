@@ -121,6 +121,17 @@ it('the compact quantity panel draws its cells\' focus ring inset', () => {
   expect(classes(screen.getByTestId('price-popover-apply'))).not.toContain('web:focus-visible:ring-inset');
 });
 
+it("the compact and padded panels are v2's flat panel: rounded-lg, no shadow", () => {
+  for (const props of [{ kind: 'quantity', commit: 'close', value: 3 }, { kind: 'price' }] as const) {
+    open(props);
+    const tokens = classes(screen.getByTestId(`${props.kind}-popover-panel`));
+    expect(tokens).toContain('rounded-lg');
+    expect(tokens).not.toContain('rounded-md');
+    expect(tokens.some((name) => name.startsWith('shadow'))).toBe(false);
+    cleanup();
+  }
+});
+
 it('the apply price and apply quantity panels keep their padded size', () => {
   for (const props of [{ kind: 'price' }, { kind: 'quantity' }] as const) {
     open(props);
