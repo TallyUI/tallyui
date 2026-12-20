@@ -5,7 +5,7 @@
  * after a send the sheet shows v2's 'Email sent' / 'Receipt email queued' as a line, not a toast.
  * Props-only: the sheet renders no receipt and prints nothing itself.
  */
-import { useState, type JSX, type ReactNode } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -95,7 +95,14 @@ function KeyRow({ testID, label, children }: { testID: string; label: string; ch
   const phone = useIsPhone();
   return (
     <View testID={testID} className={phone ? 'gap-1 py-1' : 'min-h-11 flex-row items-center gap-3'}>
-      <Text className={phone ? 'text-sm text-muted-foreground' : 'w-32 shrink-0 text-sm text-muted-foreground'}>{label}</Text>
+      {phone ? (
+        // v2's PropertyRow uses a 36 px key column.
+        <View className="min-h-9 justify-center">
+          <Text className="text-sm text-muted-foreground">{label}</Text>
+        </View>
+      ) : (
+        <Text className="w-32 shrink-0 text-sm text-muted-foreground">{label}</Text>
+      )}
       <View className={phone ? 'min-w-0' : 'min-w-0 flex-1'}>{children}</View>
     </View>
   );
@@ -259,7 +266,7 @@ function PreviewWell({ paperWidth, pickedZoom, onPickZoom, children }: Pick<Rece
   const frameStyle = canvasW !== null && contentHeight !== null ? { width: canvasW * scale, height: contentHeight * scale } : undefined;
   const canvasStyle = canvasW === null ? undefined : { width: canvasW, transform: [{ scale }], transformOrigin: 'top left' };
   return (
-    <View testID="receipt-preview" onLayout={({ nativeEvent }) => setWellWidth(nativeEvent.layout.width)} className="relative min-h-0 flex-1 rounded-md border border-border bg-muted">
+    <View testID="receipt-preview" onLayout={({ nativeEvent }) => setWellWidth(nativeEvent.layout.width)} className="relative min-h-32 flex-1 basis-0 rounded-md border border-border bg-muted">
       <View testID="receipt-preview-zoom" className="absolute top-2 right-2 z-10 flex-row items-stretch overflow-hidden rounded-lg border border-border bg-background/95">
         <Pressable testID="receipt-preview-zoom-out" accessibilityRole="button" accessibilityLabel={t('receipt.zoom_out')}
           disabled={zoom <= 10} accessibilityState={{ disabled: zoom <= 10 }} className="h-7 w-7 items-center justify-center"
@@ -276,7 +283,7 @@ function PreviewWell({ paperWidth, pickedZoom, onPickZoom, children }: Pick<Rece
         </Pressable>
       </View>
       {/* Vertical scroll outside, horizontal pan inside: a frame wider than the well starts at its left pad and scrolls to its right edge; a narrower one is centred. */}
-      <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ paddingVertical: CANVAS_PAD }}>
+      <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ paddingVertical: CANVAS_PAD }} nestedScrollEnabled>
         <ScrollView horizontal testID="receipt-preview-pan"
           contentContainerStyle={{ flexGrow: 1, paddingHorizontal: CANVAS_PAD, justifyContent: canvasW === null ? 'flex-start' : 'center' }}>
           <View testID="receipt-preview-frame" className="overflow-hidden bg-background" style={frameStyle}>
@@ -292,6 +299,8 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
   printerLabel, printers, printerId, autoPrinterName, onPrinterChange,
   onPrint, printing = false, printed = false, printLabel, onEmail, email, onDownloadPdf, downloadingPdf = false, paperWidth, children }: ReceiptSheetProps): JSX.Element {
   const t = useT();
+  const phone = useIsPhone();
+  const bodyRef = useRef<ScrollView>(null);
   const [sent, setSent] = useState<'sent' | 'queued' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [pickedZoom, setPickedZoom] = useState<number | null>(null);
@@ -305,7 +314,12 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
           {/* v2 titles a refund document "Refund receipt"; TallyUI's app passes `title` for that. */}
           <DialogTitle>{title ?? t('common.receipt')}</DialogTitle>
         </DialogHeader>
-        <View className="gap-2">
+        {/* On short windows the well keeps its minimum height and this whole part scrolls.
+            py-1, as v2's DialogBody, leaves room for a focus ring at the edges the scroller clips. */}
+        <ScrollView ref={bodyRef} testID="receipt-body" className="-mx-4 min-h-0 flex-1"
+          contentContainerClassName="grow gap-4 px-4 py-1" keyboardShouldPersistTaps="handled">
+        {/* v2's PropertyList uses gap-0 so stacked rows are spaced by their own py-1. */}
+        <View className={phone ? 'gap-0' : 'gap-2'}>
           {templates.length === 0 ? null : (
             <KeyRow testID="print-sheet-template" label={t('print_sheet.template')}>
               <TemplateValue templates={templates} templateId={templateId} onTemplateChange={onTemplateChange} />
@@ -320,8 +334,13 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
         </View>
         {/* v2's preview well and zoom; TallyUI measures the app's children in place of a WebView. */}
         <PreviewWell paperWidth={paperWidth} pickedZoom={pickedZoom} onPickZoom={setPickedZoom}>{children}</PreviewWell>
-        {email && emailOpen ? <ReceiptEmailForm email={email} onDone={(queued) => { setEmailOpen(false); setSent(queued ? 'queued' : 'sent'); }} /> : null}
-        {email && sent ? <EmailSentLine queued={sent === 'queued'} /> : null}
+        {email && (emailOpen || sent) ? (
+          <View onLayout={() => bodyRef.current?.scrollToEnd({ animated: false })}>
+            {email && emailOpen ? <ReceiptEmailForm email={email} onDone={(queued) => { setEmailOpen(false); setSent(queued ? 'queued' : 'sent'); }} /> : null}
+            {email && sent ? <EmailSentLine queued={sent === 'queued'} /> : null}
+          </View>
+        ) : null}
+        </ScrollView>
         {/* v2's footer also has Sync order, which TallyUI does not have. `email` draws v2's form above, and the app sends. Download PDF is drawn when `onDownloadPdf` is given. */}
         <DialogFooter bordered className="-mx-4 gap-2 px-4" testID="receipt-footer">
           <DialogClose asChild>
