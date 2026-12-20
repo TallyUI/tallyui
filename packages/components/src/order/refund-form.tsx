@@ -5,6 +5,7 @@ import { priceRefund, refundableLines, refundSelectionKey, refundTaxOf, type Ear
 import { useT } from '../i18n';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { errorText } from '../lib/error-text';
+import { useIsPhone } from '../lib/use-is-phone';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
 import { Button } from '../ui/button';
@@ -117,6 +118,7 @@ export function RefundForm({
   error, onSelectionChange, quote, onRetry, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
   const t = useT();
+  const phone = useIsPhone(); // v2's AlertDialogFooter: right-aligned Cancel, Confirm on a wide window (ADR-104)
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
   const lineTotalsShrinkOnReturn = useOptionalConnector()?.lineTotalsShrinkOnReturn === true;
@@ -237,6 +239,14 @@ export function RefundForm({
     }
   };
 
+  const footerClass = layout === 'dialog'
+    ? '-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4'
+    : 'flex-row justify-end gap-2 border-t border-border pt-4';
+  const confirmButton = <Button key="refund-confirm" testID="refund-confirm" variant="destructive" disabled={disabled} onPress={confirm}>
+    <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
+  </Button>;
+  const cancelButton = <Button key="refund-confirm-cancel" testID="refund-confirm-cancel" variant="outline" onPress={() => setConfirming(false)}><Text>{t('common.cancel')}</Text></Button>;
+
   return (
     <View testID="refund-form" className="flex-1 flex-col gap-4">
       <ScrollView className="flex-1" contentContainerClassName="gap-4">
@@ -339,9 +349,7 @@ export function RefundForm({
         {onRetry && <Button testID="refund-quote-retry" variant="outline" size="sm" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>}
       </View>}
       {!!(error ?? thrown) && <Text testID="refund-error" className="text-destructive">{error ?? thrown}</Text>}
-      {!confirming ? <View className={layout === 'dialog'
-        ? '-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4'
-        : 'flex-row justify-end gap-2 border-t border-border pt-4'}>
+      {!confirming ? <View className={footerClass}>
         <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
         <Button testID="refund-submit" disabled={disabled} onPress={() => setConfirming(true)}>
           <Text>{disabled ? t('refund_form.process')
@@ -352,12 +360,13 @@ export function RefundForm({
         <Text className="font-semibold">{t('refund_form.confirm_title')}</Text>
         <Text testID="refund-confirm-text">{stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
           : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference })}</Text>
-        <View className="flex-row gap-2">
-          <Button testID="refund-confirm" variant="destructive" disabled={disabled} onPress={confirm}>
-            <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
-          </Button>
-          <Button testID="refund-confirm-cancel" variant="outline" onPress={() => setConfirming(false)}><Text>{t('common.cancel')}</Text></Button>
-        </View>
+        {phone ? <View className="flex-row gap-2">
+          {confirmButton}
+          {cancelButton}
+        </View> : <View className={footerClass}>
+          {cancelButton}
+          {confirmButton}
+        </View>}
       </>}
     </View>
   );
