@@ -1,0 +1,246 @@
+import { ConnectorUnauthorizedError, neutralFailureClass } from '@tallyui/core';
+import type { OrderPay, StoreOrder, SyncContext, TallyConnector } from '@tallyui/core';
+import type {
+  OrderPayFrame, OrderPayGateInput, OrderPayGateRefusal, OrderPayJournal, OrderPayJournalEntry,
+  OrderPayLegState, OrderPayReadResult, OrderPayRecordPayment,
+} from './types';
+
+/** v2's poll (payment-webview.tsx:768-773): every 3 s for at most 2 min from when the page is shown. */
+export const ORDER_PAY_POLL_MS = 3_000;
+export const ORDER_PAY_POLL_WINDOW_MS = 120_000;
+
+export function orderPayGate(input: OrderPayGateInput): { open: true } | { open: false; reason: OrderPayGateRefusal } {
+  if (!input.supported) return { open: false, reason: 'unsupported' };
+  if (input.tillPayments.length > 0) return { open: false, reason: 'till_payment' };
+  const prior = input.journalEntry?.state;
+  if (prior === 'open' || prior === 'check_order') return { open: false, reason: 'attempt_open' };
+  if (prior === 'paid') return { open: false, reason: 'paid' };
+  if (!input.online) return { open: false, reason: 'offline' };
+  if (input.drawerMethodIds.size > 0 && input.session === null) return { open: false, reason: 'register_closed' };
+  return { open: true };
+}
+
+export function readOrderPayResult(order: StoreOrder | undefined, entry: OrderPayJournalEntry): OrderPayReadResult {
+  if (!order || order.currency !== entry.currency || order.paymentRecordUnreadable) {
+    return { kind: 'check', reason: 'unreadable' };
+  }
+  if (order.payments.length > 0) {
+    if (order.payments.some(p => !Number.isSafeInteger(p.amountMinor) || p.amountMinor <= 0)) {
+      return { kind: 'check', reason: 'unreadable' };
+    }
+    if (!order.paidAt) return { kind: 'check', reason: 'unclear' };
+    const payments = order.payments.map(({ id, method, title, kind, amountMinor }): OrderPayRecordPayment => ({
+      ...(id !== undefined && { id }), method,
+      ...(title !== undefined && { title }),
+      ...(kind !== undefined && { kind }),
+      amountMinor, drawer: entry.drawerMethodIds.includes(method),
+    }));
+    const { attemptId, saleId, storeOrderId, readTotalMinor, sessionId, registerId } = entry;
+    return {
+      kind: 'paid',
+      record: {
+        attemptId, saleId, storeOrderId, payments,
+        paidMinor: payments.reduce((sum, p) => sum + p.amountMinor, 0),
+        drawerMinor: payments.reduce((sum, p) => sum + (p.drawer ? p.amountMinor : 0), 0),
+        storeTotalMinor: order.totalMinor, readTotalMinor, currency: order.currency,
+        ...(sessionId !== undefined && { sessionId }),
+        ...(registerId !== undefined && { registerId }),
+        paidAt: order.paidAt,
+      },
+    };
+  }
+  if (order.paidAt !== undefined) return { kind: 'check', reason: 'unclear' };
+  if (order.needsPayment === true) return { kind: 'unpaid' };
+  if (order.needsPayment === false) return { kind: 'check', reason: 'awaiting' };
+  return { kind: 'check', reason: 'unclear' };
+}
+
+export interface OrderPayLegDeps {
+  orderPay: OrderPay;
+  getOrders: NonNullable<TallyConnector['getOrders']>;
+  context: SyncContext;
+  frame: OrderPayFrame;
+  journal: OrderPayJournal;
+  /** The cashier's access token, read only when the page is about to be shown. */
+  token: () => string | null | Promise<string | null>;
+  newAttemptId: () => string;
+  /** ISO 8601 now, for openedAt/updatedAt. */
+  now: () => string;
+}
+export interface OrderPayOpenInput extends Omit<OrderPayGateInput, 'journalEntry'> { saleId: string; storeOrderId: string }
+export interface OrderPayLeg {
+  getState(): OrderPayLegState;
+  subscribe(listener: (state: OrderPayLegState) => void): () => void;
+  open(input: OrderPayOpenInput): Promise<void>;
+  returned(): Promise<void>;
+  bridgePaid(): Promise<void>;
+  cancel(): Promise<void>;
+  reconcile(entry: OrderPayJournalEntry): Promise<void>;
+  dispose(): void;
+}
+
+export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
+  let state: OrderPayLegState = { status: 'idle' };
+  const listeners = new Set<(state: OrderPayLegState) => void>();
+  let busy = false;
+  let cancelled = false;
+  let entry: OrderPayJournalEntry;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let deadline: number;
+  let polling: Promise<void> | undefined;
+
+  function setState(next: OrderPayLegState) {
+    state = next;
+    for (const listener of listeners) listener(next);
+  }
+
+  function stopPoll() {
+    clearTimeout(timer);
+    timer = undefined;
+  }
+
+  async function settle(next: Extract<OrderPayLegState, { status: 'paid' | 'not_paid' | 'check_order' }>) {
+    if ((state.status !== 'open' && state.status !== 'confirming') || state.attemptId !== next.attemptId) return;
+    stopPoll();
+    if (state.status === 'open') deps.frame.close();
+    const { record: _record, checkReason: _reason, ...attempt } = entry;
+    setState(next);
+    try {
+      await deps.journal.put({
+        ...attempt, state: next.status, updatedAt: deps.now(),
+        ...(next.status === 'paid' && { record: next.record }),
+        ...(next.status === 'check_order' && { checkReason: next.reason }),
+      });
+    } catch {
+      // The store's answer stands even if the journal write fails.
+    }
+  }
+
+  async function read(attempt: OrderPayJournalEntry): Promise<OrderPayReadResult | { kind: 'check'; reason: 'offline' }> {
+    try {
+      const orders = await deps.getOrders(deps.context, [attempt.storeOrderId]);
+      return readOrderPayResult(orders.find(order => order.id === attempt.storeOrderId), attempt);
+    } catch (error) {
+      return { kind: 'check', reason: neutralFailureClass(error) === 'offline' ? 'offline' : 'unreadable' };
+    }
+  }
+
+  async function poll() {
+    if (state.status !== 'open') return;
+    if (polling) return polling;
+    const { attemptId } = state;
+    polling = read(entry).then(async result => {
+      if (result.kind === 'paid') await settle({ status: 'paid', attemptId, record: result.record });
+    });
+    await polling;
+    polling = undefined;
+  }
+
+  async function tick() {
+    if (state.status !== 'open') return;
+    const { attemptId } = state;
+    await poll();
+    if (state.status !== 'open' || state.attemptId !== attemptId) return;
+    if (Date.now() >= deadline) await settle({ status: 'check_order', attemptId, reason: 'timeout' });
+    else if (timer !== undefined) timer = setTimeout(tick, ORDER_PAY_POLL_MS);
+  }
+
+  async function confirm() {
+    const { attemptId } = entry;
+    setState({ status: 'confirming', attemptId });
+    // Let an outstanding poll finish, then check afresh if it did not confirm payment.
+    if (polling) await polling;
+    if (state.status !== 'confirming') return;
+    const result = await read(entry);
+    if (result.kind === 'paid') return settle({ status: 'paid', attemptId, record: result.record });
+    if (result.kind === 'unpaid') return settle({ status: 'not_paid', attemptId });
+    return settle({ status: 'check_order', attemptId, reason: result.reason });
+  }
+
+  async function returned() {
+    if (state.status !== 'open') return;
+    stopPoll();
+    deps.frame.close();
+    await confirm();
+  }
+
+  async function open(input: OrderPayOpenInput) {
+    if (busy || !['idle', 'refused', 'cancelled', 'not_paid'].includes(state.status)) return;
+    busy = true;
+    try {
+      const { saleId, storeOrderId, session } = input;
+      let journalEntry;
+      try {
+        journalEntry = await deps.journal.get(saleId);
+      } catch {
+        return setState({ status: 'refused', reason: 'journal_failed' });
+      }
+      const gate = orderPayGate({ ...input, journalEntry });
+      if (!gate.open) return setState({ status: 'refused', reason: gate.reason });
+      const attemptId = deps.newAttemptId();
+      cancelled = false;
+      setState({ status: 'reading', attemptId });
+      let reading;
+      try {
+        reading = await deps.orderPay.read(deps.context, storeOrderId);
+      } catch (error) {
+        const reason = error instanceof ConnectorUnauthorizedError ? 'unauthorized'
+          : neutralFailureClass(error) === 'offline' ? 'offline' : 'unreadable';
+        return setState({ status: 'refused', reason });
+      }
+      if (reading.status === 'refused') {
+        const { reason, orderStatus } = reading;
+        return setState({ status: 'refused', reason, ...(orderStatus !== undefined && { orderStatus }) });
+      }
+      if (cancelled) return setState({ status: 'cancelled' });
+      const token = await deps.token();
+      if (cancelled) return setState({ status: 'cancelled' });
+      if (!token) return setState({ status: 'refused', reason: 'no_token' });
+      entry = {
+        attemptId, saleId, storeOrderId,
+        ...(session && { sessionId: session.id }),
+        ...(session?.registerId !== undefined && { registerId: session.registerId }),
+        currency: reading.currency, readTotalMinor: reading.totalMinor,
+        drawerMethodIds: [...input.drawerMethodIds], state: 'open', openedAt: deps.now(), updatedAt: deps.now(),
+      };
+      try {
+        await deps.journal.put(entry);
+      } catch {
+        return setState({ status: 'refused', reason: 'journal_failed' });
+      }
+      if (cancelled) return setState({ status: 'cancelled' });
+      setState({ status: 'open', attemptId });
+      if (state.status !== 'open') return;
+      deadline = Date.now() + ORDER_PAY_POLL_WINDOW_MS;
+      deps.frame.show(reading.page.withToken(token));
+      if (state.status === 'open') timer = setTimeout(tick, ORDER_PAY_POLL_MS);
+    } finally {
+      busy = false;
+    }
+  }
+
+  return {
+    getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    open,
+    returned,
+    bridgePaid: poll,
+    async cancel() {
+      if (state.status === 'reading') cancelled = true;
+      else await returned();
+    },
+    async reconcile(prior) {
+      if (state.status !== 'idle' || busy) return;
+      if (prior.state === 'paid' && prior.record) {
+        setState({ status: 'paid', attemptId: prior.attemptId, record: prior.record });
+      } else if (prior.state === 'open' || prior.state === 'check_order') {
+        entry = prior;
+        await confirm();
+      }
+    },
+    dispose: stopPoll,
+  };
+}
