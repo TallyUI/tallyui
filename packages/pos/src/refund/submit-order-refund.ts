@@ -28,7 +28,8 @@ const inFlight = new WeakMap<PosRefundCollection, Map<string, Promise<unknown>>>
 /** Online only, never queued; the record is written before the send.
  * An applied record is final. Without readRefund, a pending refund is resent with its own envelope
  * (ADR-080 amendment 1). With readRefund, it blocks other refunds on the order and is resent
- * only when the store reports it absent. */
+ * only when the store reports it absent.
+ * Every other pending refund of the order must also read absent, and only its own retry can settle it. */
 export async function submitOrderRefund(args: {
   refunds: PosRefundCollection; transport: OrderRefundTransport;
   envelope: OrderRefundEnvelope; now?: () => string;
@@ -138,6 +139,19 @@ async function submitOnce({ refunds, transport, envelope, wire, tax, openSession
     }
     if (reading.kind === 'unknown') return { outcome: reading, record };
     if (reading.kind === 'absent') {
+      const pending = await refunds.find({ selector: {
+        orderId: envelope.payload.orderId, id: { $ne: id }, status: 'pending',
+      } }).exec();
+      for (const pendingDoc of pending) {
+        const other = pendingDoc.toJSON() as PosRefund;
+        try {
+          const answer = await transport.readRefund!({ envelope: other.envelope, lastSentAt: other.updatedAt });
+          if (answer.kind === 'absent') continue;
+        } catch {
+          return { outcome: { kind: 'unknown', reason: 'refund_answer_pending' }, record };
+        }
+        return { outcome: { kind: 'unknown', reason: 'refund_answer_pending' }, record };
+      }
       doc = await doc.incrementalModify((stored) => {
         if (stored.status !== 'pending' || stored.commandId !== envelope.id) return stored;
         return { ...stored, updatedAt: now() };
