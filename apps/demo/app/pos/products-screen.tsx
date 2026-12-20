@@ -10,6 +10,7 @@ import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, resolvePrice, useProductTraits, type TallyConnector } from '@tallyui/core';
 import { hasTerm, inCategory, listCategories, listTermGroups, searchProducts, type ProductSort, type TaxDerivation } from '@tallyui/pos';
 import { CaptionSyncButton } from '../../lib/caption-sync-button';
+import { DemoShell } from '../../lib/demo-shell';
 import { demoFilterChipIcon } from '../../lib/filter-chip-icons';
 
 // v2's Products screen opens sorted by Product name, A to Z, with the up arrow on that header.
@@ -147,10 +148,12 @@ export default function ProductsScreen() {
   }, [navigation]);
   return (
     <ConnectorProvider connector={connector}>
-      <View className="flex-1 bg-background" testID="products-screen">
-        <Stack.Screen options={{ title: 'Products screen', headerShown: false }} />
-        <Table />
-      </View>
+      <DemoShell active="products">
+        <View className="flex-1 bg-background" testID="products-screen">
+          <Stack.Screen options={{ title: 'Products screen', headerShown: false }} />
+          <Table />
+        </View>
+      </DemoShell>
     </ConnectorProvider>
   );
 }

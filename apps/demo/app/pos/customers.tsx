@@ -9,6 +9,7 @@ import {
 import type { Customer, CustomerAddress, CustomerInput, CustomerPatch, CustomerTaxId } from '@tallyui/core';
 // The shared helper follows v2's EEE d MMM for older days.
 import { shortDay } from '../../lib/day-label';
+import { DemoShell } from '../../lib/demo-shell';
 
 /** v2's "Showing 10 of …" page: the list shows this many more each time it reaches its end. */
 const PAGE_SIZE = 10;
@@ -131,18 +132,20 @@ export default function CustomersScreen() {
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: 'Customers', headerShown: false }} />
-      <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
-        // v2's ManagementBar: no title, Add customer right of the search (customers/index.tsx:151).
-        actions={
-          <Button variant="ghost" size="icon" accessibilityLabel="Add customer" testID="customers-add" onPress={() => edit()}>
-            <View className="text-muted-foreground"><UserPlusIcon size={20} className="text-muted-foreground" /></View>
-          </Button>
-        }
-        formatCreated={formatCreated}
-        sort={sort} onSortChange={(next) => { setSort(next); setShown(PAGE_SIZE); }}
-        total={matches.length}
-        // The demo has no server, so a sync waits the stub delay and re-reads its fixtures from the first page.
-        onSync={sync} syncing={syncing} onClearAndSync={clearAndSync} />
+      <DemoShell active="customers">
+        <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
+          // v2's ManagementBar: no title, Add customer right of the search (customers/index.tsx:151).
+          actions={
+            <Button variant="ghost" size="icon" accessibilityLabel="Add customer" testID="customers-add" onPress={() => edit()}>
+              <View className="text-muted-foreground"><UserPlusIcon size={20} className="text-muted-foreground" /></View>
+            </Button>
+          }
+          formatCreated={formatCreated}
+          sort={sort} onSortChange={(next) => { setSort(next); setShown(PAGE_SIZE); }}
+          total={matches.length}
+          // The demo has no server, so a sync waits the stub delay and re-reads its fixtures from the first page.
+          onSync={sync} syncing={syncing} onClearAndSync={clearAndSync} />
+      </DemoShell>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent showClose testID="customers-editor-dialog" className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>
           <DialogHeader><DialogTitle>{target ? 'Edit customer' : 'Add customer'}</DialogTitle></DialogHeader>

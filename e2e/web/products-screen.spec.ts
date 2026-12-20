@@ -21,6 +21,45 @@ async function expectRows(page: Page, ids: string[]) {
   }
 }
 
+test.describe('Navigation at 1280x800', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('(W1) the rail marks products current and links back to the POS index', async ({ page }) => {
+    const rail = page.getByTestId('nav-rail');
+    await expect(rail).toBeVisible();
+    await expect(rail.getByTestId('nav-item-products')).toHaveAttribute('aria-current', 'page');
+    const ids = await rail
+      .locator('[data-testid^="nav-item-"]:not([data-testid$="-badge"])')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('data-testid')));
+    expect(ids).toEqual([
+      'nav-item-pos', 'nav-item-products', 'nav-item-orders',
+      'nav-item-customers', 'nav-item-reports', 'nav-item-settings',
+    ]);
+    await rail.getByTestId('nav-item-pos').click();
+    await expect(page).toHaveURL((url) => url.pathname === '/pos');
+    await expect(page.getByRole('link', { name: 'Customers screen' })).toBeVisible();
+  });
+});
+
+test.describe('Navigation at 360x640', () => {
+  test.use({ viewport: { width: 360, height: 640 } });
+
+  test('(W2) the menu at the top opens the drawer with a link back to the POS index', async ({ page }) => {
+    await expect(page.getByTestId('nav-rail')).toHaveCount(0);
+    const menu = page.getByTestId('register-bar-menu');
+    await expect(menu).toBeVisible();
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    const box = (await menu.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(48);
+    await menu.click();
+    const panel = page.getByTestId('nav-drawer-panel');
+    await expect(panel).toBeVisible();
+    await panel.getByTestId('nav-item-pos').click();
+    await expect(page).toHaveURL((url) => url.pathname === '/pos');
+    await expect(page.getByRole('link', { name: 'Customers screen' })).toBeVisible();
+  });
+});
+
 test("(PRICE-RANGE) the Tee's Price cell reads v2's range once, labelled as one string", async ({ page }) => {
   const price = page.getByTestId('product-row-tee').getByTestId('product-price-range');
   await expect(price).toHaveCount(1);
