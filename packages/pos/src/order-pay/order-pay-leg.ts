@@ -16,7 +16,7 @@ export function orderPayGate(input: OrderPayGateInput): { open: true } | { open:
   if (prior === 'open' || prior === 'check_order') return { open: false, reason: 'attempt_open' };
   if (prior === 'paid') return { open: false, reason: 'paid' };
   if (!input.online) return { open: false, reason: 'offline' };
-  if (input.drawerMethodIds.size > 0 && input.session === null) return { open: false, reason: 'register_closed' };
+  if (input.drawerMethodIds.size > 0 && !input.session) return { open: false, reason: 'register_closed' };
   return { open: true };
 }
 
@@ -75,7 +75,8 @@ export interface OrderPayLeg {
   returned(): Promise<void>;
   bridgePaid(): Promise<void>;
   cancel(): Promise<void>;
-  reconcile(entry: OrderPayJournalEntry): Promise<void>;
+  /** The host passes the sale's till payments. The leg reconciles from any state where no attempt runs. */
+  reconcile(entry: OrderPayJournalEntry, sale: { tillPayments: readonly unknown[] }): Promise<void>;
   dispose(): void;
 }
 
@@ -193,7 +194,12 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
         return setState({ status: 'refused', reason, ...(orderStatus !== undefined && { orderStatus }) });
       }
       if (cancelled) return setState({ status: 'cancelled' });
-      const token = await deps.token();
+      let token;
+      try {
+        token = await deps.token();
+      } catch {
+        return setState({ status: 'refused', reason: 'no_token' });
+      }
       if (cancelled) return setState({ status: 'cancelled' });
       if (!token) return setState({ status: 'refused', reason: 'no_token' });
       entry = {
@@ -208,7 +214,15 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       } catch {
         return setState({ status: 'refused', reason: 'journal_failed' });
       }
-      if (cancelled) return setState({ status: 'cancelled' });
+      if (cancelled) {
+        // The page was never shown, so close the attempt as not paid.
+        try {
+          await deps.journal.put({ ...entry, state: 'not_paid', updatedAt: deps.now() });
+        } catch {
+          // A failed write leaves the open entry for reconciliation.
+        }
+        return setState({ status: 'cancelled' });
+      }
       setState({ status: 'open', attemptId });
       if (state.status !== 'open') return;
       deadline = Date.now() + ORDER_PAY_POLL_WINDOW_MS;
@@ -232,11 +246,13 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       if (state.status === 'reading') cancelled = true;
       else await returned();
     },
-    async reconcile(prior) {
-      if (state.status !== 'idle' || busy) return;
+    async reconcile(prior, sale) {
+      if (busy || !['idle', 'refused', 'cancelled', 'not_paid', 'check_order'].includes(state.status)) return;
       if (prior.state === 'paid' && prior.record) {
         setState({ status: 'paid', attemptId: prior.attemptId, record: prior.record });
       } else if (prior.state === 'open' || prior.state === 'check_order') {
+        // The store's payment may be the till's own synced one (O1: the page never runs beside a till payment).
+        if (sale.tillPayments.length > 0) return setState({ status: 'refused', reason: 'till_payment' });
         entry = prior;
         await confirm();
       }

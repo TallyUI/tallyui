@@ -208,7 +208,7 @@ describe('order-pay leg', () => {
     expect(leg.getState()).toEqual({ status: 'check_order', attemptId: 'a1', reason: 'offline' });
     expect(entries.get('sale')).toEqual({ ...entry, state: 'check_order', checkReason: 'offline' });
     const restarted = createOrderPayLeg(deps);
-    await restarted.reconcile(entries.get('sale')!);
+    await restarted.reconcile(entries.get('sale')!, { tillPayments: [] });
     expect(restarted.getState()).toMatchObject({ status: 'paid', record: { paidMinor: 1000, sessionId: 's1', drawerMinor: 1000 } });
     expect(entries.get('sale')).not.toHaveProperty('checkReason');
   });
@@ -352,22 +352,154 @@ describe('order-pay leg', () => {
     expect(frame.show).not.toHaveBeenCalled();
   });
 
+  it('T1 token read that rejects refuses no_token', async () => {
+    const { leg, token, journal, frame } = setup();
+    token.mockRejectedValueOnce(new Error('x'));
+    await leg.open(input);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'no_token' });
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(frame.show).not.toHaveBeenCalled();
+  });
+
+  it('T2 cancel while the token is read opens nothing', async () => {
+    const { leg, token, journal, frame } = setup();
+    let answer!: (value: string) => void;
+    const reading = new Promise<void>(started => {
+      token.mockImplementationOnce(() => new Promise<string>(resolve => {
+        answer = resolve;
+        started();
+      }));
+    });
+    const opening = leg.open(input);
+    await reading;
+    await leg.cancel();
+    answer('jwt-SECRET');
+    await opening;
+    expect(leg.getState()).toEqual({ status: 'cancelled' });
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(frame.show).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['T3 cancel while the open entry is written closes it as not paid', false],
+    ['T3b a failed not_paid write after a cancel still cancels', true],
+  ] as const)('%s', async (_, failClose) => {
+    const { leg, journal, entries, frame } = setup();
+    let finish!: () => void;
+    const writing = new Promise<void>(started => {
+      journal.put.mockImplementationOnce(value => new Promise<void>(resolve => {
+        finish = () => {
+          entries.set(value.saleId, value);
+          resolve();
+        };
+        started();
+      }));
+    });
+    if (failClose) journal.put.mockRejectedValueOnce(new Error('write failed'));
+    const opening = leg.open(input);
+    await writing;
+    await leg.cancel();
+    finish();
+    await opening;
+    expect(leg.getState()).toEqual({ status: 'cancelled' });
+    expect(frame.show).not.toHaveBeenCalled();
+    expect(journal.put).toHaveBeenCalledTimes(2);
+    expect(entries.get('sale')).toMatchObject({ attemptId: 'a1', state: failClose ? 'open' : 'not_paid' });
+    if (!failClose) {
+      await leg.open(input);
+      expect(leg.getState()).toEqual({ status: 'open', attemptId: 'a1' });
+    }
+  });
+
+  it.each(['check_order', 'refused', 'cancelled', 'not_paid'] as const)('T4 reconcile runs from a resting state: %s', async status => {
+    const { leg, getOrders, token, entries } = setup();
+    if (status === 'refused') {
+      await leg.open({ ...input, supported: false });
+    } else if (status === 'cancelled') {
+      let answer!: (value: string) => void;
+      const reading = new Promise<void>(started => {
+        token.mockImplementationOnce(() => new Promise<string>(resolve => {
+          answer = resolve;
+          started();
+        }));
+      });
+      const opening = leg.open(input);
+      await reading;
+      await leg.cancel();
+      answer('jwt-SECRET');
+      await opening;
+    } else {
+      if (status === 'check_order') getOrders.mockResolvedValueOnce([order({ status: 'on-hold', needsPayment: false })]);
+      await leg.open(input);
+      await leg.returned();
+    }
+    expect(leg.getState().status).toBe(status);
+    getOrders.mockClear();
+    getOrders.mockResolvedValue([order()]);
+    await leg.reconcile(entry, { tillPayments: [] });
+    expect(getOrders).toHaveBeenCalledTimes(1);
+    expect(leg.getState()).toEqual({ status: 'not_paid', attemptId: 'a1' });
+    expect(entries.get('sale')).toEqual({ ...entry, state: 'not_paid' });
+  });
+
+  it('T5 reconcile does nothing while an attempt runs', async () => {
+    const { leg, getOrders } = setup();
+    await leg.open(input);
+    await leg.reconcile(entry, { tillPayments: [] });
+    expect(leg.getState()).toEqual({ status: 'open', attemptId: 'a1' });
+    expect(getOrders).not.toHaveBeenCalled();
+  });
+
+  const paidRecord = {
+    attemptId: 'a1', saleId: 'sale', storeOrderId: '42', sessionId: 's1', registerId: 'r1',
+    paidAt, currency: 'EUR', readTotalMinor: 1000, storeTotalMinor: 900, paidMinor: 900,
+    drawerMinor: 0, payments: [{ method: 'stripe', amountMinor: 900, drawer: false }],
+  };
+
+  it.each([
+    entry,
+    { ...entry, state: 'check_order' },
+    { ...entry, state: 'paid', record: paidRecord },
+  ] satisfies OrderPayJournalEntry[])('T6 reconcile never reads over a till payment: $state', async e => {
+    const { leg, getOrders, journal } = setup();
+    await leg.reconcile(e, { tillPayments: [{}] });
+    if (e.state === 'paid') {
+      expect(leg.getState()).toEqual({ status: 'paid', attemptId: 'a1', record: paidRecord });
+    } else {
+      expect(leg.getState()).toEqual({ status: 'refused', reason: 'till_payment' });
+    }
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+  });
+
+  it('T7 bridgePaid and the timer poll record once', async () => {
+    const { leg, getOrders, states, journal } = setup(paid('pos_cash'));
+    let answer!: (orders: StoreOrder[]) => void;
+    getOrders.mockImplementationOnce(() => new Promise(resolve => {
+      answer = resolve;
+    }));
+    await leg.open(input);
+    const bridge = leg.bridgePaid();
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_POLL_MS);
+    answer([paid('pos_cash')]);
+    await bridge;
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_POLL_MS);
+    expect(getOrders).toHaveBeenCalledTimes(1);
+    expect(states.filter(state => state.status === 'paid')).toHaveLength(1);
+    expect(journal.put.mock.calls.filter(([value]) => value.state === 'paid')).toHaveLength(1);
+  });
+
   it('reconciles a paid entry without a read', async () => {
     const { leg, getOrders, journal } = setup();
-    const record = {
-      attemptId: 'a1', saleId: 'sale', storeOrderId: '42', sessionId: 's1', registerId: 'r1',
-      paidAt, currency: 'EUR', readTotalMinor: 1000, storeTotalMinor: 900, paidMinor: 900,
-      drawerMinor: 0, payments: [{ method: 'stripe', amountMinor: 900, drawer: false }],
-    };
-    await leg.reconcile({ ...entry, state: 'paid', record });
-    expect(leg.getState()).toEqual({ status: 'paid', attemptId: 'a1', record });
+    await leg.reconcile({ ...entry, state: 'paid', record: paidRecord }, { tillPayments: [] });
+    expect(leg.getState()).toEqual({ status: 'paid', attemptId: 'a1', record: paidRecord });
     expect(getOrders).not.toHaveBeenCalled();
     expect(journal.put).not.toHaveBeenCalled();
   });
 
   it('reconciles a journaled attempt on start', async () => {
     const { leg, entries, states } = setup();
-    await leg.reconcile(entry);
+    await leg.reconcile(entry, { tillPayments: [] });
     expect(states).toEqual([{ status: 'confirming', attemptId: 'a1' }, { status: 'not_paid', attemptId: 'a1' }]);
     expect(entries.get('sale')).toEqual({ ...entry, state: 'not_paid' });
   });
