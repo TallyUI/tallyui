@@ -56,7 +56,7 @@ function ledgerBlock(row: Row): null | 'money' | 'in_motion' | 'unreadable' {
   return null;
 }
 
-export function attemptBlock(row: Row): null | 'in_motion' | 'unreadable' {
+function attemptBlock(row: Row): null | 'in_motion' | 'unreadable' {
   const entries = Array.isArray(row.meta_data) ? row.meta_data.filter((meta) => isRow(meta) && meta.key === '_wcpos_gateway_attempts') : [];
   if (!entries.length) return null;
   if (entries.length > 1) return 'unreadable';
