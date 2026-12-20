@@ -8,7 +8,7 @@ import type { CommandTransport, TransportOutcome } from '../outbox/types';
 import { addPosRefundCollection } from './open';
 import { posRefundSchema, type PosRefundCollection } from './pos-refund';
 import { sendOrderRefund } from './send-order-refund';
-import { RefundAnswerPendingError, submitOrderRefund } from './submit-order-refund';
+import { RefundAnswerPendingError, submitOrderRefund, type OrderRefundTransport } from './submit-order-refund';
 
 const envelope: OrderRefundEnvelope = {
   id: '019d0e2e-0000-7000-8000-000000000001', type: 'order.refund', version: 1,
@@ -658,5 +658,185 @@ describe('submitOrderRefund', () => {
     expect(failed[0].reason).toBeInstanceOf(RefundAnswerPendingError);
     expect(send).toHaveBeenCalledTimes(1);
     expect(await refunds.find().exec()).toHaveLength(1);
+  });
+});
+
+describe('a transport that reads refunds', () => {
+  const other = { ...nextEnvelope, payload: { ...envelope.payload, clientRefundId: '019d0e2e-0000-7000-8000-000000000004' } };
+  const readRefund = vi.fn<NonNullable<OrderRefundTransport['readRefund']>>();
+  let transport: OrderRefundTransport;
+
+  beforeEach(() => {
+    readRefund.mockReset();
+    transport = { send, readRefund };
+  });
+
+  it('R1: sends a new refund once without reading', async () => {
+    const { record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(record.status).toBe('applied');
+    expect(send.mock.calls).toStrictEqual([[[envelope]]]);
+    expect(readRefund).not.toHaveBeenCalled();
+  });
+
+  it('R2: records a found refund as an applied duplicate without sending again', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    await submitOrderRefund({ refunds, transport, envelope, now });
+    readRefund.mockResolvedValueOnce({ kind: 'found', refund });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(readRefund.mock.contexts[0]).toBe(transport);
+    expect(readRefund.mock.calls).toStrictEqual([[{ envelope, lastSentAt: firstAt }]]);
+    expect(outcome).toStrictEqual({ kind: 'applied', duplicate: true, refund });
+    expect(record).toMatchObject({ status: 'applied', duplicate: true, result: refund });
+    expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(record);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('R3: reads first and sends the stored envelope once when absent', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    await submitOrderRefund({ refunds, transport, envelope, now });
+    readRefund.mockResolvedValueOnce({ kind: 'absent' });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope: { ...envelope, attempt: 9 }, now });
+    expect(readRefund.mock.calls).toStrictEqual([[{ envelope, lastSentAt: firstAt }]]);
+    expect(readRefund.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[1]);
+    expect(send.mock.calls).toStrictEqual([[[envelope]], [[envelope]]]);
+    expect(outcome).toStrictEqual({ kind: 'applied', duplicate: false, refund });
+    expect(record).toMatchObject({ status: 'applied', duplicate: false, result: refund });
+  });
+
+  it('R4: stores a release as a rejection and sends a new envelope without reading again', async () => {
+    send.mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, id: nextEnvelope.id }] });
+    await submitOrderRefund({ refunds, transport, envelope, now });
+    readRefund.mockResolvedValueOnce({ kind: 'released', error });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'rejected', error });
+    expect(record).toMatchObject({ status: 'rejected', error });
+    expect(send).toHaveBeenCalledTimes(1);
+    const next = await submitOrderRefund({ refunds, transport, envelope: nextEnvelope, now });
+    expect(next.record).toMatchObject({ status: 'applied', commandId: nextEnvelope.id });
+    expect(send.mock.calls).toStrictEqual([[[envelope]], [[nextEnvelope]]]);
+    expect(readRefund).toHaveBeenCalledTimes(1);
+  });
+
+  it('R5: returns the unknown reason and leaves the pending record unchanged', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    const first = await submitOrderRefund({ refunds, transport, envelope, now });
+    readRefund.mockResolvedValueOnce({ kind: 'unknown', reason: 'ambiguous' });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'unknown', reason: 'ambiguous' });
+    expect(record).toStrictEqual(first.record);
+    expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(first.record);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('R6: a thrown read leaves the pending record unchanged without a send', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    const first = await submitOrderRefund({ refunds, transport, envelope, now });
+    readRefund.mockRejectedValueOnce(new Error('offline'));
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'unknown', reason: 'refund_read_failed' });
+    expect(record).toStrictEqual(first.record);
+    expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(first.record);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('R7: a found refund with inconsistent totals leaves the pending record unchanged without a send', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    const first = await submitOrderRefund({ refunds, transport, envelope, now });
+    readRefund.mockResolvedValueOnce({ kind: 'found', refund: { ...refund, totalMinor: 999 } });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'unknown', reason: 'bad_result' });
+    expect(record).toStrictEqual(first.record);
+    expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(first.record);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('R8: refuses another refund on the same order before inserting it', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    const first = await submitOrderRefund({ refunds, transport, envelope, now });
+    const second = submitOrderRefund({ refunds, transport, envelope: other, now });
+    await expect(second).rejects.toBeInstanceOf(RefundAnswerPendingError);
+    await expect(second).rejects.toHaveProperty('record', first.record);
+    expect((await refunds.find().exec()).map((doc) => doc.toJSON())).toStrictEqual([first.record]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(readRefund).not.toHaveBeenCalled();
+  });
+
+  it('R9: a pending refund on another order does not block a send', async () => {
+    const elsewhere = { ...other, payload: { ...other.payload, orderId: 'order-2' } };
+    send.mockRejectedValueOnce(new Error('network'));
+    await submitOrderRefund({ refunds, transport, envelope: elsewhere, now });
+    const { record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(record.status).toBe('applied');
+    expect(send.mock.calls).toStrictEqual([[[elsewhere]], [[envelope]]]);
+    expect(readRefund).not.toHaveBeenCalled();
+  });
+
+  it('R10: leaves an unsent record alone while another refund on the order is pending', async () => {
+    send.mockResolvedValueOnce({ kind: 'unauthorized' }).mockRejectedValueOnce(new Error('network'));
+    const unsent = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(unsent.record.status).toBe('unsent');
+    const pending = await submitOrderRefund({ refunds, transport, envelope: other, now });
+    const retry = submitOrderRefund({ refunds, transport, envelope, now });
+    await expect(retry).rejects.toBeInstanceOf(RefundAnswerPendingError);
+    await expect(retry).rejects.toHaveProperty('record', pending.record);
+    expect((await refunds.findOne(unsent.record.id).exec())!.toJSON()).toStrictEqual(unsent.record);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(readRefund).not.toHaveBeenCalled();
+  });
+
+  it('R11: concurrent refunds of one order send only the first when its answer is unknown', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    const [first, second] = await Promise.allSettled([
+      submitOrderRefund({ refunds, transport, envelope, now }),
+      submitOrderRefund({ refunds, transport, envelope: other, now }),
+    ]);
+    expect(first).toMatchObject({ status: 'fulfilled', value: { outcome: { kind: 'unknown' }, record: { status: 'pending' } } });
+    if (first.status !== 'fulfilled' || second.status !== 'rejected') throw new Error('Expected only the first refund to be submitted');
+    expect(second.reason).toBeInstanceOf(RefundAnswerPendingError);
+    expect(second.reason.record).toStrictEqual(first.value.record);
+    expect(send.mock.calls).toStrictEqual([[[envelope]]]);
+    expect(readRefund).not.toHaveBeenCalled();
+  });
+
+  it('R12: without readRefund another refund of the same order is sent normally', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    await submitOrderRefund({ refunds, transport: { send }, envelope: other, now });
+    const { record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    expect(record.status).toBe('applied');
+    expect(send.mock.calls).toStrictEqual([[[other]], [[envelope]]]);
+  });
+
+  it('R13: a found refund counts on the session open when the answer lands', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    await submitOrderRefund({ refunds, transport, envelope, now });
+    readRefund.mockResolvedValueOnce({ kind: 'found', refund });
+    const { record } = await submitOrderRefund({ refunds, transport, envelope, now, openSessionId: () => 'session-2' });
+    expect(record).toMatchObject({ status: 'applied', sessionId: 'session-1', appliedSessionId: 'session-2' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('R14: the next read uses the time of the resend after absent', async () => {
+    send.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network'));
+    readRefund.mockResolvedValueOnce({ kind: 'absent' }).mockResolvedValueOnce({ kind: 'unknown', reason: 'ambiguous' });
+    await submitOrderRefund({ refunds, transport, envelope, now });
+    const second = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(second.outcome.kind).toBe('unknown');
+    expect(second.record).toMatchObject({ status: 'pending', updatedAt: secondAt });
+    await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(readRefund.mock.calls).toStrictEqual([[{ envelope, lastSentAt: firstAt }], [{ envelope, lastSentAt: secondAt }]]);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('R15: replays a stored rejection even while another refund on the order is pending', async () => {
+    send.mockResolvedValueOnce({ kind: 'results', results: [rejected] }).mockRejectedValueOnce(new Error('network'));
+    const first = await submitOrderRefund({ refunds, transport, envelope, now });
+    const pending = await submitOrderRefund({ refunds, transport, envelope: other, now });
+    expect(pending.record.status).toBe('pending');
+    const replay = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(replay.outcome).toStrictEqual({ kind: 'rejected', error });
+    expect(replay.record).toStrictEqual(first.record);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(readRefund).not.toHaveBeenCalled();
   });
 });
