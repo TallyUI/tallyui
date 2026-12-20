@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney, paymentMethodOf } from '@tallyui/core';
 import { Tender } from '../sale/tender';
-import { tenderTileColumns } from '../sale/tender-pane';
+import { splitWayWidth, tenderTileColumns } from '../sale/tender-pane';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 const innerHeight = window.innerHeight;
@@ -146,5 +146,36 @@ describe('tenderTileColumns', () => {
   it('narrows a wide window to three when a tile would be under 96 px (#2180)', () => {
     expect(tenderTileColumns(false, 511)).toBe(3);
     expect(tenderTileColumns(false, 512)).toBe(5);
+  });
+});
+
+describe('splitWayWidth', () => {
+  it('keeps equal shares before the row is measured', () => {
+    expect(splitWayWidth(5)).toBeUndefined();
+    expect(splitWayWidth(5, 0)).toBeUndefined();
+  });
+
+  it('sizes tiles only below the exact fit for five ways or six tiles with percent', () => {
+    expect(splitWayWidth(5, 592)).toBeUndefined();
+    expect(splitWayWidth(5, 591)).toBeTypeOf('number');
+    expect(splitWayWidth(6, 712)).toBeUndefined();
+    expect(splitWayWidth(6, 711)).toBeTypeOf('number');
+  });
+
+  it('leaves half a tile showing at phone widths', () => {
+    expect(splitWayWidth(5, 358)).toBe(136);
+    expect(splitWayWidth(5, 328)).toBe(124);
+    expect(splitWayWidth(5, 288)).toBe(186);
+  });
+
+  it('keeps the minimum width and a visible cut tile throughout the scrolling range', () => {
+    for (let rowWidth = 240; rowWidth <= 591; rowWidth++) {
+      const w = splitWayWidth(5, rowWidth)!;
+      expect(w).toBeGreaterThanOrEqual(112);
+      const whole = Math.floor(rowWidth / (w + 8));
+      const visible = rowWidth - whole * (w + 8);
+      expect(visible).toBeGreaterThanOrEqual(0.25 * w);
+      expect(visible).toBeLessThanOrEqual(0.75 * w);
+    }
   });
 });

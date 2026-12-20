@@ -6,6 +6,7 @@ import { createOrderBuilder, CUSTOMER_RETAX_REFUSED, initialTenderState, NOTHING
 import { PortalHost } from '@tallyui/primitives';
 import { Tender } from '../sale/tender';
 import { TenderPane } from '../sale/tender-pane';
+import { ownClassName, renderedClasses } from './fiber';
 import { blue, click, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 afterEach(() => cleanup());
@@ -52,10 +53,10 @@ describe('Tender', () => {
     expect(disabled('tender-complete')).toBe(true);
   });
 
-  it('offers exact then the next 5, 10 and 50; a chip enters its amount and the leg gives change', async () => {
+  it('offers the next 5, 10 and 50 then exact, and a chip enters its amount and the leg gives change', async () => {
     start(3451);
     const chips = within(screen.getByTestId('tender-quick')).getAllByRole('button').map((chip) => chip.textContent);
-    expect(chips).toEqual([`Exact ${money(3451)}`, money(3500), money(4000), money(5000)]);
+    expect(chips).toEqual([money(3500), money(4000), money(5000), `Exact ${money(3451)}`]);
     click(money(4000));
     expect(text('tender-entry-amount')).toBe(money(4000));
     expect(text('tender-entry-hint')).toBe(`Change ${money(549)}`);
@@ -65,6 +66,25 @@ describe('Tender', () => {
     expect(screen.queryByTestId('tender-entry')).toBeNull();
     await act(async () => { click('Complete sale'); });
     expect(sale.stage.kind).toBe('receipt');
+  });
+
+  it('draws regular-weight quick chips and highlights only the chosen amount', () => {
+    start(3451);
+    const chips = within(screen.getByTestId('tender-quick')).getAllByRole('button');
+    for (const chip of chips) {
+      const classes = ownClassName(chip).split(/\s+/);
+      expect(classes).toContain('rounded-full');
+      expect(classes).not.toContain('rounded-md');
+      const label = renderedClasses(within(chip).getByText(/.+/));
+      expect(label).toContain('font-normal');
+      expect(label).not.toContain('font-semibold');
+    }
+    click(money(4000));
+    const selected = screen.getByTestId('tender-quick-4000');
+    expect(ownClassName(selected).split(/\s+/)).toContain('bg-selected');
+    for (const chip of chips) {
+      if (chip !== selected) expect(ownClassName(chip).split(/\s+/)).not.toContain('bg-selected');
+    }
   });
 
   it('types on the keypad, takes a part payment, then pre-types the balance for the next leg', () => {
@@ -671,7 +691,7 @@ describe("Tender's Full balance chip for a method that gives no change (v2 tende
 
   it('T4: cash keeps Exact and the step chips, and draws no balance chip', () => {
     start(3451);
-    expect(quick()).toEqual(['tender-quick-exact', 'tender-quick-3500', 'tender-quick-4000', 'tender-quick-5000']);
+    expect(quick()).toEqual(['tender-quick-3500', 'tender-quick-4000', 'tender-quick-5000', 'tender-quick-exact']);
     expect(text('tender-quick-exact')).toBe(`Exact ${money(3451)}`);
     expect(screen.queryByTestId('tender-quick-balance')).toBeNull();
   });

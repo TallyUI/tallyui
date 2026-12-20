@@ -6,7 +6,7 @@
  * The caption row and the hero figure follow tender-pane.tsx's caption row and AmountFigure (v2 :390-459).
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX, type ReactNode } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
@@ -108,10 +108,21 @@ export function tenderTileColumns(phone: boolean, gridWidth?: number): number {
   if (gridWidth !== undefined && gridWidth > 0) return gridWidth >= TILE_COLUMNS * TILE_MIN_WIDTH + (TILE_COLUMNS - 1) * 8 ? TILE_COLUMNS : NARROW_GRID_TILE_COLUMNS;
   return TILE_COLUMNS;
 }
+/** A cut tile shows that the row scrolls. v2 keeps a 112 px minimum and has no rule for showing a cut tile. */
+export function splitWayWidth(count: number, rowWidth?: number): number | undefined {
+  const minimum = 112;
+  const gap = 8;
+  if (rowWidth === undefined || !(rowWidth > 0) || count * minimum + (count - 1) * gap <= rowWidth) return undefined;
+  const whole = Math.max(1, Math.floor((rowWidth - minimum / 2) / (minimum + gap)));
+  return Math.max(minimum, Math.floor((rowWidth - whole * gap) / (whole + 0.5)));
+}
 /** v2 tender-pane.tsx keypadRows: 123 / 456 / 789, then C, 0, backspace. No decimal key: digits shift in from the right. */
 const keypadRows = (t: ReturnType<typeof useT>) => [...DIGIT_ROWS,
   [{ name: 'clear', label: t('pos_checkout.clear_amount'), text: 'C' }, { name: '0', label: '0' }, { name: 'backspace', label: t('common.backspace'), icon: BackspaceIcon }]];
 const button = 'min-h-11 justify-center rounded-md border border-border bg-card px-4 py-2';
+/** v2's Chip (components/chip): a full pill, 44 px, px-3, regular weight; on is the selected fill and ink. */
+const chip = (on: boolean) => cn('min-h-11 flex-row items-center justify-center rounded-full border px-3', on ? 'border-selected bg-selected' : 'border-border bg-card');
+const chipText = (on: boolean) => cn('text-base font-normal', on ? 'text-selected-foreground' : 'text-foreground');
 /** v2 tender-pane.tsx "Split the rest" strip: 2 to 6 equal ways. */
 const SPLIT_WAYS = [2, 3, 4, 5, 6];
 /** v2 tender-pane.tsx:177: preset whole percentages of the rest. */
@@ -170,6 +181,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const formatMoney = useFormatMoney();
   const phone = useIsPhone();
   const [gridWidth, setGridWidth] = useState<number | undefined>();
+  const [splitRowWidth, setSplitRowWidth] = useState<number | undefined>();
   const tileColumns = tenderTileColumns(phone, gridWidth);
   const { order, stage } = sale;
   useShortcutBlock(stage.kind === 'tender');
@@ -425,6 +437,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // v2 tender-figures.ts: a typed part payment comes first, and the ways divide what is left after it.
   const typed = state.entryDirty && figures.appliedMinor > 0 && figures.appliedMinor < dueNow;
   const restMinor = dueNow - (typed ? (partPick ? target : figures.appliedMinor) : 0);
+  const showPercentTile = percentSplit === true && pick === null && state.plan === null;
+  const wayWidth = splitWayWidth(SPLIT_WAYS.length + (showPercentTile ? 1 : 0), splitRowWidth);
+  const wayStyle = wayWidth === undefined ? undefined : { width: wayWidth, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as const };
   const thisPaymentMinor = planned ? planned.thisPaymentMinor : balance;
   const dueMinor = partPick ? pickTarget : planned && planned.thisPaymentMinor < balance ? planned.thisPaymentMinor : figures.roundedDueMinor;
   const chips = !percent && givesChange ? quickTenderedAmounts(dueMinor, QUICK_CASH_STEPS.map((step) => step * 10 ** minorUnitDigits(order.currency))) : [];
@@ -567,14 +582,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
           {order.paidMinor > 0 ? t('pos_checkout.remaining') : t('pos_checkout.to_pay')}
           {balanceInCaption ? <>{' '}<Text testID="tender-balance">{money(balance)}</Text></> : null}
         </Text>
-        {balance > 0 ? <Pressable testID="tender-split-chip" accessibilityRole="button" disabled={pending} aria-pressed={splitOn} className={cn(button, splitOn && 'border-primary bg-muted')}
+        {balance > 0 ? <Pressable testID="tender-split-chip" accessibilityRole="button" disabled={pending} aria-pressed={splitOn} className={chip(splitOn)}
           onPress={() => {
             if (splitOn) {
               send({ type: 'clear-plan', balanceMinor: balance });
               for (const lineId of Object.keys(state.pickedUnits)) send({ type: 'set-split-units', lineId, units: 0, unpaidUnits: 0 });
             } else send({ type: 'open-split' });
           }}>
-          <Text className="font-semibold text-foreground">{t('pos_checkout.split')}</Text>
+          <Text className={chipText(splitOn)}>{t('pos_checkout.split')}</Text>
         </Pressable> : null}
         {offline ? <Text testID="tender-offline" className="text-xs text-warning-text">{t('tender.offline_tile')}</Text> : null}
       </View>
@@ -660,28 +675,31 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
           {PERCENTS.map((value) => {
             const on = state.entryDirty && state.entryMinor === value;
             return <Pressable key={value} testID={`tender-percent-${value}`} accessibilityRole="button" aria-pressed={on} disabled={pending}
-              onPress={() => send({ type: 'set-entry', minor: value })} className={cn(button, on && 'border-primary')}>
-              <Text className="font-semibold text-foreground">{t('pos_checkout.split_percent_value', { percent: value })}</Text>
+              onPress={() => send({ type: 'set-entry', minor: value })} className={chip(on)}>
+              <Text className={chipText(on)}>{t('pos_checkout.split_percent_value', { percent: value })}</Text>
             </Pressable>;
           })}
           <Pressable testID="tender-percent-type" accessibilityRole="button" aria-pressed={state.entryDirty && !PERCENTS.includes(state.entryMinor)} disabled={pending}
-            onPress={() => send({ type: 'set-entry', minor: 0 })} className={cn(button, state.entryDirty && !PERCENTS.includes(state.entryMinor) && 'border-primary')}>
-            <Text className="font-semibold text-foreground">{t('pos_checkout.percent_type')}</Text>
+            onPress={() => send({ type: 'set-entry', minor: 0 })} className={chip(state.entryDirty && !PERCENTS.includes(state.entryMinor))}>
+            <Text className={chipText(state.entryDirty && !PERCENTS.includes(state.entryMinor))}>{t('pos_checkout.percent_type')}</Text>
           </Pressable>
         </View>
       </> : <>
         <Text testID="tender-split-heading" className="text-center text-sm text-muted-foreground">
           {typed ? t('pos_checkout.after_this_payment', { amount: money(restMinor) }) : t('pos_checkout.split_the_rest')}
         </Text>
-        <View testID="tender-split-ways" className="flex-row flex-wrap justify-center gap-2">
-          {percentSplit === true && pick === null && state.plan === null ? <View className="min-w-28 flex-1">
+        {/* v2 tender-pane.tsx:783-795 keeps one row that scrolls sideways, never a second row. This supersedes the wrap of #1478. */}
+        <View className="w-full" onLayout={(e) => { const next = Math.round(e.nativeEvent.layout.width); setSplitRowWidth((prev) => (prev === next ? prev : next)); }}>
+        <ScrollView testID="tender-split-ways" horizontal showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled" contentContainerClassName="grow gap-2">
+          {showPercentTile ? <View className="min-w-28 flex-1" style={wayStyle}>
             <Pressable testID="tender-percent" accessibilityRole="button" disabled={pending} onPress={() => send({ type: 'set-entry-mode', mode: 'percent' })}
               className="min-h-16 items-center justify-center gap-1 rounded-md border border-border bg-card px-2 py-2">
               <Text className="font-semibold text-foreground">{t('pos_checkout.percent_tile')}</Text>
               <Text className="text-sm text-muted-foreground">{t('pos_checkout.percent_tile_sub')}</Text>
             </Pressable>
           </View> : null}
-          {SPLIT_WAYS.map((count) => <View key={count} className="min-w-28 flex-1">
+          {SPLIT_WAYS.map((count) => <View key={count} className="min-w-28 flex-1" style={wayStyle}>
             <Pressable testID={`tender-split-even-${count}`} accessibilityRole="button" disabled={pending}
               onPress={() => send({ type: 'set-plan', balanceMinor: dueNow, plan: typed
                 ? { kind: 'fixed', firstMinor: figures.appliedMinor, title: null, thenWays: count, from: counted, before: order.payments.map((leg) => leg.id) }
@@ -691,7 +709,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
               <Text className="text-sm text-muted-foreground">{t('pos_checkout.amount_each', { amount: money(evenSplitShareMinor(restMinor, count)) })}</Text>
             </Pressable>
           </View>)}
-        </View>
+        </ScrollView></View>
         {/* A plain button whose label names the action (v2's Pick items / Back to keypad); no aria-pressed, which would contradict the label. */}
         {pickOffered ? <Pressable testID="tender-pick-items" accessibilityRole="button" disabled={pending || hasReturn}
           onPress={() => setPicking(!pickView)} className={cn(button, hasReturn && 'opacity-50', pickView && 'border-primary bg-muted')}>
@@ -704,16 +722,17 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
           testID={minor === cashNotPayable.belowMinor ? 'tender-payable-below' : 'tender-payable-above'} accessibilityRole="button" onPress={() => {
             if (percent) send({ type: 'set-entry-mode', mode: 'money' });
             send({ type: 'set-entry', minor });
-          }} className={button}>
-          <Text className="font-semibold text-foreground">{money(minor)}</Text>
+          }} className={chip(false)}>
+          <Text className={chipText(false)}>{money(minor)}</Text>
         </Pressable>) : null}
-        {chips.map((minor, index) => <Pressable key={minor} testID={index === 0 ? 'tender-quick-exact' : `tender-quick-${minor}`} accessibilityRole="button"
-          onPress={() => send({ type: 'set-entry', minor })} className={cn(button, state.entryDirty && figures.entryMinor === minor && 'border-primary')}>
-          <Text className="font-semibold text-foreground">{index === 0 ? t('pos_checkout.exact_amount', { amount: money(minor) }) : money(minor)}</Text>
+        {/* v2 tender-pane.tsx:937-964 shows the steps, then Exact last. */}
+        {chips.slice(1).concat(chips.slice(0, 1)).map((minor) => <Pressable key={minor} testID={minor === chips[0] ? 'tender-quick-exact' : `tender-quick-${minor}`} accessibilityRole="button"
+          onPress={() => send({ type: 'set-entry', minor })} className={chip(state.entryDirty && figures.entryMinor === minor)}>
+          <Text className={chipText(state.entryDirty && figures.entryMinor === minor)}>{minor === chips[0] ? t('pos_checkout.exact_amount', { amount: money(minor) }) : money(minor)}</Text>
         </Pressable>)}
         {balanceChip !== null ? <Pressable testID="tender-quick-balance" accessibilityRole="button"
-          onPress={() => send({ type: 'set-entry', minor: balanceChip })} className={cn(button, state.entryDirty && figures.entryMinor === balanceChip && 'border-primary')}>
-          <Text className="font-semibold text-foreground">{plan ? t('pos_checkout.exact_amount', { amount: money(balanceChip) })
+          onPress={() => send({ type: 'set-entry', minor: balanceChip })} className={chip(state.entryDirty && figures.entryMinor === balanceChip)}>
+          <Text className={chipText(state.entryDirty && figures.entryMinor === balanceChip)}>{plan ? t('pos_checkout.exact_amount', { amount: money(balanceChip) })
             : figures.entryMinor === balanceChip ? t('pos_checkout.full_balance_label') : t('pos_checkout.full_balance', { amount: money(balanceChip) })}</Text>
         </Pressable> : null}
       </View> : null}
