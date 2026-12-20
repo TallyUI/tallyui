@@ -3,7 +3,7 @@
 // Toolbar (R7b) includes v2's search field, In Stock, On Sale and Category pills, and a "Showing N of M" footer with v2's sync button. v2's
 // Featured and Brands pills are left out because Medusa has no featured flag or brands. The Tags pill reads Medusa's product tags.
 import { useEffect, useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useNavigation } from 'expo-router';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, ProductTable, SearchInput, useProductsScreenColumns, useT } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
@@ -53,6 +53,8 @@ const currency = 'EUR';
 
 function Table() {
   const t = useT();
+  const { width, height } = useWindowDimensions();
+  const phone = width < 768 || height < 480; // v2's useIsPhone
   const traits = useProductTraits();
   const columns = useProductsScreenColumns();
   const [query, setQuery] = useState('');
@@ -74,7 +76,7 @@ function Table() {
   }, [traits, query, filters, category, tag]);
   return (
     <>
-      <View className="gap-2 p-3">
+      <View className={phone ? 'gap-2 p-4' : 'gap-2 p-3'}>
         {/* v2's page bar caps its search at max-w-160 (640 px). */}
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('products_screen.search_products')} accessibilityLabel={t('products_screen.search_products_label')}
           testID="products-search" className="max-w-[640px]" />
@@ -85,12 +87,12 @@ function Table() {
             tag: { options: tags, value: tag, onChange: setTag },
           }} />
       </View>
-      {/* v2's Products table sits in a bordered card, as in CustomersList. */}
-      <View testID="products-card" className="mx-3 flex-1 overflow-hidden rounded-lg border border-border bg-card">
+      {/* v2's ground.ts uses PHONE p-4 and surface.tsx draws the phone card edge to edge. */}
+      <View testID="products-card" className={`flex-1 overflow-hidden border-border bg-card ${phone ? 'border-t' : 'mx-3 rounded-lg border'}`}>
         {/* v2 draws touch rows on a phone. Its phone rows read the range when variant prices differ. */}
         <ProductTable items={shown} columns={columns} defaultSort={DEFAULT_SORT} resizableColumns layout="auto" listVariantPrices="range" />
       </View>
-      <View className="flex-row items-center justify-end gap-1 p-3">
+      <View className={`flex-row items-center justify-end gap-1 ${phone ? 'p-4' : 'p-3'}`}>
         <Text testID="products-showing" className="text-sm text-muted-foreground">
           {t('common.showing_of', { shown: shown.length, total: products.length })}
         </Text>

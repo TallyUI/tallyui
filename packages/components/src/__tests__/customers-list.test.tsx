@@ -451,7 +451,9 @@ describe('CustomersList card and caption', () => {
     expect(count()!.textContent).toBe('«10/25»');
   });
 
-  it('C6 (f): the rows sit in a bordered, rounded, card-filled frame, with the caption after it', () => {
+  it('C6 (f): off a phone the rows sit in a bordered, rounded, card-filled frame, with the caption after it', () => {
+    dimensions.width = 1280;
+    dimensions.height = 800;
     render(<CustomersList {...props({ customers: ten, total: 25 })} />);
     const card = screen.getByTestId('customers-list-card');
     expect((renderedClassName(card) ?? '').split(/\s+/)).toEqual(expect.arrayContaining(['rounded-lg', 'border', 'border-border', 'bg-card']));
@@ -459,7 +461,9 @@ describe('CustomersList card and caption', () => {
     expect(card.compareDocumentPosition(count()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('C7: the caption keeps v2\'s 12 px bottom gutter (pb-3) clear of the screen edge, 4 px above it', () => {
+  it('C7: off a phone the caption keeps v2\'s 12 px bottom gutter (pb-3) clear of the screen edge, 4 px above it', () => {
+    dimensions.width = 1280;
+    dimensions.height = 800;
     render(<CustomersList {...props({ customers: ten, total: 25 })} />);
     const classes = renderedClassName(screen.getByTestId('customers-list-caption'))!.split(/\s+/);
     expect(classes).toContain('pb-3');
@@ -467,7 +471,9 @@ describe('CustomersList card and caption', () => {
     expect(classes).not.toContain('py-1');
   });
 
-  it('C8: the card sits 12 px in (mx-3), right under the search row\'s 12 px padding, v2\'s page gutter', () => {
+  it('C8: off a phone the card sits 12 px in (mx-3), right under the search row\'s 12 px padding, v2\'s page gutter', () => {
+    dimensions.width = 1280;
+    dimensions.height = 800;
     render(<CustomersList {...props()} />);
     const classes = renderedClassName(screen.getByTestId('customers-list-card'))!.split(/\s+/);
     expect(classes).toContain('mx-3');
@@ -481,11 +487,55 @@ describe('CustomersList card and caption', () => {
     expect(rowClasses).not.toContain('p-2');
   });
 
-  it('C9: the caption lines up with the cells: px-6 (card 12 + cell 12)', () => {
+  it('C9: off a phone the caption lines up with the cells: px-6 (card 12 + cell 12)', () => {
+    dimensions.width = 1280;
+    dimensions.height = 800;
     render(<CustomersList {...props()} />);
     const classes = renderedClassName(screen.getByTestId('customers-list-caption'))!.split(/\s+/);
     expect(classes).toContain('px-6');
     expect(classes).not.toContain('px-5');
+  });
+
+  it('P1: on a phone the card runs edge to edge with only a top border', () => {
+    render(<CustomersList {...props()} />);
+    const classes = renderedClassName(screen.getByTestId('customers-list-card'))!.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['border-t', 'border-border', 'bg-card']));
+    expect(classes).not.toContain('mx-3');
+    expect(classes).not.toContain('rounded-lg');
+    expect(classes).not.toContain('border');
+  });
+
+  it('P2: on a phone the search row has 16 px padding', () => {
+    render(<CustomersList {...props()} />);
+    const searchRow = findFiber(field(), (fiber) =>
+      typeof fiber.type !== 'string' && String(fiber.memoizedProps?.className).includes('flex-row items-center gap-2'));
+    const rowClasses = (searchRow!.memoizedProps!.className as string).split(/\s+/);
+    expect(rowClasses).toContain('p-4');
+    expect(rowClasses).not.toContain('p-3');
+  });
+
+  it('P3: on a phone the caption keeps a 16 px gutter at the sides and bottom', () => {
+    render(<CustomersList {...props({ customers: ten, total: 25 })} />);
+    const classes = renderedClassName(screen.getByTestId('customers-list-caption'))!.split(/\s+/);
+    expect(classes).toContain('px-4');
+    expect(classes).toContain('pb-4');
+    expect(classes).not.toContain('px-6');
+    expect(classes).not.toContain('pb-3');
+  });
+
+  it('P4: a short landscape window uses the phone card', () => {
+    dimensions.width = 1280;
+    dimensions.height = 400;
+    const innerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 400 });
+    try {
+      render(<CustomersList {...props()} />);
+      const classes = renderedClassName(screen.getByTestId('customers-list-card'))!.split(/\s+/);
+      expect(classes).toContain('border-t');
+      expect(classes).not.toContain('mx-3');
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: innerHeight });
+    }
   });
 
   it('S1: without onSync the caption draws no sync button', () => {
