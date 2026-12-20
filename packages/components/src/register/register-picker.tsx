@@ -110,7 +110,7 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
           ) : registers.length === 0 ? (
             <EmptyState testID="register-picker-empty" icon={CashRegisterIcon} title={t('register.no_registers')} />
           ) : (
-            <Text testID="register-picker-prompt" className="text-muted-foreground text-sm px-3 pt-2 pb-1">
+            <Text testID="register-picker-prompt" className="text-muted-foreground px-3 pt-3 pb-1">
               {t('register.which_register')}
             </Text>
           )}
