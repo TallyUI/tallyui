@@ -289,6 +289,20 @@ describe('Vendure store orders', () => {
     });
   });
 
+  it('sends an after-only range as after less 1 ms', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: { orders: { items: [], totalItems: 0 } } }));
+    await createVendureOrders().listOrders(context, { dateRange: { after: '2026-11-11T13:00:00.000Z' } });
+    const sent = JSON.parse(spy.mock.calls[0]![1]!.body as string);
+    expect(sent.variables.options.filter.orderPlacedAt).toStrictEqual({ after: '2026-11-11T12:59:59.999Z' });
+  });
+
+  it('normalises a before without seconds', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: { orders: { items: [], totalItems: 0 } } }));
+    await createVendureOrders().listOrders(context, { dateRange: { before: '2026-11-12T13:00Z' } });
+    const sent = JSON.parse(spy.mock.calls[0]![1]!.body as string);
+    expect(sent.variables.options.filter.orderPlacedAt).toStrictEqual({ before: '2026-11-12T13:00:00.000Z' });
+  });
+
   it('sends a before-only date range through the customer orders route', async () => {
     const orders = { items: [plainFixture], totalItems: 1 };
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: { customer: { orders } } }));
@@ -299,6 +313,16 @@ describe('Vendure store orders', () => {
     expect(sent.variables.customerId).toBe('7');
     expect(sent.query).toContain('customer(id: $customerId)');
     expect(sent.variables.options.filter.orderPlacedAt).toStrictEqual({ before: '2026-11-12T13:00:00.000Z' });
+  });
+
+  it("searches only the order code within one customer's orders", async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: { customer: { orders: { items: [], totalItems: 0 } } } }));
+    const result = await createVendureOrders().listOrders(context, { customerId: '7', search: ' ORD ' });
+    const sent = JSON.parse(spy.mock.calls[0]![1]!.body as string);
+    expect(sent.variables.customerId).toBe('7');
+    expect(sent.variables.options.filter.code).toStrictEqual({ contains: 'ORD' });
+    expect(sent.variables.options.filter).not.toHaveProperty('_or');
+    expect(result).toStrictEqual({ orders: [], hasMore: false, total: 0 });
   });
 
   it('rejects a reversed date range without a request', async () => {

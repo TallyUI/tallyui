@@ -161,6 +161,7 @@ export function createVendureOrders(options: { pricesIncludeTax?: boolean; tally
      * and, with tallyFields, cashierId to tallyCashierRef and registerId to tallyRegisterId.
      * Vendure's order list has no paymentMethod filter and Vendure records neither storeId nor createdVia.
      * We omit modifiedAfter because a Vendure StoreOrder has no paidAt, so widening a report would only fetch more pages.
+     * dateRange needs the Vendure server process (TZ=UTC) and its database session in UTC: orderPlacedAt is a timestamp without time zone, so on a server off UTC the window shifts by the offset and hours at one end are silently missed (#2987).
      */
     async listOrders(context: SyncContext, query = {}) {
       assertOrderFiltersSupported(query, vendureOrderFilters(options.tallyFields));
@@ -181,7 +182,7 @@ export function createVendureOrders(options: { pricesIncludeTax?: boolean; tally
         ...(after || before ? { orderPlacedAt: {
           // Vendure's after is strict and orderPlacedAt holds whole milliseconds, so > after - 1 ms includes after.
           ...(after ? { after: new Date(Date.parse(after) - 1).toISOString() } : {}),
-          ...(before ? { before } : {}),
+          ...(before ? { before: new Date(Date.parse(before)).toISOString() } : {}),
         } } : {}),
       });
       return { orders: items.map((o) => toVendureStoreOrder(o, pricesIncludeTax, options.moneyPrecision)), hasMore: skip + items.length < totalItems, total: totalItems };
