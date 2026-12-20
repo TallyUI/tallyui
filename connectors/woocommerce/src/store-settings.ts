@@ -73,7 +73,7 @@ export function wooPluginSupportsOrderEdit(version: unknown): boolean {
   return atLeast(version, [2, 0, 4]);
 }
 
-/** WCPOS 2.0.7+: the order-pay page and its form handler in their current shape (Templates/Payment.php, Form_Handler.php), taking the cashier token on the URL. */
+/** The order-pay page and form handler are unchanged since WCPOS 2.0.6. The read requires 2.0.7+ because it relies on the _wcpos_payments ledger and gateway attempts in the 2.0.7 ledger lane. */
 export function wooPluginSupportsOrderPay(version: unknown): boolean {
   return atLeast(version, [2, 0, 7]);
 }

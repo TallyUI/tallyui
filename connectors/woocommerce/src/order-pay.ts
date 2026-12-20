@@ -1,6 +1,5 @@
 import { noResponse, type OrderPay, type OrderPayPage, type OrderPayRefusal } from '@tallyui/core';
 import { wooMinorFromDecimal } from './commands/transport';
-import { attemptBlock } from './order-edit';
 import { blankPaidDate, paymentLedger } from './orders';
 import { wooPaymentMethods } from './payment-methods';
 import { wooPluginSupportsOrderPay } from './store-settings';
@@ -9,6 +8,27 @@ import { throwIfUnauthorized } from './unauthorized';
 type Row = Record<string, unknown>;
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
 const unreadable = () => new Error('connector-woocommerce: order pay read failed (unreadable answer)');
+
+function attemptsInMotion(row: Row, ledgerIds: Set<string>): null | 'in_motion' | 'unreadable' {
+  const entries = Array.isArray(row.meta_data) ? row.meta_data.filter((meta) => isRow(meta) && meta.key === '_wcpos_gateway_attempts') : [];
+  if (!entries.length) return null;
+  if (entries.length > 1) return 'unreadable';
+  let value: unknown = entries[0].value;
+  if (value === '') return null;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { return 'unreadable'; }
+  }
+  if (!isRow(value)) return 'unreadable';
+  if (!('attempts' in value)) return null;
+  if (!isRow(value.attempts)) return 'unreadable';
+  let inMotion = false;
+  for (const [id, entry] of Object.entries(value.attempts)) {
+    if (!isRow(entry) || typeof entry.fate !== 'string') return 'unreadable';
+    if (!['sent', 'paid', 'settled', 'cancelled', 'superseded'].includes(entry.fate)) return 'unreadable';
+    if (entry.fate === 'sent' || (entry.fate === 'paid' && !ledgerIds.has(id.toLowerCase())) || entry.awaiting != null) inMotion = true;
+  }
+  return inMotion ? 'in_motion' : null;
+}
 
 function orderPayPage(href: string): OrderPayPage {
   const { origin } = new URL(href);
@@ -69,7 +89,11 @@ export const wooOrderPay: OrderPay = {
     const ledger = paymentLedger(row.meta_data);
     if (ledger.present && ledger.payments === null) return refuse('ledger_unreadable');
     const payments = ledger.payments ?? [];
-    const attempt = attemptBlock(row);
+    const ledgerIds = new Set<string>();
+    for (const payment of payments) {
+      if (isRow(payment) && typeof payment.id === 'string') ledgerIds.add(payment.id.toLowerCase());
+    }
+    const attempt = attemptsInMotion(row, ledgerIds);
     if (attempt === 'unreadable' || !payments.every((payment): payment is { status: string } =>
       isRow(payment) && typeof payment.status === 'string' && ['failed', 'voided', 'pending', 'authorized', 'captured'].includes(payment.status))) {
       return refuse('ledger_unreadable');
@@ -77,7 +101,7 @@ export const wooOrderPay: OrderPay = {
     if (attempt === 'in_motion' || payments.some((payment) => payment.status === 'pending' || payment.status === 'authorized')) {
       return refuse('payment_in_motion');
     }
-    if (payments.some((payment) => payment.status === 'captured')) return refuse('till_payment');
+    if (status === 'pos-partial' || payments.some((payment) => payment.status === 'captured')) return refuse('till_payment');
 
     const href = [row.links, row._links].map((links) => {
       const first = isRow(links) && Array.isArray(links.payment) ? links.payment[0] : undefined;
@@ -90,7 +114,10 @@ export const wooOrderPay: OrderPay = {
       return refuse('insecure_link');
     }
     const store = new URL(context.baseUrl);
+    const rest = store.pathname.indexOf('/wp-json');
+    const root = rest < 0 ? '' : store.pathname.slice(0, rest).replace(/\/+$/, '');
     if (link.username || link.password || link.hostname.replace(/^www\./, '') !== store.hostname.replace(/^www\./, '')
+      || (root !== '' && link.pathname !== root && !link.pathname.startsWith(root + '/'))
       || link.port !== store.port || (link.protocol !== store.protocol && !(store.protocol === 'http:' && link.protocol === 'https:'))) {
       return refuse('foreign_link');
     }

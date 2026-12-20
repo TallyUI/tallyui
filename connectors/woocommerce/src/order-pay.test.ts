@@ -98,7 +98,7 @@ const unreadable: [string, Store, string][] = [
 ];
 
 describe('WooCommerce order pay', () => {
-  it.each(['pending', 'pos-open', 'pos-partial', 'failed'])('reads a %s POS order as payable with its webview methods', async (status) => {
+  it.each(['pending', 'pos-open', 'failed'])('reads a %s POS order as payable with its webview methods', async (status) => {
     const store = shop({ order: { status } });
     const reading = await store.read();
     expect(reading).toMatchObject({ status: 'payable', orderId, page: { origin }, totalMinor: 2500, currency: 'AUD', methods: [bacs] });
@@ -139,6 +139,15 @@ describe('WooCommerce order pay', () => {
     'https://user:pass@shop.example', 'https://user@shop.example', 'https://:pass@shop.example',
   ])('refuses a pay link off the store\'s origin: %s', async (other) => {
     await refused({ order: atOrigin(other) }, 'foreign_link');
+  });
+
+  it.each(['store-b', 'store-ab'])('refuses a pay link under another store path: %s', async (other) => {
+    await refused({ base: `${origin}/store-a/wp-json/wcpos/v2`, order: atOrigin(`${origin}/${other}`) }, 'foreign_link');
+  });
+
+  it('allows a pay link under the store path', async () => {
+    const store = shop({ base: `${origin}/store-a/wp-json/wcpos/v2`, order: atOrigin(`${origin}/store-a`) });
+    expect(await store.read()).toMatchObject({ status: 'payable' });
   });
 
   it('treats one leading www. as the same store', async () => {
@@ -224,13 +233,34 @@ describe('WooCommerce order pay', () => {
     await refused({ order: { meta_data: [ledger([{ status: 'captured' }])] } }, 'till_payment');
   });
 
-  it.each<[string, unknown[]]>([
+  it('refuses a pos-partial order even with an empty ledger', async () => {
+    await refused({ order: { status: 'pos-partial', meta_data: [ledger([])] } }, 'till_payment', 'pos-partial');
+  });
+
+  it('matches a paid attempt to a captured ledger row regardless of id case', async () => {
+    const meta_data = [attempts({ ATT1: { fate: 'paid', awaiting: null } }), ledger([{ id: 'att1', status: 'captured' }])];
+    await refused({ order: { meta_data } }, 'till_payment');
+  });
+
+  it.each(['settled', 'cancelled', 'superseded'])('allows a %s attempt with nothing awaiting', async (fate) => {
+    const meta_data = [attempts({ attempt1: { fate, awaiting: null } }), ledger([])];
+    expect(await shop({ order: { meta_data } }).read()).toMatchObject({ status: 'payable' });
+  });
+
+  it.each<[string, unknown[], string?]>([
     ['pending', [ledger([{ status: 'pending' }])]],
     ['authorized', [ledger([{ status: 'authorized' }])]],
-    ['awaiting gateway', [attempts({ attempt1: { fate: 'pending', awaiting: 'gateway' } })]],
+    ['sent', [attempts({ attempt1: { fate: 'sent', awaiting: null } })]],
+    ['sent and awaiting', [attempts({ attempt1: { fate: 'sent', awaiting: {} } })]],
+    ['paid without a matching row', [attempts({ attempt1: { fate: 'paid', awaiting: null } }), ledger([{ id: 'other', status: 'captured' }])]],
+    ['settled and awaiting', [attempts({ attempt1: { fate: 'settled', awaiting: {} } })]],
+    ['cancelled and awaiting', [attempts({ attempt1: { fate: 'cancelled', awaiting: {} } })]],
+    ['superseded and awaiting', [attempts({ attempt1: { fate: 'superseded', awaiting: {} } })]],
+    ['sent in JSON', [{ key: '_wcpos_gateway_attempts', value: JSON.stringify({ attempts: { attempt1: { fate: 'sent', awaiting: null } } }) }]],
+    ['pos-partial with pending payment', [ledger([{ status: 'pending' }])], 'pos-partial'],
     ['captured and pending', [ledger([{ status: 'captured' }, { status: 'pending' }])]],
-  ])('refuses an order with a payment in motion: %s', async (_label, meta_data) => {
-    await refused({ order: { meta_data } }, 'payment_in_motion');
+  ])('refuses an order with a payment in motion: %s', async (_label, meta_data, status = 'pending') => {
+    await refused({ order: { meta_data, status } }, 'payment_in_motion', status);
   });
 
   it.each<[string, unknown[]]>([
@@ -242,6 +272,8 @@ describe('WooCommerce order pay', () => {
     ['missing status', [ledger([{}])]],
     ['non-string status', [ledger([{ status: 1 }])]],
     ['unreadable attempts', [ledger([{ status: 'authorized' }]), attempts([])]],
+    ['unknown attempt fate', [attempts({ attempt1: { fate: 'pending', awaiting: null } })]],
+    ['malformed attempts JSON', [{ key: '_wcpos_gateway_attempts', value: '{' }]],
   ])('refuses an order whose ledger it cannot read: %s', async (_label, meta_data) => {
     await refused({ order: { meta_data } }, 'ledger_unreadable');
   });
