@@ -7,6 +7,7 @@ import { DiscountBadge } from '../cart';
 import { useT } from '../i18n';
 import { moneyInputText } from '../lib/money-input';
 import { clearReasonDisabled, reasonDisabledProps } from '../lib/reason-disabled';
+import { useIsPhone } from '../lib/use-is-phone';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { DialogFooter } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
@@ -16,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
 import { Text as UIText } from '../ui/text';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
+import { KeyRow } from './key-row';
 import { saleErrorText } from './sale-error-text';
 import { couponRefusalText } from './coupon-refusal-text';
 
@@ -52,6 +54,7 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
   onNewCoupon?: () => void; newCouponDisabledReason?: string;
 }) {
   const t = useT();
+  const phone = useIsPhone();
   const formatStoreMoney = useFormatMoney();
   // A spend limit's bare decimal in the dialog's currency (v2 formats it in the order's); one that does not parse shows as given.
   // WooCommerce sends two decimals even for zero-decimal currencies (#2001 review F2): extra zeros are cut, never rounded.
@@ -91,8 +94,9 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
   }
   return <>
     {error ? <Text accessibilityRole="alert" className="text-destructive">{couponRefusalText(t, error, formatAmount)}</Text> : null}
-    {/* v2's muted 13 px property key in a 128 px column (w-32), then a 12 px gap before the picker. */}
-    <View className="flex-row items-center gap-3"><Text className="w-32 shrink-0 text-sm text-muted-foreground">{t('common.coupon')}</Text>
+    {/* v2's muted 13 px property key stacks above the picker on a phone. */}
+    <KeyRow phone={phone} testID="discount-row-coupon"
+      label={<Text className="text-sm text-muted-foreground">{t('common.coupon')}</Text>}>
       <View className="flex-1">
         {/* Always controlled: undefined would hand the primitive its own stale copy of the last pick (aria-selected). '' matches no row. */}
         <Combobox open={open} onOpenChange={setOpen} value={{ value: picked ?? '', label: picked ?? '' }} searchValue={search}
@@ -129,7 +133,7 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
       </TooltipTrigger><TooltipContent><Text>{newCouponDisabledReason || t('pos_cart.new_coupon')}</Text></TooltipContent></Tooltip> : null}
       {/* RN-web drops accessibilityHint; aria-describedby carries it on web. */}
       {onNewCoupon && newCouponDisabledReason ? <Text id={hintId} className="hidden">{newCouponDisabledReason}</Text> : null}
-    </View>
+    </KeyRow>
     {/* Both footers span the host sheet's p-4 while keeping their actions inset. */}
     <DialogFooter bordered className="-mx-4 mt-auto px-4">
       <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}><Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
@@ -158,6 +162,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   newCouponDisabledReason?: string;
 }) {
   useShortcutBlock(true); // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
+  const phone = useIsPhone();
   const t = useT();
   const dialog = layout === 'dialog';
   const name = dialog ? {} : { role: 'group' as const, accessibilityLabel: title ?? t('common.discount') };
@@ -200,8 +205,8 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   return <View testID="discount-form" {...name} className={root}>
     {tabs}
     {title === undefined || dialog ? null : <Text className="font-semibold text-foreground">{title}</Text>}
-    {dialog ? <View className="flex-row items-center gap-3">
-      <Text className="w-32 shrink-0 text-sm text-muted-foreground">{t('common.amount')}</Text>
+    {dialog ? <KeyRow phone={phone} testID="discount-row-amount"
+      label={<Text className="text-sm text-muted-foreground">{t('common.amount')}</Text>}>
       {field}
       {/* v2 add-discount.tsx AmountUnitToggle, copied from charge-form's FEE-UNIT-SEGMENT. */}
       <View testID="discount-percent-switch" role="group" accessibilityLabel={t('pos_cart.amount_unit')}
@@ -216,7 +221,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
           </Pressable>;
         })}
       </View>
-    </View> : <View className="flex-row gap-2">{toggle}{field}</View>}
+    </KeyRow> : <View className="flex-row gap-2">{toggle}{field}</View>}
     {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
     {dialog ? <DialogFooter bordered className="-mx-4 mt-auto px-4">{cancel}<Pressable testID="add-discount-submit" accessibilityRole="button" onPress={apply}
       className={`${button} bg-primary`}><Text className="font-semibold text-primary-foreground">{t('pos_cart.add_discount')}</Text></Pressable></DialogFooter>

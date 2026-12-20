@@ -301,6 +301,30 @@ test('(E15) the Quick discount field starts 12 px after its 128 px Amount key', 
   expect(Math.abs(gap - 12)).toBeLessThanOrEqual(1);
 });
 
+test('(E-PH) on a phone the amount has the full row under its key', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/pos/add-discount');
+  await page.getByTestId('open-add-discount').click();
+  const input = page.getByTestId('discount-amount-input');
+  const amountKey = page.getByTestId('discount-row-amount').getByText('Amount', { exact: true });
+  await expect(async () => {
+    const key = (await amountKey.boundingBox())!;
+    const field = (await input.boundingBox())!;
+    const toggle = (await page.getByTestId('discount-percent-switch').boundingBox())!;
+    expect(key.y + key.height).toBeLessThanOrEqual(field.y);
+    expect(field.width).toBeGreaterThanOrEqual(180);
+    expect(Math.abs((field.y + field.height / 2) - (toggle.y + toggle.height / 2))).toBeLessThanOrEqual(2);
+  }).toPass();
+  await input.fill('12345.67');
+  const { scrollWidth, clientWidth } = await input.evaluate(node => ({ scrollWidth: node.scrollWidth, clientWidth: node.clientWidth }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+
+  await page.getByTestId('add-discount-kind-coupon').click();
+  const couponKey = (await page.getByTestId('discount-row-coupon').getByText('Coupon', { exact: true }).boundingBox())!;
+  const picker = (await page.getByTestId('add-coupon-combobox').boundingBox())!;
+  expect(couponKey.y + couponKey.height).toBeLessThanOrEqual(picker.y);
+});
+
 test('(shots) the empty Coupon tab, light and dark', async ({ page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     // Dark is set before a fresh load: switching a loaded page leaves parts of it light.
