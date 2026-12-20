@@ -540,6 +540,27 @@ it('RSM5 side: a refused movement is marked in the ledger', async () => {
   expect(refused.parentElement).toBe(screen.getByTestId(`movement-row-${milk.id}`).parentElement);
 });
 
+it('RSM6 side: a no sale is listed under its line with its reason and Undo, and no amount', async () => {
+  await seedMovement(db, sessionId, 'no_sale', 0, 'Drawer check');
+  const [noSale] = await db.cash_movements.find({ selector: { type: 'no_sale' } }).exec();
+  await renderSide();
+  fireEvent.click(await screen.findByTestId('register-panel-expected'));
+  const lines = within(screen.getByTestId('register-panel-ledger-lines'));
+  const row = await lines.findByTestId(`movement-row-${noSale.id}`);
+  expect(lines.getByText('No sale · 1').compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(row.parentElement?.textContent).toBe('Drawer checkUndo');
+  fireEvent.click(lines.getByTestId(`movement-void-${noSale.id}`));
+  await waitFor(() => expect(screen.queryByTestId(`movement-row-${noSale.id}`)).toBeNull());
+});
+
+it('RSM7 side: Undo in the ledger is disabled while the session is being counted', async () => {
+  const [milk] = await db.cash_movements.find().exec();
+  await db.register_sessions.findOne(sessionId).incrementalPatch({ status: 'counting' });
+  await renderSide();
+  fireEvent.click(await screen.findByTestId('register-panel-expected'));
+  await waitFor(() => expect((screen.getByTestId(`movement-void-${milk.id}`) as HTMLButtonElement).disabled).toBe(true));
+});
+
 it('side: the hero shows the cash expected in the drawer, and session sales their amount and count', async () => {
   await seedSideFixture();
   await renderSide();
