@@ -41,12 +41,12 @@ describe('ProductVariantPicker', () => {
     expect(onSelect).toHaveBeenCalledWith({ Size: 'M' });
   });
 
-  it('(VC2) a value is a button that reports its selected state', () => {
+  it('(VC2) a value is a button that reports its pressed state', () => {
     render(<ProductVariantPicker options={options} selected={{ Size: 'S' }} />);
     const selected = screen.getByTestId('variant-option-Size-S');
     expect(selected.getAttribute('role')).toBe('button');
-    expect(selected.getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByTestId('variant-option-Size-M').getAttribute('aria-selected')).not.toBe('true');
+    expect(selected.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('variant-option-Size-M').getAttribute('aria-pressed')).not.toBe('true');
   });
 
   describe('dimmed values', () => {

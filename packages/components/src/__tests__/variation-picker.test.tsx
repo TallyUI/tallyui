@@ -58,12 +58,12 @@ it('a disabled option cannot be picked, and a picked chip pressed again keeps it
   expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).toBe('true');
   expect(screen.getByTestId('variation-option-S').getAttribute('aria-disabled')).not.toBe('true');
   press('Blue');
-  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-selected')).not.toBe('true');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-pressed')).not.toBe('true');
   press('M');
-  expect(screen.getByTestId('variation-option-M').getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByTestId('variation-option-M').getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).toBe('true');
   press('S');
-  expect(screen.getByTestId('variation-option-S').getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByTestId('variation-option-S').getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).not.toBe('true');
 });
 
@@ -79,7 +79,7 @@ it('(VP1) a picked chip group stays free to change: an impossible pair says not 
   expect(screen.getByTestId('variation-option-S').getAttribute('aria-disabled')).not.toBe('true');
   expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).not.toBe('true');
   press('Blue');
-  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByTestId('variation-popover-unavailable').textContent).toBe('Variant not available');
   expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
   press('S');

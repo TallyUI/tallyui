@@ -1,4 +1,4 @@
-import { Pressable } from 'react-native';
+import { Platform, Pressable } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { Text } from '../ui/text';
 
@@ -8,9 +8,10 @@ import { Text } from '../ui/text';
 export function OptionChip({ label, on, dimmed = false, disabled = false, onPress, testID }: {
   label: string; on: boolean; dimmed?: boolean; disabled?: boolean; onPress: () => void; testID: string;
 }) {
+  // As v2's Chip: a button's toggle state on the web is aria-pressed (aria-selected is not allowed on a button); native announces it as selected.
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ selected: on, disabled }}
-      aria-selected={on}
+      {...(Platform.OS === 'web' ? { 'aria-pressed': on } : { 'aria-selected': on })}
       disabled={disabled} onPress={onPress}
       className={cn('h-ctl max-w-full flex-row items-center self-start rounded-full border px-3',
         on ? 'border-selected bg-selected' : 'border-border bg-card', (dimmed || disabled) && 'opacity-45')}>
