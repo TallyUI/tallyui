@@ -110,11 +110,8 @@ export default function SalesRoomScreen() {
     <>
       <Stack.Screen options={{ title: 'Sales room' }} />
       <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
-        <Button testID="reports-to-closures" variant="outline" size="sm" className="min-h-11 self-start"
-          onPress={() => router.replace('/pos/reports/closures')}>
-          <ButtonText>Closures</ButtonText>
-        </Button>
         <SalesRoom figures={figures} filters={filters} onFiltersChange={setFilters} currency="NZD" timezone={TIMEZONE}
+          scope={{ storeName: 'Demo store' }}
           tillRow={{ onOpenClosures: () => router.replace('/pos/reports/closures') }}
           statusOptions={[{ value: 'done', label: 'Completed & processing' }, { value: 'all', label: 'Every status' }]}
           cashierOptions={[{ value: 'u1', label: 'Aroha' }, { value: 'u2', label: 'Sam' }]}

@@ -21,6 +21,8 @@ const figures = salesFigures(input);
 
 The room stacks a [SalesFiltersBar](./sales-filters-bar), a [SalesHero](./sales-hero) and [SalesCards](./sales-cards). The optional `tillRow` draws v2's till strip above the bar; today that is the "No register on this device" card. It takes the figures and the filter state as props; the screen works the figures out and owns the state. Without `cashierName`, the Cashiers card names a cashier id by its label in `cashierOptions`. Pass the same `cashierName` function to [SalesCardPanel](./sales-card-panel).
 
+Pass `scope` to draw v2's scope title above the room and leave the register chip out of the bar.
+
 ## Props
 
 `SalesRoomProps` extends [`SalesFiltersBarProps`](./sales-filters-bar#props), so it also takes `filters`, `onFiltersChange`, `timezone`, `now`, `earliestDay`, `statusOptions`, `cashierOptions`, `registerOptions`, `actions`, `accessory`, `hideStatus` and `testIDPrefix`, and passes them to the bar.
@@ -34,3 +36,4 @@ The room stacks a [SalesFiltersBar](./sales-filters-bar), a [SalesHero](./sales-
 | `hideCards` | `SalesCardId[]` | — | Forwarded to SalesCards as `hide` |
 | `allLeftOut` | `boolean` | `false` | Forwarded to SalesCards |
 | `tillRow` | `{ onOpenClosures?: () => void }` | — | v2's till strip above the filters (today the unbound "No register on this device" card). Pass `onOpenClosures` to show the Closures button |
+| `scope` | `{ storeName?: string }` | — | Shows the register picker in the title, with the store name first when supplied |

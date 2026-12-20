@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { pinReportsClock } from './reports-clock';
 
 for (const [width, height] of [[1280, 800], [360, 640]]) {
-  for (const id of ['sales-filter-cashier', 'sales-filter-status', 'sales-filter-register', 'hero-compare']) {
+  for (const id of ['sales-filter-cashier', 'sales-filter-status', 'sales-scope', 'hero-compare']) {
     test(`${width}x${height}: ${id} floats without moving the hero or orders and restores focus`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height });
       await pinReportsClock(page);
