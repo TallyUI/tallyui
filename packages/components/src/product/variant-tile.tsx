@@ -37,7 +37,7 @@ export function VariantTile({ doc, name, chips, price, stockStatus, onPress, tes
   const showPrice = price && fields.price;
   const words = fields.name || showPrice || facts.length || showStock ? <>
     {fields.name ? <>
-      <Text className="text-xs text-muted-foreground" numberOfLines={1}>{name}</Text>
+      <Text className="text-xs text-foreground/70" numberOfLines={1}>{name}</Text>
       <View testID={`${testID}-chips`} className="flex-row flex-wrap gap-1">
         {chips.map((chip, index) => (
           <Text key={index} className="rounded bg-foreground/12 px-1.5 text-xs font-bold text-foreground">{chip}</Text>
