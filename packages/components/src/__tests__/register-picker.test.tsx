@@ -49,6 +49,15 @@ it('draws flush, with no card or title, and asks which register this is', () => 
   expect(classes).not.toMatch(/(?:^|\s)(?:rounded|border|shadow)(?:-|\s|$)/);
 });
 
+it('RP1 renders the muted prompt at base size with pt-3', () => {
+  render(<RegisterPicker registers={[{ id: 'front', name: 'Front' }]} onPick={vi.fn()} />);
+  const classes = screen.getByTestId('register-picker-prompt').getAttribute('data-class') ?? '';
+  expect(classes.split(' ')).toContain('pt-3');
+  expect(classes.split(' ')).toContain('text-muted-foreground');
+  expect(classes).not.toMatch(/(?:^|\s)text-sm(?:\s|$)/);
+  expect(classes).not.toMatch(/(?:^|\s)pt-2(?:\s|$)/);
+});
+
 it('forwards className to its root View', () => {
   render(<RegisterPicker registers={[{ id: 'front', name: 'Front' }]} onPick={vi.fn()} className="flex-1" />);
   expect(screen.getByTestId('register-picker').getAttribute('data-class')?.split(' ')).toContain('flex-1');

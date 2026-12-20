@@ -1,4 +1,5 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import * as React from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'react-native';
 import { formatMoney } from '@tallyui/core';
@@ -7,6 +8,13 @@ import { CashierSheet, type CashierSheetDrawer, type CashierSheetHandTo, type Ca
 import { Button } from '../ui/button';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { findFiber, renderedClasses, renderedClassName } from './fiber';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+});
 
 afterEach(cleanup);
 
@@ -324,6 +332,15 @@ describe('CashierSheet', () => {
       expect(text('cashier-sheet-drawer-verbs')).toBe('Pay in · Pay out · Close register');
     });
 
+    it('CN3: the drawer label uses small muted text', () => {
+      show({ drawer: openDrawer() });
+      const label = within(screen.getByTestId('cashier-sheet-drawer')).getByText('In the drawer');
+      const classes = label.getAttribute('data-class')?.split(/\s+/);
+      expect(classes).toContain('text-sm');
+      expect(classes).toContain('text-muted-foreground');
+      expect(classes).not.toContain('font-medium');
+    });
+
     it('T3: registerName leads the opener line', () => {
       show({ drawer: openDrawer({ registerName: 'Front' }) });
       expect(text('cashier-sheet-drawer-opener')).toBe('Front · opened 09:05 by');
@@ -490,6 +507,24 @@ describe('CashierSheet', () => {
     it('T3: paying draws the payment hold', () => {
       show({ paying: true });
       expect(screen.getByTestId('cashier-sheet-hold').textContent).toBe('Finish the payment first');
+    });
+
+    it('CN1: the awaiting-store notice has a sale count and a muted base-size description', () => {
+      show({ awaitingStore: 2 });
+      expect(screen.getByTestId('cashier-sheet-awaiting-store').getAttribute('role')).toBe('status');
+      expect(screen.getByTestId('cashier-sheet-awaiting-store-title').textContent).toBe('Awaiting store · 2 sales');
+      const description = screen.getByTestId('cashier-sheet-awaiting-store-description');
+      expect(description.textContent).toBe('Sent when you are signed in online.');
+      expect(description.getAttribute('data-class')).toContain('text-muted-foreground');
+      expect(description.getAttribute('data-class')).not.toMatch(/(?:^|\s)text-sm(?:\s|$)/);
+    });
+
+    it('CN2: the payment hold uses the info notice', () => {
+      show({ paying: true });
+      const hold = screen.getByTestId('cashier-sheet-hold');
+      expect(hold.getAttribute('role')).toBe('status');
+      expect(screen.getByTestId('cashier-sheet-hold-title').textContent).toBe('Finish the payment first');
+      expect(hold.getAttribute('data-class')).not.toContain('bg-info/10');
     });
 
     it('T4: one row per cashier with its name and open carts, singular and plural', () => {

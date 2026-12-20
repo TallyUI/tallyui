@@ -238,6 +238,30 @@ for (const size of sizes) {
       await shoot(page, 'side-glyph', size.label);
     });
 
+    test('RegisterPanel side sheet starts a paid in and a paid out from its tiles and undoes one in the ledger', async ({ page }) => {
+      await page.goto('/pos/register/panel');
+      await expect(page.getByTestId('register-panel-movements')).toHaveCount(0);
+      await page.getByTestId('register-panel-paid-in').click();
+      await page.getByTestId('movement-amount').fill('12');
+      await page.getByTestId('movement-reason').fill('Float top');
+      await page.getByTestId('movement-confirm').click();
+      await page.getByTestId('register-panel-paid-out').click();
+      await page.getByTestId('movement-amount').fill('5');
+      await page.getByTestId('movement-reason').fill('Stamps');
+      await page.getByTestId('movement-confirm').click();
+      await page.getByTestId('register-panel-expected').click();
+      const floatTop = page.locator('[data-testid^="movement-row-"]', { hasText: 'Float top' });
+      const stamps = page.locator('[data-testid^="movement-row-"]', { hasText: 'Stamps' });
+      await expect(floatTop).toBeVisible();
+      await expect(stamps).toBeVisible();
+      await shoot(page, 'side-movements', size.label);
+      const rowTestId = await stamps.getAttribute('data-testid');
+      const movementId = rowTestId!.replace('movement-row-', '');
+      await page.getByTestId(`movement-void-${movementId}`).click();
+      await expect(stamps).toHaveCount(0);
+      await expect(floatTop).toBeVisible();
+    });
+
     test('RegisterColumn offers Close register when overdue with an empty cart', async ({ page }) => {
       await page.goto('/pos/register/column');
       await expect(page.getByTestId('register-column-overdue')).toBeVisible();

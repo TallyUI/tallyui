@@ -12,6 +12,22 @@ function PhosphorAlert(props: SvgProps) {
   );
 }
 
+function PhosphorArrowDown(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="m205.66 149.66l-72 72a8 8 0 0 1-11.32 0l-72-72a8 8 0 0 1 11.32-11.32L120 196.69V40a8 8 0 0 1 16 0v156.69l58.34-58.35a8 8 0 0 1 11.32 11.32" />
+    </Svg>
+  );
+}
+
+function PhosphorArrowUp(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M205.66 117.66a8 8 0 0 1-11.32 0L136 59.31V216a8 8 0 0 1-16 0V59.31l-58.34 58.35a8 8 0 0 1-11.32-11.32l72-72a8 8 0 0 1 11.32 0l72 72a8 8 0 0 1 0 11.32" />
+    </Svg>
+  );
+}
+
 function PhosphorAddress(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
@@ -284,6 +300,14 @@ function PhosphorMenu(props: SvgProps) {
   );
 }
 
+function PhosphorMinus(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M224 128a8 8 0 0 1-8 8H40a8 8 0 0 1 0-16h176a8 8 0 0 1 8 8" />
+    </Svg>
+  );
+}
+
 function PhosphorMoon(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
@@ -490,6 +514,8 @@ function PhosphorWordpress(props: SvgProps) {
 /** Phosphor glyphs by generic name (WCPOS v2's phosphor map). */
 export const phosphorIconSet: Required<IconSet> = {
   alert: PhosphorAlert,
+  arrowDown: PhosphorArrowDown,
+  arrowUp: PhosphorArrowUp,
   address: PhosphorAddress,
   addCustomer: PhosphorAddCustomer,
   backspace: PhosphorBackspace,
@@ -524,6 +550,7 @@ export const phosphorIconSet: Required<IconSet> = {
   invoice: PhosphorInvoice,
   lock: PhosphorLock,
   menu: PhosphorMenu,
+  minus: PhosphorMinus,
   moon: PhosphorMoon,
   more: PhosphorMore,
   note: PhosphorNote,

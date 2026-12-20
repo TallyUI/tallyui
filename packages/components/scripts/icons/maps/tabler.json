@@ -1,5 +1,7 @@
 {
   "alert": "alert-circle",
+  "arrowDown": "arrow-down",
+  "arrowUp": "arrow-up",
   "address": "map-pin",
   "addCustomer": "user-plus",
   "backspace": "backspace",
@@ -34,6 +36,7 @@
   "invoice": "file-invoice",
   "lock": "lock",
   "menu": "menu",
+  "minus": "minus",
   "moon": "moon",
   "more": "dots-vertical",
   "note": "note",

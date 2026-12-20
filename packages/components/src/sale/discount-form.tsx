@@ -97,7 +97,8 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
         <Combobox open={open} onOpenChange={setOpen} value={{ value: picked ?? '', label: picked ?? '' }} searchValue={search}
           onValueChange={(next) => { setPicked(next?.value ?? null); setError(null); }}
           onSearchValueChange={(text) => { setSearch(text); if (text) setPicked(null); setError(null); }}>
-          <ComboboxTrigger ref={triggerRef} testID="add-coupon-combobox"><Text className={code === null ? 'text-muted-foreground' : 'text-foreground'}>{code ?? t('pos_cart.select_coupon')}</Text>
+          {/* v2's FieldBox uses h-ctl (44 px), hence h-11. */}
+          <ComboboxTrigger ref={triggerRef} testID="add-coupon-combobox" className="h-11"><Text className={code === null ? 'text-muted-foreground' : 'text-foreground'}>{code ?? t('pos_cart.select_coupon')}</Text>
             <ChevronDownIcon size={16} testID="add-coupon-chevron" className="text-muted-foreground" /></ComboboxTrigger>
           <ComboboxContent>
             <View className="border-b border-border px-2 py-1.5"><ComboboxInput testID="add-coupon-search-input" placeholder={t('pos_cart.search_coupons')} onSubmitEditing={submit} /></View>

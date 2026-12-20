@@ -172,19 +172,22 @@ export default function OrderTableScreen() {
   return (
     <View className="flex-1 bg-background" testID="order-table-screen">
       <Stack.Screen options={{ title: 'OrderTable' }} />
-      <View className={phone ? 'gap-2 p-4' : 'gap-2 p-3'}>
+      {/* v2's page-bar uses px-2 on a phone. ChipRow uses p-4 on a phone and p-gutter elsewhere. */}
+      <View className={phone ? 'px-2 pt-4' : 'px-3 pt-3'}>
         <SearchInput value={query} onChangeText={setQuery} placeholder={t('order_table.search_orders')}
           accessibilityLabel={t('order_table.search_orders_label')}
           testID="orders-search" className="max-w-[640px]" />
+      </View>
+      <View className={phone ? 'p-4' : 'p-3'}>
         <OrderFilterBar value={filter} onChange={setFilter} fields={FILTER_FIELDS} initial={INITIAL_FILTER} options={filterOptions} timezone="UTC"
           now={() => DEMO_NOW} pillIcon={pillIcon} />
       </View>
       {/* v2's ground.ts uses PHONE p-4 and surface.tsx draws the phone card edge to edge. */}
-      <View testID="orders-card" className={`flex-1 overflow-hidden border-border bg-card ${phone ? 'border-t' : 'mx-3 rounded-lg border'}`}>
+      <View testID="orders-card" className={`mb-2 flex-1 overflow-hidden border-border bg-card ${phone ? 'border-t' : 'mx-3 rounded-lg border'}`}>
         <OrderTable items={items} columns={columns} getRowId={(o) => o.id} dayOf={dayOf} onOpen={(o) => setOpened(o.id)}
           listRow={listRow} resizableColumns />
       </View>
-      <View className={`flex-row items-center justify-end gap-1 ${phone ? 'p-4' : 'p-3'}`}>
+      <View className={`flex-row items-center justify-end gap-1 ${phone ? 'px-4 pb-4' : 'px-3 pb-3'}`}>
         <Text testID="orders-showing" className="text-sm text-muted-foreground">
           {t('common.showing_of', { shown: items.length, total: orders.length })}
         </Text>

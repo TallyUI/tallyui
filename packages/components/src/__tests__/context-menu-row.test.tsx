@@ -94,4 +94,17 @@ describe('Context menu rows at v2 MenuRow size (CONTEXT-MENU-ROW-44)', () => {
     expect(label).toEqual(expect.arrayContaining(['px-2.5', 'text-sm', 'font-semibold']));
     expect(label).not.toContain('px-2');
   });
+
+  it("CM5 both panels are flat with v2's rounded-lg corners and the separator uses the border color", () => {
+    const { getByTestId } = fixture();
+    for (const id of ['row-panel', 'row-subpanel']) {
+      const panel = renderedClasses(getByTestId(id));
+      expect(panel).toContain('rounded-lg');
+      expect(panel).not.toContain('rounded-md');
+      expect(panel.some((name) => name.startsWith('shadow'))).toBe(false);
+    }
+    const rule = renderedClasses(getByTestId('row-rule'));
+    expect(rule).toContain('bg-border');
+    expect(rule).not.toContain('bg-muted');
+  });
 });

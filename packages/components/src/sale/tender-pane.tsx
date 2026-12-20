@@ -35,7 +35,7 @@ import { useDriverStatus } from './use-driver-status';
 import { useVoidInFlight } from './void-in-flight';
 import { pickFigure } from './use-tender';
 import { BackspaceIcon } from '../ui/icon/backspace-icon';
-import { BanknoteIcon } from '../ui/icon/banknote-icon';
+import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { CreditCardIcon } from '../ui/icon/credit-card-icon';
 
@@ -617,7 +617,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
               const tile = choosable[row * tileColumns + column];
               if (!tile) return <View key={column} className="min-w-0 flex-1" />;
               const selected = tile.id === state.methodId;
-              const Icon = tile.kind === 'cash' ? BanknoteIcon : CreditCardIcon;
+              const Icon = tile.kind === 'cash' ? CashRegisterIcon : CreditCardIcon;
               const tileDevice = driverOf(tile);
               return <View key={tile.id} className="min-w-0 flex-1">
                 <Pressable key={tile.id} testID={`tender-method-${tile.id}`} accessibilityRole="button" accessibilityState={{ selected: tile.id === state.methodId }}
@@ -644,7 +644,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
           <View style={unavailableOpen ? { transform: [{ rotate: '180deg' }] } : undefined}><ChevronDownIcon size={16} className="text-muted-foreground" /></View>
         </Pressable>
         {unavailableOpen && unavailable.map(({ tile, reason }) => {
-          const Icon = tile.kind === 'cash' ? BanknoteIcon : CreditCardIcon;
+          const Icon = tile.kind === 'cash' ? CashRegisterIcon : CreditCardIcon;
           return <View key={tile.id} testID={`tender-unavailable-${tile.id}`} className="flex-row items-center gap-2 rounded-md bg-muted p-2">
             <Icon size={20} /><Text className="text-sm text-foreground">{tile.title}</Text>
             <Text testID={`tender-unavailable-${tile.id}-reason`} className="flex-1 text-sm text-muted-foreground">{reason}</Text>

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { View } from 'react-native';
 import type { TFunction } from 'i18next';
-import type { DrawerTerms, RegisterSession } from '@tallyui/pos';
+import type { CashMovement, DrawerTerms, RegisterSession } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
 import { useT } from '../i18n';
@@ -203,7 +203,12 @@ export function RegisterSideHero({ terms, blind, currency, salesCount }: Figures
  * toggles the lines that make it up (v2 docs `pos/reconciliation.mdx:56`), closed at first.
  * Other tenders lists non-cash methods whose net is not zero, each with its count.
  */
-export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
+export function RegisterSideLedger({ terms, blind, currency, movements, onUndo, undoDisabled, refusedMovementIds }: FiguresProps & {
+  movements?: readonly CashMovement[];
+  onUndo?: (id: string) => void;
+  undoDisabled?: boolean;
+  refusedMovementIds?: ReadonlySet<string>;
+}) {
   const t = useT();
   const formatMoney = useFormatMoney();
   const [open, setOpen] = useState(false);
@@ -215,9 +220,12 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
     { labelKey: 'register_side.cash_refunds', term: terms.cashRefunds, sign: '−' },
     // #1537: refunds of an earlier session paid out from this drawer.
     { labelKey: 'register_side.late_refunds', term: terms.lateCashRefunds, sign: '−' },
-    { labelKey: 'register.paid_in', term: terms.paidIn, sign: '' },
-    { labelKey: 'register.paid_out', term: terms.paidOut, sign: '−' },
+    { labelKey: 'register.paid_in', term: terms.paidIn, sign: '', type: 'paid_in' },
+    { labelKey: 'register.paid_out', term: terms.paidOut, sign: '−', type: 'paid_out' },
   ].filter((row) => row.term.count > 0);
+  const lines = terms.noSales > 0
+    ? [...rows, { labelKey: 'register.no_sale', term: null, sign: '', type: 'no_sale' }]
+    : rows;
   // v2 register-panel.tsx:211-213 leaves out zero-net methods.
   const others = Object.entries(terms.otherTenders).filter(([, term]) => term.amountMinor !== 0);
   return (
@@ -227,10 +235,25 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
           amount={money(terms.expected.cash ?? 0)} open={open} onPress={() => setOpen(!open)} />
         {open && <View testID="register-panel-ledger-lines">
           <Line label={t('register_side.float')} amount={money(terms.floatMinor)} />
-          {rows.map(({ labelKey, term, sign }) => (
-            <Line key={labelKey} label={t('register.label_count', { label: t(labelKey), number: term.count })} amount={`${sign}${money(term.amountMinor)}`} />
+          {lines.map(({ labelKey, term, sign, type }) => (
+            <Fragment key={labelKey}>
+              <Line label={t('register.label_count', { label: t(labelKey), number: term ? term.count : terms.noSales })}
+                amount={term ? `${sign}${money(term.amountMinor)}` : undefined} />
+              {type && movements?.filter((row) => row.type === type).map((row) => (
+                <View key={row.id} className="min-h-11 flex-row items-center gap-2 border-b border-border pl-7 pr-2.5">
+                  <Text testID={`movement-row-${row.id}`} numberOfLines={1} className="min-w-0 flex-1">{row.reason}</Text>
+                  {refusedMovementIds?.has(row.id) && <Text testID={`movement-refused-${row.id}`} className="text-destructive text-sm font-semibold">{t('register_panel.movement_refused')}</Text>}
+                  {row.type !== 'no_sale' && <Text className="tabular-nums">{sign}{money(row.amountMinor)}</Text>}
+                  {onUndo && (
+                    <Button variant="ghost" size="sm" className="min-h-11" testID={`movement-void-${row.id}`}
+                      disabled={undoDisabled} onPress={() => onUndo(row.id)}>
+                      <Text>{t('register_panel.undo')}</Text>
+                    </Button>
+                  )}
+                </View>
+              ))}
+            </Fragment>
           ))}
-          {terms.noSales > 0 && <Line label={t('register.label_count', { label: t('register.no_sale'), number: terms.noSales })} />}
         </View>}
       </View>
       {others.length > 0 && (

@@ -487,6 +487,16 @@ describe('DiscountForm coupon tab', () => {
     expect(classes(screen.getByText('Coupon'))).toContain('text-muted-foreground');
   });
 
+  it('the 44 px coupon trigger is a button that opens the list', () => {
+    renderTabs();
+    const trigger = screen.getByTestId('add-coupon-combobox');
+    expect(classes(trigger)).toContain('h-11');
+    expect(classes(trigger)).not.toContain('h-10');
+    expect(trigger.getAttribute('role')).toBe('button');
+    press('add-coupon-combobox');
+    expect(screen.getByTestId('add-coupon-option-SUMMER10')).toBeTruthy();
+  });
+
   it('(R8a) the coupon trigger ends with a chevron hidden from accessibility', () => {
     renderTabs();
     const chevron = screen.getByTestId('add-coupon-chevron');

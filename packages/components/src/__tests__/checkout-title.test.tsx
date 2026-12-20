@@ -12,7 +12,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, Text: withClass(rn.Text) };
+  return { ...rn, Text: withClass(rn.Text), View: withClass(rn.View) };
 });
 
 afterEach(cleanup);
@@ -89,6 +89,22 @@ describe('CheckoutTitle', () => {
     expect(bold).toHaveLength(1);
     expect(bold[0]?.textContent).toBe(orderReference(order));
     expect(title.textContent).toBe('89abcdef · Guest · Today · 15:07');
+  });
+
+  it("sets v2's ink, body size, 44 px line and bottom rule", () => {
+    render(<CheckoutTitle order={order} locale="en-GB" hour12={false} now={now} />);
+    const title = screen.getByTestId('checkout-title');
+    const classes = title.getAttribute('data-class')?.split(/\s+/u);
+    expect(classes).toContain('text-base');
+    expect(classes).toContain('text-muted-foreground');
+    expect(classes).not.toContain('text-sm');
+    expect(classes).not.toContain('text-foreground');
+    const bold = title.querySelectorAll('[data-class~="font-semibold"]');
+    expect(bold).toHaveLength(1);
+    expect(bold[0]?.getAttribute('data-class')?.split(/\s+/u)).toContain('text-foreground');
+    const line = title.parentElement;
+    expect(line?.getAttribute('data-class')?.split(/\s+/u)).toEqual(expect.arrayContaining(['min-h-11', 'justify-center']));
+    expect(line?.parentElement?.getAttribute('data-class')?.split(/\s+/u)).toEqual(expect.arrayContaining(['border-b', 'border-border', 'py-2']));
   });
 });
 

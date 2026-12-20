@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { PrinterProfile } from '@tallyui/pos';
 import { PrintingSettings, type PrintingSettingsProps } from '../settings';
+import { PrinterIcon } from '../ui/icon/printer-icon';
+import { findFiber } from './fiber';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -88,4 +90,25 @@ it('PF3: flat removes side padding from the empty printer state', () => {
   const empty = classesOf(screen.getByTestId('printers-empty-state'));
   expect(empty).toContain('py-6');
   expect(empty).not.toContain('px-4');
+});
+
+it('PRINT-LIST-TEXT-SIZE: uses base text for row names and the empty state with a 32 px printer icon', () => {
+  const { rerender } = render(<><PrintingSettings {...props} /><PortalHost /></>);
+  for (const name of ['Front counter', 'Thermal receipt']) {
+    const classes = classesOf(screen.getByText(name));
+    expect(classes).toContain('text-base');
+    expect(classes).toContain('font-medium');
+    expect(classes).not.toContain('text-sm');
+  }
+
+  rerender(<><PrintingSettings {...props} printers={[]} /><PortalHost /></>);
+  const title = screen.getByText('No printers configured');
+  expect(classesOf(title)).toContain('text-base');
+  expect(classesOf(title)).toContain('font-medium');
+  expect(classesOf(title)).not.toContain('text-sm');
+  const hint = classesOf(title.nextElementSibling!);
+  expect(hint).toContain('text-base');
+  expect(hint).not.toContain('text-sm');
+  const icon = findFiber(screen.getByTestId('printers-empty-icon').firstElementChild!, (fiber) => fiber.type === PrinterIcon);
+  expect(icon?.memoizedProps?.size).toBe(32);
 });

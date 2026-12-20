@@ -40,8 +40,13 @@ test.describe('Phone 360', () => {
     await expect(card).toHaveCSS('border-top-left-radius', '0px');
     await expect(card).toHaveCSS('border-top-width', '1px');
     const search = (await page.getByTestId('products-search').locator('xpath=..').boundingBox())!;
-    expect(Math.abs(search.x - 16)).toBeLessThanOrEqual(1);
+    expect(Math.abs(search.x - 8)).toBeLessThanOrEqual(1);
+    const bar = (await page.getByTestId('product-filter-bar').boundingBox())!;
+    expect(Math.abs(bar.y - (search.y + search.height) - 16)).toBeLessThanOrEqual(1);
     const footer = page.getByTestId('products-showing').locator('xpath=..');
+    const footerBox = (await footer.boundingBox())!;
+    expect(Math.abs(footerBox.y - (box.y + box.height) - 8)).toBeLessThanOrEqual(1);
+    await expect(footer).toHaveCSS('padding-top', '0px');
     await expect(footer).toHaveCSS('padding-left', '16px');
     await expect(footer).toHaveCSS('padding-bottom', '16px');
   });
@@ -164,6 +169,11 @@ test('T7: the table sits in a bordered card with Showing under it', async ({ pag
   const cardBox = await card.boundingBox();
   const showingBox = await page.getByTestId('products-showing').boundingBox();
   expect(showingBox!.y).toBeGreaterThanOrEqual(cardBox!.y + cardBox!.height - 1);
+  const footer = (await page.getByTestId('products-showing').locator('xpath=..').boundingBox())!;
+  expect(Math.abs(footer.y - (cardBox!.y + cardBox!.height) - 8)).toBeLessThanOrEqual(1);
+  const search = (await page.getByTestId('products-search').locator('xpath=..').boundingBox())!;
+  const bar = (await page.getByTestId('product-filter-bar').boundingBox())!;
+  expect(Math.abs(bar.y - (search.y + search.height) - 12)).toBeLessThanOrEqual(1);
 });
 
 test('T8: the tee shows its Size line and "5 variations" with the chevron after', async ({ page }) => {
@@ -276,7 +286,7 @@ test('T-search: the search box is 640 px at 1280 and full width at 390', async (
   await expect(page.getByTestId('products-search')).toBeVisible();
   const phone = (await box())!;
   expect(phone.width).toBeLessThan(390);
-  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 16 - 2);
+  expect(phone.width).toBeGreaterThanOrEqual(390 - 2 * 8 - 2);
 });
 
 test('T-H1: no header bar: neither the root "pos" bar nor a "Products screen" title draws, as v2', async ({ page }) => {

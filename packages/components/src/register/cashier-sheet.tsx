@@ -13,6 +13,7 @@ import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { XIcon } from '../ui/icon/x-icon';
+import { Notice } from '../ui/notice';
 import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
 import { ageText } from './register-side-sheet';
@@ -129,11 +130,11 @@ export function CashierSheet({ cashier, description, signedInAt, salesToday, onS
             </View>
           )}
           {drawer && <DrawerDoor drawer={drawer} />}
-          {awaitingStore > 0 && <View testID="cashier-sheet-awaiting-store" className="bg-warning/10 mx-3 mt-2 gap-1 rounded-md p-3">
-            <Text className="font-semibold">{t('cashier_sheet.awaiting_store', { count: awaitingStore })}</Text>
-            <Text className="text-sm text-muted-foreground">{t('cashier_sheet.sent_when_online')}</Text>
-          </View>}
-          {paying && <View testID="cashier-sheet-hold" className="bg-info/10 mx-3 mt-2 rounded-md p-3"><Text className="font-semibold">{t('cashier_sheet.finish_payment_first')}</Text></View>}
+          {awaitingStore > 0 && <Notice tone="warning" testID="cashier-sheet-awaiting-store" className="mx-3 mt-2"
+            title={t('cashier_sheet.awaiting_store', { count: awaitingStore })}>
+            <Text testID="cashier-sheet-awaiting-store-description" className="text-muted-foreground">{t('cashier_sheet.sent_when_online')}</Text>
+          </Notice>}
+          {paying && <Notice tone="info" testID="cashier-sheet-hold" className="mx-3 mt-2" title={t('cashier_sheet.finish_payment_first')} />}
           {handTo && (handTo.cashiers.length > 0 || handTo.onAnotherAccount) && <HandTo handTo={handTo} paying={paying} />}
           {(store || register) && <View testID="cashier-sheet-places" className="mt-2">
             {store && <PlaceRow id="store" label={t('cashier_sheet.store')} place={store} paying={paying} />}
@@ -219,7 +220,7 @@ function DrawerDoor({ drawer }: { drawer: CashierSheetDrawer }) {
         <View className="flex-row items-center gap-3 px-3 py-2.5">
           <ToneDisc tone="muted" icon={CashRegisterIcon} size="sm" />
           <View className="min-w-0 flex-1">
-            <Text className="font-medium">{t('cashier_sheet.in_the_drawer')}</Text>
+            <Text className="text-sm text-muted-foreground">{t('cashier_sheet.in_the_drawer')}</Text>
             {open && <View className="flex-row items-center gap-1">
               <Text testID="cashier-sheet-drawer-opener" className="text-sm text-muted-foreground">{f?.kind === 'pending' ? t('cashier_sheet.figures_pending')
                 : openerLine}</Text>

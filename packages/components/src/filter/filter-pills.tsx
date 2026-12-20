@@ -36,9 +36,10 @@ export function Chip({ id, on, label, icon, onClear, trigger }: {
     <View className={chipClass(on)}>
       {trigger(draws(icon) ? <View className="flex-row items-center gap-1.5">{icon}{labelText}</View> : labelText)}
       {on ? (
+        // WCPOS v2 chip default clear cell: min-w-ctl -mr-3 (44 px, negative margin cancels the pill's px-3) with a 16 px close glyph.
         <Pressable testID={`${id}-remove`} role="button" accessibilityLabel={t('common.remove')} onPress={onClear}
-          hitSlop={8} className="min-h-11 min-w-8 items-center justify-center text-selected-foreground">
-          <XIcon size={14} className="text-selected-foreground" />
+          hitSlop={8} className="min-h-11 min-w-11 -mr-3 items-center justify-center text-selected-foreground">
+          <XIcon size={16} className="text-selected-foreground" />
         </Pressable>
       ) : null}
     </View>
