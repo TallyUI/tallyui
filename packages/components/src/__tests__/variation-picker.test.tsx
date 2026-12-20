@@ -1,9 +1,21 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import * as React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { StockLevel, VariantOptionGroup, VariantSummary } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { variantPriceLabel } from '@tallyui/pos';
 import { VariationPicker, type VariationPickerProps } from '../product/variation-picker';
+import { renderedProp } from './fiber';
+
+// Preserve the original classes in data-class before react-native-web atomizes them.
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => (
+      <Base ref={ref} {...props} dataSet={{ class: props.className }} />
+    ));
+  return { ...rn, Pressable: withClass(rn.Pressable), Text: withClass(rn.Text) };
+});
 
 afterEach(cleanup);
 
@@ -40,7 +52,7 @@ it('shows Add with the price once the picks match, and adds only when it is pres
   expect(onAdd).toHaveBeenCalledExactlyOnceWith(mRed, {});
 });
 
-it('a disabled option cannot be picked, and a picked chip pressed again is un-picked', () => {
+it('a disabled option cannot be picked, and a picked chip pressed again keeps it (v2 buttons.tsx:36)', () => {
   mount();
   press('M');
   expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).toBe('true');
@@ -48,7 +60,31 @@ it('a disabled option cannot be picked, and a picked chip pressed again is un-pi
   press('Blue');
   expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-selected')).not.toBe('true');
   press('M');
+  expect(screen.getByTestId('variation-option-M').getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).toBe('true');
+  press('S');
+  expect(screen.getByTestId('variation-option-S').getAttribute('aria-selected')).toBe('true');
   expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).not.toBe('true');
+});
+
+it('(VC1) options draw as v2 chips: 44 px, pill, selected fill, dimmed at 45%, one line', () => {
+  mount();
+  const classesOf = (element: Element) => (element.getAttribute('data-class') ?? '').split(/\s+/);
+  const resting = classesOf(screen.getByTestId('variation-option-S'));
+  expect(resting).toEqual(expect.arrayContaining(['h-ctl', 'rounded-full', 'border-border', 'bg-card']));
+  expect(resting).not.toContain('rounded-lg');
+  expect(resting).not.toContain('py-1.5');
+  expect(resting).not.toContain('bg-primary/10');
+  for (const value of groups.flatMap(({ values }) => values)) {
+    expect(renderedProp(screen.getByText(value), 'numberOfLines', { skipHost: true })).toBe(1);
+  }
+  press('S');
+  expect(classesOf(screen.getByTestId('variation-option-S'))).toEqual(expect.arrayContaining(['bg-selected', 'border-selected']));
+  expect(classesOf(screen.getByText('S'))).toEqual(expect.arrayContaining(['text-selected-foreground', 'text-base']));
+  press('M');
+  const blue = screen.getByTestId('variation-option-Blue');
+  expect(classesOf(blue)).toContain('opacity-45');
+  expect(blue.getAttribute('aria-disabled')).toBe('true');
 });
 
 it('says "Variant not available" for complete picks no variant matches', () => {

@@ -1,7 +1,7 @@
 // Port of WCPOS v2 (monorepo next) packages/core/src/screens/main/pos/products/variations-popover/ (variations.tsx,
 // buttons.tsx, select.tsx, stock-status.tsx): one option per attribute group, the match's stock, and Add; MIT, WCPOS.
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import type { TFunction } from 'i18next';
 import type { StockLevel, VariantOptionGroup, VariantSummary } from '@tallyui/core';
 import { disabledOptions, matchVariant, variantPriceLabel } from '@tallyui/pos';
@@ -10,6 +10,7 @@ import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Text } from '../ui/text';
+import { OptionChip } from './option-chip';
 import { STOCK_STATUS_KEYS } from './product-stock-badge';
 
 export interface VariationPickerProps {
@@ -38,6 +39,7 @@ function stockLabel({ status, quantity }: StockLevel, t: TFunction): string | nu
 /**
  * v2's variations popover body: the cashier picks one value per option group (values no variant allows are
  * dimmed), sees the matched variant's stock, and presses Add; a full match never adds on its own.
+ * Pressing the picked value again keeps it, as in v2.
  */
 export function VariationPicker({ title, groups, variants, currency, onAdd, preventOverselling = false,
   testID = 'variation-popover' }: VariationPickerProps) {
@@ -51,11 +53,11 @@ export function VariationPicker({ title, groups, variants, currency, onAdd, prev
   const price = variant ? variantPriceLabel(variant, currency) : undefined;
   const refused = preventOverselling && variant?.stock.status === 'out_of_stock';
 
-  const pick = (name: string, value: string, toggle: boolean) => {
+  const pick = (name: string, value: string) => {
     if (disabled[name]?.has(value)) return;
     setPicks((current) => {
-      const { [name]: previous, ...rest } = current;
-      return toggle && previous === value ? rest : { ...rest, [name]: value };
+      const { [name]: _previous, ...rest } = current;
+      return { ...rest, [name]: value };
     });
   };
 
@@ -86,19 +88,14 @@ export function VariationPicker({ title, groups, variants, currency, onAdd, prev
                   const active = picks[name] === value;
                   const off = disabled[name]?.has(value) ?? false;
                   return (
-                    <Pressable key={value} testID={`variation-option-${value}`} accessibilityRole="button"
-                      accessibilityState={{ selected: active, disabled: off }} disabled={off}
-                      onPress={() => pick(name, value, true)}
-                      className={cn('rounded-lg border px-3 py-1.5', active ? 'border-primary bg-primary/10' : 'border-border bg-card',
-                        off && 'opacity-40')}>
-                      <Text className={cn('text-sm font-medium', active ? 'text-primary' : 'text-foreground')}>{value}</Text>
-                    </Pressable>
+                    <OptionChip key={value} testID={`variation-option-${value}`} label={value}
+                      on={active} disabled={off} onPress={() => pick(name, value)} />
                   );
                 })}
               </View>
             ) : (
               <Select value={picks[name] ? { value: picks[name], label: picks[name] } : undefined}
-                onValueChange={(option) => { if (option) pick(name, option.value, false); }}>
+                onValueChange={(option) => { if (option) pick(name, option.value); }}>
                 <SelectTrigger testID={`variation-select-${name}`} accessibilityLabel={name}>
                   <SelectValue placeholder={t('pos_products.select_an_option')} className="text-sm text-foreground" />
                 </SelectTrigger>

@@ -41,16 +41,24 @@ describe('ProductVariantPicker', () => {
     expect(onSelect).toHaveBeenCalledWith({ Size: 'M' });
   });
 
+  it('(VC2) a value is a button that reports its selected state', () => {
+    render(<ProductVariantPicker options={options} selected={{ Size: 'S' }} />);
+    const selected = screen.getByTestId('variant-option-Size-S');
+    expect(selected.getAttribute('role')).toBe('button');
+    expect(selected.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('variant-option-Size-M').getAttribute('aria-selected')).not.toBe('true');
+  });
+
   describe('dimmed values', () => {
     const classesOf = (id: string) =>
       (screen.getByTestId(id).getAttribute('data-class') ?? '').split(/\s+/);
     const dimmedSize = [{ name: 'Size', values: ['S', 'M', 'L'], dimmed: ['L'] }];
 
-    it('D1: draws only listed values with opacity-50', () => {
+    it('D1: draws only listed values with opacity-45', () => {
       render(<ProductVariantPicker options={dimmedSize} />);
-      expect(classesOf('variant-option-Size-L')).toContain('opacity-50');
-      expect(classesOf('variant-option-Size-S')).not.toContain('opacity-50');
-      expect(classesOf('variant-option-Size-M')).not.toContain('opacity-50');
+      expect(classesOf('variant-option-Size-L')).toContain('opacity-45');
+      expect(classesOf('variant-option-Size-S')).not.toContain('opacity-45');
+      expect(classesOf('variant-option-Size-M')).not.toContain('opacity-45');
     });
 
     it('D2: a dimmed value stays pressable', () => {
@@ -69,14 +77,14 @@ describe('ProductVariantPicker', () => {
     it('D3: a dimmed selected value keeps the active classes', () => {
       render(<ProductVariantPicker options={dimmedSize} selected={{ Size: 'L' }} />);
       const classes = classesOf('variant-option-Size-L');
-      expect(classes).toContain('border-primary');
-      expect(classes).toContain('opacity-50');
+      expect(classes).toContain('border-selected');
+      expect(classes).toContain('opacity-45');
     });
 
-    it('D4: no dimmed input means no opacity-50', () => {
+    it('D4: no dimmed input means no opacity-45', () => {
       render(<ProductVariantPicker options={options} />);
       for (const id of ['Size-S', 'Size-M', 'Size-L', 'Color-Red', 'Color-Blue']) {
-        expect(classesOf(`variant-option-${id}`)).not.toContain('opacity-50');
+        expect(classesOf(`variant-option-${id}`)).not.toContain('opacity-45');
       }
     });
   });
