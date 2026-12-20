@@ -41,7 +41,7 @@ function setup(props: Partial<SalesRoomProps> = {}, locale = 'en') {
 describe('SalesRoom with no register on this device', () => {
   it('shows the card before the filters with a Closures button on the same line at 1280x800', () => {
     const onPress = vi.fn();
-    setup({ noRegisterRow: { onPress } });
+    setup({ tillRow: { onOpenClosures: onPress } });
     expect(screen.getByTestId('sales-no-register-title').textContent).toBe('No register on this device');
     const card = screen.getByTestId('sales-no-register');
     expect(card.compareDocumentPosition(screen.getByTestId('sales-filters'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -52,13 +52,13 @@ describe('SalesRoom with no register on this device', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it('omits the card without noRegisterRow', () => {
+  it('omits the card without tillRow', () => {
     setup();
     expect(screen.queryByTestId('sales-no-register')).toBeNull();
   });
 
-  it('shows the title without a Closures button when onPress is omitted', () => {
-    setup({ noRegisterRow: {} });
+  it('shows the title without a Closures button when onOpenClosures is omitted', () => {
+    setup({ tillRow: {} });
     const card = screen.getByTestId('sales-no-register');
     expect(card.contains(screen.getByTestId('sales-no-register-title'))).toBe(true);
     expect(screen.queryByTestId('sales-no-register-closures')).toBeNull();
@@ -66,13 +66,13 @@ describe('SalesRoom with no register on this device', () => {
 
   it('puts the Closures button in its own actions row at 360x640', () => {
     dimensions = { width: 360, height: 640, scale: 1, fontScale: 1 };
-    setup({ noRegisterRow: { onPress: vi.fn() } });
+    setup({ tillRow: { onOpenClosures: vi.fn() } });
     const actions = screen.getByTestId('sales-no-register-actions');
     expect(actions.contains(screen.getByTestId('sales-no-register-closures'))).toBe(true);
   });
 
   it('translates the title and Closures label into French', () => {
-    setup({ noRegisterRow: { onPress: vi.fn() } }, 'fr');
+    setup({ tillRow: { onOpenClosures: vi.fn() } }, 'fr');
     expect(screen.getByTestId('sales-no-register-title').textContent).toBe('Aucune caisse sur cet appareil');
     expect(screen.getByTestId('sales-no-register-closures').getAttribute('aria-label')).toBe('Clôtures');
   });

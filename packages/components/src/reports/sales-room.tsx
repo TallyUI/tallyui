@@ -28,21 +28,25 @@ export interface SalesRoomProps extends SalesFiltersBarProps {
   hideCards?: SalesCardId[];
   /** Forwarded to SalesCards. */
   allLeftOut?: boolean;
-  /** v2's till strip for a device with no register: a full-width "No register on this device" card above the filters. Its › opens Closures when `onPress` is given. Omitted: no card. */
-  noRegisterRow?: { onPress?: () => void };
+  /**
+   * v2's till strip (`reports/till-strip.tsx`): a full-width card above the filters. Today it draws the unbound state,
+   * "No register on this device", with a › that calls `onOpenClosures` when given. A registered till's row will extend
+   * this same prop. Omitted: no card.
+   */
+  tillRow?: { onOpenClosures?: () => void };
   /** v2's scope header: the register choice as a "Store · All registers ⌄" title above the room, and out of the filter row. `storeName` leads the title when given. Omitted: the register stays a chip in the row. */
   scope?: { storeName?: string };
 }
 
-export function SalesRoom({ figures, filters, onFiltersChange, currency, cashierName, onOpenCard, hideCards, allLeftOut, noRegisterRow, scope, ...bar }: SalesRoomProps): JSX.Element {
+export function SalesRoom({ figures, filters, onFiltersChange, currency, cashierName, onOpenCard, hideCards, allLeftOut, tillRow, scope, ...bar }: SalesRoomProps): JSX.Element {
   const t = useT();
   const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
   const prefix = bar.testIDPrefix ?? 'sales';
   const registers = [{ value: 'all', label: t('filters_bar.all_registers') }, ...bar.registerOptions];
   const register = filters.registerId ?? 'all';
   const label = registers.find((option) => option.value === register)?.label ?? register;
-  const closures = noRegisterRow?.onPress && (
-    <IconButton testID="sales-no-register-closures" accessibilityLabel={t('sales_room.closures')} onPress={noRegisterRow.onPress}>
+  const closures = tillRow?.onOpenClosures && (
+    <IconButton testID="sales-no-register-closures" accessibilityLabel={t('sales_room.closures')} onPress={tillRow.onOpenClosures}>
       <ChevronRightIcon size={20} className="text-muted-foreground" />
     </IconButton>
   );
@@ -55,8 +59,8 @@ export function SalesRoom({ figures, filters, onFiltersChange, currency, cashier
           label={scope.storeName ? t('sales_room.scope', { store: scope.storeName, register: label }) : label}
           onChange={(v) => onFiltersChange({ ...filters, registerId: v === 'all' ? null : v })} />
       )}
-      {noRegisterRow && (
-        <Card testID="sales-no-register" className={cn('p-4', wide && 'flex-row items-center gap-5')}>
+      {tillRow && (
+        <Card testID="sales-no-register" className={cn('gap-3 p-4', wide && 'flex-row items-center gap-5')}>
           <Text testID="sales-no-register-title" className={cn('text-base font-semibold text-foreground', wide && 'min-w-0 flex-1')}>
             {t('sales_room.no_register')}
           </Text>

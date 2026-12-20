@@ -112,7 +112,7 @@ export default function SalesRoomScreen() {
       <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
         <SalesRoom figures={figures} filters={filters} onFiltersChange={setFilters} currency="NZD" timezone={TIMEZONE}
           scope={{ storeName: 'Demo store' }}
-          noRegisterRow={{ onPress: () => router.replace('/pos/reports/closures') }}
+          tillRow={{ onOpenClosures: () => router.replace('/pos/reports/closures') }}
           statusOptions={[{ value: 'done', label: 'Completed & processing' }, { value: 'all', label: 'Every status' }]}
           cashierOptions={[{ value: 'u1', label: 'Aroha' }, { value: 'u2', label: 'Sam' }]}
           registerOptions={REGISTERS}

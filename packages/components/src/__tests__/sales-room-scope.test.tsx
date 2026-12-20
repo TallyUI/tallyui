@@ -43,7 +43,7 @@ function setup(props: Partial<SalesRoomProps> = {}, locale = 'en') {
 
 describe('SalesRoom scope', () => {
   it('shows the register title before the device card and filters at 1280x800', () => {
-    setup({ scope, noRegisterRow: {} });
+    setup({ scope, tillRow: {} });
     const title = screen.getByTestId('sales-scope');
     expect(title.textContent).toBe('US Store · All registers');
     expect(screen.getByTestId('sales-scope-chevron')).toBeTruthy();
