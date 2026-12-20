@@ -109,6 +109,9 @@ describe('ReceiptSheet chrome', () => {
   it('RECEIPT-SHORT-WELL: the body scrolls between the title and the footer, and the well keeps a floor', () => {
     renderSheet();
     const body = screen.getByTestId('receipt-body');
+    const scrollView = findFiber(body, (fiber) =>
+      fiber.memoizedProps?.testID === 'receipt-body' && fiber.memoizedProps.contentContainerClassName !== undefined);
+    expect((scrollView!.memoizedProps!.contentContainerClassName as string).split(/\s+/)).toContain('py-1');
     const well = screen.getByTestId('receipt-preview');
     expect(body.contains(screen.getByTestId('print-sheet-printer'))).toBe(true);
     expect(body.contains(well)).toBe(true);

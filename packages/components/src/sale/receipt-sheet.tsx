@@ -314,9 +314,10 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
           {/* v2 titles a refund document "Refund receipt"; TallyUI's app passes `title` for that. */}
           <DialogTitle>{title ?? t('common.receipt')}</DialogTitle>
         </DialogHeader>
-        {/* On short windows the well keeps its minimum height and the rest of the body scrolls. */}
+        {/* On short windows the well keeps its minimum height and this whole part scrolls.
+            py-1, as v2's DialogBody, leaves room for a focus ring at the edges the scroller clips. */}
         <ScrollView ref={bodyRef} testID="receipt-body" className="-mx-4 min-h-0 flex-1"
-          contentContainerClassName="grow gap-4 px-4" keyboardShouldPersistTaps="handled">
+          contentContainerClassName="grow gap-4 px-4 py-1" keyboardShouldPersistTaps="handled">
         {/* v2's PropertyList uses gap-0 so stacked rows are spaced by their own py-1. */}
         <View className={phone ? 'gap-0' : 'gap-2'}>
           {templates.length === 0 ? null : (

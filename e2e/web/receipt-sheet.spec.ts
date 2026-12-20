@@ -256,6 +256,8 @@ test.describe('ReceiptSheet short windows', () => {
         const box = (await body.boundingBox())!;
         expect(box.y + box.height).toBeLessThanOrEqual((await footer.boundingBox())!.y + 1);
         if (width === 1280) {
+          const template = (await page.getByTestId('receipt-template-select').boundingBox())!;
+          expect(template.y - box.y).toBeGreaterThanOrEqual(4 - 0.5);
           expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
         }
       }).toPass({ timeout: 5000 });
@@ -277,6 +279,8 @@ test.describe('ReceiptSheet short windows', () => {
     await page.getByTestId('receipt-email-button').click();
     await expect(async () => {
       const button = (await send.boundingBox())!;
+      const box = (await body.boundingBox())!;
+      expect(box.y + box.height - (button.y + button.height)).toBeGreaterThanOrEqual(4 - 0.5);
       expect(button.y).toBeGreaterThanOrEqual((await body.boundingBox())!.y);
       expect(button.y + button.height).toBeLessThanOrEqual((await footer.boundingBox())!.y);
       expect((await page.getByTestId('receipt-preview').boundingBox())!.height).toBeGreaterThanOrEqual(127);
