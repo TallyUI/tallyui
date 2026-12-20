@@ -242,10 +242,10 @@ export function RefundForm({
   const footerClass = layout === 'dialog'
     ? '-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4'
     : 'flex-row justify-end gap-2 border-t border-border pt-4';
-  const confirmButton = <Button testID="refund-confirm" variant="destructive" disabled={disabled} onPress={confirm}>
+  const confirmButton = <Button key="refund-confirm" testID="refund-confirm" variant="destructive" disabled={disabled} onPress={confirm}>
     <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
   </Button>;
-  const cancelButton = <Button testID="refund-confirm-cancel" variant="outline" onPress={() => setConfirming(false)}><Text>{t('common.cancel')}</Text></Button>;
+  const cancelButton = <Button key="refund-confirm-cancel" testID="refund-confirm-cancel" variant="outline" onPress={() => setConfirming(false)}><Text>{t('common.cancel')}</Text></Button>;
 
   return (
     <View testID="refund-form" className="flex-1 flex-col gap-4">

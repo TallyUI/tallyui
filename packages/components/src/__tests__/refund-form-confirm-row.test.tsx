@@ -106,3 +106,21 @@ it('RC5 a short wide window counts as a phone and keeps the confirm row', () => 
   expect(row.getAttribute('data-class')).toBe('flex-row gap-2');
   expect(buttonOrder(row)).toEqual(['refund-confirm', 'refund-confirm-cancel']);
 });
+
+it('RC6 the focused Cancel stays Cancel when the window crosses the phone breakpoint', () => {
+  const props = { ...fixture, onConfirm: vi.fn(), onCancel: vi.fn() };
+  const { rerender } = render(<RefundForm {...props} />);
+  fillForm();
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  const cancel = screen.getByTestId('refund-confirm-cancel');
+  act(() => cancel.focus());
+  expect(document.activeElement).toBe(cancel);
+
+  for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+    Object.assign(dimensions, size);
+    setInnerHeight(size.height);
+    act(() => rerender(<RefundForm {...props} />));
+    expect(screen.getByTestId('refund-confirm')).not.toBe(cancel);
+    expect(cancel.getAttribute('data-testid')).toBe('refund-confirm-cancel');
+  }
+});
