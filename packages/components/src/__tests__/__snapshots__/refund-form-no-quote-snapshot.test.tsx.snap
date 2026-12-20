@@ -43,20 +43,25 @@ exports[`renders RefundModal as on main 2`] = `
                          refund-previously-refunded||
                           refund-previously-refunded|text-foreground web:select-text text-base|
                            refund-previously-refunded|text-foreground web:select-text text-base|
-                       |flex-row flex-wrap items-center gap-2|
-                         |flex-[3]|
-                          |text-foreground web:select-text text-base flex-[3]|
-                           |text-foreground web:select-text text-base flex-[3]|
-                          |text-foreground web:select-text text-base|
-                           |text-foreground web:select-text text-base|
-                          |text-foreground web:select-text text-base|
-                           |text-foreground web:select-text text-base|
-                          |text-foreground web:select-text text-base|
-                           |text-foreground web:select-text text-base|
-                          |text-foreground web:select-text text-base|
-                           |text-foreground web:select-text text-base|
-                          |text-foreground web:select-text text-base|
-                           |text-foreground web:select-text text-base|
+                       |flex-row flex-wrap items-center gap-2 border-b border-border pb-2|
+                         |flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                          |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                           |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                         |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                          |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                           |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                         |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                          |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                           |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                         |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                          |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                           |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                         |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                          |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                           |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                         |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                          |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+                           |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
                         refund-line-line-a|flex-row flex-wrap items-center gap-2 border-b border-border py-2|
                           |flex-[3]|
                            |text-foreground web:select-text text-base flex-[3]|
@@ -142,7 +147,7 @@ exports[`renders RefundModal as on main 2`] = `
                              refund-reason||
                               refund-reason|min-w-0 flex-1 text-sm text-foreground web:outline-none|
                                refund-reason|min-w-0 flex-1 text-sm text-foreground web:outline-none|
-                       |flex-row justify-between gap-2|
+                       |flex-row justify-between gap-2 border-t border-border pt-2|
                          |font-semibold|
                           |text-foreground web:select-text text-base font-semibold|
                            |text-foreground web:select-text text-base font-semibold|
@@ -152,7 +157,7 @@ exports[`renders RefundModal as on main 2`] = `
                 refund-invalid|text-muted-foreground|
                  refund-invalid|web:select-text text-base text-muted-foreground|
                   refund-invalid|web:select-text text-base text-muted-foreground|
-                |flex-row gap-2|
+                |-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4|
                   refund-cancel||
                     refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
                      refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
@@ -189,20 +194,25 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
              refund-previously-refunded||
               refund-previously-refunded|text-foreground web:select-text text-base|
                refund-previously-refunded|text-foreground web:select-text text-base|
-           |flex-row flex-wrap items-center gap-2|
-             |flex-[3]|
-              |text-foreground web:select-text text-base flex-[3]|
-               |text-foreground web:select-text text-base flex-[3]|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+           |flex-row flex-wrap items-center gap-2 border-b border-border pb-2|
+             |flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
             refund-line-line-a|flex-row flex-wrap items-center gap-2 border-b border-border py-2|
               |flex-[3]|
                |text-foreground web:select-text text-base flex-[3]|
@@ -313,14 +323,14 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
                    |text-primary-foreground|
                     |web:select-text text-base text-primary-foreground|
                      |web:select-text text-base text-primary-foreground|
-           |flex-row justify-between gap-2|
+           |flex-row justify-between gap-2 border-t border-border pt-2|
              |font-semibold|
               |text-foreground web:select-text text-base font-semibold|
                |text-foreground web:select-text text-base font-semibold|
              refund-total|font-semibold|
               refund-total|text-foreground web:select-text text-base font-semibold|
                refund-total|text-foreground web:select-text text-base font-semibold|
-    |flex-row gap-2|
+    |-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4|
       refund-cancel||
         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
@@ -357,20 +367,25 @@ exports[`renders a filled form, its confirm step and its payload as on main 4`] 
              refund-previously-refunded||
               refund-previously-refunded|text-foreground web:select-text text-base|
                refund-previously-refunded|text-foreground web:select-text text-base|
-           |flex-row flex-wrap items-center gap-2|
-             |flex-[3]|
-              |text-foreground web:select-text text-base flex-[3]|
-               |text-foreground web:select-text text-base flex-[3]|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+           |flex-row flex-wrap items-center gap-2 border-b border-border pb-2|
+             |flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
             refund-line-line-a|flex-row flex-wrap items-center gap-2 border-b border-border py-2|
               |flex-[3]|
                |text-foreground web:select-text text-base flex-[3]|
@@ -481,7 +496,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 4`] 
                    |text-primary-foreground|
                     |web:select-text text-base text-primary-foreground|
                      |web:select-text text-base text-primary-foreground|
-           |flex-row justify-between gap-2|
+           |flex-row justify-between gap-2 border-t border-border pt-2|
              |font-semibold|
               |text-foreground web:select-text text-base font-semibold|
                |text-foreground web:select-text text-base font-semibold|
@@ -558,20 +573,25 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
              refund-previously-refunded||
               refund-previously-refunded|text-foreground web:select-text text-base|
                refund-previously-refunded|text-foreground web:select-text text-base|
-           |flex-row flex-wrap items-center gap-2|
-             |flex-[3]|
-              |text-foreground web:select-text text-base flex-[3]|
-               |text-foreground web:select-text text-base flex-[3]|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+           |flex-row flex-wrap items-center gap-2 border-b border-border pb-2|
+             |flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
             refund-line-line-a|flex-row flex-wrap items-center gap-2 border-b border-border py-2|
               |flex-[3]|
                |text-foreground web:select-text text-base flex-[3]|
@@ -682,14 +702,14 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
                    |text-primary-foreground|
                     |web:select-text text-base text-primary-foreground|
                      |web:select-text text-base text-primary-foreground|
-           |flex-row justify-between gap-2|
+           |flex-row justify-between gap-2 border-t border-border pt-2|
              |font-semibold|
               |text-foreground web:select-text text-base font-semibold|
                |text-foreground web:select-text text-base font-semibold|
              refund-total|font-semibold|
               refund-total|text-foreground web:select-text text-base font-semibold|
                refund-total|text-foreground web:select-text text-base font-semibold|
-    |flex-row gap-2|
+    |-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4|
       refund-cancel||
         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
@@ -726,20 +746,25 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
              refund-previously-refunded||
               refund-previously-refunded|text-foreground web:select-text text-base|
                refund-previously-refunded|text-foreground web:select-text text-base|
-           |flex-row flex-wrap items-center gap-2|
-             |flex-[3]|
-              |text-foreground web:select-text text-base flex-[3]|
-               |text-foreground web:select-text text-base flex-[3]|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+           |flex-row flex-wrap items-center gap-2 border-b border-border pb-2|
+             |flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
             refund-line-line-a|flex-row flex-wrap items-center gap-2 border-b border-border py-2|
               |flex-[3]|
                |text-foreground web:select-text text-base flex-[3]|
@@ -831,7 +856,7 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
              refund-rounding||
               refund-rounding|text-foreground web:select-text text-base|
                refund-rounding|text-foreground web:select-text text-base|
-           |flex-row justify-between gap-2|
+           |flex-row justify-between gap-2 border-t border-border pt-2|
              |font-semibold|
               |text-foreground web:select-text text-base font-semibold|
                |text-foreground web:select-text text-base font-semibold|
@@ -841,7 +866,7 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
     refund-invalid|text-muted-foreground|
      refund-invalid|web:select-text text-base text-muted-foreground|
       refund-invalid|web:select-text text-base text-muted-foreground|
-    |flex-row gap-2|
+    |-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4|
       refund-cancel||
         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
@@ -878,20 +903,25 @@ exports[`renders the untouched form as on main 2`] = `
              refund-previously-refunded||
               refund-previously-refunded|text-foreground web:select-text text-base|
                refund-previously-refunded|text-foreground web:select-text text-base|
-           |flex-row flex-wrap items-center gap-2|
-             |flex-[3]|
-              |text-foreground web:select-text text-base flex-[3]|
-               |text-foreground web:select-text text-base flex-[3]|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
-              |text-foreground web:select-text text-base|
-               |text-foreground web:select-text text-base|
+           |flex-row flex-wrap items-center gap-2 border-b border-border pb-2|
+             |flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+             |text-xs font-medium uppercase tracking-wide text-muted-foreground|
+              |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
+               |web:select-text text-xs font-medium uppercase tracking-wide text-muted-foreground|
             refund-line-line-a|flex-row flex-wrap items-center gap-2 border-b border-border py-2|
               |flex-[3]|
                |text-foreground web:select-text text-base flex-[3]|
@@ -977,7 +1007,7 @@ exports[`renders the untouched form as on main 2`] = `
                  refund-reason||
                   refund-reason|min-w-0 flex-1 text-sm text-foreground web:outline-none|
                    refund-reason|min-w-0 flex-1 text-sm text-foreground web:outline-none|
-           |flex-row justify-between gap-2|
+           |flex-row justify-between gap-2 border-t border-border pt-2|
              |font-semibold|
               |text-foreground web:select-text text-base font-semibold|
                |text-foreground web:select-text text-base font-semibold|
@@ -987,7 +1017,7 @@ exports[`renders the untouched form as on main 2`] = `
     refund-invalid|text-muted-foreground|
      refund-invalid|web:select-text text-base text-muted-foreground|
       refund-invalid|web:select-text text-base text-muted-foreground|
-    |flex-row gap-2|
+    |-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4|
       refund-cancel||
         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
