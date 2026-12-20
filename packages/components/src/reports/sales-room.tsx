@@ -45,8 +45,9 @@ export function SalesRoom({ figures, filters, onFiltersChange, currency, cashier
   const registers = [{ value: 'all', label: t('filters_bar.all_registers') }, ...bar.registerOptions];
   const register = filters.registerId ?? 'all';
   const label = registers.find((option) => option.value === register)?.label ?? register;
+  // v2's till strip uses the default IconButton, 44 px (size-ctl); ours defaults to 40.
   const closures = tillRow?.onOpenClosures && (
-    <IconButton testID="sales-no-register-closures" accessibilityLabel={t('sales_room.closures')} onPress={tillRow.onOpenClosures}>
+    <IconButton testID="sales-no-register-closures" className="h-11 w-11" accessibilityLabel={t('sales_room.closures')} onPress={tillRow.onOpenClosures}>
       <ChevronRightIcon size={20} className="text-muted-foreground" />
     </IconButton>
   );
