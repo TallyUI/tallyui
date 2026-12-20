@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { Tender } from '../sale/tender';
+import { ownClassName } from './fiber';
 import { blue, click, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 afterEach(() => cleanup());
@@ -20,6 +21,21 @@ function start(priceMinor: number, method: 'cash' | 'external' = 'cash') {
 }
 
 describe('Tender split', () => {
+  it('draws Split as a pill with selected fill and ink when open', () => {
+    start(1000);
+    const off = ownClassName(chip()).split(/\s+/);
+    expect(off).toEqual(expect.arrayContaining(['rounded-full', 'border-border', 'bg-card']));
+    expect(off).not.toContain('rounded-md');
+    expect(off).not.toContain('border-primary');
+    expect(off).not.toContain('bg-muted');
+    const label = ownClassName(within(chip()).getByText('Split')).split(/\s+/);
+    expect(label).toEqual(expect.arrayContaining(['font-normal', 'text-foreground']));
+    expect(label).not.toContain('font-semibold');
+    fireEvent.click(chip());
+    expect(ownClassName(chip()).split(/\s+/)).toEqual(expect.arrayContaining(['bg-selected', 'border-selected']));
+    expect(ownClassName(within(chip()).getByText('Split')).split(/\s+/)).toContain('text-selected-foreground');
+  });
+
   it('shows Split while something is due; it opens the ways and closes them', () => {
     start(1000);
     expect(chip().getAttribute('aria-pressed')).toBe('false');
