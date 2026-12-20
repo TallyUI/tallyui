@@ -1,6 +1,51 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Wide sale (TU#2851)', () => {
+  for (const [width, height] of [[360, 740], [767, 800]] as const) {
+    test(`at ${width} the register bar with its menu heads the screen and the tabs sit at the bottom, as v2's phone sale`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/wide-sale');
+      const bar = page.getByTestId('register-bar');
+      await expect(bar).toHaveCount(1);
+      await expect(bar).toBeVisible();
+      const box = (await bar.boundingBox())!;
+      expect(Math.abs(box.y)).toBeLessThanOrEqual(1);
+      await expect(bar.getByTestId('register-bar-name')).toHaveText('Demo Store · Front counter');
+
+      const tabs = page.getByTestId('pos-tab-bar');
+      await expect(tabs).toBeVisible();
+      const tabsBox = (await tabs.boundingBox())!;
+      expect(Math.abs(tabsBox.y + tabsBox.height - height)).toBeLessThanOrEqual(2);
+      await expect(page.getByTestId('pos-cart-column')).toHaveCount(0);
+
+      await page.getByTestId('product-tile-Shirt').click();
+      await expect(page.getByTestId('pos-tab-cart-count')).toHaveText('1');
+      await page.getByTestId('pos-tab-cart').click();
+      await expect(page.getByTestId('wide-sale-customer-row')).toBeVisible();
+      await expect(page.getByTestId('cart-checkout')).toBeVisible();
+      await expect(bar).toBeVisible();
+      const cartBarBox = (await bar.boundingBox())!;
+      expect(Math.abs(cartBarBox.y)).toBeLessThanOrEqual(1);
+
+      await page.getByTestId('register-bar-menu').click();
+      await expect(page.getByTestId('nav-drawer-panel')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('nav-drawer')).toHaveCount(0);
+    });
+  }
+
+  for (const [width, height] of [[768, 800], [1280, 800]] as const) {
+    test(`at ${width} the register bar still heads the cart column and there is no bottom tab bar`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/wide-sale');
+      const column = page.getByTestId('pos-cart-column');
+      await expect(column.getByTestId('register-bar')).toBeVisible();
+      await expect(page.getByTestId('register-bar')).toHaveCount(1);
+      await expect(page.getByTestId('pos-tab-bar')).toHaveCount(0);
+      await expect(page.getByTestId('register-bar-menu')).toHaveCount(0);
+    });
+  }
+
   // v2 cart/index.tsx:175 and sale-wide.jpg: the register bar heads the cart column only, so the catalogue's search row
   // starts at the top of the screen beside it, and the bar stays over the cart column at tender (tender.jpg).
   for (const [width, height] of [[1280, 800], [1024, 768]] as const) {
