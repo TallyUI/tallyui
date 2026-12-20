@@ -5,7 +5,7 @@ import { cn } from '@tallyui/theme';
 import { ColumnResizeHandle, useColumnWidths } from '../lib/column-resize';
 import { draws } from '../lib/draws';
 import { useT } from '../i18n';
-import { useRowChevronSize, useSortIconSize } from '../scale/sort-icon-size';
+import { useRowChevronSize, useSortIconSize, useTableCaretSize } from '../scale/sort-icon-size';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, Button, ChevronDownIcon, ChevronRightIcon, Skeleton,
   skeletonCount } from '../ui';
 import { ListRow } from '../ui/list-row';
@@ -116,6 +116,7 @@ export function OrderTable<Row>({
   const [hoveredSort, setHoveredSort] = useState<string | null>(null);
   const sortIconSize = useSortIconSize();
   const rowChevronSize = useRowChevronSize();
+  const tableCaretSize = useTableCaretSize();
   const [skeletonHeight, setSkeletonHeight] = useState(0);
   const activeSort = sort ?? internalSort;
   const rows = sortItems ? sortProducts([...items], activeSort,
@@ -267,7 +268,7 @@ export function OrderTable<Row>({
                   <TableCell style={{ width: OPEN_WIDTH }} className="flex-none items-center justify-center px-0 py-1.5">
                     <Button variant="ghost" size="icon" accessibilityLabel={t('order_table.open_order')} testID={`${testID}-open-${id}`}
                       onPress={() => onOpen(item)}>
-                      <View className="text-muted-foreground"><ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" /></View>
+                      <View className="text-muted-foreground"><ChevronRightIcon size={tableCaretSize} className="text-muted-foreground" /></View>
                     </Button>
                   </TableCell>
                 ) : null}

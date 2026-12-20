@@ -17,3 +17,12 @@ export const ROW_CHEVRON_UNITS = 4.5;
 export function useRowChevronSize(): number {
   return ROW_CHEVRON_UNITS * useScale().variables['--spacing'];
 }
+
+/** v2's `<IconButton size="sm">` open caret uses `ICON_SIZE.sm` (`size-4`),
+ * 4 spacing units, so 16 px at Regular and following the density step. */
+export const TABLE_CARET_UNITS = 4;
+
+/** A table open caret's px size at the current density step. */
+export function useTableCaretSize(): number {
+  return TABLE_CARET_UNITS * useScale().variables['--spacing'];
+}

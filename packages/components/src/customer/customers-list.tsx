@@ -8,7 +8,7 @@ import { SearchInput } from '../input/search-input';
 import { draws } from '../lib/draws';
 import { useIsPhone } from '../lib/use-is-phone';
 import { MinTargetBand } from '../scale/min-target';
-import { useRowChevronSize, useSortIconSize } from '../scale/sort-icon-size';
+import { useRowChevronSize, useSortIconSize, useTableCaretSize } from '../scale/sort-icon-size';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
@@ -108,6 +108,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   const [hoveredSort, setHoveredSort] = useState<CustomersListSort['field'] | null>(null);
   const sortIconSize = useSortIconSize();
   const rowChevronSize = useRowChevronSize();
+  const tableCaretSize = useTableCaretSize();
   const phone = useIsPhone();
   // The window seeds the first frame; once onLayout reports, the list's own width decides.
   const window = useWindowDimensions();
@@ -165,7 +166,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
       <TableCell style={{ width: OPEN_WIDTH }} className="flex-none items-center justify-center px-0 py-2">
         <Button variant="ghost" size="icon" accessibilityLabel={openLabel(customer)} testID={`${testID}-open-${customer.id}`}
           onPress={() => onOpen(customer)}>
-          <View className="text-muted-foreground"><ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" /></View>
+          <View className="text-muted-foreground"><ChevronRightIcon size={tableCaretSize} className="text-muted-foreground" /></View>
         </Button>
       </TableCell>
     </Pressable>;
