@@ -95,6 +95,22 @@ test('S6: Order details has Print beside Close; Print closes the sheet and hands
   await expect(page.getByTestId('sale-note-print-requested')).toBeVisible();
 });
 
+test("S6b: Order details leads its footer with v2's outlined red Void, left of Close; it hands off to the host", async ({ page }) => {
+  await page.goto('/pos/sale-note');
+  await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+  await page.getByTestId('cart-foot-more').click();
+  const footer = page.getByTestId('order-note-footer');
+  const voidButton = footer.getByTestId('sale-note-void');
+  await expect(voidButton).toBeVisible();
+  await expect(voidButton).toHaveText('Void');
+  const voidBox = (await voidButton.boundingBox())!;
+  const closeBox = (await footer.getByTestId('order-note-close').boundingBox())!;
+  expect(voidBox.x).toBeLessThan(closeBox.x);
+  await expect(voidButton).toHaveCSS('border-top-width', '1px');
+  await voidButton.click();
+  await expect(page.getByTestId('sale-note-void-requested')).toBeVisible();
+});
+
 test("S7: the cart foot's ⋮ and Checkout sit 8 px apart, as v2's sale-wide", async ({ page }) => {
   await page.goto('/pos/sale-note');
   await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();

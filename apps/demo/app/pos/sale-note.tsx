@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { Cart } from '@tallyui/components';
+import { Cart, Button, Text as UiText } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { TaxProvider, catalogueEntries, taxProviderProps, useSale } from '@tallyui/pos';
 import type { StoreSettings } from '@tallyui/core';
@@ -32,9 +32,14 @@ function Sale() {
     {printRequested ? <Text testID="sale-note-print-requested" className="px-3 text-foreground">Print pressed: a host opens this sale's receipt here.</Text> : null}
     {voidRequested ? <Text testID="sale-note-void-requested" className="px-3 text-foreground">Void pressed: a host voids this sale here.</Text> : null}
     {/* Checkout is sale-charges' subject; this screen is the note's. */}
+    {/* v2 note.jpg: Order details' footer leads with an outlined red Void (order-sheet.tsx:100-105). */}
     <Cart sale={sale} showTotal={false} checkout={voidParam === '1'
       ? { onCheckout: () => {}, actions: [{ label: 'Void', destructive: true, onPress: () => setVoidRequested(true) }] }
-      : { onCheckout: () => {} }} noteSheet={{ customFields: true, json: true, onPrint: () => setPrintRequested(true) }} />
+      : { onCheckout: () => {} }} noteSheet={{ customFields: true, json: true, onPrint: () => setPrintRequested(true),
+        actions: <Button variant="outline-destructive" testID="sale-note-void" onPress={() => setVoidRequested(true)}>
+          <UiText>Void</UiText>
+        </Button>,
+      }} />
   </View>;
 }
 
