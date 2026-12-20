@@ -1,6 +1,55 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+const openAll = (page: Page) => page.getByTestId('category-tile-all').click();
 
 test.describe('Wide sale (TU#2851)', () => {
+  for (const [width, height] of [[360, 740], [767, 800]] as const) {
+    test(`at ${width} the register bar with its menu heads the screen and the tabs sit at the bottom, as v2's phone sale`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/wide-sale');
+      const bar = page.getByTestId('register-bar');
+      await expect(bar).toHaveCount(1);
+      await expect(bar).toBeVisible();
+      const box = (await bar.boundingBox())!;
+      expect(Math.abs(box.y)).toBeLessThanOrEqual(1);
+      await expect(bar.getByTestId('register-bar-name')).toHaveText('Demo Store · Front counter');
+
+      const tabs = page.getByTestId('pos-tab-bar');
+      await expect(tabs).toBeVisible();
+      const tabsBox = (await tabs.boundingBox())!;
+      expect(Math.abs(tabsBox.y + tabsBox.height - height)).toBeLessThanOrEqual(2);
+      await expect(page.getByTestId('pos-cart-column')).toHaveCount(0);
+
+      await openAll(page);
+      await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
+      await page.getByTestId('product-tile-Shirt').click();
+      await expect(page.getByTestId('pos-tab-cart-count')).toHaveText('1');
+      await page.getByTestId('pos-tab-cart').click();
+      await expect(page.getByTestId('wide-sale-customer-row')).toBeVisible();
+      await expect(page.getByTestId('cart-checkout')).toBeVisible();
+      await expect(bar).toBeVisible();
+      const cartBarBox = (await bar.boundingBox())!;
+      expect(Math.abs(cartBarBox.y)).toBeLessThanOrEqual(1);
+
+      await page.getByTestId('register-bar-menu').click();
+      await expect(page.getByTestId('nav-drawer-panel')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('nav-drawer')).toHaveCount(0);
+    });
+  }
+
+  for (const [width, height] of [[768, 800], [1280, 800]] as const) {
+    test(`at ${width} the register bar still heads the cart column and there is no bottom tab bar`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/wide-sale');
+      const column = page.getByTestId('pos-cart-column');
+      await expect(column.getByTestId('register-bar')).toBeVisible();
+      await expect(page.getByTestId('register-bar')).toHaveCount(1);
+      await expect(page.getByTestId('pos-tab-bar')).toHaveCount(0);
+      await expect(page.getByTestId('register-bar-menu')).toHaveCount(0);
+    });
+  }
+
   // v2 cart/index.tsx:175 and sale-wide.jpg: the register bar heads the cart column only, so the catalogue's search row
   // starts at the top of the screen beside it, and the bar stays over the cart column at tender (tender.jpg).
   for (const [width, height] of [[1280, 800], [1024, 768]] as const) {
@@ -26,6 +75,8 @@ test.describe('Wide sale (TU#2851)', () => {
       const cart = (await page.getByTestId('wide-sale-cart').boundingBox())!;
       expect(cart.y).toBeGreaterThanOrEqual(barBox.y + barBox.height - 1);
 
+      await openAll(page);
+      await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
       await page.getByTestId('product-tile-Shirt').click();
       await page.getByTestId('cart-checkout').click();
       await expect(page.getByTestId('pos-checkout-column')).toBeVisible();
@@ -33,15 +84,16 @@ test.describe('Wide sale (TU#2851)', () => {
       expect(Math.abs(atTender.y)).toBeLessThanOrEqual(1);
     });
 
-    test(`at ${width} the catalogue has v2's search controls, filter pills and live footer tally`, async ({ page }) => {
+    test(`at ${width} the catalogue opens on v2's poster category tiles with its search controls, filter pills and one footer tally`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.goto('/pos/wide-sale');
+      const all = page.getByTestId('category-tile-all');
+      const tiles = [all, page.getByTestId('category-tile-clothing'), page.getByTestId('category-tile-kitchen')];
+      for (const tile of tiles) await expect(tile).toBeVisible();
       const shirt = page.getByTestId('product-tile-Shirt');
       const mug = page.getByTestId('product-tile-Mug');
-      await expect(shirt).toBeVisible();
-      await expect(mug).toBeVisible();
-      const shirtBox = (await shirt.boundingBox())!;
-      const mugBox = (await mug.boundingBox())!;
+      await expect(shirt).toHaveCount(0);
+      const allBox = (await all.boundingBox())!;
       const pillTops: number[] = [];
       let previousX = -Infinity;
       for (const chip of ['inStock', 'featured', 'onSale', 'category', 'tag', 'brand']) {
@@ -51,7 +103,7 @@ test.describe('Wide sale (TU#2851)', () => {
         expect(box.x).toBeGreaterThan(previousX);
         previousX = box.x;
         pillTops.push(box.y);
-        expect(box.y + box.height).toBeLessThanOrEqual(Math.min(shirtBox.y, mugBox.y));
+        expect(box.y + box.height).toBeLessThanOrEqual(allBox.y);
       }
       expect(Math.max(...pillTops) - Math.min(...pillTops)).toBeLessThanOrEqual(1);
 
@@ -67,17 +119,27 @@ test.describe('Wide sale (TU#2851)', () => {
       }
 
       const footer = page.getByTestId('catalogue-footer');
-      const tally = footer.getByTestId('sale-catalogue-tally');
+      const tally = footer.getByTestId('category-browse-footer');
       const sync = footer.getByTestId('catalogue-sync');
-      await expect(page.getByText('2 products', { exact: true })).toHaveCount(1);
-      await expect(tally).toHaveText('2 products');
+      await expect(tally).toHaveText('2 categories · 2 products');
+      await expect(page.getByTestId('sale-catalogue-tally')).toHaveCount(0);
+      await expect(page.getByText(/categories · /)).toHaveCount(1);
       await expect(tally).toBeVisible();
       await expect(sync).toBeVisible();
       const tallyBox = (await tally.boundingBox())!;
       const syncBox = (await sync.boundingBox())!;
-      expect(tallyBox.y).toBeGreaterThanOrEqual(Math.max(shirtBox.y + shirtBox.height, mugBox.y + mugBox.height));
+      for (const tile of tiles) {
+        const box = (await tile.boundingBox())!;
+        expect(tallyBox.y).toBeGreaterThanOrEqual(box.y + box.height);
+      }
       expect(syncBox.x).toBeGreaterThanOrEqual(tallyBox.x + tallyBox.width);
       expect(Math.abs(syncBox.y + syncBox.height / 2 - (tallyBox.y + tallyBox.height / 2))).toBeLessThanOrEqual(1);
+
+      await all.click();
+      await expect(shirt).toBeVisible();
+      await expect(mug).toBeVisible();
+      await expect(page.getByTestId('category-crumb')).toBeVisible();
+      await expect(tally).toHaveText('Showing 2 of 2');
 
       const featured = page.getByTestId('filter-chip-featured');
       await featured.click();
@@ -85,10 +147,11 @@ test.describe('Wide sale (TU#2851)', () => {
       await expect(shirt).toBeVisible();
       await expect(mug).toHaveCount(0);
       await featured.click();
-      await expect(tally).toHaveText('2 products');
+      await expect(tally).toHaveText('Showing 2 of 2');
       await page.getByTestId('filter-chip-tag').click();
       await page.getByTestId('filter-chip-tag-gift').click();
-      await expect(tally).toHaveText('Showing 1 of 2');
+      // The hook's term pick narrows products itself, so Catalogue's total is 1.
+      await expect(tally).toHaveText('Showing 1 of 1');
       await expect(mug).toBeVisible();
       await expect(shirt).toHaveCount(0);
     });
@@ -138,6 +201,9 @@ test.describe('Wide sale (TU#2851)', () => {
       await menu.getByTestId('wide-sale-menu-fee').click();
       const addDialog = page.getByTestId('wide-sale-add-dialog');
       await expect(addDialog.getByText('Add Fee', { exact: true })).toBeVisible();
+      // v2 usePanelSide('cart'): the sheet docks left, opposite the cart (fee.jpg).
+      await expect.poll(async () => Math.abs((await addDialog.boundingBox())?.x ?? 999)).toBeLessThanOrEqual(1);
+      expect((await addDialog.boundingBox())!.x + (await addDialog.boundingBox())!.width).toBeLessThanOrEqual((await page.getByTestId('pos-cart-column').boundingBox())!.x + 1);
       await page.keyboard.press('Escape');
       await expect(addDialog).toBeHidden();
 
@@ -150,6 +216,9 @@ test.describe('Wide sale (TU#2851)', () => {
       await settings.click();
       const settingsDialog = page.getByTestId('wide-sale-cart-settings-dialog');
       await expect(settingsDialog.getByText('Cart Settings', { exact: true })).toBeVisible();
+      // v2 usePanelSide('cart'): the sheet docks left, opposite the cart (fee.jpg).
+      await expect.poll(async () => Math.abs((await settingsDialog.boundingBox())?.x ?? 999)).toBeLessThanOrEqual(1);
+      expect((await settingsDialog.boundingBox())!.x + (await settingsDialog.boundingBox())!.width).toBeLessThanOrEqual((await page.getByTestId('pos-cart-column').boundingBox())!.x + 1);
       await page.keyboard.press('Escape');
       await expect(settingsDialog).toBeHidden();
     });
@@ -168,11 +237,45 @@ test.describe('Wide sale (TU#2851)', () => {
       let stripBox = (await strip.boundingBox())!;
       expect(Math.abs(stripBox.y + stripBox.height - (columnBox.y + columnBox.height))).toBeLessThanOrEqual(1);
 
+      await openAll(page);
+      await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
       await page.getByTestId('product-tile-Shirt').click();
       stripBox = (await strip.boundingBox())!;
       const checkoutBox = (await page.getByTestId('cart-checkout').boundingBox())!;
       expect(checkoutBox.y + checkoutBox.height).toBeLessThanOrEqual(stripBox.y + 1);
       expect(checkoutBox.y).toBeGreaterThan(columnBox.y + columnBox.height / 2);
+    });
+
+    test(`at ${width} the cart foot has v2's ⋮ Order details left of Checkout`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/wide-sale');
+      await openAll(page);
+      await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
+      await page.getByTestId('product-tile-Shirt').click();
+      const more = page.getByTestId('cart-foot-more');
+      const checkout = page.getByTestId('cart-checkout');
+      await expect(more).toBeVisible();
+      await expect(checkout).toBeVisible();
+      await expect(more).toHaveAccessibleName('Order details');
+
+      const moreBox = (await more.boundingBox())!;
+      const checkoutBox = (await checkout.boundingBox())!;
+      const columnBox = (await page.getByTestId('pos-cart-column').boundingBox())!;
+      expect(moreBox.x + moreBox.width).toBeLessThanOrEqual(checkoutBox.x);
+      expect(Math.abs(moreBox.y + moreBox.height / 2 - (checkoutBox.y + checkoutBox.height / 2))).toBeLessThanOrEqual(1);
+      expect(moreBox.x).toBeGreaterThanOrEqual(columnBox.x);
+      expect(moreBox.y).toBeGreaterThanOrEqual(columnBox.y);
+      expect(moreBox.x + moreBox.width).toBeLessThanOrEqual(columnBox.x + columnBox.width);
+      expect(moreBox.y + moreBox.height).toBeLessThanOrEqual(columnBox.y + columnBox.height);
+
+      await more.click();
+      const sheet = page.getByTestId('order-note-sheet');
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByText('Order details', { exact: true })).toBeVisible();
+      await expect.poll(async () => (await sheet.boundingBox())?.x ?? -1).toBeLessThanOrEqual(1);
+      await expect.poll(async () => (await sheet.boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(-1);
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
     });
   }
 
@@ -182,7 +285,9 @@ test.describe('Wide sale (TU#2851)', () => {
     const strip = page.getByTestId('open-sale-tabs');
     const count = page.getByTestId('open-sales-count');
     const tabs = strip.locator('[data-testid^="open-sale-tab-"][role="tab"]');
+    await openAll(page);
     for (let parked = 1; parked <= 10 && !(await count.isVisible()); parked += 1) {
+      await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
       await page.getByTestId('product-tile-Shirt').click();
       await page.getByTestId('new-sale-tab').click();
       await expect(tabs).toHaveCount(parked);
@@ -232,6 +337,8 @@ test.describe('Wide sale (TU#2851)', () => {
   test('at 1280 the cash leg that pays the sale in full completes it, as v2', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/pos/wide-sale');
+    await openAll(page);
+    await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
     await page.getByTestId('product-tile-Shirt').click();
     await page.getByTestId('cart-checkout').click();
     await expect(page.getByTestId('pos-checkout-column')).toBeVisible();
