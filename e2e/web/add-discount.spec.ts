@@ -248,8 +248,8 @@ test('(E10) the segments align with the title and leave 24 px above the Coupon r
     const group = segment.parentElement!.getBoundingClientRect();
     const leaves = [...dialog.querySelectorAll('*')].filter(node => node.childElementCount === 0);
     const title = leaves.find(node => node.textContent === 'Add Discount' && !node.closest('[data-testid="add-discount-submit"]'))!;
-    const key = leaves.find(node => node.textContent === 'Coupon' && !segment.contains(node))!;
-    return { offset: group.left - title.getBoundingClientRect().left, gap: key.parentElement!.getBoundingClientRect().top - group.bottom };
+    const row = dialog.querySelector('[data-testid="discount-row-coupon"]')!;
+    return { offset: group.left - title.getBoundingClientRect().left, gap: row.getBoundingClientRect().top - group.bottom };
   });
   expect(Math.abs(offset)).toBeLessThanOrEqual(1);
   expect(Math.abs(gap - 24)).toBeLessThanOrEqual(1);
