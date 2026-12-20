@@ -199,7 +199,8 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
               />
             </Input>
             {keypad && (
-              <Keypad testID="movement-keypad" fit={inline ? 'shrink' : 'tile'} rows={decimalRows(t, digits, separator)}
+              // The dialog has no height cap, so tile keys would push the confirm button off a short window.
+              <Keypad testID="movement-keypad" fit="shrink" rows={decimalRows(t, digits, separator)}
                 onPress={(key) => editAmount((a) => typeDecimal(a, key, digits, separator, format))} />
             )}
           </>

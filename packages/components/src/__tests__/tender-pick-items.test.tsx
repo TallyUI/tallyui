@@ -1,6 +1,6 @@
-import { useReducer, type ReactNode } from 'react';
+import { forwardRef, useReducer, type ElementType, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { defaultPaymentMethods, formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { catalogueEntries, createPaymentDriverRegistry, createSimulatedDriver, initTenderState, SIMULATED_PROVIDER, tenderReducer, type PaymentDriverRegistry, type TenderAction, type TenderState } from '@tallyui/pos';
 import { Cart } from '../sale/cart';
@@ -8,6 +8,13 @@ import { Tender } from '../sale/tender';
 import { TenderPane } from '../sale/tender-pane';
 import { pickFigure, useTender } from '../sale/use-tender';
 import { blue, SaleHarness, sale, traits } from './sale-harness';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: ElementType) => forwardRef((props: { className?: string; dataSet?: object }, ref) =>
+    <Base ref={ref} {...props} dataSet={{ ...props.dataSet, class: props.className }} />);
+  return { ...rn, View: withClass(rn.View) };
+});
 
 afterEach(() => cleanup());
 

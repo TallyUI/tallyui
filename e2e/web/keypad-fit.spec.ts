@@ -65,3 +65,14 @@ test('(KF-E3) the cash keypad grows with the wide sale tender pane', async ({ pa
     }
   }).toPass();
 });
+
+test('(KF-E5) the Paid in dialog keeps confirmation on screen in a short window', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 650 });
+  await page.goto('/pos/register/movement');
+  await page.getByTestId('open-paid-in').click();
+  await expect(async () => {
+    const box = (await page.getByTestId('movement-confirm').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(650);
+    expect((await page.getByTestId('movement-sheet').boundingBox())!.y).toBeGreaterThanOrEqual(0);
+  }).toPass();
+});
