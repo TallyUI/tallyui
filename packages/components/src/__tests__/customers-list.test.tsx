@@ -4,6 +4,7 @@ import type { Customer } from '@tallyui/core';
 import { DropdownMenu as DropdownMenuPrimitive, PortalHost } from '@tallyui/primitives';
 import { CustomersList, type CustomersListProps } from '../customer/customers-list';
 import { I18nProvider } from '../i18n';
+import { ScaleProvider } from '../scale/scale-provider';
 import { IconButton } from '../ui/icon-button';
 import { findFiber, renderedClassName, renderedProp } from './fiber';
 
@@ -281,6 +282,17 @@ describe('CustomersList table', () => {
       const classes = renderedClassName(screen.getByTestId(`customers-list-sort-${field}`))!.split(/\s+/);
       expect(classes).toContain('flex-1');
       expect(classes).toContain('self-stretch');
+    }
+  });
+
+  it("CS8: the sort chevrons are v2's xs, 3.5 spacing units (14 px Regular, 17.5 px Spacious)", () => {
+    for (const [scale, width] of [[undefined, '14'], ['spacious', '17.5']] as const) {
+      const list = <CustomersList {...props({ layout: 'table', sort: { field: 'last_name', dir: 'asc' }, onSortChange: vi.fn() })} />;
+      render(scale ? <ScaleProvider scale={scale}>{list}</ScaleProvider> : list);
+      act(() => { fireEvent.pointerEnter(screen.getByTestId('customers-list-sort-email'), { pointerType: 'mouse' }); });
+      expect(screen.getByTestId('customers-list-sort-last_name-asc').querySelector('svg')?.getAttribute('width')).toBe(width);
+      expect(screen.getByTestId('customers-list-sort-email-hover').querySelector('svg')?.getAttribute('width')).toBe(width);
+      cleanup();
     }
   });
 

@@ -8,6 +8,7 @@ import { SearchInput } from '../input/search-input';
 import { draws } from '../lib/draws';
 import { useIsPhone } from '../lib/use-is-phone';
 import { MinTargetBand } from '../scale/min-target';
+import { useSortIconSize } from '../scale/sort-icon-size';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
@@ -105,6 +106,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   const formatCreated = formatCreatedProp ?? ((createdAt: string) => dayOf(createdAt, day));
   const [width, setWidth] = useState<number>();
   const [hoveredSort, setHoveredSort] = useState<CustomersListSort['field'] | null>(null);
+  const sortIconSize = useSortIconSize();
   const phone = useIsPhone();
   // The window seeds the first frame; once onLayout reports, the list's own width decides.
   const window = useWindowDimensions();
@@ -193,7 +195,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
               {active ? (
                 <View testID={`${testID}-sort-${field}-${sort.dir}`} className="text-foreground"
                   style={sort.dir === 'asc' ? { transform: [{ rotate: '180deg' }] } : undefined}>
-                  <ChevronDownIcon size={14} className="text-foreground" />
+                  <ChevronDownIcon size={sortIconSize} className="text-foreground" />
                 </View>
               ) : null}
             </> : null;
@@ -211,7 +213,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
                     {!active && hoveredSort === field ? (
                       <View testID={`${testID}-sort-${field}-hover`} className="text-muted-foreground"
                         style={{ transform: [{ rotate: '180deg' }] }}>
-                        <ChevronDownIcon size={14} className="text-muted-foreground" />
+                        <ChevronDownIcon size={sortIconSize} className="text-muted-foreground" />
                       </View>
                     ) : null}
                   </Pressable>
