@@ -346,6 +346,14 @@ function TablerMenu(props: SvgProps) {
   );
 }
 
+function TablerMinus(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M5 12h14" />
+    </Svg>
+  );
+}
+
 function TablerMoon(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -607,6 +615,7 @@ export const tablerIconSet: Required<IconSet> = {
   invoice: TablerInvoice,
   lock: TablerLock,
   menu: TablerMenu,
+  minus: TablerMinus,
   moon: TablerMoon,
   more: TablerMore,
   note: TablerNote,

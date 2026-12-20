@@ -23,6 +23,7 @@ export { ChevronRightIcon } from './icon/chevron-right-icon';
 export { ChevronUpIcon } from './icon/chevron-up-icon';
 export { ExternalLinkIcon } from './icon/external-link-icon';
 export { PlusIcon } from './icon/plus-icon';
+export { MinusIcon } from './icon/minus-icon';
 export { CashRegisterIcon } from './icon/cash-register-icon';
 export { GiftIcon } from './icon/gift-icon';
 export { ReceiptIcon } from './icon/receipt-icon';

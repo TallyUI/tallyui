@@ -300,6 +300,14 @@ function PhosphorMenu(props: SvgProps) {
   );
 }
 
+function PhosphorMinus(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M224 128a8 8 0 0 1-8 8H40a8 8 0 0 1 0-16h176a8 8 0 0 1 8 8" />
+    </Svg>
+  );
+}
+
 function PhosphorMoon(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
@@ -542,6 +550,7 @@ export const phosphorIconSet: Required<IconSet> = {
   invoice: PhosphorInvoice,
   lock: PhosphorLock,
   menu: PhosphorMenu,
+  minus: PhosphorMinus,
   moon: PhosphorMoon,
   more: PhosphorMore,
   note: PhosphorNote,
