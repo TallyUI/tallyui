@@ -302,7 +302,8 @@ export function RefundForm({
           : <View className="flex-row flex-wrap gap-2">
             {(['original_method', 'cash'] as const).map((option) => <Pressable key={option}
               testID={`refund-destination-${option}`} accessibilityRole="button"
-              accessibilityState={{ selected: destination === option }} aria-selected={destination === option}
+              // v2 Chip: a toggle button is aria-pressed on web (aria-selected is not allowed on role button); accessibilityState.selected is the native announcement.
+              accessibilityState={{ selected: destination === option }} aria-pressed={destination === option}
               disabled={option === 'original_method' && !originalMethod.available} onPress={() => setPicked(option)}
               className={`rounded-md border border-border px-3 py-2 min-h-11 ${destination === option ? 'bg-primary' : 'bg-card'}`}>
               <Text className={destination === option ? 'text-primary-foreground' : 'text-foreground'}>

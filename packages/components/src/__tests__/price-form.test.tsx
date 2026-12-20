@@ -74,6 +74,23 @@ describe('PriceForm', () => {
     expect(screen.queryByTestId('price-quick-discounts')).toBeNull();
   });
 
+  it('TOGGLE-ARIA-PRESSED: quick discount switches from 5% to 10%', () => {
+    render(<PriceForm lineName="Shirt" currency="EUR" currentMinor={1250} quickDiscounts={[5, 10]}
+      onApply={vi.fn()} onClose={vi.fn()} />);
+    const five = screen.getByTestId('price-discount-5');
+    const ten = screen.getByTestId('price-discount-10');
+    fireEvent.click(five);
+    expect(five.getAttribute('aria-pressed')).toBe('true');
+    expect(ten.getAttribute('aria-pressed')).toBe('false');
+    expect(five.getAttribute('aria-selected')).toBeNull();
+    expect(ten.getAttribute('aria-selected')).toBeNull();
+    fireEvent.click(ten);
+    expect(five.getAttribute('aria-pressed')).toBe('false');
+    expect(ten.getAttribute('aria-pressed')).toBe('true');
+    expect(five.getAttribute('aria-selected')).toBeNull();
+    expect(ten.getAttribute('aria-selected')).toBeNull();
+  });
+
   it("draws v2's first three keys in order, lights the pressed one and applies the price less its percent", () => {
     const onApply = vi.fn().mockReturnValue(null);
     render(<PriceForm lineName="Shirt" currency="EUR" currentMinor={1250} quickDiscounts={[5, 10, 15, 20]}
@@ -81,7 +98,10 @@ describe('PriceForm', () => {
     const keys = screen.getAllByRole('button').filter((key) => key.getAttribute('aria-label')?.startsWith('Discount'));
     expect(keys.map((key) => [key.textContent, key.getAttribute('aria-label')]))
       .toEqual([['−5%', 'Discount (5%)'], ['−10%', 'Discount (10%)'], ['−15%', 'Discount (15%)']]);
-    const selected = () => keys.map((key) => key.getAttribute('aria-selected'));
+    const selected = () => keys.map((key) => {
+      expect(key.getAttribute('aria-selected')).toBeNull();
+      return key.getAttribute('aria-pressed');
+    });
     fireEvent.click(screen.getByTestId('price-discount-10'));
     expect(selected()).toEqual(['false', 'true', 'false']);
     expect(screen.getByTestId('price-quick-draft').textContent)
@@ -112,7 +132,8 @@ describe('PriceForm', () => {
     render(<PriceForm lineName="Shirt" currency="EUR" currentMinor={1250} quickDiscounts={[10]} onApply={onApply} onClose={vi.fn()} />);
     fireEvent.click(screen.getByTestId('price-discount-10'));
     fireEvent.change(screen.getByTestId('price-input'), { target: { value: '9' } });
-    expect(screen.getByTestId('price-discount-10').getAttribute('aria-selected')).toBe('false');
+    expect(screen.getByTestId('price-discount-10').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('price-discount-10').getAttribute('aria-selected')).toBeNull();
     fireEvent.click(screen.getByTestId('price-apply'));
     expect(onApply).toHaveBeenCalledExactlyOnceWith(900, undefined);
   });

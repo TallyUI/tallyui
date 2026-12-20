@@ -181,6 +181,22 @@ describe('DiscountForm', () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
+  it('TOGGLE-ARIA-PRESSED: dialog discount switches from Amount to Percent', () => {
+    render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
+    const group = within(screen.getByTestId('discount-percent-switch'));
+    const amount = group.getByRole('button', { name: 'Amount' });
+    const percent = group.getByRole('button', { name: 'Percent' });
+    expect(amount.getAttribute('aria-pressed')).toBe('true');
+    expect(percent.getAttribute('aria-pressed')).toBe('false');
+    expect(amount.getAttribute('aria-selected')).toBeNull();
+    expect(percent.getAttribute('aria-selected')).toBeNull();
+    fireEvent.click(percent);
+    expect(amount.getAttribute('aria-pressed')).toBe('false');
+    expect(percent.getAttribute('aria-pressed')).toBe('true');
+    expect(amount.getAttribute('aria-selected')).toBeNull();
+    expect(percent.getAttribute('aria-selected')).toBeNull();
+  });
+
   it('dialog layout: no heading and no group name, the field before Percent/Amount, starts at Amount', () => {
     render(<DiscountForm layout="dialog" title="Order discount" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
     expect(screen.queryByText('Order discount')).toBeNull();
@@ -188,7 +204,8 @@ describe('DiscountForm', () => {
     expect(screen.getByTestId('discount-form').getAttribute('aria-label')).toBeNull();
     const order = screen.getByTestId('discount-amount-input').compareDocumentPosition(screen.getByTestId('discount-percent-switch'));
     expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Amount' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Amount' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Amount' }).getAttribute('aria-selected')).toBeNull();
   });
 
   it('D-U2: the dialog unit toggle is one joined box, symbol and %, the selected half tinted; the field is right-aligned with a zero placeholder', () => {
@@ -206,11 +223,13 @@ describe('DiscountForm', () => {
     const expectSelected = (selected: HTMLElement, other: HTMLElement) => {
       expect(ownClassName(selected).split(/\s+/)).toContain('bg-selected');
       expect(renderedClasses(selected === amount ? amountLabel : percentLabel)).toContain('text-selected-foreground');
-      expect(selected.getAttribute('aria-selected')).toBe('true');
+      expect(selected.getAttribute('aria-pressed')).toBe('true');
+      expect(selected.getAttribute('aria-selected')).toBeNull();
       expect(ownClassName(other).split(/\s+/)).not.toContain('bg-selected');
       expect(ownClassName(other).split(/\s+/)).not.toContain('bg-primary');
       expect(renderedClasses(other === amount ? amountLabel : percentLabel)).toContain('text-muted-foreground');
-      expect(other.getAttribute('aria-selected')).toBe('false');
+      expect(other.getAttribute('aria-pressed')).toBe('false');
+      expect(other.getAttribute('aria-selected')).toBeNull();
     };
     expectSelected(amount, percent);
     const field = screen.getByTestId('discount-amount-input');
@@ -219,6 +238,21 @@ describe('DiscountForm', () => {
     fireEvent.click(percent);
     expectSelected(percent, amount);
     expect(field.getAttribute('placeholder')).toBe('0');
+  });
+
+  it('TOGGLE-ARIA-PRESSED: inline discount switches from Percent to Amount', () => {
+    render(<DiscountForm currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
+    const percent = screen.getByRole('button', { name: 'Percent' });
+    const amount = screen.getByRole('button', { name: 'Amount' });
+    expect(percent.getAttribute('aria-pressed')).toBe('true');
+    expect(amount.getAttribute('aria-pressed')).toBe('false');
+    expect(percent.getAttribute('aria-selected')).toBeNull();
+    expect(amount.getAttribute('aria-selected')).toBeNull();
+    fireEvent.click(amount);
+    expect(percent.getAttribute('aria-pressed')).toBe('false');
+    expect(amount.getAttribute('aria-pressed')).toBe('true');
+    expect(percent.getAttribute('aria-selected')).toBeNull();
+    expect(amount.getAttribute('aria-selected')).toBeNull();
   });
 
   it('the inline field stays left-aligned and its buttons show Percent and Amount', () => {

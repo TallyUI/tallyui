@@ -181,7 +181,8 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
     if (refused === null) onClose();
   }
   const toggle = (['percentage', 'fixed'] as const).map((option) => <Pressable key={option} accessibilityRole="button"
-    accessibilityState={{ selected: type === option }} aria-selected={dialog ? type === option : undefined} onPress={() => setType(option)}
+    // v2 Chip: a toggle button is aria-pressed on web (aria-selected is not allowed on role button); accessibilityState.selected is the native announcement.
+    accessibilityState={{ selected: type === option }} aria-pressed={type === option} onPress={() => setType(option)}
     className={`${button} ${type === option ? 'bg-primary' : 'bg-card'}`}>
     <Text className={type === option ? 'text-primary-foreground' : 'text-foreground'}>{option === 'percentage' ? t('pos_checkout.percent_tile') : t('common.amount')}</Text>
   </Pressable>);
@@ -215,7 +216,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
           const selected = type === option;
           return <Pressable key={option} accessibilityRole="button"
             accessibilityLabel={option === 'fixed' ? t('common.amount') : t('pos_checkout.percent_tile')}
-            accessibilityState={{ selected }} aria-selected={selected} onPress={() => setType(option)}
+            accessibilityState={{ selected }} aria-pressed={selected} onPress={() => setType(option)}
             className={`flex-1 items-center justify-center${option === 'percentage' ? ' border-l border-border' : ''}${selected ? ' bg-selected' : ''}`}>
             <Text className={selected ? 'text-selected-foreground' : 'text-muted-foreground'}>{option === 'fixed' ? currencySymbol(currency) : '%'}</Text>
           </Pressable>;
