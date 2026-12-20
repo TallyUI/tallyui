@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const nameHead = (page: Page) => page.getByTestId('product-table-head-name');
-const lastHead = (page: Page) => page.locator('[data-testid^="product-table-head-"]').last();
+// Price is the last flexible column. The fixed open column follows it.
+const lastHead = (page: Page) => page.getByTestId('product-table-head-price');
 const handle = (page: Page) => page.getByTestId('product-table-resize-name');
 const width = async (head: Locator) => (await head.boundingBox())!.width;
 const near = async (head: Locator, expected: number) =>

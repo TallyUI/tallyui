@@ -27,6 +27,17 @@ const state = (n: number) => screen.getByTestId(`tax-based-on-step-${n}`).getAtt
 const step = (n: number) => screen.getByTestId(`tax-based-on-step-${n}`).textContent;
 
 describe('TaxBasedOn', () => {
+  it("ends the trigger with v2's chevron-down icon, not a text glyph", () => {
+    render(<TaxBasedOn derivation={base} />);
+    const trigger = screen.getByTestId('tax-based-on-trigger');
+    expect(trigger.textContent).not.toContain('▼');
+    const icons = trigger.querySelectorAll('svg');
+    expect(icons).toHaveLength(1);
+    const hidden = icons[0].closest('[aria-hidden="true"]');
+    expect(hidden).not.toBeNull();
+    expect(trigger.contains(hidden)).toBe(true);
+  });
+
   it('keeps the tax overlay out of the tab order and hidden from screen readers', () => {
     open(base);
     const overlay = screen.getByTestId('tax-based-on-overlay');

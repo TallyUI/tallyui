@@ -135,7 +135,9 @@ export interface StoreOrderListRowOptions extends Pick<StoreOrderColumnsOptions,
   formatDay?(iso: string): string;
 }
 
-/** v2's coarse orders row (orders/row.tsx) for `StoreOrder`: pass the result as OrderTable's `listRow`. */
+/** v2's coarse orders row for `StoreOrder`. The first line starts with `#` + reference, as in v2's orders/row.tsx.
+ * Pass the result as OrderTable's `listRow`.
+ */
 export function useStoreOrderListRow(options: StoreOrderListRowOptions): { body(o: StoreOrder): ReactNode; trailing(o: StoreOrder): ReactNode } {
   const t = useT();
   const { formatDay, formatDate, locale } = options;
@@ -146,7 +148,7 @@ export function useStoreOrderListRow(options: StoreOrderListRowOptions): { body(
       return (
         <>
           <View className="flex-row items-center gap-1">
-            <Text>{o.reference}</Text>
+            <Text>{'#' + o.reference}</Text>
             <Text testID={'store-order-list-customer-' + o.id} numberOfLines={1} className="min-w-0 shrink">{'· ' + (customerName(o) ?? t('common.guest'))}</Text>
           </View>
           <View className="flex-row items-center gap-1">

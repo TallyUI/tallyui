@@ -158,6 +158,13 @@ describe('COUNT-HEADER-TONE-DISC', () => {
     expect(classes).toContain('px-4');
     expect(classes).not.toContain('border-b');
   });
+
+  it("D4: the header's disc draws v2's cash-register glyph, not ToneDisc's Info default", async () => {
+    await renderCounting();
+    const svg = screen.getByTestId('count-header-mark').querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.querySelector('path')?.getAttribute('d')?.startsWith('M21 15h-2.5')).toBe(true);
+  });
 });
 
 it('puts Back to selling in the header as a labelled back button', async () => {

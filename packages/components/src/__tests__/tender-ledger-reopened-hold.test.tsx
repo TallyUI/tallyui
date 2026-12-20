@@ -184,3 +184,12 @@ it.each([HOLD_RELEASE_UNCONFIRMED, REOPEN_SESSION_CLOSED, 'leg_locked'])('L-R12:
   expect(screen.getByTestId(id('held-void')).textContent).toBe('Cancel payment');
   expect(screen.getByTestId(id('status')).textContent).not.toBe('Cancelled');
 });
+
+it('L-R13: a reopened hold that reaches the receipt offers no Cancel payment', async () => {
+  const ledger = await setup(), { id } = ledger;
+  expect(screen.getByTestId(id('held-void'))).toBeTruthy();
+  await act(async () => { await ledger.sale.complete(); });
+  expect(ledger.sale.stage.kind).toBe('receipt');
+  expect(screen.queryByTestId(id('held-void'))).toBeNull();
+  expect(screen.queryAllByRole('button', { name: 'Cancel payment' })).toHaveLength(0);
+});

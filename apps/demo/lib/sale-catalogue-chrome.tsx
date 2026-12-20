@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { FiltersIcon, IconButton, MinTargetBand, Text, useT, type ProductFilterChip } from '@tallyui/components';
+import { FiltersIcon, IconButton, MinTargetBand, type ProductFilterChip } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import type { ProductTraits } from '@tallyui/core';
 import { catalogueEntries, findEntryByCode, type CatalogueEntry } from '@tallyui/pos';
@@ -33,20 +33,20 @@ const termOptions = (chip: TermChip) => [...new Map(allProducts.flatMap(TERM_FIE
 const TERM_OPTIONS = { category: termOptions('category'), tag: termOptions('tag'), brand: termOptions('brand') };
 
 export function useSaleCatalogueChrome(add: (entry: CatalogueEntry<any>) => void) {
-  const t = useT();
-  const total = allProducts.length;
-  const [drawn, setDrawn] = useState(total);
   const [syncing, setSyncing] = useState(false);
   const [picks, setPicks] = useState<Partial<Record<TermChip, string>>>({});
   const term = (chip: TermChip) => ({ options: TERM_OPTIONS[chip], value: picks[chip],
     onChange: (next: string | undefined) => setPicks((current) => ({ ...current, [chip]: next })) });
   const products = useMemo(() => allProducts.filter((product) => TERM_CHIPS.every((chip) => picks[chip] === undefined
     || TERM_FIELDS[chip](product).some(({ id }) => id === picks[chip]))), [picks]);
-  const tally = drawn < total ? t('common.showing_of', { shown: drawn, total }) : t('pos_products.n_products', { count: drawn });
   return {
     products,
     traits,
     chrome: {
+      // v2's sale browse (open-orders.jpg): poster category tiles first, and Catalogue's own "2 categories · 2 products" tally is the footer's only one.
+      showCategoryNav: true,
+      categoryBrowse: 'tiles' as const,
+      tileLayout: 'poster' as const,
       showFilterBar: true,
       filterChips,
       filterChipIcon: demoFilterChipIcon,
@@ -62,8 +62,6 @@ export function useSaleCatalogueChrome(add: (entry: CatalogueEntry<any>) => void
         <View className="text-muted-foreground"><FiltersIcon size={20} className="text-muted-foreground" /></View>
         <MinTargetBand square />
       </IconButton>,
-      onResultsChange: setDrawn,
-      footer: <Text testID="sale-catalogue-tally" className="text-right text-sm text-muted-foreground">{tally}</Text>,
       onSync: () => { setSyncing(true); setTimeout(() => setSyncing(false), 1200); },
       syncing,
     },

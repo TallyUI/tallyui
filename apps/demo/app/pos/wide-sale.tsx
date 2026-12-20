@@ -5,8 +5,10 @@
 // When the tabs overflow, the count cell opens the list as in v2 cart/tabs.tsx:
 // "the list comes out of the strip and covers the cart beside it; the strip stays put".
 // v2 sale-wide.jpg catalogue chrome: search controls, six filter pills and a footer tally with sync.
+// v2 cart/foot.tsx: the outline ⋮ left of Checkout opens Order details (note.jpg), as on the phone sale.
+// Below 768 px (v2 sale-phone.jpg) the register bar with its ☰ menu heads the screen and Products / Cart sit in the bottom tab bar, as on the phone sale.
 import { useEffect, useState, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { Stack, useNavigation } from 'expo-router';
 import { AppShell, Cart, Catalogue, OpenSalesList, OpenSaleTabs, POSLayout, Receipt, RegisterBar, Tender, Text, useTender, type CartColumnSettings } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
@@ -21,13 +23,16 @@ const settings: StoreSettings = {
   currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 250000, 'reduced-rate': 100000 },
 };
 
-function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
+function Sale({ db, header }: { db: DemoRegisterDb; header: (stacked: boolean) => ReactNode }) {
+  // POSLayout's own breakpoint (pos-layout.tsx): below it the layout stacks and draws no cartHeadSlot.
+  const stacked = useWindowDimensions().width < 768;
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', drafts: db.order_drafts, capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   const catalogue = useSaleCatalogueChrome((entry) => sale.add(entry, catalogue.traits));
   const { parked } = useParkedSales(db.order_drafts);
   const [showingAll, setShowingAll] = useState(false);
   const [columns, setColumns] = useState<CartColumnSettings>({});
   const head = useSaleCartHead({ sale, testIDPrefix: 'wide-sale', columns, onColumnsChange: setColumns });
+  const cartCount = sale.order.lineItems.reduce((sum, line) => sum + line.quantity, 0);
   const { stage } = sale;
   const sales = openSales(sale.order, parked).map((open) => open.current && stage.kind === 'receipt' ? { ...open, atReceipt: true } : open);
   const tender = useTender(sale);
@@ -58,13 +63,15 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
     : <View className="flex-1">
       <View testID="wide-sale-cart" className="flex-1">
         {head.row}
-        <Cart sale={sale} orderActions={false} columns={columns} lineEditor="popover" lineCommit="close" showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />
+        <Cart sale={sale} orderActions={false} columns={columns} lineEditor="popover" lineCommit="close" showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} noteSheet={{}} />
         {list}
         {head.dialogs}
       </View>
       {tabs}
     </View>;
-  return <POSLayout cartHeadSlot={header} cartSlot={cart} renderCheckout={renderCheckout}
+  const bar = header(stacked);
+  return <POSLayout headerSlot={stacked ? bar : undefined} cartHeadSlot={stacked ? undefined : bar}
+    tabBar="bottom" cartCount={cartCount} cartSlot={cart} renderCheckout={renderCheckout}
     columnKey={stage.kind === 'receipt' ? `receipt:${stage.posOrder.id}` : undefined}
     browseSlot={<Catalogue products={catalogue.products} traits={catalogue.traits} currency="EUR" lastSyncedAt={null} {...catalogue.chrome}
       onSelect={(entry) => sale.add(entry, catalogue.traits)} cartLines={sale.order.lineItems} />} />;
@@ -80,10 +87,10 @@ export default function WideSaleScreen() {
     parent?.setOptions({ headerShown: false });
     return () => parent?.setOptions({ headerShown: true });
   }, [navigation]);
-  const header = (
+  const header = (stacked: boolean) => (
     <RegisterBar register={register} registerId="demo-register" online multiRegister
       storeName="Demo Store" registerName="Front counter" cashier={{ name: DEMO_ACTOR.name }}
-      onOpenPanel={() => {}} />
+      onOpenPanel={() => {}} className={stacked ? 'border-b-0' : undefined} />
   );
   return (
     <ConnectorProvider connector={medusaConnector}>
