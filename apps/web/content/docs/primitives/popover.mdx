@@ -103,3 +103,4 @@ Plus all React Native `PressableProps`.
 - ARIA: `aria-expanded` on Trigger
 - Focus is managed when the popover opens and closes on web
 - Escape key closes the popover on web
+- Each press of the Android back button closes only the top open layer. Call `preventDefault()` in `onEscapeKeyDown` to keep it open.

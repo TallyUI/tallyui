@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Platform, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import { useControllableState } from '../hooks';
+import { listenBackDismiss } from '../hooks/back-dismiss';
 import { Portal as RNPortal } from '../portal';
 import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
 import { Slot } from '../slot';
@@ -171,6 +172,12 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
   onEscapeKeyDownRef.current = onEscapeKeyDown;
   onOpenChangeRef.current = onOpenChange;
   React.useEffect(() => {
+    if (open && Platform.OS === 'android') {
+      return listenBackDismiss(nativeID, undefined, (event) => {
+        onEscapeKeyDownRef.current?.(event);
+        if (!event.defaultPrevented) onOpenChangeRef.current(false);
+      });
+    }
     if ((!open && !forceMount) || Platform.OS !== 'web' || typeof document === 'undefined') return;
     pushLayer(nativeID);
     const onKeyDown = (event: KeyboardEvent) => {

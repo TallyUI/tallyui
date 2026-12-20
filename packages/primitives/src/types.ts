@@ -82,7 +82,11 @@ interface PositionedContentProps {
   loop?: boolean;
   /** Platform: WEB ONLY */
   onCloseAutoFocus?: (event: Event) => void;
-  /** Platform: WEB ONLY */
+  /**
+   * Called on web Escape and Android hardware back. The Android event carries only
+   * `key`, `defaultPrevented` and `preventDefault()`. Calling `preventDefault()` keeps
+   * the layer open on both platforms.
+   */
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   /** Platform: WEB ONLY */
   onPointerDownOutside?: (event: PointerDownOutsideEvent) => void;

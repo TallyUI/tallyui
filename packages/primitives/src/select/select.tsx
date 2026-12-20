@@ -267,8 +267,10 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
   const { open, onOpenChange, triggerPosition, contentLayout, setTriggerPosition, setContentLayout } =
     useRootContext();
 
+  // A force-mounted, unpositioned inline list never closes on screen, so it isn't a layer for Escape or Android back.
+  const inline = forceMount === true && disablePositioningStyle === true;
   useEscapeDismiss(
-    open,
+    open && !inline,
     () => {
       setTriggerPosition(null);
       setContentLayout(null);
