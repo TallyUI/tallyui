@@ -7,25 +7,40 @@ test.beforeEach(async ({ page }) => {
 
 test('renames a product from its Product cell', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
+  const button = row.getByTestId('product-edit-name');
+  await expect(button).toHaveText('Wool Beanie');
+  await button.click();
   const name = row.getByRole('textbox', { name: 'Name' });
-  await expect(name).toHaveValue('Wool Beanie');
-  await name.click();
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
   await name.fill('Wool Hat');
   await name.press('Enter');
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
-  await expect(name).toHaveValue('Wool Hat');
+  await expect(row.getByTestId('product-edit-name')).toHaveText('Wool Hat');
   await expect(row.getByTestId('product-edit-notice')).toHaveCount(0);
 });
 
 test('refuses a blank name from the Product cell', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
+  await row.getByTestId('product-edit-name').click();
   const name = row.getByRole('textbox', { name: 'Name' });
-  await name.click();
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
   await name.fill('   ');
   await name.press('Enter');
   await expect(row.getByTestId('product-edit-error')).toHaveText('Enter a name.');
+});
+
+test('a long name shrinks back to one line without losing the screen', async ({ page }) => {
+  const row = page.getByTestId('product-row-beanie');
+  await row.getByTestId('product-edit-name').click();
+  const name = row.getByRole('textbox', { name: 'Name' });
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  expect((await name.boundingBox())!.height).toBe(44);
+  await name.fill('A very long product name '.repeat(30));
+  await expect.poll(async () => (await name.boundingBox())!.height).toBeGreaterThan(150);
+  await name.fill('Hat');
+  await expect.poll(async () => (await name.boundingBox())!.height).toBe(44);
+  await name.press('Enter');
+  await expect(row.getByTestId('product-edit-name')).toHaveText('Hat');
 });
 
 test('saves a regular price and reads it back on focus', async ({ page }) => {
@@ -191,7 +206,7 @@ test.describe('the edit sheet', () => {
     await expect(page.getByTestId('product-edit-sheet-busy')).toHaveCount(0);
     await expect(name).toHaveValue('Wool Hat');
     await expect(page.getByTestId('product-edit-sheet-notice-name')).toHaveCount(0);
-    await expect(page.getByTestId('product-row-beanie').getByTestId('product-edit-name')).toHaveValue('Wool Hat');
+    await expect(page.getByTestId('product-row-beanie').getByTestId('product-edit-name')).toHaveText('Wool Hat');
     await closeSheet(page);
     await openSheet(page, 'beanie');
     await expect(name).toHaveValue('Wool Hat');
