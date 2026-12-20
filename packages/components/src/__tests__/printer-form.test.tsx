@@ -617,15 +617,19 @@ describe('PrinterForm rows', () => {
   const hasClass = (el: Element | null | undefined, name: string) => classes(el ?? null).split(/\s+/).includes(name);
   it.each([['name', 'Name'], ['address', 'Address'], ['port', 'Port'],
     ['language', 'Printer Language'], ['code-page', 'Receipt Language'], ['paper', 'Paper Width'], ['columns', 'Characters per Line'],
-    ['drawer-connector', 'Drawer Connector']])('R1: %s has a fixed label beside a flexible value', (id, label) => {
+    ['drawer-connector', 'Drawer Connector']])('R1: %s stacks its key above its value below sm and sits beside it from sm', (id, label) => {
     setup();
     if (id === 'drawer-connector') press('open-drawer');
     const field = row(id);
-    expect(hasClass(field, 'flex-row')).toBe(true);
+    expect(hasClass(field, 'sm:flex-row')).toBe(true);
+    expect(hasClass(field, 'flex-row')).toBe(false);
     expect(field.firstElementChild?.textContent).toBe(label);
-    expect(hasClass(field.firstElementChild, 'w-32')).toBe(true);
+    expect(hasClass(field.firstElementChild, 'sm:w-32')).toBe(true);
     expect(hasClass(field.firstElementChild, 'shrink-0')).toBe(true);
-    expect(hasClass(field.lastElementChild, 'flex-1')).toBe(true);
+    expect(hasClass(field.firstElementChild, 'w-32')).toBe(false);
+    expect(hasClass(field.lastElementChild, 'sm:flex-1')).toBe(true);
+    expect(hasClass(field.lastElementChild, 'min-w-0')).toBe(true);
+    expect(hasClass(field.lastElementChild, 'flex-1')).toBe(false);
   });
   it('R2: each control lives in its row', () => {
     setup();
@@ -655,15 +659,20 @@ describe('PrinterForm rows', () => {
     setup();
     if (id === 'drawer-connector') press('open-drawer');
     const field = row(id);
-    expect(hasClass(field, 'items-start')).toBe(true);
+    expect(hasClass(field, 'sm:items-start')).toBe(true);
+    expect(hasClass(field, 'items-start')).toBe(false);
     expect(hasClass(field, 'items-center')).toBe(false);
-    expect(hasClass(field.firstElementChild, 'pt-2')).toBe(true);
+    expect(hasClass(field, 'sm:items-center')).toBe(false);
+    expect(hasClass(field.firstElementChild, 'sm:pt-2')).toBe(true);
+    expect(hasClass(field.firstElementChild, 'pt-2')).toBe(false);
   });
   it.each(['name', 'port', 'columns'])('R6: %s keeps its label centered', (id) => {
     setup();
     const field = row(id);
-    expect(hasClass(field, 'items-center')).toBe(true);
+    expect(hasClass(field, 'sm:items-center')).toBe(true);
+    expect(hasClass(field, 'items-center')).toBe(false);
     expect(hasClass(field, 'items-start')).toBe(false);
+    expect(hasClass(field, 'sm:items-start')).toBe(false);
   });
   it('R7: connection and vendor are attached groups whose label stacks below sm', () => {
     setup();
@@ -686,6 +695,16 @@ describe('PrinterForm rows', () => {
     }
     for (const item of ['connection-network', 'connection-system', 'vendor-epson', 'vendor-star', 'vendor-generic']) {
       expect(hasClass(screen.getByTestId(`printer-form-${item}`), 'flex-1')).toBe(true);
+    }
+  });
+  it('R8: every keyed row uses gap-1 below sm and gap-2 from sm', () => {
+    setup();
+    press('open-drawer');
+    for (const id of ['name', 'connection', 'vendor', 'address', 'port', 'language', 'code-page', 'paper', 'columns', 'drawer-connector']) {
+      const field = row(id);
+      expect(hasClass(field, 'gap-1')).toBe(true);
+      expect(hasClass(field, 'sm:gap-2')).toBe(true);
+      expect(hasClass(field, 'gap-2')).toBe(false);
     }
   });
 });
