@@ -216,7 +216,8 @@ test('(E-D1) Date created reads v2 day labels: Today, Yesterday, else a short we
 });
 
 test.describe('phone 360', () => {
-  test.use({ viewport: { width: 360, height: 640 } });
+  // Without a title bar the list at 640 high loads page 2 at once (#1881), so this window is 560 high.
+  test.use({ viewport: { width: 360, height: 560 } });
 
   test('(E-PH) at 360 the list runs edge to edge, the search 8 px in, as v2', async ({ page }) => {
     const card = page.getByTestId('customers-list-card');
