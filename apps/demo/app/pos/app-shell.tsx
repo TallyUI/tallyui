@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Stack, useNavigation } from 'expo-router';
+import { Stack, useNavigation, useRouter } from 'expo-router';
 import {
   AppShell,
   RegisterBar,
@@ -15,6 +15,12 @@ const APP_VERSION = demoPackage.version;
 
 export default function AppShellScreen() {
   const [active, setActive] = useState('pos');
+  const router = useRouter();
+  // POS leads back to the demo index and the other items still switch the shell's own page.
+  const onNavigate = (id: string) => {
+    if (id === 'pos') router.replace('/pos');
+    else setActive(id);
+  };
   const { register, ready } = useDemoRegister({});
   const page = DEMO_NAV.find((item) => item.id === active)?.label;
   const navigation = useNavigation();
@@ -31,7 +37,7 @@ export default function AppShellScreen() {
       <AppShell
         navItems={DEMO_NAV}
         activeId={active}
-        onNavigate={setActive}
+        onNavigate={onNavigate}
         navFooter={
           <Text testID="app-version" className="p-2 text-center text-xs text-sidebar-foreground opacity-50">
             {`v ${APP_VERSION}`}
