@@ -106,6 +106,18 @@ describe('ReceiptSheet chrome', () => {
     expect(findFiber(svg, (fiber) => fiber.type === PrinterIcon)?.memoizedProps?.size).toBe(18);
   });
 
+  it('RECEIPT-SHORT-WELL: the body scrolls between the title and the footer, and the well keeps a floor', () => {
+    renderSheet();
+    const body = screen.getByTestId('receipt-body');
+    const well = screen.getByTestId('receipt-preview');
+    expect(body.contains(screen.getByTestId('print-sheet-printer'))).toBe(true);
+    expect(body.contains(well)).toBe(true);
+    expect(body.contains(screen.getByTestId('receipt-footer'))).toBe(false);
+    const classes = renderedClasses(well);
+    expect(classes).toEqual(expect.arrayContaining(['min-h-32', 'flex-1', 'basis-0']));
+    expect(classes).not.toContain('min-h-0');
+  });
+
   it('RECEIPT-PHONE-STACKED-KEYS: Template and Printer keys stack above their fields only on a phone', () => {
     const sheet = (
       <>
