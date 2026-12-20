@@ -101,7 +101,7 @@ The positioned dropdown panel. Accepts all `PositionedContentProps`.
 | `align` | `'start' \| 'center' \| 'end'` | `'center'` | Alignment along the trigger |
 | `avoidCollisions` | `boolean` | `true` | Open on the other side when `side` does not fit and the other side does; otherwise shift to stay within the viewport |
 | `forceMount` | `true` | — | Always render the content |
-| `onEscapeKeyDown` | `(event: KeyboardEvent) => void` | — | Web only. Called before Escape closes; `preventDefault()` keeps it open |
+| `onEscapeKeyDown` | `(event: KeyboardEvent) => void` | — | Called on web Escape and Android back. Call `preventDefault()` to keep it open |
 | `asChild` | `boolean` | `false` | Merge props onto child instead of rendering |
 
 Plus all React Native `ViewProps`.
@@ -177,3 +177,4 @@ Plus all React Native `ViewProps`.
 - ARIA: `aria-expanded`, `aria-selected`, `aria-disabled`
 - The primitive has no arrow-key navigation. The [styled Select](/docs/ui/select) adds arrow keys, Home, End and typeahead on web.
 - Escape closes the open list on web (topmost layer only, so a Select inside a Dialog closes first)
+- Each press of the Android back button closes only the top open layer. Call `preventDefault()` in `onEscapeKeyDown` to keep it open.

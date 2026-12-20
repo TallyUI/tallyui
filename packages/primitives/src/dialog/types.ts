@@ -25,7 +25,11 @@ interface OverlayProps extends SlottablePressableProps, ForceMountable {
 }
 
 interface ContentProps extends SlottableViewProps, ForceMountable {
-  /** Platform: WEB ONLY. Called on Escape before the dialog closes; call event.preventDefault() to keep it open. */
+  /**
+   * Called on web Escape and Android hardware back. The Android event carries only
+   * `key`, `defaultPrevented` and `preventDefault()`. Calling `preventDefault()` keeps
+   * the layer open on both platforms.
+   */
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }
 
