@@ -78,6 +78,7 @@ import { RefundForm } from '@tallyui/components';
 | `originalMethod` | `{ title: string; available: boolean; only?: boolean }` | --- | Original payment method; omit for a cash sale; `only` refunds to it alone |
 | `defaultRestock` | `boolean` | `true` | Starting restock choice for each line |
 | `online` | `boolean` | `true` | Whether confirmation is enabled, subject to validation and busy state |
+| `layout` | `'inline' \| 'dialog'` | `'inline'` | In `'dialog'` the footer rule runs the full width of a host panel padded 24 px; inline it stays inside the form |
 | `error` | `string` | --- | Caller-supplied refusal displayed above the actions |
 | `onSelectionChange` | `(selection: RefundSelection) => void` | --- | Reports the current selection for the store to price |
 | `quote` | `RefundQuote` | --- | Store quote for a selection identified by `selectionKey` |

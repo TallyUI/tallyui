@@ -1016,15 +1016,28 @@ describe('head, total and footer ink (REFUND-HEAD-CAPTION)', () => {
     expect(renderedClasses(total)).toEqual(expect.arrayContaining(['border-t', 'border-border', 'pt-2']));
   });
 
-  it('RH3: aligns Cancel before Process Refund on the right under a full-width rule', () => {
+  it('RH3: aligns Cancel before Process Refund on the right under a rule inside the form', () => {
     renderForm();
     const cancel = screen.getByTestId('refund-cancel');
     const row = cancel.parentElement!;
     expect(renderedClasses(row)).toEqual(expect.arrayContaining([
-      'justify-end', 'border-t', 'border-border', 'pt-4', '-mx-6', 'px-6',
+      'justify-end', 'border-t', 'border-border', 'pt-4',
     ]));
+    expect(renderedClasses(row)).not.toContain('-mx-6');
+    expect(renderedClasses(row)).not.toContain('px-6');
     const submit = within(row).getByTestId('refund-submit');
     expect(cancel.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('RH4: RefundModal runs the footer rule to the panel edges', () => {
+    render(<>
+      <RefundModal {...fixture} open onOpenChange={vi.fn()} onConfirm={vi.fn()} />
+      <PortalHost />
+    </>);
+    const row = screen.getByTestId('refund-cancel').parentElement!;
+    expect(renderedClasses(row)).toEqual(expect.arrayContaining([
+      '-mx-6', 'px-6', 'border-t', 'border-border', 'pt-4', 'justify-end',
+    ]));
   });
 });
 

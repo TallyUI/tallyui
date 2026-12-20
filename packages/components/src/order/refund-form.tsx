@@ -71,6 +71,8 @@ export interface RefundFormProps {
   defaultRestock?: boolean;
   /** Refunds are online only (ADR-080); false disables confirming. Default true. */
   online?: boolean;
+  /** In 'dialog' the footer rule runs the full width of a host panel padded 24 px; inline it stays inside the form. */
+  layout?: 'inline' | 'dialog';
   /** A refusal from the caller's last attempt, shown above the actions. */
   error?: string;
   /**
@@ -110,6 +112,7 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
   refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
+  layout = 'inline',
   refundVersion = 1,
   error, onSelectionChange, quote, onRetry, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
@@ -335,7 +338,9 @@ export function RefundForm({
         {onRetry && <Button testID="refund-quote-retry" variant="outline" size="sm" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>}
       </View>}
       {!!(error ?? thrown) && <Text testID="refund-error" className="text-destructive">{error ?? thrown}</Text>}
-      {!confirming ? <View className="-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4">
+      {!confirming ? <View className={layout === 'dialog'
+        ? '-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4'
+        : 'flex-row justify-end gap-2 border-t border-border pt-4'}>
         <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
         <Button testID="refund-submit" disabled={disabled} onPress={() => setConfirming(true)}>
           <Text>{disabled ? t('refund_form.process')
