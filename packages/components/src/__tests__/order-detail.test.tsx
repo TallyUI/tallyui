@@ -442,6 +442,49 @@ describe('OrderDetail', () => {
     order.forEach((at, i) => expect(at).toBeGreaterThan(i === 0 ? -1 : order[i - 1]));
   });
 
+  describe('totals ink (OD-TOTALS-TEXT-BASE)', () => {
+    it('(TT1) draws muted labels and tabular foreground amounts at body size', () => {
+      render(<OrderDetail {...base} {...extras} taxLines={taxLines} />);
+      const totals = within(screen.getByTestId('order-detail-totals'));
+      for (const label of ['Subtotal', 'Discount', 'Shipping', 'Fees', 'Tax']) {
+        const classes = totals.getByText(label).dataset.class?.split(' ');
+        expect(classes).toEqual(expect.arrayContaining(['text-base', 'text-muted-foreground']));
+        expect(classes).not.toContain('text-sm');
+      }
+      for (const amount of ['20.00', '2.00']) {
+        const classes = totals.getByText(amount).dataset.class?.split(' ');
+        expect(classes).toEqual(expect.arrayContaining(['text-base', 'tabular-nums', 'text-foreground']));
+        expect(classes).not.toContain('text-sm');
+      }
+    });
+
+    it('(TT2) draws the Total in semibold under a hairline', () => {
+      render(<OrderDetail {...base} />);
+      const row = within(screen.getByTestId('order-detail-totals')).getByTestId('order-detail-total');
+      const rowClasses = row.dataset.class?.split(' ');
+      expect(rowClasses).toEqual(expect.arrayContaining(['border-t', 'border-border', 'pt-2']));
+      expect(rowClasses).not.toContain('mt-1');
+      for (const text of ['Total', '22.00']) {
+        const classes = within(row).getByText(text).dataset.class?.split(' ');
+        expect(classes).toEqual(expect.arrayContaining(['text-base', 'font-semibold', 'text-foreground']));
+        expect(classes).not.toContain('font-bold');
+        expect(classes).not.toContain('text-sm');
+      }
+    });
+
+    it('(TT3) spaces rows by 8 px and keeps tax lines small and indented', () => {
+      render(<OrderDetail {...base} taxLines={taxLines} />);
+      const classes = screen.getByTestId('order-detail-totals').dataset.class?.split(' ');
+      expect(classes).toContain('gap-2');
+      expect(classes).not.toContain('gap-1');
+      const line = screen.getByTestId('order-detail-tax-line-0');
+      expect(line.dataset.class?.split(' ')).toContain('pl-3');
+      for (const text of [taxLines[0].label, taxLines[0].amount]) {
+        expect(within(line).getByText(text).dataset.class?.split(' ')).toContain('text-xs');
+      }
+    });
+  });
+
   it('D1 shows the staff-only reason and certificate under Tax', () => {
     render(<OrderDetail {...base} taxExemptReason={{ text: 'Charity', certificateId: 'ST5-0042' }} />);
     expect(screen.getByTestId('order-detail-tax-exempt-reason').textContent).toBe('Exemption reasonCharityCertificateST5-0042');
