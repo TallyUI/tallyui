@@ -24,6 +24,7 @@ const snapshot = (basePrice: number, salePrice: number | null) => ({
   basePrice: { ...basis, amount: basePrice }, salePrice: { ...basis, amount: salePrice },
 });
 const invalid = { status: 'refused', code: 'invalid', reason: 'sale_not_below_regular', message: 'The sale price must be lower than the regular price.' };
+const unreadableRegular = { status: 'refused', code: 'invalid', message: 'This product has no regular price the till can read, so the sale price was not saved.' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const saved = (document: Row) => json(200, { document, currentRevision: 'rev3' });
 const stale = (current: Row, currentRevision = 'rev2') => json(409, { code: 'woo_rxdb_sync_conflict', current, currentRevision });
@@ -148,8 +149,11 @@ describe('WooCommerce product prices', () => {
     expect(await store.update(sale(1001))).toEqual(invalid);
     expect(store.posts).toEqual([]);
     const unset = shop({ row: { ...product, regular_price: '' } });
-    expect(await unset.update(sale(900))).toEqual(invalid);
+    expect(await unset.update(sale(900))).toStrictEqual(unreadableRegular);
     expect(unset.posts).toEqual([]);
+    const subcent = shop({ row: { ...product, regular_price: '10.001' } });
+    expect(await subcent.update(sale(900))).toStrictEqual(unreadableRegular);
+    expect(subcent.posts).toEqual([]);
   });
 
   it('clears the sale price with an empty string', async () => {
@@ -243,6 +247,9 @@ describe('WooCommerce product prices', () => {
     const lowered = shop({ pushes: [stale({ ...product, regular_price: '9.00' })] });
     expect(await lowered.update(sale(900))).toEqual(invalid);
     expect(lowered.posts).toHaveLength(1);
+    const unset = shop({ pushes: [stale({ ...product, regular_price: '' })] });
+    expect(await unset.update(sale(900))).toStrictEqual(unreadableRegular);
+    expect(unset.posts).toHaveLength(1);
     const raised = shop({ pushes: [stale({ ...product, sale_price: '9.50' })] });
     expect(await raised.update(regular(900))).toEqual(invalid);
     expect(raised.posts).toHaveLength(1);

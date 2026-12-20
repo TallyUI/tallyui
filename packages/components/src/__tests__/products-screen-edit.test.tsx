@@ -275,6 +275,16 @@ describe('Products screen inline editing', () => {
     expect(sale.getByTestId('product-edit-notice').textContent).toContain('The store no longer offers this field. Nothing was saved.');
   });
 
+  it('shows the sale price refusal in the regular price cell', () => {
+    const { setCell } = renderEditable();
+    setCell({
+      phase: 'open', snapshot: { basePrice },
+      notice: { kind: 'refused', field: 'basePrice', code: 'invalid', reason: 'sale_not_below_regular' },
+    });
+    expect(cellOf(input('Regular price')).getByTestId('product-edit-notice').textContent)
+      .toContain('The sale price must be lower than the regular price. Nothing was saved.');
+  });
+
   it('E11 distinguishes each store outcome without claiming an unconfirmed write failed', () => {
     const field = 'basePrice';
     const snapshot = { basePrice };
