@@ -97,7 +97,7 @@ describe('CheckoutTitle', () => {
     const title = screen.getByTestId('checkout-title');
     const bold = title.querySelectorAll('[data-class~="font-semibold"]');
     expect(bold).toHaveLength(1);
-    for (const run of title.querySelectorAll('[data-class]')) {
+    for (const run of Array.from(title.querySelectorAll('[data-class]'))) {
       const classes = run.getAttribute('data-class')?.split(/\s+/u);
       expect(classes).toContain('text-base');
       expect(classes).not.toContain('text-sm');
@@ -128,7 +128,7 @@ describe('CheckoutTitle', () => {
     expect(renderedProp(customer, 'numberOfLines', { skipHost: true })).toBe(1);
     expect(classes).toEqual(expect.arrayContaining(['min-w-0', 'shrink']));
     expect(classes).not.toContain('shrink-0');
-    for (const run of title.querySelectorAll('[data-class]')) {
+    for (const run of Array.from(title.querySelectorAll('[data-class]'))) {
       if (run === customer) continue;
       expect(run.getAttribute('data-class')?.split(/\s+/u)).toContain('shrink-0');
       expect(renderedProp(run, 'numberOfLines', { skipHost: true })).toBeUndefined();
