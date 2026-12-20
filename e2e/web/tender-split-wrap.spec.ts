@@ -29,16 +29,37 @@ async function expectOneRow(page: Page, ways: ReturnType<Page['getByTestId']>) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 }
 
+async function expectCutTile(page: Page, ways: ReturnType<Page['getByTestId']>) {
+  const box = (await ways.boundingBox())!;
+  const right = box.x + box.width;
+  const visibleFractions: number[] = [];
+  for (const count of WAYS) {
+    const tile = (await page.getByTestId(`tender-split-even-${count}`).boundingBox())!;
+    if (tile.x < right && tile.x + tile.width > right) visibleFractions.push((right - tile.x) / tile.width);
+  }
+  expect(visibleFractions).toHaveLength(1);
+  expect(visibleFractions[0]).toBeGreaterThanOrEqual(0.25);
+  expect(visibleFractions[0]).toBeLessThanOrEqual(0.75);
+}
+
 test.describe('Even-split tiles', () => {
   test('keep one row that scrolls sideways on a phone at 390x844', async ({ page }) => {
     const ways = await openSplitWays(page, 390, 844);
     await expectOneRow(page, ways);
     const { scrollWidth, clientWidth } = await ways.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
     expect(scrollWidth, 'tender-split-ways scrollWidth').toBeGreaterThan(clientWidth);
+    await expectCutTile(page, ways);
     await page.getByTestId('tender-split-even-6').scrollIntoViewIfNeeded();
     const box = (await ways.boundingBox())!;
     const six = (await page.getByTestId('tender-split-even-6').boundingBox())!;
     expect(six.x + six.width).toBeLessThanOrEqual(box.x + box.width + 1);
+    await page.getByTestId('tender-split-even-6').click();
+    await expect(ways).toHaveCount(0);
+  });
+
+  test('show a cut tile at 360x740', async ({ page }) => {
+    const ways = await openSplitWays(page, 360, 740);
+    await expectCutTile(page, ways);
   });
 
   test('keep one row at 1280x800', async ({ page }) => {

@@ -108,6 +108,14 @@ export function tenderTileColumns(phone: boolean, gridWidth?: number): number {
   if (gridWidth !== undefined && gridWidth > 0) return gridWidth >= TILE_COLUMNS * TILE_MIN_WIDTH + (TILE_COLUMNS - 1) * 8 ? TILE_COLUMNS : NARROW_GRID_TILE_COLUMNS;
   return TILE_COLUMNS;
 }
+/** A cut tile shows that the row scrolls. v2 keeps a 112 px minimum and has no rule for showing a cut tile. */
+export function splitWayWidth(count: number, rowWidth?: number): number | undefined {
+  const minimum = 112;
+  const gap = 8;
+  if (rowWidth === undefined || !(rowWidth > 0) || count * minimum + (count - 1) * gap <= rowWidth) return undefined;
+  const whole = Math.max(1, Math.floor((rowWidth - minimum / 2) / (minimum + gap)));
+  return Math.max(minimum, Math.floor((rowWidth - whole * gap) / (whole + 0.5)));
+}
 /** v2 tender-pane.tsx keypadRows: 123 / 456 / 789, then C, 0, backspace. No decimal key: digits shift in from the right. */
 const keypadRows = (t: ReturnType<typeof useT>) => [...DIGIT_ROWS,
   [{ name: 'clear', label: t('pos_checkout.clear_amount'), text: 'C' }, { name: '0', label: '0' }, { name: 'backspace', label: t('common.backspace'), icon: BackspaceIcon }]];
@@ -173,6 +181,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const formatMoney = useFormatMoney();
   const phone = useIsPhone();
   const [gridWidth, setGridWidth] = useState<number | undefined>();
+  const [splitRowWidth, setSplitRowWidth] = useState<number | undefined>();
   const tileColumns = tenderTileColumns(phone, gridWidth);
   const { order, stage } = sale;
   useShortcutBlock(stage.kind === 'tender');
@@ -428,6 +437,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // v2 tender-figures.ts: a typed part payment comes first, and the ways divide what is left after it.
   const typed = state.entryDirty && figures.appliedMinor > 0 && figures.appliedMinor < dueNow;
   const restMinor = dueNow - (typed ? (partPick ? target : figures.appliedMinor) : 0);
+  const showPercentTile = percentSplit === true && pick === null && state.plan === null;
+  const wayWidth = splitWayWidth(SPLIT_WAYS.length + (showPercentTile ? 1 : 0), splitRowWidth);
+  const wayStyle = wayWidth === undefined ? undefined : { width: wayWidth, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as const };
   const thisPaymentMinor = planned ? planned.thisPaymentMinor : balance;
   const dueMinor = partPick ? pickTarget : planned && planned.thisPaymentMinor < balance ? planned.thisPaymentMinor : figures.roundedDueMinor;
   const chips = !percent && givesChange ? quickTenderedAmounts(dueMinor, QUICK_CASH_STEPS.map((step) => step * 10 ** minorUnitDigits(order.currency))) : [];
@@ -677,16 +689,17 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
           {typed ? t('pos_checkout.after_this_payment', { amount: money(restMinor) }) : t('pos_checkout.split_the_rest')}
         </Text>
         {/* v2 tender-pane.tsx:783-795 keeps one row that scrolls sideways, never a second row. This supersedes the wrap of #1478. */}
-        <View className="w-full"><ScrollView testID="tender-split-ways" horizontal showsHorizontalScrollIndicator={false}
+        <View className="w-full" onLayout={(e) => { const next = Math.round(e.nativeEvent.layout.width); setSplitRowWidth((prev) => (prev === next ? prev : next)); }}>
+        <ScrollView testID="tender-split-ways" horizontal showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled" contentContainerClassName="grow gap-2">
-          {percentSplit === true && pick === null && state.plan === null ? <View className="min-w-28 flex-1">
+          {showPercentTile ? <View className="min-w-28 flex-1" style={wayStyle}>
             <Pressable testID="tender-percent" accessibilityRole="button" disabled={pending} onPress={() => send({ type: 'set-entry-mode', mode: 'percent' })}
               className="min-h-16 items-center justify-center gap-1 rounded-md border border-border bg-card px-2 py-2">
               <Text className="font-semibold text-foreground">{t('pos_checkout.percent_tile')}</Text>
               <Text className="text-sm text-muted-foreground">{t('pos_checkout.percent_tile_sub')}</Text>
             </Pressable>
           </View> : null}
-          {SPLIT_WAYS.map((count) => <View key={count} className="min-w-28 flex-1">
+          {SPLIT_WAYS.map((count) => <View key={count} className="min-w-28 flex-1" style={wayStyle}>
             <Pressable testID={`tender-split-even-${count}`} accessibilityRole="button" disabled={pending}
               onPress={() => send({ type: 'set-plan', balanceMinor: dueNow, plan: typed
                 ? { kind: 'fixed', firstMinor: figures.appliedMinor, title: null, thenWays: count, from: counted, before: order.payments.map((leg) => leg.id) }
