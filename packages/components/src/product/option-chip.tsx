@@ -1,5 +1,6 @@
-import { Pressable, Text } from 'react-native';
+import { Pressable } from 'react-native';
 import { cn } from '@tallyui/theme';
+import { Text } from '../ui/text';
 
 /** WCPOS v2's Chip (packages/components/src/chip/index.tsx) as used in variations-popover/buttons.tsx.
  * Dimming changes only opacity so the label stays readable. The disabled state carries the reason.
