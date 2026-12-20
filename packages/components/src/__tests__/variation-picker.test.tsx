@@ -67,6 +67,50 @@ it('a disabled option cannot be picked, and a picked chip pressed again keeps it
   expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).not.toBe('true');
 });
 
+it('(VP1) a picked chip group stays free to change: an impossible pair says not available, then the other switch adds', () => {
+  const mRed2 = variant('m-red', { Size: 'M', Colour: 'Red' }, 1200);
+  const sBlue2 = variant('s-blue', { Size: 'S', Colour: 'Blue' }, 1000);
+  const onAdd = mount({
+    groups: [{ name: 'Size', values: ['S', 'M'] }, { name: 'Colour', values: ['Red', 'Blue'] }],
+    variants: [mRed2, sBlue2],
+  });
+  press('M');
+  press('Red');
+  expect(screen.getByTestId('variation-option-S').getAttribute('aria-disabled')).not.toBe('true');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).not.toBe('true');
+  press('Blue');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByTestId('variation-popover-unavailable').textContent).toBe('Variant not available');
+  expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
+  press('S');
+  expect(addButton()).toBeTruthy();
+  fireEvent.click(addButton());
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith(sBlue2, {});
+});
+
+it('(VP2) the same for a long-label select group', () => {
+  const cotton = variant('cotton', { Size: 'M', Material: 'Organic cotton' }, 2000);
+  const polyester = variant('poly', { Size: 'S', Material: 'Recycled polyester' }, 1800);
+  const onAdd = mount({
+    groups: [{ name: 'Size', values: ['S', 'M'] }, { name: 'Material', values: ['Organic cotton', 'Recycled polyester'] }],
+    variants: [cotton, polyester],
+  });
+  press('M');
+  const trigger = screen.getByTestId('variation-select-Material');
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('option', { name: 'Organic cotton' }));
+  fireEvent.click(trigger);
+  const recycled = screen.getByRole('option', { name: 'Recycled polyester' });
+  expect(recycled.getAttribute('aria-disabled')).not.toBe('true');
+  fireEvent.click(recycled);
+  expect(screen.getByTestId('variation-popover-unavailable').textContent).toBe('Variant not available');
+  expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
+  press('S');
+  expect(addButton()).toBeTruthy();
+  fireEvent.click(addButton());
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith(polyester, {});
+});
+
 it('(VC1) options draw as v2 chips: 44 px, pill, selected fill, dimmed at 45%, one line', () => {
   mount();
   const classesOf = (element: Element) => (element.getAttribute('data-class') ?? '').split(/\s+/);

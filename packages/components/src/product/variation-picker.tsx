@@ -47,6 +47,8 @@ export function VariationPicker({ title, groups, variants, currency, onAdd, prev
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
   const disabled = useMemo(() => disabledOptions(variants, groups, picks), [variants, groups, picks]);
+  // As v2's parseAttributes (optionCounts only when the group has no pick): a picked group stays free to change; an impossible pair shows Variant not available.
+  const isOff = (name: string, value: string) => picks[name] === undefined && (disabled[name]?.has(value) ?? false);
   const complete = groups.every(({ name }) => picks[name] !== undefined);
   const variant = complete ? matchVariant(variants, groups, picks) : undefined;
   const stock = variant ? stockLabel(variant.stock, t) : null;
@@ -54,7 +56,7 @@ export function VariationPicker({ title, groups, variants, currency, onAdd, prev
   const refused = preventOverselling && variant?.stock.status === 'out_of_stock';
 
   const pick = (name: string, value: string) => {
-    if (disabled[name]?.has(value)) return;
+    if (isOff(name, value)) return;
     setPicks((current) => {
       const { [name]: _previous, ...rest } = current;
       return { ...rest, [name]: value };
@@ -86,7 +88,7 @@ export function VariationPicker({ title, groups, variants, currency, onAdd, prev
               <View className="flex-row flex-wrap gap-2">
                 {values.map((value) => {
                   const active = picks[name] === value;
-                  const off = disabled[name]?.has(value) ?? false;
+                  const off = isOff(name, value);
                   return (
                     <OptionChip key={value} testID={`variation-option-${value}`} label={value}
                       on={active} disabled={off} onPress={() => pick(name, value)} />
@@ -101,8 +103,8 @@ export function VariationPicker({ title, groups, variants, currency, onAdd, prev
                 </SelectTrigger>
                 <SelectContent>
                   {values.map((value) => (
-                    <SelectItem key={value} value={value} label={value} disabled={disabled[name]?.has(value)}
-                      className={cn(disabled[name]?.has(value) && 'opacity-40')}>
+                    <SelectItem key={value} value={value} label={value} disabled={isOff(name, value)}
+                      className={cn(isOff(name, value) && 'opacity-40')}>
                       <Text className="text-sm">{value}</Text>
                     </SelectItem>
                   ))}
