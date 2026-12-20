@@ -330,7 +330,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
              refund-total|font-semibold|
               refund-total|text-foreground web:select-text text-base font-semibold|
                refund-total|text-foreground web:select-text text-base font-semibold|
-    |-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4|
+    |flex-row justify-end gap-2 border-t border-border pt-4|
       refund-cancel||
         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
@@ -709,7 +709,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
              refund-total|font-semibold|
               refund-total|text-foreground web:select-text text-base font-semibold|
                refund-total|text-foreground web:select-text text-base font-semibold|
-    |-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4|
+    |flex-row justify-end gap-2 border-t border-border pt-4|
       refund-cancel||
         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
@@ -866,7 +866,7 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
     refund-invalid|text-muted-foreground|
      refund-invalid|web:select-text text-base text-muted-foreground|
       refund-invalid|web:select-text text-base text-muted-foreground|
-    |-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4|
+    |flex-row justify-end gap-2 border-t border-border pt-4|
       refund-cancel||
         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
@@ -1017,7 +1017,7 @@ exports[`renders the untouched form as on main 2`] = `
     refund-invalid|text-muted-foreground|
      refund-invalid|web:select-text text-base text-muted-foreground|
       refund-invalid|web:select-text text-base text-muted-foreground|
-    |-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4|
+    |flex-row justify-end gap-2 border-t border-border pt-4|
       refund-cancel||
         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
