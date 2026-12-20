@@ -1,8 +1,9 @@
 import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Text, View } from 'react-native';
 import { ProductTable, type ProductTableColumn } from '../product/product-table';
+import { renderedClassName } from './fiber';
 
 // Preserve View class names before react-native-web turns them into hashed classes.
 vi.mock('react-native', async (importOriginal) => {
@@ -76,5 +77,57 @@ describe('ProductTable v2 columns', () => {
     expect(screen.getByRole('columnheader', { name: 'Name' }).hasAttribute('aria-label')).toBe(false);
     expect(screen.getByRole('button', { name: 'Sort by Regular Price' }).getAttribute('aria-label'))
       .toBe('Sort by Regular Price');
+  });
+});
+
+describe('ProductTable sortable heads (v2 header.tsx:44-79)', () => {
+  const sortColumns: ProductTableColumn<(typeof items)[number]>[] = [
+    { id: 'name', header: 'Name', render: (doc) => <Text>{doc.name}</Text>, sortValue: (doc) => doc.name },
+    { id: 'stock', header: 'Stock', align: 'center', render: () => <Text>3</Text>, sortValue: () => 3 },
+    { id: 'price', header: 'Regular Price', align: 'right', render: (doc) => <Text>{doc.price}</Text>, sortValue: (doc) => doc.price },
+  ];
+
+  beforeEach(() => {
+    render(<ProductTable items={items} columns={sortColumns} defaultSort={{ field: 'name', dir: 'asc' }} />);
+  });
+
+  it('PS1: hovering an inactive head draws a muted up chevron, and leaving removes it', () => {
+    const price = screen.getByTestId('product-table-sort-price');
+    act(() => { fireEvent.pointerEnter(price, { pointerType: 'mouse' }); });
+    const chevron = screen.getByTestId('product-table-sort-price-hover');
+    expect(classes(chevron)).toEqual(['text-muted-foreground']);
+    expect(chevron.querySelector('svg')).not.toBeNull();
+    expect(screen.getByTestId('product-table-sort-name-asc')).toBeDefined();
+    act(() => { fireEvent.pointerLeave(price, { pointerType: 'mouse' }); });
+    expect(screen.queryByTestId('product-table-sort-price-hover')).toBeNull();
+  });
+
+  it('PS2: hovering the active head adds no hover chevron, and the active chevron is text-foreground', () => {
+    act(() => { fireEvent.pointerEnter(screen.getByTestId('product-table-sort-name'), { pointerType: 'mouse' }); });
+    expect(screen.queryAllByTestId(/-hover$/)).toHaveLength(0);
+    expect(classes(screen.getByTestId('product-table-sort-name-asc'))).toEqual(['text-foreground']);
+  });
+
+  it('PS3: each Sort by button fills its head and carries the column\'s alignment', () => {
+    for (const id of ['name', 'stock', 'price']) {
+      const buttonClasses = renderedClassName(screen.getByTestId(`product-table-sort-${id}`))!.split(/\s+/);
+      expect(buttonClasses).toContain('flex-1');
+      expect(buttonClasses).toContain('self-stretch');
+      if (id === 'price') expect(buttonClasses).toContain('justify-end');
+      if (id === 'stock') expect(buttonClasses).toContain('justify-center');
+      if (id === 'name') {
+        expect(buttonClasses).not.toContain('justify-end');
+        expect(buttonClasses).not.toContain('justify-center');
+      }
+    }
+  });
+
+  it('PS4: a press still cycles the sort and the label stays one truncating line', () => {
+    fireEvent.click(screen.getByTestId('product-table-sort-price'));
+    expect(screen.getByTestId('product-table-sort-price-asc')).toBeDefined();
+    expect(screen.queryByTestId('product-table-sort-name-asc')).toBeNull();
+    const label = screen.getByText('Regular Price');
+    expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
+    expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
   });
 });
