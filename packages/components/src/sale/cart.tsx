@@ -71,7 +71,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
      * ⋮ lists `actions` in a menu (with `noteSheet`'s Order details first; with Order details alone the ⋮ opens it directly),
      * with `note` above the buttons. Absent: the Cash and Card terminal row. */
     checkout?: { onCheckout: () => void; actions?: readonly CartFootAction[]; note?: { text: string; onPress: () => void } };
-    /** WCPOS v2's checkout title: while `sale.stage` is tender, the order reference, customer (or Guest), day and time sit above the lines. Set `hour12` to override the locale's clock. Default `false`. */
+    /** WCPOS v2's checkout title: during tender and on the receipt, the order reference, customer (or Guest), day and time sit above the lines. Set `hour12` to override the locale's clock. Default `false`. */
     checkoutTitle?: boolean | { hour12?: boolean };
     /** v2's note editing, owned by the Cart: the ⋮ gains "Order details", which opens `OrderNoteSheet`
      * on `sale.order.note` (the ⋮ opens it at once when there are no `checkout.actions`, else it is the menu's first
@@ -84,7 +84,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       /** v2's Print on Order details; see OrderNoteSheet `onPrint`. */ onPrint?: () => void;
       /** Which edge Order details opens from; see OrderNoteSheet `side`. */ side?: ComponentProps<typeof OrderNoteSheet>['side'];
       /** The host's footer buttons on Order details (v2's Void); see OrderNoteSheet `actions`. */ actions?: ReactNode };
-    /** v2's checkout cart (stilled-cart.tsx): while `sale.stage` is tender, the payments ledger (each leg with its status and Cancel payment, then Total, Paid and Remaining) sits under the totals in place of the foot. `methods` names the legs, as on Tender. Pair it with `<Tender ledger={false} />`. `confirmVoid` asks v2's "Cancel this payment?" before a leg is voided (default `false`). `beforeVoid` runs before Cancel payment voids a leg, as on TenderLedger. `legNote` draws the host's muted line under a leg (e.g. Recorded offline). */
+    /** v2's checkout cart (stilled-cart.tsx): while `sale.stage` is tender, the payments ledger (each leg with its status and Cancel payment, then Total, Paid and Remaining) sits under the totals in place of the foot. On the receipt, the ledger and lines are read-only. `methods` names the legs, as on Tender. Pair it with `<Tender ledger={false} />`. `confirmVoid` asks v2's "Cancel this payment?" before a leg is voided (default `false`). `beforeVoid` runs before Cancel payment voids a leg, as on TenderLedger. `legNote` draws the host's muted line under a leg (e.g. Recorded offline). */
     tenderLedger?: { methods?: PaymentMethodDescriptor[]; confirmVoid?: boolean; beforeVoid?: ComponentProps<typeof TenderLedger>['beforeVoid']; afterVoid?: ComponentProps<typeof TenderLedger>['afterVoid']; partialDriver?: ComponentProps<typeof TenderLedger>['partialDriver']; drivers?: ComponentProps<typeof TenderLedger>['drivers']; legNote?: ComponentProps<typeof TenderLedger>['legNote'];
       /** Draws the lines read-only during tender, as with `picker`. Default `false`. */ readOnlyLines?: boolean };
     /** WCPOS v2's split-by-item bill (stilled-cart.tsx): the cart is read-only, and each line whose quantity is a positive
@@ -177,7 +177,9 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     | { type: 'edit-line'; lineId: string }
     | { type: 'edit-charge'; kind: 'fees' | 'shipping'; id: string } | null>(null);
   // The picker's bill and the stilled tender cart are read-only: no form shows, nor any control that opens one.
-  const stilled = tenderLedger?.readOnlyLines === true && sale.stage.kind === 'tender';
+  const finished = sale.stage.kind === 'receipt';
+  const checkoutLike = sale.stage.kind === 'tender' || finished;
+  const stilled = tenderLedger !== undefined && (finished || (tenderLedger.readOnlyLines === true && sale.stage.kind === 'tender'));
   const readOnly = picker !== undefined || stilled;
   const form = readOnly ? null : openForm;
   const Strip = readOnly ? ReadOnlyStrip : CartLineStrip;
@@ -291,7 +293,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const reason = sale.demoted.every(entry => entry.reason === sale.demoted[0]?.reason) ? sale.demoted[0]?.reason : undefined;
   const dismissDemoted = { label: t('pos_cart.demoted_dismiss'), onPress: () => sale.dismissDemoted(), testID: 'cart-demoted-dismiss' };
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>
-    {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} hour12={typeof checkoutTitle === 'object' ? checkoutTitle.hour12 : undefined} testID="cart-checkout-title" /> : null}
+    {checkoutTitle && checkoutLike ? <CheckoutTitle order={order} hour12={typeof checkoutTitle === 'object' ? checkoutTitle.hour12 : undefined} testID="cart-checkout-title" /> : null}
     {sale.restored ? <Notice tone="info" testID="cart-restored" title={t('pos_cart.restored_title')}
       actions={[{ label: t('pos_cart.restored_dismiss'), onPress: () => sale.dismissRestored(), testID: 'cart-restored-dismiss' }]}>
       <Text>{t('pos_cart.restored_body')}</Text>
@@ -384,13 +386,13 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         <Text accessibilityRole="alert" testID="cart-tax-exempt-reason-alert" className="text-destructive">
           {noteSheet ? t('pos_cart.exempt_reason_in_details') : t('pos_cart.exempt_reason_needed')}
         </Text>
-        {noteSheet && !(tenderLedger && sale.stage.kind === 'tender') ? <Pressable accessibilityRole="button" testID="cart-tax-exempt-reason-details" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
+        {noteSheet && !(tenderLedger && checkoutLike) ? <Pressable accessibilityRole="button" testID="cart-tax-exempt-reason-details" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
           <Text className="text-primary">{t('pos_cart.order_details')}</Text>
         </Pressable> : null}
       </> : null}
-      {tenderLedger && sale.stage.kind === 'tender' ? <>
+      {tenderLedger && checkoutLike ? <>
         <TenderLedger sale={sale} methods={tenderLedger.methods} confirmVoid={tenderLedger.confirmVoid} beforeVoid={tenderLedger.beforeVoid} afterVoid={tenderLedger.afterVoid} partialDriver={tenderLedger.partialDriver} drivers={tenderLedger.drivers} legNote={tenderLedger.legNote} closing />
-        {noteSheet ? <Pressable accessibilityRole="button" testID="cart-tender-order-details" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
+        {noteSheet && !finished ? <Pressable accessibilityRole="button" testID="cart-tender-order-details" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
           <Text className="text-primary">{t('pos_cart.order_details')}</Text>
         </Pressable> : null}
       </> : checkout ? <CartFoot total={money(totals.totalMinor)} onCheckout={() => payWithReason(checkout.onCheckout)}

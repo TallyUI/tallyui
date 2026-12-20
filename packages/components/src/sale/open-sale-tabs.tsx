@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Animated, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
-import { isPartlyPaid, type OpenSale } from '@tallyui/pos';
+import type { OpenSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
@@ -185,10 +185,8 @@ export function OpenSaleTabs({ sales, currency, ageWarningAfterMs = STALE_AFTER_
         scrollEventThrottle={16} onScroll={onScroll} onScrollBeginDrag={() => { scroll.current.dragged = true; }}
         onMomentumScrollEnd={() => { clearTimeout(scroll.current.idle); scroll.current.ours = false; }}>
         {sales.map((sale) => {
-          const awaiting = sale.awaitingStore === true;
-          const partly = isPartlyPaid(sale);
           const age = staleAge(sale.openedAt, now, t, ageWarningAfterMs);
-          const status = saleStatus(sale, t, formatMoney, currency)?.label;
+          const status = saleStatus(sale, t, formatMoney, currency);
           const select = () => onSelect(sale.id);
           return (
             // v2 cart/tabs.tsx fills tabs on hover or press. The open tab has only an underline at rest.
@@ -200,14 +198,14 @@ export function OpenSaleTabs({ sales, currency, ageWarningAfterMs = STALE_AFTER_
               {/* v2 tabs.tsx caps the name at max-w-52; RN-web's one-line Text sets maxWidth 100% above the class, so the 208 px also goes inline. */}
               <Text testID={`open-sale-tab-${sale.id}-who`} numberOfLines={1} style={{ maxWidth: 208 }}
                 className={sale.current ? 'max-w-52 font-semibold text-foreground' : 'max-w-52 font-medium text-muted-foreground'}>{who(sale, t)}</Text>
-              {(awaiting || partly) && !sale.current ? (
+              {status && !sale.current ? (
                 // v2 cart/tab-chip.tsx uses a warning tone while awaiting the store; the open tab keeps only the muted words.
-                <View testID={`open-sale-chip-${sale.id}`} className={cn('flex-row items-center gap-1 self-start rounded-sm px-1.5 py-0.5', awaiting ? 'bg-warning/15' : 'bg-info/15')}>
-                  <View className={cn('h-1.5 w-1.5 rounded-full', awaiting ? 'bg-warning' : 'bg-info')} />
-                  <Text className="text-xs font-semibold text-foreground">{status}</Text>
+                <View testID={`open-sale-chip-${sale.id}`} className={cn('flex-row items-center gap-1 self-start rounded-sm px-1.5 py-0.5', status.tone === 'warning' ? 'bg-warning/15' : status.tone === 'ok' ? 'bg-success/15' : 'bg-info/15')}>
+                  <View className={cn('h-1.5 w-1.5 rounded-full', status.tone === 'warning' ? 'bg-warning' : status.tone === 'ok' ? 'bg-success' : 'bg-info')} />
+                  <Text className="text-xs font-semibold text-foreground">{status.label}</Text>
                 </View>
-              ) : awaiting || partly ? (
-                <Text testID={`open-sale-status-${sale.id}`} className="text-xs text-muted-foreground">{status}</Text>
+              ) : status ? (
+                <Text testID={`open-sale-status-${sale.id}`} className="text-xs text-muted-foreground">{status.label}</Text>
               ) : (
                 <Text testID={`open-sale-tab-${sale.id}-amount`} className="text-sm text-muted-foreground tabular-nums">
                   {formatMoney({ amount: sale.totalMinor, currency })}

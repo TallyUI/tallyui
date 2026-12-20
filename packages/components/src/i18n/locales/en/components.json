@@ -847,6 +847,7 @@
 	"pos_cart.guest_with": "Guest · {what}",
 	"pos_checkout.chip_partly_paid": "Partly paid · {due} due",
 	"pos_checkout.chip_paid_awaiting_store": "Paid · awaiting store",
+	"pos_checkout.chip_paid_receipt": "Paid · receipt",
 	"pos_checkout.chip_awaiting_store_due": "Awaiting store · {due} due",
 	"pos_checkout.awaiting_store": "Awaiting store",
 	"pos_cart.open_cart": "Open cart, {items}, {total}",

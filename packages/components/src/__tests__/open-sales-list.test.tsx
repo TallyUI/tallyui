@@ -102,6 +102,11 @@ describe('OpenSalesList', () => {
     expect(screen.queryByTestId('open-sales-age-a')).toBeNull();
   });
 
+  it('OL1: shows Paid · receipt on the receipt chip', () => {
+    renderList([sale('a', { atReceipt: true, paidMinor: 2250, balanceDueMinor: 0 })]);
+    expect(screen.getByTestId('open-sales-chip-a').textContent).toBe('Paid · receipt');
+  });
+
   it('chips awaiting store, paid awaiting store and partly paid; none for a plain sale', () => {
     renderList([
       sale('a', { awaitingStore: true, paidMinor: 2250, balanceDueMinor: 0 }),

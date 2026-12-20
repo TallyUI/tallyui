@@ -19,6 +19,7 @@ const TABLE: Record<string, string> = {
   'common.cancel': 'Cancel', 'pos_cart.items_count_one': '{count} item', 'pos_cart.items_count_other': '{count} items',
   // v2's own keys and English.
   'common.guest': 'Guest', 'pos_cart.new_order': 'New order', 'pos_cart.new_cart_tab': 'New',
+  'pos_checkout.chip_paid_receipt': 'Paid · receipt',
   // New keys.
   'parked_sales.title': 'Parked sales', 'parked_sales.close_panel': 'Close panel', 'parked_sales.park': 'Park this sale',
   'parked_sales.empty': 'No parked sales.', 'parked_sales.discard_confirm': 'Discard this parked sale?', 'parked_sales.discard': 'Discard',
@@ -33,7 +34,7 @@ const FILES = ['sale/parked-sales.tsx', 'sale/open-sale-tabs.tsx'];
 // Bare words, caught in any quoting: `>W<` as JSX text, `{'W'}`, `{"W"}` and `{`W`}`.
 const WORDS = ['Parked sales', 'Park this sale', 'Discard', 'Cancel', 'Resume', 'Guest', 'New'];
 const LITERALS = ['"Close panel"', '>No parked sales.<', '>Discard this parked sale?<', '"Resume parked sale"', '"Discard parked sale"',
-  '`Awaiting store · ${', "'Paid · awaiting store'",
+  '`Awaiting store · ${', "'Paid · awaiting store'", "'Paid · receipt'",
   "'item' : 'items'", '`Guest · ${', '`Partly paid · ${', '"New order"', '} h`'];
 const PATTERNS = [...WORDS.flatMap((word) => [`>${word}<`, `'${word}'`, `"${word}"`, `\`${word}\``]), ...LITERALS];
 
@@ -52,6 +53,7 @@ const fr = { fr: {
   'parked_sales.resume_label': 'Reprendre la vente en attente', 'parked_sales.resume': 'Reprendre', 'parked_sales.discard_label': 'Supprimer la vente en attente',
   'pos_cart.stale_hours': 'il y a {hours} h', 'pos_cart.guest_with': 'Client invité · {what}', 'pos_checkout.chip_partly_paid': 'Partiellement payé · {due} restant',
   'pos_checkout.chip_paid_awaiting_store': 'Payé · en attente du magasin', 'pos_checkout.chip_awaiting_store_due': 'En attente du magasin · {due} restant',
+  'pos_checkout.chip_paid_receipt': 'Payé · reçu',
 } };
 const eur = (amount: number) => formatMoney({ amount, currency: 'EUR' });
 

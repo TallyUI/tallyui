@@ -80,6 +80,33 @@ describe('OpenSaleTabs', () => {
     expect(screen.getByTestId('open-sale-tab-c-amount').textContent).toBe(eur(2250));
   });
 
+  it('OT1: the current receipt tab shows Paid · receipt in place of the amount', () => {
+    renderTabs([sale('a', { atReceipt: true, paidMinor: 2250, balanceDueMinor: 0, current: true })]);
+    expect(screen.getByTestId('open-sale-status-a').textContent).toBe('Paid · receipt');
+    expect(screen.queryByTestId('open-sale-tab-a-amount')).toBeNull();
+    expect(screen.queryByTestId('open-sale-chip-a')).toBeNull();
+  });
+
+  it('OT2: an inactive receipt tab shows a success chip', () => {
+    renderTabs([sale('a', { atReceipt: true, paidMinor: 2250, balanceDueMinor: 0 })]);
+    const chip = screen.getByTestId('open-sale-chip-a');
+    expect(chip.textContent).toBe('Paid · receipt');
+    expect(renderedClassName(chip)).toContain('bg-success/15');
+    expect(renderedClassName(chip)).not.toContain('bg-warning');
+    expect(renderedClassName(chip)).not.toContain('bg-info');
+  });
+
+  it('OT3: awaiting store takes precedence over the receipt', () => {
+    renderTabs([sale('a', { atReceipt: true, awaitingStore: true, paidMinor: 2250, balanceDueMinor: 0 })]);
+    expect(screen.getByTestId('open-sale-chip-a').textContent).toBe('Paid · awaiting store');
+  });
+
+  it('OT4: atReceipt false leaves the amount in place', () => {
+    renderTabs([sale('a', { atReceipt: false, paidMinor: 2250, balanceDueMinor: 0, current: true })]);
+    expect(screen.getByTestId('open-sale-tab-a-amount').textContent).toBe(eur(2250));
+    expect(screen.queryByTestId('open-sale-status-a')).toBeNull();
+  });
+
   it('an awaiting-store tab reads Paid · awaiting store with nothing due, on a warning chip when inactive', () => {
     renderTabs([
       sale('a', { awaitingStore: true, paidMinor: 2250, balanceDueMinor: 0 }),
