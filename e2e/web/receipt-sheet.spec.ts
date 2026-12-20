@@ -216,8 +216,10 @@ test.describe('ReceiptSheet edges (receipt.jpg)', () => {
       expect(Math.abs(s.y + s.height - lowest - 16)).toBeLessThanOrEqual(2);
       for (const b of m.buttons) expect(Math.abs(b.height - 44)).toBeLessThanOrEqual(1);
       if (size.width < 768) {
-        // Below v2's 768 px phone breakpoint, PropertyRow stacks the key over its field.
-        expect(Math.abs(m.printerRow.y - (m.template.y + m.template.height) - 8)).toBeLessThanOrEqual(2);
+        // Between selects, 4 px bottom padding + 4 px top padding + 36 px key + 4 px gap = 48 px.
+        expect(Math.abs(m.printerSelect.y - (m.templateSelect.y + m.templateSelect.height) - 48)).toBeLessThanOrEqual(2);
+        // From the row top, 4 px padding + 36 px key + 4 px gap = 44 px.
+        expect(Math.abs(m.printerSelect.y - m.printerRow.y - 44)).toBeLessThanOrEqual(2);
         expect(m.printerKey.y + m.printerKey.height).toBeLessThanOrEqual(m.printerSelect.y + 1);
       } else {
         expect(Math.abs(m.printerSelect.y - (m.templateSelect.y + m.templateSelect.height) - 8)).toBeLessThanOrEqual(2);

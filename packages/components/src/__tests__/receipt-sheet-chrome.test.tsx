@@ -118,19 +118,33 @@ describe('ReceiptSheet chrome', () => {
     const rows = [['print-sheet-template', 'Template'], ['print-sheet-printer', 'Printer']] as const;
     Object.assign(dimensions, { width: 390, height: 844 });
     render(sheet);
+    const phoneList = screen.getByTestId('print-sheet-template').parentElement?.getAttribute('data-class')?.split(/\s+/);
+    expect(phoneList).toContain('gap-0');
+    expect(phoneList).not.toContain('gap-2');
     for (const [id, label] of rows) {
       const classes = renderedClasses(screen.getByTestId(id));
       expect(classes).not.toContain('flex-row');
       expect(classes).toContain('gap-1');
-      const key = findFiber(screen.getByText(label), (fiber) => fiber.type === Text);
+      expect(classes).toContain('py-1');
+      for (const padding of ['py-2', 'py-3', 'py-4']) expect(classes).not.toContain(padding);
+      const text = screen.getByText(label);
+      const column = text.parentElement?.getAttribute('data-class')?.split(/\s+/);
+      expect(column).toEqual(expect.arrayContaining(['min-h-9', 'justify-center']));
+      const key = findFiber(text, (fiber) => fiber.type === Text);
       expect(key!.memoizedProps!.className).not.toContain('w-32');
     }
     cleanup();
     Object.assign(dimensions, { width: 1280, height: 800 });
     render(sheet);
+    expect(screen.getByTestId('print-sheet-template').parentElement?.getAttribute('data-class')?.split(/\s+/)).toContain('gap-2');
     for (const [id, label] of rows) {
-      expect(renderedClasses(screen.getByTestId(id))).toContain('flex-row');
-      const key = findFiber(screen.getByText(label), (fiber) => fiber.type === Text);
+      const row = screen.getByTestId(id);
+      expect(renderedClasses(row)).toContain('flex-row');
+      const text = screen.getByText(label);
+      for (let parent = text.parentElement; parent && row.contains(parent); parent = parent.parentElement) {
+        expect(parent.getAttribute('data-class')?.split(/\s+/) ?? []).not.toContain('min-h-9');
+      }
+      const key = findFiber(text, (fiber) => fiber.type === Text);
       expect(key!.memoizedProps!.className).toContain('w-32');
     }
   });

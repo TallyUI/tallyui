@@ -95,7 +95,14 @@ function KeyRow({ testID, label, children }: { testID: string; label: string; ch
   const phone = useIsPhone();
   return (
     <View testID={testID} className={phone ? 'gap-1 py-1' : 'min-h-11 flex-row items-center gap-3'}>
-      <Text className={phone ? 'text-sm text-muted-foreground' : 'w-32 shrink-0 text-sm text-muted-foreground'}>{label}</Text>
+      {phone ? (
+        // v2's PropertyRow uses a 36 px key column.
+        <View className="min-h-9 justify-center">
+          <Text className="text-sm text-muted-foreground">{label}</Text>
+        </View>
+      ) : (
+        <Text className="w-32 shrink-0 text-sm text-muted-foreground">{label}</Text>
+      )}
       <View className={phone ? 'min-w-0' : 'min-w-0 flex-1'}>{children}</View>
     </View>
   );
@@ -292,6 +299,7 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
   printerLabel, printers, printerId, autoPrinterName, onPrinterChange,
   onPrint, printing = false, printed = false, printLabel, onEmail, email, onDownloadPdf, downloadingPdf = false, paperWidth, children }: ReceiptSheetProps): JSX.Element {
   const t = useT();
+  const phone = useIsPhone();
   const [sent, setSent] = useState<'sent' | 'queued' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [pickedZoom, setPickedZoom] = useState<number | null>(null);
@@ -305,7 +313,8 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
           {/* v2 titles a refund document "Refund receipt"; TallyUI's app passes `title` for that. */}
           <DialogTitle>{title ?? t('common.receipt')}</DialogTitle>
         </DialogHeader>
-        <View className="gap-2">
+        {/* v2's PropertyList uses gap-0 so stacked rows are spaced by their own py-1. */}
+        <View className={phone ? 'gap-0' : 'gap-2'}>
           {templates.length === 0 ? null : (
             <KeyRow testID="print-sheet-template" label={t('print_sheet.template')}>
               <TemplateValue templates={templates} templateId={templateId} onTemplateChange={onTemplateChange} />
