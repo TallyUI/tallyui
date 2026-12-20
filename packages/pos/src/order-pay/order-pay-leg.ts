@@ -75,8 +75,9 @@ export interface OrderPayLeg {
   returned(): Promise<void>;
   bridgePaid(): Promise<void>;
   cancel(): Promise<void>;
-  /** The host passes the sale's till payments. The leg reconciles from any state where no attempt runs. */
-  reconcile(entry: OrderPayJournalEntry, sale: { tillPayments: readonly unknown[] }): Promise<void>;
+  /** Reads the sale's attempt from the leg's journal. Does nothing while an attempt runs or a journal
+   * write is pending, or when the stored attempt is not the leg's own. */
+  reconcile(saleId: string, sale: { tillPayments: readonly unknown[] }): Promise<void>;
   dispose(): void;
 }
 
@@ -84,6 +85,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
   let state: OrderPayLegState = { status: 'idle' };
   const listeners = new Set<(state: OrderPayLegState) => void>();
   let busy = false;
+  let writing = 0;
   let cancelled = false;
   let entry: OrderPayJournalEntry;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -106,6 +108,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
     if (state.status === 'open') deps.frame.close();
     const { record: _record, checkReason: _reason, ...attempt } = entry;
     setState(next);
+    writing++;
     try {
       await deps.journal.put({
         ...attempt, state: next.status, updatedAt: deps.now(),
@@ -114,6 +117,8 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       });
     } catch {
       // The store's answer stands even if the journal write fails.
+    } finally {
+      writing--;
     }
   }
 
@@ -246,8 +251,21 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       if (state.status === 'reading') cancelled = true;
       else await returned();
     },
-    async reconcile(prior, sale) {
-      if (busy || !['idle', 'refused', 'cancelled', 'not_paid', 'check_order'].includes(state.status)) return;
+    async reconcile(saleId, sale) {
+      const resting = ['idle', 'refused', 'cancelled', 'not_paid', 'check_order'];
+      if (busy || writing > 0 || !resting.includes(state.status)) return;
+      busy = true;
+      let prior;
+      try {
+        prior = await deps.journal.get(saleId);
+      } catch {
+        return;
+      } finally {
+        busy = false;
+      }
+      if (!prior) return;
+      if ('attemptId' in state && state.attemptId !== prior.attemptId) return;
+      if (writing > 0 || !resting.includes(state.status)) return;
       if (prior.state === 'paid' && prior.record) {
         setState({ status: 'paid', attemptId: prior.attemptId, record: prior.record });
       } else if (prior.state === 'open' || prior.state === 'check_order') {

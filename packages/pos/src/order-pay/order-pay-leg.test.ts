@@ -208,7 +208,7 @@ describe('order-pay leg', () => {
     expect(leg.getState()).toEqual({ status: 'check_order', attemptId: 'a1', reason: 'offline' });
     expect(entries.get('sale')).toEqual({ ...entry, state: 'check_order', checkReason: 'offline' });
     const restarted = createOrderPayLeg(deps);
-    await restarted.reconcile(entries.get('sale')!, { tillPayments: [] });
+    await restarted.reconcile('sale', { tillPayments: [] });
     expect(restarted.getState()).toMatchObject({ status: 'paid', record: { paidMinor: 1000, sessionId: 's1', drawerMinor: 1000 } });
     expect(entries.get('sale')).not.toHaveProperty('checkReason');
   });
@@ -436,16 +436,18 @@ describe('order-pay leg', () => {
     expect(leg.getState().status).toBe(status);
     getOrders.mockClear();
     getOrders.mockResolvedValue([order()]);
-    await leg.reconcile(entry, { tillPayments: [] });
+    entries.set(entry.saleId, entry);
+    await leg.reconcile(entry.saleId, { tillPayments: [] });
     expect(getOrders).toHaveBeenCalledTimes(1);
     expect(leg.getState()).toEqual({ status: 'not_paid', attemptId: 'a1' });
     expect(entries.get('sale')).toEqual({ ...entry, state: 'not_paid' });
   });
 
   it('T5 reconcile does nothing while an attempt runs', async () => {
-    const { leg, getOrders } = setup();
+    const { leg, getOrders, entries } = setup();
     await leg.open(input);
-    await leg.reconcile(entry, { tillPayments: [] });
+    entries.set(entry.saleId, entry);
+    await leg.reconcile(entry.saleId, { tillPayments: [] });
     expect(leg.getState()).toEqual({ status: 'open', attemptId: 'a1' });
     expect(getOrders).not.toHaveBeenCalled();
   });
@@ -461,8 +463,9 @@ describe('order-pay leg', () => {
     { ...entry, state: 'check_order' },
     { ...entry, state: 'paid', record: paidRecord },
   ] satisfies OrderPayJournalEntry[])('T6 reconcile never reads over a till payment: $state', async e => {
-    const { leg, getOrders, journal } = setup();
-    await leg.reconcile(e, { tillPayments: [{}] });
+    const { leg, getOrders, journal, entries } = setup();
+    entries.set(e.saleId, e);
+    await leg.reconcile(e.saleId, { tillPayments: [{}] });
     if (e.state === 'paid') {
       expect(leg.getState()).toEqual({ status: 'paid', attemptId: 'a1', record: paidRecord });
     } else {
@@ -489,9 +492,78 @@ describe('order-pay leg', () => {
     expect(journal.put.mock.calls.filter(([value]) => value.state === 'paid')).toHaveLength(1);
   });
 
+  it('T8 reconcile waits out a pending settle write', async () => {
+    const { leg, journal, entries, getOrders } = setup();
+    await leg.open(input);
+    let finish!: () => void;
+    const writing = new Promise<void>(started => {
+      journal.put.mockImplementationOnce(value => new Promise<void>(resolve => {
+        finish = () => {
+          entries.set(value.saleId, value);
+          resolve();
+        };
+        started();
+      }));
+    });
+    const returning = leg.returned();
+    await writing;
+    expect(leg.getState()).toEqual({ status: 'not_paid', attemptId: 'a1' });
+    getOrders.mockResolvedValue([paid('pos_cash')]);
+    await leg.reconcile('sale', { tillPayments: [] });
+    expect(journal.get).toHaveBeenCalledTimes(1);
+    expect(getOrders).toHaveBeenCalledTimes(1);
+    expect(leg.getState()).toEqual({ status: 'not_paid', attemptId: 'a1' });
+    finish();
+    await returning;
+    expect(entries.get('sale')).toEqual({ ...entry, state: 'not_paid' });
+    expect(journal.put).not.toHaveBeenCalledWith(expect.objectContaining({ state: 'paid' }));
+  });
+
+  it("T9 reconcile ignores another attempt's entry", async () => {
+    const { leg, deps, entries, getOrders, journal } = setup(order({ status: 'on-hold', needsPayment: false }));
+    deps.newAttemptId = () => 'a2';
+    await leg.open(input);
+    await leg.returned();
+    expect(leg.getState()).toEqual({ status: 'check_order', attemptId: 'a2', reason: 'awaiting' });
+    entries.set('sale', entry);
+    getOrders.mockClear();
+    journal.put.mockClear();
+    await leg.reconcile('sale', { tillPayments: [] });
+    expect(leg.getState()).toEqual({ status: 'check_order', attemptId: 'a2', reason: 'awaiting' });
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+  });
+
+  it.each(['missing', 'rejects'])('T10 reconcile with no stored entry or a failing journal read changes nothing: %s', async failure => {
+    const { leg, deps, entries, getOrders, journal } = setup(order({ status: 'on-hold', needsPayment: false }));
+    deps.newAttemptId = () => 'a2';
+    await leg.open(input);
+    await leg.returned();
+    if (failure === 'missing') entries.delete('sale');
+    else journal.get.mockRejectedValueOnce(new Error('x'));
+    getOrders.mockClear();
+    await leg.reconcile('sale', { tillPayments: [] });
+    expect(leg.getState()).toEqual({ status: 'check_order', attemptId: 'a2', reason: 'awaiting' });
+    expect(getOrders).not.toHaveBeenCalled();
+  });
+
+  it('T11 open does nothing while reconcile reads the journal', async () => {
+    const { leg, journal, read } = setup();
+    let answer!: (value: OrderPayJournalEntry | undefined) => void;
+    journal.get.mockImplementationOnce(() => new Promise(resolve => {
+      answer = resolve;
+    }));
+    const reconciling = leg.reconcile('sale', { tillPayments: [] });
+    await leg.open(input);
+    expect(read).not.toHaveBeenCalled();
+    answer(undefined);
+    await reconciling;
+  });
+
   it('reconciles a paid entry without a read', async () => {
-    const { leg, getOrders, journal } = setup();
-    await leg.reconcile({ ...entry, state: 'paid', record: paidRecord }, { tillPayments: [] });
+    const { leg, getOrders, journal, entries } = setup();
+    entries.set(entry.saleId, { ...entry, state: 'paid', record: paidRecord });
+    await leg.reconcile(entry.saleId, { tillPayments: [] });
     expect(leg.getState()).toEqual({ status: 'paid', attemptId: 'a1', record: paidRecord });
     expect(getOrders).not.toHaveBeenCalled();
     expect(journal.put).not.toHaveBeenCalled();
@@ -499,7 +571,8 @@ describe('order-pay leg', () => {
 
   it('reconciles a journaled attempt on start', async () => {
     const { leg, entries, states } = setup();
-    await leg.reconcile(entry, { tillPayments: [] });
+    entries.set(entry.saleId, entry);
+    await leg.reconcile(entry.saleId, { tillPayments: [] });
     expect(states).toEqual([{ status: 'confirming', attemptId: 'a1' }, { status: 'not_paid', attemptId: 'a1' }]);
     expect(entries.get('sale')).toEqual({ ...entry, state: 'not_paid' });
   });
