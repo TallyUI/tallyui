@@ -116,7 +116,8 @@ function Table() {
       <View className={`flex-row items-center gap-1 ${phone ? 'p-4' : 'p-3'}`}>
         {/* v2's caption slot: fills the row's start, its trigger keeps its own width. */}
         <View className="min-w-0 flex-1 flex-row">
-          <TaxBasedOn derivation={TAX_DERIVATION} />
+          {/* v2's caption row is its content's height: the 44 px target overhangs the padding, as the sync button's band does. */}
+          <TaxBasedOn derivation={TAX_DERIVATION} className="-my-2.5" />
         </View>
         <Text testID="products-showing" className="text-sm text-muted-foreground">
           {t('common.showing_of', { shown: shown.length, total: products.length })}
