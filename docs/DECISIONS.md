@@ -8215,3 +8215,100 @@ interface OrderCreatePayload {
   - A host that discarded paid drafts with `discard` now gets a refusal and must call `discardWithApproval` with its own approval. This is the bug fix: the money stays on the Z.
   - Tombstones accumulate in `order_drafts` until B3 prunes them.
   - The outbox discard of a rejected order is not covered here (#2467: a repro first).
+
+## ADR-104 The refund form's confirm step follows v2's button order on the wide order layout
+
+- **Sources.** Ready-queue item REFUND-CONFIRM-ROW-RIGHT, from the #2942 review. The lane that took it stopped
+  before a PR because the order puts a money action under the pointer.
+- **Ruling.** Front desk, 20 Dec 2026, verbatim: "REFUND-CONFIRM-ROW-RIGHT: follow v2. On the wide order layout
+  Confirm takes Process Refund's slot; narrow layout stays as it is. The lane goes on."
+- **Context.**
+  - `RefundForm`'s first step ends with Process Refund at the right edge of a right-aligned footer.
+  - Its confirm step kept its two buttons left-aligned, so at 1280 px the action jumped from the right edge to the
+    left and the sheet grew.
+  - v2 confirms in an AlertDialog whose footer is right-aligned, Cancel then Confirm.
+- **Decision.**
+  1. On the wide order layout the confirm step uses the same right-aligned footer as the first step, with v2's
+     order: Cancel, then Confirm. Confirm takes the slot Process Refund had.
+  2. The narrow layout is unchanged.
+- **Consequences.**
+  - A second press on the same spot confirms the refund. This was weighed against "Cancel takes the slot" (not
+    v2's order) and the desk chose v2.
+  - The PR is a money screen: it gets an independent review and comes READY to the desk.
+
+## ADR-105 A refund with a part still owed: how the till records it (amends ADR-080; TallyUI#3003)
+
+- **Sources.**
+  - The design note `~/agent/handoff/tallyui-vets/2026-12-20-refund-owed-legs-design.md` (slice 2a of
+    WOO-REFUND-WRITE), its store facts read from WCPOS Free and Pro at v2.0.11.
+  - The earlier ruling it follows (front desk, 20 Dec 2026): "record only the legs the store says went back, show the
+    rest as still owed, and the refund is not marked complete while a leg is owed."
+- **Ruling.** Front desk, 20 Dec 2026, verbatim: "Refund owed legs (#3003): A yes, record the owed part once and show
+  it, no pay-out button. B yes, a leg the provider has not confirmed counts as returned and is marked not confirmed.
+  C yes, an order with no payment ledger and an unclear provider answer stays unknown and is never released by the
+  till; it clears only by a store read that shows the provider's result, never by a cashier or a manager PIN."
+- **Context.**
+  - After a failed leg, WCPOS Pro keeps the WooCommerce refund at its full amount and writes an order note to
+    return that part another way. The till cannot refund that part again through the store, and nothing in the store
+    says when a person has returned it.
+  - A leg the provider took but has not confirmed is `pending` in Pro, which asks the provider again later when its
+    adapter can.
+  - On an order with no payment ledger, a refund to the original method whose provider answer is unclear is deleted
+    by WooCommerce, so the store shows nothing.
+- **Decision.**
+  1. **A. An owed part is recorded once and shown.** It appears on the order, the receipt and the Z. There is no
+     button and no prompt to pay it out, as for `terminal_refund_owed` (5 Dec 2026). The order's other refunds are
+     not held while a part is owed.
+  2. **B. A leg the provider has not confirmed counts as returned**, and is marked "not confirmed" wherever the leg
+     is shown.
+  3. **C. No ledger and an unclear provider answer: unknown until the store shows the result.** The read never
+     answers `absent` or `released` for such a refund. The till never releases it. It clears only by a store read that
+     shows the provider's result, never by a cashier or a manager PIN.
+- **Consequences.**
+  - An order keeps saying a part is still owed after someone has returned it by hand.
+  - If a `pending` leg later fails, this version of the till is not told.
+  - A refund under C can hold the order's refunds until the store shows the provider's result.
+
+## ADR-106 Paying a POS order on the store's order-pay page (WOO-ORDER-PAY)
+
+- **Sources.**
+  - The vet `~/agent/handoff/tallyui-vets/2026-12-20-vet-woo-order-pay.md` and the rulings in
+    `~/agent/handoff/tallyui-vets/2026-12-20-woo-money-rulings.md` (three sets, 20 Dec 2026).
+  - PR 1 of 4, TallyUI#3010: the WooCommerce connector reads an order's pay link and says whether the page can be
+    offered.
+- **Rulings.** Front desk, 20 Dec 2026, verbatim:
+  - O1 (second set): "the pay page is offered only as the sale's single, full payment; a sale with any till payment
+    shows why it is not offered. The order-pay row is then done at that scope; note the limit on the PARITY row."
+  - O2, amended (third set): "the till cannot filter the store's pay page and nothing is added to the WCPOS plugin
+    for this. The till offers the pay page as before; on return it reads the order from the store and records the
+    payment method the store says. If that is pos_cash, the till records the cash in the open register's drawer for
+    that amount (no register open: the till refuses to open the pay page for an order that can be paid by cash, with
+    one sentence saying to open the register); pos_card and the Pro server or device gateways are recorded as the
+    store names them, with no till-side charge. Never rewrite an old order. PR 3 carries the combination table for
+    these cases and comes as READY."
+  - O3: "the URL with the token is never logged, never put in an error report and never kept in webview history
+    after the step closes."
+  - O4: "the host app injects the webview; the shared packages take no dependency. Web hosts get the same step
+    through a new window or redirect, decided in the first PR's vet, not assumed."
+  - O5: "four money PRs, each READY to me with its combination table".
+- **Context.**
+  - WCPOS's order-pay page takes the whole order total. At v2.0.11 it lists every available POS gateway except
+    `pos_cash`: `Manual_Handler` marks `pos_cash` as not available on the page, and
+    `Webview_Passthrough::drop_full_total_gateways` drops it from a POS order's page. COD resolves to kind cash and
+    stays.
+  - The page refuses every full-total gateway once the order holds a counting till payment.
+- **Decision.**
+  1. The page is offered only as the sale's single, full payment (O1).
+  2. The till does not filter the page's gateways and adds nothing to WCPOS for it (O2). After the page, the till
+     reads the order and records the method the store names; only `pos_cash` goes to the open register's drawer,
+     and every other method gets no till-side charge.
+  3. The pay link holds the order key, and the link the till opens also carries the cashier's token: it is never
+     logged, put in an error report or kept in webview history (O3).
+  4. Hosts own the webview; the shared packages take no dependency on one (O4).
+  5. Old orders are never rewritten.
+- **Consequences.**
+  - Because the page drops `pos_cash` on a POS order, the drawer branch of O2 is reached only when a store's own
+    filter puts it back. Whether "an order that can be paid by cash" also covers another kind-cash method such as
+    COD is left to PR 3's vet.
+  - A coupon on the page can change the total after the till's read, so PR 2 records what the store says was paid,
+    not the read total.
