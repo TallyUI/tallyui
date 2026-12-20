@@ -79,9 +79,15 @@ describe('Vendure orders', () => {
         filter: {
           orderPlacedAt: { between }, state: { in: ['PaymentSettled', 'Shipped'] },
           tallyRegisterId: { eq: 'register-1' }, tallyCashierRef: { eq: 'cashier-1' },
-          _or: [{ code: { contains: 'Lovelace' } }, { customerLastName: { contains: 'Lovelace' } }],
+          code: { contains: 'Lovelace' },
         },
       },
+    });
+    spy.mockResolvedValueOnce(Response.json({ data: { orders } }));
+    await listVendureOrders(context, { search: ' Lovelace ' });
+    expect(JSON.parse(spy.mock.calls[1]![1]!.body as string).variables.options.filter).toStrictEqual({
+      orderPlacedAt: { isNull: false },
+      _or: [{ code: { contains: 'Lovelace' } }, { customerLastName: { contains: 'Lovelace' } }],
     });
   });
 

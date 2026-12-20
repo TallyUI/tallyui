@@ -1,4 +1,4 @@
-import { assertOrderFiltersSupported, minorUnitDigits, type StoreOrder, type StoreOrderLine, type SyncContext, type TallyConnector } from '@tallyui/core';
+import { assertOrderFiltersSupported, minorUnitDigits, type OrderFilterField, type StoreOrder, type StoreOrderLine, type SyncContext, type TallyConnector } from '@tallyui/core';
 import { getVendureOrder, listVendureOrderDetails, type VendureOrder, type VendureOrderSummary } from './orders';
 import { DEFAULT_VENDURE_MONEY_PRECISION, vendureIsoMinor } from './money-precision';
 import { VendureRegisterPrecisionError } from './register-wire';
@@ -143,19 +143,48 @@ export function vendureOrderToIso<T extends VendureOrderSummary | VendureOrder>(
 
 const wholeNumber = (value: number | undefined, fallback: number) => (value === undefined || !Number.isFinite(value) ? fallback : Math.trunc(value));
 
+/** The filter fields `listOrders` honours on any Vendure server. */
+export const VENDURE_ORDER_FILTERS: readonly OrderFilterField[] = ['status', 'customerId', 'dateRange'];
+
+/** The filter fields `listOrders` honours: cashierId and registerId need the vendurepos plugin's custom fields (`tallyFields`). */
+export function vendureOrderFilters(tallyFields?: boolean): readonly OrderFilterField[] {
+  return tallyFields === false ? VENDURE_ORDER_FILTERS : ['status', 'customerId', 'cashierId', 'registerId', 'dateRange'];
+}
+
 /** Vendure order history (ADR-081), read-only through the Admin API; needs the ReadOrder permission. */
 export function createVendureOrders(options: { pricesIncludeTax?: boolean; tallyFields?: boolean; moneyPrecision?: number } = {}): Required<Pick<TallyConnector, 'listOrders' | 'getOrders'>> {
   const tally = options.tallyFields === false ? { tallyFields: false } : {};
   const pricesIncludeTax = options.pricesIncludeTax === true;
   return {
+    /**
+     * Maps status to state, customerId to customer(id) { orders }, dateRange to orderPlacedAt,
+     * and, with tallyFields, cashierId to tallyCashierRef and registerId to tallyRegisterId.
+     * Vendure's order list has no paymentMethod filter and Vendure records neither storeId nor createdVia.
+     * We omit modifiedAfter because a Vendure StoreOrder has no paidAt, so widening a report would only fetch more pages.
+     * dateRange needs the Vendure server process (TZ=UTC) and its database session in UTC: orderPlacedAt is a timestamp without time zone, so on a server off UTC the window shifts by the offset and hours at one end are silently missed (#2987).
+     */
     async listOrders(context: SyncContext, query = {}) {
-      // Vendure lists no orderFilters yet, so every filter field is refused, never dropped (ListOrdersQuery contract).
-      assertOrderFiltersSupported(query, undefined);
+      assertOrderFiltersSupported(query, vendureOrderFilters(options.tallyFields));
+      if (query.status === '' || query.customerId === '' || query.cashierId === '' || query.registerId === '') {
+        return { orders: [], hasMore: false, total: 0 };
+      }
       const page = Math.max(1, wholeNumber(query.page, 1));
       const perPage = Math.max(1, Math.min(100, wholeNumber(query.perPage, 25)));
       const skip = (page - 1) * perPage;
       const search = query.search?.trim();
-      const { items, totalItems } = await listVendureOrderDetails(context, { skip, take: perPage, ...(search ? { search } : {}), ...tally });
+      const { after, before } = query.dateRange ?? {};
+      const { items, totalItems } = await listVendureOrderDetails(context, {
+        skip, take: perPage, ...(search ? { search } : {}), ...tally,
+        ...(query.status ? { state: [query.status] } : {}),
+        ...(query.customerId ? { customerId: query.customerId } : {}),
+        ...(query.cashierId ? { tallyCashierRef: query.cashierId } : {}),
+        ...(query.registerId ? { tallyRegisterId: query.registerId } : {}),
+        ...(after || before ? { orderPlacedAt: {
+          // Vendure's after is strict and orderPlacedAt holds whole milliseconds, so > after - 1 ms includes after.
+          ...(after ? { after: new Date(Date.parse(after) - 1).toISOString() } : {}),
+          ...(before ? { before: new Date(Date.parse(before)).toISOString() } : {}),
+        } } : {}),
+      });
       return { orders: items.map((o) => toVendureStoreOrder(o, pricesIncludeTax, options.moneyPrecision)), hasMore: skip + items.length < totalItems, total: totalItems };
     },
 
