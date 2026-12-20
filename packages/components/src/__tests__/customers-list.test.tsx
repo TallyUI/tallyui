@@ -296,16 +296,16 @@ describe('CustomersList table', () => {
     }
   });
 
-  it("CS9: the row chevrons are v2's default icon, 4.5 spacing units (18 Regular, 22.5 Spacious)", () => {
-    for (const [scale, width] of [[undefined, '18'], ['spacious', '22.5']] as const) {
+  it("CS9: row chevrons 4.5 spacing units (18 Regular, 22.5 Spacious), table open caret 4 units (16, 20) as v2's IconButton sm", () => {
+    for (const [scale, rowWidth, caretWidth] of [[undefined, '18', '16'], ['spacious', '22.5', '20']] as const) {
       const list = <CustomersList {...props({ onOpen: vi.fn() })} />;
       render(scale ? <ScaleProvider scale={scale}>{list}</ScaleProvider> : list);
       const icons = row('ada').querySelectorAll('svg');
-      expect(icons[icons.length - 1].getAttribute('width')).toBe(width);
+      expect(icons[icons.length - 1].getAttribute('width')).toBe(rowWidth);
       cleanup();
       const table = <CustomersList {...props({ layout: 'table', onOpen: vi.fn() })} />;
       render(scale ? <ScaleProvider scale={scale}>{table}</ScaleProvider> : table);
-      expect(screen.getByTestId('customers-list-open-ada').querySelector('svg')?.getAttribute('width')).toBe(width);
+      expect(screen.getByTestId('customers-list-open-ada').querySelector('svg')?.getAttribute('width')).toBe(caretWidth);
       cleanup();
     }
   });
