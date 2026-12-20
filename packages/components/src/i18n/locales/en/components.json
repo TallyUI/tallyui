@@ -584,6 +584,7 @@
 	"open_sales.age_hours": "{n} h",
 	"pos_cart.amount_includes_tax": "Amount Includes Tax",
 	"pos_cart.changes_save_to_order": "Changes save to this order",
+	"pos_cart.checkout": "Checkout {order_total}",
 	"pos_cart.more_actions": "More actions",
 	"pos_cart.col_item": "Item",
 	"pos_cart.col_price": "Price",

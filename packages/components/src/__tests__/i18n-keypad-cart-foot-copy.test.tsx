@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { CartFoot } from '../cart';
 import { I18nProvider, useT } from '../i18n';
@@ -11,6 +12,7 @@ import { BackspaceIcon } from '../ui/icon/backspace-icon';
 const resources = { fr: {
   'common.decimal_point': 'Virgule décimale',
   'common.backspace': 'Effacer le dernier chiffre',
+  'pos_cart.checkout': 'Passer à la caisse {order_total}',
   'pos_cart.more_actions': "Plus d'actions",
 } };
 const wrapper = ({ children }: { children: ReactNode }) => <I18nProvider locale="fr" resources={resources}>{children}</I18nProvider>;
@@ -50,4 +52,16 @@ it('K5: names the cart menu and its trigger in French', () => {
     more={{ label: 'Order details', onPress: vi.fn() }} actions={[{ label: 'Add note', onPress: vi.fn() }]} />, { wrapper });
   fireEvent.click(screen.getByRole('button', { name: "Plus d'actions" }));
   expect(screen.getByRole('menu', { name: "Plus d'actions" })).toBeTruthy();
+});
+
+it('K6: reads the Checkout label from the catalogue in French', () => {
+  render(<CartFoot total={{ amount: 3125, currency: 'EUR' }} onCheckout={vi.fn()} />, { wrapper });
+  expect(screen.getByTestId('cart-checkout').textContent)
+    .toBe(`Passer à la caisse ${formatMoney({ amount: 3125, currency: 'EUR' })}`);
+});
+
+it('K7: keeps the English Checkout label without a provider', () => {
+  render(<CartFoot total={{ amount: 3125, currency: 'EUR' }} onCheckout={vi.fn()} />);
+  expect(screen.getByTestId('cart-checkout').textContent)
+    .toBe(`Checkout ${formatMoney({ amount: 3125, currency: 'EUR' })}`);
 });
