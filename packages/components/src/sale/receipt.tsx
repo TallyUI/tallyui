@@ -8,6 +8,7 @@ import { injectPrintStyle } from './print-style';
 import { discountLabel } from './discount-form';
 import { orderReference } from './order-reference';
 import { useIntlLocale, useT } from '../i18n';
+import { draws } from '../lib/draws';
 
 const defaultFormatDate = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
@@ -118,7 +119,7 @@ export function Receipt(props: ReceiptProps) {
       {receipt.footer.noteNotSent || (posOrder !== undefined && noteDelivery(posOrder) === 'not_sent')
         ? <View dataSet={{ print: 'hide' }}><Text testID="receipt-note-not-sent" className="text-destructive">{t('common.note_not_sent')}</Text></View> : null}
     </View> : null}
-    {footerSlot ? <View testID="receipt-footer" className="mt-3 items-center border-t border-dashed border-border pt-3">{footerSlot}</View> : null}
+    {draws(footerSlot) ? <View testID="receipt-footer" className="mt-3 items-center border-t border-dashed border-border pt-3">{footerSlot}</View> : null}
     {actions === false ? null : <View dataSet={{ print: 'hide' }} className="flex-row gap-4">
       {actions !== undefined ? actions : <>
       <Pressable accessibilityRole="button" onPress={() => { if (typeof window !== 'undefined' && typeof window.print === 'function') window.print(); }} className="rounded-md border border-border bg-card px-4 py-3">

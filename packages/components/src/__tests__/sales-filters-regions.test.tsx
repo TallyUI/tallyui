@@ -53,6 +53,24 @@ describe('SalesFiltersBar regions (#2161)', () => {
     expect(classes(root)).toContain('flex-row');
   });
 
+  it('(SF1) keeps the tablet chips and cashier when actions disappear and return', () => {
+    const props: Partial<SalesFiltersBarProps> = { actions: withActions.actions };
+    const { rerender, ui } = setup(props);
+    const chips = get('sales-filters-chips');
+    const cashier = get('sales-filter-cashier');
+    expect(get('sales-filters-actions')).toBeTruthy();
+    props.actions = [];
+    rerender(ui());
+    expect(screen.queryByTestId('sales-filters-actions')).toBeNull();
+    expect(get('sales-filters-chips')).toBe(chips);
+    expect(get('sales-filter-cashier')).toBe(cashier);
+    props.actions = withActions.actions;
+    rerender(ui());
+    expect(get('sales-filters-actions')).toBeTruthy();
+    expect(get('sales-filters-chips')).toBe(chips);
+    expect(get('sales-filter-cashier')).toBe(cashier);
+  });
+
   it.each([767, 768])('places the actions in the correct row at width %i', (width) => {
     dimensions = { ...tablet, width };
     setup(withActions);

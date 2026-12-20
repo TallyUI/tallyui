@@ -53,16 +53,36 @@ it('places notices above the side hero', async () => {
   expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
-it('omits the notices container for absent, null, and false notices', async () => {
+it('omits the notices container for notices that draw nothing', async () => {
   await seedSession(db);
   const { rerender } = render(panel());
   await screen.findByTestId('register-panel');
   expect(screen.queryByTestId('register-panel-notices')).toBeNull();
-  for (const notices of [null, false]) {
+  for (const notices of [null, false, '', 0, [], <></>]) {
     rerender(panel({ notices }));
     expect(screen.getByTestId('register-panel')).toBeTruthy();
     expect(screen.queryByTestId('register-panel-notices')).toBeNull();
   }
+});
+
+it.each([[], <></>].map(notices => ({ notices })))('(RP1) hides the panel without a session or closure for $notices', async ({ notices }) => {
+  const { rerender } = render(panel({ notices: notice }));
+  await screen.findByTestId('register-panel');
+  rerender(panel({ notices }));
+  await waitFor(() => expect(screen.queryByTestId('register-panel')).toBeNull());
+});
+
+it('(RP2) keeps the side hero when notices disappear and return', async () => {
+  await seedSession(db);
+  const { rerender } = render(panel({ presentation: 'side', notices: notice }));
+  const hero = await screen.findByTestId('register-panel-hero');
+  expect(screen.getByTestId('register-panel-notices')).toBeTruthy();
+  rerender(panel({ presentation: 'side', notices: [] }));
+  expect(screen.queryByTestId('register-panel-notices')).toBeNull();
+  expect(screen.getByTestId('register-panel-hero')).toBe(hero);
+  rerender(panel({ presentation: 'side', notices: notice }));
+  expect(screen.getByTestId('register-panel-notices')).toBeTruthy();
+  expect(screen.getByTestId('register-panel-hero')).toBe(hero);
 });
 
 it('shows the panel without a session or closure only when there are notices', async () => {
