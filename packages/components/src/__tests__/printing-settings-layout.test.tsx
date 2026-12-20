@@ -5,7 +5,7 @@ import { PortalHost } from '@tallyui/primitives';
 import type { PrinterProfile } from '@tallyui/pos';
 import { PrintingSettings, type PrintingSettingsProps } from '../settings';
 import { PrinterIcon } from '../ui/icon/printer-icon';
-import { findFiber } from './fiber';
+import { findFiber, renderedProp } from './fiber';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -111,4 +111,27 @@ it('PRINT-LIST-TEXT-SIZE: uses base text for row names and the empty state with 
   expect(hint).not.toContain('text-sm');
   const icon = findFiber(screen.getByTestId('printers-empty-icon').firstElementChild!, (fiber) => fiber.type === PrinterIcon);
   expect(icon?.memoizedProps?.size).toBe(32);
+});
+
+it('PRINTER-ROW-LONG-NAME: a long printer name is one truncating line and the Default tag keeps its width, as v2', () => {
+  const longName = 'Front counter thermal printer beside the espresso machine';
+  render(
+    <>
+      <PrintingSettings {...props} printers={[{ ...dialog, isDefault: false }, { ...epson, name: longName, isDefault: true }]} />
+      <PortalHost />
+    </>,
+  );
+  const name = screen.getByTestId('printer-row-epson-name');
+  expect(renderedProp(name, 'numberOfLines', { skipHost: true })).toBe(1);
+  expect(name.textContent).toBe(longName);
+  expect(classesOf(name)).toContain('min-w-0');
+  expect(classesOf(name)).toContain('shrink');
+  expect(classesOf(name)).not.toContain('shrink-0');
+  expect(classesOf(screen.getByTestId('printer-row-epson-default'))).toContain('shrink-0');
+  const line = name.parentElement!;
+  expect(classesOf(line)).toContain('min-w-0');
+  expect(classesOf(line)).toContain('flex-row');
+  const column = line.parentElement!;
+  expect(classesOf(column)).toContain('min-w-0');
+  expect(classesOf(column)).toContain('flex-1');
 });

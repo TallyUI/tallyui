@@ -99,11 +99,12 @@ function PrinterRow({ printer, first, flat, testing, onTest, onEdit, onSetDefaul
   const canDelete = !isBuiltIn;
   return (
     <View testID={`printer-row-${id}`} className={cn('gap-3 py-3 sm:flex-row sm:items-center', !flat && 'px-4', !first && 'border-t border-border')}>
-      <View className="flex-1 gap-0.5">
-        <View className="flex-row items-center gap-2">
-          <Text className="text-base font-medium text-foreground">{name}</Text>
+      <View className="min-w-0 flex-1 gap-0.5">
+        {/* v2's DeviceRow: the name is one line that truncates; the Default tag keeps its width. */}
+        <View className="min-w-0 flex-row items-center gap-2">
+          <Text testID={`printer-row-${id}-name`} numberOfLines={1} className="min-w-0 shrink text-base font-medium text-foreground">{name}</Text>
           {isDefault && (
-            <Text testID={`printer-row-${id}-default`} className="rounded border border-border px-1.5 text-xs text-muted-foreground">
+            <Text testID={`printer-row-${id}-default`} className="shrink-0 rounded border border-border px-1.5 text-xs text-muted-foreground">
               {t('printing_settings.default')}
             </Text>
           )}
