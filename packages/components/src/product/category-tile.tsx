@@ -94,7 +94,7 @@ export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, s
         <View testID={`${id}-band`} style={{ height: POSTER_BAND }} />
         <PosterWords scrim={!!photo} testID={`${id}-words`}>
           <Text className={cn('font-bold', filled ? 'text-primary-foreground' : 'text-foreground')} numberOfLines={2}>{name}</Text>
-          {count !== undefined && count > 0 ? <Text className={cn('text-xs', filled ? 'text-primary-foreground' : tinted ? 'text-foreground' : 'text-muted-foreground')}>{t('pos_products.n_products', { count })}</Text> : null}
+          {count !== undefined && count > 0 ? <Text className={cn('text-xs', filled ? 'text-primary-foreground' : 'text-foreground/70')}>{t('pos_products.n_products', { count })}</Text> : null}
         </PosterWords>
         {mark ? (
           <View testID={`${id}-mark`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
