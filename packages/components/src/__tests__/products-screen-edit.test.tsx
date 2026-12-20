@@ -316,6 +316,14 @@ describe('Products screen inline editing', () => {
       .toBe('The store did not confirm the change. Check it in the store before trying again.');
   });
 
+  it('shows the generic refusal for a missing or blank message', () => {
+    const notice = { kind: 'refused', field: 'basePrice', code: 'invalid' } as const;
+    const describe = () => undefined;
+    expect(productEditNoticeText(englishT(), { ...notice, message: '   ' }, describe))
+      .toBe(productEditNoticeText(englishT(), notice, describe));
+    expect(productEditNoticeText(englishT(), { ...notice, message: 'Kept as written.' }, describe)).toBe('Kept as written.');
+  });
+
   it('E12 keeps the typed regular price and ignores changes while saving', () => {
     const snapshot = { basePrice };
     const { edit, setCell } = renderEditable(snapshot);

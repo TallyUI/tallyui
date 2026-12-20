@@ -62,7 +62,7 @@ function toResult(body: unknown): ProductEditResult | undefined {
   const { status, snapshot, code, message } = body;
   if ((status === 'saved' || status === 'already' || status === 'conflict') && plain(snapshot)) return { status, snapshot: snapshot as ProductEditSnapshot };
   if (status !== 'refused' || (code !== 'invalid' && code !== 'forbidden' && code !== 'not_found') || (message !== undefined && typeof message !== 'string')) return undefined;
-  return { status, code, ...(message === undefined ? {} : { message }) };
+  return { status, code, ...(message === undefined ? {} : { message: message.slice(0, 200) }) };
 }
 
 async function readRaw(context: SyncContext, target: ProductEditTarget): Promise<ProductEditSnapshot | null> {
@@ -115,9 +115,8 @@ export const createVendureProductEdit = (moneyPrecision = DEFAULT_VENDURE_MONEY_
     }
     const response = await request(context, target, change);
     if (response.status === 400) {
-      // Nest's body parser answers malformed JSON with 400.
-      const body = await json(response);
-      return { status: 'refused', code: 'invalid', ...(plain(body) && typeof body.message === 'string' ? { message: body.message.slice(0, 200) } : {}) };
+      // Nest's body parser answers malformed JSON with 400. Its text is not for the cashier.
+      return { status: 'refused', code: 'invalid' };
     }
     const body = await answer(response);
     if (body === NOT_FOUND) return { status: 'refused', code: 'not_found' };

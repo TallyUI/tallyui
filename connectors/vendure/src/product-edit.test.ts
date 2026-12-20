@@ -127,6 +127,11 @@ describe('Vendure product edit', () => {
     expect(await edit.update(context, target, change)).toStrictEqual(result);
   });
 
+  it('cuts the plugin\'s refusal message to 200 characters', async () => {
+    const { context } = fixture(Response.json({ status: 'refused', code: 'invalid', message: 'x'.repeat(300) }));
+    expect(await edit.update(context, target, change)).toStrictEqual({ status: 'refused', code: 'invalid', message: 'x'.repeat(200) });
+  });
+
   it.each([
     { name: 'saved without a snapshot', body: { status: 'saved' } },
     { name: 'an unknown refusal code', body: { status: 'refused', code: 'nope' } },
@@ -146,8 +151,8 @@ describe('Vendure product edit', () => {
     const busy = await edit.update(context, target, change).catch((caught: unknown) => caught);
     expect(busy).toBeInstanceOf(CustomerServiceError);
     expect(busy).toMatchObject({ code: 'server', status: 503, message });
-    expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'invalid', message: 'Unexpected token' });
-    expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'invalid', message: 'x'.repeat(200) });
+    expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'invalid' });
+    expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'invalid' });
     expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'not_found' });
     await expect(edit.update(context, target, change)).rejects.toMatchObject({ code: 'server', status: 404 });
   });

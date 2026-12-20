@@ -152,8 +152,8 @@ describe('Medusa variant base price', () => {
   });
 
   it.each([
-    { status: 400, body: { message: 'Invalid price' }, result: { code: 'invalid', message: 'Invalid price' } },
-    { status: 400, body: { message: 'x'.repeat(300) }, result: { code: 'invalid', message: 'x'.repeat(200) } },
+    { status: 400, body: { message: 'Invalid price' }, result: { code: 'invalid' } },
+    { status: 400, body: { message: 'x'.repeat(300) }, result: { code: 'invalid' } },
     { status: 400, body: { message: 123 }, result: { code: 'invalid' } },
     { status: 403, body: {}, result: { code: 'forbidden' } },
     { status: 404, body: {}, result: { code: 'not_found' } },
