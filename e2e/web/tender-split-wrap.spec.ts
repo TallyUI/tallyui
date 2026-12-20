@@ -30,16 +30,19 @@ async function expectOneRow(page: Page, ways: ReturnType<Page['getByTestId']>) {
 }
 
 async function expectCutTile(page: Page, ways: ReturnType<Page['getByTestId']>) {
-  const box = (await ways.boundingBox())!;
-  const right = box.x + box.width;
-  const visibleFractions: number[] = [];
-  for (const count of WAYS) {
-    const tile = (await page.getByTestId(`tender-split-even-${count}`).boundingBox())!;
-    if (tile.x < right && tile.x + tile.width > right) visibleFractions.push((right - tile.x) / tile.width);
-  }
-  expect(visibleFractions).toHaveLength(1);
-  expect(visibleFractions[0]).toBeGreaterThanOrEqual(0.25);
-  expect(visibleFractions[0]).toBeLessThanOrEqual(0.75);
+  // The row widens its tiles after measuring itself.
+  await expect(async () => {
+    const box = (await ways.boundingBox())!;
+    const right = box.x + box.width;
+    const visibleFractions: number[] = [];
+    for (const count of WAYS) {
+      const tile = (await page.getByTestId(`tender-split-even-${count}`).boundingBox())!;
+      if (tile.x < right && tile.x + tile.width > right) visibleFractions.push((right - tile.x) / tile.width);
+    }
+    expect(visibleFractions).toHaveLength(1);
+    expect(visibleFractions[0]).toBeGreaterThanOrEqual(0.25);
+    expect(visibleFractions[0]).toBeLessThanOrEqual(0.75);
+  }).toPass({ timeout: 5000 });
 }
 
 test.describe('Even-split tiles', () => {
