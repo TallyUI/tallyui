@@ -10,6 +10,7 @@ import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { Button } from '../ui/button';
+import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { XIcon } from '../ui/icon/x-icon';
 import { Text } from '../ui/text';
 
@@ -126,7 +127,7 @@ export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countr
         <Text testID="tax-based-on-value" numberOfLines={1} className={cn('shrink text-sm', none ? 'text-destructive' : 'text-foreground')}>
           {t(VALUE_KEY[taxBasedOn])}
         </Text>
-        <Text className="text-xs text-muted-foreground">▼</Text>
+        <ChevronDownIcon size={16} className="text-muted-foreground" />
       </Popover.Trigger>
       <Popover.Portal>
         {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}

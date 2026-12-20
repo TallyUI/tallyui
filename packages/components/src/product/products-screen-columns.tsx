@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import type { TFunction } from 'i18next';
 import { useProductTraits, useTraitContext, type ProductTraits, type TraitContext, type VariantOptionGroup } from '@tallyui/core';
 import { productSortValue } from '@tallyui/pos';
@@ -26,7 +26,12 @@ function VariationCount({ count, groups }: { count: number; groups: VariantOptio
       {groups.map((group) => group.values.length > 0 ? (
         <Text key={group.id ?? group.name} testID="product-variant-option" className="text-xs">
           <Text className="text-xs text-muted-foreground">{group.name + ': '}</Text>
-          {group.values.join(', ')}
+          {group.values.map((value, index) => (
+            <Fragment key={index}>
+              <Text className="text-xs text-primary">{value}</Text>
+              {index < group.values.length - 1 ? <Text className="text-xs">{', '}</Text> : null}
+            </Fragment>
+          ))}
         </Text>
       ) : null)}
       <HStack space="none" testID="product-variations" className="mt-1 items-center gap-1">
