@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Button, OrderDetail, OrderDetailActions, OrderEditForm, PosIcon, RecordTabs, RefundModal, Text, type OrderEditCustomer, type OrderStatus,
+  Button, OrderDetail, OrderDetailActions, OrderEditForm, PosIcon, RecordTabs, RefundModal, StatusBadge, Text, type OrderEditCustomer, type OrderStatus,
 } from '@tallyui/components';
 import {
   decideOrderEdit, formatMoney, type OrderEdit, type OrderEditAddress, type OrderEditField, type OrderEditSnapshot, type StoreOrder,
@@ -184,6 +184,20 @@ export default function OrderDetailScreen() {
                 tax={money(shown.taxMinor)}
                 taxLines={shown.taxLines.map((line) => ({ label: line.label, amount: money(line.amountMinor) }))}
                 total={money(shown.totalMinor)}
+                // As in v2's order view, the store recorded these payments, so each shows as Captured and the order as Paid in full. The demo computes nothing.
+                paymentSlot={
+                  <View testID="order-detail-payments" className="gap-1">
+                    <Text className="text-base font-semibold text-foreground">{shown.payments.length > 1 ? 'Payments' : 'Payment'}</Text>
+                    {shown.payments.map((payment, index) => (
+                      <View key={payment.id ?? index} testID={`order-detail-payment-${index}`} className="flex-row items-center justify-between gap-2 border-b border-border py-2">
+                        <Text className="flex-1 text-base text-foreground">{payment.title ?? payment.method}</Text>
+                        <Text className="text-sm tabular-nums text-foreground">{money(payment.amountMinor)}</Text>
+                        <StatusBadge label="Captured" variant="ok" />
+                      </View>
+                    ))}
+                    <Text testID="order-detail-paid-in-full" className="text-sm text-success">Paid in full</Text>
+                  </View>
+                }
                 footerSlot={refundNote || actionNote ? (
                   <View className="gap-1">
                     {refundNote ? <Text testID="order-detail-refund-note" className="text-sm text-foreground">{refundNote}</Text> : null}
