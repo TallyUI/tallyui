@@ -5907,7 +5907,8 @@ interface OrderCreatePayload {
     | Reading | Record | Sent? |
     |---|---|---|
     | `found` | `applied`, `duplicate: true`, with the refund the store has | no |
-    | `absent` | stays `pending`, `updatedAt` moves to the new send | the stored envelope, once |
+    | `absent`, and every other `pending` refund of the order also reads `absent` | stays `pending`, `updatedAt` moves to the new send | the stored envelope, once |
+    | `absent`, but another `pending` refund of the order reads anything else, or its read fails | unchanged; the answer is `unknown`, `refund_answer_pending` | no |
     | `released` | `rejected` with the reading's error, so a new attempt takes a new id | no |
     | `unknown`, or the read fails, or its refund does not add up or has another total than the command | unchanged | no |
 
@@ -5921,8 +5922,9 @@ interface OrderCreatePayload {
     the store may still hold the key.
   - **A connector ships its refund command and its read together.** A connector that already sends refunds and gains
     `readRefund` later inherits old pending records. Their `lastSentAt` may be the first send, and one order may have
-    two of them; each is then read and settled by itself, so `absent` for one sends it while the other is still
-    unknown. No connector is in that position today.
+    two of them. Each is read and settled only by its own retry, and one is sent after `absent` only when the
+    others of its order also read `absent`; the till never settles one refund from another's call. No connector
+    is in that position today.
   - The read must settle, so a connector gives it a timeout: every refund of that order waits for it.
   - **A refund paid back only in part is not recorded yet.** Nothing in `OrderRefundResult` or the record can say
     that a leg is still owed, so a `found` refund with another total stays `pending` (TallyUI#3003).
