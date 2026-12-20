@@ -7,6 +7,12 @@ import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
 import { OpenSaleTabs } from '../sale/open-sale-tabs';
 import { findFiber, renderedClassName, renderedClasses } from './fiber';
 
+const dimensions = { width: 1280, height: 800 };
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => ({ ...dimensions, scale: 1, fontScale: 1 }),
+}));
+
 const sale = (id: string, extra: Partial<OpenSale> = {}): OpenSale => ({
   id, itemCount: 1, totalMinor: 2250, paidMinor: 0, balanceDueMinor: 2250, current: false, ...extra,
 });
