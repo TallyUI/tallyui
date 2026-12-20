@@ -575,7 +575,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   </View>;
 
   if (physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
-  return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
+  return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="grow gap-4 bg-card p-4">
     <View testID="tender-headline" className="items-center gap-1">
       <View className="flex-row flex-wrap items-center justify-center gap-2">
         <Text testID="tender-caption" className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -624,7 +624,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       value={prefill.reference ?? ''} onChangeText={(text) => sale.setTender({ method: 'external', ...(prefill.methodId !== undefined ? { methodId: prefill.methodId } : {}), amountMinor: prefill.amountMinor, reference: text })}
       className="rounded-md border border-border px-3 py-2 text-foreground" /> : null}
 
-    {balance > 0 ? <View testID="tender-entry" className="gap-3">
+    {balance > 0 ? <View testID="tender-entry" className="grow gap-3">
       <View testID="tender-methods" className="w-full gap-2" onLayout={(e) => { const next = Math.round(e.nativeEvent.layout.width); setGridWidth((prev) => (prev === next ? prev : next)); }}>
         {Array.from({ length: Math.ceil(choosable.length / tileColumns) }, (_, row) => (
           <View key={row} className="flex-row gap-2">
@@ -737,7 +737,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         </Pressable> : null}
       </View> : null}
       {readerLine}
-      <Keypad testID="tender-keypad" rows={keypadRows(t)} onPress={(name) => send({ type: 'key', key: name as TenderKey })} />
+      <View testID="tender-keypad-room" className="grow">
+        <Keypad testID="tender-keypad" fit="shrink" rows={keypadRows(t)} onPress={(name) => send({ type: 'key', key: name as TenderKey })} />
+      </View>
       </>}
       {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
       {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}

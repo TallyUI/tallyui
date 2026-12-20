@@ -39,7 +39,7 @@ function Sale() {
     if (found) await driver.connect!(found, null);
   };
   const renderCheckout = stage.kind === 'tender'
-    ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1"><Tender sale={sale} tender={tender} methods={methods} drivers={drivers} ledger={layout === 'stacked'} /></ScrollView>
+    ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1" contentContainerClassName="grow"><Tender sale={sale} tender={tender} methods={methods} drivers={drivers} ledger={layout === 'stacked'} /></ScrollView>
     : stage.kind === 'receipt'
       ? () => <ScrollView testID="sale-receipt" className="flex-1">
         <Receipt order={stage.order} posOrder={stage.posOrder} store={{ name: 'Demo store' }} cashier="Demo cashier"

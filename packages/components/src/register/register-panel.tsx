@@ -5,6 +5,7 @@ import type { ApprovalNeeded, MovementType, useRegisterSession } from '@tallyui/
 import { countVariance } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
+import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
@@ -194,7 +195,8 @@ export function RegisterPanel({
         {!step && !(side && !blind && terms) && (
           <Text testID="register-panel-sales-count" className={side ? 'px-4' : undefined}>{t('register_panel.sales_this_session', { count: salesCount })}</Text>
         )}
-        <ScrollView testID="register-panel-body" keyboardShouldPersistTaps="handled" className="flex-1" contentContainerClassName={side ? 'gap-4 px-4 pb-4' : 'gap-3'}>
+        <ScrollView testID="register-panel-body" keyboardShouldPersistTaps="handled" className="flex-1"
+          contentContainerClassName={cn(side ? 'gap-4 px-4 pb-4' : 'gap-3', step && movementType && 'grow')}>
           {step && movementType ? (
             <MovementSheet
               inline

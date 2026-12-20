@@ -132,7 +132,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         );
       })}
       {keypad && (
-        <Keypad testID="open-register-keypad" rows={decimalRows(t, digits, separator)}
+        <Keypad testID="open-register-keypad" fit="shrink" rows={decimalRows(t, digits, separator)}
           onPress={(key) => {
             setEnteredAmount(typeDecimal(fromChip ? '' : enteredAmount ?? '', key, digits, separator, format));
             setFromChip(false);

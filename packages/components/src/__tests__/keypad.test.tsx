@@ -133,3 +133,39 @@ it.each([['compact', '56px'], ['spacious', '80px']] as const)('K64-5: filled key
   </ScaleProvider>);
   expect(getComputedStyle(screen.getByTestId('pad-key-1')).height).toBe(height);
 });
+
+const fourRows = [...DIGIT_ROWS, [{ name: '0', label: '0' }]];
+
+it.each([['KF-1', 1280, 800], ['KF-2', 390, 844]] as const)('%s: shrink lets four rows grow at %i x %i', (_, width, height) => {
+  Object.assign(dimensions, { width, height });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: height });
+  render(<Keypad testID="pad" fit="shrink" rows={fourRows} onPress={() => {}} />);
+  const pad = screen.getByTestId('pad');
+  expect(pad.getAttribute('data-class')!.split(/\s+/)).toContain('grow');
+  expect(pad.style.maxHeight).toBe('280px');
+  expect(pad.children).toHaveLength(4);
+  for (const row of Array.from(pad.children)) {
+    expect(row.getAttribute('data-class')!.split(/\s+/)).toEqual(expect.arrayContaining(['min-h-11', 'flex-1']));
+  }
+  const key = screen.getByTestId('pad-key-1');
+  expect(key.style.height).toBe('');
+  expect(key.getAttribute('data-class')).toContain('min-h-11');
+});
+
+it.each([['compact', '245px'], ['spacious', '350px']] as const)('KF-3: shrink uses the %s tile and gap', (scale, maxHeight) => {
+  render(<ScaleProvider scale={scale}>
+    <Keypad testID="pad" fit="shrink" rows={fourRows} onPress={() => {}} />
+  </ScaleProvider>);
+  expect(screen.getByTestId('pad').style.maxHeight).toBe(maxHeight);
+});
+
+it.each([{ face: 'cell' }, { flush: true }] as const)('KF-4: shrink is ignored for %o', (props) => {
+  render(<Keypad testID="plain" {...props} rows={fourRows} onPress={() => {}} />);
+  render(<Keypad testID="pad" {...props} fit="shrink" rows={fourRows} onPress={() => {}} />);
+  const plain = screen.getByTestId('plain');
+  const pad = screen.getByTestId('pad');
+  expect(pad.style.maxHeight).toBe('');
+  expect(pad.getAttribute('data-class')).toBe(plain.getAttribute('data-class'));
+  expect(Array.from(pad.children, (row) => row.getAttribute('data-class')))
+    .toEqual(Array.from(plain.children, (row) => row.getAttribute('data-class')));
+});
