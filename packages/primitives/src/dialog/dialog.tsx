@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Platform, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import { useControllableState } from '../hooks';
 import { listenBackDismiss } from '../hooks/back-dismiss';
+import { useFocusTrap } from '../hooks/focus-trap';
 import { Portal as RNPortal } from '../portal';
 import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
 import { Slot } from '../slot';
@@ -191,6 +192,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
       removeLayer(nativeID);
     };
   }, [open, forceMount, nativeID]);
+  useFocusTrap(open, nativeID, nativeID);
 
   if (!forceMount && !open) {
     return null;

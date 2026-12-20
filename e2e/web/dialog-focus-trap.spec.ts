@@ -29,3 +29,84 @@ for (const { route, trigger, panelId, button } of [
     }
   });
 }
+
+test('FTE1: Escape and Got it return focus to the dialog trigger', async ({ page }) => {
+  await page.goto('/ui/dialog');
+  const trigger = page.getByTestId('open-basic-dialog');
+  const panel = page.getByTestId('demo-basic-dialog');
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await panel.getByRole('button', { name: 'Got it' }).click();
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+async function focusInsideOverlayDialog(page: Page): Promise<boolean> {
+  return page.getByTestId('nested-select-trigger').evaluate((trigger) => {
+    const panel = trigger.closest('[role="dialog"]');
+    return !!panel && panel.contains(document.activeElement);
+  });
+}
+
+test.describe('Overlays in a Dialog', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/ui/dialog');
+    await page.getByRole('button', { name: 'Open dialog with overlays', exact: true }).click();
+  });
+
+  test('FTE2: the nested Select handles arrows and returns focus on Escape', async ({ page }) => {
+    const trigger = page.getByTestId('nested-select-trigger');
+    const content = page.getByTestId('nested-select-content');
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(content).toHaveRole('listbox');
+    await expect(content).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(content.getByRole('option', { name: 'Small' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(content).toBeHidden();
+    await expect(trigger).toBeFocused();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('Tab');
+      expect(await focusInsideOverlayDialog(page), `focus after Tab ${i + 1}`).toBe(true);
+    }
+  });
+
+  test('FTE3: Tab stays in the dialog after Escape closes the DropdownMenu', async ({ page }) => {
+    await page.getByTestId('nested-dropdown-menu-trigger').click();
+    const item = page.getByText('Nested menu item', { exact: true });
+    await expect(item).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(item).toBeHidden();
+    await expect(page.getByTestId('nested-select-trigger')).toBeVisible();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('Tab');
+      expect(await focusInsideOverlayDialog(page), `focus after Tab ${i + 1}`).toBe(true);
+    }
+  });
+
+  test('FTE4: Tab stays in the dialog or the open Combobox list', async ({ page }) => {
+    const dialog = page.getByRole('dialog').filter({
+      has: page.getByTestId('nested-select-trigger'),
+    });
+    await page.getByPlaceholder('Nested combobox', { exact: true }).click();
+    await expect(page.getByText('One', { exact: true })).toBeVisible();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('Tab');
+      const inside =
+        (await focusInsideOverlayDialog(page)) ||
+        (await focusInside(page, 'nested-combobox-content'));
+      expect(inside, `focus after Tab ${i + 1}`).toBe(true);
+    }
+    for (let i = 0; i < 3 && (await dialog.isVisible()); i++) {
+      await page.keyboard.press('Escape');
+    }
+    await expect(dialog).toBeHidden();
+  });
+});
