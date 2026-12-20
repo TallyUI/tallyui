@@ -884,12 +884,12 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
             value: activeTerms.find(([id]) => id === group.id)?.[1], onChange: (term: string | undefined) => pickTerm(group.id, term),
           })) : undefined} /> : null}
         {cameraScan && cameraScanner && scannerOpen ?<CameraScannerPanel {...cameraScanner} onClose={() => setScannerOpen(false)} /> : null}
-        {(statusText || statusAccessory) ? (
+        {(statusText || draws(statusAccessory)) ? (
           <View testID="catalogue-status-row" className="flex-row items-center gap-2">
-            {statusText ? <Text className="flex-1 text-xs text-muted-foreground" numberOfLines={statusAccessory ? 1 : undefined}>
+            {statusText ? <Text className="flex-1 text-xs text-muted-foreground" numberOfLines={draws(statusAccessory) ? 1 : undefined}>
               {query.trim() ? t('pos_products.status_matching', { status: statusText, matching: t('pos_products.matching_count', { matching: results.length.toLocaleString() }) }) : statusText}
             </Text> : null}
-            {statusAccessory}
+            {draws(statusAccessory) ? statusAccessory : null}
           </View>
         ) : null}
         {showCategoryNav && !browsing ? <CategoryNav categories={[{ id: '', name: t('pos_products.browse_all_products') }, ...categoryList]}

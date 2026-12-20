@@ -20,7 +20,7 @@ The empty and no-results states use `EmptyState` with testIDs `<testID>-empty` a
 
 At 768 wide or more the list draws WCPOS v2's customers table: avatar, first name, last name, email, the whole billing address on several lines shaped by its country, and the date created; narrower, it keeps one row per customer.
 
-As in v2, the rows sit in a bordered, rounded card, and under it a muted caption reads `Showing N of M`, or `Showing N` when `total` is omitted or smaller than the rows drawn.
+As in v2, off a phone the rows sit in a bordered, rounded card; on a phone the card runs edge to edge under a top rule. Under it a muted caption reads `Showing N of M`, or `Showing N` when `total` is omitted or smaller than the rows drawn.
 ## Props
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
@@ -34,7 +34,7 @@ As in v2, the rows sit in a bordered, rounded card, and under it a muted caption
 | `onClearAndSync` | `() => void` | --- | With `onSync`, adds a menu on long press or web right-click and calls this when the user chooses Clear and Refresh |
 | `loading` | `boolean` | `false` | With no rows and a blank query, five skeleton rows; otherwise a loading row under the rows; hides the empty states |
 | `error` | `string` | --- | A sentence shown as an alert above the rows |
-| `actions` | `ReactNode` | --- | At the row's right end, after the search field, as v2's header icons (such as an Add button the app gates) |
+| `actions` | `ReactNode` | --- | At the row's right end, after the search field, as v2's header icons (such as an Add button the app gates); a value that draws nothing (an empty array or fragment, a boolean, `''`, `0`) leaves no box |
 | `layout` | `'auto' \| 'table' \| 'list'` | `'auto'` | `'auto'` measures the list and draws the table from 768 wide, else the rows; before its first layout it goes by the window's width. `'table'` and `'list'` force one look |
 | `formatCreated` | `(createdAt: string) => string` | short weekday, day and month | The Date created cell; pass your own for the store's time zone or format. A customer without `createdAt` gets an empty cell |
 | `sort` | `CustomersListSort` | --- | The order the host sorted `customers` by: First name, Last name, Email and Date created carry `aria-sort` and the active head a chevron, up for ascending; absent, plain heads. The list never reorders the rows |

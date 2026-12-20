@@ -74,6 +74,25 @@ describe('SettingsGroup', () => {
     expect(screen.getByText('General')).toBe(title);
   });
 
+  it.each([[], <></>].map(children => ({ children })))('(SG4) flat draws the title and no wrapper for $children', ({ children }) => {
+    render(<SettingsGroup title="General" variant="flat">{children}</SettingsGroup>);
+    expect(screen.getByText('General').parentElement?.parentElement?.childElementCount).toBe(1);
+  });
+
+  it('(SG5) flat keeps the title when the rows disappear and return', () => {
+    const { rerender } = render(<SettingsGroup title="General" variant="flat"><Text>row</Text></SettingsGroup>);
+    const title = screen.getByText('General');
+    const root = title.parentElement?.parentElement;
+    expect(root?.childElementCount).toBe(2);
+    rerender(<SettingsGroup title="General" variant="flat">{[]}</SettingsGroup>);
+    expect(root?.childElementCount).toBe(1);
+    expect(screen.getByText('General')).toBe(title);
+    rerender(<SettingsGroup title="General" variant="flat"><Text>row</Text></SettingsGroup>);
+    expect(root?.childElementCount).toBe(2);
+    expect(screen.getByText('row')).toBeDefined();
+    expect(screen.getByText('General')).toBe(title);
+  });
+
   it('with children, draws the card', () => {
     render(<SettingsGroup title="Printers"><Text>row</Text></SettingsGroup>);
     expect(card()).not.toBeNull();

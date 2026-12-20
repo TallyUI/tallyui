@@ -1,14 +1,15 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Text } from 'react-native';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ORDER_META_MAX } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
 import { ownClassName, renderedClasses } from './fiber';
 
-// The wide sheet: RN Web reads the window as 0 x 0 under jsdom, which is a phone.
+// Default to the wide sheet: RN Web reads the window as 0 x 0 under jsdom, which is a phone.
+const size = vi.hoisted(() => ({ width: 1280, height: 800 }));
 vi.mock('react-native', async (importOriginal) => ({
-  ...await importOriginal<typeof import('react-native')>(), useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+  ...await importOriginal<typeof import('react-native')>(), useWindowDimensions: () => ({ ...size, scale: 1, fontScale: 1 }),
 }));
 
 afterEach(cleanup);
@@ -365,6 +366,49 @@ describe('OrderNoteSheet', () => {
     expect(screen.getByTestId('order-note-actions')).toBeTruthy();
     expect(screen.getByTestId('order-note-close')).toBe(close);
     expect(screen.getByTestId('order-note-print')).toBe(print);
+  });
+
+  describe('phone footer', () => {
+    beforeEach(() => {
+      size.width = 360;
+      size.height = 640;
+    });
+
+    afterEach(() => {
+      size.width = 1280;
+      size.height = 800;
+    });
+
+    it.each([[], <></>, false, true, '', 0].map(actions => ({ actions })))('(ON4) phone: shows only Close for $actions without Print', ({ actions }) => {
+      render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} actions={actions} /><PortalHost /></>);
+      expect(screen.queryByTestId('order-note-footer')).toBeNull();
+      expect(screen.queryByTestId('order-note-actions')).toBeNull();
+      expect(screen.getByTestId('order-note-close')).toBeTruthy();
+    });
+
+    it.each([[], <></>].map(actions => ({ actions })))('(ON5) phone: keeps the Print footer without an actions box for $actions', ({ actions }) => {
+      render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} onPrint={vi.fn()} actions={actions} /><PortalHost /></>);
+      expect(screen.getByTestId('order-note-footer')).toBeTruthy();
+      expect(screen.getByTestId('order-note-print')).toBeTruthy();
+      expect(screen.queryByTestId('order-note-actions')).toBeNull();
+    });
+
+    it('(ON6) phone: keeps Close and Print when actions disappear and return', () => {
+      const props = { value: '', onChangeText: vi.fn(), onOpenChange: vi.fn(), onPrint: vi.fn() };
+      const actions = <Text testID="void">Void</Text>;
+      const { rerender } = render(<><OrderNoteSheet {...props} actions={actions} /><PortalHost /></>);
+      const close = screen.getByTestId('order-note-close');
+      const print = screen.getByTestId('order-note-print');
+      expect(screen.getByTestId('order-note-actions')).toBeTruthy();
+      rerender(<><OrderNoteSheet {...props} actions={[]} /><PortalHost /></>);
+      expect(screen.queryByTestId('order-note-actions')).toBeNull();
+      expect(screen.getByTestId('order-note-close')).toBe(close);
+      expect(screen.getByTestId('order-note-print')).toBe(print);
+      rerender(<><OrderNoteSheet {...props} actions={actions} /><PortalHost /></>);
+      expect(screen.getByTestId('order-note-actions')).toBeTruthy();
+      expect(screen.getByTestId('order-note-close')).toBe(close);
+      expect(screen.getByTestId('order-note-print')).toBe(print);
+    });
   });
 
   it('P2 Print closes the sheet, then calls onPrint', { timeout: 20_000 }, () => {

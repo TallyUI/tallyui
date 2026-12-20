@@ -6,6 +6,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native';
 import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { draws } from '../lib/draws';
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
 import { CheckIcon } from '../ui/icon/check-icon';
 import { XIcon } from '../ui/icon/x-icon';
@@ -33,7 +34,7 @@ export function Chip({ id, on, label, icon, onClear, trigger }: {
   const labelText = <Text className={cn('text-base', on ? 'text-selected-foreground' : 'text-foreground')}>{label}</Text>;
   return (
     <View className={chipClass(on)}>
-      {trigger(icon ? <View className="flex-row items-center gap-1.5">{icon}{labelText}</View> : labelText)}
+      {trigger(draws(icon) ? <View className="flex-row items-center gap-1.5">{icon}{labelText}</View> : labelText)}
       {on ? (
         <Pressable testID={`${id}-remove`} role="button" accessibilityLabel={t('common.remove')} onPress={onClear}
           hitSlop={8} className="min-h-11 min-w-8 items-center justify-center text-selected-foreground">
