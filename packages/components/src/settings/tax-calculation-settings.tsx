@@ -79,7 +79,6 @@ export function TaxCalculationSettings({ taxBasedOn, onTaxBasedOnChange, pricesI
             <SelectTrigger testID="settings-tax-based-on" accessibilityLabel={t('tax_settings.calculate_based_on')}
               className={cn('h-11 w-56 gap-2', disabled && 'opacity-50')}>
               <SelectValue placeholder={t('tax_settings.select_based_on')} className="shrink text-sm text-foreground" numberOfLines={1} />
-              <Text className="text-xs text-muted-foreground">▼</Text>
             </SelectTrigger>
             <SelectContent className="w-56">
               {options.map((option) => (

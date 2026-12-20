@@ -1,14 +1,14 @@
 // WCPOS v2's Products screen read columns (productsScreenColumns), including option lines and v2's disabled row chevron (read-only), on five Medusa products: tracked, out of stock,
 // untracked, on sale and with several variants.
-// Toolbar (R7b) includes v2's search field, In Stock, On Sale and Category pills, and a "Showing N of M" footer with v2's sync button. v2's
+// Toolbar (R7b) includes v2's search field, In Stock, On Sale and Category pills, and a "Showing N of M" count with v2's sync button and v2's tax-based-on trigger in the footer. v2's
 // Featured and Brands pills are left out because Medusa has no featured flag or brands. The Tags pill reads Medusa's product tags.
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useNavigation } from 'expo-router';
-import { ChevronRightIcon, DEFAULT_PRODUCT_FILTERS, IconButton, ProductFilterBar, ProductTable, SearchInput, useProductsScreenColumns, useT, type ProductTableColumn } from '@tallyui/components';
+import { ChevronRightIcon, DEFAULT_PRODUCT_FILTERS, IconButton, ProductFilterBar, ProductTable, SearchInput, TaxBasedOn, useProductsScreenColumns, useT, type ProductTableColumn } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, resolvePrice, useProductTraits, type TallyConnector } from '@tallyui/core';
-import { hasTerm, inCategory, listCategories, listTermGroups, searchProducts, type ProductSort } from '@tallyui/pos';
+import { hasTerm, inCategory, listCategories, listTermGroups, searchProducts, type ProductSort, type TaxDerivation } from '@tallyui/pos';
 import { CaptionSyncButton } from '../../lib/caption-sync-button';
 import { demoFilterChipIcon } from '../../lib/filter-chip-icons';
 
@@ -50,6 +50,16 @@ const connector: TallyConnector = {
 };
 
 const currency = 'EUR';
+
+// The demo has no tax settings: a fixed, display-only derivation (shop base, Berlin, 19% standard) so the footer draws
+// v2's "Tax based on" trigger. Nothing reads it to price a row.
+const TAX_DERIVATION: TaxDerivation = {
+  taxBasedOn: 'base', addressUsed: 'base', fromOrder: false,
+  location: { country: 'DE', state: '', city: 'Berlin', postcode: '10115' },
+  fallback: null, failure: null, noRateCause: null,
+  classes: [{ slug: 'standard', name: 'Standard', percent: '19%',
+    rates: [{ id: 1, name: 'MwSt', percent: '19%', why: { field: 'country', country: 'DE' } }] }],
+};
 
 function Table() {
   const t = useT();
@@ -103,7 +113,11 @@ function Table() {
         {/* v2 draws touch rows on a phone. Its phone rows read the range when variant prices differ. */}
         <ProductTable items={shown} columns={tableColumns} defaultSort={DEFAULT_SORT} resizableColumns layout="auto" listVariantPrices="range" />
       </View>
-      <View className={`flex-row items-center justify-end gap-1 ${phone ? 'p-4' : 'p-3'}`}>
+      <View className={`flex-row items-center gap-1 ${phone ? 'p-4' : 'p-3'}`}>
+        {/* v2's caption slot: fills the row's start, its trigger keeps its own width. */}
+        <View className="min-w-0 flex-1 flex-row">
+          <TaxBasedOn derivation={TAX_DERIVATION} />
+        </View>
         <Text testID="products-showing" className="text-sm text-muted-foreground">
           {t('common.showing_of', { shown: shown.length, total: products.length })}
         </Text>

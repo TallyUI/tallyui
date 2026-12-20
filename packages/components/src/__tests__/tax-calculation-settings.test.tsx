@@ -14,6 +14,12 @@ const trigger = () => screen.getByTestId('settings-tax-based-on');
 const value = (id: string) => screen.getByTestId(`settings-tax-locked-${id}-value`).textContent;
 
 describe('TaxCalculationSettings', () => {
+  it('draws one chevron on the based-on select, not a text glyph as well', () => {
+    setup();
+    expect(trigger().textContent).not.toContain('▼');
+    expect(trigger().querySelectorAll('svg')).toHaveLength(1);
+  });
+
   it('BC8 uses text-sm for the Set in WooCommerce link label', () => {
     setup({ pricesIncludeTax: true, onOpenStoreTaxSettings: vi.fn() });
     const link = screen.getByTestId('settings-tax-locked-prices_include_tax-link');
