@@ -287,3 +287,33 @@ it('X19: Back completes after the register stops blocking Complete sale', async 
   expect(complete).toHaveBeenCalledTimes(2);
   expect(sale.stage.kind).toBe('receipt');
 });
+
+it('X20: a second Back while the register is still closing opens the cancel view without retrying', async () => {
+  start();
+  cash();
+  closingByRegister.set('register-1', new Promise(() => {}) as never);
+  await back();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.error).toBe(REGISTER_CLOSING);
+  expect(sale.saving).toBe(false);
+  expect(cancelView()).toBeNull();
+  await back();
+  expect(cancelView()).not.toBeNull();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('tender');
+});
+
+it('X21: Back during a save started by the host leaves that save to finish once', async () => {
+  const save = hangingSave();
+  start({}, save.onSaleCompleted);
+  cash();
+  await act(async () => { void sale.complete(); });
+  expect(sale.saving).toBe(true);
+  await back();
+  expect(cancelView()).toBeNull();
+  expect(complete).not.toHaveBeenCalled();
+  expect(sale.stage.kind).toBe('tender');
+  await act(async () => { save.resolve(); });
+  expect(sale.stage.kind).toBe('receipt');
+  expect(save.onSaleCompleted).toHaveBeenCalledTimes(1);
+});
