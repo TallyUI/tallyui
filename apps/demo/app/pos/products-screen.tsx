@@ -67,17 +67,21 @@ function Table() {
   const phone = width < 768 || height < 480; // v2's useIsPhone
   const traits = useProductTraits();
   const columns = useProductsScreenColumns();
-  // v2's actions column (60 px, no head label): its muted chevron opens the product. This screen is read-only, so the
-  // chevron is drawn disabled, as v2 draws it for a cashier who cannot edit products; /pos/products-edit opens a sheet.
+  const phoneRows = width < 768;
+  // v2 shows a bare chevron on phone rows and a disabled button in the read-only table.
   const openColumn = useMemo<ProductTableColumn>(() => ({
     id: 'open', header: t('common.actions'), hideHeader: true, width: 60, align: 'center',
     listTrailing: true,
-    render: (doc) => (
+    render: (doc) => phoneRows ? (
+      <View aria-hidden testID={'products-open-' + doc.id} className="text-muted-foreground">
+        <ChevronRightIcon size={16} className="text-muted-foreground" />
+      </View>
+    ) : (
       <IconButton size="sm" disabled testID={'products-open-' + doc.id} accessibilityLabel={'Open ' + doc.title}>
         <View className="text-muted-foreground"><ChevronRightIcon size={18} className="text-muted-foreground" /></View>
       </IconButton>
     ),
-  }), [t]);
+  }), [t, phoneRows]);
   const tableColumns = useMemo(() => [...columns, openColumn], [columns, openColumn]);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(DEFAULT_PRODUCT_FILTERS);

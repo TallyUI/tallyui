@@ -43,7 +43,7 @@ test('(RC2) the open column is 60 px with no head label, after Price', async ({ 
 for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
   test.describe('Phone ' + viewport.width, () => {
     test.use({ viewport });
-    test(`(RC3) at ${viewport.width} every phone row ends with v2's disabled chevron`, async ({ page }) => {
+    test(`(RC3) at ${viewport.width} every phone row ends with v2's bare chevron`, async ({ page }) => {
       await expect(page.getByTestId('product-table-list')).toBeVisible();
       for (const [id, title] of [
         ['beanie', 'Wool Beanie'],
@@ -54,14 +54,15 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }
         const row = page.getByTestId('product-row-' + id);
         const open = row.getByTestId('products-open-' + id);
         await expect(open).toBeVisible();
-        await expect(open).toHaveAttribute('aria-disabled', 'true');
-        const button = (await open.boundingBox())!;
+        await expect(row.getByRole('button')).toHaveCount(0);
+        const chevron = (await open.boundingBox())!;
+        expect(Math.abs(chevron.width - 16)).toBeLessThanOrEqual(0.5);
         const box = (await row.boundingBox())!;
         if (id === 'tee') {
           const price = (await row.getByTestId('product-price-range').boundingBox())!;
-          expect(button.x).toBeGreaterThanOrEqual(price.x + price.width);
+          expect(chevron.x).toBeGreaterThanOrEqual(price.x + price.width);
         }
-        expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width);
+        expect(chevron.x + chevron.width).toBeLessThanOrEqual(box.x + box.width);
         const name = row.getByText(title, { exact: true });
         expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       }
