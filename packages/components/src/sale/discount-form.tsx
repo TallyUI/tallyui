@@ -1,10 +1,11 @@
 import { useId, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
-import { formatMoney, useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type Money, type MoneyFormat } from '@tallyui/core';
+import { formatMoney, useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type Money, type MoneyFormat } from '@tallyui/core';
 import type { AppliedDiscount, CouponRefusal, Discount } from '@tallyui/pos';
 import { DiscountBadge } from '../cart';
 import { useT } from '../i18n';
+import { moneyInputText } from '../lib/money-input';
 import { clearReasonDisabled, reasonDisabledProps } from '../lib/reason-disabled';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { DialogFooter } from '../ui/dialog';
@@ -167,6 +168,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const format = useMoneyFormat();
+  const currencySymbol = useCurrencySymbol();
   function apply() {
     const parsed = parseDiscount(type, text, currency, format);
     const refused = typeof parsed === 'string' ? parsed : onApply(parsed);
@@ -180,8 +182,10 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   </Pressable>);
   const field = <FontTextInput accessibilityLabel={t('pos_cart.discount_value')} value={text} onChangeText={setText} onSubmitEditing={apply}
     autoFocus={autoFocus}
-    inputMode="decimal" placeholder={type === 'percentage' ? '%' : currency} testID={dialog ? 'discount-amount-input' : undefined}
-    className={`min-w-0 flex-1 rounded-md border border-border ${dialog ? 'bg-card' : 'bg-background'} px-3 py-2 text-foreground`} />;
+    inputMode="decimal" testID={dialog ? 'discount-amount-input' : undefined}
+    {...(dialog ? { placeholder: type === 'fixed' ? moneyInputText(0, currency, format) : '0', placeholderTextColorClassName: 'accent-muted-foreground' }
+      : { placeholder: type === 'percentage' ? '%' : currency })}
+    className={`min-w-0 flex-1 rounded-md border border-border ${dialog ? 'bg-card text-right' : 'bg-background'} px-3 py-2 text-foreground`} />;
   const cancel = <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
     <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>;
   // v2 add-discount-sheet.tsx:22-34: the Quick discount / Coupon segments, only when the app can apply a coupon.
@@ -198,7 +202,20 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
     {title === undefined || dialog ? null : <Text className="font-semibold text-foreground">{title}</Text>}
     {dialog ? <View className="flex-row items-center gap-3">
       <Text className="w-32 shrink-0 text-sm text-muted-foreground">{t('common.amount')}</Text>
-      {field}<View testID="discount-percent-switch" className="flex-row gap-2">{toggle}</View>
+      {field}
+      {/* v2 add-discount.tsx AmountUnitToggle, copied from charge-form's FEE-UNIT-SEGMENT. */}
+      <View testID="discount-percent-switch" role="group" accessibilityLabel={t('pos_cart.amount_unit')}
+        className="w-28 shrink-0 min-h-11 flex-row overflow-hidden rounded-md border border-border bg-card">
+        {(['fixed', 'percentage'] as const).map((option) => {
+          const selected = type === option;
+          return <Pressable key={option} accessibilityRole="button"
+            accessibilityLabel={option === 'fixed' ? t('common.amount') : t('pos_checkout.percent_tile')}
+            accessibilityState={{ selected }} aria-selected={selected} onPress={() => setType(option)}
+            className={`flex-1 items-center justify-center${option === 'percentage' ? ' border-l border-border' : ''}${selected ? ' bg-selected' : ''}`}>
+            <Text className={selected ? 'text-selected-foreground' : 'text-muted-foreground'}>{option === 'fixed' ? currencySymbol(currency) : '%'}</Text>
+          </Pressable>;
+        })}
+      </View>
     </View> : <View className="flex-row gap-2">{toggle}{field}</View>}
     {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
     {dialog ? <DialogFooter bordered className="-mx-4 mt-auto px-4">{cancel}<Pressable testID="add-discount-submit" accessibilityRole="button" onPress={apply}

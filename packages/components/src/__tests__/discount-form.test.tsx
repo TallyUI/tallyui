@@ -1,12 +1,12 @@
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { MoneyFormatProvider, moneyFromDecimalString, useFormatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { COUPONS_NEED_CONNECTION, DISCOUNTS_UNSUPPORTED, type AppliedDiscount, type CouponRefusal } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { DiscountChips, DiscountForm, discountLabel, parseDiscount, type DiscountCoupon } from '../sale/discount-form';
-import { renderedClassName } from './fiber';
+import { ownClassName, renderedClassName, renderedClasses } from './fiber';
 
 // react-native-web 0.21 drops accessibilityHint from the DOM, so the real IconButton renders through a wrapper that
 // records the props it was given, by testID.
@@ -142,6 +142,43 @@ describe('DiscountForm', () => {
     const order = screen.getByTestId('discount-amount-input').compareDocumentPosition(screen.getByTestId('discount-percent-switch'));
     expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Amount' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('D-U2: the dialog unit toggle is one joined box, symbol and %, the selected half tinted; the field is right-aligned with a zero placeholder', () => {
+    render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
+    const group = screen.getByTestId('discount-percent-switch');
+    expect(group.getAttribute('role')).toBe('group');
+    expect(renderedClasses(group)).toEqual(expect.arrayContaining(['w-28', 'border', 'overflow-hidden', 'min-h-11', 'rounded-md']));
+    const amount = within(group).getByRole('button', { name: 'Amount' });
+    const percent = within(group).getByRole('button', { name: 'Percent' });
+    const amountLabel = within(amount).getByText('€');
+    const percentLabel = within(percent).getByText('%');
+    expect(amount.compareDocumentPosition(percent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ownClassName(percent).split(/\s+/)).toContain('border-l');
+    expect(ownClassName(amount).split(/\s+/)).not.toContain('border-l');
+    const expectSelected = (selected: HTMLElement, other: HTMLElement) => {
+      expect(ownClassName(selected).split(/\s+/)).toContain('bg-selected');
+      expect(renderedClasses(selected === amount ? amountLabel : percentLabel)).toContain('text-selected-foreground');
+      expect(selected.getAttribute('aria-selected')).toBe('true');
+      expect(ownClassName(other).split(/\s+/)).not.toContain('bg-selected');
+      expect(ownClassName(other).split(/\s+/)).not.toContain('bg-primary');
+      expect(renderedClasses(other === amount ? amountLabel : percentLabel)).toContain('text-muted-foreground');
+      expect(other.getAttribute('aria-selected')).toBe('false');
+    };
+    expectSelected(amount, percent);
+    const field = screen.getByTestId('discount-amount-input');
+    expect(renderedClasses(field)).toContain('text-right');
+    expect(field.getAttribute('placeholder')).toBe('0.00');
+    fireEvent.click(percent);
+    expectSelected(percent, amount);
+    expect(field.getAttribute('placeholder')).toBe('0');
+  });
+
+  it('the inline field stays left-aligned and its buttons show Percent and Amount', () => {
+    render(<DiscountForm currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(renderedClasses(screen.getByRole('textbox'))).not.toContain('text-right');
+    expect(screen.getByRole('button', { name: 'Percent' }).textContent).toBe('Percent');
+    expect(screen.getByRole('button', { name: 'Amount' }).textContent).toBe('Amount');
   });
 
   it('(G1) dialog: neither tab names a group of its own', () => {
