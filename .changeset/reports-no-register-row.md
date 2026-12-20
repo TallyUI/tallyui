@@ -2,4 +2,4 @@
 '@tallyui/components': minor
 ---
 
-Add the optional `noRegisterRow` prop to `SalesRoom` to show a "No register on this device" card above the filters with an optional Closures button.
+Add the optional `tillRow` prop to `SalesRoom`: v2's till strip above the filters, today the "No register on this device" card with an optional Closures button.

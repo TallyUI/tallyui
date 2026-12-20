@@ -17,6 +17,13 @@ for (const { width, height } of [{ width: 1280, height: 800 }, { width: 360, hei
     expect(Math.abs(card!.x - filters!.x)).toBeLessThanOrEqual(2);
     expect(Math.abs((card!.x + card!.width) - (filters!.x + filters!.width))).toBeLessThanOrEqual(2);
 
+    if (width === 1280) {
+      // v2's wide till strip: the title takes the free width, so the › sits at the card's right padding.
+      const chevron = await page.getByTestId('sales-no-register-closures').boundingBox();
+      expect(chevron).not.toBeNull();
+      expect(Math.abs((card!.x + card!.width - 16) - (chevron!.x + chevron!.width))).toBeLessThanOrEqual(1);
+    }
+
     await page.getByTestId('sales-no-register-closures').click();
     await expect(page.getByTestId('reports-closures')).toBeVisible();
   });
