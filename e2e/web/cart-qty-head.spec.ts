@@ -12,6 +12,8 @@ test.describe('Cart Qty head at 390x844', () => {
     test(`fits and centres over the quantity at scale ${step}`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`/pos/phone-sale?scale=${step}`);
+      await page.getByTestId('category-tile-all').click();
+      await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
       await page.getByTestId('product-tile-Shirt').click();
       await page.getByTestId('pos-tab-cart').click();
 

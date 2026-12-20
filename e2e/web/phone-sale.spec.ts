@@ -1,5 +1,7 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { parityShot } from './parity-shot';
+
+const openAll = (page: Page) => page.getByTestId('category-tile-all').click();
 
 // v2's register bar heads the phone sale screen and the Customer row heads the Cart tab.
 // The Products / Cart bottom tab bar (pos-phone-tab-bar.tsx)
@@ -36,6 +38,7 @@ test.describe('Phone sale at 390x844', () => {
     await expect(page.getByTestId('nav-drawer')).toHaveCount(0);
 
     await expect(page.getByTestId('pos-tab-products')).toHaveAttribute('aria-selected', 'true');
+    await openAll(page);
     const tile = page.getByTestId('product-tile-Shirt');
     await expect(tile).toBeVisible();
     await tile.click();
@@ -97,8 +100,10 @@ test.describe('Phone sale at 390x844', () => {
     const count = page.getByTestId('open-sales-count');
     const strip = page.getByTestId('open-sale-tabs');
     const tabs = strip.locator('[data-testid^="open-sale-tab-"][role="tab"]');
+    await openAll(page);
     for (let parked = 1; parked <= 6 && !(await count.isVisible()); parked += 1) {
       await page.getByTestId('pos-tab-products').click();
+      await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
       await page.getByTestId('product-tile-Shirt').click();
       await page.getByTestId('pos-tab-cart').click();
       await page.getByTestId('new-sale-tab').click();
@@ -145,6 +150,8 @@ test.describe('Phone sale at 390x844', () => {
   test('the cash leg that pays the sale in full completes it, as v2', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/pos/phone-sale');
+    await openAll(page);
+    await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
     await page.getByTestId('product-tile-Shirt').click();
     await page.getByTestId('pos-tab-cart').click();
     await page.getByTestId('cart-checkout').click();
@@ -172,9 +179,11 @@ test.describe('Phone sale at 360x740', () => {
     const newTab = page.getByTestId('new-sale-tab');
     const ids = async () => Promise.all((await tabs.all()).map(async (tab) => (await tab.getAttribute('data-testid'))!));
     let before: string[] = [];
+    await openAll(page);
     for (let parked = 1; parked <= 6; parked += 1) {
       before = await ids();
       await page.getByTestId('pos-tab-products').click();
+      await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
       await page.getByTestId('product-tile-Shirt').click();
       await page.getByTestId('pos-tab-cart').click();
       await newTab.click();
@@ -232,6 +241,8 @@ test.describe('Phone cart head', () => {
     test(`the controls stay on one line and open the sale dialogs at ${viewport.width}x${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto('/pos/phone-sale');
+      await openAll(page);
+      await expect(page.getByTestId('product-tile-Shirt')).toBeVisible();
       await page.getByTestId('product-tile-Shirt').click();
       await page.getByTestId('pos-tab-cart').click();
 
@@ -341,9 +352,10 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) {
     }
 
     const footer = page.getByTestId('catalogue-footer');
-    const tally = footer.getByTestId('sale-catalogue-tally');
+    const tally = footer.getByTestId('category-browse-footer');
     const sync = footer.getByTestId('catalogue-sync');
-    await expect(tally).toHaveText('2 products');
+    await expect(tally).toHaveText('2 categories · 2 products');
+    await expect(page.getByTestId('sale-catalogue-tally')).toHaveCount(0);
     await expect(tally).toBeVisible();
     await expect(sync).toBeVisible();
     const tallyBox = (await tally.boundingBox())!;
