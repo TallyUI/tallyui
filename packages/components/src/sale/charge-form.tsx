@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { normalizeMoneyText, ORDER_CUSTOM_LINE_SKU_MAX, ORDER_NAME_MAX, useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
@@ -11,6 +11,7 @@ import { DialogFooter } from '../ui/dialog';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Switch } from '../ui/switch';
+import { KeyRow } from './key-row';
 import { parsePrice } from './price-form';
 import { saleErrorText } from './sale-error-text';
 
@@ -75,14 +76,6 @@ const DEFAULT_NAME_KEY: Record<'fee' | 'shipping' | 'custom', string> = { fee: '
 const NAME_LABEL_KEY: Record<'fee' | 'shipping' | 'custom', string> = {
   fee: 'pos_cart.fee_name', shipping: 'pos_cart.shipping_method_title', custom: 'common.name',
 };
-
-/** v2's PropertyRow in a dialog: the key in a 128 px column 12 px before its value; on a phone the key stacks above the value line. */
-function KeyRow({ phone, testID, label, children }: { phone: boolean; testID: string; label: ReactNode; children: ReactNode }) {
-  return <View testID={testID} className={phone ? 'gap-2' : 'flex-row items-center gap-3'}>
-    <View className={phone ? undefined : 'w-32 shrink-0'}>{label}</View>
-    {phone ? <View className="flex-row items-center gap-3">{children}</View> : children}
-  </View>;
-}
 
 /** `onApply` returns a refusal to show inline, or null once applied. */
 export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, layout = 'inline', initial, sku, allowPercent,
