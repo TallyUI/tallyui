@@ -313,4 +313,37 @@ describe('hardware back dismissal', () => {
     expect(screen.getByTestId('select')).toBeTruthy();
     expect(BackHandler.addEventListener).not.toHaveBeenCalled();
   });
+
+  it('BD13: an inline Select list (forceMount + disablePositioningStyle) is not a back layer', () => {
+    const list = <Select.Content forceMount disablePositioningStyle testID="inline-list" />;
+    const dialog = (showList: boolean) => (
+      <>
+        <PortalHost />
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Content testID="dialog">
+              <Select.Root defaultOpen>{showList && list}</Select.Root>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </>
+    );
+    const { rerender } = render(dialog(false));
+    expect(screen.getByTestId('dialog')).toBeTruthy();
+    rerender(dialog(true));
+    expect(screen.getByTestId('inline-list')).toBeTruthy();
+    act(back.press);
+    expect(screen.queryByTestId('dialog')).toBeNull();
+
+    rerender(
+      <>
+        <PortalHost />
+        <Select.Root defaultOpen>{list}</Select.Root>
+      </>
+    );
+    expect(screen.getByTestId('inline-list')).toBeTruthy();
+    expect(back.count()).toBe(0);
+    act(back.press);
+    expect(back.exits()).toBe(1);
+  });
 });
