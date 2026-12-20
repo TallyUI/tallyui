@@ -313,6 +313,15 @@ describe('ReceiptSheet', () => {
     expect(onSend).toHaveBeenCalledExactlyOnceWith({ address: 'sam@shop.co', saveToCustomer: false });
   });
 
+  it('ED6b: Enter alone in the address field sends once', () => {
+    const onSend = vi.fn(() => null);
+    setup({ email: { defaultAddress: 'sam@shop.co', onSend } });
+    openForm();
+    act(() => { fireEvent.keyDown(address(), { key: 'Enter' }); });
+    expect(onSend).toHaveBeenCalledExactlyOnceWith({ address: 'sam@shop.co', saveToCustomer: false });
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+  });
+
   it('ED7: the dialog closes when email goes away, and stays closed when it comes back', () => {
     const props = { templates: TEMPLATES, onPrint: vi.fn(), onOpenChange: vi.fn(), email: { onSend: vi.fn() } };
     const { rerender } = render(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
