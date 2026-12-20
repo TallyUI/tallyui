@@ -82,4 +82,15 @@ describe('Cart on the receipt', () => {
     expect(screen.getByTestId(present)).toBeTruthy();
     expect(screen.queryByTestId(absent)).toBeNull();
   });
+
+  it('RS6: drops Order details from the ledger on the receipt', { timeout: 20_000 }, async () => {
+    render(<SaleHarness>{(sale) => <Cart sale={sale} checkoutTitle tenderLedger={{}} noteSheet={{}} showTotal={false} />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    act(() => sale.startTender('cash'));
+    act(() => { sale.addTender({ method: 'cash', amountMinor: sale.order.totalMinor }); });
+    expect(screen.getByTestId('cart-tender-order-details')).toBeTruthy();
+    await act(async () => { await sale.complete(); });
+    expect(sale.stage.kind).toBe('receipt');
+    expect(screen.queryByTestId('cart-tender-order-details')).toBeNull();
+  });
 });
