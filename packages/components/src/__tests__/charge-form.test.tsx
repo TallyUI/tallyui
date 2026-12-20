@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
@@ -193,6 +193,10 @@ describe('ChargeForm layout="dialog"', () => {
       expect(ownClassName(row)).not.toContain('flex-row');
       expect(ownClassName(row.firstElementChild!)).not.toContain('w-32');
     }
+    const amount = screen.getByTestId('charge-form-row-amount');
+    const value = ownClassName(amount.children[1]).split(/\s+/);
+    expect(value).toContain('gap-2');
+    expect(value).not.toContain('gap-3');
     const amountBox = screen.getByRole('textbox', { name: 'Amount' }).parentElement!;
     const line = screen.getByTestId('charge-form-unit').parentElement!;
     expect(amountBox.parentElement).toBe(line);
@@ -205,6 +209,30 @@ describe('ChargeForm layout="dialog"', () => {
     const name = screen.getByTestId('charge-form-row-name');
     expect(ownClassName(name)).not.toContain('flex-row');
     expect(ownClassName(name.firstElementChild!)).not.toContain('w-32');
+    cleanup();
+    Object.assign(dimensions, { width: 1280, height: 800 });
+    setInnerHeight(800);
+    render(form);
+    const wideAmount = screen.getByTestId('charge-form-row-amount');
+    const wideValue = ownClassName(wideAmount.children[1]).split(/\s+/);
+    expect(wideValue).toEqual(expect.arrayContaining(['gap-2', 'flex-1', 'min-w-0']));
+    expect(wideValue).not.toContain('gap-3');
+  });
+
+  it('(KR1) the Fee Name input node and its focus survive a width change across 768', () => {
+    setInnerHeight(800);
+    const props = { lineTax: { none: true, classes: true }, taxClasses, onApply: vi.fn(), onClose: vi.fn() };
+    const tree = () => <><ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent pricesIncludeTax
+      {...props} /><PortalHost /></>;
+    const { rerender } = render(tree());
+    const input = screen.getByRole('textbox', { name: 'Fee Name' });
+    act(() => input.focus());
+    expect(document.activeElement).toBe(input);
+
+    dimensions.width = 390;
+    rerender(tree());
+    expect(screen.getByRole('textbox', { name: 'Fee Name' })).toBe(input);
+    expect(document.activeElement).toBe(input);
   });
 
   it("KB1: an on-screen keyboard (only the visual height shrinks) keeps the dialog's wide key rows", () => {

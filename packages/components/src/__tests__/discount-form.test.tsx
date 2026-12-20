@@ -118,6 +118,9 @@ describe('DiscountForm', () => {
     expect(ownClassName(amount).split(/\s+/)).not.toContain('flex-row');
     expect(ownClassName(amount).split(/\s+/)).toContain('gap-2');
     expect(ownClassName(amount.firstElementChild!).split(/\s+/)).not.toContain('w-32');
+    const value = ownClassName(amount.children[1]).split(/\s+/);
+    expect(value).toContain('gap-2');
+    expect(value).not.toContain('gap-3');
     const line = within(amount).getByTestId('discount-percent-switch').parentElement!;
     expect(ownClassName(line).split(/\s+/)).toContain('flex-row');
     expect(line.contains(screen.getByTestId('discount-amount-input'))).toBe(true);
@@ -131,12 +134,31 @@ describe('DiscountForm', () => {
 
   it('DP2: off a phone the keys keep their 128 px column', () => {
     render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} />);
+    const amount = screen.getByTestId('discount-row-amount');
+    const value = ownClassName(amount.children[1]).split(/\s+/);
+    expect(value).toEqual(expect.arrayContaining(['gap-2', 'flex-1', 'min-w-0']));
+    expect(value).not.toContain('gap-3');
     for (const name of ['amount', 'coupon']) {
       if (name === 'coupon') fireEvent.click(screen.getByTestId('add-discount-kind-coupon'));
       const row = screen.getByTestId(`discount-row-${name}`);
       expect(ownClassName(row).split(/\s+/)).toEqual(expect.arrayContaining(['flex-row', 'gap-3']));
       expect(ownClassName(row.firstElementChild!).split(/\s+/)).toEqual(expect.arrayContaining(['w-32', 'shrink-0']));
     }
+  });
+
+  it('(DR2) the amount input node survives a height change across 480', () => {
+    const props = { onApply: vi.fn(), onClose: vi.fn() };
+    const tree = () => <DiscountForm layout="dialog" currency="EUR" {...props} />;
+    const { rerender } = render(tree());
+    const input = screen.getByTestId('discount-amount-input');
+    act(() => input.focus());
+    expect(document.activeElement).toBe(input);
+
+    dimensions.height = 390;
+    setInnerHeight(390);
+    rerender(tree());
+    expect(screen.getByTestId('discount-amount-input')).toBe(input);
+    expect(document.activeElement).toBe(input);
   });
 
   it('applying a valid entry calls onApply and closes the form', () => {
@@ -346,6 +368,26 @@ describe('DiscountForm coupon tab', () => {
   const pick = (code: string) => { press('add-coupon-combobox'); press(`add-coupon-option-${code}`); };
   const search = (text: string) => fireEvent.change(screen.getByTestId('add-coupon-search-input'), { target: { value: text } });
   const optionCodes = () => screen.queryAllByTestId(/^add-coupon-option-/).map((row) => row.getAttribute('data-testid')!.slice('add-coupon-option-'.length));
+
+  it('(DR1) crossing the phone breakpoint keeps the coupon search input, its focus and the open list', () => {
+    const props = { onApply: vi.fn(), onClose: vi.fn(), onApplyCoupon: vi.fn().mockResolvedValue(null), coupons: COUPONS };
+    const tree = () => <><DiscountForm layout="dialog" currency="EUR" {...props} /><PortalHost /></>;
+    const { rerender } = render(tree());
+    press('add-discount-kind-coupon');
+    press('add-coupon-combobox');
+    const input = screen.getByTestId('add-coupon-search-input');
+    act(() => input.focus());
+    expect(document.activeElement).toBe(input);
+
+    for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+      Object.assign(dimensions, size);
+      setInnerHeight(size.height);
+      rerender(tree());
+      expect(screen.getByTestId('add-coupon-search-input')).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(screen.getByTestId('add-coupon-option-SUMMER10')).toBeTruthy();
+    }
+  });
 
   it('CT1: shows and applies a trimmed typed code, then closes on success', async () => {
     const onApplyCoupon = vi.fn().mockResolvedValue(null);
