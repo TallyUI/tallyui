@@ -5909,13 +5909,21 @@ interface OrderCreatePayload {
     | `found` | `applied`, `duplicate: true`, with the refund the store has | no |
     | `absent` | stays `pending`, `updatedAt` moves to the new send | the stored envelope, once |
     | `released` | `rejected` with the reading's error, so a new attempt takes a new id | no |
-    | `unknown`, or the read fails, or its refund does not add up | unchanged | no |
+    | `unknown`, or the read fails, or its refund does not add up or has another total than the command | unchanged | no |
 
   - **One unknown refund holds the order.** While a refund of an order is `pending`, another refund of that order is
     refused with `RefundAnswerPendingError`, which carries the pending record; nothing is written. Calls for one
     order run one at a time. Only the read clears it, never a timer or a cashier's tap.
-  - `lastSentAt` is the record's `updatedAt`: the time of the last send, or later. The envelope's `createdAt` is
-    never later than the first send. A connector judges from the two whether the store may still hold the key.
+    After `absent`, a refused or unauthorized resend also stays `pending` and holds the order. An app must show that; none does yet.
+  - `lastSentAt` is the record's `updatedAt`, stamped just before the last send. The store may receive that send
+    later, by up to the send's timeout, so a connector adds that as margin. The envelope's `createdAt` is never
+    later than the first send. A connector judges from the two whether the store may still hold the key.
+  - `updatedAt` moves only on a resend that followed a read. A connector that already sends refunds and gains
+    `readRefund` later inherits pending records whose `lastSentAt` may be the first send. None does today: the
+    WooCommerce connector must ship its refund command and its read together.
+  - The read must settle, so a connector gives it a timeout: every refund of that order waits for it.
+  - **A refund paid back only in part is not recorded yet.** Nothing in `OrderRefundResult` or the record can say
+    that a leg is still owed, so a `found` refund with another total stays `pending` (TallyUI#3003).
   - No schema change: the statuses are those of amendment 1.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
@@ -5972,8 +5980,9 @@ interface OrderCreatePayload {
      - The `SentOrder` path and its output are unchanged.
   5. **Out of G7 core (front desk ruling, 2026-10-14).**
      - M6 drops reopen-to-edit and order notes, so neither gets core support.
-     - Refunds use the existing `order.refund` v1 (ADR-080). For WooCommerce, `clientRefundId` is the refund's
-       idempotency key (`X-WCPOS-Idempotency-Key`). Its transport is later work.
+     - Refunds use the existing `order.refund` v1 (ADR-080). For WooCommerce, the envelope's `id` is the refund's
+       idempotency key (`X-WCPOS-Idempotency-Key`). Its transport is later work. *(Amended by a front desk ruling,
+       2026-12-20: this said `clientRefundId`, which a new attempt after a rejection shares with the old one.)*
   6. **A ranged read with progress (front desk ruling, 2026-11-21).**
      - `@tallyui/pos` exports `useStoreOrdersInRange(connector, context, query)`. It calls `listOrders` one page after
        another, 100 orders a page, until a page has `hasMore: false`. It returns `{ orders, progress, unreadable,
