@@ -13,7 +13,7 @@ import { fetchPages as fetchPricePages, fingerprint as priceFingerprint } from '
 import { vendureStoreSettings } from './store-settings';
 import { vendureGlobalStockSettings } from './global-settings';
 import { searchVendureCustomers, createVendureCustomer, getVendureCustomer, updateVendureCustomer } from './customers';
-import { createVendureOrders } from './store-orders';
+import { createVendureOrders, vendureOrderFilters } from './store-orders';
 import { vendureOrderEdit } from './order-edit';
 import { createVendureProductEdit } from './product-edit';
 
@@ -114,6 +114,7 @@ export const createVendureConnector = (options: {
     productEdit: createVendureProductEdit(moneyPrecision),
 
     // Order history (ADR-081): needs the administrator's ReadOrder permission.
+    orderFilters: vendureOrderFilters(options.tallyFields),
     ...createVendureOrders({ pricesIncludeTax: options.pricesIncludeTax, tallyFields: options.tallyFields, moneyPrecision }),
 
     // Re-reads a restored session's capabilities; with an API key and no sign-in, the only reader.
@@ -145,7 +146,7 @@ export { vendureRegisterInfoToIso, vendureStoreClosureToIso, vendureStoreRefundT
   vendureRecountCountedToStore, vendureSettlePayToStore, vendureSettleReverseToStore, type VendureMoneyUnits } from './register-reads';
 export { searchVendureCustomers, createVendureCustomer, getVendureCustomer, updateVendureCustomer, toVendureCustomer, listVendureCustomers, type VendureCustomerListOptions } from './customers';
 export { listVendureOrders, getVendureOrder, listVendureOrderDetails, type VendureOrderListOptions, type VendureOrderList, type VendureOrderSummary, type VendureOrder } from './orders';
-export { createVendureOrders, toVendureStoreOrder, vendureOrderToIso } from './store-orders';
+export { createVendureOrders, toVendureStoreOrder, vendureOrderToIso, VENDURE_ORDER_FILTERS, vendureOrderFilters } from './store-orders';
 export { vendureOrderEdit } from './order-edit';
 export { vendureRefundable, vendureLineRefundWithTax, type VendureRefundableLine, type VendureRefundable } from './refunds';
 export { VendureRefundPrecisionError, vendureRefundToStore, vendureRefundResultToIso } from './refund-wire';

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
 import { RegisterPicker, type RegisterPickerRegister } from '../register/register-picker';
+import { ScaleProvider } from '../scale/scale-provider';
 import { Button } from '../ui/button';
 import { findFiber } from './fiber';
 
@@ -34,6 +35,19 @@ it('lists every register and picks on tap', () => {
   }
   fireEvent.click(screen.getByTestId('register-picker-row-back'));
   expect(onPick).toHaveBeenCalledWith('back');
+});
+
+it("RP-C: each row's chevron is v2's default icon, 4.5 spacing units (18 Regular, 22.5 Spacious)", () => {
+  const registers = [{ id: 'front', name: 'Front' }, { id: 'back', name: 'Back office' }];
+  for (const [scale, width] of [[undefined, '18'], ['spacious', '22.5']] as const) {
+    const picker = <RegisterPicker registers={registers} onPick={vi.fn()} />;
+    render(scale ? <ScaleProvider scale={scale}>{picker}</ScaleProvider> : picker);
+    for (const { id } of registers) {
+      const row = screen.getByTestId(`register-picker-row-${id}`);
+      expect(row.querySelector('svg')?.getAttribute('width')).toBe(width);
+    }
+    cleanup();
+  }
 });
 
 it('draws flush, with no card or title, and asks which register this is', () => {

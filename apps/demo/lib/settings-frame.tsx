@@ -3,8 +3,10 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SettingsLayout, Text } from '@tallyui/components';
 import { cn } from '@tallyui/theme';
+import { DemoShell } from './demo-shell';
 
-// v2's Settings section list; the demo links the sections that have their own demo page.
+// The frame sits in the demo's rail shell with Settings current, as v2's settings area sits beside its drawer rail.
+// Settings is a drawer screen in v2's apps/main/app/(app)/(drawer)/_layout.tsx.
 const SECTIONS: { id: string; label: string; href?: Href }[] = [
   { id: 'general', label: 'General' },
   { id: 'tax', label: 'Tax' },
@@ -25,7 +27,7 @@ export function SettingsFrame(props: {
   const { active, title, children } = props;
   const router = useRouter();
 
-  return (
+  const layout = (
     <SettingsLayout
       navSlot={({ closeNav }) => (
         <View testID="settings-nav" className="flex-1 gap-1 bg-muted p-3">
@@ -65,4 +67,5 @@ export function SettingsFrame(props: {
       }
     />
   );
+  return <DemoShell active="settings">{layout}</DemoShell>;
 }

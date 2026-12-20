@@ -43,6 +43,10 @@ Every row has:
     theme, database, storage-sqlite or a connector) still has to do
     something. A row with both a shared and an app part is `shared`; its
     app part is on that app's list too.
+  - `shared, held <date>`: the front desk has parked the shared part on that
+    date. The row still counts as open and as `shared`, but nobody builds it
+    until the hold is lifted. The shared-libraries work on this map is done
+    when no open `shared` row is left that is not held.
 
 ## How each app was reached
 
@@ -93,7 +97,7 @@ There are 32 screen sections and 5 motion rows. The counts are per app.
 | App | match | done | disputed | close | gap | missing | not reachable |
 |---|---|---|---|---|---|---|---|
 | Tally Woo | 0 | 0 | 0 | 3 | 27 | 2 | 5 |
-| medusapos | 1 | 28 | 5 | 1 | 1 | 1 | 0 |
+| medusapos | 1 | 29 | 5 | 1 | 0 | 1 | 0 |
 | vendurepos | 1 | 0 | 0 | 19 | 14 | 3 | 0 |
 
 Open rows (neither `match` nor `done`), by kind:
@@ -101,7 +105,7 @@ Open rows (neither `match` nor `done`), by kind:
 | App | feature | visual | motion | open in all |
 |---|---|---|---|---|
 | Tally Woo | 27 | 5 | 5 | 37 |
-| medusapos | 7 | 1 | 0 | 8 |
+| medusapos | 6 | 1 | 0 | 7 |
 | vendurepos | 19 | 12 | 5 | 36 |
 
 Recounted from the rows on 2026-12-20 (1780d1f50): the tables above had
@@ -110,8 +114,9 @@ per app. No row's status changed.
 
 Later that day the medusapos rows moved to what medusapos's own check found
 on its main (ae3558fe, `@tallyui/*` 6.50.0): 28 rows are `done` and 5
-`disputed`. Its 3 shared rows stay open; two of them name the part the app
-has since closed. The price row lost its shared part on all three apps the
+`disputed`. Its 3 shared rows stayed open; two of them name the part the app
+has since closed. That evening the receipt row became `done` too, which
+makes 29. The price row lost its shared part on all three apps the
 same day, since v2 does not apply the price as you type. The check read the code and the app's demo notes. It does
 not show how the motion rows look. The screenshots and clips below, and the
 text under each table, are from before it.
@@ -121,9 +126,14 @@ Open rows by owner, recounted on 2026-12-20:
 | App | host | shared | open in all |
 |---|---|---|---|
 | Tally Woo | 28 | 9 | 37 |
-| medusapos | 5 | 3 | 8 |
+| medusapos | 5 | 2 | 7 |
 | vendurepos | 33 | 3 | 36 |
-| All | 66 | 15 | 81 |
+| All | 66 | 14 | 80 |
+
+Of the 14 shared rows, 7 are held since 2026-12-20: the decimal quantity
+keypad, picking a customer offline, the store's own open orders, the three
+partial terminal capture rows, and writing a cancelled payment back to the
+Woo store. The other 7 can be built.
 
 Re-checked against main on 2026-12-19 (856fc9ea1), from the code, not the row
 text: 44 open rows whose shared part is now done on main name the app as
@@ -394,7 +404,7 @@ button.
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | gap | feature | `@tallyui/components`, Tally Woo | The quantity keypad and add or split line are there, but a decimal quantity throws and nothing guards against overselling (rows 66, 67 missing) (code read 23 Nov, rows 65, 66, 67, 69). On main (checked 20 Dec 2026): the overselling guard (#1575, #1646) and decimal quantities on the wire (order.create 16, #2425, #2427, #2429); the decimal keypad (D1-PR4) is still held. | shared |
+| Tally Woo | gap | feature | `@tallyui/components`, Tally Woo | The quantity keypad and add or split line are there, but a decimal quantity throws and nothing guards against overselling (rows 66, 67 missing) (code read 23 Nov, rows 65, 66, 67, 69). On main (checked 20 Dec 2026): the overselling guard (#1575, #1646) and decimal quantities on the wire (order.create 16, #2425, #2427, #2429); the decimal keypad (D1-PR4) is still held. | shared, held 2026-12-20 |
 | medusapos | done | visual | | The shared keypad popover; Done or a press outside commits. | - |
 | vendurepos | close | visual | vendurepos | The same keypad, with Discount added. The shared keypad is the same. | host |
 
@@ -498,7 +508,7 @@ store's customers, with an address button beside it.
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | gap | feature | Tally Woo | Customer search is online only, so no customer can be picked offline, and the cart customer's billing and shipping cannot be edited (row 81 missing) (code read 23 Nov, rows 79, 81). | shared |
+| Tally Woo | gap | feature | Tally Woo | Customer search is online only, so no customer can be picked offline, and the cart customer's billing and shipping cannot be edited (row 81 missing) (code read 23 Nov, rows 79, 81). | shared, held 2026-12-20 |
 | medusapos | done | visual | | `CustomerDropdown`, with Edit address. | - |
 | vendurepos | close | visual | vendurepos | The search opens inline above the cart, with "New customer". The shared dropdown is the same. | host |
 
@@ -559,7 +569,7 @@ a count and a "+" for a new one.
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | gap | feature | Tally Woo | Tabs, ages and a new order are there, but open orders are local to this device, with no server pos-open orders (code read 23 Nov, row 89). | shared |
+| Tally Woo | gap | feature | Tally Woo | Tabs, ages and a new order are there, but open orders are local to this device, with no server pos-open orders (code read 23 Nov, row 89). | shared, held 2026-12-20 |
 | medusapos | done | visual | | `OpenSaleTabs`, with the age warning on. | - |
 | vendurepos | close | visual | vendurepos | Tabs under the cart plus "Parked (1)" over the cart. The shared tabs are the same. | host |
 
@@ -580,7 +590,7 @@ a count and a "+" for a new one.
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | gap | feature | Tally Woo, `@tallyui/connector-woocommerce` | The cash keypad, quick-cash chips, change and slow-save notice are there, but the tender is two hard-coded tiles (cash and a typed card reference), with no store gateways, order-pay webview, readers, tips or pay later, no rounded due at 4.2.0, and a hard-coded order status (rows 95, 96, 103, 104, 106, 110 missing) (code read 23 Nov, rows 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 106, 110, 112, 113, 114). | shared |
+| Tally Woo | gap | feature | Tally Woo, `@tallyui/connector-woocommerce` | The cash keypad, quick-cash chips, change and slow-save notice are there, but the tender is two hard-coded tiles (cash and a typed card reference), with no store gateways, order-pay webview, readers, tips or pay later, no rounded due at 4.2.0, and a hard-coded order status (rows 95, 96, 103, 104, 106, 110 missing) (code read 23 Nov, rows 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 106, 110, 112, 113, 114). Tips and pay later are held 2026-12-20; the order-pay step is open. | shared |
 | medusapos | disputed | visual | medusapos | The pane covers the products and the cart is the payments ledger, as v2. One point is open: Take and Complete sale stay two steps (`completeOnPaid` is not passed), by a front desk decision of 2026-12-11. | host |
 | vendurepos | gap | visual | vendurepos | The same pane across the full width. The shared pieces are the same. | host |
 
@@ -622,9 +632,9 @@ collects the rest with another leg.
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | missing | feature | `@tallyui/pos`, `@tallyui/connector-woocommerce` | #1662 records an under-charge as an unresolved partial: "The reader took X of Y". The cashier voids it or confirms a refund on the reader. It is never counted toward the sale (front desk ruling, 2 Dec). | shared |
-| medusapos | missing | feature | `@tallyui/pos` | The same as Tally Woo. | shared |
-| vendurepos | missing | feature | `@tallyui/pos` | The same as Tally Woo. | shared |
+| Tally Woo | missing | feature | `@tallyui/pos`, `@tallyui/connector-woocommerce` | #1662 records an under-charge as an unresolved partial: "The reader took X of Y". The cashier voids it or confirms a refund on the reader. It is never counted toward the sale (front desk ruling, 2 Dec). | shared, held 2026-12-20 |
+| medusapos | missing | feature | `@tallyui/pos` | The same as Tally Woo. | shared, held 2026-12-20 |
+| vendurepos | missing | feature | `@tallyui/pos` | The same as Tally Woo. | shared, held 2026-12-20 |
 
 **Closes it:**
 - partial-as-tender: a connector that can settle a partial capture on the
@@ -652,7 +662,7 @@ and a leg can be voided.
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | gap | feature | Tally Woo, `@tallyui/connector-woocommerce` | Split by ways and by percent is there, but the ledger needs a store that reports `order_payments_list`, a cancelled payment is only written to a local journal, and split by items is not mounted (row 109 missing) (code read 23 Nov, rows 107, 108, 109, 111). | shared |
+| Tally Woo | gap | feature | Tally Woo, `@tallyui/connector-woocommerce` | Split by ways and by percent is there, but the ledger needs a store that reports `order_payments_list`, a cancelled payment is only written to a local journal, and split by items is not mounted (row 109 missing) (code read 23 Nov, rows 107, 108, 109, 111). WCPOS 2.0.11 keeps a payment it started itself as `voided` or `failed`, neither counted as paid, and has a void route for it; a payment cancelled only on the till cannot be added afterwards, since a new record must be `captured` or `authorized` (`includes/Payments/Contract/Ledger.php:66-71`, `:634-637`; checked 20 Dec 2026). | shared, held 2026-12-20 |
 | medusapos | done | feature | | The tender pane's Split: by ways, by percent and by items through the picker. The chips and the one-row ways strip of #2969 come with the release after 6.50.0. | - |
 | vendurepos | missing | feature | vendurepos | There is no Split control, although the demo card says "Split a payment". The shared Split is the same. | host |
 
@@ -672,7 +682,7 @@ Download PDF and Print.
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | Store templates, zoom, email with its offline queue and order sync are there, but every print is the browser dialog, with no printer switcher, PDF or real printer output, and no logo or QR outside store templates (rows 118, 120, 126 missing) (code read 23 Nov, rows 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126). On main (checked 20 Dec 2026): the printer switcher (#1033), Download PDF (#1150) and ESC/POS output (`packages/pos/src/print/escpos`). | host |
-| medusapos | gap | feature | medusapos | The app's own paid screen now has the preview with zoom, Download PDF, an email queue, and template and printer pickers. Email through `@tallyui/connector-medusa` is the shared part still open. | shared |
+| medusapos | done | feature | | The app's own paid screen now has the preview with zoom, Download PDF, an email queue, and template and printer pickers. The receipt email goes through medusapos's own server route, as vendurepos's does (front desk ruling, 2026-12-20); medusapos reports that route and the app's send as shipped. | - |
 | vendurepos | gap | feature | vendurepos | A receipt in the cart column with "Print receipt" and "New sale". No email, template or PDF. The shared sheet is the same. | host |
 
 | v2 | medusapos | vendurepos |
@@ -698,7 +708,7 @@ history.
 |---|---|---|---|---|---|
 | Tally Woo | gap | feature | Tally Woo | A table with day headings, paging, search, scan and tap-to-filter, but fetched online a page at a time, with six columns, no payment-method or register pill and no sort (row 144 missing) (code read 23 Nov, rows 142, 143, 144, 145, 146, 147, 148, 149). The shared Payment Method and Register pills (#737, `order/order-filter-bar.tsx`) and the sortable `OrderTable` (#1648) are done; the app adopts them. | host |
 | medusapos | done | feature | | The store's orders from `listOrders`, with `OrderFilterBar` and the app's own table. | - |
-| vendurepos | close | feature | vendurepos | An "All orders / This till" table with Status, Customer, Cashier, register and Date filters. There is no payment-method filter. connector-vendure lists no `orderFilters` (`store-orders.ts:152`; checked 20 Dec 2026). | shared |
+| vendurepos | close | feature | vendurepos | An "All orders / This till" table with Status, Customer, Cashier, register and Date filters. There is no payment-method filter. connector-vendure lists its `orderFilters` since #2983 and leaves payment method out, because Vendure's order list cannot filter on it (`store-orders.ts:162`; checked 20 Dec 2026); that filter needs a field from the app's own Vendure plugin. | host |
 
 | v2 | medusapos | vendurepos |
 |---|---|---|
@@ -781,7 +791,7 @@ switch, variations and prices, edited in place.
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | gap | feature | Tally Woo | A read-only products table with search, scan and count, but no inline price, sale price or stock edit and no edit dialog, with fewer columns, sorts and filter chips (rows 160, 161, 162 missing) (code read 23 Nov, rows 159, 160, 161, 162, 163, 164, 165, 166). connector-woocommerce has no `productEdit` (connector-medusa and connector-vendure do; checked 20 Dec 2026). | shared |
+| Tally Woo | gap | feature | Tally Woo | A read-only products table with search, scan and count, but no inline price, sale price or stock edit and no edit dialog, with fewer columns, sorts and filter chips (rows 160, 161, 162 missing) (code read 23 Nov, rows 159, 160, 161, 162, 163, 164, 165, 166). connector-woocommerce has a `productEdit` for the regular and sale price since #2995 (20 Dec 2026): it refuses a sale price at or above the regular price and writes nothing. No host turns it on until a live proof on a local wp-env store with WCPOS 2.0.4 or later has run (regular and sale edit on a simple product and a variation, the sale-not-below-regular refusal, a stale-revision retry, a store with fewer price decimals than the currency); the result goes here. Stock and manage-stock edits are still to come. | shared |
 | medusapos | done | feature | | `ProductTable` with the edit sheet; writes go through `connector-medusa`. | - |
 | vendurepos | gap | feature | vendurepos | The same read-only table view. The shared screen is the same. | host |
 

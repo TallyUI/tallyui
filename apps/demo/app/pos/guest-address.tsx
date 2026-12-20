@@ -57,8 +57,8 @@ function Sale({ initialCap }: { initialCap: number }) {
         registerId="demo-register" newSale={sale.newSale} />
     </ScrollView>;
   }
-  if (stage.kind === 'tender' && width < splitBreakpoint) return <ScrollView className="flex-1"><Tender sale={sale} /></ScrollView>;
-  if (stage.kind === 'tender') return <View className="flex-1 flex-row"><ScrollView className="flex-1"><Tender sale={sale} ledger={false} /></ScrollView><View className="w-96 border-l border-border"><Cart sale={sale} showTotal={false} checkoutTitle tenderLedger={{ readOnlyLines: true }} /></View></View>;
+  if (stage.kind === 'tender' && width < splitBreakpoint) return <ScrollView className="flex-1" contentContainerClassName="grow"><Tender sale={sale} /></ScrollView>;
+  if (stage.kind === 'tender') return <View className="flex-1 flex-row"><ScrollView className="flex-1" contentContainerClassName="grow"><Tender sale={sale} ledger={false} /></ScrollView><View className="w-96 border-l border-border"><Cart sale={sale} showTotal={false} checkoutTitle tenderLedger={{ readOnlyLines: true }} /></View></View>;
   return <View className="flex-1">
     <View className="gap-3 p-3">
       <View className="flex-row flex-wrap items-center gap-2">

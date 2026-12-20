@@ -9,12 +9,13 @@
 // Below 768 px (v2 sale-phone.jpg) the register bar with its ☰ menu heads the screen and Products / Cart sit in the bottom tab bar, as on the phone sale.
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
-import { Stack, useNavigation } from 'expo-router';
+import { Stack, useNavigation, useRouter } from 'expo-router';
 import { AppShell, Cart, Catalogue, OpenSalesList, OpenSaleTabs, POSLayout, Receipt, RegisterBar, Tender, Text, useTender, type CartColumnSettings } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, openSales, taxProviderProps, useParkedSales, useSale } from '@tallyui/pos';
 import { DEMO_NAV } from '../../lib/demo-nav';
+import { DEMO_ROUTES } from '../../lib/demo-shell';
 import { useSaleCartHead } from '../../lib/sale-cart-head';
 import { useSaleCatalogueChrome } from '../../lib/sale-catalogue-chrome';
 import { DEMO_ACTOR, useDemoRegister, type DemoRegisterDb } from '../../lib/use-demo-register';
@@ -38,7 +39,7 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: (stacked: boolean) =
   const tender = useTender(sale);
   // Enable completeOnPaid because v2 completes the sale on the leg that pays it in full (land-answer.ts / sale-completion.ts isSaleComplete).
   const renderCheckout = stage.kind === 'tender'
-    ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1"><Tender sale={sale} tender={tender} ledger={layout === 'stacked'} completeOnPaid /></ScrollView>
+    ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1" contentContainerClassName="grow"><Tender sale={sale} tender={tender} ledger={layout === 'stacked'} completeOnPaid /></ScrollView>
     : stage.kind === 'receipt'
       ? () => <ScrollView testID="sale-receipt" className="flex-1">
         <Receipt order={stage.order} posOrder={stage.posOrder} store={{ name: 'Demo store' }} cashier="Demo cashier"
@@ -80,6 +81,12 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: (stacked: boolean) =
 export default function WideSaleScreen() {
   const { db, register } = useDemoRegister({ enabled: false });
   const [active, setActive] = useState('pos');
+  const router = useRouter();
+  // POS leads back to the demo index and other routed items open their demo pages so the phone drawer has a way out while POS is current.
+  const onNavigate = (id: string) => {
+    if (id in DEMO_ROUTES) router.replace(DEMO_ROUTES[id]);
+    else setActive(id);
+  };
   const navigation = useNavigation();
   useEffect(() => {
     // v2's drawer screens draw no navigator header, so the root stack's `pos` header is hidden while the shell shows.
@@ -95,7 +102,7 @@ export default function WideSaleScreen() {
   return (
     <ConnectorProvider connector={medusaConnector}>
       <Stack.Screen options={{ title: 'Wide sale', headerShown: false }} />
-      <AppShell navItems={DEMO_NAV} activeId={active} onNavigate={setActive}>
+      <AppShell navItems={DEMO_NAV} activeId={active} onNavigate={onNavigate}>
         <TaxProvider {...taxProviderProps(settings)}>
           {!db ? <Text>Loading…</Text> : <Sale db={db} header={header} />}
         </TaxProvider>

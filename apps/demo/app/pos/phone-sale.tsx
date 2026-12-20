@@ -9,7 +9,7 @@
 // v2 sale-phone.jpg catalogue chrome: search controls, six filter pills and a footer tally with sync.
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
+import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import {
   AppShell, Cart, Catalogue, OpenSalesList, OpenSaleTabs, POSLayout, Receipt, RegisterBar, ScaleProvider, Tender, Text,
   type CartColumnSettings,
@@ -18,6 +18,7 @@ import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, openSales, taxProviderProps, useParkedSales, useSale } from '@tallyui/pos';
 import { DEMO_NAV } from '../../lib/demo-nav';
+import { DEMO_ROUTES } from '../../lib/demo-shell';
 import { useSaleCartHead } from '../../lib/sale-cart-head';
 import { useSaleCatalogueChrome } from '../../lib/sale-catalogue-chrome';
 import { DEMO_ACTOR, useDemoRegister, type DemoRegisterDb } from '../../lib/use-demo-register';
@@ -42,7 +43,7 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
       <Receipt order={stage.order} posOrder={stage.posOrder} store={{ name: 'Demo store' }} cashier="Demo cashier"
         registerId="demo-register" newSale={sale.newSale} />
     </ScrollView>
-    : stage.kind === 'tender' ? () => <ScrollView className="flex-1"><Tender sale={sale} completeOnPaid /></ScrollView> : undefined;
+    : stage.kind === 'tender' ? () => <ScrollView className="flex-1" contentContainerClassName="grow"><Tender sale={sale} completeOnPaid /></ScrollView> : undefined;
   return <POSLayout layout="stacked" tabBar="bottom" cartCount={cartCount} renderCheckout={renderCheckout}
     headerSlot={header}
     cartSlot={<View className="flex-1">
@@ -69,6 +70,12 @@ export default function PhoneSaleScreen() {
   // The demo sale rings without a register session, so sessions are off and the bar draws no 'Register closed' pill, like v2's phone bar.
   const { db, register } = useDemoRegister({ enabled: false });
   const [active, setActive] = useState('pos');
+  const router = useRouter();
+  // POS leads back to the demo index and other routed items open their demo pages so the phone drawer has a way out while POS is current.
+  const onNavigate = (id: string) => {
+    if (id in DEMO_ROUTES) router.replace(DEMO_ROUTES[id]);
+    else setActive(id);
+  };
   const navigation = useNavigation();
   useEffect(() => {
     // v2's drawer screens draw no navigator header, so the root stack's `pos` header is hidden while the shell shows.
@@ -84,7 +91,7 @@ export default function PhoneSaleScreen() {
   return (
     <ConnectorProvider connector={medusaConnector}>
       <Stack.Screen options={{ title: 'Phone sale', headerShown: false }} />
-      <AppShell navItems={DEMO_NAV} activeId={active} onNavigate={setActive}>
+      <AppShell navItems={DEMO_NAV} activeId={active} onNavigate={onNavigate}>
         <TaxProvider {...taxProviderProps(settings)}>
           {!db ? <Text>Loading…</Text> : scale ? <ScaleProvider scale={scale}><Sale db={db} header={header} /></ScaleProvider> : <Sale db={db} header={header} />}
         </TaxProvider>

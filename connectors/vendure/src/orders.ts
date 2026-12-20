@@ -16,7 +16,7 @@ export interface VendureOrderListOptions {
   tallyCashierRef?: string;
   /** Lists through `customer(id) { orders }` when non-empty. */
   customerId?: string;
-  /** Trimmed; when non-empty, matches order code or customer last name with `contains`. */
+  /** Trimmed, non-empty search matches order code or customer last name with `contains`. With customerId it matches only order code. */
   search?: string;
   /** Select the vendurepos plugin's custom fields; default true. False for a server without the plugin. */
   tallyFields?: boolean;
@@ -178,7 +178,9 @@ async function listOrders<T>(
     ...(options.state?.length ? { state: { in: options.state } } : {}),
     ...(options.tallyRegisterId ? { tallyRegisterId: { eq: options.tallyRegisterId } } : {}),
     ...(options.tallyCashierRef ? { tallyCashierRef: { eq: options.tallyCashierRef } } : {}),
-    ...(q ? { _or: [{ code: { contains: q } }, { customerLastName: { contains: q } }] } : {}),
+    // Vendure's customer orders route has no customerLastName filter.
+    ...(q && options.customerId ? { code: { contains: q } } : {}),
+    ...(q && !options.customerId ? { _or: [{ code: { contains: q } }, { customerLastName: { contains: q } }] } : {}),
   };
   const variables = {
     options: { skip, take, sort: { orderPlacedAt: 'DESC', id: 'DESC' }, filter },
