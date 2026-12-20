@@ -381,6 +381,20 @@ describe('ReceiptSheet', () => {
     expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
   });
 
+  it('ST2b: a send from before the sheet closed, resolving on the reopened sheet with no dialog open, draws no line', async () => {
+    let resolve!: (value: null) => void;
+    const onSend = vi.fn(() => new Promise<null>((done) => { resolve = done; }));
+    const props = { templates: TEMPLATES, onPrint: vi.fn(), onOpenChange: vi.fn(), email: { defaultAddress: 'a@b.co', onSend } };
+    const { rerender } = render(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    openForm();
+    fireEvent.click(send());
+    rerender(<><ReceiptSheet open={false} {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    rerender(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    await act(async () => { resolve(null); });
+    expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+  });
+
   it('closing the sheet closes the form', () => {
     const props = { templates: TEMPLATES, onPrint: vi.fn(), onOpenChange: vi.fn(), email: { onSend: vi.fn() } };
     const { rerender } = render(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);

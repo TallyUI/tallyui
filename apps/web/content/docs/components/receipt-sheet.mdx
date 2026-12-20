@@ -53,9 +53,9 @@ Pass `email` and Email Receipt opens WCPOS v2's email form in its own dialog ove
 
 Each opening prefills "Email Address" from `defaultAddress` and starts the "Save email to the customer" switch off. The switch appears when `saveToCustomer` is set. When `offline` is set, the dialog shows v2's offline notice and Send reads "Send when online".
 
-Send refuses an address that is not `name@domain` (one `@`, no spaces) inline ("Enter an email address."). Otherwise it calls `onSend({ address, saveToCustomer })` with the trimmed address. The app sends or queues the receipt in `onSend`. While a returned promise is pending, Send shows a spinner and cannot be pressed.
+Send refuses an address that is not `name@domain` (one `@`, no spaces) inline ("Enter an email address."). Otherwise it calls `onSend({ address, saveToCustomer })` with the trimmed address. Enter in the address field sends too, through the same check. The app sends or queues the receipt in `onSend`. While a returned promise is pending, Send shows a spinner and cannot be pressed.
 
-Returning `null` closes the dialog. Below the preview, the sheet shows "Email sent" or, when `offline` is set, "Receipt email queued" (keys `receipt.email_sent` and `receipt.email_queued`, testID `receipt-email-sent`). The line stays until the dialog opens again or the sheet closes.
+Returning `null` closes the dialog. Below the preview, the sheet shows "Email sent" or, when `offline` is set, "Receipt email queued" (keys `receipt.email_sent` and `receipt.email_queued`, testID `receipt-email-sent`). The line stays until the dialog opens again or the sheet closes. A send still pending when the sheet closes shows no line on the next opening, so the app reports that result itself.
 
 A refusal keeps the dialog open with the typed address and shows the returned message. An `Error` that `onSend` throws or rejects with shows its message. Anything else thrown or rejected, an empty string and an empty message show "Could not send the receipt."
 
