@@ -1,5 +1,5 @@
 import {
-  ConnectorUnauthorizedError, CustomerServiceError, decideProductEdit, minorToMajor, minorUnitDigits,
+  ConnectorUnauthorizedError, CustomerServiceError, decideProductEdit, minorToMajor, minorUnitDigits, moneyFromMajor, ProductEditPricesChangedError,
   type ProductEdit, type ProductEditBasis, type ProductEditChange, type ProductEditResult, type ProductEditSnapshot,
   type ProductEditTarget, type SyncContext,
 } from '@tallyui/core';
@@ -11,7 +11,7 @@ import { throwIfUnauthorized } from './unauthorized';
 type Row = Record<string, unknown>;
 type PriceChange = Extract<ProductEditChange, { field: 'basePrice' | 'salePrice' }>;
 type Store = { basis: ProductEditBasis; iso: number; decimals: number; version: unknown; collection: 'products' | 'variations' };
-type Prices = { snapshot: ProductEditSnapshot; saleFloor?: number };
+type Prices = { snapshot: ProductEditSnapshot; saleFloor?: number; saleAmount?: number };
 
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : undefined);
@@ -43,7 +43,10 @@ function prices(row: Row, revision: unknown, store: Store): Prices {
   }
   // Even a scheduled or sub-minor sale can be cleared by lowering the regular price.
   // For an integer target, sale >= target exactly when floor(sale) >= target.
-  return { snapshot, saleFloor: sale?.floor };
+  const result: Prices = { snapshot, saleFloor: sale?.floor };
+  // Compare the sale amount the till shows.
+  if (sale !== undefined) result.saleAmount = moneyFromMajor(row.sale_price as string, store.basis.currency)?.amount;
+  return result;
 }
 
 function saleNotBelowRegular(change: PriceChange, fresh: Prices): boolean {
@@ -69,18 +72,18 @@ function conflictBody(answer: Answer, store: Store) {
   return { ...prices(body.current, revision, store), revision };
 }
 
-function answerResult(answer: Answer, store: Store, change: PriceChange, previousSaleFloor: number | undefined): ProductEditResult {
+function answerResult(answer: Answer, store: Store, change: PriceChange, previousSaleAmount: number | undefined): ProductEditResult {
   const { status } = answer;
   const body = isRow(answer.body) ? answer.body : {};
   const code = text(body.code);
   const message = typeof body.message === 'string' ? { message: body.message.slice(0, 200) } : {};
   if (status === 200 && isRow(body.document) && text(body.currentRevision)) {
-    const { snapshot, saleFloor } = prices(body.document, body.currentRevision, store);
+    const { snapshot, saleAmount } = prices(body.document, body.currentRevision, store);
     if (snapshot[change.field]?.amount !== change.to) {
-      throw new CustomerServiceError('server', 'The store saved a different price; read the product again.');
+      throw new ProductEditPricesChangedError([change.field === 'basePrice' ? 'regular_price' : 'sale_price']);
     }
-    if (change.field === 'basePrice' && saleFloor !== previousSaleFloor) {
-      throw new CustomerServiceError('server', 'The store changed the sale price; read the product again.');
+    if (change.field === 'basePrice' && saleAmount !== previousSaleAmount) {
+      throw new ProductEditPricesChangedError(['sale_price']);
     }
     return { status: 'saved', snapshot };
   }
@@ -158,14 +161,14 @@ export function createWooProductEdit(options?: { newId?: () => string }): Produc
       const push = (baseRevision: string) => call(`push/${collection}`, { method: 'POST',
         body: { mutationId: newId(), operation: 'update', collection, recordId: uuid, baseRevision, payload } });
       const answer = await push(revision);
-      if (!isConflict(answer)) return answerResult(answer, store, change, fresh.saleFloor);
+      if (!isConflict(answer)) return answerResult(answer, store, change, fresh.saleAmount);
       const current = conflictBody(answer, store);
       const again = decideProductEdit(change, current.snapshot);
       if ('status' in again) return again;
       if (saleNotBelowRegular(change, current)) return invalid;
       const retried = await push(current.revision);
       if (isConflict(retried)) return { status: 'conflict', snapshot: conflictBody(retried, store).snapshot };
-      return answerResult(retried, store, change, current.saleFloor);
+      return answerResult(retried, store, change, current.saleAmount);
     },
   };
 }

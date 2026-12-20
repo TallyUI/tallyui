@@ -89,8 +89,9 @@ evidence of money gives "Refund the payment first".
 or above the regular price is refused and not sent, because WooCommerce would otherwise drop the sale price without saying
 so. A stale revision is retried once, only when the same checks on the store's current record still pass. A scheduled sale
 price and a price finer than the currency's minor unit are not offered, and neither is the regular price beside a stored
-sale price it cannot read. If the store's answer to a regular price edit shows a different sale price, `update` throws a
-`server` error instead of reporting the edit as saved.
+sale price it cannot read. If the store's answer shows another price than the one sent, or a regular price edit's answer
+shows a different sale price in whole minor units, `update` throws `ProductEditPricesChangedError` (the write landed)
+instead of reporting the edit as saved.
 
 ## Errors
 

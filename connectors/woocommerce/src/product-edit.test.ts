@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ConnectorUnauthorizedError, CustomerServiceError, type ProductEditChange, type ProductEditTarget, type SyncContext } from '@tallyui/core';
+import { ConnectorUnauthorizedError, CustomerServiceError, ProductEditPricesChangedError, type ProductEditChange, type ProductEditTarget, type SyncContext } from '@tallyui/core';
 import { createWooCommerceConnector, woocommerceConnector } from './index';
 import { createWooProductEdit, wooProductEdit } from './product-edit';
 
@@ -100,16 +100,29 @@ describe('WooCommerce product prices', () => {
   });
 
   it('throws when a regular price write changed the sale price', async () => {
-    for (const sale_price of ['', '7.00']) {
-      const store = shop({ pushes: [saved({ ...product, regular_price: '12.50', sale_price })] });
+    const subMinor = { ...product, sale_price: '8.009' };
+    for (const { row, sale_price } of [
+      { row: product, sale_price: '' },
+      { row: product, sale_price: '7.00' },
+      { row: { ...product, date_on_sale_from: '2027-01-01' }, sale_price: '' },
+      { row: subMinor, sale_price: '8.00' },
+    ]) {
+      const store = shop({ row, pushes: [saved({ ...row, regular_price: '12.50', sale_price })] });
       const result = store.update(regular(1250));
-      await expect(result).rejects.toBeInstanceOf(CustomerServiceError);
-      await expect(result).rejects.toMatchObject({ code: 'server', message: 'The store changed the sale price; read the product again.' });
+      await expect(result).rejects.toBeInstanceOf(ProductEditPricesChangedError);
+      await expect(result).rejects.toMatchObject({ code: 'server', priceIds: ['sale_price'] });
       expect(store.posts).toHaveLength(1);
     }
     const current = { ...product, sale_price: '7.00' };
+    const changed = shop({ pushes: [stale(current), saved({ ...product, regular_price: '12.50' })] });
+    const result = changed.update(regular(1250));
+    await expect(result).rejects.toBeInstanceOf(ProductEditPricesChangedError);
+    await expect(result).rejects.toMatchObject({ code: 'server', priceIds: ['sale_price'] });
+    expect(changed.posts).toHaveLength(2);
     const resend = shop({ pushes: [stale(current), saved({ ...current, regular_price: '12.50' })] });
     expect((await resend.update(regular(1250))).status).toBe('saved');
+    const roundedUp = shop({ row: subMinor, pushes: [saved({ ...product, regular_price: '12.50', sale_price: '8.01' })] });
+    expect((await roundedUp.update(regular(1250))).status).toBe('saved');
     const rounded = shop({ row: { ...product, sale_price: '8.001' }, pushes: [saved({ ...product, regular_price: '12.50' })] });
     expect((await rounded.update(regular(1250))).status).toBe('saved');
   });
@@ -299,11 +312,11 @@ describe('WooCommerce product prices', () => {
   });
 
   it('throws when the saved price differs from the one sent', async () => {
-    for (const change of [regular(1250), sale(900), sale(null)]) {
+    for (const [change, id] of [[regular(1250), 'regular_price'], [sale(900), 'sale_price'], [sale(null), 'sale_price']] as const) {
       const store = shop({ pushes: [saved(product)] });
       const result = store.update(change);
-      await expect(result).rejects.toBeInstanceOf(CustomerServiceError);
-      await expect(result).rejects.toMatchObject({ code: 'server', message: 'The store saved a different price; read the product again.' });
+      await expect(result).rejects.toBeInstanceOf(ProductEditPricesChangedError);
+      await expect(result).rejects.toMatchObject({ code: 'server', priceIds: [id] });
       expect(store.posts).toHaveLength(1);
     }
   });
