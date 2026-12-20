@@ -11,6 +11,7 @@ import { useFormatMoney, useFormatWholeMoney } from '@tallyui/core';
 import type { GroupRow, PaymentRow, SalesFigures, TaxRow, WhereSoldRow } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { useRowChevronSize } from '../scale/sort-icon-size';
 import { Card } from '../ui/card';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { DonutRing } from './donut';
@@ -57,6 +58,7 @@ interface Share { label: string; value: number; text: string; note?: string; swa
 function ReportCard({ id, name, figure, onOpen, children }: {
   id: SalesCardId; name: string; figure: string; onOpen?: (card: SalesCardId) => void; children: ReactNode;
 }): JSX.Element {
+  const rowChevronSize = useRowChevronSize();
   const label = <Text className="text-base text-muted-foreground">{name}</Text>;
   const value = <Text testID={`card-${id}-figure`} className="text-base font-semibold text-foreground tabular-nums">{figure}</Text>;
   return (
@@ -68,7 +70,7 @@ function ReportCard({ id, name, figure, onOpen, children }: {
           {label}
           <View className="flex-row items-center gap-1">
             {value}
-            <ChevronRightIcon testID={`card-${id}-chevron`} size={16} className="text-muted-foreground" />
+            <ChevronRightIcon testID={`card-${id}-chevron`} size={rowChevronSize} className="text-muted-foreground" />
           </View>
         </Pressable>
       ) : (

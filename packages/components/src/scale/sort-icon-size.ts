@@ -8,3 +8,12 @@ export const SORT_ICON_UNITS = 3.5;
 export function useSortIconSize(): number {
   return SORT_ICON_UNITS * useScale().variables['--spacing'];
 }
+
+/** v2's row chevron is `<Icon name="chevronRight" />` at its default size, `size-4.5` (icon/index.tsx ICON_SIZE):
+ * 4.5 spacing units, so 18 px at Regular and following the density step. */
+export const ROW_CHEVRON_UNITS = 4.5;
+
+/** A row-ending chevron's px size at the current density step. */
+export function useRowChevronSize(): number {
+  return ROW_CHEVRON_UNITS * useScale().variables['--spacing'];
+}

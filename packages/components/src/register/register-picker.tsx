@@ -3,6 +3,7 @@ import { cn } from '@tallyui/theme';
 
 import { useIntlLocale, useT } from '../i18n';
 import { shortTime } from '../sale/since-text';
+import { useRowChevronSize } from '../scale/sort-icon-size';
 import { usePointer } from '../scale/use-pointer';
 import { Button } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
@@ -72,6 +73,7 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
   // v2's gate row is 36 px: Try again at Button sm height and Register guide at text height. A coarse pointer keeps both at 44 px.
   const coarse = usePointer() === 'coarse';
   const locale = useIntlLocale();
+  const rowChevronSize = useRowChevronSize();
   const showRows = !unreachable && registers.length > 0;
   const centreContent = !showRows;
   return (
@@ -148,7 +150,7 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
                 key={register.id}
                 testID={`register-picker-row-${register.id}`}
                 onPress={() => onPick(register.id)}
-                trailing={<ChevronRightIcon size={16} className="text-muted-foreground" />}
+                trailing={<ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" />}
               >
                 <Text numberOfLines={1} className="font-medium">{register.name}</Text>
                 {variant ? (

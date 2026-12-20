@@ -296,6 +296,20 @@ describe('CustomersList table', () => {
     }
   });
 
+  it("CS9: the row chevrons are v2's default icon, 4.5 spacing units (18 Regular, 22.5 Spacious)", () => {
+    for (const [scale, width] of [[undefined, '18'], ['spacious', '22.5']] as const) {
+      const list = <CustomersList {...props({ onOpen: vi.fn() })} />;
+      render(scale ? <ScaleProvider scale={scale}>{list}</ScaleProvider> : list);
+      const icons = row('ada').querySelectorAll('svg');
+      expect(icons[icons.length - 1].getAttribute('width')).toBe(width);
+      cleanup();
+      const table = <CustomersList {...props({ layout: 'table', onOpen: vi.fn() })} />;
+      render(scale ? <ScaleProvider scale={scale}>{table}</ScaleProvider> : table);
+      expect(screen.getByTestId('customers-list-open-ada').querySelector('svg')?.getAttribute('width')).toBe(width);
+      cleanup();
+    }
+  });
+
   it('formats the creation date in the app language by default', () => {
     render(<I18nProvider locale="de"><CustomersList {...props({ customers: [dan], layout: 'table' })} /></I18nProvider>);
     const date = new Date(dan.createdAt!);

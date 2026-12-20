@@ -11,7 +11,7 @@ import en from '../i18n/locales/en/components.json';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, VStack, IconButton, PlusIcon, ChevronRightIcon,
   ChevronDownIcon, ChevronUpIcon, ListRow, Skeleton, skeletonCount } from '../ui';
 import { MinTargetBand } from '../scale/min-target';
-import { useSortIconSize } from '../scale/sort-icon-size';
+import { useRowChevronSize, useSortIconSize } from '../scale/sort-icon-size';
 import { usePointer } from '../scale/use-pointer';
 import { ProductImage } from './product-image';
 import { ProductTitle } from './product-title';
@@ -187,6 +187,7 @@ export function ProductTable({
   const [internalSort, setInternalSort] = useState(defaultSort);
   const [hoveredSort, setHoveredSort] = useState<string | null>(null);
   const sortIconSize = useSortIconSize();
+  const rowChevronSize = useRowChevronSize();
   const flexIds = useMemo(() => resolvedColumns.filter((column) => column.width === undefined).map((column) => column.id), [resolvedColumns]);
   const columnWidths = useColumnWidths(flexIds);
   const [resizing, setResizing] = useState(false);
@@ -249,7 +250,7 @@ export function ProductTable({
                         {...(listVariantPrices === 'range' ? { variantPrices: listVariantPrices, rangeSeparator: PHONE_PRICE_RANGE_SEPARATOR } : {})} />
                       <ProductStockBadge doc={item} showQuantity showAsOf={false} />
                     </View> : null}
-                    {onSelect ? <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View>
+                    {onSelect ? <View className="text-muted-foreground"><ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" /></View>
                       : resolvedColumns.filter((column) => column.listTrailing === true).map((column) => {
                         const cell = column.render(item);
                         return draws(cell) ? <View key={column.id} testID={'product-list-trailing-' + column.id}>{cell}</View> : null;
@@ -355,7 +356,7 @@ export function ProductTable({
                           accessibilityLabel={variations ? t('common.variations') : count > 0 ? t('pos_products.in_cart_count', { count }) : t('pos_products.add_to_cart')}
                           onPress={(event) => { event.stopPropagation?.(); onSelect!(item); }}>
                           {variations || count <= 0 ? <View className="text-muted-foreground">
-                            {variations ? <ChevronRightIcon size={18} className="text-muted-foreground" /> : <PlusIcon size={18} className="text-muted-foreground" />}</View> : null}
+                            {variations ? <ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" /> : <PlusIcon size={18} className="text-muted-foreground" />}</View> : null}
                           {!variations && cartQuantity ? <InCartBadge count={count} identity={key} testID={'product-row-in-cart-' + key} /> : null}
                           <MinTargetBand square />
                         </IconButton>

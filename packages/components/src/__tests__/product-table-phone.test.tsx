@@ -6,6 +6,7 @@ import { medusaConnector } from '@tallyui/connector-medusa';
 import { ProductPrice } from '../product/product-price';
 import { ProductTable, type ProductTableColumn, type ProductTableProps } from '../product/product-table';
 import { useProductsScreenColumns } from '../product/products-screen-columns';
+import { ScaleProvider } from '../scale/scale-provider';
 import { findFiber } from './fiber';
 
 // jsdom's window is 0x0. A mutable window lets tests seed the first frame from 1280.
@@ -125,6 +126,20 @@ describe('ProductTable phone layout', () => {
     unmount();
     renderTable({ layout: 'auto' });
     expect(within(screen.getByTestId('product-table-list')).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it("PP-T7b: a selectable phone row's chevron is v2's default icon, 4.5 spacing units (18 Regular, 22.5 Spacious)", () => {
+    renderTable({ layout: 'auto', onSelect: vi.fn() });
+    const regular = row('beanie').querySelectorAll('svg');
+    expect(regular[regular.length - 1].getAttribute('width')).toBe('18');
+    cleanup();
+    render(
+      <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}>
+        <ScaleProvider scale="spacious"><Table layout="auto" onSelect={vi.fn()} /></ScaleProvider>
+      </ConnectorProvider>,
+    );
+    const spacious = row('beanie').querySelectorAll('svg');
+    expect(spacious[spacious.length - 1].getAttribute('width')).toBe('22.5');
   });
 
   it("PP-T8: auto forwards layout events to the caller's onLayout", () => {
