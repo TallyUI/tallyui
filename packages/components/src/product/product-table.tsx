@@ -356,7 +356,7 @@ export function ProductTable({
                           accessibilityLabel={variations ? t('common.variations') : count > 0 ? t('pos_products.in_cart_count', { count }) : t('pos_products.add_to_cart')}
                           onPress={(event) => { event.stopPropagation?.(); onSelect!(item); }}>
                           {variations || count <= 0 ? <View className="text-muted-foreground">
-                            {variations ? <ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" /> : <PlusIcon size={18} className="text-muted-foreground" />}</View> : null}
+                            {variations ? <ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" /> : <PlusIcon size={rowChevronSize} className="text-muted-foreground" />}</View> : null}
                           {!variations && cartQuantity ? <InCartBadge count={count} identity={key} testID={'product-row-in-cart-' + key} /> : null}
                           <MinTargetBand square />
                         </IconButton>
