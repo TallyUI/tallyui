@@ -199,7 +199,7 @@ for (const size of sizes) {
     });
 
     test('RegisterPanel shows a paid out with its reason, and Undo hides it', async ({ page }) => {
-      await page.goto('/pos/register/panel');
+      await page.goto('/pos/register/panel?dialog=1');
       await expect(page.getByTestId('register-panel')).toBeVisible();
       await page.getByTestId('register-panel-paid-out').click();
       await page.getByTestId('movement-amount').fill('20');
@@ -220,10 +220,12 @@ for (const size of sizes) {
     });
 
     test("RegisterPanel side sheet head draws v2's cash-register glyph", async ({ page }) => {
-      await page.goto('/pos/register/panel?side=1');
+      await page.goto('/pos/register/panel');
       const mark = page.getByTestId('register-panel-mark');
       await expect(mark).toBeInViewport();
       await expect(page.getByTestId('register-panel-title')).toHaveText('Front counter');
+      await expect(page.getByTestId('register-panel-description')).toHaveText(/^Demo store · open since \d{2}:\d{2} · .+ · Cashier$/);
+      await expect(page.getByTestId('register-panel-opened-by')).toHaveCount(0);
       await expect(mark.locator('svg rect')).toHaveCount(0);
       await expect(mark.locator('svg path')).toHaveCount(2);
       await expect(mark.locator('svg path').first()).toHaveAttribute('d', /^M21 15h-2\.5/);

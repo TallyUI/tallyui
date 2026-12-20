@@ -140,7 +140,7 @@ const rows: {
     lg: true,
     maxHeight: { 360: 56, 1280: 56 },
     async open(page) {
-      await page.goto('/pos/register/panel');
+      await page.goto('/pos/register/panel?dialog=1');
       await settled(page.getByTestId('register-panel'));
     },
     row: (page) => page.getByTestId('register-panel-close'),

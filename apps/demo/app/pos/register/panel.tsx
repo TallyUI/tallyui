@@ -19,10 +19,11 @@ export default function RegisterPanelScreen() {
   const { register, ready } = useDemoRegister({ seed });
   const [open, setOpen] = useState(true);
   const [printed, setPrinted] = useState(false);
-  const { side, inline } = useLocalSearchParams<{ side?: string; inline?: string }>();
-  const sideProps = side === '1'
-    ? { presentation: 'side' as const, storeName: 'Demo store', openedBy: { name: 'Demo cashier' }, onPrintXReport: () => setPrinted(true) }
-    : {};
+  const { dialog, inline } = useLocalSearchParams<{ dialog?: string; inline?: string }>();
+  // v2 screens/v2/register.jpg: the panel is a right side sheet; ?dialog=1 keeps the centred dialog for the e2e that measure it.
+  const sideProps = dialog === '1'
+    ? {}
+    : { presentation: 'side' as const, storeName: 'Demo store', onPrintXReport: () => setPrinted(true) };
   return (
     <>
       <Stack.Screen options={{ title: 'RegisterPanel' }} />

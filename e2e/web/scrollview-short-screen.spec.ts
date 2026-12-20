@@ -54,7 +54,7 @@ test.describe('flex-1 ScrollViews on a short landscape screen (640x360)', () => 
   });
 
   test('RegisterPanel, centred, keeps its body below the region top', async ({ page }) => {
-    await page.goto('/pos/register/panel');
+    await page.goto('/pos/register/panel?dialog=1');
     await expect(page.getByTestId('register-panel')).toBeVisible();
     await expect(page.getByTestId('register-panel-body')).toBeVisible();
     await expectScrollRegionUnclipped(page, 'register-panel-body', 'RegisterPanel');
