@@ -10,6 +10,7 @@ export function OptionChip({ label, on, dimmed = false, disabled = false, onPres
 }) {
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ selected: on, disabled }}
+      aria-selected={on}
       disabled={disabled} onPress={onPress}
       className={cn('h-ctl max-w-full flex-row items-center self-start rounded-full border px-3',
         on ? 'border-selected bg-selected' : 'border-border bg-card', (dimmed || disabled) && 'opacity-45')}>
