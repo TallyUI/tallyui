@@ -141,21 +141,42 @@ describe('productsScreenColumns', () => {
     expect(row('untracked').queryByTestId('product-variation-count')).toBeNull();
   });
 
+  const withOptions: TallyConnector = { ...medusaConnector, traits: { ...medusaConnector.traits,
+    product: { ...medusaProductTraits, hasVariants: (doc) => doc.id === 'many',
+      getVariantOptions: (doc) => doc.id === 'many' ? [
+        { name: 'Size', values: ['XS', 'S', 'M'] },
+        { name: 'Color', values: ['Gray', 'Purple'] },
+        { name: 'Empty', values: [] },
+      ] : [{ name: 'Size', values: ['XS'] }],
+    } } };
+
   it('Product lists each option group under the name, from getVariantOptions', () => {
-    const connector: TallyConnector = { ...medusaConnector, traits: { ...medusaConnector.traits,
-      product: { ...medusaProductTraits, hasVariants: (doc) => doc.id === 'many',
-        getVariantOptions: (doc) => doc.id === 'many' ? [
-          { name: 'Size', values: ['XS', 'S', 'M'] },
-          { name: 'Color', values: ['Gray', 'Purple'] },
-          { name: 'Empty', values: [] },
-        ] : [{ name: 'Size', values: ['XS'] }],
-      } } };
-    renderTable([many, untracked], connector);
+    renderTable([many, untracked], withOptions);
     expect(row('many').getAllByTestId('product-variant-option').map((line) => line.textContent))
       .toEqual(['Size: XS, S, M', 'Color: Gray, Purple']);
     expect(row('untracked').queryAllByTestId('product-variant-option')).toHaveLength(0);
     expect(renderedClasses(row('many').getByText('Size: ', { trim: false }))).toContain('text-muted-foreground');
     expect(renderedClasses(row('many').getByText('Size: ', { trim: false }))).toContain('text-xs');
+  });
+
+  it('Product shows each option value in text-primary and text-xs', () => {
+    renderTable([many], withOptions);
+    for (const value of ['XS', 'S', 'M']) {
+      const classes = renderedClasses(within(row('many').getAllByTestId('product-variant-option')[0]).getByText(value));
+      expect(classes).toContain('text-primary');
+      expect(classes).toContain('text-xs');
+    }
+  });
+
+  it('Product keeps option separators in the default foreground colour', () => {
+    renderTable([many], withOptions);
+    const separators = row('many').getAllByText(', ', { normalizer: (s) => s });
+    expect(separators).toHaveLength(3);
+    for (const separator of separators) {
+      const classes = renderedClasses(separator);
+      expect(classes).not.toContain('text-primary');
+      expect(classes).not.toContain('text-muted-foreground');
+    }
   });
 
   it('Product draws no option lines without getVariantOptions', () => {
