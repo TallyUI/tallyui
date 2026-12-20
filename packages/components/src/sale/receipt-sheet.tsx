@@ -107,14 +107,14 @@ function TemplateValue({ templates, templateId, onTemplateChange }:
   return (
     <Select value={current ? { value: current.id, label: current.title } : undefined}
       onValueChange={(option) => { if (option && option.value !== templateId) onTemplateChange?.(option.value); }}>
-      <SelectTrigger testID="receipt-template-select" accessibilityLabel={t('print_sheet.template')} className="h-11 w-full gap-2">
+      <SelectTrigger testID="receipt-template-select" accessibilityLabel={t('print_sheet.template')} className="min-h-12 w-full gap-2">
         <SelectValue placeholder={t('receipt.select_template')} className="shrink text-base text-foreground" numberOfLines={1} />
       </SelectTrigger>
       <SelectContent>
         {templates.map((template) => (
           <SelectItem key={template.id} value={template.id} label={template.title} disabled={template.disabled}
-            testID={`receipt-template-${template.id}`} className={cn('min-h-11', template.disabled && 'opacity-50')}>
-            <Text className="text-sm">{template.title}</Text>
+            testID={`receipt-template-${template.id}`} className={cn('min-h-12', template.disabled && 'opacity-50')}>
+            <Text className="text-base">{template.title}</Text>
           </SelectItem>
         ))}
       </SelectContent>
@@ -137,16 +137,16 @@ function PrinterValue({ printers, printerId, autoPrinterName, onPrinterChange }:
     <Select value={value} onValueChange={(option) => {
       if (option && option.value !== value.value) onPrinterChange?.(option.value === AUTO ? null : option.value);
     }}>
-      <SelectTrigger testID="receipt-printer-select" accessibilityLabel={t('print_sheet.printer')} className="h-11 w-full gap-2">
+      <SelectTrigger testID="receipt-printer-select" accessibilityLabel={t('print_sheet.printer')} className="min-h-12 w-full gap-2">
         <SelectValue placeholder={t('receipt.select_printer')} className="shrink text-base text-foreground" numberOfLines={1} />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={AUTO} label={t('common.auto')} testID="receipt-printer-auto" className="min-h-11">
-          <Text className="text-sm">{t('common.auto')}</Text>
+        <SelectItem value={AUTO} label={t('common.auto')} testID="receipt-printer-auto" className="min-h-12">
+          <Text className="text-base">{t('common.auto')}</Text>
         </SelectItem>
         {printers.map((printer) => (
-          <SelectItem key={printer.id} value={printer.id} label={labelOf(printer)} testID={`receipt-printer-${printer.id}`} className="min-h-11">
-            <Text className="text-sm">{labelOf(printer)}</Text>
+          <SelectItem key={printer.id} value={printer.id} label={labelOf(printer)} testID={`receipt-printer-${printer.id}`} className="min-h-12">
+            <Text className="text-base">{labelOf(printer)}</Text>
           </SelectItem>
         ))}
       </SelectContent>
@@ -337,7 +337,7 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
           ) : null}
           <Button className="h-11" testID="receipt-print-button" onPress={onPrint} disabled={printing}
             accessibilityState={{ disabled: printing, busy: printing }}>
-            {printing ? <Loader size="sm" /> : <PrinterIcon size={16} className="text-primary-foreground" />}
+            {printing ? <Loader size="sm" /> : <PrinterIcon size={18} className="text-primary-foreground" />}
             <Text>{printed ? t('receipt.print_again') : printLabel ?? t('receipt.print_receipt')}</Text>
           </Button>
         </DialogFooter>

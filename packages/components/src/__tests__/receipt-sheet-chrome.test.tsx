@@ -1,8 +1,9 @@
 import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { PortalHost } from '@tallyui/primitives';
 import { ReceiptSheet } from '../sale';
+import { PrinterIcon } from '../ui/icon/printer-icon';
 import { SelectValue } from '../ui/select';
 import { Text } from '../ui/text';
 import { findFiber, renderedClasses } from './fiber';
@@ -70,6 +71,37 @@ describe('ReceiptSheet chrome', () => {
       </>,
     );
     expect(renderedClasses(screen.getByTestId('print-sheet-template').parentElement!)).toContain('gap-2');
+  });
+
+  it('RECEIPT-SWITCHER-48: both selects have 48 px triggers and items, base-size labels and an 18 px Print icon', () => {
+    render(
+      <>
+        <ReceiptSheet open onOpenChange={vi.fn()} onPrint={vi.fn()}
+          templates={[{ id: 'a', title: 'Default' }, { id: 'b', title: 'Gift' }]} templateId="a"
+          printers={[{ id: 'p1', name: 'Front' }]}>{null}</ReceiptSheet>
+        <PortalHost />
+      </>,
+    );
+    for (const [triggerId, items] of [
+      ['receipt-template-select', [['receipt-template-a', 'Default'], ['receipt-template-b', 'Gift']]],
+      ['receipt-printer-select', [['receipt-printer-auto', 'Auto'], ['receipt-printer-p1', 'Front']]],
+    ] as const) {
+      const trigger = screen.getByTestId(triggerId);
+      const classes = renderedClasses(trigger);
+      expect(classes).toContain('min-h-12');
+      expect(classes).not.toContain('h-11');
+      fireEvent.click(trigger);
+      for (const [id, label] of items) {
+        const item = screen.getByTestId(id);
+        expect(renderedClasses(item)).toContain('min-h-12');
+        const text = findFiber(within(item).getByText(label), (fiber) => fiber.type === Text);
+        expect(text?.memoizedProps?.className).toContain('text-base');
+        expect(text?.memoizedProps?.className).not.toContain('text-sm');
+      }
+      fireEvent.click(screen.getByTestId(items[0][0]));
+    }
+    const svg = screen.getByTestId('receipt-print-button').querySelector('svg')!;
+    expect(findFiber(svg, (fiber) => fiber.type === PrinterIcon)?.memoizedProps?.size).toBe(18);
   });
 
   it("RECEIPT-KEY-INK: keys are v2's muted 13 px property keys in a 128 px column; values are 14 px", () => {

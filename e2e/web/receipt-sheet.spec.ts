@@ -106,6 +106,8 @@ test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
       const row = page.getByTestId('print-sheet-template');
       const rowBox = (await row.boundingBox())!;
       const trigger = (await row.getByTestId('receipt-template-select').boundingBox())!;
+      // v2's template-switcher.tsx uses min-h-12 for the trigger.
+      expect(Math.abs(trigger.height - 48)).toBeLessThanOrEqual(1);
       // v2's w-32 key column and 12 px gap start the value 140 px right of the key, as in the shot.
       expect(Math.abs(trigger.x - rowBox.x - (128 + 12))).toBeLessThanOrEqual(2);
       const key = row.getByText('Template');
