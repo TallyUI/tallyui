@@ -182,8 +182,8 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
             {analysis.detectedAsScan ? (
               <>
                 <View className="min-h-9 flex-row items-center gap-2">
-                  <CheckIcon className="text-success" />
-                  <Text testID="barcode-test-headline" className="flex-1 text-base font-medium text-foreground">{t('barcode_scanning.detected', { code: analysis.code })}</Text>
+                  <CheckIcon className="shrink-0 text-success" />
+                  <Text testID="barcode-test-headline" className="min-w-0 flex-1 wrap-anywhere text-base font-medium text-foreground">{t('barcode_scanning.detected', { code: analysis.code })}</Text>
                 </View>
                 <Text testID="barcode-test-detail" className="text-sm text-muted-foreground">
                   {t('barcode_scanning.detected_detail', { avg, threshold: values.threshold })}

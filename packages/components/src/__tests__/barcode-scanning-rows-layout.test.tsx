@@ -373,4 +373,26 @@ describe('BarcodeScanningSettings flat sections', () => {
     expect(recentTokens).toEqual(expect.arrayContaining(['text-base', 'font-medium', 'text-foreground']));
     expect(recentTokens).not.toContain('text-sm');
   });
+
+  it('(BF6) a long unbroken code may shrink and break in the headline, and the check icon keeps its width', () => {
+    const code = '1234567890123456789012345678901234567890';
+    render(
+      <BarcodeScanningSettings values={values} onChange={vi.fn()}
+        sound={{
+          values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
+          onChange: vi.fn(), onTest: vi.fn(),
+        }}
+        inputSources={{
+          profiles: [], controls: { hid: device, serial: device }, onRemove: vi.fn(), onOpenGuide: vi.fn(),
+        }}
+        test={{
+          analysis: { ...scan, code, raw: code }, keys: ['0', '1', '2', '3', 'Enter'], history: [scan], onOpenTroubleshooting: vi.fn(),
+        }} />,
+    );
+    const headline = screen.getByTestId('barcode-test-headline');
+    const headlineTokens = headline.getAttribute('data-class')?.split(' ');
+    expect(headlineTokens).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'wrap-anywhere']));
+    const iconTokens = headline.parentElement?.firstElementChild?.getAttribute('class')?.split(' ');
+    expect(iconTokens).toContain('shrink-0');
+  });
 });
