@@ -187,11 +187,11 @@ export function DisplaySettings({ settings, setSetting, className, variant = 'ca
                         value={id} testID={`settings-theme-${id}`} aria-label={label}
                         className={cn(
                           'flex-1 items-center justify-center gap-1 rounded-lg border px-2 py-3 web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring',
-                          theme === id ? 'border-primary bg-selected' : 'border-border bg-card web:hover:bg-accent',
+                          theme === id ? 'border-primary bg-muted' : 'border-border bg-card web:hover:bg-accent',
                         )}
                       >
                         <Glyph size={18} className="text-foreground" />
-                        <Text className="text-center text-sm font-semibold text-foreground">{label}</Text>
+                        <Text className="text-center text-base font-medium text-foreground">{label}</Text>
                         <Text className="text-center text-xs text-muted-foreground">{description}</Text>
                       </RadioGroupPrimitive.Item>
                     </View>
