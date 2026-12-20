@@ -109,6 +109,11 @@ describe('OpenSaleTabs', () => {
     expect(renderedClassName(chip)).toContain('bg-success/15');
     expect(renderedClassName(chip)).not.toContain('bg-warning');
     expect(renderedClassName(chip)).not.toContain('bg-info');
+    const dot = renderedClasses(chip.children[0]);
+    expect(dot).toContain('bg-success');
+    expect(dot).toContain('h-1.5');
+    expect(dot).not.toContain('bg-info');
+    expect(dot).not.toContain('bg-warning');
   });
 
   it('OT3: awaiting store takes precedence over the receipt', () => {
