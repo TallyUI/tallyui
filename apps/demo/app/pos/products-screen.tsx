@@ -1,11 +1,11 @@
-// WCPOS v2's Products screen read columns (productsScreenColumns), including option lines, on five Medusa products: tracked, out of stock,
+// WCPOS v2's Products screen read columns (productsScreenColumns), including option lines and v2's disabled row chevron (read-only), on five Medusa products: tracked, out of stock,
 // untracked, on sale and with several variants.
 // Toolbar (R7b) includes v2's search field, In Stock, On Sale and Category pills, and a "Showing N of M" footer with v2's sync button. v2's
 // Featured and Brands pills are left out because Medusa has no featured flag or brands. The Tags pill reads Medusa's product tags.
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useNavigation } from 'expo-router';
-import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, ProductTable, SearchInput, useProductsScreenColumns, useT } from '@tallyui/components';
+import { ChevronRightIcon, DEFAULT_PRODUCT_FILTERS, IconButton, ProductFilterBar, ProductTable, SearchInput, useProductsScreenColumns, useT, type ProductTableColumn } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, resolvePrice, useProductTraits, type TallyConnector } from '@tallyui/core';
 import { hasTerm, inCategory, listCategories, listTermGroups, searchProducts, type ProductSort } from '@tallyui/pos';
@@ -57,6 +57,17 @@ function Table() {
   const phone = width < 768 || height < 480; // v2's useIsPhone
   const traits = useProductTraits();
   const columns = useProductsScreenColumns();
+  // v2's actions column (60 px, no head label): its muted chevron opens the product. This screen is read-only, so the
+  // chevron is drawn disabled, as v2 draws it for a cashier who cannot edit products; /pos/products-edit opens a sheet.
+  const openColumn = useMemo<ProductTableColumn>(() => ({
+    id: 'open', header: t('common.actions'), hideHeader: true, width: 60, align: 'center',
+    render: (doc) => (
+      <IconButton size="sm" disabled testID={'products-open-' + doc.id} accessibilityLabel={'Open ' + doc.title}>
+        <View className="text-muted-foreground"><ChevronRightIcon size={18} className="text-muted-foreground" /></View>
+      </IconButton>
+    ),
+  }), [t]);
+  const tableColumns = useMemo(() => [...columns, openColumn], [columns, openColumn]);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(DEFAULT_PRODUCT_FILTERS);
   const [category, setCategory] = useState<string | undefined>();
@@ -90,7 +101,7 @@ function Table() {
       {/* v2's ground.ts uses PHONE p-4 and surface.tsx draws the phone card edge to edge. */}
       <View testID="products-card" className={`flex-1 overflow-hidden border-border bg-card ${phone ? 'border-t' : 'mx-3 rounded-lg border'}`}>
         {/* v2 draws touch rows on a phone. Its phone rows read the range when variant prices differ. */}
-        <ProductTable items={shown} columns={columns} defaultSort={DEFAULT_SORT} resizableColumns layout="auto" listVariantPrices="range" />
+        <ProductTable items={shown} columns={tableColumns} defaultSort={DEFAULT_SORT} resizableColumns layout="auto" listVariantPrices="range" />
       </View>
       <View className={`flex-row items-center justify-end gap-1 ${phone ? 'p-4' : 'p-3'}`}>
         <Text testID="products-showing" className="text-sm text-muted-foreground">
