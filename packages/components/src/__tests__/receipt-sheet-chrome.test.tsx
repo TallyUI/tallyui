@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { PortalHost } from '@tallyui/primitives';
 import { ReceiptSheet } from '../sale';
@@ -8,14 +8,16 @@ import { SelectValue } from '../ui/select';
 import { Text } from '../ui/text';
 import { findFiber, renderedClasses } from './fiber';
 
+const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Animated: { ...rn.Animated, View: withClass(rn.Animated.View) } };
+  return { ...rn, View: withClass(rn.View), Animated: { ...rn.Animated, View: withClass(rn.Animated.View) }, useWindowDimensions: () => dimensions };
 });
 
+beforeEach(() => { Object.assign(dimensions, { width: 1280, height: 800 }); });
 afterEach(() => cleanup());
 
 function renderSheet() {
@@ -102,6 +104,35 @@ describe('ReceiptSheet chrome', () => {
     }
     const svg = screen.getByTestId('receipt-print-button').querySelector('svg')!;
     expect(findFiber(svg, (fiber) => fiber.type === PrinterIcon)?.memoizedProps?.size).toBe(18);
+  });
+
+  it('RECEIPT-PHONE-STACKED-KEYS: Template and Printer keys stack above their fields only on a phone', () => {
+    const sheet = (
+      <>
+        <ReceiptSheet open onOpenChange={vi.fn()} onPrint={vi.fn()}
+          templates={[{ id: 'a', title: 'Default' }, { id: 'b', title: 'Gift' }]} templateId="a"
+          printers={[{ id: 'p1', name: 'Front' }]}>{null}</ReceiptSheet>
+        <PortalHost />
+      </>
+    );
+    const rows = [['print-sheet-template', 'Template'], ['print-sheet-printer', 'Printer']] as const;
+    Object.assign(dimensions, { width: 390, height: 844 });
+    render(sheet);
+    for (const [id, label] of rows) {
+      const classes = renderedClasses(screen.getByTestId(id));
+      expect(classes).not.toContain('flex-row');
+      expect(classes).toContain('gap-1');
+      const key = findFiber(screen.getByText(label), (fiber) => fiber.type === Text);
+      expect(key!.memoizedProps!.className).not.toContain('w-32');
+    }
+    cleanup();
+    Object.assign(dimensions, { width: 1280, height: 800 });
+    render(sheet);
+    for (const [id, label] of rows) {
+      expect(renderedClasses(screen.getByTestId(id))).toContain('flex-row');
+      const key = findFiber(screen.getByText(label), (fiber) => fiber.type === Text);
+      expect(key!.memoizedProps!.className).toContain('w-32');
+    }
   });
 
   it("RECEIPT-KEY-INK: keys are v2's muted 13 px property keys in a 128 px column; values are 14 px", () => {

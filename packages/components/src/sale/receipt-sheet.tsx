@@ -17,6 +17,7 @@ import { PrinterIcon } from '../ui/icon/printer-icon';
 import { Loader } from '../ui/loader';
 import { Text } from '../ui/text';
 import { useT } from '../i18n';
+import { useIsPhone } from '../lib/use-is-phone';
 
 export interface ReceiptSheetTemplate {
   id: string;
@@ -89,12 +90,13 @@ function SheetRow({ testID, label, children }: { testID: string; label: string; 
   );
 }
 
-/** v2's muted property key in a 128 px (`w-32`) column, with the value filling the rest. */
+/** As in v2's PropertyRow, the muted key stacks over the value on a phone and takes a 128 px column otherwise. */
 function KeyRow({ testID, label, children }: { testID: string; label: string; children: ReactNode }) {
+  const phone = useIsPhone();
   return (
-    <View testID={testID} className="min-h-11 flex-row items-center gap-3">
-      <Text className="w-32 shrink-0 text-sm text-muted-foreground">{label}</Text>
-      <View className="min-w-0 flex-1">{children}</View>
+    <View testID={testID} className={phone ? 'gap-1 py-1' : 'min-h-11 flex-row items-center gap-3'}>
+      <Text className={phone ? 'text-sm text-muted-foreground' : 'w-32 shrink-0 text-sm text-muted-foreground'}>{label}</Text>
+      <View className={phone ? 'min-w-0' : 'min-w-0 flex-1'}>{children}</View>
     </View>
   );
 }

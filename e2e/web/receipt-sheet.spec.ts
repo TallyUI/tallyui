@@ -108,9 +108,15 @@ test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
       const trigger = (await row.getByTestId('receipt-template-select').boundingBox())!;
       // v2's template-switcher.tsx uses min-h-12 for the trigger.
       expect(Math.abs(trigger.height - 48)).toBeLessThanOrEqual(1);
-      // v2's w-32 key column and 12 px gap start the value 140 px right of the key, as in the shot.
-      expect(Math.abs(trigger.x - rowBox.x - (128 + 12))).toBeLessThanOrEqual(2);
       const key = row.getByText('Template');
+      if (size.width === 1280) {
+        // v2's w-32 key column and 12 px gap start the value 140 px right of the key, as in the shot.
+        expect(Math.abs(trigger.x - rowBox.x - (128 + 12))).toBeLessThanOrEqual(2);
+      } else {
+        expect(Math.abs(trigger.x - rowBox.x)).toBeLessThanOrEqual(2);
+        const keyBox = (await key.boundingBox())!;
+        expect(keyBox.y + keyBox.height).toBeLessThanOrEqual(trigger.y);
+      }
       await expect(key).toHaveCSS('font-weight', '400');
       expect(await key.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(13, 1);
       expect(Math.abs(trigger.x + trigger.width - rowBox.x - rowBox.width)).toBeLessThanOrEqual(2);
@@ -178,9 +184,13 @@ test.describe('ReceiptSheet edges (receipt.jpg)', () => {
         const title = Array.from(sheet.querySelectorAll('*')).find(
           (child) => child.childElementCount === 0 && child.textContent === 'Receipt',
         )!;
+        const printerKey = Array.from(part('print-sheet-printer').querySelectorAll('*')).find(
+          (child) => child.childElementCount === 0 && child.textContent === 'Printer',
+        )!;
         const footer = part('receipt-footer');
         return {
           sheet: box(sheet), title: box(title), template: box(part('print-sheet-template')), well: box(part('receipt-preview')),
+          printerRow: box(part('print-sheet-printer')), printerKey: box(printerKey),
           templateSelect: box(part('receipt-template-select')), printerSelect: box(part('receipt-printer-select')),
           footer: box(footer), print: box(part('receipt-print-button')),
           buttons: Array.from(footer.querySelectorAll('[role="button"]')).map(box),
@@ -205,7 +215,13 @@ test.describe('ReceiptSheet edges (receipt.jpg)', () => {
       const lowest = Math.max(...m.buttons.map((b) => b.y + b.height));
       expect(Math.abs(s.y + s.height - lowest - 16)).toBeLessThanOrEqual(2);
       for (const b of m.buttons) expect(Math.abs(b.height - 44)).toBeLessThanOrEqual(1);
-      expect(Math.abs(m.printerSelect.y - (m.templateSelect.y + m.templateSelect.height) - 8)).toBeLessThanOrEqual(2);
+      if (size.width < 768) {
+        // Below v2's 768 px phone breakpoint, PropertyRow stacks the key over its field.
+        expect(Math.abs(m.printerRow.y - (m.template.y + m.template.height) - 8)).toBeLessThanOrEqual(2);
+        expect(m.printerKey.y + m.printerKey.height).toBeLessThanOrEqual(m.printerSelect.y + 1);
+      } else {
+        expect(Math.abs(m.printerSelect.y - (m.templateSelect.y + m.templateSelect.height) - 8)).toBeLessThanOrEqual(2);
+      }
     });
   }
 });
