@@ -34,6 +34,14 @@ describe('POSLayout phone tab bar height', () => {
     }
   });
 
+  it("each tab icon is v2's 18 px", () => {
+    for (const id of ['pos-tab-products', 'pos-tab-cart']) {
+      const svg = screen.getByTestId(id).querySelector('svg');
+      expect(svg?.getAttribute('width')).toBe('18');
+      expect(svg?.getAttribute('height')).toBe('18');
+    }
+  });
+
   it("the tablist keeps v2's 8 px", () => {
     expect(screen.getByRole('tablist').getAttribute('data-class')?.split(/\s+/)).toContain('py-2');
   });

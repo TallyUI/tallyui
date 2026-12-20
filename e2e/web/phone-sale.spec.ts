@@ -18,6 +18,8 @@ test.describe('Phone sale at 390x844', () => {
     expect(box!.height).toBeGreaterThanOrEqual(62);
     expect(box!.height).toBeLessThanOrEqual(66);
     const iconBox = await page.getByTestId('pos-tab-products').locator('svg').first().boundingBox();
+    expect(iconBox!.width).toBe(18);
+    expect(iconBox!.height).toBe(18);
     expect(iconBox!.y - box!.y).toBeGreaterThanOrEqual(11);
     expect(iconBox!.y - box!.y).toBeLessThanOrEqual(15);
 

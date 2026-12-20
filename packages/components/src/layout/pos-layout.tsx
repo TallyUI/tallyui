@@ -134,6 +134,7 @@ export function POSLayout({
       ) : tabBar === 'bottom' ? (
         // v2's phone tab bar (apps/main/components/pos-phone-tab-bar.tsx). Both panes stay mounted, as v2's
         // `lazy: false` keeps both tabs: the scan handler lives in Products and the cart keeps its state.
+        // The icons use v2's default 18 px Icon size (`size-4.5`).
         // Each tab's `py-1` keeps the bar at v2's ~64 px (sale-phone.jpg).
         <>
           <View className="flex-1">
@@ -152,7 +153,7 @@ export function POSLayout({
                     testID={tab === 'browse' ? 'pos-tab-products' : 'pos-tab-cart'} className="flex-1 items-center gap-1 py-1"
                     {...spacePressProps(choose)}>
                     <View className="relative">
-                      <Icon size={20} className={tone} />
+                      <Icon size={18} className={tone} />
                       {tab === 'cart' && cartCount !== undefined && cartCount > 0 ? (
                         <InCartBadge count={cartCount} testID="pos-tab-cart-count" className="absolute -top-2 left-3" />
                       ) : null}
