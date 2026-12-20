@@ -998,6 +998,36 @@ describe('Price column', () => {
   });
 });
 
+describe('head, total and footer ink (REFUND-HEAD-CAPTION)', () => {
+  it('RH1: draws the six column heads as captions above a hairline', () => {
+    renderForm();
+    const head = screen.getByText('Product').parentElement!;
+    expect(renderedClasses(head)).toEqual(expect.arrayContaining(['border-b', 'border-border', 'pb-2']));
+    for (const label of ['Product', 'Price', 'Qty', 'Refund Qty', 'Refund Amount', 'Restock']) {
+      expect(renderedClasses(screen.getByText(label))).toEqual(expect.arrayContaining([
+        'text-xs', 'uppercase', 'tracking-wide', 'font-medium', 'text-muted-foreground',
+      ]));
+    }
+  });
+
+  it('RH2: draws a hairline above Refund Total', () => {
+    renderForm();
+    const total = screen.getByTestId('refund-total').parentElement!;
+    expect(renderedClasses(total)).toEqual(expect.arrayContaining(['border-t', 'border-border', 'pt-2']));
+  });
+
+  it('RH3: aligns Cancel before Process Refund on the right under a full-width rule', () => {
+    renderForm();
+    const cancel = screen.getByTestId('refund-cancel');
+    const row = cancel.parentElement!;
+    expect(renderedClasses(row)).toEqual(expect.arrayContaining([
+      'justify-end', 'border-t', 'border-border', 'pt-4', '-mx-6', 'px-6',
+    ]));
+    const submit = within(row).getByTestId('refund-submit');
+    expect(cancel.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe('unrounded basis', () => {
   const order = {
     lines: [{

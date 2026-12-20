@@ -83,7 +83,8 @@ const rows: {
   },
   {
     name: 'refund-actions',
-    maxHeight: { 360: 40, 1280: 40 },
+    // 40 px buttons + v2's DialogFooter rule (1 px border, 16 px pt-4); a wrapped label still adds ~20 px.
+    maxHeight: { 360: 57, 1280: 57 },
     open: openRefund,
     row: (page) => page.getByTestId('refund-cancel').locator('..'),
   },
