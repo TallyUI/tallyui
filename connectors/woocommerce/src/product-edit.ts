@@ -148,7 +148,7 @@ export function createWooProductEdit(options?: { newId?: () => string }): Produc
       const decision = decideProductEdit(change, fresh?.snapshot ?? null);
       if ('status' in decision) return decision;
       if (!fresh?.uuid || !fresh.revision || (change.field !== 'basePrice' && change.field !== 'salePrice')) throw failed('unexpected write decision');
-      const invalid = { status: 'refused', code: 'invalid', message: 'The sale price must be lower than the regular price.' } as const;
+      const invalid = { status: 'refused', code: 'invalid', reason: 'sale_not_below_regular', message: 'The sale price must be lower than the regular price.' } as const;
       if (saleNotBelowRegular(change, fresh)) return invalid;
       const { store, uuid, revision } = fresh;
       const { decimals, iso, collection, basis } = store;

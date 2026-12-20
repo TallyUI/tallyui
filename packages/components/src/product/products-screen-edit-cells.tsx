@@ -26,7 +26,8 @@ export function productEditNoticeText(t: ReturnType<typeof useT>, notice: Produc
     case 'refused':
       if (notice.code === 'forbidden') return t('product_edit.notice_forbidden');
       if (notice.code === 'not_found') return t('product_edit.notice_not_found');
-      return t('product_edit.notice_refused');
+      if (notice.reason === 'sale_not_below_regular') return t('product_edit.notice_sale_not_below_regular');
+      return notice.message || t('product_edit.notice_refused');
     case 'read_failed': return t('product_edit.notice_read_failed');
     case 'unconfirmed': return notice.error instanceof ProductEditPricesChangedError ? notice.error.message
       : t('product_edit.notice_unconfirmed');

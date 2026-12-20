@@ -287,6 +287,18 @@ describe('Products screen inline editing', () => {
     expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'forbidden', field }, describe)).toBe('This store does not let you edit products.');
     expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'not_found', field }, describe)).toBe('This product is no longer in the store.');
     expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field }, describe)).toBe('The store refused this value. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field, reason: 'sale_not_below_regular' }, describe))
+      .toBe('The sale price must be lower than the regular price. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field, reason: 'sale_not_below_regular', message: 'Sale price too high.' }, describe))
+      .toBe('The sale price must be lower than the regular price. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field, message: 'Too many decimal places.' }, describe))
+      .toBe('Too many decimal places.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field, message: '' }, describe))
+      .toBe('The store refused this value. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'forbidden', field, message: 'Access denied.' }, describe))
+      .toBe('This store does not let you edit products.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'not_found', field, message: 'Missing product.' }, describe))
+      .toBe('This product is no longer in the store.');
     expect(productEditNoticeText(englishT(), { kind: 'read_failed', field, error: new Error() }, describe)).toBe('Could not read this product from the store.');
     const error = new ProductEditPricesChangedError(['regular']);
     expect(productEditNoticeText(englishT(), { kind: 'unconfirmed', field, error }, describe)).toBe(error.message);

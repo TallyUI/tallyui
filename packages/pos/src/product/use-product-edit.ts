@@ -7,7 +7,7 @@ export type ProductEditPhase = 'idle' | 'reading' | 'open' | 'saving';
 /** `key` names the meta key on a notice that a meta commit ends in; every other notice leaves it off. */
 export type ProductEditNotice =
   | { kind: 'conflict' | 'already'; field: ProductEditField; key?: string; snapshot: ProductEditSnapshot }
-  | { kind: 'refused'; field: ProductEditField; key?: string; code: 'invalid' | 'forbidden' | 'not_found' }
+  | { kind: 'refused'; field: ProductEditField; key?: string; code: 'invalid' | 'forbidden' | 'not_found'; message?: string; reason?: 'sale_not_below_regular' }
   | { kind: 'read_failed'; field: ProductEditField; key?: string; error: unknown }
   | { kind: 'unconfirmed'; field: ProductEditField; key?: string; error: unknown };
 
@@ -193,7 +193,11 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         void settle(key, { phase: 'saving', snapshot: entry.snapshot, notice: null, field, ...tag }, 'unconfirmed', async () => {
           const result = await productEdit.update(context, target, change);
           if (result.status === 'refused') {
-            return { phase: 'open', snapshot: entry.snapshot, notice: { kind: 'refused', field, ...tag, code: result.code } };
+            return { phase: 'open', snapshot: entry.snapshot, notice: {
+              kind: 'refused', field, ...tag, code: result.code,
+              ...(result.message !== undefined ? { message: result.message } : {}),
+              ...(result.reason !== undefined ? { reason: result.reason } : {}),
+            } };
           }
           const { status, snapshot } = result;
           return { phase: 'open', snapshot, notice: status === 'saved' ? null : { kind: status, field, ...tag, snapshot } };

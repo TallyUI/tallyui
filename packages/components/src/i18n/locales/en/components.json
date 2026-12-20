@@ -1311,6 +1311,7 @@
 	"product_edit.notice_forbidden": "This store does not let you edit products.",
 	"product_edit.notice_not_found": "This product is no longer in the store.",
 	"product_edit.notice_refused": "The store refused this value. Nothing was saved.",
+	"product_edit.notice_sale_not_below_regular": "The sale price must be lower than the regular price. Nothing was saved.",
 	"product_edit.notice_read_failed": "Could not read this product from the store.",
 	"product_edit.notice_unconfirmed": "The store did not confirm the change. Check it in the store before trying again.",
 	"product_edit.basis_currency_inclusive": "Price in {currency}, including tax",

@@ -428,7 +428,7 @@ The phases are `idle`, `reading`, `open` and `saving`. A commit ends in one of t
 | Saved | `open`, the store's new snapshot | `null` |
 | The store changed since the read | `open`, the store's fresh snapshot; nothing was written | `{ kind: 'conflict', field, snapshot }` |
 | The store already had the value | `open`, the store's snapshot; nothing was written | `{ kind: 'already', field, snapshot }` |
-| Refused | `open`, the snapshot it had | `{ kind: 'refused', field, code }`, where `code` is `invalid`, `forbidden` or `not_found` |
+| Refused | `open`, the snapshot it had | `{ kind: 'refused', field, code }`, where `code` is `invalid`, `forbidden` or `not_found`; plus the connector's `message` and `reason` when it sent them |
 | The write threw, or no answer within 15 seconds | `idle`, no snapshot | `{ kind: 'unconfirmed', field, error }` |
 
 A read that finds no product ends `idle` with `{ kind: 'refused', field, code: 'not_found' }`. A read that throws, or gets no answer within 15 seconds, ends `idle` with `{ kind: 'read_failed', field, error }`. An answer that arrives after the 15 seconds, or after the component unmounts, is ignored. Every notice a meta commit ends in also carries that commit's `key`; no other notice has one.

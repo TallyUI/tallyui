@@ -23,7 +23,7 @@ const sale = (to: number | null): ProductEditChange => ({ field: 'salePrice', fr
 const snapshot = (basePrice: number, salePrice: number | null) => ({
   basePrice: { ...basis, amount: basePrice }, salePrice: { ...basis, amount: salePrice },
 });
-const invalid = { status: 'refused', code: 'invalid', message: 'The sale price must be lower than the regular price.' };
+const invalid = { status: 'refused', code: 'invalid', reason: 'sale_not_below_regular', message: 'The sale price must be lower than the regular price.' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const saved = (document: Row) => json(200, { document, currentRevision: 'rev3' });
 const stale = (current: Row, currentRevision = 'rev2') => json(409, { code: 'woo_rxdb_sync_conflict', current, currentRevision });
