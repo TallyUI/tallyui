@@ -77,6 +77,33 @@ test('(h4) the title and its close button stay above the tabs on JSON, and the c
   await expect(page).toHaveURL(/\/pos\/?$/);
 });
 
+test('(h5) the payment sits under the totals as v2: Cash, its amount, Captured, then Paid in full', async ({ page }) => {
+  const payments = page.getByTestId('order-detail-payments');
+  await expect(payments.getByText('Payment', { exact: true })).toBeVisible();
+  const row = payments.getByTestId('order-detail-payment-0');
+  await expect(row.getByText('Cash', { exact: true })).toBeVisible();
+  await expect(row.getByText('$113.62', { exact: true })).toBeVisible();
+  await expect(row.getByText('Captured', { exact: true })).toBeVisible();
+  await expect(payments.getByTestId('order-detail-paid-in-full')).toHaveText('Paid in full');
+  const totals = (await page.getByTestId('order-detail-totals').boundingBox())!;
+  const box = (await payments.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(totals.y + totals.height);
+});
+
+test('(shots) the payment section, light and dark', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/pos/order-detail');
+    const payments = page.getByTestId('order-detail-payments');
+    await payments.scrollIntoViewIfNeeded();
+    await expect(payments).toBeVisible();
+    await page.screenshot({
+      path: parityShot(`docs/v2-parity/screens/tallyui/order-detail/tallyui-order-detail-payments-${colorScheme}.jpg`),
+      type: 'jpeg', quality: 70,
+    });
+  }
+});
+
 test('(shots) the head, light and dark', async ({ page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });

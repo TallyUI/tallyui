@@ -38,7 +38,7 @@ An empty grid or table draws `EmptyState`, as v2's products screen does. With no
 | `currency` | `string` | required | Currency used for catalogue entries, variant prices, and price sorting |
 | `onSelect` | `(entry: CatalogueEntry<Doc>) => void` | required | Receives the selected product and variant with the nearest ConnectorProvider's stock overlay applied to a copy |
 | `statusText` | `string` | --- | Status line text; a search appends the number of matching results |
-| `statusAccessory` | `ReactNode` | --- | Content at the end of the status line; renders the row even without `statusText` |
+| `statusAccessory` | `ReactNode` | --- | Content at the end of the status line; renders the row even without `statusText`; a value that draws nothing (an empty array or fragment, a boolean, `''`, `0`) counts as absent |
 | `searchAccessory` | `ReactNode` | --- | Content at the end of the search row, after the camera scan button and the view toggle |
 | `lastSyncedAt` | `Date \| null` | required | Last catalogue sync time, used for the stock-as-of time and initial loading state |
 | `loading` | `boolean` | --- | Whether the first pull is running; when omitted, uses `lastSyncedAt === null` with no `pullError` |

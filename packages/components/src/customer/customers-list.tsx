@@ -5,6 +5,7 @@ import type { Customer } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
 import { SearchInput } from '../input/search-input';
+import { draws } from '../lib/draws';
 import { useIsPhone } from '../lib/use-is-phone';
 import { MinTargetBand } from '../scale/min-target';
 import { Avatar, avatarInitials } from '../ui/avatar';
@@ -173,7 +174,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
       {/* v2's search field: the magnifier, at most 640 wide at the row's left; the actions at its right end. */}
       <SearchInput className="max-w-[640px] flex-1" accessibilityLabel={t('common.search_customers')}
         placeholder={t('common.search_customers')} testID={`${testID}-search`} value={query} onChangeText={onQueryChange} />
-      {actions ? <View className="ml-auto flex-row items-center gap-2">{actions}</View> : null}
+      {draws(actions) ? <View className="ml-auto flex-row items-center gap-2">{actions}</View> : null}
     </View>
     {error ? <Text role="alert" testID={`${testID}-error`} className="px-3 py-2 text-sm text-destructive">{error}</Text> : null}
     {/* v2's ground.ts uses PHONE p-4 and surface.tsx draws the phone card edge to edge. */}

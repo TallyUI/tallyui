@@ -3,6 +3,7 @@ import { Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
 
+import { draws } from '../lib/draws';
 import { SettingsFlatContext } from './flat-context';
 
 export interface SettingsRowProps extends Omit<ViewProps, 'children'> {
@@ -29,7 +30,7 @@ export function SettingsRow({ label, description, action, className, labelClassN
         <Text className={cn('text-sm font-medium text-foreground', labelClassName)}>{label}</Text>
         {description ? <Text className={cn('text-xs text-muted-foreground', descriptionClassName)}>{description}</Text> : null}
       </View>
-      {action ? <View className={actionClassName}>{action}</View> : null}
+      {draws(action) ? <View className={actionClassName}>{action}</View> : null}
     </View>
   );
 }

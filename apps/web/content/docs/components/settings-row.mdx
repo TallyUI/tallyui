@@ -27,7 +27,7 @@ Renders a horizontal row with a text label and optional description on the left,
 |------|------|---------|-------------|
 | `label` | `string` | required | Primary text label |
 | `description` | `string` | --- | Secondary description text below the label |
-| `action` | `ReactNode` | --- | Widget rendered on the right side (switch, button, etc.) |
+| `action` | `ReactNode` | --- | Widget rendered on the right side (switch, button, etc.); a value that draws nothing (an empty array or fragment, a boolean, `''`, `0`) leaves no box |
 | `className` | `string` | --- | Override container styles |
 | `labelClassName` | `string` | --- | Classes merged after the label's defaults (`text-sm font-medium text-foreground`), so a host class such as `text-base` wins |
 | `labelColumnClassName` | `string` | --- | Classes merged after the label column's defaults (`flex-1 gap-0.5`), so a host can give the label a fixed width and let the action follow it |

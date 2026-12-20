@@ -7,6 +7,8 @@ import { CartPanel } from '../cart/cart-panel';
 import { OrderSummary } from '../checkout/order-summary';
 import { PaymentMethodCard } from '../checkout/payment-method-card';
 import { ReceiptPreview } from '../checkout/receipt-preview';
+import { CustomersList } from '../customer/customers-list';
+import { Chip } from '../filter/filter-pills';
 import { CheckoutLayout } from '../layout/checkout-layout';
 import { POSLayout } from '../layout/pos-layout';
 import { SettingsLayout } from '../layout/settings-layout';
@@ -23,6 +25,7 @@ import { Catalogue } from '../sale/catalogue';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar } from '../sale/product-filter-bar';
 import { CustomerDisplaySettings } from '../settings/customer-display-settings';
 import { SettingsGroup } from '../settings/settings-group';
+import { SettingsRow } from '../settings/settings-row';
 import { NavDrawer } from '../shell/nav-drawer';
 import { NavRail } from '../shell/nav-rail';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -51,8 +54,11 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
     <ProductTable items={[{ id: 1 }]} columns={[{ id: 'name', header: 'Name', render: () => null }]} filterPlacement="belowHeader" {...props} />
   )],
   ['NavDrawer', ['footer'], props => <NavDrawer open onOpenChange={vi.fn()} items={[]} onNavigate={vi.fn()} {...props} />],
-  ['Catalogue', ['footer', 'rowsSlot', 'searchAccessory'], props => (
+  ['Catalogue', ['footer', 'rowsSlot', 'searchAccessory', 'statusAccessory'], props => (
     <Catalogue products={[]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} loading={false} {...props} />
+  )],
+  ['Catalogue statusText', ['statusAccessory'], props => (
+    <Catalogue products={[]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} loading={false} statusText="Synced" {...props} />
   )],
   ['Catalogue view toggle', ['searchAccessory'], props => (
     <Catalogue products={[]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} loading={false} showViewToggle {...props} />
@@ -69,6 +75,9 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
   ['NavRail', ['footer'], props => <NavRail items={[]} onNavigate={vi.fn()} {...props} />],
   ['OrderTable', ['footer', 'emptyState'], props => <OrderTable items={[]} columns={[]} getRowId={(row: { id: string }) => row.id} {...props} />],
   ['SettingsGroup', ['children'], props => <SettingsGroup title="General">{props.children}</SettingsGroup>],
+  ['CustomersList', ['actions'], props => <CustomersList customers={[]} query="" onQueryChange={vi.fn()} {...props} />],
+  ['SettingsRow', ['action'], props => <SettingsRow label="Language" {...props} />],
+  ['Chip', ['icon'], props => <Chip id="tag" on={false} label="Tag" onClear={vi.fn()} trigger={(children) => children} {...props} />],
   ['ProductFilterBar', ['accessory'], props => <ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} {...props} />],
   ['SalesFiltersBar', ['actions'], props => (
     <SalesFiltersBar filters={filters} onFiltersChange={vi.fn()} timezone="UTC" statusOptions={[{ value: 'done', label: 'Done' }]}
