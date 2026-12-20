@@ -9,11 +9,11 @@ let errors: string[] = [];
 const DEMO = readFileSync('apps/demo/app/pos/customers.tsx', 'utf8');
 const TOTAL = (DEMO.slice(DEMO.indexOf('const ROWS'), DEMO.indexOf('];', DEMO.indexOf('const ROWS'))).match(/\['/g) ?? []).length;
 
-// At 1280 wide the list is v2's table. It starts 133 px down, inside the card; under the card is the 34 px count caption.
-// Its 38 px head and ten rows (93 px with a four-line address, 112 px with five) are 1039 px tall. The list loads its next
-// page at once while the rows come within a tenth of its height of filling it (#1881): from 1177 high (a 945 px list) page
-// 2 loads at once. Before its first layout the list goes by the window's width, so at 1280 the first frame is already the
-// table. At 640 the list is 408 px: the table overflows it by 631 px, more than 40.8, so 10, 20, 25 come by scrolling.
+// At 1280 wide the list is v2's table. It starts 69 px down, inside the card; the count caption sits under the card.
+// Its head and first ten rows are 1047 px tall. The list loads its next page at once while the rows come within a tenth of
+// its height of filling it (#1881): from 1066 high (a 952 px list) page 2 loads at once. Before its first layout the list
+// goes by the window's width, so at 1280 the first frame is already the table. At 640 the list is 526 px: the table
+// overflows it by 521 px, more than 52.6, so 10, 20, 25 come by scrolling.
 // customers-fill.spec.ts covers the rows-fit case at 1300.
 test.use({ viewport: { width: 1280, height: 640 } });
 test.beforeEach(async ({ page }) => {
@@ -37,6 +37,45 @@ async function scrollToEnd(page: Page) {
   await page.mouse.wheel(0, 5000);
 }
 
+test.describe('Navigation at 1280x800', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('(W1) the rail marks customers current and links back to the POS index', async ({ page }) => {
+    const rail = page.getByTestId('nav-rail');
+    await expect(rail).toBeVisible();
+    await expect(rail.getByTestId('nav-item-customers')).toHaveAttribute('aria-current', 'page');
+    const ids = await rail
+      .locator('[data-testid^="nav-item-"]:not([data-testid$="-badge"])')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('data-testid')));
+    expect(ids).toEqual([
+      'nav-item-pos', 'nav-item-products', 'nav-item-orders',
+      'nav-item-customers', 'nav-item-reports', 'nav-item-settings',
+    ]);
+    await rail.getByTestId('nav-item-pos').click();
+    await expect(page).toHaveURL((url) => url.pathname === '/pos');
+    await expect(page.getByRole('link', { name: 'Customers screen' })).toBeVisible();
+  });
+});
+
+test.describe('Navigation at 360x640', () => {
+  test.use({ viewport: { width: 360, height: 640 } });
+
+  test('(W2) the menu at the top opens the drawer with a link back to the POS index', async ({ page }) => {
+    await expect(page.getByTestId('nav-rail')).toHaveCount(0);
+    const menu = page.getByTestId('register-bar-menu');
+    await expect(menu).toBeVisible();
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    const box = (await menu.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(48);
+    await menu.click();
+    const panel = page.getByTestId('nav-drawer-panel');
+    await expect(panel).toBeVisible();
+    await panel.getByTestId('nav-item-pos').click();
+    await expect(page).toHaveURL((url) => url.pathname === '/pos');
+    await expect(page.getByRole('link', { name: 'Customers screen' })).toBeVisible();
+  });
+});
+
 test('(u1) the list shows 10 rows, then 20 and 25 as it scrolls to its end', async ({ page }) => {
   const scroll = page.getByTestId('customers-list-scroll');
   expect(await scroll.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
@@ -56,16 +95,19 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   const box = (await card.boundingBox())!;
   const search = (await page.getByTestId('customers-list-search').locator('..').boundingBox())!;
   const root = (await page.getByTestId('customers-list').boundingBox())!;
-  // v2's 12 px page gutter from the rail's right edge; the demo has no rail, so the list's left edge is that edge.
+  // v2's 12 px page gutter, from the rail's right edge, where the list starts.
   expect(Math.abs(search.x - root.x - 12)).toBeLessThanOrEqual(1);
   expect(Math.abs(box.x - root.x - 12)).toBeLessThanOrEqual(1);
   expect(Math.abs((root.x + root.width) - (box.x + box.width) - 12)).toBeLessThanOrEqual(1);
   expect(Math.abs(box.x - search.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs((page.viewportSize()!.width - (box.x + box.width)) - box.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs((page.viewportSize()!.width - (box.x + box.width)) - (box.x - root.x))).toBeLessThanOrEqual(1);
+  const rail = (await page.getByTestId('nav-rail').boundingBox())!;
+  expect(Math.abs(root.x - (rail.x + rail.width))).toBeLessThanOrEqual(1);
   expect(Math.abs(box.y - (search.y + search.height) - 12)).toBeLessThanOrEqual(1);
   const firstName = (await page.getByRole('columnheader', { name: 'First Name' }).boundingBox())!;
-  expect(firstName.x - box.x).toBeGreaterThanOrEqual(150);
-  expect(firstName.x - box.x).toBeLessThanOrEqual(170);
+  // The avatar column takes one of eight shares after the borders, the 56 px open column and the six columns' padding.
+  const expected = 1 + 24 + (box.width - 2 - 56 - 6 * 24) / 8;
+  expect(Math.abs(firstName.x - box.x - expected)).toBeLessThanOrEqual(1);
   // The avatar column's head is as wide as its cells, so First Name stays over the first row's First Name cell.
   const firstNameCell = (await page.locator(ROWS).first().locator('[role="cell"]').nth(1).boundingBox())!;
   expect(Math.abs(firstName.x - firstNameCell.x)).toBeLessThanOrEqual(1);
@@ -159,7 +201,7 @@ test('(E-SYNC-ABOVE) at 1280x800 the sync menu opens above its button, right edg
   await expect(menu).toHaveCount(0);
 });
 
-test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits in the header bar above it', async ({ page }) => {
+test("(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits right of it on its row, as v2's ManagementBar", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const searchbox = page.getByRole('searchbox', { name: 'Search customers' });
   await expect(searchbox).toBeVisible();
@@ -169,16 +211,16 @@ test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add s
   // The floor pins the field's flex-1: without it the field shrinks to its content, about 200 wide.
   expect(frame.width).toBeGreaterThanOrEqual(640 - 2);
   const add = (await page.getByTestId('customers-add').boundingBox())!;
-  expect(add.y + add.height).toBeLessThanOrEqual(frame.y);
+  expect(Math.abs((add.y + add.height / 2) - (frame.y + frame.height / 2))).toBeLessThanOrEqual(4);
+  expect(add.x).toBeGreaterThanOrEqual(frame.x + frame.width);
   expect(page.viewportSize()!.width - (add.x + add.width)).toBeLessThanOrEqual(24);
 });
 
-test('(E-H1) one header bar: the root "pos" bar is hidden and Add sits in the "Customers" bar', async ({ page }) => {
+test('(E-H1) no header bar: neither the root "pos" bar nor a "Customers" title draws, as v2', async ({ page }) => {
   await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
-  const title = (await page.getByText('Customers', { exact: true }).boundingBox())!;
-  const add = (await page.getByTestId('customers-add').boundingBox())!;
-  expect(Math.abs((add.y + add.height / 2) - (title.y + title.height / 2))).toBeLessThanOrEqual(4);
-  expect(title.y).toBeLessThan(64);
+  await expect(page.getByText('Customers', { exact: true })).toHaveCount(0);
+  const frame = (await page.getByRole('searchbox', { name: 'Search customers' }).locator('..').boundingBox())!;
+  expect(frame.y).toBeLessThan(24);
 });
 
 test('(E4) after scrolling loads the next page, the caption reads "Showing 20 of N"', async ({ page }) => {
@@ -216,7 +258,8 @@ test('(E-D1) Date created reads v2 day labels: Today, Yesterday, else a short we
 });
 
 test.describe('phone 360', () => {
-  test.use({ viewport: { width: 360, height: 640 } });
+  // At 640 high the first ten rows overflow the list by 55 px, and page 2 loads at once at 51.5 or less (#1881). 560 keeps clear of that.
+  test.use({ viewport: { width: 360, height: 560 } });
 
   test('(E-PH) at 360 the list runs edge to edge, the search 8 px in, as v2', async ({ page }) => {
     const card = page.getByTestId('customers-list-card');
@@ -228,6 +271,11 @@ test.describe('phone 360', () => {
     await expect(card).toHaveCSS('border-top-width', '1px');
     const search = (await page.getByTestId('customers-list-search').locator('..').boundingBox())!;
     expect(Math.abs(search.x - 8)).toBeLessThanOrEqual(1);
+    const button = page.getByTestId('customers-add');
+    await expect(button).toBeVisible();
+    const add = (await button.boundingBox())!;
+    expect(add.x + add.width).toBeLessThanOrEqual(360);
+    expect(Math.abs((add.y + add.height / 2) - (search.y + search.height / 2))).toBeLessThanOrEqual(4);
     const caption = page.getByTestId('customers-list-caption');
     const captionBox = (await caption.boundingBox())!;
     expect(Math.abs(captionBox.y - (box.y + box.height) - 8)).toBeLessThanOrEqual(1);
@@ -238,7 +286,8 @@ test.describe('phone 360', () => {
 });
 
 test.describe('narrow', () => {
-  test.use({ viewport: { width: 600, height: 640 } });
+  // At 640 high the first ten rows overflow the list by 55 px, and page 2 loads at once at 51.5 or less (#1881). 560 keeps clear of that.
+  test.use({ viewport: { width: 600, height: 560 } });
   test('(E2) at 600 wide the list keeps its rows and draws no table head', async ({ page }) => {
     await expect(page.getByTestId('customers-list-head')).toHaveCount(0);
     await expect(page.locator(ROWS)).toHaveCount(10);
