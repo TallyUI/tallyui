@@ -263,7 +263,7 @@ export function RegisterPanel({
                 disabled={session?.status !== 'open'}
                 onPress={() => setMovementType(type)}
               >
-                {type === 'paid_in' ? <PaidInIcon size={20} /> : type === 'paid_out' ? <PaidOutIcon size={20} /> : <CashRegisterIcon size={20} />}
+                {type === 'paid_in' ? <PaidInIcon size={18} /> : type === 'paid_out' ? <PaidOutIcon size={18} /> : <CashRegisterIcon size={18} />}
                 <Text>{type === 'paid_in' ? t('register.paid_in') : type === 'paid_out' ? t('register.paid_out') : t('register.no_sale')}</Text>
               </Button>
             ))}
