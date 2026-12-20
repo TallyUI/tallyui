@@ -272,18 +272,62 @@ describe('Vendure store orders', () => {
     expect(JSON.parse(spy.mock.calls.at(-1)![1]!.body as string).variables.options.filter).not.toHaveProperty('_or');
   });
 
+  it('sends every filter in the query', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: { orders: { items: [fixture], totalItems: 21 } } }));
+    await expect(createVendureOrders().listOrders(context, {
+      status: 'PaymentSettled', cashierId: 'cashier-1', registerId: 'register-1',
+      dateRange: { after: '2026-11-11T13:00:00.000Z', before: '2026-11-12T13:00:00.000Z' },
+      page: 2, perPage: 10,
+    })).resolves.toStrictEqual({ orders: [toVendureStoreOrder(fixture, false)], hasMore: true, total: 21 });
+    expect(JSON.parse(spy.mock.calls[0]![1]!.body as string).variables.options).toStrictEqual({
+      skip: 10, take: 10, sort: { orderPlacedAt: 'DESC', id: 'DESC' },
+      filter: {
+        orderPlacedAt: { after: '2026-11-11T12:59:59.999Z', before: '2026-11-12T13:00:00.000Z' },
+        state: { in: ['PaymentSettled'] },
+        tallyRegisterId: { eq: 'register-1' }, tallyCashierRef: { eq: 'cashier-1' },
+      },
+    });
+  });
+
+  it('sends a before-only date range through the customer orders route', async () => {
+    const orders = { items: [plainFixture], totalItems: 1 };
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: { customer: { orders } } }));
+    await createVendureOrders({ tallyFields: false }).listOrders(context, {
+      customerId: '7', dateRange: { before: '2026-11-12T13:00:00.000Z' },
+    });
+    const sent = JSON.parse(spy.mock.calls[0]![1]!.body as string);
+    expect(sent.variables.customerId).toBe('7');
+    expect(sent.query).toContain('customer(id: $customerId)');
+    expect(sent.variables.options.filter.orderPlacedAt).toStrictEqual({ before: '2026-11-12T13:00:00.000Z' });
+  });
+
+  it('rejects a reversed date range without a request', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected'));
+    await expect(createVendureOrders().listOrders(context, {
+      dateRange: { after: '2026-11-12T00:00:00.000Z', before: '2026-11-11T00:00:00.000Z' },
+    })).rejects.toBeInstanceOf(TypeError);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ['status', { status: 'completed' }],
-    ['customerId', { customerId: 'c1' }],
-    ['cashierId', { cashierId: 'u1' }],
-    ['registerId', { registerId: 'r1' }],
     ['paymentMethod', { paymentMethod: 'cash' }],
     ['storeId', { storeId: 's1' }],
     ['createdVia', { createdVia: 'pos' }],
-    ['dateRange', { dateRange: { after: '2026-11-01T00:00:00.000Z' } }],
+    ['modifiedAfter', { modifiedAfter: '2026-11-01T00:00:00.000Z' }],
   ] as const)('refuses a %s filter without a request', async (field, query) => {
     const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected'));
     const refusal = createVendureOrders().listOrders(context, query);
+    await expect(refusal).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
+    await expect(refusal).rejects.toMatchObject({ fields: [field] });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['cashierId', { cashierId: 'u1' }],
+    ['registerId', { registerId: 'r1' }],
+  ] as const)('refuses a %s filter without a request when tallyFields is false', async (field, query) => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected'));
+    const refusal = createVendureOrders({ tallyFields: false }).listOrders(context, query);
     await expect(refusal).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
     await expect(refusal).rejects.toMatchObject({ fields: [field] });
     expect(spy).not.toHaveBeenCalled();
@@ -296,11 +340,11 @@ describe('Vendure store orders', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it('refuses an empty status, which would otherwise read the whole store', async () => {
+  it.each([
+    { status: '' }, { customerId: '' }, { cashierId: '' }, { registerId: '' },
+  ])('returns an empty page without a request for %j', async (query) => {
     const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected'));
-    const refusal = createVendureOrders().listOrders(context, { status: '' });
-    await expect(refusal).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
-    await expect(refusal).rejects.toMatchObject({ fields: ['status'] });
+    await expect(createVendureOrders().listOrders(context, query)).resolves.toStrictEqual({ orders: [], hasMore: false, total: 0 });
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -351,7 +395,8 @@ describe('Vendure store orders', () => {
     const connector = createVendureConnector({ pricesIncludeTax: true, tallyFields: false });
     expect(connector.listOrders).toBeTypeOf('function');
     expect(connector.getOrders).toBeTypeOf('function');
-    expect(connector.orderFilters).toBeUndefined();
+    expect(connector.orderFilters).toStrictEqual(['status', 'customerId', 'dateRange']);
+    expect(createVendureConnector().orderFilters).toStrictEqual(['status', 'customerId', 'cashierId', 'registerId', 'dateRange']);
     expect((await connector.listOrders!(context)).orders[0]!.pricesIncludeTax).toBe(true);
     expect(JSON.parse(spy.mock.calls[0]![1]!.body as string).query).not.toContain('customFields');
   });
