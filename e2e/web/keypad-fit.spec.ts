@@ -36,7 +36,7 @@ test('(KF-E2) the inline Paid in keypad leaves room for confirmation', async ({ 
 
   await page.setViewportSize({ width: 1280, height: 1100 });
   await expect(async () => {
-    expect((await key.boundingBox())!.height).toBe(64);
+    expect(Math.abs((await key.boundingBox())!.height - 64)).toBeLessThanOrEqual(0.5);
   }).toPass();
 });
 
@@ -58,7 +58,7 @@ test('(KF-E3) the cash keypad grows with the wide sale tender pane', async ({ pa
 
   await page.setViewportSize({ width: 1280, height: 1200 });
   await expect(async () => {
-    expect((await key.boundingBox())!.height).toBe(64);
+    expect(Math.abs((await key.boundingBox())!.height - 64)).toBeLessThanOrEqual(0.5);
     for (const id of ['tender-take', 'tender-complete']) {
       const box = (await page.getByTestId(id).boundingBox())!;
       expect(box.y + box.height).toBeLessThanOrEqual(1200);

@@ -624,7 +624,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       value={prefill.reference ?? ''} onChangeText={(text) => sale.setTender({ method: 'external', ...(prefill.methodId !== undefined ? { methodId: prefill.methodId } : {}), amountMinor: prefill.amountMinor, reference: text })}
       className="rounded-md border border-border px-3 py-2 text-foreground" /> : null}
 
-    {balance > 0 ? <View testID="tender-entry" className="grow gap-3">
+    {balance > 0 ? <View testID="tender-entry" className={cn('gap-3', !pickView && 'grow')}>
       <View testID="tender-methods" className="w-full gap-2" onLayout={(e) => { const next = Math.round(e.nativeEvent.layout.width); setGridWidth((prev) => (prev === next ? prev : next)); }}>
         {Array.from({ length: Math.ceil(choosable.length / tileColumns) }, (_, row) => (
           <View key={row} className="flex-row gap-2">

@@ -53,7 +53,8 @@ export function Keypad({ rows, onPress, testID, className, face = 'key', fit = '
   const ink = cell ? 'text-popover-foreground' : 'text-foreground';
   return <View testID={testID} className={cn(flush ? 'gap-0' : 'gap-2', shrink && 'grow', className)}
     style={shrink ? { maxHeight: rows.length * tile + (rows.length - 1) * gap } : undefined}>
-    {rows.map((row, index) => <View key={index} className={cn(flush ? 'flex-row' : 'flex-row gap-2', shrink && 'min-h-11 flex-1')}>
+    {/* With maxHeight, Yoga measures flex-1 rows (basis 0) as zero height, so the next control overlaps the keys. */}
+    {rows.map((row, index) => <View key={index} className={cn(flush ? 'flex-row' : 'flex-row gap-2', shrink && 'min-h-11 grow')}>
       {row.map(({ name, label, text, icon: Icon, span }) => <Pressable key={name} testID={testID && `${testID}-key-${name}`} accessibilityRole="button"
         accessibilityLabel={label} onPress={() => onPress(name)}
         style={height === undefined ? { flex: span ?? 1 } : { flex: span ?? 1, height }}

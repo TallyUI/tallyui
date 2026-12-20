@@ -145,7 +145,9 @@ it.each([['KF-1', 1280, 800], ['KF-2', 390, 844]] as const)('%s: shrink lets fou
   expect(pad.style.maxHeight).toBe('280px');
   expect(pad.children).toHaveLength(4);
   for (const row of Array.from(pad.children)) {
-    expect(row.getAttribute('data-class')!.split(/\s+/)).toEqual(expect.arrayContaining(['min-h-11', 'flex-1']));
+    const classes = row.getAttribute('data-class')!.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['min-h-11', 'grow']));
+    expect(classes).not.toContain('flex-1');
   }
   const key = screen.getByTestId('pad-key-1');
   expect(key.style.height).toBe('');
