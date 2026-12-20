@@ -49,10 +49,13 @@ function prices(row: Row, revision: unknown, store: Store): Prices {
   return result;
 }
 
-function saleNotBelowRegular(change: PriceChange, fresh: Prices): boolean {
-  if (change.field === 'basePrice') return fresh.saleFloor !== undefined && fresh.saleFloor >= change.to;
+function priceRefusal(change: PriceChange, fresh: Prices): Extract<ProductEditResult, { status: 'refused' }> | undefined {
+  const invalid = { status: 'refused', code: 'invalid', reason: 'sale_not_below_regular', message: 'The sale price must be lower than the regular price.' } as const;
+  if (change.field === 'basePrice') return fresh.saleFloor !== undefined && fresh.saleFloor >= change.to ? invalid : undefined;
+  if (change.to === null) return undefined;
   const regular = fresh.snapshot.basePrice?.amount;
-  return change.to !== null && (regular === undefined || change.to >= regular);
+  if (regular === undefined) return { status: 'refused', code: 'invalid', message: 'This product has no regular price the till can read, so the sale price was not saved.' };
+  return change.to >= regular ? invalid : undefined;
 }
 
 function priceString(to: number, { iso, decimals }: Store): string {
@@ -148,8 +151,8 @@ export function createWooProductEdit(options?: { newId?: () => string }): Produc
       const decision = decideProductEdit(change, fresh?.snapshot ?? null);
       if ('status' in decision) return decision;
       if (!fresh?.uuid || !fresh.revision || (change.field !== 'basePrice' && change.field !== 'salePrice')) throw failed('unexpected write decision');
-      const invalid = { status: 'refused', code: 'invalid', reason: 'sale_not_below_regular', message: 'The sale price must be lower than the regular price.' } as const;
-      if (saleNotBelowRegular(change, fresh)) return invalid;
+      const refusal = priceRefusal(change, fresh);
+      if (refusal) return refusal;
       const { store, uuid, revision } = fresh;
       const { decimals, iso, collection, basis } = store;
       if (change.to !== null && decimals < iso && change.to % 10 ** (iso - decimals) !== 0) {
@@ -165,7 +168,8 @@ export function createWooProductEdit(options?: { newId?: () => string }): Produc
       const current = conflictBody(answer, store);
       const again = decideProductEdit(change, current.snapshot);
       if ('status' in again) return again;
-      if (saleNotBelowRegular(change, current)) return invalid;
+      const currentRefusal = priceRefusal(change, current);
+      if (currentRefusal) return currentRefusal;
       const retried = await push(current.revision);
       if (isConflict(retried)) return { status: 'conflict', snapshot: conflictBody(retried, store).snapshot };
       return answerResult(retried, store, change, current.saleAmount);

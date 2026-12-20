@@ -144,7 +144,7 @@ export const medusaProductEdit: ProductEdit = {
     const response = await request(context, bound.path, { prices });
     if (response.status === 400) {
       const message = (await response.json().catch(() => null))?.message;
-      return { status: 'refused', code: 'invalid', ...(typeof message === 'string' ? { message } : {}) };
+      return { status: 'refused', code: 'invalid', ...(typeof message === 'string' ? { message: message.slice(0, 200) } : {}) };
     }
     if (response.status === 403) return { status: 'refused', code: 'forbidden' };
     if (response.status === 404) return { status: 'refused', code: 'not_found' };

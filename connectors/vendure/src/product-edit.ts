@@ -117,7 +117,7 @@ export const createVendureProductEdit = (moneyPrecision = DEFAULT_VENDURE_MONEY_
     if (response.status === 400) {
       // Nest's body parser answers malformed JSON with 400.
       const body = await json(response);
-      return { status: 'refused', code: 'invalid', ...(plain(body) && typeof body.message === 'string' ? { message: body.message } : {}) };
+      return { status: 'refused', code: 'invalid', ...(plain(body) && typeof body.message === 'string' ? { message: body.message.slice(0, 200) } : {}) };
     }
     const body = await answer(response);
     if (body === NOT_FOUND) return { status: 'refused', code: 'not_found' };
