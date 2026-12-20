@@ -19,7 +19,10 @@ import { errorText } from '../lib/error-text';
 import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
 import { Button } from '../ui/button';
 import { IconButton } from '../ui/icon-button';
+import { ArrowDownIcon } from '../ui/icon/arrow-down-icon';
+import { ArrowUpIcon } from '../ui/icon/arrow-up-icon';
 import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
+import { CheckIcon } from '../ui/icon/check-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { ChevronLeftIcon } from '../ui/icon/chevron-left-icon';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
@@ -31,11 +34,11 @@ import { DenominationGrid, TenderAmountField } from './count-fields';
 
 const AMOUNT_LABEL_ID = 'count-amount-label';
 
-/** The count's result band by variance sign, as v2's (words capitalised as v2's; no icon, TallyUI has no arrow glyphs). */
+/** The count's result band by variance sign, with v2's glyph and capitalised word. */
 const BAND = {
-  bad: { band: 'bg-bad-bg', text: 'text-destructive-text', wordKey: 'register_count.short' },
-  ok: { band: 'bg-ok-bg', text: 'text-ok', wordKey: 'register_count.over' },
-  muted: { band: 'bg-muted', text: 'text-muted-foreground', wordKey: 'register_count.exact' },
+  bad: { band: 'bg-bad-bg', text: 'text-destructive-text', wordKey: 'register_count.short', icon: ArrowDownIcon },
+  ok: { band: 'bg-ok-bg', text: 'text-ok', wordKey: 'register_count.over', icon: ArrowUpIcon },
+  muted: { band: 'bg-muted', text: 'text-muted-foreground', wordKey: 'register_count.exact', icon: CheckIcon },
 } as const;
 
 /** The exact refusal shown when Close is over `varianceThreshold` and the host gives no `approve` (the Front desk, 2026-09-28).
@@ -155,6 +158,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const amountMinor = usingTiles ? tilesTotal : valid && cashCanonical !== undefined ? parseMinor(cashCanonical, digits) : NaN;
   const variance = countVariance(amountMinor, expected.cash ?? 0);
   const tone = variance < 0 ? 'bad' : variance > 0 ? 'ok' : 'muted';
+  const Icon = BAND[tone].icon;
   const needsApproval = valid && closeNeedsApproval(amountMinor, expected.cash ?? 0, varianceThreshold);
 
   const otherMethods = Object.keys(expected).filter((method) => method !== 'cash');
@@ -330,7 +334,10 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
                 <Text testID="count-expected" className="tabular-nums">{formatMoney({ amount: expected.cash ?? 0, currency })}</Text>
               </View>
               <View testID="count-band" className={cn('min-h-11 flex-row items-center justify-between px-3', BAND[tone].band)}>
-                <Text testID="count-result-word" className={cn('font-semibold', BAND[tone].text)}>{t(BAND[tone].wordKey)}</Text>
+                <View testID="count-result-lead" className="flex-row items-center gap-2">
+                  <Icon size={18} testID="count-result-icon" className={BAND[tone].text} />
+                  <Text testID="count-result-word" className={cn('font-semibold', BAND[tone].text)}>{t(BAND[tone].wordKey)}</Text>
+                </View>
                 <Text testID="count-variance" className="font-semibold tabular-nums">{formatMoney({ amount: Math.abs(variance), currency })}</Text>
               </View>
             </View>

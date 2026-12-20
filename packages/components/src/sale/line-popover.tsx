@@ -12,6 +12,8 @@ import { Keypad } from '../input/keypad';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { POPOVER_MOTION, useOverlayMotion } from '../ui/dialog/motion';
 import { CheckIcon } from '../ui/icon/check-icon';
+import { MinusIcon } from '../ui/icon/minus-icon';
+import { PlusIcon } from '../ui/icon/plus-icon';
 import { TrashIcon } from '../ui/icon/trash-icon';
 import { lessPercent, parsePrice, QuickDiscountKeys, quickKeys } from './price-form';
 import { growFrame } from './grow-frame';
@@ -139,14 +141,14 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
       onPress={remove} className={stepCell}><TrashIcon size={20} className="text-destructive" /></Pressable>
       : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
         disabled={shown <= 1} accessibilityState={{ disabled: shown <= 1 }} onPress={() => { if (shown > 1) step(shown - 1); }}
-        className={cn(stepCell, shown <= 1 && 'opacity-50')}><Text className="text-lg text-popover-foreground">−</Text></Pressable>}
+        className={cn(stepCell, shown <= 1 && 'opacity-50')}><MinusIcon size={20} className="text-popover-foreground" /></Pressable>}
     {/* The quantity shows only between − and + (v2 line-quantity.jpg has no value line). */}
     <View testID="quantity-popover-qty" className="h-12 min-w-0 flex-1 items-center justify-center overflow-hidden px-0">
       <Text testID="quantity-popover-qty-value" numberOfLines={1}
         className={cn('max-w-full font-semibold tabular-nums text-popover-foreground', qtySize(text))}>{text}</Text>
     </View>
     <Pressable testID="quantity-popover-step-up" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
-      onPress={() => step(shown + 1)} className={stepCell}><Text className="text-lg text-popover-foreground">+</Text></Pressable>
+      onPress={() => step(shown + 1)} className={stepCell}><PlusIcon size={20} className="text-popover-foreground" /></Pressable>
   </View> : null;
   // The price's value row lands the same way (v2's price keypad: the display row over the price's text).
   const valueRow = (last: boolean) => compact && price ? <View testID="price-popover-value-row"
