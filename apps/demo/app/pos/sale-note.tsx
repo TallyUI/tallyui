@@ -5,6 +5,7 @@ import { Cart, Button, Text as UiText } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { TaxProvider, catalogueEntries, taxProviderProps, useSale } from '@tallyui/pos';
 import type { StoreSettings } from '@tallyui/core';
+import { useIsPhone } from '../../lib/use-is-phone';
 
 const traits = medusaConnector.traits.product;
 const settings: StoreSettings = {
@@ -15,6 +16,7 @@ const entries = catalogueEntries([
 ], traits);
 
 function Sale() {
+  const phone = useIsPhone();
   // ?void=1 gives the cart a checkout action, so the ⋮ is a menu (Order details, Void).
   const { void: voidParam } = useLocalSearchParams<{ void?: string }>();
   // v2 screens/v2/note.jpg: Order details carries the Tax exempt switch and Custom fields under the note.
@@ -32,11 +34,11 @@ function Sale() {
     {printRequested ? <Text testID="sale-note-print-requested" className="px-3 text-foreground">Print pressed: a host opens this sale's receipt here.</Text> : null}
     {voidRequested ? <Text testID="sale-note-void-requested" className="px-3 text-foreground">Void pressed: a host voids this sale here.</Text> : null}
     {/* Checkout is sale-charges' subject; this screen is the note's. */}
-    {/* v2 note.jpg: Order details' footer leads with an outlined red Void (order-sheet.tsx:100-105). */}
+    {/* v2 note.jpg: Order details' footer leads with an outlined red Void (order-sheet.tsx:100-105) matching Close and Print (h-11 off a phone, full width on one) as in v2's DialogFooter. */}
     <Cart sale={sale} showTotal={false} checkout={voidParam === '1'
       ? { onCheckout: () => {}, actions: [{ label: 'Void', destructive: true, onPress: () => setVoidRequested(true) }] }
       : { onCheckout: () => {} }} noteSheet={{ customFields: true, json: true, onPrint: () => setPrintRequested(true),
-        actions: <Button variant="outline-destructive" testID="sale-note-void" onPress={() => setVoidRequested(true)}>
+        actions: <Button variant="outline-destructive" className={phone ? 'w-full' : 'h-11'} testID="sale-note-void" onPress={() => setVoidRequested(true)}>
           <UiText>Void</UiText>
         </Button>,
       }} />
