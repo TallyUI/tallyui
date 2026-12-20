@@ -261,7 +261,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     if (!cancelLegs(order).length) return sale.cancelTender();
     if (canComplete) {
       if (saving.current || (sale.saving && !sale.error)) return;
-      if (!offline && !sale.error && closeTried.current !== order.id) {
+      // Saving with an error means a failed save, which Retry or the cancel view settles.
+      if (!offline && !sale.saving && closeTried.current !== order.id) {
         closeTried.current = order.id;
         trackComplete(sale.complete);
         return;

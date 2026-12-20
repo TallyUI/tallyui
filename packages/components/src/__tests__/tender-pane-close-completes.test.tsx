@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { REGISTER_CLOSING } from '@tallyui/pos';
+import { NOTHING_DUE, REGISTER_CLOSING } from '@tallyui/pos';
 import { closingByRegister } from '@tallyui/pos/register/closing';
 import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
 import { useTender } from '../sale/use-tender';
@@ -260,5 +260,30 @@ it('X17: after Keep taking payment, Back can complete when back online', async (
   rerender({ offline: false });
   await back();
   expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+});
+
+it('X18: Back completes a paid sale once after a refused extra payment', async () => {
+  start();
+  cash();
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 100 }); });
+  expect(sale.error).toBe(NOTHING_DUE);
+  await back();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(cancelView()).toBeNull();
+  expect(sale.stage.kind).toBe('receipt');
+});
+
+it('X19: Back completes after the register stops blocking Complete sale', async () => {
+  start();
+  cash();
+  closingByRegister.set('register-1', new Promise(() => {}) as never);
+  await press('tender-complete');
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.error).toBe(REGISTER_CLOSING);
+  expect(sale.saving).toBe(false);
+  closingByRegister.delete('register-1');
+  await back();
+  expect(complete).toHaveBeenCalledTimes(2);
   expect(sale.stage.kind).toBe('receipt');
 });
