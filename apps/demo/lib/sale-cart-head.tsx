@@ -1,5 +1,6 @@
 // v2's cart head (cart-header.tsx): the Customer row with the + add menu and the cart settings sliders,
 // and the address, add and cart settings dialogs they open. Shared by the phone and wide sale demos.
+// The add and Cart Settings dialogs dock left, opposite the cart, as v2's usePanelSide('cart') (fee.jpg).
 import { useState, type JSX } from 'react';
 import { ScrollView, View } from 'react-native';
 import {
@@ -60,7 +61,7 @@ export function useSaleCartHead(props: {
         <CartAddressDialog open={editing} onOpenChange={setEditing} editorKey={opened} value={draft} onChange={setDraft}
           onDone={done} error={refused && sale.error ? sale.error : undefined} errorTestID={`${testIDPrefix}-address-error`} />
         <Dialog open={adding !== null && adding !== 'customer'} onOpenChange={(o) => { if (!o) setAdding(null); }}>
-          <DialogContent testID={`${testIDPrefix}-add-dialog`} side="right" showClose className="bg-card">
+          <DialogContent testID={`${testIDPrefix}-add-dialog`} side="left" showClose className="bg-card">
             <DialogHeader><DialogTitle>{addLabel}</DialogTitle></DialogHeader>
             {chargeKind ? <ChargeForm layout="dialog" kind={chargeKind} currency={sale.order.currency}
               lineTax={sale.capabilities?.lineTax} allowPercent={chargeKind === 'fee'} pricesIncludeTax={sale.order.pricesIncludeTax}
@@ -82,7 +83,7 @@ export function useSaleCartHead(props: {
           </DialogContent>
         </Dialog>
         <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-          <DialogContent testID={`${testIDPrefix}-cart-settings-dialog`} side="right" showClose className="bg-card">
+          <DialogContent testID={`${testIDPrefix}-cart-settings-dialog`} side="left" showClose className="bg-card">
             <DialogHeader><DialogTitle>Cart Settings</DialogTitle></DialogHeader>
             <ScrollView className="flex-1">
               <CartColumnsForm value={columns} onChange={onColumnsChange} showReset />

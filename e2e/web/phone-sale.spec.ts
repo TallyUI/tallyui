@@ -285,6 +285,8 @@ test.describe('Phone cart head', () => {
       await menu.getByTestId('phone-sale-menu-fee').click();
       const addDialog = page.getByTestId('phone-sale-add-dialog');
       await expect(addDialog.getByText('Add Fee', { exact: true })).toBeVisible();
+      // v2 usePanelSide('cart'): the sheet docks left, opposite the cart (fee.jpg).
+      await expect.poll(async () => Math.abs((await addDialog.boundingBox())?.x ?? 999)).toBeLessThanOrEqual(1);
       await page.keyboard.press('Escape');
       await expect(addDialog).toBeHidden();
 
@@ -299,6 +301,8 @@ test.describe('Phone cart head', () => {
       await settings.click();
       const settingsDialog = page.getByTestId('phone-sale-cart-settings-dialog');
       await expect(settingsDialog.getByText('Cart Settings', { exact: true })).toBeVisible();
+      // v2 usePanelSide('cart'): the sheet docks left, opposite the cart (fee.jpg).
+      await expect.poll(async () => Math.abs((await settingsDialog.boundingBox())?.x ?? 999)).toBeLessThanOrEqual(1);
       await settingsDialog.getByTestId('cart-columns-total-show').click();
       await page.keyboard.press('Escape');
       await expect(settingsDialog).toBeHidden();

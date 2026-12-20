@@ -138,6 +138,9 @@ test.describe('Wide sale (TU#2851)', () => {
       await menu.getByTestId('wide-sale-menu-fee').click();
       const addDialog = page.getByTestId('wide-sale-add-dialog');
       await expect(addDialog.getByText('Add Fee', { exact: true })).toBeVisible();
+      // v2 usePanelSide('cart'): the sheet docks left, opposite the cart (fee.jpg).
+      await expect.poll(async () => Math.abs((await addDialog.boundingBox())?.x ?? 999)).toBeLessThanOrEqual(1);
+      expect((await addDialog.boundingBox())!.x + (await addDialog.boundingBox())!.width).toBeLessThanOrEqual((await page.getByTestId('pos-cart-column').boundingBox())!.x + 1);
       await page.keyboard.press('Escape');
       await expect(addDialog).toBeHidden();
 
@@ -150,6 +153,9 @@ test.describe('Wide sale (TU#2851)', () => {
       await settings.click();
       const settingsDialog = page.getByTestId('wide-sale-cart-settings-dialog');
       await expect(settingsDialog.getByText('Cart Settings', { exact: true })).toBeVisible();
+      // v2 usePanelSide('cart'): the sheet docks left, opposite the cart (fee.jpg).
+      await expect.poll(async () => Math.abs((await settingsDialog.boundingBox())?.x ?? 999)).toBeLessThanOrEqual(1);
+      expect((await settingsDialog.boundingBox())!.x + (await settingsDialog.boundingBox())!.width).toBeLessThanOrEqual((await page.getByTestId('pos-cart-column').boundingBox())!.x + 1);
       await page.keyboard.press('Escape');
       await expect(settingsDialog).toBeHidden();
     });
