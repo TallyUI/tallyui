@@ -280,8 +280,18 @@ export function RefundForm({
           <Text className={`${LINE_COLUMNS.product} ${LINE_CAPTION}`}>{t('common.product')}</Text>
           <Text className={`${LINE_COLUMNS.price} ${LINE_CAPTION}`}>{t('common.price')}</Text>
           <Text className={`${LINE_COLUMNS.qty} ${LINE_CAPTION}`}>{t('refund_form.qty')}</Text>
-          <Text className={`${LINE_COLUMNS.refundQty} ${LINE_CAPTION}`}>{t('refund_form.refund_qty')}</Text>
-          <Text className={`${LINE_COLUMNS.refundAmount} ${LINE_CAPTION}`}>{t('refund_form.refund_amount')}</Text>
+          <View testID="refund-head-qty" className={LINE_COLUMNS.refundQty}>
+            <Text style={HIDDEN_LABEL}>{t('refund_form.refund_qty')}</Text>
+            <View aria-hidden>
+              <Text className={LINE_CAPTION}>{t('refund_form.refund_qty_short')}</Text>
+            </View>
+          </View>
+          <View testID="refund-head-amount" className={LINE_COLUMNS.refundAmount}>
+            <Text style={HIDDEN_LABEL}>{t('refund_form.refund_amount')}</Text>
+            <View aria-hidden>
+              <Text className={LINE_CAPTION}>{t('refund_form.refund_amount_short')}</Text>
+            </View>
+          </View>
           <Text className={`${LINE_COLUMNS.restock} ${LINE_CAPTION}`}>{t('refund_form.restock')}</Text>
         </View>}
         {lines.map(({ id, name, quantity, totalMinor, taxMinor, soldTotalMinor, soldTaxMinor }, index) => {
