@@ -119,7 +119,7 @@ describe('DiscountForm', () => {
     expect(ownClassName(amount).split(/\s+/)).toContain('gap-2');
     expect(ownClassName(amount.firstElementChild!).split(/\s+/)).not.toContain('w-32');
     const value = ownClassName(amount.children[1]).split(/\s+/);
-    expect(value).toContain('gap-2');
+    expect(value).toEqual(expect.arrayContaining(['flex-row', 'items-center', 'gap-2']));
     expect(value).not.toContain('gap-3');
     const line = within(amount).getByTestId('discount-percent-switch').parentElement!;
     expect(ownClassName(line).split(/\s+/)).toContain('flex-row');
@@ -136,7 +136,7 @@ describe('DiscountForm', () => {
     render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} />);
     const amount = screen.getByTestId('discount-row-amount');
     const value = ownClassName(amount.children[1]).split(/\s+/);
-    expect(value).toEqual(expect.arrayContaining(['gap-2', 'flex-1', 'min-w-0']));
+    expect(value).toEqual(expect.arrayContaining(['flex-row', 'items-center', 'gap-2', 'flex-1', 'min-w-0']));
     expect(value).not.toContain('gap-3');
     for (const name of ['amount', 'coupon']) {
       if (name === 'coupon') fireEvent.click(screen.getByTestId('add-discount-kind-coupon'));
@@ -385,6 +385,10 @@ describe('DiscountForm coupon tab', () => {
       rerender(tree());
       expect(screen.getByTestId('add-coupon-search-input')).toBe(input);
       expect(document.activeElement).toBe(input);
+      const comboboxes = screen.getAllByRole('combobox', { hidden: true });
+      expect(comboboxes).toHaveLength(1);
+      expect(comboboxes[0].getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByRole('listbox')).toBeTruthy();
       expect(screen.getByTestId('add-coupon-option-SUMMER10')).toBeTruthy();
     }
   });

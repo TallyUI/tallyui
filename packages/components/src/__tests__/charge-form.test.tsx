@@ -195,7 +195,7 @@ describe('ChargeForm layout="dialog"', () => {
     }
     const amount = screen.getByTestId('charge-form-row-amount');
     const value = ownClassName(amount.children[1]).split(/\s+/);
-    expect(value).toContain('gap-2');
+    expect(value).toEqual(expect.arrayContaining(['flex-row', 'items-center', 'gap-2']));
     expect(value).not.toContain('gap-3');
     const amountBox = screen.getByRole('textbox', { name: 'Amount' }).parentElement!;
     const line = screen.getByTestId('charge-form-unit').parentElement!;
@@ -215,7 +215,7 @@ describe('ChargeForm layout="dialog"', () => {
     render(form);
     const wideAmount = screen.getByTestId('charge-form-row-amount');
     const wideValue = ownClassName(wideAmount.children[1]).split(/\s+/);
-    expect(wideValue).toEqual(expect.arrayContaining(['gap-2', 'flex-1', 'min-w-0']));
+    expect(wideValue).toEqual(expect.arrayContaining(['flex-row', 'items-center', 'gap-2', 'flex-1', 'min-w-0']));
     expect(wideValue).not.toContain('gap-3');
   });
 
