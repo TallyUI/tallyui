@@ -1,5 +1,39 @@
 # @tallyui/connector-woocommerce
 
+## 6.51.0
+
+### Minor Changes
+
+- 6048469: A WooCommerce cash-on-delivery payment now reads as cash. A payable order-pay reading carries `drawerMethodIds`, the page's methods whose money goes in the till's drawer: the store's enabled cash methods other than `pos_cash`, which the pay page drops.
+- f2402bc: Order pay can push a sale as a pending, unpaid store order before the store's pay page opens (WOO-ORDER-PAY 3d2a).
+
+  `OrderPay` gains an optional `push(context, { pushId, recordId, envelope, local, adoptOnly })`, which answers `pushed`, `absent`, `refused` or `retry`. The WooCommerce connector implements it as `wooOrderPay.push`:
+
+  - It reads the store by the record uuid before it creates anything, so a lost create answer is read back and the order is adopted, never created twice.
+  - It creates only when the store's uuid resolver says no such record exists. The create carries no payment and no close.
+  - It adopts a found order only when that order is still `pending` or `pos-open` with nothing paid. Any other found order is refused as `store_order_changed`.
+  - `adoptOnly` reads and never creates.
+  - It refuses a malformed request before sending anything. That includes a `pushId` whose read mutation id would equal its own.
+
+  `SettlePayment` gains `methodId`. The refused-order settle records a leg under the till's own method id when the store lists that method, and as `pos_cash` or `pos_card` otherwise. When the store's method list cannot be read, it retries before recording anything.
+
+- 5e5a78f: Add an optional `orderPay` connector surface and capability: the WooCommerce connector (WCPOS 2.0.7 and up) reads an order's pay link and says whether the till can send it to the store's order-pay page, with the order key kept out of every log, error and serialised form.
+- 94c6294: The WooCommerce connector now implements `productEdit` for the regular and sale price of a simple product or a variation, on stores with WCPOS 2.0.4 or later. Each call writes one price, compare-and-set on the store's own revision. An edit that would leave the sale price at or above the regular price is refused with "The sale price must be lower than the regular price." and writes nothing. If the store changes the sale price while saving a regular price, the edit throws `ProductEditPricesChangedError`, whose message the till shows, instead of reporting it as saved. A scheduled sale price is not offered for editing.
+
+### Patch Changes
+
+- ee552ea: Order pay: `createOrderPayPush` puts a sale on the store as a pending order, takes it back when the cashier returns to the cart, and cancels it after a void. `orderPayCartLocked` and `orderPayTenderRefusal` tell a till when to lock the cart and when to refuse a tender. The outbox refuses an unpaid push form. The WooCommerce settle cancel now also cancels an unpaid order in status `failed`, such as one whose card was declined on the payment page. No till uses the module yet.
+- 0ac2d0a: A refused product edit now says why. `ProductEditResult`'s `refused` result takes an optional `reason`, and `ProductEditNotice` carries the result's `message` and `reason`. The products screen shows "The sale price must be lower than the regular price. Nothing was saved." when the reason is `sale_not_below_regular`, which the WooCommerce connector now sends, and shows the connector's own message for any other `invalid` refusal. A refusal with no message reads as before. Medusa and Vendure no longer pass on the server's HTTP 400 text, so those refusals show the generic sentence, Vendure limits its plugin's refusal message to 200 characters, and the screen treats a blank message as missing.
+- Updated dependencies [774aa84]
+- Updated dependencies [ee552ea]
+- Updated dependencies [6046c15]
+- Updated dependencies [0ac2d0a]
+- Updated dependencies [303ea6d]
+- Updated dependencies [6048469]
+- Updated dependencies [f2402bc]
+- Updated dependencies [5e5a78f]
+  - @tallyui/core@6.51.0
+
 ## 6.50.0
 
 ### Patch Changes

@@ -1,5 +1,41 @@
 # @tallyui/pos
 
+## 6.51.0
+
+### Minor Changes
+
+- 97b7ee7: `createOrderPayPush` gains `checkTender`: it reads a pushed sale's store order just before the till takes money, and answers `clear` only when that order is still waiting for the same total. A store that cannot be read refuses the tender.
+- ee552ea: Order pay: `createOrderPayPush` puts a sale on the store as a pending order, takes it back when the cashier returns to the cart, and cancels it after a void. `orderPayCartLocked` and `orderPayTenderRefusal` tell a till when to lock the cart and when to refuse a tender. The outbox refuses an unpaid push form. The WooCommerce settle cancel now also cancels an unpaid order in status `failed`, such as one whose card was declined on the payment page. No till uses the module yet.
+- 6046c15: Settle a sale the till already pushed onto its own store order. `createPushedSettler` gives the order outbox an `orderPay` route: a pushed sale is never sent as a new order, and its payments go onto the order the store already holds. While the till cannot read its order-pay links, the outbox holds every send and shows a sync problem. `createOrderPayPush` now requires that route as `outboxRoute`, and refuses to push until an outbox carries it. `createOrderPayStore` takes a function that opens the collection, and opens it again after a failure. A settle answered `changed` may carry `paid: true` when the store order was paid with other money.
+- 0ac2d0a: A refused product edit now says why. `ProductEditResult`'s `refused` result takes an optional `reason`, and `ProductEditNotice` carries the result's `message` and `reason`. The products screen shows "The sale price must be lower than the regular price. Nothing was saved." when the reason is `sale_not_below_regular`, which the WooCommerce connector now sends, and shows the connector's own message for any other `invalid` refusal. A refusal with no message reads as before. Medusa and Vendure no longer pass on the server's HTTP 400 text, so those refusals show the generic sentence, Vendure limits its plugin's refusal message to 200 characters, and the screen treats a blank message as missing.
+- eac5393: On the receipt, a Cart with `checkoutTitle` and `tenderLedger` stays stilled as at checkout, as WCPOS v2's StilledCart: the checkout title, read-only lines and totals, and the paid ledger (Total, Paid, Paid in full) in place of the foot, with no Cancel payment or other leg action and no Order details. `OpenSale` gains an optional `atReceipt` flag; OpenSaleTabs and OpenSalesList read it as v2's "Paid · receipt", on a success chip when the tab is not current. A host that passes none of these props sees no change.
+- 303ea6d: A refund whose answer never arrived can be read from the store before it is sent again. `submitOrderRefund` takes an `OrderRefundTransport`, a `CommandTransport` with an optional `readRefund`. When a connector gives it, a pending refund is sent again only after the store says it has no such refund, and another refund of the same order is refused with `RefundAnswerPendingError` until the first one is settled. A pending refund that reads `absent` is sent again only when every other pending refund of the order also reads `absent`. A refund that the read finds with another total than the till asked for stays pending. A transport without `readRefund` works as before. Core gains the `OrderRefundReading` type for the read's answer.
+- 57d26af: The order-pay leg now takes `sessionsOn` (useRegisterSession's `enabled`) in place of a caller-built drawer set: it gates the page and tags the drawer from the store reading's `drawerMethodIds`, needs an open register only when sessions are on and that set is non-empty, and tags no drawer on a host without sessions. A store read that hangs 15 s counts as offline, and a not-paid attempt the store later shows paid or in motion settles under that attempt.
+- 297beda: New `orderPayLocksTill(entry)`: the till takes no tender while the sale's order-pay attempt is open, checking, paid or not paid. The order-pay leg gains `releaseTill(saleId)`, which reads the store for a not-paid attempt and frees the till (journal state `released`) only when the read shows the order still unpaid; offline, unreadable or a failed write keeps the lock.
+- 4f90364: WOO-ORDER-PAY 3d1: the order-pay journal moves into its own local collection, `order_pay_journal` (`addOrderPayJournalCollection`, `createOrderPayStore`). The collection also holds a pushed sale's link: its record uuid and store order. There is a read-only link reader for the outbox and till, including `links.all()`, and a writer that only the order-pay leg uses. The writer refuses, with `OrderPayLinkConflictError`, to create a link in any state but `pushing` or to replace a link that holds another record uuid. Every store over one collection shares one per-sale call order. `finalizeOrder` takes a pushed sale's `recordId` and builds the zero-payment push form with `forPush`. Nothing pushes yet, and a sale that is never pushed is unchanged. `pos_orders` is not touched.
+- 9392354: Adds the order-pay leg (WOO-ORDER-PAY 2 of 4): a gate, the store read after the page, and a state machine with its poll and journal for paying a whole sale on the store's order-pay page. Nothing uses it yet.
+  `reconcile` takes the sale id and its till payments, reads the attempt from the journal, never reads the store over a till payment, and does nothing while an attempt runs, a journal write is pending, or the stored attempt is not the leg's own. After `dispose()` a leg starts no further work (no store read, no state change, no new journal write, no page shown) and closes a page it has open; a settle write it already started still lands. The journal applies one sale's calls in order, and a read sees every write called before it.
+
+### Patch Changes
+
+- 774aa84: Barcode is a product edit field. `ProductEditSnapshot` gains an optional `barcode: { value: string | null }` (the platform's own barcode field, never a fallback to EAN or UPC) and `ProductEditChange` gains `{ field: 'barcode', from, to }`; core refuses an empty or untrimmed value, and `null` clears the barcode.
+
+  Medusa reads and writes a variant's raw `barcode` (`POST /admin/products/:id/variants/:variant_id`). A 400, such as the store's duplicate barcode refusal, comes back as refused with the store's message; a 403 is forbidden. The snapshot offers the barcode whenever the variant response carries the field, even when no price binds.
+
+  The Products screen columns take an opt-in `barcode` option that adds a Barcode column after the name. A single-variant row edits its barcode inline: it saves on blur or Enter, trims the value, saves an emptied box as no barcode, and on a refusal puts the old barcode back and shows the store's message. A row with more than one variant, or a host that passes `readOnly`, shows the barcode as plain text.
+
+  `useProductEdit` reads a barcode change's current value like a SKU's, and Vendure never offers a barcode edit.
+
+- Updated dependencies [774aa84]
+- Updated dependencies [ee552ea]
+- Updated dependencies [6046c15]
+- Updated dependencies [0ac2d0a]
+- Updated dependencies [303ea6d]
+- Updated dependencies [6048469]
+- Updated dependencies [f2402bc]
+- Updated dependencies [5e5a78f]
+  - @tallyui/core@6.51.0
+
 ## 6.50.0
 
 ### Minor Changes
