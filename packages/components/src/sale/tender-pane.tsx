@@ -29,7 +29,7 @@ import { cancelLine, legTitle, TenderLedger } from './tender-ledger';
 import { PaidHeadline } from './paid-headline';
 import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimTake, releaseTake, useTakeInFlight } from './take-in-flight';
-import { readCompleteArm, setCompleteArm, useCompleteArm } from './complete-arm';
+import { readCompleteArm, refuseCancel, setCompleteArm, useCompleteArm } from './complete-arm';
 import { ReaderConnection } from './reader-connection';
 import { TerminalLegView, type TerminalLegPhase } from './terminal-leg-view';
 import { useDriverStatus } from './use-driver-status';
@@ -598,7 +598,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   if (cancelling) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
     <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} onRefused={() => {
       const current = latest.current.sale;
-      if (readCompleteArm(current.stage, current.order.id)?.legId != null) setCompleteArm(current.stage, current.order.id, null);
+      refuseCancel(current.stage, current.order.id);
       setCancelling(false);
     }} />
   </View>;
