@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-for (const size of [{ width: 844, height: 390 }, { width: 1280, height: 800 }]) {
+for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
   for (const [component, action] of [['MovementSheet', 'Confirm'], ['OrderNoteSheet', 'Close']]) {
     test(`${component} keeps its title and ${action} on screen at ${size.width}x${size.height}`, async ({ page }) => {
       await page.setViewportSize(size);
@@ -22,6 +22,8 @@ for (const size of [{ width: 844, height: 390 }, { width: 1280, height: 800 }]) 
       const body = sheet.getByTestId(movement ? 'movement-body' : 'order-note-body');
       const field = sheet.getByTestId(movement ? 'movement-reason' : 'order-custom-field-add');
       expect((await sheet.boundingBox())!.height).toBeLessThanOrEqual(size.height + 1);
+      expect(await body.evaluate((el) => getComputedStyle(el).flexGrow)).toBe('0');
+      expect(await body.evaluate((el) => (el.firstElementChild as HTMLElement).offsetHeight >= el.clientHeight - 1)).toBe(true);
       if (size.height === 390) {
         expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
       }

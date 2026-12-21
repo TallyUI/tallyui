@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { ScrollView } from 'react-native';
+import { ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { MovementSheet } from '../register/movement-sheet';
@@ -30,19 +30,22 @@ it('DHC2 merges the scroll view and content container classes separately', () =>
         <DialogTitle>Title</DialogTitle>
         <DialogBody testID="b" />
         <DialogBody testID="custom" className="gap-3" contentContainerClassName="gap-2" />
+        <DialogBody testID="styled" style={{ flexGrow: 1 }} />
       </DialogContent>
     </Dialog>
     <PortalHost />
   </>);
-  for (const id of ['b', 'custom']) {
+  for (const id of ['b', 'custom', 'styled']) {
     const body = screen.getByTestId(id);
     const scroll = findFiber(body, (fiber) => fiber.type === ScrollView);
     expect(scroll).toBeDefined();
     expect(scroll?.memoizedProps?.horizontal).not.toBe(true);
     const classes = renderedClasses(body);
-    expect(classes).toEqual(expect.arrayContaining(['-mx-1', '-my-1', 'grow-0', 'shrink']));
+    expect(classes).toEqual(expect.arrayContaining(['-mx-1', '-my-1']));
+    const style = StyleSheet.flatten(scroll?.memoizedProps?.style as StyleProp<ViewStyle>);
+    expect(style).toMatchObject({ flexGrow: id === 'styled' ? 1 : 0, flexShrink: 1 });
     const content = String(scroll?.memoizedProps?.contentContainerClassName).split(/\s+/);
-    expect(content).toEqual(expect.arrayContaining(['px-1', 'py-1', id === 'b' ? 'gap-4' : 'gap-2']));
+    expect(content).toEqual(expect.arrayContaining(['px-1', 'py-1', id === 'custom' ? 'gap-2' : 'gap-4']));
     if (id === 'custom') {
       expect(classes).toContain('gap-3');
       expect(content).not.toContain('gap-4');

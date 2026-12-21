@@ -140,11 +140,16 @@ function DialogHeader({ className, ...props }: React.ComponentPropsWithoutRef<ty
   );
 }
 
+// react-native-web's ScrollView base style (flexGrow 1) beats a grow-0 class, so the body's flex values go in its style:
+// it keeps its content height and shrinks, then scrolls, only when the capped panel is shorter (order-filter-bar.tsx does the same).
+const DIALOG_BODY_FLEX = { flexGrow: 0, flexShrink: 1 } as const;
+
 /** v2's DialogBody scrolls between the title and a footer. */
-function DialogBody({ className, contentContainerClassName, ...props }: React.ComponentPropsWithoutRef<typeof ScrollView>) {
+function DialogBody({ className, contentContainerClassName, style, ...props }: React.ComponentPropsWithoutRef<typeof ScrollView>) {
   return (
     <ScrollView
-      className={cn('-mx-1 -my-1 grow-0 shrink', className)}
+      className={cn('-mx-1 -my-1', className)}
+      style={[DIALOG_BODY_FLEX, style]}
       contentContainerClassName={cn('gap-4 px-1 py-1', contentContainerClassName)}
       {...props}
     />
