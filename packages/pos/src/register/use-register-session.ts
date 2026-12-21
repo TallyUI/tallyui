@@ -102,7 +102,7 @@ const openingByRegister = new Map<string, Promise<unknown>>();
 const closedFacts = new Set<string>();
 
 export interface UseRegisterSessionOptions {
-  /** The session's currency. A parked sale in another currency stays off the tender sums (16 Dec ruling). */
+  /** The session's currency. A parked sale in another currency stays off the tender sums (16 Dec ruling), and such a page sale stays held. */
   currency?: string;
   /** `register_sessions`, created with `addRegisterSessionCollection`; `null` while it opens. */
   sessions: RegisterSessionCollection | null;
