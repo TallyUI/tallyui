@@ -108,12 +108,13 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
   async function settle(next: Extract<OrderPayLegState, { status: 'paid' | 'not_paid' | 'check_order' }>) {
     if ((state.status !== 'open' && state.status !== 'confirming') || state.attemptId !== next.attemptId || disposed) return;
     stopPoll();
-    if (state.status === 'open') deps.frame.close();
+    const wasOpen = state.status === 'open';
     const { record: _record, checkReason: _reason, ...attempt } = entry;
     writing++;
     try {
       let write: Promise<void> | undefined;
       try {
+        // Start the write before any host callback so a replacement leg's read comes after it.
         write = deps.journal.put({
           ...attempt, state: next.status, updatedAt: deps.now(),
           ...(next.status === 'paid' && { record: next.record }),
@@ -122,6 +123,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       } catch {
         // The store's answer stands even if the journal write fails.
       }
+      if (wasOpen) deps.frame.close();
       setState(next);
       try {
         await write;

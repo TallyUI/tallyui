@@ -756,4 +756,17 @@ describe('order-pay leg', () => {
     idle.leg.dispose();
     expect(idle.frame.close).not.toHaveBeenCalled();
   });
+
+  it("T20 the settle write starts before the host's frame close", async () => {
+    const { leg, frame, journal, entries } = setup(paid('pos_cash'));
+    await leg.open(input);
+    const paidEntry = expect.objectContaining({ state: 'paid' });
+    let started = false;
+    frame.close.mockImplementation(() => {
+      started = journal.put.mock.calls.some(([value]) => paidEntry.asymmetricMatch(value));
+    });
+    await leg.bridgePaid();
+    expect(started).toBe(true);
+    expect(entries.get('sale')).toMatchObject({ state: 'paid', record: expect.any(Object) });
+  });
 });
