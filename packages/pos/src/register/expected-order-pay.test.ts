@@ -36,7 +36,7 @@ it("counts a page cod payment in its session's cash", () => {
   expect({ ...takingsByMethod([result.order], 's0') }).toStrictEqual({});
 });
 
-it("keeps page card money out of expected cash and in the Z's method totals", () => {
+it("keeps page card money out of expected cash and in the session's takings by method", () => {
   const stripe = { ...record.payments[1], amountMinor: 1000 };
   const result = applyOrderPayRecord(order, { ...record, drawerMinor: 0, payments: [stripe] }, { openSessionId: 's1' });
   assert(result.kind === 'applied');
