@@ -110,3 +110,12 @@ it('P6: the strip calls onRemoved once at the press', async () => {
   expect(onRemoved).toHaveBeenCalledTimes(1);
   expect(onRemoved).toHaveBeenCalledWith(expect.objectContaining({ kind: 'line', item: expect.objectContaining({ name: 'Shirt' }) }));
 });
+
+it('P7: a line brought back by Undo and removed from its button does not wait for a sweep', async () => {
+  act(() => sale.add(blue, traits));
+  await remove('Shirt');
+  act(() => { sale.restore(onRemoved.mock.calls[0][0]); });
+  click('Remove Shirt');
+  const tints = vi.mocked(Animated.timing).mock.calls.filter(([, config]) => config.toValue === 0.3);
+  expect(tints.map(([, config]) => config.delay)).toEqual([ARM + PANEL_SLIDE_OUT, 0]);
+});
