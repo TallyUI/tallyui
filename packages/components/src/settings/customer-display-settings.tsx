@@ -98,7 +98,7 @@ function DisplayRow({ entry, first, now, onForget }: {
       </View>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton testID={`display-menu-${displayId}`} size="sm" accessibilityLabel={t('customer_display_settings.actions_for', { name })}>
+          <IconButton testID={`display-menu-${displayId}`} size="sm" className="h-11 w-11" accessibilityLabel={t('customer_display_settings.actions_for', { name })}>
             <MoreIcon className="text-foreground" />
           </IconButton>
         </DropdownMenuTrigger>
@@ -146,6 +146,7 @@ export function CustomerDisplaySettings({
   const now = useNowMs(AGE_TICK_MS);
   const [pending, setPending] = useState<TillDisplayEntry['display']>();
   const [target, setTarget] = useState<TillDisplayEntry['display']>();
+  const targetName = displays.displays.find(({ display }) => display.displayId === target?.displayId)?.display.name ?? target?.name ?? '';
   if (pending && !displays.displays.some(({ display }) => display.displayId === pending.displayId)) setPending(undefined);
   const askForget = (display: TillDisplayEntry['display']) => {
     setTarget(display);
@@ -230,7 +231,7 @@ export function CustomerDisplaySettings({
       </SettingsGroup>
       <ConfirmDialog
         testID={`forget-dialog-${target?.displayId}`} cancelTestID={`forget-cancel-${target?.displayId}`} confirmTestID={`forget-confirm-${target?.displayId}`}
-        title={t('customer_display_settings.forget_title', { name: target?.name ?? '' })} description={t('customer_display_settings.forget_description')}
+        title={t('customer_display_settings.forget_title', { name: targetName })} description={t('customer_display_settings.forget_description')}
         confirmLabel={t('customer_display_settings.forget')} cancelLabel={t('common.cancel')}
         open={pending !== undefined} onOpenChange={(open) => { if (!open) setPending(undefined); }}
         onConfirm={() => { if (pending) onForget(pending.displayId); }}

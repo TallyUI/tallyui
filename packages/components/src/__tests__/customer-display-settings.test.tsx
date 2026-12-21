@@ -12,7 +12,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View) };
+  return { ...rn, View: withClass(rn.View), Pressable: withClass(rn.Pressable) };
 });
 
 afterEach(() => {
@@ -126,6 +126,8 @@ describe('CustomerDisplaySettings', () => {
     const state = screen.getByTestId('display-state-d2');
     expect(lastSeen.parentElement).toBe(name.parentElement);
     expect(state.parentElement).toBe(name.parentElement);
+    expect(classes(name.parentElement)).toContain('flex-1');
+    expect(classes(name.parentElement)).not.toContain('flex-row');
     expect(name.nextElementSibling).toBe(lastSeen);
     expect(lastSeen.nextElementSibling).toBe(state);
     expect(name.parentElement?.contains(screen.getByTestId('display-menu-d2'))).toBe(false);
@@ -150,6 +152,28 @@ describe('CustomerDisplaySettings', () => {
   it('names the menu button for its display', () => {
     show({ displays: { status: 'online', displays: [entry('d2', 'Window', 'closed', false)] } });
     expect(screen.getByRole('button', { name: 'Actions for Window' })).toBe(screen.getByTestId('display-menu-d2'));
+  });
+
+  it('gives the display menu a 44 by 44 px touch target', () => {
+    show({ displays: { status: 'online', displays: [entry('d2', 'Window', 'closed', false)] } });
+    const menu = classes(screen.getByTestId('display-menu-d2'));
+    expect(menu).toContain('h-11');
+    expect(menu).toContain('w-11');
+    expect(menu).not.toContain('h-8');
+    expect(menu).not.toContain('w-8');
+  });
+
+  it('updates the open Forget dialog when its display is renamed', () => {
+    const counter = entry('d1', 'Counter', 'open', true);
+    const { rerender, onForget } = show({ displays: { status: 'online', displays: [counter, entry('d2', 'Window', 'closed', false)] } });
+    fireEvent.click(screen.getByTestId('display-menu-d2'));
+    fireEvent.click(screen.getByTestId('forget-d2'));
+    expect(screen.getByText('Forget Window?')).toBeTruthy();
+    rerender({ displays: { status: 'online', displays: [counter, entry('d2', 'Front window', 'closed', false)] } });
+    expect(screen.getByText('Forget Front window?')).toBeTruthy();
+    expect(screen.queryByText('Forget Window?')).toBeNull();
+    fireEvent.click(screen.getByTestId('forget-confirm-d2'));
+    expect(onForget).toHaveBeenCalledExactlyOnceWith('d2');
   });
 
   it('closes the dialog without forgetting when its display leaves the list', () => {
@@ -387,6 +411,7 @@ describe('CustomerDisplaySettings', () => {
   it('forgetError shows its message under the list', () => {
     show({ forgetError: 'not_found', displays: { status: 'online', displays: [entry('d1', 'Counter', 'open', true)] } });
     expect(text('forget-error')).toBe('That display is no longer waiting. Ask it to enter the code again.');
+    expect(screen.getByTestId('display-d1').compareDocumentPosition(screen.getByTestId('forget-error')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each([
