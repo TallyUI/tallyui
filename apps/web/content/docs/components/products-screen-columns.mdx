@@ -26,6 +26,7 @@ function ProductsScreen({ products }) {
 |----|--------|-------|----------|
 | `image` | Image (no head label) | `ProductImage` at 48 px, an initial tile when there is no image | no |
 | `name` | Product | `ProductTitle`; under it, for a product with variants, one line per option group from `getVariantOptions` ("Size: XS, S, M") and "15 variations" with a chevron | yes |
+| `barcode` | Barcode | With the `barcode` option only: `getBarcode`, '—' when none; with `edit`, an input on a row with at most one variant | no |
 | `stock` | Stock | The quantity on hand ("—" when not tracked) over a Manage switch, on when stock is tracked | yes |
 | `stockStatus` | Stock Status | `ProductStockBadge` with `variant="plain"`, without the quantity | no |
 | `category` | Categories | Category names joined with commas, "—" when none | yes |
@@ -38,6 +39,7 @@ function ProductsScreen({ products }) {
 | `currencySymbol` | `string` | — | Passed to the price column's `ProductPrice` |
 | `edit` | `ProductEditController` | — | The `ProductEditController` from `useProductEdit` (`@tallyui/pos`). Without it the table is read-only and unchanged. |
 | `nameEdit` | `ProductEditController` | — | A controller whose `targetOf` returns the product record that carries the name. With it the Product cell's name is v2's outline button; a press turns it into a growing text field and reads the store, and blur or Enter saves a changed, non-blank name. Without it the name is plain text. |
+| `barcode` | `{ readOnly?: boolean }` | — | Adds the Barcode column after Product. With `edit`, focusing a barcode reads the store; blur or Enter saves the trimmed value, and an empty one clears it. A refusal shows the store's message and puts the old barcode back. `readOnly: true` keeps every row plain text. |
 
 ## Editing
 

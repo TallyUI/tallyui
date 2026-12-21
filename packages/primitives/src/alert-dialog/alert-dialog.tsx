@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import { useControllableState } from '../hooks';
+import { useFocusTrap } from '../hooks/focus-trap';
 import { useEscapeDismiss } from '../hooks/use-escape-dismiss';
 import { Portal as RNPortal } from '../portal';
 import { Slot } from '../slot';
@@ -157,7 +158,8 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
   const { open, onOpenChange } = useRootContext();
   const { nativeID } = useInternalContext();
   // Web: an open AlertDialog is a layer, so Escape closes it before any Dialog beneath. No outside press.
-  useEscapeDismiss(open, () => onOpenChange(false), onEscapeKeyDown);
+  const layerId = useEscapeDismiss(open, () => onOpenChange(false), onEscapeKeyDown);
+  useFocusTrap(open, nativeID, layerId);
 
   if (!forceMount && !open) {
     return null;

@@ -50,9 +50,12 @@ export interface ChargeFormProps {
   /** The store's tax mode. Given, the fee and shipping kinds show the "Amount Includes Tax" switch (not on a percent fee), which starts at this
    * value (Desk Q4: default = store tax mode, ADR-075). */
   pricesIncludeTax?: boolean;
+  /** Return a refusal string to show inline or `null` once applied, which calls `onClose`.
+   * Return `false` if the host silently declines the charge, for example when the sale has changed.
+   * The charge remains unapplied and the form stays open with its values and no message. */
   onApply: (charge: { kind: 'fee' | 'shipping' | 'custom'; name: string; amountMinor: number;
     taxStatus?: 'none'; taxClass?: string; percent?: number; amountIncludesTax?: boolean;
-    sku?: string; methodId?: string; virtual?: boolean; downloadable?: boolean }) => string | null;
+    sku?: string; methodId?: string; virtual?: boolean; downloadable?: boolean }) => string | null | false;
   onClose: () => void;
 }
 
@@ -77,7 +80,7 @@ const NAME_LABEL_KEY: Record<'fee' | 'shipping' | 'custom', string> = {
   fee: 'pos_cart.fee_name', shipping: 'pos_cart.shipping_method_title', custom: 'common.name',
 };
 
-/** `onApply` returns a refusal to show inline, or null once applied. */
+/** `onApply` returns a refusal to show inline, `null` once applied, or `false` to keep the form open silently. */
 export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, layout = 'inline', initial, sku, allowPercent,
   pricesIncludeTax, shippingMethods, virtual, downloadable, skuMaxLength = ORDER_CUSTOM_LINE_SKU_MAX, onApply, onClose }: ChargeFormProps) {
   // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
@@ -148,6 +151,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       ...(downloadableValue !== undefined ? { downloadable: downloadableValue } : {}),
       ...(showMethod ? methodId ? { methodId } : {} : initial?.methodId ? { methodId: initial.methodId } : {}),
     });
+    if (refused === false) return setError(null);
     setError(refused);
     if (refused === null) onClose();
   }

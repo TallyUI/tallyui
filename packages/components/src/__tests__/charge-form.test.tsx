@@ -873,6 +873,42 @@ describe('ChargeForm', () => {
     expect(onApply).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['inline', 'dialog'] as const)('KEEP-OPEN: %s stays open with its values when onApply returns false', (layout) => {
+    const onApply = vi.fn<ChargeFormProps['onApply']>().mockReturnValue(false);
+    const onClose = vi.fn();
+    render(<><ChargeForm currency="EUR" kind="fee" layout={layout} onApply={onApply} onClose={onClose} /><PortalHost /></>);
+    input('Fee Name', 'Bag');
+    input('Amount', '2,50');
+    click('Add to Cart');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Fee Name' }).value).toBe('Bag');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount' }).value).toBe('2,50');
+    expect(screen.queryByRole('alert')).toBeNull();
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledTimes(2);
+    expect(onApply.mock.calls[1]).toEqual(onApply.mock.calls[0]);
+  });
+
+  it('KEEP-OPEN: false clears an earlier refusal and a later null closes', () => {
+    const onApply = vi.fn()
+      .mockReturnValueOnce('This sale is being saved. Retry to finish it.')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(null);
+    const onClose = vi.fn();
+    render(<ChargeForm currency="EUR" kind="fee" layout="inline" onApply={onApply} onClose={onClose} />);
+    input('Fee Name', 'Bag');
+    input('Amount', '2,50');
+    click('Add to Cart');
+    expect(screen.getByRole('alert').textContent).toBe('This sale is being saved. Retry to finish it.');
+    click('Add to Cart');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Fee Name' }).value).toBe('Bag');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount' }).value).toBe('2,50');
+    click('Add to Cart');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("shows visible name and Amount labels, translatable by the app's catalogue", () => {
     render(<ChargeForm currency="EUR" onApply={() => null} onClose={() => {}} />);
     for (const name of ['Fee Name', 'Amount']) expect(screen.getByText(name)).toBeTruthy();

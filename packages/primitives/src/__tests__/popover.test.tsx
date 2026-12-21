@@ -1,9 +1,11 @@
 import * as React from 'react';
+import { TextInput } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import * as Dialog from '../dialog';
 import * as Popover from '../popover';
 import { PortalHost } from '../portal';
+import * as Tooltip from '../tooltip';
 
 describe('Popover', () => {
   const renderPopover = (props = {}) =>
@@ -239,6 +241,119 @@ describe('dismiss on web', () => {
     expect(screen.getByTestId('dialog-content')).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('dialog-content')).toBeNull();
+  });
+
+  it('PE1: Escape typed in a focused TextInput inside an open popover closes it', () => {
+    render(
+      <>
+        <PortalHost />
+        <Popover.Root defaultOpen>
+          <Popover.Portal>
+            <Popover.Content testID="content">
+              <TextInput testID="field" />
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </>
+    );
+    const field = screen.getByTestId('field');
+    field.focus();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
+  it('PE2: Escape in a field inside a popover above a Dialog closes only the popover, then the Dialog', () => {
+    render(
+      <>
+        <PortalHost />
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Content testID="dialog-content">
+              <Popover.Root defaultOpen>
+                <Popover.Portal>
+                  <Popover.Content testID="content">
+                    <TextInput testID="field" />
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </>
+    );
+    const field = screen.getByTestId('field');
+    field.focus();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+    expect(screen.getByTestId('dialog-content')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('dialog-content')).toBeNull();
+  });
+
+  it('PE3: Escape that closes the popover does not reach a field inside it', () => {
+    const onKeyPress = vi.fn();
+    render(
+      <>
+        <PortalHost />
+        <Popover.Root defaultOpen>
+          <Popover.Portal>
+            <Popover.Content testID="content">
+              <TextInput testID="field" onKeyPress={onKeyPress} />
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </>
+    );
+    fireEvent.keyDown(screen.getByTestId('field'), { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+    expect(onKeyPress).not.toHaveBeenCalledWith(
+      expect.objectContaining({ nativeEvent: expect.objectContaining({ key: 'Escape' }) })
+    );
+  });
+
+  it('PE4: onEscapeKeyDown preventDefault keeps it open and lets the key reach the field', () => {
+    const onKeyPress = vi.fn();
+    const onEscapeKeyDown = vi.fn((event: KeyboardEvent) => event.preventDefault());
+    render(
+      <>
+        <PortalHost />
+        <Popover.Root defaultOpen>
+          <Popover.Portal>
+            <Popover.Content testID="content" onEscapeKeyDown={onEscapeKeyDown}>
+              <TextInput testID="field" onKeyPress={onKeyPress} />
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </>
+    );
+    fireEvent.keyDown(screen.getByTestId('field'), { key: 'Escape' });
+    expect(onEscapeKeyDown).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('content')).toBeTruthy();
+    expect(onKeyPress).toHaveBeenCalledWith(
+      expect.objectContaining({ nativeEvent: expect.objectContaining({ key: 'Escape' }) })
+    );
+  });
+
+  it("PE5: an open Tooltip above an open Popover does not block the Popover's outside press", () => {
+    render(
+      <>
+        <PortalHost />
+        <Popover.Root defaultOpen>
+          <Popover.Portal>
+            <Popover.Content testID="content">
+              <Tooltip.Root defaultOpen>
+                <Tooltip.Portal>
+                  <Tooltip.Content testID="tooltip">Tooltip text</Tooltip.Content>
+                </Tooltip.Portal>
+              </Tooltip.Root>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </>
+    );
+    expect(screen.getByTestId('tooltip')).toBeTruthy();
+    fireEvent.pointerDown(document.body, { pointerType: 'mouse' });
+    expect(screen.queryByTestId('content')).toBeNull();
   });
 
   it('the dismiss props are not passed to the host', () => {
