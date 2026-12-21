@@ -18,8 +18,12 @@ import { ScaleProvider } from '../scale/scale-provider';
 import { renderedClasses } from './fiber';
 import { createRegisterDb, RegisterHarness, seedHeldCash, seedSession, type RegisterDb } from './register-harness';
 
+let now = 0;
+vi.mock('../lib/clock', () => ({ monotonicNow: () => now }));
+
 let db: RegisterDb;
 beforeEach(async () => {
+  now = 0;
   db = await createRegisterDb();
 });
 afterEach(async () => {
@@ -65,7 +69,7 @@ it('prefills the configured float, offers the last count, shows variance only wh
 describe('cash taken before opening', () => {
   const held = '€6.00 in cash was taken before this session opened. Put it in the drawer, then count everything in it.';
   const changed = 'The cash taken before this session opened has changed. Count the drawer again.';
-  const recount = 'The count is less than the €6.00 taken before this session opened. Count the drawer again.';
+  const recount = 'You counted €5.00, but €6.00 was taken before this session opened. Count the drawer again. If the count is right, open the register €1.00 short: it starts with no float, and the €1.00 shows as missing at the close.';
   const field = () => screen.getByTestId('open-register-amount') as HTMLInputElement;
   const button = () => screen.getByTestId('open-register-button') as HTMLButtonElement;
   const type = (value: string) => fireEvent.change(field(), { target: { value } });
@@ -157,6 +161,112 @@ describe('cash taken before opening', () => {
     expect(screen.queryByText(recount)).toBeNull();
     fireEvent.click(button());
     await waitFor(() => expect(onOpened).toHaveBeenCalledWith(10000));
+  });
+
+  it('8 short shows the count, held cash and shortfall on the first refusal', async () => {
+    await seedHeldCash(db, 'first', 600);
+    const onOpened = mount();
+    await screen.findByText(held);
+    type('5.00');
+    expect(button().textContent).toBe('Open register');
+    fireEvent.click(button());
+    await screen.findByText(recount);
+    expect(button().textContent).toBe('Open €1.00 short');
+    expect(await db.register_sessions.count().exec()).toBe(0);
+    expect(onOpened).not.toHaveBeenCalled();
+  });
+
+  it('9 short opens once with zero float at 500 ms', async () => {
+    await seedHeldCash(db, 'first', 600);
+    const onOpened = mount();
+    await screen.findByText(held);
+    type('5.00');
+    fireEvent.click(button());
+    await screen.findByText(recount);
+    now = 500;
+    fireEvent.click(button());
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith(0));
+    expect(onOpened).toHaveBeenCalledTimes(1);
+    const row = await db.register_sessions.findOne({ selector: { status: 'open' } }).exec(true);
+    expect(row).toMatchObject({ counted_float_minor: 0, opening_counted_minor: 500, opening_held_minor: 600 });
+  });
+
+  it('10 short ignores a second press at 499 ms', async () => {
+    await seedHeldCash(db, 'first', 600);
+    const onOpened = mount();
+    await screen.findByText(held);
+    type('5.00');
+    now = 1000;
+    fireEvent.click(button());
+    await screen.findByText(recount);
+    now = 1499;
+    await act(async () => { fireEvent.click(button()); });
+    expect(button().textContent).toBe('Open €1.00 short');
+    expect(screen.getByText(recount)).toBeTruthy();
+    expect(await db.register_sessions.count().exec()).toBe(0);
+    expect(onOpened).not.toHaveBeenCalled();
+  });
+
+  it('11 short requires a fresh confirmation after editing the count', async () => {
+    await seedHeldCash(db, 'first', 600);
+    mount();
+    await screen.findByText(held);
+    type('5.00');
+    fireEvent.click(button());
+    await screen.findByText(recount);
+    now = 500;
+    type('4.00');
+    expect(screen.queryByText(recount)).toBeNull();
+    expect(button().textContent).toBe('Open register');
+    fireEvent.click(button());
+    await screen.findByText(recount.replace('€5.00', '€4.00').replaceAll('€1.00', '€2.00'));
+    expect(button().textContent).toBe('Open €2.00 short');
+    expect(await db.register_sessions.count().exec()).toBe(0);
+  });
+
+  it.each(['edit', 'keypad'])('11 short forgets the refusal even with the same figure (%s)', async (action) => {
+    await seedHeldCash(db, 'first', 600);
+    mount();
+    await screen.findByText(held);
+    type('5.00');
+    fireEvent.click(button());
+    await screen.findByText(recount);
+    now = 500;
+    if (action === 'edit') type('5');
+    else fireEvent.click(screen.getByTestId('open-register-keypad-key-0'));
+    expect(screen.queryByText(recount)).toBeNull();
+    expect(button().textContent).toBe('Open register');
+    fireEvent.click(button());
+    await screen.findByText(recount);
+    expect(await db.register_sessions.count().exec()).toBe(0);
+  });
+
+  it('12 short forgets the refusal when more cash arrives', async () => {
+    await seedHeldCash(db, 'first', 600);
+    mount();
+    await screen.findByText(held);
+    type('5.00');
+    fireEvent.click(button());
+    await screen.findByText(recount);
+    now = 500;
+    await act(() => seedHeldCash(db, 'second', 300));
+    await screen.findByText(changed);
+    expect(field().value).toBe('');
+    expect(screen.queryByText(recount)).toBeNull();
+    expect(button().textContent).toBe('Open register');
+    type('5.00');
+    fireEvent.click(button());
+    await screen.findByText(recount.replace('€6.00', '€9.00').replaceAll('€1.00', '€4.00'));
+    expect(button().textContent).toBe('Open €4.00 short');
+    expect(await db.register_sessions.count().exec()).toBe(0);
+  });
+
+  it('13 short shows opening variance against a zero float', async () => {
+    await seedHeldCash(db, 'first', 600);
+    mount();
+    await screen.findByText(held);
+    type('5.00');
+    expect(screen.getByTestId('opening-variance').textContent).toBe('Opening variance -€100.00');
   });
 
   it('6 drops a typed count when more cash arrives', async () => {

@@ -75,12 +75,12 @@ function page(cash = 600, card = 0, registerId: string | null = 'register', sale
   return applied.order;
 }
 
-async function start(enabled = true, currency?: string) {
+async function start(enabled = true, currency?: string, varianceThreshold?: number) {
   const ready: number[] = [];
   const hook = renderHook(() => {
     const state = useRegisterSession({
       sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders, register: db.register_sessions,
-      storeKey: 'store', registerId: 'register', enabled, currency, actor: { id: '7', name: 'Pat' },
+      storeKey: 'store', registerId: 'register', enabled, currency, varianceThreshold, actor: { id: '7', name: 'Pat' },
       timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
     });
     if (!state.loading) ready.push(state.heldCashMinor);
@@ -88,9 +88,9 @@ async function start(enabled = true, currency?: string) {
   });
   expect(hook.result.current.heldCashMinor).toBe(0);
   await waitFor(() => expect(hook.result.current.loading).toBe(false));
-  const open = async (countedFloatMinor: number, heldCashMinor?: number) => {
+  const open = async (countedFloatMinor: number, heldCashMinor?: number, acceptBelowHeld?: boolean) => {
     await act(async () => {
-      await hook.result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor, heldCashMinor });
+      await hook.result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor, heldCashMinor, acceptBelowHeld });
     });
     await waitFor(() => expect(hook.result.current.session).toBeTruthy());
     return hook.result.current.session!;
@@ -194,6 +194,141 @@ it.each([0, 600])('10 held cash changed from %i', async (shown) => {
 
 const held = { cashMinor: 600, orderIds: [order.id] };
 const cancelled = { storeSettlement: { kind: 'cancel', state: 'done', attemptId: 'a', at: now } } as const;
+
+it.each([
+  { name: '1 short by €1', count: 500, variance: -100, extra: 0 },
+  { name: '2 short by the full amount', count: 0, variance: -600, extra: 0 },
+  { name: '6 short with two held sales', count: 500, variance: -100, extra: 200 },
+])('$name', async ({ count, variance, extra }) => {
+  await db.pos_orders.insert(page(600 - extra));
+  if (extra) await db.pos_orders.insert({ ...page(extra), id: 'other', saleId: 'other' });
+  const ids = extra ? ['local', 'other'] : ['local'];
+  const { result, open } = await start();
+  const row = await open(count, 600, true);
+  expect(row).toMatchObject({
+    counted_float_minor: 0, opening_counted_minor: count, opening_held_minor: 600, opening_variance_minor: -10000,
+  });
+  expect(row.opening_held_order_ids).toStrictEqual(ids);
+  await waitFor(() => expect(result.current.expected.cash).toBe(600));
+  for (const id of ids) expect((await db.pos_orders.findOne(id).exec(true)).sessionId).toBe(row.id);
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: count } });
+    expect(z.till_expected.cash).toBe(600);
+    expect(z.variance.cash).toBe(variance);
+    expect([...z.order_ids].sort()).toStrictEqual(ids);
+    expect(z.toJSON().breakdowns.payment_methods).toMatchObject({ cash: { sales_minor: 600 } });
+  });
+});
+
+it('3 short without confirmation refuses to open', async () => {
+  await db.pos_orders.insert(page());
+  const { open } = await start();
+  await expect(open(500, 600, false)).rejects.toBeInstanceOf(RegisterOpeningCountBelowHeldError);
+  expect(await db.register_sessions.count().exec()).toBe(0);
+});
+
+it('4 short confirmation leaves a sufficient count unchanged', async () => {
+  await db.pos_orders.insert(page());
+  const { open } = await start();
+  expect((await open(10600, 600, true)).counted_float_minor).toBe(10000);
+});
+
+it('5 short confirmation refuses changed held cash', async () => {
+  await db.pos_orders.insert(page());
+  const { open, firstHeld } = await start();
+  expect(firstHeld).toBe(600);
+  await act(async () => { await db.pos_orders.insert({ ...page(300), id: 'other', saleId: 'other' }); });
+  await expect(open(500, 600, true)).rejects.toBeInstanceOf(RegisterHeldCashChangedError);
+  expect(await db.register_sessions.count().exec()).toBe(0);
+});
+
+it.each([-100, 500.5, 10600.5])('7 short confirmation refuses invalid count %s', async (count) => {
+  await db.pos_orders.insert(page());
+  const { open } = await start();
+  await expect(open(count, 600, true)).rejects.toBeInstanceOf(RegisterOpeningCountBelowHeldError);
+  expect(await db.register_sessions.count().exec()).toBe(0);
+});
+
+it.each([-100, 600.5])('7 short confirmation refuses invalid held cash %s', async (cashMinor) => {
+  await expect(openSession(db.register_sessions, {
+    ...input, countedFloatMinor: 500, held: { ...held, cashMinor }, acceptBelowHeld: true,
+  })).rejects.toBeInstanceOf(RegisterOpeningCountBelowHeldError);
+  expect(await db.register_sessions.count().exec()).toBe(0);
+});
+
+it('14 short resumes a closed session with a listed sale still held', async () => {
+  await db.pos_orders.insert(page());
+  const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 10600, held });
+  await closeSession(db.register_sessions, row.id, { counted: { cash: 10600 } });
+  const { result } = await start();
+  expect(result.current.session).toMatchObject({ status: 'closed', opening_held_order_ids: [order.id] });
+  expect((await db.pos_orders.findOne(order.id).exec(true)).sessionId).toBeUndefined();
+  expect(await db.closures.count().exec()).toBe(0);
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.id).toBe(row.id);
+  });
+  expect((await db.closures.findOne(row.id).exec(true)).session_id).toBe(row.id);
+});
+
+it('15 short retries the opening booking before checking approval on immediate close', async () => {
+  await db.pos_orders.insert(page());
+  let attempts = 0;
+  db.pos_orders.preSave(() => {
+    if (++attempts === 1) throw new Error('booking failed');
+  }, false);
+  const { result, open } = await start(true, undefined, 100);
+  await open(10600, 600);
+  expect(attempts).toBe(1);
+  expect(result.current.varianceThreshold).toBe(100);
+  expect(result.current.expected.cash).toBe(10000);
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.till_expected.cash).toBe(10600);
+    expect(z.variance.cash).toBe(0);
+    expect(z.order_ids).toStrictEqual([order.id]);
+  });
+  expect(attempts).toBe(2);
+});
+
+it.each([true, false])('16 short retries while counting and clears the timer (unmount before retry: %s)', async (early) => {
+  await db.pos_orders.insert(page());
+  let attempts = 0;
+  db.pos_orders.preSave(() => {
+    if (++attempts === 1) throw new Error('booking failed');
+  }, false);
+  const { result, unmount } = await start();
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    await act(async () => {
+      await result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor: 10600, heldCashMinor: 600 });
+    });
+    await vi.waitFor(() => expect(result.current.expected.cash).toBe(10000));
+    await act(async () => { await result.current.actions.startCounting(); });
+    await vi.waitFor(() => expect(result.current.session?.status).toBe('counting'));
+    expect(attempts).toBe(1);
+    expect(vi.getTimerCount()).toBe(1);
+    if (!early) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      await vi.waitFor(() => expect(result.current.expected.cash).toBe(10600));
+      expect(attempts).toBe(2);
+      expect(vi.getTimerCount()).toBe(0);
+    }
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('17 short books an unlisted EUR gateway sale on mount with eur currency', async () => {
+  const row = await openSession(db.register_sessions, input);
+  expect(row.opening_held_order_ids).toBeNull();
+  await db.pos_orders.insert(page(0, 1000));
+  const { result } = await start(true, 'eur');
+  await waitFor(() => expect(result.current.salesCount).toBe(1));
+  expect((await db.pos_orders.findOne(order.id).exec(true)).sessionId).toBe(row.id);
+});
 
 it('11 repairs an interrupted opening once', async () => {
   await db.pos_orders.insert(page());
