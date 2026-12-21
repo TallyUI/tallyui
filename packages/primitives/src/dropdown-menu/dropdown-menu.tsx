@@ -8,7 +8,7 @@ import {
   type LayoutRectangle,
 } from 'react-native';
 import { useAugmentedRef, useControllableState, useRelativePosition, type LayoutPosition } from '../hooks';
-import { measureTrigger } from '../hooks/measure-trigger';
+import { measureTrigger, useRemeasureOnResize } from '../hooks/measure-trigger';
 import { LayerParentContext, useEscapeDismiss } from '../hooks/use-escape-dismiss';
 import { Portal as RNPortal } from '../portal';
 import { spacePressProps } from '../hooks/space-press';
@@ -151,6 +151,8 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
       },
     },
   });
+
+  useRemeasureOnResize(open, () => augmentedRef.current, setTriggerPosition);
 
   const onPress = React.useCallback(
     (ev: GestureResponderEvent) => {

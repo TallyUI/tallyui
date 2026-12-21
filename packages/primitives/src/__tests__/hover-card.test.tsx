@@ -1,4 +1,5 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
+import { Dimensions } from 'react-native';
 import { describe, it, expect, vi } from 'vitest';
 import * as Dialog from '../dialog';
 import * as HoverCard from '../hover-card';
@@ -18,6 +19,30 @@ describe('HoverCard', () => {
         </HoverCard.Root>
       </div>
     );
+
+  it('re-measures the trigger on a window size change while open, and stops listening on close', ({ onTestFinished }) => {
+    const remove = vi.fn();
+    let change!: () => void;
+    const listener = vi.spyOn(Dimensions, 'addEventListener').mockImplementation((_type, handler) => {
+      change = () => handler({ window: Dimensions.get('window'), screen: Dimensions.get('screen') });
+      return { remove } as unknown as ReturnType<typeof Dimensions.addEventListener>;
+    });
+    onTestFinished(() => listener.mockRestore());
+
+    renderHoverCard();
+    const trigger = screen.getByTestId('trigger');
+    const measureInWindow = vi.fn();
+    Object.assign(trigger, { measureInWindow });
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('content')).toBeTruthy();
+    const before = measureInWindow.mock.calls.length;
+
+    act(change);
+    expect(measureInWindow.mock.calls.length).toBeGreaterThan(before);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(remove).toHaveBeenCalled();
+  });
 
   it('trigger opens hover card', () => {
     renderHoverCard();

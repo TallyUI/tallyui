@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useAugmentedRef, useControllableState, useRelativePosition, type LayoutPosition } from '../hooks';
 import { listenBackDismiss } from '../hooks/back-dismiss';
-import { measureTrigger } from '../hooks/measure-trigger';
+import { measureTrigger, useRemeasureOnResize } from '../hooks/measure-trigger';
 import { listenOutsidePress } from '../hooks/outside-press';
 import { isTopLayer, isTopPressLayer, pushLayer, removeLayer } from '../layer-stack';
 import { Portal as RNPortal } from '../portal';
@@ -122,6 +122,8 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
       },
     },
   });
+
+  useRemeasureOnResize(open, () => augmentedRef.current, setTriggerPosition);
 
   React.useLayoutEffect(() => {
     triggerRef.current = augmentedRef.current;
