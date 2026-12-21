@@ -212,6 +212,22 @@ describe('wooOrderPay.push', () => {
     expect(calls).toStrictEqual([getSite, read, getSite, read, getSite, read]);
   });
 
+  it('an adopt-only push finds an order the store cancelled', async () => {
+    const { push, calls } = shop(site(), found({ status: 'cancelled' }));
+    expect(await push({ pushId, recordId, adoptOnly: true })).toStrictEqual({ ...pushed, status: 'cancelled', adopted: true });
+    expect(calls).toStrictEqual([getSite, read]);
+  });
+
+  it('an adopt-only push refuses a cancelled order that holds money', async () => {
+    const { push } = shop(site(), found({ status: 'cancelled', meta_data: ledger('captured') }));
+    expect(await push({ pushId, recordId, adoptOnly: true })).toMatchObject({ kind: 'refused', code: 'store_order_changed' });
+  });
+
+  it('an adopt-only push refuses any other status', async () => {
+    const { push } = shop(site(), found({ status: 'processing' }));
+    expect(await push({ pushId, recordId, adoptOnly: true })).toMatchObject({ kind: 'refused', code: 'store_order_changed' });
+  });
+
   it('refuses a malformed push before any request', async () => {
     const { push, calls } = shop();
     const invalid = { kind: 'refused', code: 'invalid_payload' };

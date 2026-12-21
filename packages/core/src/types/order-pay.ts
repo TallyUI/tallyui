@@ -58,7 +58,8 @@ export interface OrderPushRequest {
   envelope?: OrderCreateEnvelope;
   /** The connector's own local form of the order (the till's frozen order), as the order transport's `context.local`; a connector that needs none ignores it. */
   local?: unknown;
-  /** Read only: find the order a lost push answer may have left, never create one. Its absence answers `absent`. */
+  /** Read only: find the order a lost push answer may have left, never create one. Its absence answers `absent`.
+   * An adopt-only push may return `status: 'cancelled'` for an unpaid order, but a full push never does. */
   adoptOnly?: true;
 }
 
