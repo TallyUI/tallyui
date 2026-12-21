@@ -45,7 +45,7 @@ export interface OrderPayJournalEntry {
   openedAt: string; updatedAt: string;
 }
 
-/** Where the leg keeps its journal (PR 3 stores it in a local collection). Calls for one sale apply in the order they are made, and a get sees every put called before it. */
+/** Where the leg keeps its journal (stored by `createOrderPayStore`). Calls for one sale apply in the order they are made, and a get sees every put called before it. */
 export interface OrderPayJournal {
   get(saleId: string): Promise<OrderPayJournalEntry | undefined>;
   put(entry: OrderPayJournalEntry): Promise<void>;
@@ -84,3 +84,26 @@ export type OrderPayReadResult =
   | { kind: 'paid'; record: OrderPayRecord }
   | { kind: 'unpaid' }
   | { kind: 'check'; reason: 'awaiting' | 'unclear' | 'unreadable' };
+
+/** The push of a sale to the store before the page (WOO-ORDER-PAY 3d). `recordId` is the uuid the store order is keyed by
+ * and the record id finalize takes; `pushId` the push's mutation id, the same on every resend. Never holds the pay link,
+ * the order key or the token. Written only by the order-pay leg. */
+export interface OrderPayLink {
+  recordId: string; pushId: string;
+  state: 'pushing' | 'pushed' | 'cancelling' | 'voiding';
+  currency: string; storeOrderId?: string; displayId?: string; totalMinor?: number;
+  cancelAttemptId?: string; at: string;
+}
+
+/** What the outbox and the till read. It has no write method: the leg is the link's only writer (desk Q1 iii). */
+export interface OrderPayLinkReader {
+  get(saleId: string): Promise<OrderPayLink | undefined>;
+  pushedRecordIds(): Promise<string[]>;
+  all(): Promise<Array<{ saleId: string; link: OrderPayLink }>>;
+}
+
+/** The leg's alone. */
+export interface OrderPayLinkWriter {
+  put(saleId: string, link: OrderPayLink): Promise<void>;
+  clear(saleId: string, recordId: string): Promise<boolean>;
+}

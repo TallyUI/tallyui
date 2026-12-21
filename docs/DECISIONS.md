@@ -8368,3 +8368,7 @@ interface OrderCreatePayload {
   - Ruling G (Front desk, 21 Dec 2026): the till takes no tender while the sale's page attempt is open, checking,
     paid or not paid (`orderPayLocksTill`). A not-paid attempt frees the till only after a store read shows the order
     unpaid (`releaseTill`, journal state `released`); offline, the till stays locked.
+  - PR 3d (Front desk Q1, 21 Dec 2026): a pushed sale's record uuid and store order id live in the local
+    `order_pay_journal` collection, keyed by the sale's builder id, never in `pos_orders`. Hosts add it in the same
+    database as `pos_orders` and `order_drafts`, so whatever clears or exports the till's data takes it too: a wiped
+    till keeps no link without its sale and a kept till loses no link.
