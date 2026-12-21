@@ -8365,3 +8365,6 @@ interface OrderCreatePayload {
     store, which the WooCommerce read gives kind cash (PR 3 ruling (a)).
   - A coupon on the page can change the total after the till's read, so PR 2 records what the store says was paid,
     not the read total.
+  - Ruling G (Front desk, 21 Dec 2026): the till takes no tender while the sale's page attempt is open, checking,
+    paid or not paid (`orderPayLocksTill`). A not-paid attempt frees the till only after a store read shows the order
+    unpaid (`releaseTill`, journal state `released`); offline, the till stays locked.
