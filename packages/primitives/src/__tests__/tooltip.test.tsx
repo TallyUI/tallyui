@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Pressable } from 'react-native';
+import * as Dialog from '../dialog';
 import * as Tooltip from '../tooltip';
 import { PortalHost } from '../portal';
 
@@ -40,6 +41,93 @@ describe('Tooltip', () => {
   it('content has tooltip role', () => {
     renderTooltip({ defaultOpen: true });
     expect(screen.getByTestId('content').getAttribute('role')).toBe('tooltip');
+  });
+
+  it('TE1: Escape closes an open tooltip', () => {
+    renderTooltip({ defaultOpen: true });
+    expect(screen.getByTestId('content')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
+  it('TE2: Escape over a tooltip in an open Dialog closes the tooltip first, then the Dialog', () => {
+    render(
+      <>
+        <PortalHost />
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Content testID="dialog-content">
+              <Tooltip.Root delayDuration={0}>
+                <Tooltip.Trigger testID="trigger">Hover me</Tooltip.Trigger>
+                <Tooltip.Portal>
+                  <Tooltip.Content testID="content">Tooltip text</Tooltip.Content>
+                </Tooltip.Portal>
+              </Tooltip.Root>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </>
+    );
+    hover(screen.getByTestId('trigger'));
+    expect(screen.getByTestId('content')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+    expect(screen.getByTestId('dialog-content')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('dialog-content')).toBeNull();
+  });
+
+  it('TE3: Escape on a closed tooltip does nothing', () => {
+    render(
+      <>
+        <PortalHost />
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Content testID="dialog-content">
+              <Tooltip.Root>
+                <Tooltip.Portal forceMount>
+                  <Tooltip.Content testID="content">Tooltip text</Tooltip.Content>
+                </Tooltip.Portal>
+              </Tooltip.Root>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </>
+    );
+    expect(screen.getByTestId('dialog-content')).toBeTruthy();
+    expect(screen.queryByTestId('content')).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('dialog-content')).toBeNull();
+  });
+
+  it('TE5: onEscapeKeyDown runs on Escape, and preventDefault keeps the tooltip open', () => {
+    const spy = vi.fn((event: KeyboardEvent) => event.preventDefault());
+    render(
+      <>
+        <PortalHost />
+        <Tooltip.Root defaultOpen>
+          <Tooltip.Portal>
+            <Tooltip.Content testID="content" onEscapeKeyDown={spy} />
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      </>
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('content')).toBeTruthy();
+  });
+
+  it('TE6: Escape cancels a hover delay scheduled while focus held the tooltip open', () => {
+    vi.useFakeTimers();
+    renderTooltip({ delayDuration: 300 });
+    const trigger = screen.getByTestId('trigger');
+    fireEvent.focus(trigger);
+    expect(screen.getByTestId('content')).toBeTruthy();
+    hover(trigger);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+    advance(1000);
+    expect(screen.queryByTestId('content')).toBeNull();
   });
 
   it('hover opens after delayDuration, not before', () => {

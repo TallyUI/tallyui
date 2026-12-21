@@ -6,6 +6,7 @@ import * as AlertDialog from '../alert-dialog';
 import * as Dialog from '../dialog';
 import { PortalHost } from '../portal';
 import * as Select from '../select';
+import * as Tooltip from '../tooltip';
 
 function openDialog(children?: ReactNode, Modal: typeof Dialog | typeof AlertDialog = Dialog) {
   render(
@@ -79,6 +80,22 @@ describe('dialog focus trap', () => {
     outside.focus();
     expect(fireEvent.keyDown(outside, { key: 'Tab', shiftKey: true })).toBe(false);
     expect(document.activeElement).toBe(last);
+  });
+
+  it('FT-T1: an open Tooltip above the dialog does not stop Tab entering from outside', () => {
+    const { first, outside } = openDialog(
+      <Tooltip.Root delayDuration={0}>
+        <Tooltip.Trigger testID="tip-trigger" />
+        <Tooltip.Portal>
+          <Tooltip.Content testID="tooltip">tip</Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+    );
+    fireEvent.pointerEnter(screen.getByTestId('tip-trigger'));
+    expect(screen.getByTestId('tooltip')).toBeTruthy();
+    outside.focus();
+    expect(fireEvent.keyDown(outside, { key: 'Tab' })).toBe(false);
+    expect(document.activeElement).toBe(first);
   });
 
   it('FT4: leaves Tab on a middle item to the browser', () => {

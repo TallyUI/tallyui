@@ -58,6 +58,24 @@ test.describe('Escape dismiss', () => {
     await expect(page.getByTestId('demo-destructive-alert')).not.toBeVisible();
   });
 
+  test.describe('Popover in a Dialog', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.goto('/ui/dialog');
+      await page.getByRole('button', { name: 'Open dialog with a popover', exact: true }).click();
+    });
+
+    test('E9: Escape typed in the nested popover field closes only the popover, then the Dialog', async ({ page }) => {
+      await page.getByTestId('nested-popover-trigger').click();
+      await page.getByTestId('nested-popover-field').click();
+      await expect(page.getByTestId('nested-popover-field')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('nested-popover-content')).not.toBeVisible();
+      await expect(page.getByTestId('nested-popover-trigger')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('nested-popover-trigger')).not.toBeVisible();
+    });
+  });
+
   test.describe('Overlays in a Dialog', () => {
     test.beforeEach(async ({ page }) => {
       await page.goto('/ui/dialog');
@@ -88,6 +106,26 @@ test.describe('Escape dismiss', () => {
       await page.keyboard.press('Escape');
       await expect(page.getByText('Nested menu item', { exact: true })).not.toBeVisible();
       await expect(page.getByPlaceholder('Nested combobox', { exact: true })).toBeVisible();
+    });
+
+    test('E10: Escape closes the nested Tooltip first, then the Dialog', async ({ page }) => {
+      await page.getByTestId('nested-tooltip-trigger').hover();
+      await expect(page.getByTestId('nested-tooltip-content')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('nested-tooltip-content')).not.toBeVisible();
+      await expect(page.getByPlaceholder('Nested combobox', { exact: true })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByPlaceholder('Nested combobox', { exact: true })).not.toBeVisible();
+    });
+
+    test('E11: Escape closes the nested HoverCard first, then the Dialog', async ({ page }) => {
+      await page.getByTestId('nested-hover-card-trigger').click();
+      await expect(page.getByTestId('nested-hover-card-content')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('nested-hover-card-content')).not.toBeVisible();
+      await expect(page.getByPlaceholder('Nested combobox', { exact: true })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByPlaceholder('Nested combobox', { exact: true })).not.toBeVisible();
     });
   });
 });

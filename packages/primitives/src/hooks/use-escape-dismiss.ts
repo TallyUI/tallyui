@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
-import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
+import { isTopLayer, isTopPressLayer, pushLayer, removeLayer } from '../layer-stack';
 import { listenBackDismiss } from './back-dismiss';
 import { listenOutsidePress } from './outside-press';
 
@@ -8,6 +8,7 @@ import { listenOutsidePress } from './outside-press';
 export const LayerParentContext = React.createContext<string | undefined>(undefined);
 
 // Android back uses the same layer stack as web Escape, without outside presses.
+// A `transient` layer handles only web Escape and leaves presses and focus trapping to the layer below.
 // On web, while `active`, this content is a layer in layer-stack.ts, and Escape
 // in the capture phase (a focused input cannot swallow it) closes it when top, then is stopped (one Escape, one layer).
 // `onEscapeKeyDown` runs first and may call preventDefault() to keep it open.
@@ -18,7 +19,8 @@ export function useEscapeDismiss(
   active: boolean,
   close: () => void,
   onEscapeKeyDown?: (event: KeyboardEvent) => void,
-  outside?: { isInside: (target: Node) => boolean }
+  outside?: { isInside: (target: Node) => boolean },
+  transient = false
 ): string {
   const id = React.useId();
   const parent = React.useContext(LayerParentContext);
@@ -32,13 +34,14 @@ export function useEscapeDismiss(
 
   React.useEffect(() => {
     if (active && Platform.OS === 'android') {
+      if (transient) return;
       return listenBackDismiss(id, parent, (event) => {
         onEscapeKeyDownRef.current?.(event);
         if (!event.defaultPrevented) closeRef.current();
       });
     }
     if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
-    pushLayer(id, parent);
+    pushLayer(id, parent, transient);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !isTopLayer(id)) return;
       onEscapeKeyDownRef.current?.(event);
@@ -47,7 +50,7 @@ export function useEscapeDismiss(
       event.stopPropagation();
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (!isTopLayer(id)) return;
+      if (!isTopPressLayer(id)) return;
       const target = event.target;
       if (target instanceof Node && outsideRef.current?.isInside(target)) return;
       closeRef.current();
@@ -59,6 +62,6 @@ export function useEscapeDismiss(
       stopOutside?.();
       removeLayer(id);
     };
-  }, [active, id, parent, withOutside]);
+  }, [active, id, parent, withOutside, transient]);
   return id;
 }

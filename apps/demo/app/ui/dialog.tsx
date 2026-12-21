@@ -160,10 +160,13 @@ export default function DialogScreen() {
               <DialogTitle>Dialog with a popover</DialogTitle>
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline"><Text>Open nested popover</Text></Button>
+                  <Button variant="outline" testID="nested-popover-trigger"><Text>Open nested popover</Text></Button>
                 </PopoverTrigger>
-                <PopoverContent>
+                <PopoverContent testID="nested-popover-content">
                   <Text className="text-sm font-medium">Nested Popover Content</Text>
+                  <Input>
+                    <Input.Field testID="nested-popover-field" placeholder="Nested popover field" />
+                  </Input>
                 </PopoverContent>
               </Popover>
             </DialogContent>
