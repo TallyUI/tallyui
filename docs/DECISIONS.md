@@ -8277,6 +8277,16 @@ interface OrderCreatePayload {
   - A second press on the same spot confirms the refund. This was weighed against "Cancel takes the slot" (not
     v2's order) and the desk chose v2.
   - The PR is a money screen: it gets an independent review and comes READY to the desk.
+- **Amendment, 21 Dec 2026 (TallyUI#3006).** The confirm step is an alert dialog over the form at every width, as in
+  v2, and no longer a second footer.
+  - Why: with only the footer changed, the quantities, shipping, adjustment, reason, restock and destination stayed
+    live, so a cashier could read one amount and confirm another.
+  - The dialog keeps v2's button order, Cancel then Confirm. Confirm no longer takes Process Refund's slot; decisions 1
+    and 2 above are superseded. The form keeps its first footer behind the dialog, and Cancel or Escape returns to it
+    unchanged.
+  - The 500 ms guard stays: focus is still on Process Refund when the dialog opens, and a double click can land on
+    Confirm.
+  - An inline `RefundForm` now needs a `PortalHost` above it, as every dialog does.
 
 ## ADR-105 A refund with a part still owed: how the till records it (amends ADR-080; TallyUI#3003)
 
