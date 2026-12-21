@@ -1,0 +1,56 @@
+import type { PosOrder, PosOrderPayment } from '../pos-order/types';
+import type { PosRefund } from '../refund/pos-refund';
+import { pageTenderName, refundAmounts, refundCountingSession, takingsKey } from './expected';
+import { refundOwnPaymentMinor } from './refund-till-share';
+
+export type PageRefundRow = {
+  refund_id: string; session_id: string; late: boolean; method_id: string; name: string; amountMinor: number;
+};
+
+export function refundedOrderSelector(refunds: readonly PosRefund[]) {
+  const ids = refunds.flatMap((refund) => [refund.orderId, refund.envelope?.payload?.clientOrderId])
+    .filter((id): id is string => typeof id === 'string');
+  return { $or: [{ id: { $in: ids } }, { 'serverRefs.orderId': { $in: ids } }, { storeOrderId: { $in: ids } }] };
+}
+
+/** Match the original legs even when the sale no longer counts. Only page cash belongs in the drawer. */
+export function splitPageRefunds(refunds: readonly PosRefund[], orders: readonly PosOrder[]) {
+  const pageRefundRows: PageRefundRow[] = [];
+  const remaining = refunds.map((refund) => {
+    if (refund.status !== 'applied' || !refund.result) return refund;
+    const ids = [refund.orderId, refund.envelope?.payload?.clientOrderId];
+    const payments = orders.filter((order) => [order.id, order.serverRefs?.orderId, order.storeOrderId]
+      .some((id) => typeof id === 'string' && ids.includes(id))).flatMap((order) => order.payments);
+    const page = payments.filter((leg) => leg.orderPayAttemptId !== undefined);
+    if (!page.length) return refund;
+    const otherCard = payments.some((leg) => leg.method !== 'cash' && leg.orderPayAttemptId === undefined);
+    const card = otherCard ? undefined : page.find((leg) => leg.method !== 'cash');
+    const amounts = new Map<PosOrderPayment, number>();
+    const kept = new Map<string, number>();
+    const own = card ? refundOwnPaymentMinor(refund) : 0;
+    if (card && own) amounts.set(card, own);
+    let movedCash = false;
+    for (const [key, amount] of refundAmounts(refund)) {
+      const leg = key === 'cash' || (key === 'external' && otherCard) ? undefined
+        : page.find((p) => key === p.methodId || key === `${p.method}:${p.methodId}`
+          || (p.method === 'cash' && key === `external:${p.methodId}`)) ?? card;
+      if (leg && leg.method !== 'cash') {
+        amounts.set(leg, (amounts.get(leg) ?? 0) + amount);
+      } else {
+        if (leg) movedCash = true;
+        const method = leg ? 'cash' : key;
+        kept.set(method, (kept.get(method) ?? 0) + amount);
+      }
+    }
+    if (!movedCash && !amounts.size) return refund;
+    const session_id = refundCountingSession(refund);
+    for (const [leg, amountMinor] of amounts) {
+      pageRefundRows.push({ refund_id: refund.id, session_id, late: session_id !== refund.sessionId,
+        method_id: takingsKey(leg), name: pageTenderName(leg), amountMinor });
+    }
+    const result = { ...refund.result, byMethod: Object.fromEntries(kept) };
+    if (own) delete result.ownPaymentMinor;
+    return { ...refund, result };
+  });
+  return { refunds: remaining, pageRefundRows };
+}

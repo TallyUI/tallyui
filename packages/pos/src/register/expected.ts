@@ -16,6 +16,7 @@ import { sentPayments } from '../pos-order/pay-back';
 import { drawerCountedPayments, paymentsToCheck, zCountedPayments } from '../pos-order/till-payments';
 import type { PosOrder, PosOrderStoreSettlement } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
+import type { PageRefundRow } from './page-refunds';
 
 /**
  * One sale counts once (U3 (a), Front desk 2026-12-16): its stored order first, then the live sale, then its draft.
@@ -59,10 +60,18 @@ export function refundCountingSession(refund: RefundRow): string {
 }
 /** Front desk, 4 Dec 2026 (item 6): a till refund of an admin-rejected sale leaves the Z with the sale. It is matched by the
  * refund's `clientOrderId` (its local id) or its `orderId` (a store order id the sale is known by; see `adminRejectedOrderIds`). A stored row without a readable envelope is matched by orderId only. */
-export function refundsOfStandingSales<R extends Pick<PosRefund, 'orderId' | 'envelope'>>(refunds: readonly R[], rejectedOrderIds: ReadonlySet<string>): R[] {
+export function refundsOfStandingSales<R extends Pick<PosRefund, 'orderId' | 'envelope'>>(
+  refunds: readonly R[], rejectedOrderIds: ReadonlySet<string>, orders: readonly PosOrder[] = [],
+): R[] {
+  const rejected = new Set(rejectedOrderIds);
+  for (const order of orders) {
+    if (rejectedOrderIds.has(order.id) && order.serverRefs && order.payments.some((leg) => leg.orderPayAttemptId !== undefined)) {
+      rejected.add(order.serverRefs.orderId);
+    }
+  }
   return refunds.filter((refund) => {
     const clientOrderId = (refund.envelope as { payload?: { clientOrderId?: unknown } } | undefined)?.payload?.clientOrderId;
-    return !rejectedOrderIds.has(refund.orderId) && (typeof clientOrderId !== 'string' || !rejectedOrderIds.has(clientOrderId));
+    return !rejected.has(refund.orderId) && (typeof clientOrderId !== 'string' || !rejected.has(clientOrderId));
   });
 }
 
@@ -239,7 +248,10 @@ export interface DrawerTerms {
  * `cashRefunds`, and their other methods' amounts, which lower `otherTenders`, are added back.
  * Non-cash page rows add to `pageTenders` and `sessionSalesMinor` only.
  */
-export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & { toCheckRows?: readonly LedgerRow[]; owedRows?: readonly LedgerRow[]; pageRows?: readonly (LedgerRow & { name?: string })[] }): DrawerTerms {
+export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & {
+  toCheckRows?: readonly LedgerRow[]; owedRows?: readonly LedgerRow[]; pageRows?: readonly (LedgerRow & { name?: string })[];
+  pageRefundRows?: readonly PageRefundRow[];
+}): DrawerTerms {
   const { session, movements, ledgerRowsBySession, refunds } = input;
   const term = (): DrawerTerm => ({ amountMinor: 0, count: 0 });
   const add = (target: DrawerTerm, amountMinor: number) => {
@@ -290,6 +302,13 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
     add(tender, row.amountMinor);
     page.set(row.method_id, { ...tender, name: row.name });
     pageMinor += row.amountMinor;
+  }
+  for (const row of input.pageRefundRows ?? []) {
+    if (row.session_id !== session.id) continue;
+    const tender = page.get(row.method_id) ?? { ...term(), name: row.name };
+    add(tender, -row.amountMinor);
+    page.set(row.method_id, tender);
+    if (!row.late) pageMinor -= row.amountMinor;
   }
   const otherTenders = Object.fromEntries(others);
   const otherMinor = Object.values(otherTenders).reduce((sum, row) => sum + row.amountMinor, 0);

@@ -708,6 +708,16 @@ it('8 totals card and page tenders in order and omits zero amounts', () => {
   expect(screen.getByTestId('register-panel-other-tenders-lines').textContent).toBe('Card · 1€5.00Card (Stripe) · 1€10.00');
 });
 
+it('shows a negative page tender by name and count and lowers Other tenders', () => {
+  const terms = { ...emptyLedger, otherTenders: { external: { amountMinor: 500, count: 1 } },
+    pageTenders: { 'external:stripe': { amountMinor: -300, count: 1, name: 'Card (Stripe)' } } };
+  render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  const toggle = screen.getByTestId('register-panel-other-tenders-toggle');
+  expect(toggle.textContent).toBe('Other tenders€2.00');
+  fireEvent.click(toggle);
+  expect(screen.getByTestId('register-panel-other-tenders-lines').textContent).toBe('Card · 1€5.00Card (Stripe) · 1-€3.00');
+});
+
 it('9 keeps the card line alone without page tenders', () => {
   const terms = { ...emptyLedger, otherTenders: { external: { amountMinor: 500, count: 1 } } };
   render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
