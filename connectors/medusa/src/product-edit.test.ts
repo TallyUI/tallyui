@@ -263,3 +263,88 @@ describe('Medusa variant base price', () => {
     expect(posts()).toEqual([{ prices: [{ id: 'p_jpy', currency_code: 'jpy', min_quantity: null, max_quantity: null, amount: 1200 }] }]);
   });
 });
+
+describe('Medusa variant barcode', () => {
+  const change = { field: 'barcode', from: 'B1', to: 'B2' } as const;
+  const variant = (prices: unknown[], barcode: string | null) => Response.json({
+    product: { variants: [{ id: target.variantId, prices, barcode, ean: '4006381333931', upc: '012345678905' }] },
+  });
+
+  it('reads the raw barcode, not the EAN or UPC', async () => {
+    const { context } = fixture(variant([usd], null), lists(), prefs());
+    expect(await edit.read(context, target)).toEqual({ ...snapshot(1500), barcode: { value: null } });
+  });
+
+  it('offers no barcode when the store sends none', async () => {
+    const { context, posts } = fixture(product([usd]), lists(), prefs(), product([usd]), lists(), prefs());
+    const fresh = await edit.read(context, target);
+    expect(fresh).toStrictEqual(snapshot(1500));
+    expect(await edit.update(context, target, { field: 'barcode', from: null, to: 'B1' })).toEqual({ status: 'conflict', snapshot: fresh });
+    expect(posts()).toEqual([]);
+  });
+
+  it('offers the barcode when the price cannot bind', async () => {
+    const { context } = fixture(variant([usd], 'B1'), lists(), prefs());
+    expect(await edit.read({ ...context, pricingContext: { region_id: 'reg' } }, target)).toEqual({ barcode: { value: 'B1' } });
+  });
+
+  it('writes the raw barcode and returns the saved snapshot', async () => {
+    const { context, send, posts } = fixture(variant([usd], 'B1'), lists(), prefs(), variant([usd], 'B2'));
+    expect(await edit.update(context, target, change)).toEqual({ status: 'saved', snapshot: { ...snapshot(1500), barcode: { value: 'B2' } } });
+    expect(send.mock.calls[3][0]).toBe(`${baseUrl}/admin/products/prod/variants/variant`);
+    expect(posts()).toEqual([{ barcode: 'B2' }]);
+  });
+
+  it('clears the barcode with null', async () => {
+    const { context, posts } = fixture(variant([usd], 'B1'), lists(), prefs(), variant([usd], null));
+    expect(await edit.update(context, target, { ...change, to: null })).toEqual({ status: 'saved', snapshot: { ...snapshot(1500), barcode: { value: null } } });
+    expect(posts()).toEqual([{ barcode: null }]);
+  });
+
+  it('answers already without a POST', async () => {
+    const { context, posts } = fixture(variant([usd], 'B2'), lists(), prefs());
+    expect(await edit.update(context, target, change)).toEqual({ status: 'already', snapshot: { ...snapshot(1500), barcode: { value: 'B2' } } });
+    expect(posts()).toEqual([]);
+  });
+
+  it('conflicts without a POST when the store changed since opening', async () => {
+    const { context, posts } = fixture(variant([usd], 'B3'), lists(), prefs());
+    expect(await edit.update(context, target, change)).toEqual({ status: 'conflict', snapshot: { ...snapshot(1500), barcode: { value: 'B3' } } });
+    expect(posts()).toEqual([]);
+  });
+
+  it("refuses a 400 with the store's message", async () => {
+    const message = 'Barcode B2 is already in use.';
+    const response = Response.json({ type: 'invalid_data', message }, { status: 400 });
+    const { context } = fixture(variant([usd], 'B1'), lists(), prefs(), response);
+    expect(await edit.update(context, target, change)).toStrictEqual({ status: 'refused', code: 'invalid', message });
+  });
+
+  it('refuses a 400 without a message as invalid', async () => {
+    const { context } = fixture(variant([usd], 'B1'), lists(), prefs(), new Response('not JSON', { status: 400 }));
+    expect(await edit.update(context, target, change)).toStrictEqual({ status: 'refused', code: 'invalid' });
+  });
+
+  it('refuses a 403 as forbidden', async () => {
+    const { context } = fixture(variant([usd], 'B1'), lists(), prefs(), new Response(null, { status: 403 }));
+    expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'forbidden' });
+  });
+
+  it('refuses a 404 as not found', async () => {
+    const { context } = fixture(variant([usd], 'B1'), lists(), prefs(), new Response(null, { status: 404 }));
+    expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'not_found' });
+  });
+
+  it('rejects a saved answer that does not hold the barcode sent', async () => {
+    const { context } = fixture(variant([usd], 'B1'), lists(), prefs(), variant([usd], 'B1'));
+    const result = edit.update(context, target, change);
+    await expect(result).rejects.toBeInstanceOf(CustomerServiceError);
+    await expect(result).rejects.toMatchObject({ code: 'server' });
+  });
+
+  it('refuses an untrimmed barcode without a POST', async () => {
+    const { context, posts } = fixture(variant([usd], 'B1'), lists(), prefs());
+    expect(await edit.update(context, target, { ...change, to: ' B2' })).toEqual({ status: 'refused', code: 'invalid' });
+    expect(posts()).toEqual([]);
+  });
+});

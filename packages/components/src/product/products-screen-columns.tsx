@@ -11,7 +11,7 @@ import { ProductImage } from './product-image';
 import { ProductTitle } from './product-title';
 import { ProductPrice } from './product-price';
 import { ProductStockBadge } from './product-stock-badge';
-import { EditableNameCell, EditablePriceCell, EditableStockCell } from './products-screen-edit-cells';
+import { EditableBarcodeCell, EditableNameCell, EditablePriceCell, EditableStockCell } from './products-screen-edit-cells';
 import type { ProductTableColumn } from './product-table';
 
 // v2's Products thumbnail is `h-20` (80 px) in components/product/image.tsx.
@@ -60,12 +60,16 @@ function ReadOnlyStock({ quantity }: { quantity: number | undefined }) {
  * WCPOS v2's Products screen read columns: image, product (with its variation count), stock with the Manage switch,
  * stock status, categories and price. Pass them to `ProductTable columns={...}`. Supply `edit` for inline stock,
  * and editable Regular price and Sale price columns after the read-only Price column, as v2. Supply `nameEdit` for an inline name.
+ * Supply `barcode` to add the Barcode column after Product.
  */
 export function productsScreenColumns(
   traits: ProductTraits, context?: TraitContext, options?: {
     currencySymbol?: string; edit?: ProductEditController;
     /** A controller whose `targetOf` maps a row to the product record that carries `name` (ADR-095 d9); with it the Product cell's name is an inline field, as v2. Separate from `edit` because a price or stock target can be a variant. */
     nameEdit?: ProductEditController;
+    /** Adds v2's Barcode column after Product. With `edit`, a row with at most one variant edits its barcode inline;
+     * `readOnly` keeps every row plain text (for example while the till is offline). */
+    barcode?: { readOnly?: boolean };
     /** `useT()`'s `t`, to translate the headers; without it they read the bundled English catalogue. */
     t?: TFunction;
   },
@@ -102,6 +106,11 @@ export function productsScreenColumns(
     { id: 'price', header: t('common.price'), flex: 1.5, align: 'right',
       render: (doc) => <ProductPrice doc={doc} currencySymbol={options?.currencySymbol} variantPrices="range" className="font-normal text-foreground" /> },
   ];
+  if (options?.barcode) {
+    const readOnly = options.barcode.readOnly === true;
+    columns.splice(2, 0, { id: 'barcode', header: t('common.barcode'), flex: 2,
+      render: (doc) => <EditableBarcodeCell doc={doc} edit={readOnly ? undefined : edit} traits={traits} /> });
+  }
   if (edit) {
     const props = { edit, traits, context, currencySymbol: options?.currencySymbol };
     columns.push(
@@ -115,10 +124,15 @@ export function productsScreenColumns(
 }
 
 /** `productsScreenColumns` from the ConnectorProvider's traits, memoised; requires a ConnectorProvider. */
-export function useProductsScreenColumns(options?: { currencySymbol?: string; edit?: ProductEditController; nameEdit?: ProductEditController }): ProductTableColumn[] {
+export function useProductsScreenColumns(options?: {
+  currencySymbol?: string; edit?: ProductEditController; nameEdit?: ProductEditController; barcode?: { readOnly?: boolean };
+}): ProductTableColumn[] {
   const t = useT();
   const traits = useProductTraits();
   const context = useTraitContext();
-  const { currencySymbol, edit, nameEdit } = options ?? {};
-  return useMemo(() => productsScreenColumns(traits, context, { currencySymbol, edit, nameEdit, t }), [traits, context, currencySymbol, edit, nameEdit, t]);
+  const { currencySymbol, edit, nameEdit, barcode } = options ?? {};
+  const hasBarcode = barcode !== undefined;
+  const readOnly = barcode?.readOnly;
+  return useMemo(() => productsScreenColumns(traits, context, { currencySymbol, edit, nameEdit, barcode: hasBarcode ? { readOnly } : undefined, t }),
+    [traits, context, currencySymbol, edit, nameEdit, hasBarcode, readOnly, t]);
 }

@@ -22,6 +22,7 @@ const reference: ProductEditHarness = {
         case 'manageStock': return { manageStock: { value: value as 'on' | 'off' | 'inherit' } };
         case 'name': return { name: { value: value as string } };
         case 'sku': return { sku: { value: value as string | null } };
+        case 'barcode': return { barcode: { value: value as string | null } };
         case 'status': return { status: { value: value as string, options: statuses } };
         case 'categories': return { categories: { ids: value as string[], options: categories, label: 'Categories' } };
         case 'meta': return { meta: { values: value === null ? {} : { [metaKey]: value as string }, locked: ['_dup', 'tags'], lockedPrefixes: ['_'] } };
@@ -54,6 +55,7 @@ describeProductEditConformance('reference', reference, [
   { field: 'manageStock', from: 'inherit', to: 'on', other: 'off' },
   { field: 'name', from: 'Mug', to: 'Big mug', other: 'Cup' },
   { field: 'sku', from: 'MUG-1', to: null, other: 'MUG-2' },
+  { field: 'barcode', from: null, to: '4006381333931', other: '012345678905' },
   { field: 'status', from: 'publish', to: 'draft', other: 'private' },
   { field: 'categories', from: ['cat_a', 'cat_b'], to: ['cat_b', 'cat_c'], other: ['cat_a'] },
   { field: 'meta', key: metaKey, from: null, to: 'blue', other: 'red', lockedKey: 'tags', prefixedKey: '_new_key' },

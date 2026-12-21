@@ -105,7 +105,7 @@ export function describeProductEditConformance(name: string, harness: ProductEdi
         if (field !== 'manageStock') {
           it('refuses an invalid value without writing', async () => {
             const { edit, context, target, writes } = harness.setup(field, from);
-            const invalidTo: Record<string, unknown> = { basePrice: -1, salePrice: -1, stockOnHand: 1.5, name: '   ', sku: '', status: 'not-an-option' };
+            const invalidTo: Record<string, unknown> = { basePrice: -1, salePrice: -1, stockOnHand: 1.5, name: '   ', sku: '', barcode: '', status: 'not-an-option' };
             const invalid = change.field === 'meta' ? { ...change, key: '' }
               : { ...change, to: change.field === 'categories' ? [change.to[0], change.to[0]] : invalidTo[field] };
             expect(await edit.update(context, target, invalid as ProductEditChange)).toMatchObject({ status: 'refused', code: 'invalid' });
@@ -166,7 +166,8 @@ export function describeProductEditConformance(name: string, harness: ProductEdi
       const changes: ProductEditChange[] = [
         { field: 'basePrice', from: 1, to: 2, basis }, { field: 'salePrice', from: 1, to: 2, basis },
         { field: 'stockOnHand', from: 1, to: 2, locationId: null }, { field: 'manageStock', from: 'off', to: 'on' },
-        { field: 'name', from: 'a', to: 'b' }, { field: 'sku', from: null, to: 'S' }, { field: 'status', from: 'publish', to: 'draft' },
+        { field: 'name', from: 'a', to: 'b' }, { field: 'sku', from: null, to: 'S' }, { field: 'barcode', from: null, to: 'B' },
+        { field: 'status', from: 'publish', to: 'draft' },
         { field: 'categories', from: [], to: ['c'] }, { field: 'meta', key: 'k', from: null, to: 'v' },
       ];
       const absent = changes.find(({ field }) => !cases.some(change => change.field === field));

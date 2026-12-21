@@ -11,9 +11,9 @@ const price = (amount: number) => [{ amount, currency_code: 'eur' }];
 const tracked = (quantity: number) => ({ manage_inventory: true, inventory_quantity: quantity });
 const products = [
   { id: 'beanie', title: 'Wool Beanie', status: 'published',
-    variants: [{ id: 'beanie-grey', title: 'Grey', sku: 'BEANIE', prices: price(18), ...tracked(52) }] },
+    variants: [{ id: 'beanie-grey', title: 'Grey', sku: 'BEANIE', barcode: '5012345678900', prices: price(18), ...tracked(52) }] },
   { id: 'scarf', title: 'Cashmere Scarf', status: 'published',
-    variants: [{ id: 'scarf-red', title: 'Red', sku: 'SCARF', prices: price(65), ...tracked(0) }] },
+    variants: [{ id: 'scarf-red', title: 'Red', sku: 'SCARF', barcode: null, prices: price(65), ...tracked(0) }] },
   { id: 'gift-card', title: 'Gift Card', status: 'published',
     variants: [{ id: 'gift-card-25', title: '25', sku: 'GIFT', prices: price(25), manage_inventory: false }] },
   { id: 'tee', title: 'Organic Tee', status: 'published',
@@ -39,8 +39,8 @@ const catalogue = (name: string, ids: string[]): ProductEditSnapshot => ({
 });
 // One record map, keyed by variant id for a variant and by product id for a product.
 const store: Record<string, ProductEditSnapshot> = {
-  'beanie-grey': { basePrice: { amount: 1800, ...basis }, stockOnHand: { quantity: 52, location: { id: 'shop', name: 'Shop' } } },
-  'scarf-red': { basePrice: { amount: 6000, ...basis }, salePrice: { amount: null, ...basis } },
+  'beanie-grey': { barcode: { value: '5012345678900' }, basePrice: { amount: 1800, ...basis }, stockOnHand: { quantity: 52, location: { id: 'shop', name: 'Shop' } } },
+  'scarf-red': { barcode: { value: null }, basePrice: { amount: 6000, ...basis }, salePrice: { amount: null, ...basis } },
   beanie: catalogue('Wool Beanie', ['hats', 'winter']),
   scarf: catalogue('Cashmere Scarf', ['scarves']),
   tee: catalogue('Organic Tee', []),
@@ -73,6 +73,12 @@ const productEdit: ProductEdit = {
       case 'manageStock': fresh!.manageStock = { value: change.to }; break;
       case 'name': fresh!.name = { value: change.to }; break;
       case 'sku': fresh!.sku = { value: change.to }; break;
+      case 'barcode':
+        if (change.to !== null && Object.values(store).some((record) => record !== fresh && record.barcode?.value === change.to)) {
+          return { status: 'refused', code: 'invalid', message: 'Barcode ' + change.to + ' is already on another variant.' };
+        }
+        fresh!.barcode = { value: change.to };
+        break;
       case 'status': fresh!.status = { ...fresh!.status!, value: change.to }; break;
       case 'categories': fresh!.categories = { ...fresh!.categories!, ids: change.to }; break;
       case 'meta': {
@@ -93,7 +99,7 @@ const context = { connectorId: 'medusa', baseUrl: 'https://demo.invalid', header
 function Table() {
   const edit = useProductEdit({ productEdit, context, cashier, targetOf });
   const sheetEdit = useProductEdit({ productEdit, context, cashier, targetOf: productTargetOf });
-  const columns = useProductsScreenColumns({ edit: edit ?? undefined, nameEdit: sheetEdit ?? undefined });
+  const columns = useProductsScreenColumns({ edit: edit ?? undefined, nameEdit: sheetEdit ?? undefined, barcode: {} });
   const [editing, setEditing] = useState<Product | null>(null);
   const busy = editing && sheetEdit ? ['reading', 'saving'].includes(sheetEdit.stateOf(productTargetOf(editing)).phase) : false;
   // v2's muted chevron is the one control that opens the product; the row stays a plain table row (no onSelect).

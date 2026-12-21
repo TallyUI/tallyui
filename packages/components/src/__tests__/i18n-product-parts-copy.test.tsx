@@ -319,7 +319,8 @@ describe('a French catalogue reaches each product part', () => {
     expect(screen.getByTestId('variation-popover-unavailable').textContent).toBe('Déclinaison indisponible');
     cleanup();
     const material = { name: 'Material', values: ['Organic cotton', 'Recycled polyester'] };
-    render(french(<><VariationPicker title="Tee" groups={[material]} variants={[variant('cotton', { Material: 'Organic cotton' }, 2000)]}
+    render(french(<><VariationPicker title="Tee" groups={[material]}
+      variants={[variant('cotton', { Material: 'Organic cotton' }, 2000), variant('poly', { Material: 'Recycled polyester' }, 1800)]}
       currency="EUR" onAdd={vi.fn()} /><PortalHost /></>));
     expect(screen.getByTestId('variation-select-Material').textContent).toBe('Choisir une option');
   });

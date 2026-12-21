@@ -15,6 +15,7 @@ const catalogue = {
   ...original,
   name: { value: 'Mug' },
   sku: { value: 'MUG-1' },
+  barcode: { value: '4006381333931' },
   status: { value: 'publish', options: [{ value: 'publish', label: 'Published', leavesTill: false }] },
   categories: { ids: ['c1', 'c2'], options: [{ id: 'c1', name: 'Cups' }, { id: 'c2', name: 'Gifts' }, { id: 'c3', name: 'Sale' }], label: 'Categories' },
   meta: { values: { origin: 'Italy' }, locked: ['gallery'], lockedPrefixes: ['_'] },
@@ -382,6 +383,20 @@ describe('useProductEdit', () => {
     edit.update.mockReturnValueOnce(deferred<ProductEditResult>().promise);
     edit.commit('sku', null);
     expect(edit.update).toHaveBeenNthCalledWith(2, context, target, { field: 'sku', from: 'MUG-1', to: null });
+  });
+
+  it('P30 commits a barcode change, sends nothing for the same value or a value of the wrong kind, and clears it with null', async () => {
+    const edit = setup();
+    await edit.opened(catalogue, 'barcode');
+    edit.commit('barcode', '4006381333931');
+    edit.commit('barcode', ['012345678905']);
+    expect(edit.update).not.toHaveBeenCalled();
+    edit.commit('barcode', '012345678905');
+    expect(edit.update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'barcode', from: '4006381333931', to: '012345678905' });
+    await act(async () => edit.saving.resolve({ status: 'saved', snapshot: catalogue }));
+    edit.update.mockReturnValueOnce(deferred<ProductEditResult>().promise);
+    edit.commit('barcode', null);
+    expect(edit.update).toHaveBeenNthCalledWith(2, context, target, { field: 'barcode', from: '4006381333931', to: null });
   });
 
   it('P26 sends a status that is not among the options for core to decide, and nothing for the same value', async () => {
