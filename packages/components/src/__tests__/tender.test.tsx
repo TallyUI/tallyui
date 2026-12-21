@@ -68,7 +68,7 @@ describe('Tender', () => {
     expect(sale.stage.kind).toBe('receipt');
   });
 
-  it('draws regular-weight quick chips and highlights only the chosen amount', () => {
+  it('draws regular-weight quick chips that never stay lit after a press', () => {
     start(3451);
     const chips = within(screen.getByTestId('tender-quick')).getAllByRole('button');
     for (const chip of chips) {
@@ -80,11 +80,22 @@ describe('Tender', () => {
       expect(label).not.toContain('font-semibold');
     }
     click(money(4000));
-    const selected = screen.getByTestId('tender-quick-4000');
-    expect(ownClassName(selected).split(/\s+/)).toContain('bg-selected');
-    for (const chip of chips) {
-      if (chip !== selected) expect(ownClassName(chip).split(/\s+/)).not.toContain('bg-selected');
+    for (const chip of within(screen.getByTestId('tender-quick')).getAllByRole('button')) {
+      const classes = ownClassName(chip).split(/\s+/);
+      expect(classes).toContain('bg-card');
+      expect(classes).not.toContain('bg-selected');
+      expect(renderedClasses(within(chip).getByText(/.+/))).toContain('text-foreground');
     }
+  });
+
+  it('the Full balance chip carries no on-state after a press', () => {
+    start(2500);
+    fireEvent.click(screen.getByTestId('tender-method-external'));
+    fireEvent.click(screen.getByTestId('tender-quick-balance'));
+    const classes = ownClassName(screen.getByTestId('tender-quick-balance')).split(/\s+/);
+    expect(classes).toContain('bg-card');
+    expect(classes).not.toContain('bg-selected');
+    expect(renderedClasses(within(screen.getByTestId('tender-quick-balance')).getByText(/.+/))).toContain('text-foreground');
   });
 
   it('types on the keypad, takes a part payment, then pre-types the balance for the next leg', () => {
