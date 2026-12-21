@@ -10,6 +10,7 @@ import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
 import { readMoneyText } from '../lib/money-input';
+import { useIsPhone } from '../lib/use-is-phone';
 import { Button } from '../ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { Input } from '../ui/input';
@@ -109,6 +110,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   const escape = inline ? { onKeyPress: (e: NativeSyntheticEvent<TextInputKeyPressEventData>) => {
     if (e.nativeEvent.key === 'Escape' && !busyRef.current) onOpenChange(false);
   } } : {};
+  const columns = useIsPhone() ? 2 : 3;
   const chips = reasons
     ? reasons.map((label) => ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label }))
     : REASON_KEYS[type].map(({ key, labelKey }) => ({ key, label: t(labelKey) }));
@@ -172,6 +174,23 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
       setBusy(false);
     }
   };
+  const tiles = [...chips, { key: 'other', label: t('movement_sheet.other') }].map(({ key, label }) => {
+    const other = key === 'other';
+    const on = !other && reason === label;
+    return (
+      <Pressable key={key} testID={`movement-reason-${key.replace(/_/g, '-')}`} role="button"
+        aria-pressed={other ? undefined : on}
+        onPress={() => {
+          setReason(on || other ? '' : label);
+          if (other) reasonRef.current?.focus();
+        }}
+        className={cn('flex-1 items-center justify-center rounded-full px-3 py-1.5', on ? 'bg-primary' : 'bg-muted')}>
+        <Text className={cn('text-center text-xs font-semibold', on ? 'text-primary-foreground' : 'text-muted-foreground')}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+  });
   const fields = (
     <>
         {type !== 'no_sale' && (
@@ -207,24 +226,14 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
         <Label testID="movement-reason-label" nativeID={REASON_LABEL_ID} className="text-base font-normal text-muted-foreground">
           {t('movement_sheet.reason')}
         </Label>
-        <View testID="movement-reason-chips" className="flex-row flex-wrap gap-2">
-          {[...chips, { key: 'other', label: t('movement_sheet.other') }].map(({ key, label }) => {
-            const other = key === 'other';
-            const on = !other && reason === label;
-            return (
-              <Pressable key={key} testID={`movement-reason-${key.replace(/_/g, '-')}`} role="button"
-                aria-pressed={other ? undefined : on}
-                onPress={() => {
-                  setReason(on || other ? '' : label);
-                  if (other) reasonRef.current?.focus();
-                }}
-                className={cn('rounded-full px-3 py-1.5', on ? 'bg-primary' : 'bg-muted')}>
-                <Text className={cn('text-xs font-semibold', on ? 'text-primary-foreground' : 'text-muted-foreground')}>
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          })}
+        <View testID="movement-reason-chips" className="w-full gap-2">
+          {Array.from({ length: Math.ceil(tiles.length / columns) }, (_, row) => (
+            <View key={row} className="flex-row gap-2">
+              {Array.from({ length: columns }, (_, column) => (
+                <View key={column} className="min-w-0 flex-1">{tiles[row * columns + column]}</View>
+              ))}
+            </View>
+          ))}
         </View>
         <Input>
           <Input.Field

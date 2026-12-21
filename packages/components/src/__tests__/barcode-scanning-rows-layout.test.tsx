@@ -101,7 +101,8 @@ describe('BarcodeScanningSettings row layout', () => {
     const row = label.parentElement?.parentElement?.getAttribute('data-class')?.split(' ');
     expect(row).toEqual(expect.arrayContaining(['flex-col', 'items-start', 'sm:flex-row', 'sm:items-center']));
     const none = screen.getByTestId('scanner-direct-none');
-    expect(none.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['hidden', 'lg:flex']));
+    expect((none.getAttribute('data-class') ?? '').split(' ')).not.toContain('hidden');
+    expect(none.parentElement?.getAttribute('data-class')?.split(' ')).toContain('flex-wrap');
     expect(none.textContent).toBe('None');
     const trigger = screen.getByTestId('scanner-advanced-trigger');
     expect(trigger.parentElement?.closest('[data-class~="lg:flex-1"]')).toBeTruthy();

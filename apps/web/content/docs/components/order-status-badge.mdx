@@ -1,6 +1,6 @@
 ---
 title: OrderStatusBadge
-description: OrderStatusBadge shows a colored dot and label for pending, processing, completed, on hold, failed, POS open, POS partial, refunded, cancelled, trash, or Draft orders.
+description: OrderStatusBadge shows a colored dot and label for pending, processing, completed, on hold, failed, POS open, POS partial, refunded, partially refunded, cancelled, trash, or Draft orders.
 ---
 
 ## Import
@@ -23,19 +23,21 @@ Renders as `StatusBadge`: a coloured dot and the status word in the foreground c
 
 `'trash'` shows as **Trash** and WooCommerce's `'checkout-draft'` as **Draft**. `'refunded'`, `'cancelled'` and `'trash'` share the muted tone.
 
+`'partially-refunded'` shows as **Partially refunded** with a warning dot.
+
 A status the badge does not know shows the raw string with the default (primary) dot, as WCPOS v2 does.
 
 ## Props
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `status` | `OrderStatus` | required | One of `'pending'`, `'processing'`, `'completed'`, `'refunded'`, `'cancelled'`, `'canceled'`, `'on-hold'`, `'failed'`, `'pos-open'`, `'pos-partial'`, `'trash'`, or `'checkout-draft'` |
+| `status` | `OrderStatus` | required | One of `'pending'`, `'processing'`, `'completed'`, `'refunded'`, `'partially-refunded'`, `'cancelled'`, `'canceled'`, `'on-hold'`, `'failed'`, `'pos-open'`, `'pos-partial'`, `'trash'`, or `'checkout-draft'` |
 | `className` | `string` | — | Merged onto the row; use it to add a background if an app needs one |
 
 ### OrderStatus
 
 ```ts
-type OrderStatus = 'pending' | 'processing' | 'completed' | 'refunded' | 'cancelled' | 'canceled' | 'on-hold' | 'failed' | 'pos-open' | 'pos-partial' | 'trash' | 'checkout-draft';
+type OrderStatus = 'pending' | 'processing' | 'completed' | 'refunded' | 'partially-refunded' | 'cancelled' | 'canceled' | 'on-hold' | 'failed' | 'pos-open' | 'pos-partial' | 'trash' | 'checkout-draft';
 ```
 
 ## Live demo
