@@ -119,6 +119,18 @@ describe('CustomerDisplaySettings', () => {
     expect(text('display-last-seen-d2')).toBe(sentence);
   });
 
+  it('places the state below the name and last seen in the same column, with the menu outside', () => {
+    show({ displays: { status: 'online', displays: [entry('d2', 'Window', 'closed', false, '2026-11-11T09:00:00Z')] } });
+    const name = screen.getByTestId('display-name-d2');
+    const lastSeen = screen.getByTestId('display-last-seen-d2');
+    const state = screen.getByTestId('display-state-d2');
+    expect(lastSeen.parentElement).toBe(name.parentElement);
+    expect(state.parentElement).toBe(name.parentElement);
+    expect(name.nextElementSibling).toBe(lastSeen);
+    expect(lastSeen.nextElementSibling).toBe(state);
+    expect(name.parentElement?.contains(screen.getByTestId('display-menu-d2'))).toBe(false);
+  });
+
   it('hides an old last-seen time until the live link closes', () => {
     vi.useFakeTimers({ now, toFake: ['Date'] });
     const seen = new Date(now - 2 * 3_600_000).toISOString();

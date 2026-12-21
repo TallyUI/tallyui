@@ -94,8 +94,8 @@ function DisplayRow({ entry, first, now, onForget }: {
         {lastSeen !== undefined && (
           <Text testID={`display-last-seen-${displayId}`} numberOfLines={1} className="text-xs text-muted-foreground">{lastSeen}</Text>
         )}
+        <StatusBadge testID={`display-state-${displayId}`} size="caption" variant={open ? 'ok' : 'muted'} label={t(stateOf(entry))} />
       </View>
-      <StatusBadge testID={`display-state-${displayId}`} size="caption" variant={open ? 'ok' : 'muted'} label={t(stateOf(entry))} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <IconButton testID={`display-menu-${displayId}`} size="sm" accessibilityLabel={t('customer_display_settings.actions_for', { name })}>
