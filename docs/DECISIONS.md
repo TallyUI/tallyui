@@ -8423,6 +8423,16 @@ interface OrderCreatePayload {
     closure number and no change to the session. Other waiting sales may have been booked by the same step.
     A listed order the store has cancelled does not block the close. A close done on the server cannot be refused by the
     till: the sale then stays held and is listed at the next opening.
+  - Three additions the Front desk asked for with its approval of #3047 (21 Dec 2026). (1) After five failed tries in a
+    row the refusal names the store order and the way out: cancel it in the store, or close the register there. The
+    count of tries is kept per session while the app runs. (2) A listed sale that is not in the session's sales, for
+    example one the store cancelled, leaves its cash in the drawer as variance; the closure names that amount and the
+    orders in `breakdowns.held_cash_not_in_sales`. It is information only and enters no other figure. (3) The 30 second
+    retry runs only while a listed sale is still held.
+  - A page sale booked at the opening into a session that then ends without a close (`abandoned`, or `superseded` by
+    the store) reaches no Z on the till: the sale keeps that session's id, that session gets no closure, and the next
+    session does not take the sale. The same is true of every till sale in such a session. A sale whose booking had
+    failed is still held, and the next opening lists it.
   - Currency: a session counts one currency. When the host passes `currency`, the held amount and the list take only
     orders in it, and a page sale in another currency stays held, with or without cash, until a session opens in its
     currency. Nothing is converted or added across currencies. Without `currency` every order counts, so a host that

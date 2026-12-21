@@ -305,6 +305,43 @@ it('3 unbooked closes after recovery and starts the next session with a fresh co
   });
 });
 
+it('3 unbooked forgets failed tries once every listed sale has booked, also within one session', async () => {
+  await db.pos_orders.insert(page());
+  let failing = true;
+  db.pos_orders.preSave((order) => {
+    if (failing && order.sessionId) throw new Error('booking failed');
+  }, false);
+  const { result } = await start();
+  await act(async () => {
+    await openSession(db.register_sessions, { ...input, countedFloatMinor: 10900, held: { cashMinor: 900, orderIds: ['local', 'other'] } });
+  });
+  await waitFor(() => expect(result.current.session).not.toBeNull());
+  const refused = async () => {
+    await act(async () => {
+      await expect(result.current.actions.closureVariance({ cash: 10900 })).rejects.toMatchObject({ message: waitMessage });
+    });
+  };
+  for (let attempt = 1; attempt <= 4; attempt++) await refused();
+  failing = false;
+  await act(async () => { await result.current.actions.closureVariance({ cash: 10900 }); });
+  expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toEqual(result.current.session!.id);
+  failing = true;
+  await act(async () => { await db.pos_orders.insert({ ...page(300), id: 'other', saleId: 'other' }); });
+  await refused();
+});
+
+it('7 unbooked names a listed sale that another session holds', async () => {
+  const sale = await db.pos_orders.insert(page());
+  const { result, open } = await start();
+  const row = await open(10600, 600);
+  await act(async () => { await sale.getLatest().incrementalPatch({ sessionId: 'elsewhere', toCheckSessionId: row.id }); });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.expected.cash).toEqual(10000);
+    expect(z.breakdowns.held_cash_not_in_sales).toEqual({ amount_minor: 600, order_ids: ['local'] });
+  });
+});
+
 it.each([
   { name: '4 unbooked cancelled before booking', booked: false, gateway: 0 },
   { name: '5 unbooked cancelled after booking', booked: true, gateway: 0 },
@@ -326,8 +363,8 @@ it.each([
   });
 });
 
-it('6 unbooked names only the cancelled sale and its cash', async () => {
-  await db.pos_orders.insert(page());
+it.each([0, 400])('6 unbooked names only the cancelled sale and its cash (booked sale with gateway %i)', async (gateway) => {
+  await db.pos_orders.insert(page(600, gateway));
   const other = await db.pos_orders.insert({ ...page(300), id: 'other', saleId: 'other' });
   const { result, open } = await start();
   await open(10900, 900);
