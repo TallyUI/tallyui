@@ -882,6 +882,28 @@ describe('order-pay leg', () => {
     expect(frame.show).not.toHaveBeenCalled();
   });
 
+  it('a not-paid attempt for another store order is not recorded on a paid refusal', async () => {
+    const { leg, deps, entries, read, getOrders, journal } = setup(paid('cod'));
+    entries.set('sale', { ...entry, state: 'not_paid', storeOrderId: '99' });
+    deps.newAttemptId = () => 'a2';
+    read.mockResolvedValue({ status: 'refused', orderId: '42', reason: 'paid' });
+    await leg.open(input);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'paid' });
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+  });
+
+  it('a released attempt for another store order is not recorded on an in-motion refusal', async () => {
+    const { leg, deps, entries, read, getOrders, journal } = setup(paid('cod'));
+    entries.set('sale', { ...entry, state: 'released', storeOrderId: '99' });
+    deps.newAttemptId = () => 'a2';
+    read.mockResolvedValue({ status: 'refused', orderId: '42', reason: 'payment_in_motion' });
+    await leg.open(input);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'payment_in_motion' });
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+  });
+
   it('a not-paid attempt the store calls paid but shows unpaid locks the tender', async () => {
     const { leg, deps, entries, read, getOrders, frame } = setup();
     entries.set('sale', { ...entry, state: 'not_paid' });
