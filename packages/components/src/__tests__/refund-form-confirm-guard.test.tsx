@@ -1,8 +1,10 @@
 import * as React from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AccessibilityInfo, Animated } from 'react-native';
 import { formatMoney } from '@tallyui/core';
 import type { RefundQuote, RefundSelection } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
 import { RefundForm } from '../order/refund-form';
 
 const innerHeight = window.innerHeight;
@@ -22,6 +24,7 @@ vi.mock('react-native', async (importOriginal) => {
 });
 
 beforeEach(() => {
+  render(<PortalHost />);
   now = 0;
   Object.assign(dimensions, { width: 1280, height: 800 });
   setInnerHeight(800);
@@ -70,7 +73,7 @@ it('CG2 a double press on a wide window leaves the confirm step open', async () 
   expect(document.body.contains(screen.getByTestId('refund-confirm'))).toBe(true);
 });
 
-it('CG3 a press at 499 ms is ignored and a press at 500 ms sends the same refund', async () => {
+it('Row 8 CG3 Confirm at 499 ms leaves the dialog open until 500 ms', async () => {
   const onConfirm = vi.fn();
   render(<RefundForm {...fixture} onConfirm={onConfirm} onCancel={vi.fn()} />);
   fillForm();
@@ -78,6 +81,7 @@ it('CG3 a press at 499 ms is ignored and a press at 500 ms sends the same refund
   now = 499;
   await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
   expect(onConfirm).toHaveBeenCalledTimes(0);
+  expect(screen.getByTestId('refund-confirm-dialog')).toBeTruthy();
   now = 500;
   await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
   expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -122,7 +126,7 @@ it('CG5 returning to the confirm step restarts the guard and keeps the form valu
   expect(onConfirm.mock.calls[0]![0]).toEqual(payload);
 });
 
-it('CG6 a phone ignores a double press and keeps the title, text and Confirm then Cancel row', async () => {
+it('CG6 a phone ignores a double press and keeps the dialog over the footer', async () => {
   Object.assign(dimensions, { width: 390, height: 844 });
   setInnerHeight(844);
   const onConfirm = vi.fn();
@@ -131,31 +135,34 @@ it('CG6 a phone ignores a double press and keeps the title, text and Confirm the
   fireEvent.click(screen.getByTestId('refund-submit'));
   await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
   expect(onConfirm).toHaveBeenCalledTimes(0);
-  const form = screen.getByTestId('refund-form');
-  expect(screen.getByText('Confirm Refund').parentElement).toBe(form);
-  expect(screen.getByTestId('refund-confirm-text').parentElement).toBe(form);
-  const row = screen.getByTestId('refund-confirm').parentElement!;
-  expect(row.getAttribute('data-class')).toBe('flex-row gap-2');
-  expect(Array.from(row.children, (child) => child.getAttribute('data-testid'))).toEqual(['refund-confirm', 'refund-confirm-cancel']);
+  const dialog = within(screen.getByTestId('refund-confirm-dialog'));
+  expect(dialog.getByText('Confirm Refund')).toBeTruthy();
+  expect(dialog.getByTestId('refund-confirm-text')).toBeTruthy();
+  const row = dialog.getByTestId('refund-confirm').parentElement!;
+  expect(Array.from(row.children, (child) => child.getAttribute('data-testid'))).toEqual(['refund-confirm-cancel', 'refund-confirm']);
+  expect(screen.getByTestId('refund-submit').parentElement).toBe(screen.getByTestId('refund-cancel').parentElement);
 });
 
-it('CG7 on a wide window the card is the first child of the original footer in both layouts', () => {
+it('Row 1 CG7 Process Refund opens an alert dialog over either footer', () => {
   for (const dialog of [true, false]) {
     const onConfirm = vi.fn();
     const props = { ...fixture, onConfirm, onCancel: vi.fn() };
     const { unmount } = render(dialog ? <RefundForm {...props} layout="dialog" /> : <RefundForm {...props} />);
     fillForm();
-    const footerClass = screen.getByTestId('refund-submit').parentElement!.getAttribute('data-class');
-    fireEvent.click(screen.getByTestId('refund-submit'));
-    const card = screen.getByTestId('refund-confirm-text').parentElement!;
-    expect(screen.getByText('Confirm Refund').parentElement).toBe(card);
-    expect(card.getAttribute('data-class')).toBe(dialog
-      ? 'absolute bottom-full left-6 right-6 mb-2 gap-1 rounded-lg border border-border bg-popover p-4'
-      : 'absolute bottom-full left-0 right-0 mb-2 gap-1 rounded-lg border border-border bg-popover p-4');
-    const row = screen.getByTestId('refund-confirm').parentElement!;
-    expect(row.firstElementChild).toBe(card);
-    expect(row.getAttribute('data-class')).toBe(footerClass);
-    if (dialog) expect(footerClass).toBe('-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4');
+    const submit = screen.getByTestId('refund-submit');
+    const footer = submit.parentElement!;
+    fireEvent.click(submit);
+    const alert = screen.getByRole('alertdialog', { name: 'Confirm Refund' });
+    expect(alert).toBe(screen.getByTestId('refund-confirm-dialog'));
+    expect(alert.getAttribute('aria-modal')).toBe('true');
+    expect(within(alert).getByTestId('refund-confirm-text').textContent).toBe(`Refund ${eur(600)} for Order #1042?`);
+    expect(within(alert).getByTestId('refund-confirm-cancel').textContent).toBe('Cancel');
+    expect(within(alert).getByTestId('refund-confirm').textContent).toBe('Process Refund');
+    expect(screen.getByTestId('refund-form').contains(alert)).toBe(false);
+    expect(screen.getByTestId('refund-cancel').parentElement).toBe(footer);
+    expect(screen.getByTestId('refund-submit')).toBe(submit);
+    fireEvent.click(submit);
+    expect(screen.getByTestId('refund-confirm-dialog')).toBe(alert);
     expect(onConfirm).toHaveBeenCalledTimes(0);
     unmount();
   }
@@ -174,16 +181,14 @@ function renderWide(dialog: boolean, extra: Partial<React.ComponentProps<typeof 
   return { onConfirm, quote, unmount: view.unmount };
 }
 
-it("CG8 on a wide window the card shows the ready quote's total, the amount Confirm sends, in both layouts", async () => {
+it("Row 5 CG8 Confirm sends the displayed ready quote total in both layouts", async () => {
   for (const dialog of [true, false]) {
     const { onConfirm, quote, unmount } = renderWide(dialog);
     fillForm();
     quote({ status: 'ready', totalMinor: 575, lines: [{ orderLineId: 'line-b', quantity: 1, netMinor: 480, taxMinor: 95, stockOnly: false }] });
     expect(screen.getByTestId('refund-total').textContent).toBe(eur(575));
     fireEvent.click(screen.getByTestId('refund-submit'));
-    const card = screen.getByTestId('refund-confirm-text').parentElement!;
-    expect(card.getAttribute('data-class')).toMatch(/^absolute bottom-full/);
-    const shown = screen.getByTestId('refund-confirm-text').textContent;
+    const shown = within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm-text').textContent;
     now = 500;
     await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
     expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -195,15 +200,13 @@ it("CG8 on a wide window the card shows the ready quote's total, the amount Conf
   }
 });
 
-it("CG9 on a wide window a stock-only refund's card says no money goes back, in both layouts", async () => {
+it("Row 6 CG9 stock-only confirmation sends zero in both layouts", async () => {
   for (const dialog of [true, false]) {
     const { onConfirm, quote, unmount } = renderWide(dialog);
     fillForm();
     quote({ status: 'ready', totalMinor: 0, lines: [{ orderLineId: 'line-b', quantity: 1, netMinor: 0, taxMinor: 0, stockOnly: true }] });
     fireEvent.click(screen.getByTestId('refund-submit'));
-    const card = screen.getByTestId('refund-confirm-text').parentElement!;
-    expect(card.getAttribute('data-class')).toMatch(/^absolute bottom-full/);
-    const shown = screen.getByTestId('refund-confirm-text').textContent;
+    const shown = within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm-text').textContent;
     expect(shown).toBe('Return the items on Order #1042 to stock? No money goes back.');
     expect(shown).not.toContain('€');
     now = 500;
@@ -214,7 +217,7 @@ it("CG9 on a wide window a stock-only refund's card says no money goes back, in 
   }
 });
 
-it('CG10 on a wide window with cash picked and a cash step showing, the card shows the amount Confirm sends, in both layouts', async () => {
+it('Row 7 CG10 cash confirmation matches the amount sent with a cash step in both layouts', async () => {
   for (const dialog of [true, false]) {
     const { onConfirm, quote, unmount } = renderWide(dialog, { originalMethod: { title: 'Card', available: true }, cashIncrementMinor: 10 });
     fillForm();
@@ -222,9 +225,7 @@ it('CG10 on a wide window with cash picked and a cash step showing, the card sho
     quote({ status: 'ready', totalMinor: 575, lines: [{ orderLineId: 'line-b', quantity: 1, netMinor: 480, taxMinor: 95, stockOnly: false }] });
     expect(screen.getByTestId('refund-cash-step')).toBeTruthy();
     fireEvent.click(screen.getByTestId('refund-submit'));
-    const card = screen.getByTestId('refund-confirm-text').parentElement!;
-    expect(card.getAttribute('data-class')).toMatch(/^absolute bottom-full/);
-    const shown = screen.getByTestId('refund-confirm-text').textContent;
+    const shown = within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm-text').textContent;
     now = 500;
     await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
     expect(onConfirm.mock.calls[0]![0].destination).toBe('cash');
@@ -232,5 +233,34 @@ it('CG10 on a wide window with cash picked and a cash step showing, the card sho
     expect(shown).toBe(`Refund ${eur(575)} for Order #1042?`);
     now = 0;
     unmount();
+  }
+});
+
+it('Row 12 Confirm during exit after Cancel or success sends nothing more', async () => {
+  const motion = vi.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const timing = vi.spyOn(Animated, 'timing');
+  // Holds every animation, so the dialog stays mounted in its exit.
+  const parallel = vi.spyOn(Animated, 'parallel').mockImplementation(() => ({ start: () => {}, stop: () => {}, reset: () => {} }) as unknown as Animated.CompositeAnimation);
+  try {
+    const onConfirm = vi.fn();
+    await act(async () => { render(<RefundForm {...fixture} onConfirm={onConfirm} onCancel={vi.fn()} />); });
+    fillForm();
+    for (const cancel of [true, false]) {
+      timing.mockClear();
+      fireEvent.click(screen.getByTestId('refund-submit'));
+      await waitFor(() => expect(timing.mock.calls.some(([, config]) => config.toValue === 1)).toBe(true));
+      now += 500;
+      if (cancel) fireEvent.click(screen.getByTestId('refund-confirm-cancel'));
+      else await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+      expect(getComputedStyle(screen.getByRole('alertdialog')).pointerEvents).toBe('none');
+      const confirm = screen.getByTestId('refund-confirm') as HTMLButtonElement;
+      expect(confirm.disabled).toBe(false);
+      fireEvent.click(confirm);
+      expect(onConfirm).toHaveBeenCalledTimes(cancel ? 0 : 1);
+    }
+  } finally {
+    motion.mockRestore();
+    timing.mockRestore();
+    parallel.mockRestore();
   }
 });

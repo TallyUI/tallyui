@@ -9,7 +9,7 @@ import { fiberPath, type Fiber } from './fiber';
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
 
 // #2736: the snapshots in __snapshots__ were written from main 13028cc34, before RefundForm took a quote.
-// Without quote, onSelectionChange and onRetry the form must render and send exactly what it did then. Never update them with -u.
+// #3006 changed two things: the open confirmation is a dialog, and each class tree gains the closed dialog's one line. Regenerate only for an intended change, and read the whole diff.
 const fixture = {
   lines: [
     { id: 'line-a', name: 'Shirt', quantity: 3, totalMinor: 1000, taxMinor: 200, taxLines: [{ code: 'VAT', ratePpm: 200000, amountMinor: 200 }] },
@@ -36,6 +36,16 @@ const plus = (id: string) => fireEvent.click(within(screen.getByTestId(`refund-q
 
 afterEach(() => cleanup());
 
+// Render the modal first to preserve its generated title and description IDs.
+it('renders RefundModal as on main', () => {
+  render(<>
+    <RefundModal {...fixture} open onOpenChange={vi.fn()} onConfirm={vi.fn()} />
+    <PortalHost />
+  </>);
+  expect(screen.getByTestId('refund-modal').outerHTML).toMatchSnapshot();
+  expect(classTree(screen.getByTestId('refund-modal'))).toMatchSnapshot();
+});
+
 it('renders the untouched form as on main', () => {
   const { container } = render(<RefundForm {...fixture} onConfirm={vi.fn()} onCancel={vi.fn()} />);
   expect(container.innerHTML).toMatchSnapshot();
@@ -43,6 +53,7 @@ it('renders the untouched form as on main', () => {
 });
 
 it('renders a filled form, its confirm step and its payload as on main', async () => {
+  render(<PortalHost />);
   const onConfirm = vi.fn();
   const { container } = render(<RefundForm {...fixture} refundableShippingMinor={500} cashRoundingMinor={2} cashIncrementMinor={5}
     originalMethod={{ title: 'Card', available: true }} onConfirm={onConfirm} onCancel={vi.fn()} />);
@@ -73,13 +84,4 @@ it('renders the emptying refund and an over-cap refusal as on main', () => {
   fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
   expect(container.innerHTML).toMatchSnapshot();
   expect(classTree(container.firstElementChild!)).toMatchSnapshot();
-});
-
-it('renders RefundModal as on main', () => {
-  render(<>
-    <RefundModal {...fixture} open onOpenChange={vi.fn()} onConfirm={vi.fn()} />
-    <PortalHost />
-  </>);
-  expect(screen.getByTestId('refund-modal').outerHTML).toMatchSnapshot();
-  expect(classTree(screen.getByTestId('refund-modal'))).toMatchSnapshot();
 });

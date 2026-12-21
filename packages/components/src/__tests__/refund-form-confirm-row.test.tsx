@@ -1,7 +1,9 @@
 import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PortalHost } from '@tallyui/primitives';
 import { RefundForm } from '../order/refund-form';
+import { renderedClasses } from './fiber';
 
 const innerHeight = window.innerHeight;
 function setInnerHeight(value: number) {
@@ -20,6 +22,7 @@ vi.mock('react-native', async (importOriginal) => {
 });
 
 beforeEach(() => {
+  render(<PortalHost />);
   Object.assign(dimensions, { width: 1280, height: 800 });
   setInnerHeight(800);
 });
@@ -46,25 +49,29 @@ function buttonOrder(row: Element) {
     .filter((id) => id === 'refund-confirm' || id === 'refund-confirm-cancel');
 }
 
-it("RC1 on a wide window the dialog confirm row is the first step's footer with Cancel then Confirm", () => {
+it("RC1 wide dialog layout keeps the footer beneath Cancel and Confirm", () => {
   render(<RefundForm {...fixture} layout="dialog" onConfirm={vi.fn()} onCancel={vi.fn()} />);
   fillForm();
-  const footerClass = screen.getByTestId('refund-cancel').parentElement!.getAttribute('data-class');
+  const footer = screen.getByTestId('refund-cancel').parentElement!;
   fireEvent.click(screen.getByTestId('refund-submit'));
-  const row = screen.getByTestId('refund-confirm').parentElement!;
-  expect(row.getAttribute('data-class')).toBe(footerClass);
-  expect(row.getAttribute('data-class')).toBe('-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4');
+  const dialog = within(screen.getByTestId('refund-confirm-dialog'));
+  const row = dialog.getByTestId('refund-confirm').parentElement!;
+  expect(screen.getByTestId('refund-submit').parentElement).toBe(footer);
+  expect(footer.getAttribute('data-class')).toBe('-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4');
+  expect(renderedClasses(dialog.getByTestId('refund-confirm-cancel'))).toContain('min-h-11');
+  expect(renderedClasses(dialog.getByTestId('refund-confirm'))).toEqual(expect.arrayContaining(['min-h-11', 'bg-destructive']));
   expect(buttonOrder(row)).toEqual(['refund-confirm-cancel', 'refund-confirm']);
 });
 
-it('RC2 on a wide window the inline confirm row is the inline footer with Cancel then Confirm', () => {
+it('RC2 wide inline layout keeps the footer beneath Cancel and Confirm', () => {
   render(<RefundForm {...fixture} onConfirm={vi.fn()} onCancel={vi.fn()} />);
   fillForm();
-  const footerClass = screen.getByTestId('refund-cancel').parentElement!.getAttribute('data-class');
+  const footer = screen.getByTestId('refund-cancel').parentElement!;
   fireEvent.click(screen.getByTestId('refund-submit'));
-  const row = screen.getByTestId('refund-confirm').parentElement!;
-  expect(row.getAttribute('data-class')).toBe(footerClass);
-  expect(row.getAttribute('data-class')).toBe('flex-row justify-end gap-2 border-t border-border pt-4');
+  const dialog = within(screen.getByTestId('refund-confirm-dialog'));
+  const row = dialog.getByTestId('refund-confirm').parentElement!;
+  expect(screen.getByTestId('refund-submit').parentElement).toBe(footer);
+  expect(footer.getAttribute('data-class')).toBe('flex-row justify-end gap-2 border-t border-border pt-4');
   expect(buttonOrder(row)).toEqual(['refund-confirm-cancel', 'refund-confirm']);
 });
 
@@ -89,25 +96,27 @@ it('RC3 on a wide window Confirm still sends the payload once', async () => {
   expect(wideConfirm.mock.calls[0]![0]).toEqual(phoneConfirm.mock.calls[0]![0]);
 });
 
-it('RC4 on a phone the confirm row is unchanged', () => {
+it('RC4 phone shows Confirm above Cancel with an 8 px gap', () => {
   Object.assign(dimensions, { width: 390, height: 844 });
   setInnerHeight(844);
   render(<RefundForm {...fixture} onConfirm={vi.fn()} onCancel={vi.fn()} />);
   fillForm();
   fireEvent.click(screen.getByTestId('refund-submit'));
-  const row = screen.getByTestId('refund-confirm').parentElement!;
-  expect(row.getAttribute('data-class')).toBe('flex-row gap-2');
-  expect(buttonOrder(row)).toEqual(['refund-confirm', 'refund-confirm-cancel']);
+  const row = within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm').parentElement!;
+  expect(renderedClasses(row)).toEqual(expect.arrayContaining(['flex-col-reverse', 'sm:flex-row', 'gap-2']));
+  expect(buttonOrder(row)).toEqual(['refund-confirm-cancel', 'refund-confirm']);
+  expect(screen.getByTestId('refund-submit').parentElement).toBe(screen.getByTestId('refund-cancel').parentElement);
 });
 
-it('RC5 a short wide window counts as a phone and keeps the confirm row', () => {
+it('RC5 short wide window uses the same responsive dialog footer', () => {
   setInnerHeight(400);
   render(<RefundForm {...fixture} onConfirm={vi.fn()} onCancel={vi.fn()} />);
   fillForm();
   fireEvent.click(screen.getByTestId('refund-submit'));
-  const row = screen.getByTestId('refund-confirm').parentElement!;
-  expect(row.getAttribute('data-class')).toBe('flex-row gap-2');
-  expect(buttonOrder(row)).toEqual(['refund-confirm', 'refund-confirm-cancel']);
+  const row = within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm').parentElement!;
+  expect(renderedClasses(row)).toEqual(expect.arrayContaining(['flex-col-reverse', 'sm:flex-row', 'gap-2']));
+  expect(buttonOrder(row)).toEqual(['refund-confirm-cancel', 'refund-confirm']);
+  expect(screen.getByTestId('refund-submit').parentElement).toBe(screen.getByTestId('refund-cancel').parentElement);
 });
 
 it('RC6 the focused Cancel stays Cancel when the window crosses the phone breakpoint', () => {

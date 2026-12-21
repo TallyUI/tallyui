@@ -76,6 +76,7 @@ afterEach(cleanup);
 function renderForm(overrides: Partial<RefundFormProps> = {}) {
   render(<I18nProvider locale="fr" resources={fr}>
     <RefundForm {...fixture} onConfirm={vi.fn()} onCancel={vi.fn()} {...overrides} />
+    <PortalHost />
   </I18nProvider>);
 }
 
