@@ -97,7 +97,7 @@ it('books held page cash to the next session that opens', async () => {
     { session_id: 's2', kind: 'cash', method_id: 'cash', status: 'captured', amountMinor: 600 },
   ]);
   expect({ ...takingsByMethod([booked], 's2') }).toStrictEqual({
-    'cash:cod': { count: 1, amountMinor: 600 }, 'external:stripe': { count: 1, amountMinor: 400 },
+    cash: { count: 1, amountMinor: 600 }, 'external:stripe': { count: 1, amountMinor: 400 },
   });
   const till = { id: 'till', method: 'cash', amountMinor: 50 } as const;
   const mixed = { ...booked, payments: [till, booked.payments[0], held.payments[1]] };
