@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorUnauthorizedError } from '@tallyui/core';
 import type { OrderPay, OrderPayReading, StoreOrder } from '@tallyui/core';
-import { createOrderPayLeg, ORDER_PAY_POLL_MS, ORDER_PAY_POLL_WINDOW_MS } from './index';
+import { createOrderPayLeg, ORDER_PAY_POLL_MS, ORDER_PAY_POLL_WINDOW_MS, orderPayGate, orderPayLocksTill } from './index';
 import type { OrderPayJournalEntry, OrderPayLegDeps, OrderPayLegState, OrderPayOpenInput } from './index';
 import { ORDER_PAY_READ_TIMEOUT_MS } from './order-pay-leg';
 
@@ -662,6 +662,207 @@ describe('order-pay leg', () => {
     expect(entries.get('sale')).toEqual({ ...entry, state: 'not_paid' });
   });
 
+  it.each(['open', 'check_order', 'not_paid', 'paid'] as const)('locks the till while an attempt is open, checking, not paid or paid: %s', state => {
+    expect(orderPayLocksTill({ ...entry, state })).toBe(true);
+  });
+
+  it('no attempt leaves the till free', async () => {
+    const { leg, getOrders, journal } = setup();
+    expect(orderPayLocksTill(undefined)).toBe(false);
+    expect(await leg.releaseTill('sale')).toBe(true);
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+  });
+
+  it('a not-paid attempt frees the till only after a store read shows it unpaid', async () => {
+    const { leg, deps, entries, states, getOrders, journal } = setup();
+    const releasedAt = '2026-12-20T12:01:00Z';
+    deps.now = () => releasedAt;
+    entries.set('sale', { ...entry, state: 'not_paid', checkReason: 'offline', record: paidRecord });
+    expect(orderPayLocksTill(entries.get('sale'))).toBe(true);
+    expect(await leg.releaseTill('sale')).toBe(true);
+    expect(getOrders).toHaveBeenCalledExactlyOnceWith(context, ['42']);
+    expect(getOrders).toHaveBeenCalledBefore(journal.put);
+    expect(states).toEqual([{ status: 'confirming', attemptId: 'a1' }, { status: 'not_paid', attemptId: 'a1' }]);
+    expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'released', updatedAt: releasedAt });
+    expect(orderPayLocksTill(entries.get('sale'))).toBe(false);
+    expect(await leg.releaseTill('sale')).toBe(true);
+    expect(getOrders).toHaveBeenCalledTimes(1);
+    expect(journal.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('a not-paid attempt the store now shows paid keeps the till locked and records', async () => {
+    const { leg, entries, getOrders, states } = setup(paid('cod'));
+    entries.set('sale', { ...entry, state: 'not_paid', attemptId: 'prior' });
+    expect(await leg.releaseTill('sale')).toBe(false);
+    expect(getOrders).toHaveBeenCalledExactlyOnceWith(context, ['42']);
+    const record = {
+      attemptId: 'prior', saleId: 'sale', storeOrderId: '42', sessionId: 's1', registerId: 'r1',
+      paidAt, currency: 'EUR', readTotalMinor: 1000, storeTotalMinor: 1000, paidMinor: 1000,
+      drawerMinor: 1000, payments: [{ method: 'cod', amountMinor: 1000, drawer: true }],
+    };
+    expect(states).toEqual([
+      { status: 'confirming', attemptId: 'prior' }, { status: 'paid', attemptId: 'prior', record },
+    ]);
+    expect(entries.get('sale')).toStrictEqual({ ...entry, attemptId: 'prior', state: 'paid', record });
+    expect(orderPayLocksTill(entries.get('sale'))).toBe(true);
+  });
+
+  it('a not-paid attempt that cannot be read keeps the till locked', async () => {
+    for (const failure of ['timeout', 'offline']) {
+      const { leg, entries, getOrders } = setup();
+      entries.set('sale', { ...entry, state: 'not_paid' });
+      if (failure === 'timeout') getOrders.mockImplementationOnce(() => new Promise(() => {}));
+      else getOrders.mockRejectedValueOnce({ code: 'network' });
+      const releasing = leg.releaseTill('sale');
+      if (failure === 'timeout') {
+        await vi.advanceTimersByTimeAsync(ORDER_PAY_READ_TIMEOUT_MS - 1);
+        expect(leg.getState()).toEqual({ status: 'confirming', attemptId: 'a1' });
+        await vi.advanceTimersByTimeAsync(1);
+      }
+      expect(await releasing).toBe(false);
+      expect(getOrders).toHaveBeenCalledExactlyOnceWith(context, ['42']);
+      expect(leg.getState()).toEqual({ status: 'check_order', attemptId: 'a1', reason: 'offline' });
+      expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'check_order', checkReason: 'offline' });
+      expect(orderPayLocksTill(entries.get('sale'))).toBe(true);
+    }
+  });
+
+  it.each(['open', 'check_order'] as const)('an open or checking attempt never frees the till without a store answer: %s', async state => {
+    const { leg, entries, getOrders, journal } = setup();
+    entries.set('sale', { ...entry, state });
+    expect(await leg.releaseTill('sale')).toBe(false);
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(orderPayLocksTill(entries.get('sale'))).toBe(true);
+  });
+
+  it('a failed release write keeps the till locked', async () => {
+    const { leg, entries, getOrders, journal } = setup();
+    entries.set('sale', { ...entry, state: 'not_paid' });
+    journal.put.mockRejectedValueOnce(new Error('write failed'));
+    expect(await leg.releaseTill('sale')).toBe(false);
+    expect(getOrders).toHaveBeenCalledExactlyOnceWith(context, ['42']);
+    expect(journal.put).toHaveBeenCalledExactlyOnceWith({ ...entry, state: 'released' });
+    expect(leg.getState()).toEqual({ status: 'not_paid', attemptId: 'a1' });
+    expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'not_paid' });
+    expect(orderPayLocksTill(entries.get('sale'))).toBe(true);
+  });
+
+  it('a released attempt lets the page open again', () => {
+    expect(orderPayGate({ ...input, journalEntry: { ...entry, state: 'released' } })).toEqual({ open: true });
+  });
+
+  it('a released attempt the store later shows paid records under that attempt', async () => {
+    const { leg, deps, entries, read, getOrders, frame, states } = setup(paid('cod'));
+    entries.set('sale', { ...entry, state: 'released' });
+    deps.newAttemptId = () => 'a2';
+    read.mockResolvedValue({ status: 'refused', orderId: '42', reason: 'paid' });
+    await leg.open(input);
+    expect(getOrders).toHaveBeenCalledExactlyOnceWith(context, ['42']);
+    const record = {
+      attemptId: 'a1', saleId: 'sale', storeOrderId: '42', sessionId: 's1', registerId: 'r1',
+      paidAt, currency: 'EUR', readTotalMinor: 1000, storeTotalMinor: 1000, paidMinor: 1000,
+      drawerMinor: 1000, payments: [{ method: 'cod', amountMinor: 1000, drawer: true }],
+    };
+    expect(states.slice(1)).toEqual([
+      { status: 'confirming', attemptId: 'a1' }, { status: 'paid', attemptId: 'a1', record },
+    ]);
+    expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'paid', record });
+    expect(orderPayLocksTill(entries.get('sale'))).toBe(true);
+    expect(frame.show).not.toHaveBeenCalled();
+  });
+
+  it('reconcile leaves a released attempt alone', async () => {
+    const { leg, entries, read, getOrders, journal, states, frame, token } = setup(paid('cod'));
+    entries.set('sale', { ...entry, state: 'released' });
+    await leg.reconcile('sale', { tillPayments: [] });
+    expect(leg.getState()).toEqual({ status: 'idle' });
+    expect(states).toEqual([]);
+    expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'released' });
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(token).not.toHaveBeenCalled();
+    expect(frame.show).not.toHaveBeenCalled();
+    expect(frame.close).not.toHaveBeenCalled();
+  });
+
+  it('releaseTill keeps the till locked when the journal cannot be read', async () => {
+    const { leg, journal, getOrders } = setup();
+    journal.get.mockRejectedValueOnce(new Error('read failed'));
+    expect(await leg.releaseTill('sale')).toBe(false);
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(await leg.releaseTill('sale')).toBe(true);
+  });
+
+  it('releaseTill never reads over a paid entry', async () => {
+    const { leg, entries, journal, getOrders } = setup();
+    entries.set('sale', { ...entry, state: 'paid', record: paidRecord });
+    expect(await leg.releaseTill('sale')).toBe(false);
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+  });
+
+  it('releaseTill refuses a different attempt after an unpaid return', async () => {
+    const { leg, entries, getOrders, journal } = setup();
+    await leg.open(input);
+    await leg.returned();
+    entries.set('sale', { ...entry, state: 'not_paid', attemptId: 'a2' });
+    getOrders.mockClear();
+    journal.put.mockClear();
+    expect(await leg.releaseTill('sale')).toBe(false);
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(leg.getState()).toEqual({ status: 'not_paid', attemptId: 'a1' });
+  });
+
+  it('releaseTill refuses a second release during the journal read', async () => {
+    const { leg, entries, journal, getOrders } = setup();
+    entries.set('sale', { ...entry, state: 'not_paid' });
+    const first = leg.releaseTill('sale');
+    expect(await leg.releaseTill('sale')).toBe(false);
+    expect(await first).toBe(true);
+    expect(journal.get).toHaveBeenCalledTimes(1);
+    expect(getOrders).toHaveBeenCalledTimes(1);
+  });
+
+  it('releaseTill waits out an open attempt and its pending settle write', async () => {
+    const { leg, journal, getOrders } = setup();
+    await leg.open(input);
+    expect(await leg.releaseTill('sale')).toBe(false);
+    let finish!: () => void;
+    journal.put.mockImplementationOnce(() => new Promise<void>(resolve => {
+      finish = resolve;
+    }));
+    const returning = leg.returned();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(leg.getState()).toEqual({ status: 'not_paid', attemptId: 'a1' });
+    expect(await leg.releaseTill('sale')).toBe(false);
+    expect(journal.get).toHaveBeenCalledTimes(1);
+    expect(getOrders).toHaveBeenCalledTimes(1);
+    finish();
+    await returning;
+  });
+
+  it('releaseTill ignores an unpaid store answer after disposal', async () => {
+    const { leg, entries, getOrders, journal } = setup();
+    entries.set('sale', { ...entry, state: 'not_paid' });
+    let answer!: (orders: StoreOrder[]) => void;
+    getOrders.mockImplementationOnce(() => new Promise(resolve => {
+      answer = resolve;
+    }));
+    const releasing = leg.releaseTill('sale');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(leg.getState()).toEqual({ status: 'confirming', attemptId: 'a1' });
+    leg.dispose();
+    answer([order()]);
+    expect(await releasing).toBe(false);
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'not_paid' });
+  });
+
   it('a not-paid attempt the store later shows paid records under that attempt', async () => {
     const { leg, deps, entries, read, getOrders, frame, states } = setup(paid('cod'));
     entries.set('sale', { ...entry, state: 'not_paid' });
@@ -679,6 +880,28 @@ describe('order-pay leg', () => {
     ]);
     expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'paid', record });
     expect(frame.show).not.toHaveBeenCalled();
+  });
+
+  it('a not-paid attempt for another store order is not recorded on a paid refusal', async () => {
+    const { leg, deps, entries, read, getOrders, journal } = setup(paid('cod'));
+    entries.set('sale', { ...entry, state: 'not_paid', storeOrderId: '99' });
+    deps.newAttemptId = () => 'a2';
+    read.mockResolvedValue({ status: 'refused', orderId: '42', reason: 'paid' });
+    await leg.open(input);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'paid' });
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+  });
+
+  it('a released attempt for another store order is not recorded on an in-motion refusal', async () => {
+    const { leg, deps, entries, read, getOrders, journal } = setup(paid('cod'));
+    entries.set('sale', { ...entry, state: 'released', storeOrderId: '99' });
+    deps.newAttemptId = () => 'a2';
+    read.mockResolvedValue({ status: 'refused', orderId: '42', reason: 'payment_in_motion' });
+    await leg.open(input);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'payment_in_motion' });
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
   });
 
   it('a not-paid attempt the store calls paid but shows unpaid locks the tender', async () => {

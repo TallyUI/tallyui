@@ -30,6 +30,12 @@ export function orderPayGate(input: OrderPayGateInput): { open: true } | { open:
   return { open: true };
 }
 
+/** Ruling G (desk, 21 Dec 2026): the till takes no tender while the sale's attempt is open, checking, paid or not paid.
+ * Only a store read (releaseTill) turns not_paid into released. */
+export function orderPayLocksTill(entry: OrderPayJournalEntry | undefined): boolean {
+  return entry !== undefined && entry.state !== 'released';
+}
+
 export function readOrderPayResult(order: StoreOrder | undefined, entry: OrderPayJournalEntry): OrderPayReadResult {
   if (!order || order.currency !== entry.currency || order.paymentRecordUnreadable) {
     return { kind: 'check', reason: 'unreadable' };
@@ -90,6 +96,10 @@ export interface OrderPayLeg {
   returned(): Promise<void>;
   bridgePaid(): Promise<void>;
   cancel(): Promise<void>;
+  /** Reads the store for the sale's not_paid attempt. Resolves true when the till may take payment: no attempt,
+   * an attempt already released, or a read that shows the order unpaid (then journaled `released`).
+   * Any other answer keeps the till locked and resolves false. */
+  releaseTill(saleId: string): Promise<boolean>;
   /** Reads the sale's attempt from the leg's journal. Does nothing while an attempt runs or a journal
    * write is pending, or when the stored attempt is not the leg's own. */
   reconcile(saleId: string, sale: { tillPayments: readonly unknown[] }): Promise<void>;
@@ -229,7 +239,8 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       if (reading === readTimeout) return setState({ status: 'refused', reason: 'offline' });
       if (reading.status === 'refused') {
         const { reason, orderStatus } = reading;
-        if (journalEntry?.state === 'not_paid' && (reason === 'paid' || reason === 'payment_in_motion')) {
+        if ((journalEntry?.state === 'not_paid' || journalEntry?.state === 'released')
+          && journalEntry.storeOrderId === storeOrderId && (reason === 'paid' || reason === 'payment_in_motion')) {
           entry = journalEntry;
           const { attemptId } = journalEntry;
           setState({ status: 'confirming', attemptId });
@@ -304,6 +315,43 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
     async cancel() {
       if (state.status === 'reading') cancelled = true;
       else await returned();
+    },
+    async releaseTill(saleId) {
+      if (disposed || busy || writing > 0 || !['idle', 'refused', 'cancelled', 'not_paid'].includes(state.status)) return false;
+      busy = true;
+      try {
+        let prior;
+        try {
+          prior = await deps.journal.get(saleId);
+        } catch {
+          return false;
+        }
+        if (prior?.state !== 'not_paid') return !orderPayLocksTill(prior);
+        if ('attemptId' in state && state.attemptId !== prior.attemptId) return false;
+        entry = prior;
+        const { attemptId } = prior;
+        setState({ status: 'confirming', attemptId });
+        const result = await read(prior);
+        if (disposed) return false;
+        if (result.kind === 'paid') await settle({ status: 'paid', attemptId, record: result.record });
+        else if (result.kind === 'check') await settle({ status: 'check_order', attemptId, reason: result.reason });
+        else {
+          const { record: _record, checkReason: _reason, ...attempt } = prior;
+          writing++;
+          try {
+            await deps.journal.put({ ...attempt, state: 'released', updatedAt: deps.now() });
+            return true;
+          } catch {
+            return false;
+          } finally {
+            writing--;
+            setState({ status: 'not_paid', attemptId });
+          }
+        }
+        return false;
+      } finally {
+        busy = false;
+      }
     },
     async reconcile(saleId, sale) {
       const resting = ['idle', 'refused', 'cancelled', 'not_paid', 'check_order'];

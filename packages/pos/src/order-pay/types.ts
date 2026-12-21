@@ -38,7 +38,8 @@ export interface OrderPayJournalEntry {
   currency: string; readTotalMinor: number;
   /** The reading's drawer methods when the page opened; empty when sessions are off. */
   drawerMethodIds: string[];
-  state: 'open' | 'check_order' | 'paid' | 'not_paid';
+  /** `released`: a `not_paid` attempt a later store read showed still unpaid; the till may take payment (ruling G). */
+  state: 'open' | 'check_order' | 'paid' | 'not_paid' | 'released';
   checkReason?: OrderPayCheckReason;
   record?: OrderPayRecord;
   openedAt: string; updatedAt: string;
