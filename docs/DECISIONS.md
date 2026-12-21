@@ -5640,6 +5640,7 @@ interface OrderCreatePayload {
      only on an `applied` (or `duplicate`) result. Neither the order outbox nor the register outbox ever carries it.
      - When the answer is unknown (network, timeout, a 5xx, a bad body), the app may resend **the same envelope**,
        never a new id, so the store either replays the outcome or applies it once.
+       A store that can forget the id is read first (amendment 6).
      - After a `rejected` result, a new attempt is a new command with a new id; the old id replays its rejection.
      - `@tallyui/pos` exports `sendOrderRefund(transport, envelope)` for this.
   3. **The payload (v1)**, strict per ADR-070: an unknown field is `invalid_payload` naming its path.
@@ -5892,6 +5893,46 @@ interface OrderCreatePayload {
   woocommerce-pos 74883f42), so the till cannot tell which correction it already counted on a later session. WCPOS
   itself never reaches this case, because its refunds are synchronous. The case where no session is open when the
   answer lands is TallyUI#1550.
+- **Amendment 6 (front desk ruling, 2026-12-20): a store that can forget a command is read before a resend.**
+  - **Why.** Decision 2 lets the till resend the same envelope because the store replays the outcome or applies it
+    once. WCPOS Pro 2.0.11 does not keep that promise: it keeps an answer for 24 hours, and the key of a run that
+    died opens again after 5 minutes. The same request then runs fresh, and the customer can be paid twice.
+  - **The ruling:** "an unknown answer is never resent before the till has read the order's refunds from the store.
+    [...] the read comes first at any age."
+  - **An optional read on the transport.** `submitOrderRefund` takes an `OrderRefundTransport`: a `CommandTransport`
+    with an optional `readRefund({ envelope, lastSentAt })`, which answers an `OrderRefundReading`. A connector whose
+    store replays for good (the Vendure plugin) leaves it out, and nothing changes for it.
+  - **With the read,** a `pending` record this call did not write itself is read first:
+
+    | Reading | Record | Sent? |
+    |---|---|---|
+    | `found` | `applied`, `duplicate: true`, with the refund the store has | no |
+    | `absent`, and every other `pending` refund of the order also reads `absent` | stays `pending`, `updatedAt` moves to the new send | the stored envelope, once |
+    | `absent`, but another `pending` refund of the order reads anything else, or its read fails | unchanged; the answer is `unknown`, `refund_answer_pending` | no |
+    | `released` | `rejected` with the reading's error, so a new attempt takes a new id | no |
+    | `unknown`, or the read fails, or its refund does not add up or has another total than the command | unchanged | no |
+
+  - **One unknown refund holds the order.** While a refund of an order is `pending`, another refund of that order is
+    refused with `RefundAnswerPendingError`, which carries the pending record; nothing is written. Calls for one
+    order run one at a time. Only the read clears it, never a timer or a cashier's tap.
+    After `absent`, a refused or unauthorized resend also stays `pending` and holds the order. An app must show that; none does yet.
+  - `lastSentAt` is the record's `updatedAt`, stamped just before the last send, or when a `needs_admin` answer to it
+    arrived. The store may receive a send after its stamp, by up to the send's timeout, so a connector adds that as
+    margin. The envelope's `createdAt` is never later than the first send. A connector judges from the two whether
+    the store may still hold the key.
+  - **A connector ships its refund command and its read together.** A connector that already sends refunds and gains
+    `readRefund` later inherits old pending records. Their `lastSentAt` may be the first send, and one order may have
+    two of them. Each is read and settled only by its own retry, and one is sent after `absent` only when the
+    others of its order also read `absent`; the till never settles one refund from another's call. No connector
+    is in that position today.
+  - The read must settle, so a connector gives it a timeout: every refund of that order waits for it.
+  - **A refund paid back only in part is not recorded yet.** Nothing in `OrderRefundResult` or the record can say
+    that a leg is still owed, so a `found` refund with another total stays `pending` (TallyUI#3003).
+    - The till compares totals only on a `found` reading. It does not know what a leg's `state` means. So a connector
+      never answers `found`, `applied` or `duplicate` while a leg is owed.
+    - A store that reprices the refund (a store-unit `wire`, as Vendure's) can return a complete refund with another
+      total, which `found` would hold for good. Such a connector needs another comparison before it gets a read.
+  - No schema change: the statuses are those of amendment 1.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
@@ -5947,8 +5988,9 @@ interface OrderCreatePayload {
      - The `SentOrder` path and its output are unchanged.
   5. **Out of G7 core (front desk ruling, 2026-10-14).**
      - M6 drops reopen-to-edit and order notes, so neither gets core support.
-     - Refunds use the existing `order.refund` v1 (ADR-080). For WooCommerce, `clientRefundId` is the refund's
-       idempotency key (`X-WCPOS-Idempotency-Key`). Its transport is later work.
+     - Refunds use the existing `order.refund` v1 (ADR-080). For WooCommerce, the envelope's `id` is the refund's
+       idempotency key (`X-WCPOS-Idempotency-Key`). Its transport is later work. *(Amended by a front desk ruling,
+       2026-12-20: this said `clientRefundId`, which a new attempt after a rejection shares with the old one.)*
   6. **A ranged read with progress (front desk ruling, 2026-11-21).**
      - `@tallyui/pos` exports `useStoreOrdersInRange(connector, context, query)`. It calls `listOrders` one page after
        another, 100 orders a page, until a page has `hasMore: false`. It returns `{ orders, progress, unreadable,
