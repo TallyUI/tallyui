@@ -142,7 +142,7 @@ export type {
   TerminalLegSale, CollectTerminalLegInput, SettleTerminalLegInput, TerminalLegOutcome, TerminalLegResult,
   PartialLegSale, ResolvePartialLegInput, ResolvePartialOutcome, ResolvePartialLegResult, VoidInput, VoidResult, SettleInput,
 } from './payment-driver';
-export { ORDER_PAY_POLL_MS, ORDER_PAY_POLL_WINDOW_MS, orderPayGate, orderPayLocksTill, readOrderPayResult, createOrderPayLeg, applyOrderPayRecord, heldOrderPayCash, heldOrderPayCashMinor, bookHeldOrderPayCash, markStoreTotalDiffers, clearStoreTotalDiffers, orderPayBlocksCompletion } from './order-pay';
+export { ORDER_PAY_POLL_MS, ORDER_PAY_POLL_WINDOW_MS, orderPayGate, orderPayLocksTill, readOrderPayResult, createOrderPayLeg, applyOrderPayRecord, heldOrderPayCash, heldOrderPayCashMinor, bookHeldOrderPay, markStoreTotalDiffers, clearStoreTotalDiffers, orderPayBlocksCompletion } from './order-pay';
 export { createOrderPayPush, orderPayCartLocked, orderPayTenderRefusal, ORDER_PAY_PUSH_SETTLE_MS } from './order-pay';
 export { createPushedSettler, type OrderPayOutboxRoute } from './order-pay';
 export type { OrderPayPushDeps, OrderPayPushInput, OrderPayPush, OrderPayPushRefusal, OrderPayPushOutcome, OrderPayBackOutcome, OrderPayTenderCheck } from './order-pay';

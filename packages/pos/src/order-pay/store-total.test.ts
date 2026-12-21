@@ -17,7 +17,7 @@ const entry: OrderPayJournalEntry = {
   readTotalMinor: 1000, drawerMethodIds: ['cod'], state: 'paid', openedAt: now, updatedAt: now,
 };
 const order: PosOrder = {
-  id: 'local', saleId: 'sale', currency: 'EUR', createdAt: now, updatedAt: now,
+  id: 'local', saleId: 'sale', currency: 'EUR', sessionId: 's1', createdAt: now, updatedAt: now,
   lines: [], payments: [], customer: null, pricesIncludeTax: true, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false },
   subtotalMinor: 1000, discountMinor: 0, taxMinor: 167, totalMinor: 1000,
   commandId: 'command', syncStatus: 'pending', serverRefs: { orderId: '42', totalMinor: 1000 },

@@ -13,9 +13,11 @@ import type { CommandTransport } from '@tallyui/pos/outbox/types';
 import { addPosOrderCollectionTests, olderCollection, type OlderPosOrder } from '@tallyui/pos/pos-order/open.test-helper';
 import { couponPricingBasis, createOrderBuilder } from '@tallyui/pos/order/order-builder';
 import { mintUuid } from '@tallyui/pos/register/register-document';
+import { registerSessionCreator } from '@tallyui/pos/register/schemas';
+import { openSession } from '@tallyui/pos/register/session-store';
 import { DEFAULT_TAX_ROUNDING } from '@tallyui/pos/tax/exact';
 import { finalizeOrder } from '@tallyui/pos/pos-order/finalize';
-import { applyOrderPayRecord, bookHeldOrderPayCash, heldOrderPayCashMinor } from '@tallyui/pos/order-pay/apply-record';
+import { applyOrderPayRecord, bookHeldOrderPay, heldOrderPayCashMinor } from '@tallyui/pos/order-pay/apply-record';
 import { addPosOrderCollection, PosOrderOpenClosedError, posOrdersLogger } from '@tallyui/pos/pos-order/open';
 import { toOrderCreateEnvelope, toOrderUpdateEnvelope } from '@tallyui/pos/pos-order/command';
 import { posOrderCollection } from '@tallyui/pos/pos-order/schema';
@@ -149,7 +151,7 @@ function versionThreeOrder(): OlderPosOrder {
     builder.addLine({ productId: 'p1', name: 'Item', unitPrice: { amount: 1000, currency: 'EUR' } });
     builder.addPayment({ method: 'cash', amountMinor: 1000 });
     const { saleId: _sale, ...sale } = finalizeOrder(builder.getSnapshot(), { registerId: 'r1', cashierRef: 'staff1', capabilities: { orderCreate: 3 } });
-    const order: PosOrder = { ...sale, saleId: uuidv7(), sessionId: mintUuid(), payments: [], serverRefs: { orderId: '203', totalMinor: 1000 } };
+    const order: PosOrder = { ...sale, saleId: uuidv7(), payments: [], serverRefs: { orderId: '203', totalMinor: 1000 } };
     const attemptId = uuidv7();
     const applied = applyOrderPayRecord(order, {
       attemptId, saleId: order.saleId!, storeOrderId: '203', currency: 'EUR', paidAt: order.createdAt,
@@ -169,13 +171,18 @@ function versionThreeOrder(): OlderPosOrder {
       const doc = await orders.findOne(order.id).exec(true);
       const stored = doc.toMutableJSON() as PosOrder;
       expect(stored).toStrictEqual(applied.order);
+      expect(stored).not.toHaveProperty('sessionId');
       expect(stored.payments.map((leg) => [leg.orderPayAttemptId, leg.amountMinor, 'sessionId' in leg])).toEqual([[attemptId, 600, false], [attemptId, 400, false]]);
       expect(heldOrderPayCashMinor([stored])).toBe(600);
-      const sessionId = mintUuid();
-      const booked = bookHeldOrderPayCash(stored, sessionId);
-      await doc.incrementalPatch({ payments: booked.payments });
+      const { register_sessions: sessions } = await db.addCollections({ register_sessions: registerSessionCreator() });
+      const { id: sessionId } = await openSession(sessions, { registerId: 'r1', storeKey: 'store', openedBy: 'staff1',
+        expectedFloatMinor: 0, countedFloatMinor: 0, businessDay: { year: 2026, month: 12, day: 21 } });
+      const booked = await bookHeldOrderPay(stored, sessionId, sessions);
+      expect(booked.payments).toStrictEqual(stored.payments);
+      await doc.incrementalPatch({ sessionId: booked.sessionId });
       const after = (await orders.findOne(order.id).exec(true)).toMutableJSON() as PosOrder;
-      expect(after.payments.map((leg) => leg.sessionId)).toEqual([sessionId, sessionId]);
+      expect(after.sessionId).toBe(sessionId);
+      expect(after.payments.map((leg) => 'sessionId' in leg)).toEqual([false, false]);
       expect(heldOrderPayCashMinor([after])).toBe(0);
     } finally {
       await db.close();

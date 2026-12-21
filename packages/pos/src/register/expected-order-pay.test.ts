@@ -7,7 +7,7 @@ import { deriveDrawerTerms, paymentLedgerRows, takingsByMethod } from './expecte
 
 const now = '2026-12-21T11:00:00Z';
 const order: PosOrder = {
-  id: 'local', saleId: 'sale', currency: 'EUR', sessionId: 's0', createdAt: now, updatedAt: now,
+  id: 'local', saleId: 'sale', currency: 'EUR', sessionId: 's1', createdAt: now, updatedAt: now,
   lines: [], payments: [], customer: null, pricesIncludeTax: true, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false },
   subtotalMinor: 1000, discountMinor: 0, taxMinor: 0, totalMinor: 1000,
   commandId: 'command', syncStatus: 'pending', serverRefs: { orderId: '42', totalMinor: 1000 },
@@ -49,10 +49,14 @@ it("keeps page card money out of expected cash and in the Z's method totals", ()
 });
 
 it('held page cash counts in no session', () => {
-  const result = applyOrderPayRecord(order, record, {});
+  const result = applyOrderPayRecord({ ...order, sessionId: undefined }, record, {});
   assert(result.kind === 'applied');
-  expect(paymentLedgerRows([result.order])).toStrictEqual([]);
-  expect(zCountedPayments(result.order)).toStrictEqual([]);
+  const ledgerRowsBySession = paymentLedgerRows([result.order]);
+  expect(ledgerRowsBySession).toStrictEqual([
+    { session_id: undefined, kind: 'cash', method_id: 'cash', status: 'captured', amountMinor: 600 },
+  ]);
+  expect(deriveDrawerTerms({ session, movements: [], ledgerRowsBySession }).expected).toStrictEqual({ cash: 0 });
+  expect(zCountedPayments(result.order)).toStrictEqual(result.order.payments);
   for (const id of ['s0', 's1']) expect({ ...takingsByMethod([result.order], id) }).toStrictEqual({});
 });
 
@@ -64,8 +68,29 @@ it('a page leg is not a till payment', () => {
   expect(countedTillPayments(result.order)).toStrictEqual([]);
   const terminal = { id: 'till', method: 'external', amountMinor: 200 } as const;
   const mixed = { ...order, payments: [...payments, terminal] };
-  expect(drawerCountedPayments(mixed)).toStrictEqual([terminal, payments[0]]);
-  expect(zCountedPayments(mixed)).toStrictEqual([terminal, ...payments]);
+  expect(drawerCountedPayments(mixed)).toStrictEqual([payments[0], terminal]);
+  expect(zCountedPayments(mixed)).toStrictEqual([...payments, terminal]);
+});
+
+it('counts a page leg missing its store payment id only once', () => {
+  const result = applyOrderPayRecord(order, record, { openSessionId: 's1' });
+  assert(result.kind === 'applied');
+  const { storePaymentId: _id, ...cash } = result.order.payments[0];
+  const damaged = { ...order, payments: [cash, result.order.payments[1]] };
+  expect(zCountedPayments(damaged)).toStrictEqual(damaged.payments);
+  expect(drawerCountedPayments(damaged)).toStrictEqual([cash]);
+  expect(takingsByMethod([damaged], 's1')['cash:cod']).toStrictEqual({ count: 1, amountMinor: 600 });
+});
+
+it('excludes a reversed page leg while the other leg is still being reversed', () => {
+  const result = applyOrderPayRecord(order, record, { openSessionId: 's1' });
+  assert(result.kind === 'applied');
+  const [cash, card] = result.order.payments;
+  const reversing: PosOrder = { ...result.order, storeSettlement: { kind: 'reverse', state: 'sending', attemptId: 'reverse', at: now,
+    legs: [{ paymentId: cash.id, commandId: 'a', done: true }, { paymentId: card.id, commandId: 'b' }] } };
+  expect(zCountedPayments(reversing)).toStrictEqual([card]);
+  expect(paymentLedgerRows([reversing])).toStrictEqual([]);
+  expect({ ...takingsByMethod([reversing], 's1') }).toStrictEqual({ 'external:stripe': { count: 1, amountMinor: 400 } });
 });
 
 it("a settled-away order's page cash leaves the drawer", () => {
