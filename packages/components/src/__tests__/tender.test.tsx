@@ -95,6 +95,7 @@ describe('Tender', () => {
     const classes = ownClassName(screen.getByTestId('tender-quick-balance')).split(/\s+/);
     expect(classes).toContain('bg-card');
     expect(classes).not.toContain('bg-selected');
+    expect(renderedClasses(within(screen.getByTestId('tender-quick-balance')).getByText(/.+/))).toContain('text-foreground');
   });
 
   it('types on the keypad, takes a part payment, then pre-types the balance for the next leg', () => {

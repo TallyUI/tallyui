@@ -296,6 +296,21 @@ describe('percent tile after a plan', () => {
     expect(sale.order.payments.map((leg) => leg.amountMinor)).toEqual([500, 300, 50]);
   });
 
+  it('a plan that is active again after a void ends percent entry', () => {
+    start(1000);
+    press('tender-split-chip');
+    press('tender-split-even-2');
+    press('tender-take');
+    enter(1);
+    act(() => { sale.addTender({ method: 'external', amountMinor: 300 }); });
+    openPercent();
+    press('tender-percent-25');
+    expect(text('tender-entry-amount')).toBe(money(50));
+    act(() => { expect(sale.voidTender(sale.order.payments[1].id)).toBe(true); });
+    expect(tender.state.entryMode).toBe('money');
+    expect(text('tender-entry-amount')).toBe(money(500));
+  });
+
   it('an active plan still hides the tile', () => {
     start(1000);
     press('tender-split-chip');
