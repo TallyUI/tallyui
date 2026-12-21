@@ -415,18 +415,41 @@ describe('ProductPrice', () => {
       expect(screen.getByText('(was $599.99)')).toBeDefined();
     });
 
-    it('PW3: wasStyle="tag" draws the struck regular price first, without the was words', () => {
+    it('PW3: wasStyle="tag" draws the struck regular price first; its was words are only the hidden text', () => {
       render(
         <ConnectorProvider connector={createTestConnector('woo')}>
           <ProductPrice doc={saleDoc} wasStyle="tag" />
         </ConnectorProvider>
       );
-      expect(screen.getByText('$599.99').style.textDecoration).toContain('line-through');
-      expect(screen.getByLabelText('$499.99 (was $599.99)').textContent).toBe('$599.99 $499.99');
-      expect(screen.queryByText(/\(was/)).toBeNull();
+      const struck = screen.getByText('$599.99');
+      expect(struck.style.textDecoration).toContain('line-through');
+      const price = struck.parentElement!;
+      expect(price.textContent!.startsWith('$599.99 $499.99')).toBe(true);
+      expect(Array.from(price.children).filter((child) => child.getAttribute('aria-hidden') !== 'true').map((child) => child.textContent)).toEqual([' (was $599.99)']);
     });
 
-    it('PW4: wasStyle="tag" keeps a caller\'s aria-label', () => {
+    it('PW4: on web wasStyle="tag" reads the sale price once and first: the struck price is hidden and a visually hidden "(was …)" follows', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('woo')}>
+          <ProductPrice doc={saleDoc} wasStyle="tag" testID="price" />
+        </ConnectorProvider>
+      );
+      const price = screen.getByTestId('price');
+      const struck = screen.getByText('$599.99');
+      expect(struck.getAttribute('aria-hidden')).toBe('true');
+      const hidden = screen.getByText('(was $599.99)');
+      expect(hidden.parentElement).toBe(price);
+      expect(hidden.textContent).toBe(' (was $599.99)');
+      // DOM order: the struck price, the sale price, then the hidden words.
+      expect(struck.compareDocumentPosition(hidden) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(price.textContent).toBe('$599.99 $499.99 (was $599.99)');
+      expect(Object.fromEntries(['position', 'width', 'height', 'overflow-x', 'overflow-y', 'clip', 'white-space'].map((key) => [key, hidden.style.getPropertyValue(key)])))
+        .toEqual({ position: 'absolute', width: '1px', height: '1px', 'overflow-x': 'hidden', 'overflow-y': 'hidden', clip: 'rect(0px, 0px, 0px, 0px)', 'white-space': 'nowrap' });
+      expect(price.getAttribute('aria-label')).toBeNull();
+      expect(document.querySelectorAll('[aria-label]').length).toBe(0);
+    });
+
+    it('PW5: wasStyle="tag" keeps a caller\'s aria-label', () => {
       render(
         <ConnectorProvider connector={createTestConnector('woo')}>
           <ProductPrice doc={saleDoc} wasStyle="tag" aria-label="Sale price" />
@@ -436,7 +459,7 @@ describe('ProductPrice', () => {
       expect(screen.queryByLabelText('$499.99 (was $599.99)')).toBeNull();
     });
 
-    it('PW5: showWas={false} wins over wasStyle="tag"', () => {
+    it('PW6: showWas={false} wins over wasStyle="tag"', () => {
       render(
         <ConnectorProvider connector={createTestConnector('woo')}>
           <ProductPrice doc={saleDoc} showWas={false} wasStyle="tag" />

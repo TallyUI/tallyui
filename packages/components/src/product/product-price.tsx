@@ -1,10 +1,17 @@
 import { useFormatMoney, minorUnitDigits, moneyToMajor, resolvePrice, resolvePriceRange, useProductTraits, useTraitContext } from '@tallyui/core';
 import type { Money } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
-import { View, type ViewProps } from 'react-native';
+import { Platform, View, type TextStyle, type ViewProps } from 'react-native';
 import { useT } from '../i18n';
 import { Text, type TextProps } from '../ui';
 import { PRICE_RANGE_SEPARATOR, priceRangeParts } from './price-range';
+
+// The standard visually hidden (sr-only) clip: in the accessibility tree, with no visible area. clip and whiteSpace
+// are web CSS that TextStyle does not type; this style is only rendered on web.
+const VISUALLY_HIDDEN = {
+  position: 'absolute', width: 1, height: 1, margin: 0, padding: 0, borderWidth: 0,
+  overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap',
+} as unknown as TextStyle;
 
 export interface ProductPriceProps extends Omit<TextProps, 'children'> {
   /** The raw RxDB product document (connector-specific shape) */
@@ -132,15 +139,22 @@ export function ProductPrice({ doc, currency, locale, currencySymbol = '$', clas
     if (wasStyle === 'tag') {
       const current = format(resolved.current);
       const was = format(resolved.was);
+      const wasWords = t('pos_products.was_price', { price: was });
+      // On web the outer Text is a generic div, which may not carry an accessible name, so a screen reader reads the
+      // text itself: the struck price is hidden from it and a visually hidden "(was …)" follows the sale price.
+      // Native Text honours accessibilityLabel, so native keeps the label and draws no hidden text.
+      const web = Platform.OS === 'web';
       return (
         <Text
           className={cn('text-sm font-semibold text-sale', className)}
           {...textProps}
-          aria-label={textProps['aria-label'] ?? textProps.accessibilityLabel ?? `${current} ${t('pos_products.was_price', { price: was })}`}
+          accessibilityLabel={web ? textProps.accessibilityLabel : textProps['aria-label'] ?? textProps.accessibilityLabel ?? `${current} ${wasWords}`}
           style={[{ fontVariant: ['tabular-nums'] }, textProps.style]}
         >
-          <Text className="text-xs font-normal text-muted-foreground line-through" style={{ textDecorationLine: 'line-through' }}>{was}</Text>{' '}
+          <Text aria-hidden={web || undefined} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+            className="text-xs font-normal text-muted-foreground line-through" style={{ textDecorationLine: 'line-through' }}>{was}</Text>{' '}
           {current}
+          {web ? <Text style={VISUALLY_HIDDEN}>{` ${wasWords}`}</Text> : null}
         </Text>
       );
     }
