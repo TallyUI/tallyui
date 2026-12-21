@@ -42,14 +42,115 @@ const addButton = () => screen.getByTestId('variation-popover-add-to-cart');
 it('shows Add with the price once the picks match, and adds only when it is pressed', () => {
   const onAdd = mount();
   expect(screen.getByTestId('variation-popover')).toBeTruthy();
-  press('M');
+  press('Blue');
   expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
+  press('Red');
+  expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
+  press('M');
   press('Red');
   expect(addButton().textContent).toBe(`Add to Cart: ${variantPriceLabel(mRed, 'EUR')}`);
   expect(screen.getByTestId('variation-popover-stock-badge').textContent).toBe('Out of Stock');
   expect(onAdd).not.toHaveBeenCalled();
   fireEvent.click(addButton());
   expect(onAdd).toHaveBeenCalledExactlyOnceWith(mRed, {});
+});
+
+it('(VS1) a group with one value is picked on opening; Add waits for the other group and a press', () => {
+  const sReg = variant('s-reg', { Size: 'S', Fit: 'Regular' }, 1000);
+  const mReg = variant('m-reg', { Size: 'M', Fit: 'Regular' }, 1100);
+  const onAdd = mount({
+    groups: [{ name: 'Size', values: ['S', 'M'] }, { name: 'Fit', values: ['Regular'] }],
+    variants: [sReg, mReg],
+  });
+  expect(screen.getByTestId('variation-option-Regular').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByTestId('variation-option-S').getAttribute('aria-pressed')).not.toBe('true');
+  expect(screen.getByTestId('variation-option-M').getAttribute('aria-pressed')).not.toBe('true');
+  expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
+  press('S');
+  expect(addButton().textContent).toBe(`Add to Cart: ${variantPriceLabel(sReg, 'EUR')}`);
+  expect(onAdd).not.toHaveBeenCalled();
+  fireEvent.click(addButton());
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith(sReg, {});
+});
+
+it("(VS2) after a pick, the other group's only fitting value is picked, and it never adds on its own", () => {
+  const onAdd = mount();
+  press('M');
+  expect(screen.getByTestId('variation-option-Red').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).toBe('true');
+  expect(addButton().textContent).toBe(`Add to Cart: ${variantPriceLabel(mRed, 'EUR')}`);
+  expect(onAdd).not.toHaveBeenCalled();
+});
+
+it('(VS3) a group an Any variant leaves open is not picked', () => {
+  mount();
+  press('L');
+  expect(screen.getByTestId('variation-option-Red').getAttribute('aria-pressed')).not.toBe('true');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-pressed')).not.toBe('true');
+  expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
+});
+
+it('(VS4) an auto-pick follows the other group; a pressed one stays', () => {
+  mount();
+  press('M');
+  press('S');
+  expect(screen.getByTestId('variation-option-Red').getAttribute('aria-pressed')).not.toBe('true');
+  expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
+  press('M');
+  press('Red');
+  press('S');
+  expect(screen.getByTestId('variation-option-Red').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByTestId('variation-popover-stock-badge').textContent).toBe('In Stock (4)');
+});
+
+it('(VS5) every group with one value left: Add shows on opening, and adds only on a press', () => {
+  const onAdd = mount({
+    groups: [{ name: 'Size', values: ['M'] }, { name: 'Colour', values: ['Red'] }],
+    variants: [mRed],
+  });
+  expect(addButton().textContent).toBe(`Add to Cart: ${variantPriceLabel(mRed, 'EUR')}`);
+  expect(onAdd).not.toHaveBeenCalled();
+  fireEvent.click(addButton());
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith(mRed, {});
+});
+
+it('(VS6) a long-label select group is picked the same way', () => {
+  const cotton = variant('cotton', { Size: 'M', Material: 'Organic cotton' }, 2000);
+  const polyester = variant('poly', { Size: 'S', Material: 'Recycled polyester' }, 1800);
+  const onAdd = mount({
+    groups: [{ name: 'Size', values: ['S', 'M'] }, { name: 'Material', values: ['Organic cotton', 'Recycled polyester'] }],
+    variants: [cotton, polyester],
+  });
+  const trigger = screen.getByTestId('variation-select-Material');
+  expect(trigger.textContent).toBe('Select an option');
+  press('M');
+  expect(trigger.textContent).toBe('Organic cotton');
+  fireEvent.click(addButton());
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith(cotton, {});
+});
+
+it('(VS7) select items are not disabled by a zero match (v2 select.tsx)', () => {
+  mount({
+    groups: [
+      { name: 'Size', values: ['S', 'M'] },
+      { name: 'Material', values: ['Organic cotton', 'Recycled polyester', 'Bamboo'] },
+    ],
+    variants: [
+      variant('m-cotton', { Size: 'M', Material: 'Organic cotton' }, 2000),
+      variant('m-poly', { Size: 'M', Material: 'Recycled polyester' }, 1800),
+      variant('s-bamboo', { Size: 'S', Material: 'Bamboo' }, 1900),
+    ],
+  });
+  press('M');
+  const trigger = screen.getByTestId('variation-select-Material');
+  expect(trigger.textContent).toBe('Select an option');
+  fireEvent.click(trigger);
+  const bamboo = screen.getByRole('option', { name: 'Bamboo' });
+  expect(bamboo.getAttribute('aria-disabled')).not.toBe('true');
+  fireEvent.click(bamboo);
+  expect(trigger.textContent).toBe('Bamboo');
+  expect(screen.getByTestId('variation-popover-unavailable').textContent).toBe('Variant not available');
+  expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
 });
 
 it('a disabled option cannot be picked, and a picked chip pressed again keeps it (v2 buttons.tsx:36)', () => {
