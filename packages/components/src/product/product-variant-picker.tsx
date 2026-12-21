@@ -1,6 +1,7 @@
-import { Pressable, Text, View, type ViewProps } from 'react-native';
+import { Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
+import { OptionChip } from './option-chip';
 
 export interface VariantOption {
   name: string;
@@ -36,25 +37,12 @@ export function ProductVariantPicker({
             {option.values.map((value) => {
               const active = selected[option.name] === value;
               return (
-                <Pressable
+                <OptionChip
                   key={value}
                   testID={`variant-option-${option.name}-${value}`}
+                  label={value} on={active} dimmed={!!option.dimmed?.includes(value)}
                   onPress={() => handleSelect(option.name, value)}
-                  className={cn(
-                    'rounded-lg border px-3 py-1.5',
-                    active ? 'border-primary bg-primary/10' : 'border-border bg-card',
-                    option.dimmed?.includes(value) && 'opacity-50',
-                  )}
-                >
-                  <Text
-                    className={cn(
-                      'text-sm font-medium',
-                      active ? 'text-primary' : 'text-foreground',
-                    )}
-                  >
-                    {value}
-                  </Text>
-                </Pressable>
+                />
               );
             })}
           </View>
