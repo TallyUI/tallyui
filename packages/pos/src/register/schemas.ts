@@ -20,6 +20,10 @@ import { RxDBMigrationSchemaPlugin } from 'rxdb/plugins/migration-schema';
 
 type TenderMap = Record<string, number>;
 
+export interface ClosedWithoutSale {
+  sale_id: string; store_order_id: string | null; amount_minor: number; cash_minor: number; currency: string;
+}
+
 export interface RegisterSession {
   id: string;
   register_id: string;
@@ -38,6 +42,7 @@ export interface RegisterSession {
   opening_counted_minor?: number | null;
   opening_held_minor?: number | null;
   opening_held_order_ids?: readonly string[] | null;
+  closed_without?: readonly ClosedWithoutSale[] | null;
   opening_variance_minor?: number | null;
   counting_started_at_gmt?: string | null;
   closed_at_gmt?: string | null;
@@ -123,6 +128,11 @@ export const registerSessionSchema: RxJsonSchema<RegisterSession> = {
     expected_float_minor: nullableMinor, counted_float_minor: minor, opening_variance_minor: nullableMinor,
     opening_counted_minor: { ...nullableMinor, default: null }, opening_held_minor: { ...nullableMinor, default: null },
     opening_held_order_ids: { type: ['array', 'null'], items: text, default: null },
+    closed_without: { type: ['array', 'null'], default: null, items: {
+      type: 'object', additionalProperties: false,
+      properties: { sale_id: text, store_order_id: nullableText, amount_minor: minor, cash_minor: minor, currency: text },
+      required: ['sale_id', 'store_order_id', 'amount_minor', 'cash_minor', 'currency'],
+    } },
     counting_started_at_gmt: nullableText, closed_at_gmt: nullableText, closed_by: nullableText,
     approval_required: { type: 'boolean', default: false }, approved_by: nullableText,
     counted: { type: ['object', 'null'], additionalProperties: minor },
@@ -159,6 +169,7 @@ export function registerSessionCreator(): RxCollectionCreator<RegisterSession> {
     doc.opening_counted_minor = null;
     doc.opening_held_minor = null;
     doc.opening_held_order_ids = null;
+    doc.closed_without = null;
     return doc;
   } } };
 }

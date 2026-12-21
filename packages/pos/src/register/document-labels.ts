@@ -50,6 +50,8 @@ export const labelKeys = {
   cards_to_check: 'reports.document.cards_to_check',
   terminal_refunds_owed: 'reports.document.terminal_refunds_owed',
   held_cash_not_in_sales: 'reports.document.held_cash_not_in_sales',
+  held_out_sale: 'reports.document.held_out_sale',
+  variance_note: 'reports.document.variance_note',
   discarded_parked_sale: 'reports.document.discarded_parked_sale',
   discarded_unreadable: 'reports.document.discarded_unreadable',
 };
@@ -82,6 +84,8 @@ export const ENGLISH_CLOSURE_LABELS: Record<keyof typeof labelKeys, string> = {
   cards_to_check: 'Card payments to check',
   terminal_refunds_owed: 'Refunds owed',
   held_cash_not_in_sales: 'Held at opening, not in these sales',
+  held_out_sale: 'Sale held out of this close',
+  variance_note: 'Difference note',
   discarded_parked_sale: 'Discarded parked sale',
   discarded_unreadable: 'Recorded at park, payments unreadable',
 };

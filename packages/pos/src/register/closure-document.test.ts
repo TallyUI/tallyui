@@ -246,6 +246,57 @@ it('10 unbooked names and formats held cash only when the closure records it', (
   expect(plain).not.toHaveProperty('held_cash_not_in_sales');
 });
 
+const heldOutSale = { sale_id: 'local', store_order_id: '42', amount_minor: 600, cash_minor: 600, currency: 'EUR',
+  reason: 'not_booked', confirmed_by: 'manager', confirmed_by_name: 'Manager', confirmed_at: row.closed_at };
+
+it('20 held out prints the sale and confirmation on the Z only when present', () => {
+  const english = createClosureContext({ currency: 'EUR', locale: 'en-US', timezone: 'UTC', store: context.store });
+  const sale = { ...row, till_expected: { cash: 10000 }, expected: { cash: 10000 }, counted: { cash: 10600 },
+    variance: { cash: 600 }, period_sales_total_minor: 0, period_refunds_total_minor: 0,
+    breakdowns: { held_out_sales: [heldOutSale] } };
+  const { closure, i18n } = buildClosureDocument(sale, english);
+  expect(i18n.variance_note).toBe('Difference note');
+  expect(closure.has_held_out_sales).toBe(true);
+  expect(closure.held_out_sales).toStrictEqual([{
+    name: 'Sale held out of this close', sale_id: 'local', store_order_id: '42',
+    amount: '6.00', amount_display: '€6.00', cash: '6.00', cash_display: '€6.00',
+    confirmed_by_name: 'Manager', confirmed_at: closure.closed_at,
+  }]);
+  expect(closure.has_variance_note).toBe(true);
+  expect(closure.breakdowns.variance_note).toBe(
+    `One sale of €6.00 (store order 42), paid on the store's page, was held out of this close because it could not be added to this session. Confirmed by Manager, ${closure.closed_at.datetime}. It is added to the next session.`,
+  );
+  expect(sale.breakdowns).not.toHaveProperty('variance_note');
+  const plain = buildClosureDocument(row, english).closure;
+  expect(plain).not.toHaveProperty('has_held_out_sales');
+  expect(plain).not.toHaveProperty('held_out_sales');
+  expect(plain).not.toHaveProperty('has_variance_note');
+  expect(plain.breakdowns).not.toHaveProperty('variance_note');
+});
+
+it('21 held out keeps the count note and appends one sentence per sale only in the document', () => {
+  const english = createClosureContext({ currency: 'EUR', locale: 'en-US', timezone: 'UTC', store: context.store });
+  const count = { variance_note: 'Till was short' };
+  const plain = buildClosureDocument({ ...row, breakdowns: count }, english).closure;
+  expect(plain.has_variance_note).toBe(true);
+  expect(plain.breakdowns.variance_note).toBe('Till was short');
+  expect(plain).not.toHaveProperty('has_held_out_sales');
+  const breakdowns = { ...count, held_out_sales: [heldOutSale] };
+  const both = buildClosureDocument({ ...row, breakdowns }, english).closure;
+  const sentence = `One sale of €6.00 (store order 42), paid on the store's page, was held out of this close because it could not be added to this session. Confirmed by Manager, ${both.closed_at.datetime}. It is added to the next session.`;
+  expect(both.has_variance_note).toBe(true);
+  expect(both.breakdowns.variance_note).toBe(`Till was short ${sentence}`);
+  expect(breakdowns.variance_note).toBe('Till was short');
+  const other = { sale_id: 'other', store_order_id: null, amount_minor: 300, cash_minor: 200, confirmed_at: row.closed_at };
+  const multiple = buildClosureDocument({ ...row, breakdowns: { held_out_sales: [heldOutSale, other] } }, english).closure;
+  expect(multiple.held_out_sales?.[1]).toMatchObject({ store_order_id: '', confirmed_by_name: '', amount_display: '€3.00', cash_display: '€2.00' });
+  expect(multiple.breakdowns.variance_note).toBe(
+    `${sentence} One sale of €3.00, paid on the store's page, was held out of this close because it could not be added to this session. Confirmed ${multiple.closed_at.datetime}. It is added to the next session.`,
+  );
+  const byId = buildClosureDocument({ ...row, breakdowns: { held_out_sales: [{ ...other, confirmed_by: '7' }] } }, english).closure;
+  expect(byId.held_out_sales?.[0].confirmed_by_name).toBe('7');
+});
+
 it('G3: the Z names the owed amount and count without prompting a payout', () => {
   const english = createClosureContext({ currency: context.currency, locale: context.locale, store: context.store });
   const { closure } = buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, terminal_refunds_owed: { count: 1, amount_minor: 300 } } }, english);
