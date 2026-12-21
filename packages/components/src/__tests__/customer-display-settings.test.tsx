@@ -242,8 +242,19 @@ describe('CustomerDisplaySettings', () => {
     expect(panel.textContent).toContain('Enter this code on the display. It expires in 10 minutes.');
     act(() => { vi.advanceTimersByTime(9 * 60_000); });
     expect(panel.textContent).toContain('It expires in 1 minute.');
-    act(() => { vi.advanceTimersByTime(60_000); });
+    act(() => { vi.advanceTimersByTime(31_000); });
     expect(panel.textContent).toContain('It expires in less than a minute.');
+  });
+
+  it('updates the countdown as a code goes from 90 to 70 to 59 seconds left', () => {
+    vi.useFakeTimers({ now, toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const expiresAt = new Date(now + 90_000).toISOString();
+    show({ phase: { phase: 'code', code: '482913', expiresAt, claims: [] }, formatTime: undefined });
+    expect(text('pairing-code-panel')).toContain('It expires in 2 minutes.');
+    act(() => { vi.advanceTimersByTime(20_000); });
+    expect(text('pairing-code-panel')).toContain('It expires in 1 minute.');
+    act(() => { vi.advanceTimersByTime(11_000); });
+    expect(text('pairing-code-panel')).toContain('It expires in less than a minute.');
   });
 
   it('reads the clock when a code appears 50 seconds after the page mounted', () => {

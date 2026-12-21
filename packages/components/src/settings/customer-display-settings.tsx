@@ -60,9 +60,11 @@ type CodePhase = Extract<PairingPhase, { phase: 'code' }>;
 const MISMATCH = 'customer_display_settings.mismatch';
 const bare = (code: string) => code.replace(/\s/g, '');
 
+// The countdown reads the code's own remaining time, so it ticks each second while a code is shown.
+const EXPIRY_TICK_MS = 1_000;
 function PairingCodeExpiry({ expiresAt }: { expiresAt: string }) {
   const t = useT();
-  const now = useNowMs(AGE_TICK_MS);
+  const now = useNowMs(EXPIRY_TICK_MS);
   const remaining = Date.parse(expiresAt) - now;
   return remaining >= 60_000
     ? t('customer_display_settings.enter_code_minutes', { count: Math.round(remaining / 60_000) })
