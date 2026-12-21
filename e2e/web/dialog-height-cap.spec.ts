@@ -30,9 +30,8 @@ for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { 
       const button = sheet.getByTestId(movement ? 'movement-confirm' : 'order-note-close');
       const body = sheet.getByTestId(movement ? 'movement-body' : 'order-note-body');
       const field = sheet.getByTestId(movement ? 'movement-reason' : 'order-custom-field-add');
-      const height = (await sheet.boundingBox())!.height;
-      if (component === 'OrderNoteSheet' && size.width === 390) expect(height).toBeLessThanOrEqual(size.height + 1);
-      else expect(height).toBeLessThanOrEqual(size.height - 16 + 1);
+      // MovementSheet is centred with an 8 px inset; this route opens OrderNoteSheet as a full-height side sheet.
+      expect((await sheet.boundingBox())!.height).toBeLessThanOrEqual(size.height + 1 - (movement ? 16 : 0));
       expect(await body.evaluate((el) => getComputedStyle(el).flexGrow)).toBe('0');
       expect(await body.evaluate((el) => (el.firstElementChild as HTMLElement).offsetHeight >= el.clientHeight - 1)).toBe(true);
       if (size.height === 390) {
