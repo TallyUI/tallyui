@@ -55,6 +55,8 @@ test('(f2, f3) one watch prices the refund, and confirming closes the modal and 
   await page.getByTestId('refund-reason').fill('Wrong size');
   await page.getByTestId('refund-submit').click();
   await expect(page.getByTestId('refund-confirm-text')).toHaveText(`Refund ${shown} for Order #35895?`);
+  // Confirm ignores presses for 500 ms after it appears (a double click on Process Refund must not refund).
+  await page.waitForTimeout(600);
   await page.getByTestId('refund-confirm').click();
   await expect(page.getByTestId('refund-modal')).toHaveCount(0);
   const note = page.getByTestId('order-detail-refund-note');
@@ -62,6 +64,81 @@ test('(f2, f3) one watch prices the refund, and confirming closes the modal and 
   await expect(note).toBeVisible();
   await expect(note).toContainText('Refunded');
   await expect(note).toContainText(shown);
+});
+
+async function openWideReady(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/order-detail');
+  await expect(page.getByTestId('order-detail-page')).toBeVisible();
+  await openRefund(page);
+  await chooseWatch(page);
+  await page.getByTestId('refund-reason').fill('Wrong size');
+}
+
+test("(E1) at 1280x800 Confirm takes Process Refund's place", async ({ page }) => {
+  await openWideReady(page);
+  const submit = page.getByTestId('refund-submit');
+  const a = (await submit.boundingBox())!;
+  await submit.click();
+  const confirm = page.getByTestId('refund-confirm');
+  await expect(confirm).toBeVisible();
+  const b = (await confirm.boundingBox())!;
+  expect(Math.abs((a.y + a.height / 2) - (b.y + b.height / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs((a.x + a.width) - (b.x + b.width))).toBeLessThanOrEqual(1);
+});
+
+test('(E2) a double click on Process Refund does not refund', async ({ page }) => {
+  await openWideReady(page);
+  await page.getByTestId('refund-submit').dblclick();
+  await expect(page.getByTestId('refund-confirm')).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId('order-detail-refund-note')).toHaveCount(0);
+  await expect(page.getByTestId('refund-modal')).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.getByTestId('refund-confirm').click();
+  await expect(page.getByTestId('refund-modal')).toHaveCount(0);
+});
+
+test('(E3) Enter on Confirm inside 500 ms does nothing; Enter after it refunds', async ({ page }) => {
+  await openWideReady(page);
+  await page.getByTestId('refund-submit').click();
+  const t0 = Date.now();
+  await page.getByTestId('refund-confirm').press('Enter');
+  expect(Date.now() - t0, 'the first Enter must land inside the 500 ms guard').toBeLessThan(500);
+  // The stub shows its note 300 ms after a confirm, so wait past that before checking none came.
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId('order-detail-refund-note')).toHaveCount(0);
+  await expect(page.getByTestId('refund-modal')).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.getByTestId('refund-confirm').press('Enter');
+  await expect(page.getByTestId('refund-modal')).toHaveCount(0);
+});
+
+test('(E4) held Enter, and two Enters 100 ms apart, on Process Refund do not refund; Confirm works after 600 ms', async ({ page }) => {
+  for (const mode of ['held', 'twice'] as const) {
+    await openWideReady(page);
+    await page.getByTestId('refund-submit').focus();
+    if (mode === 'held') {
+      // A held key repeats: the first keydown, then auto-repeat keydowns for about a second.
+      await page.keyboard.down('Enter');
+      for (let i = 0; i < 30; i++) {
+        await page.waitForTimeout(33);
+        await page.keyboard.down('Enter');
+      }
+      await page.keyboard.up('Enter');
+    } else {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(100);
+      await page.keyboard.press('Enter');
+    }
+    // The stub shows its note 300 ms after a confirm, so wait past that before checking none came.
+    await page.waitForTimeout(400);
+    await expect(page.getByTestId('order-detail-refund-note'), mode).toHaveCount(0);
+    await expect(page.getByTestId('refund-confirm'), mode).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.getByTestId('refund-confirm').click();
+    await expect(page.getByTestId('refund-modal'), mode).toHaveCount(0);
+  }
 });
 
 test('(shots) the modal with the watch chosen, light and dark', async ({ page }) => {

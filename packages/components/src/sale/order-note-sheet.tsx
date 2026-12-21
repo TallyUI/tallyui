@@ -17,6 +17,7 @@ import { PrinterIcon } from '../ui/icon/printer-icon';
 import { Textarea } from '../ui/textarea';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { Notice } from '../ui/notice';
 import { Switch } from '../ui/switch';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
@@ -61,6 +62,10 @@ export interface OrderNoteSheetProps {
   /** The host's own footer buttons (v2's Void), drawn at the footer's left before Close and Print. The host owns
    * their press, including closing the sheet. Absent, or a value that draws nothing (an empty array or fragment, a boolean, `''`, `0`): the footer is as before. */
   actions?: ReactNode;
+  /** v2's Hand over block (edit-order-meta/form.tsx): where the order waits, display only. Each value is the text the host
+   * already resolved (a status label, a cashier's name, a store and register name). A row is drawn only for a value that is not blank,
+   * in v2's order Status, Cashier, Store, Register; with none, no block. Nothing here edits or sends the order. */
+  handOver?: { status?: string; cashier?: string; store?: string; register?: string };
 }
 
 /** v2's property key (text/ladder.ts:14 key) is 13 px, regular and muted. Label already sets text-sm. */
@@ -112,7 +117,7 @@ function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children
   );
 }
 
-export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxExempt, taxExemptReason, customFields, json, onPrint, side = 'left', actions }: OrderNoteSheetProps): JSX.Element {
+export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxExempt, taxExemptReason, customFields, json, onPrint, side = 'left', actions, handOver }: OrderNoteSheetProps): JSX.Element {
   const t = useT();
   const phone = useIsPhone();
   const name = label ?? t('common.customer_note');
@@ -130,6 +135,12 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
     if (customFields.onSet(draft.key, draft.value)) setDraft(null);
   }
   const reasonLabel = taxExemptReason?.required ? t('pos_cart.exemption_reason_required') : t('pos_cart.exemption_reason');
+  const handOverRows = handOver ? ([
+    ['status', t('common.status'), handOver.status],
+    ['cashier', t('common.cashier'), handOver.cashier],
+    ['store', t('common.store'), handOver.store],
+    ['register', t('register.register'), handOver.register],
+  ] as const).filter(([, , text]) => text?.trim()) : [];
   return (
     <Dialog open onOpenChange={onOpenChange}>
       {/* v2 opens the order sheet away from the cart so the cart's note row stays in view. */}
@@ -139,6 +150,16 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
             accessibilityLabel={name} accessibilityLabelledBy="order-note-label"
             placeholder={label == null ? t('pos_cart.add_customer_note') : t('pos_cart.add_label', { label: label.toLowerCase() })} />
         </FieldRow>
+        {handOverRows.length > 0 ? <Notice testID="order-hand-over" tone="warning" icon={null} live={false} title={t('pos_cart.hand_over')}>
+          <Text testID="order-hand-over-hint" className="text-muted-foreground">{t('pos_cart.hand_over_hint')}</Text>
+          <View className="gap-2 pt-2">
+            {handOverRows.map(([field, caption, text]) =>
+              <View key={field} testID={`order-hand-over-${field}`} className={phone ? 'gap-1' : 'flex-row items-center gap-3'}>
+                <Text testID={`order-hand-over-${field}-label`} className={phone ? `text-sm ${KEY_LABEL}` : `w-32 shrink-0 text-sm ${KEY_LABEL}`}>{caption}</Text>
+                <Text testID={`order-hand-over-${field}-value`} className={phone ? 'text-base text-foreground' : 'min-w-0 flex-1 text-base text-foreground'}>{text}</Text>
+              </View>)}
+          </View>
+        </Notice> : null}
         {taxExempt ? <View className="gap-1">
           <View testID="order-tax-exempt-row" className="flex-row items-center justify-between gap-3">
             <View className="min-w-0 flex-1 gap-1">

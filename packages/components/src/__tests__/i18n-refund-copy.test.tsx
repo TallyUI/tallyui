@@ -7,6 +7,9 @@ import { RefundForm, type RefundFormProps } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
 import { RefundNeedsAdminNotice } from '../order/refund-needs-admin-notice';
 
+// The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
+vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
+
 const fr = { fr: {
   'common.total': 'Montant total',
   'common.product': 'Produit',

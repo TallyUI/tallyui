@@ -58,8 +58,8 @@ export interface TenderPaneProps {
   methods?: PaymentMethodDescriptor[];
   /** Draws the payments ledger in the pane. Pass `false` when the host shows it in the cart column, as v2 does (Cart's `tenderLedger`). Default `true`. */
   ledger?: boolean;
-  /** Draws the Back button: `sale.cancelTender`, or the cancel-payment view first when money was taken here. Pass `false` when the host leaves the tender stage itself, as v2's phone checkout does. Default `true`. */ back?: boolean;
-  /** Each change to a defined value after the pane mounts acts as a press of Back: the cancel-payment view when money was taken here, otherwise sale.cancelTender. The pane mounts at each tender start, so a value set before or between tenders does nothing. Ignored while a take is in flight and while the view is open. For a host exit drawn with back={false}, such as v2's phone header close. */ backRequest?: number;
+  /** Draws the Back button. With no money taken here it calls `sale.cancelTender`. Otherwise it completes a fully paid sale once when `offline` is unset and nothing is saving. It ignores presses during that save and opens the cancel-payment view when completion is unavailable. Pass `false` when the host leaves the tender stage itself, as v2's phone checkout does. Default `true`. */ back?: boolean;
+  /** Each change to a defined value after the pane mounts acts as a press of Back. With money taken here it completes a fully paid sale once when `offline` is unset and nothing is saving, ignores presses during that save and opens the cancel-payment view when completion is unavailable. Otherwise it calls `sale.cancelTender`. The pane mounts at each tender start, so a value set before or between tenders does nothing. Ignored while a take is in flight and while the view is open. For a host exit drawn with back={false}, such as v2's phone header close. */ backRequest?: number;
   /** Passed to the ledger: v2's "Cancel this payment?" before a leg is voided. Default `false`: Cancel payment voids at once. */
   confirmVoid?: boolean;
   /** Passed to the ledger: runs before Cancel payment voids a leg; the void waits for it, and `false` or a throw keeps the leg. */
@@ -74,7 +74,7 @@ export interface TenderPaneProps {
   onTaken?: (paymentId: string) => void;
   /** WCPOS v2's one-step checkout: when a leg this pane records leaves nothing due, the pane calls sale.complete() itself, once. A refused or failed complete leaves the leg recorded and turns Complete sale into Retry, with the reason under it; Retry only calls sale.complete() again. Default false: Complete sale stays a second press. After 4 s of a completion it started, the pane says the store isn't answering until that completion settles (#1241). */
   completeOnPaid?: boolean;
-  /** Shows "Offline" beside Split and an offline line on every method tile (see `settlesLater`). Advisory: nothing is disabled. */
+  /** Shows "Offline" beside Split and an offline line on every method tile (see `settlesLater`). Disables nothing, but Back does not complete a paid sale while this is set. */
   offline?: boolean;
   /** While `offline`: true gives a tile v2's "Sent when back online" and "Store may refuse" lines; false gives "Needs a connection". Absent, every tile reads "Offline". Advisory: nothing is disabled. Called while rendering each tile, so keep it pure and cheap. */
   settlesLater?: (method: PaymentMethodDescriptor) => boolean;
@@ -250,7 +250,26 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
   useEffect(() => { setRefusal(false); setUnrecorded(false); setHeld(false); }, [legsKey]);
   useLayoutEffect(() => { setSaleChanged(false); }, [legsKey]);
-  const pressBack = () => cancelLegs(order).length ? setCancelling(true) : sale.cancelTender();
+  // ADR-090 gate 36c: once the store's legs cover the total, finalize refuses every till leg; name them and offer their void.
+  const refused = tillLegsTheStoreRefuses(order);
+  const goneLine = order.lineItems.some((line) => line.unavailable === true);
+  const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0 && !goneLine;
+  const closeTried = useRef<string | null>(null);
+  useEffect(() => { if (!canComplete) closeTried.current = null; }, [canComplete]);
+  // Once the cashier has taken full payment, closing means Done (v2 checkout-body.ts leaveOrCancel, monorepo#4026).
+  const pressBack = () => {
+    if (!cancelLegs(order).length) return sale.cancelTender();
+    if (canComplete) {
+      if (saving.current || (sale.saving && !sale.error)) return;
+      // Saving with an error means a failed save, which Retry or the cancel view settles.
+      if (!offline && !sale.saving && closeTried.current !== order.id) {
+        closeTried.current = order.id;
+        trackComplete(sale.complete);
+        return;
+      }
+    }
+    setCancelling(true);
+  };
   const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, input: null as Parameters<Sale['addTender']>[0] | null });
   latest.current = { sale, state, legsKey, pressBack, pending, cancelling, input: null };
   // The on-screen keypad's send while it shows (set just before the main return), else null: physical keys go nowhere.
@@ -345,10 +364,6 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const device = driver !== undefined;
   const driverStatus = useDriverStatus(driver);
   const ready = driverStatus.connection === 'connected' && driverStatus.reader !== null;
-  // ADR-090 gate 36c: once the store's legs cover the total, finalize refuses every till leg; name them and offer their void.
-  const refused = tillLegsTheStoreRefuses(order);
-  const goneLine = order.lineItems.some((line) => line.unavailable === true);
-  const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0 && !goneLine;
   // #1955 Q1 (desk 2026-12-10): opt-in one-step checkout; once per recorded leg, never on mount; a failed complete only offers Retry, which never takes again; a void or decline of the leg that armed it disarms it; turning completeOnPaid off disarms it.
   useEffect(() => {
     const current = latest.current.sale;

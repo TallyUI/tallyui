@@ -14,6 +14,7 @@ import { MoneyFormatProvider } from '@tallyui/core';
 import { closeSession, writeClosure } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { OpenRegisterCard, type OpenRegisterCardProps } from '../register/open-register-card';
+import { ScaleProvider } from '../scale/scale-provider';
 import { renderedClasses } from './fiber';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
@@ -294,6 +295,21 @@ it.each([true, false])('shows the last closure with cash and enables pressing on
   else expect(row.querySelector('svg')).toBeNull();
   fireEvent.click(row);
   expect(onLastClosure).toHaveBeenCalledTimes(enabled ? 1 : 0);
+});
+
+it("OR-C: the Last closure chevron is v2's default icon, 4.5 spacing units (18 Regular, 22.5 Spacious)", async () => {
+  await closeWithCount(57010);
+  for (const [scale, width] of [[undefined, '18'], ['spacious', '22.5']] as const) {
+    const card = (
+      <RegisterHarness db={db}>
+        {(register) => <OpenRegisterCard register={register} currency="EUR" onLastClosure={vi.fn()} />}
+      </RegisterHarness>
+    );
+    render(scale ? <ScaleProvider scale={scale}>{card}</ScaleProvider> : card);
+    const row = await screen.findByTestId('open-register-last-closure');
+    expect(row.querySelector('svg')?.getAttribute('width')).toBe(width);
+    cleanup();
+  }
 });
 
 it('the last closure row follows the locale', async () => {

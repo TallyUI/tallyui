@@ -97,6 +97,27 @@ test.describe('Phone 360', () => {
     await expect(tee.getByTestId('product-price-range')).toHaveAttribute('aria-label', '€25.00 – €28.00');
     await expect(tee).not.toContainText('from');
   });
+
+  test("(PHONE-SALE-TAG) at 360 the mug's row shows its struck regular price before the price, and its sub line is not clipped", async ({ page }) => {
+    await expect(page.getByTestId('product-table-list')).toBeVisible();
+    const mug = page.getByTestId('product-row-mug');
+    const regular = mug.getByText('€12.00', { exact: true });
+    await expect(regular).toBeVisible();
+    await expect(regular).toHaveCSS('text-decoration-line', 'line-through');
+    // A screen reader hears the sale price once and first, then "(was …)": the struck price is aria-hidden and the
+    // words are visually hidden text after the sale price (a generic div may not carry an aria-label).
+    const price = regular.locator('xpath=..');
+    const spoken = await price.ariaSnapshot();
+    expect(spoken).toMatch(/€9\.00 \(was €12\.00\)/);
+    expect(spoken).not.toMatch(/€12\.00[^]*€9\.00/);
+    const words = price.getByText('(was €12.00)', { exact: true });
+    await expect(words).toHaveCount(1);
+    const box = await words.boundingBox();
+    expect(box === null || (box.width <= 1 && box.height <= 1)).toBe(true);
+    const sub = mug.getByTestId('product-list-sub');
+    await expect(sub).toHaveText('MUG · Kitchen, Gifts');
+    expect(await sub.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
 });
 
 test.describe('Phone', () => {

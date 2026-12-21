@@ -73,6 +73,11 @@ export function wooPluginSupportsOrderEdit(version: unknown): boolean {
   return atLeast(version, [2, 0, 4]);
 }
 
+/** The order-pay page and form handler are unchanged since WCPOS 2.0.6. The read requires 2.0.7+ because it relies on the _wcpos_payments ledger and gateway attempts in the 2.0.7 ledger lane. */
+export function wooPluginSupportsOrderPay(version: unknown): boolean {
+  return atLeast(version, [2, 0, 7]);
+}
+
 /** A plain `1.10.N` with N >= 20 and no prerelease or build suffix: the stock 1.10 line the version route serves. */
 export function wooOnOrderLinesLine(version: unknown): boolean {
   return typeof version === 'string' && /^1\.10\.\d+$/.test(version.trim()) && atLeast(version, WOO_ORDER_LINES_FLOOR);
@@ -286,6 +291,8 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
       ...(orderCreate >= WOO_LEDGER_ORDER_CREATE_VERSION ? { customLineFacts: { virtual: true, downloadable: true } } : {}),
       // ADR-091 (amended 2 Dec 2026, desk Q-A): the store's "Enable decimal quantities", only on the stock 2.0.7+ ledger lane, where WCPOS retypes a line quantity to a number.
       ...(orderCreate === WOO_DECIMAL_ORDER_CREATE_VERSION ? { decimalQuantity: 1 as const } : {}),
+      // WCPOS 2.0.7+ serves the order-pay page for whole payments through a web gateway.
+      ...(wooPluginSupportsOrderPay(wcposVersion) ? { orderPay: true as const } : {}),
     };
   } catch (error) {
     if (error instanceof ConnectorUnauthorizedError) throw error;

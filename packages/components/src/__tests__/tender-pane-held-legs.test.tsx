@@ -1,6 +1,6 @@
 // Held legs (desk 2026-11-21): money taken before a sale was reopened keeps no reference input and no Cancel payment.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -25,27 +25,45 @@ describe('TenderPane held legs: the terminal reference', () => {
     expect(reference()).toBeTruthy();
   });
 
-  it('P1 a reopened card leg for the total, resumed from its draft, takes none', async () => {
+  async function reopenedDraft(takenAt?: string) {
     db = await createRxDatabase({ name: `heldpane${Math.random().toString(36).slice(2)}`,
       storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
     await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
     const builder = createOrderBuilder({ currency: 'EUR', taxContext });
     builder.addLine({ productId: 'coffee', name: 'Coffee', unitPrice: { amount: 5000, currency: 'EUR' } });
-    builder.addPayment({ id: 'leg-1', method: 'external', amountMinor: 5000, reference: 'T-1', reopened: true });
+    builder.addPayment({ id: 'leg-1', method: 'external', amountMinor: 5000, reference: 'T-1', reopened: true, ...(takenAt ? { takenAt } : {}) });
     await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+    return { drafts: db.pos_drafts, id: builder.getSnapshot().id };
+  }
+
+  it('P1 a reopened card leg for the total, resumed from its draft, takes none', async () => {
+    const { drafts, id } = await reopenedDraft();
     let held!: ReturnType<typeof useSale>;
     function Held({ drafts }: { drafts: RxCollection }) {
       held = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', drafts });
       return <Tender sale={held} />;
     }
-    render(<TaxProvider {...taxProviderProps(settings)}><Held drafts={db.pos_drafts} /></TaxProvider>);
-    await act(async () => { expect(await held.resume(builder.getSnapshot().id)).toBeNull(); });
+    render(<TaxProvider {...taxProviderProps(settings)}><Held drafts={drafts} /></TaxProvider>);
+    await act(async () => { expect(await held.resume(id)).toBeNull(); });
     act(() => held.startTender('external'));
     expect(held.stage.kind).toBe('tender');
     expect(held.order.payments).toMatchObject([{ method: 'external', amountMinor: 5000, reopened: true, reference: 'T-1' }]);
     expect(held.order.payments[0].status ?? 'captured').toBe('captured');
     expect(held.order.balanceDueMinor).toBe(0);
     expect(reference()).toBeNull();
+  });
+
+  it('X14: Back leaves tender without completing a sale paid only by a reopened leg', async () => {
+    const { drafts, id } = await reopenedDraft('2026-11-01T10:00:00.000Z');
+    const complete = vi.fn(() => sale.complete());
+    render(<SaleHarness settings={settings} drafts={drafts}>{(current) => <Tender sale={{ ...current, complete }} />}</SaleHarness>);
+    await act(async () => { expect(await sale.resume(id)).toBeNull(); });
+    act(() => sale.startTender('external'));
+    expect(sale.order.payments).toMatchObject([{ reopened: true, takenAt: '2026-11-01T10:00:00.000Z', amountMinor: 5000 }]);
+    expect(sale.order.balanceDueMinor).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(complete).not.toHaveBeenCalled();
+    expect(sale.stage.kind).toBe('cart');
   });
 });
 

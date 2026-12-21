@@ -16,6 +16,7 @@ const fr = { fr: {
   'product_edit.notice_forbidden': 'Ce magasin ne vous permet pas de modifier les produits.',
   'product_edit.notice_not_found': "Ce produit n'est plus dans le magasin.",
   'product_edit.notice_refused': "Le magasin a refusé cette valeur. Rien n'a été enregistré.",
+  'product_edit.notice_sale_not_below_regular': "Le prix soldé doit être inférieur au prix normal. Rien n'a été enregistré.",
   'product_edit.notice_read_failed': 'Impossible de lire ce produit depuis le magasin.',
   'product_edit.notice_unconfirmed': "Le magasin n'a pas confirmé la modification. Vérifiez-la dans le magasin avant de réessayer.",
   'product_edit.basis_currency_inclusive': 'Prix en {currency}, TTC',
@@ -112,6 +113,8 @@ it('T4 distinguishes all translated store outcomes', () => {
   expect(productEditNoticeText(t, { kind: 'refused', code: 'forbidden', field }, describe)).toBe('Ce magasin ne vous permet pas de modifier les produits.');
   expect(productEditNoticeText(t, { kind: 'refused', code: 'not_found', field }, describe)).toBe("Ce produit n'est plus dans le magasin.");
   expect(productEditNoticeText(t, { kind: 'refused', code: 'invalid', field }, describe)).toBe("Le magasin a refusé cette valeur. Rien n'a été enregistré.");
+  expect(productEditNoticeText(t, { kind: 'refused', code: 'invalid', field, reason: 'sale_not_below_regular' }, describe))
+    .toBe("Le prix soldé doit être inférieur au prix normal. Rien n'a été enregistré.");
   expect(productEditNoticeText(t, { kind: 'read_failed', field, error: new Error() }, describe)).toBe('Impossible de lire ce produit depuis le magasin.');
   expect(productEditNoticeText(t, { kind: 'unconfirmed', field, error: new Error() }, describe))
     .toBe("Le magasin n'a pas confirmé la modification. Vérifiez-la dans le magasin avant de réessayer.");

@@ -1,9 +1,21 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import * as React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { StockLevel, VariantOptionGroup, VariantSummary } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { variantPriceLabel } from '@tallyui/pos';
 import { VariationPicker, type VariationPickerProps } from '../product/variation-picker';
+import { renderedProp } from './fiber';
+
+// Preserve the original classes in data-class before react-native-web atomizes them.
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => (
+      <Base ref={ref} {...props} dataSet={{ class: props.className }} />
+    ));
+  return { ...rn, Pressable: withClass(rn.Pressable), Text: withClass(rn.Text) };
+});
 
 afterEach(cleanup);
 
@@ -40,15 +52,83 @@ it('shows Add with the price once the picks match, and adds only when it is pres
   expect(onAdd).toHaveBeenCalledExactlyOnceWith(mRed, {});
 });
 
-it('a disabled option cannot be picked, and a picked chip pressed again is un-picked', () => {
+it('a disabled option cannot be picked, and a picked chip pressed again keeps it (v2 buttons.tsx:36)', () => {
   mount();
   press('M');
   expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).toBe('true');
   expect(screen.getByTestId('variation-option-S').getAttribute('aria-disabled')).not.toBe('true');
   press('Blue');
-  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-selected')).not.toBe('true');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-pressed')).not.toBe('true');
   press('M');
+  expect(screen.getByTestId('variation-option-M').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).toBe('true');
+  press('S');
+  expect(screen.getByTestId('variation-option-S').getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).not.toBe('true');
+});
+
+it('(VP1) a picked chip group stays free to change: an impossible pair says not available, then the other switch adds', () => {
+  const mRed2 = variant('m-red', { Size: 'M', Colour: 'Red' }, 1200);
+  const sBlue2 = variant('s-blue', { Size: 'S', Colour: 'Blue' }, 1000);
+  const onAdd = mount({
+    groups: [{ name: 'Size', values: ['S', 'M'] }, { name: 'Colour', values: ['Red', 'Blue'] }],
+    variants: [mRed2, sBlue2],
+  });
+  press('M');
+  press('Red');
+  expect(screen.getByTestId('variation-option-S').getAttribute('aria-disabled')).not.toBe('true');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-disabled')).not.toBe('true');
+  press('Blue');
+  expect(screen.getByTestId('variation-option-Blue').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByTestId('variation-popover-unavailable').textContent).toBe('Variant not available');
+  expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
+  press('S');
+  expect(addButton()).toBeTruthy();
+  fireEvent.click(addButton());
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith(sBlue2, {});
+});
+
+it('(VP2) the same for a long-label select group', () => {
+  const cotton = variant('cotton', { Size: 'M', Material: 'Organic cotton' }, 2000);
+  const polyester = variant('poly', { Size: 'S', Material: 'Recycled polyester' }, 1800);
+  const onAdd = mount({
+    groups: [{ name: 'Size', values: ['S', 'M'] }, { name: 'Material', values: ['Organic cotton', 'Recycled polyester'] }],
+    variants: [cotton, polyester],
+  });
+  press('M');
+  const trigger = screen.getByTestId('variation-select-Material');
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('option', { name: 'Organic cotton' }));
+  fireEvent.click(trigger);
+  const recycled = screen.getByRole('option', { name: 'Recycled polyester' });
+  expect(recycled.getAttribute('aria-disabled')).not.toBe('true');
+  fireEvent.click(recycled);
+  expect(screen.getByTestId('variation-popover-unavailable').textContent).toBe('Variant not available');
+  expect(screen.queryByTestId('variation-popover-add-to-cart')).toBeNull();
+  press('S');
+  expect(addButton()).toBeTruthy();
+  fireEvent.click(addButton());
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith(polyester, {});
+});
+
+it('(VC1) options draw as v2 chips: 44 px, pill, selected fill, dimmed at 45%, one line', () => {
+  mount();
+  const classesOf = (element: Element) => (element.getAttribute('data-class') ?? '').split(/\s+/);
+  const resting = classesOf(screen.getByTestId('variation-option-S'));
+  expect(resting).toEqual(expect.arrayContaining(['h-ctl', 'rounded-full', 'border-border', 'bg-card']));
+  expect(resting).not.toContain('rounded-lg');
+  expect(resting).not.toContain('py-1.5');
+  expect(resting).not.toContain('bg-primary/10');
+  for (const value of groups.flatMap(({ values }) => values)) {
+    expect(renderedProp(screen.getByText(value), 'numberOfLines', { skipHost: true })).toBe(1);
+  }
+  press('S');
+  expect(classesOf(screen.getByTestId('variation-option-S'))).toEqual(expect.arrayContaining(['bg-selected', 'border-selected']));
+  expect(classesOf(screen.getByText('S'))).toEqual(expect.arrayContaining(['text-selected-foreground', 'text-base']));
+  press('M');
+  const blue = screen.getByTestId('variation-option-Blue');
+  expect(classesOf(blue)).toContain('opacity-45');
+  expect(blue.getAttribute('aria-disabled')).toBe('true');
 });
 
 it('says "Variant not available" for complete picks no variant matches', () => {

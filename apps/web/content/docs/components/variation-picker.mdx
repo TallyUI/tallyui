@@ -22,7 +22,7 @@ import { VariationPicker } from '@tallyui/components';
 />
 ```
 
-The body of the variations popover, ported from WCPOS v2. It keeps its own picks: values no variant allows with the other picks are dimmed and cannot be pressed. A group whose values total fewer than 15 characters shows as buttons (pressing the picked one again clears it); a longer group shows as a select. Once every group is picked, it shows the matched variant's stock and an Add to Cart button, with the variant's price when it has one in `currency`, or "Variant not available" when no variant fits. A full match never adds on its own.
+The body of the variations popover, ported from WCPOS v2. It keeps its own picks: values no variant allows with the other picks are dimmed and cannot be pressed while their group has no pick; a picked group stays free to change, and once every group has a pick, a combination no variant has shows Variant not available. A group whose values total fewer than 15 characters shows as buttons (pressing the picked one again keeps it, as in WCPOS v2); a longer group shows as a select. Once every group is picked, it shows the matched variant's stock and an Add to Cart button, with the variant's price when it has one in `currency`, or "Variant not available" when no variant fits. A full match never adds on its own.
 
 Use `VariationPicker` when you have the product's variants and want the picker to match one and add it. Use [ProductVariantPicker](./product-variant-picker) when you only need controlled chips: it keeps no state, matches no variant and reports the selection to `onSelect`.
 

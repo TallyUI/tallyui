@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { Text } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -44,7 +44,7 @@ const TABLE: Record<string, string> = {
   'receipt.line_discounts': 'Line discounts',
   'receipt.cash_tendered': 'Cash tendered',
   // Slice 5b, the receipt sheet: reused keys, then v2's keys and English, then the new keys.
-  'common.auto': 'Auto', 'common.close': 'Close',
+  'common.auto': 'Auto', 'common.close': 'Close', 'common.cancel': 'Cancel',
   'common.receipt': 'Receipt', 'print_sheet.template': 'Template', 'print_sheet.printer': 'Printer',
   'print_sheet.browser_dialog': 'Browser print dialog', 'receipt.select_template': 'Select template', 'receipt.select_printer': 'Select printer',
   'receipt.email_address': 'Email Address', 'receipt.save_email_to_billing_address': 'Save email to the customer',
@@ -105,6 +105,7 @@ const fr = {
     'receipt.line_discounts': 'Remises sur les lignes',
     'receipt.cash_tendered': 'Espèces remises',
     'common.auto': 'Automatique', 'common.close': 'Fermer', 'common.receipt': 'Ticket', 'print_sheet.template': 'Modèle',
+    'common.cancel': 'Annuler',
     'print_sheet.printer': 'Imprimante', 'print_sheet.browser_dialog': 'Dialogue d’impression du navigateur',
     'receipt.select_template': 'Choisir un modèle', 'receipt.select_printer': 'Choisir une imprimante', 'receipt.email_address': 'Adresse e-mail',
     'receipt.save_email_to_billing_address': 'Enregistrer l’e-mail sur le client', 'receipt.email_offline_notice': 'Hors ligne : envoi au retour du réseau.',
@@ -378,6 +379,13 @@ describe.each([
     expect(text('receipt-printer-select')).toBe(w('common.auto'));
     fireEvent.click(screen.getByTestId('receipt-printer-select'));
     expect(text('receipt-printer-auto')).toBe(w('common.auto'));
+  });
+
+  it('the email dialog title and Cancel button', () => {
+    sheet();
+    fireEvent.click(screen.getByTestId('receipt-email-button'));
+    expect(text('receipt-email-cancel')).toBe(w('common.cancel'));
+    expect(within(screen.getByTestId('receipt-email-dialog')).getByRole('heading').textContent).toBe(w('receipt.email_receipt'));
   });
 
   it('the email form: address, save row and switch, offline notice, Send when online, then Send', () => {

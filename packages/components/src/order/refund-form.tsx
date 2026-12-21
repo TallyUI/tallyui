@@ -4,7 +4,9 @@ import { roundRatio, useFormatMoney, useMoneyFormat, useOptionalConnector, type 
 import { priceRefund, refundableLines, refundSelectionKey, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine, type RefundQuote, type RefundSelection, type UnroundedRefundBasis } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { QuantityStepper } from '../input/quantity-stepper';
+import { monotonicNow } from '../lib/clock';
 import { errorText } from '../lib/error-text';
+import { useIsPhone } from '../lib/use-is-phone';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
 import { Button } from '../ui/button';
@@ -12,6 +14,9 @@ import { Checkbox } from '../ui/checkbox';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
+
+// A double click's second press lands within the system double-click time (Windows' default is 500 ms); v2 opens its confirm in a separate dialog away from the pointer and has no timed guard (orders/refund/form.tsx), so the till ignores Confirm presses for this long after the step appears.
+const CONFIRM_PRESS_GUARD_MS = 500;
 
 /** What the form hands back: the order.refund payload minus the ids, session and clock the caller adds. */
 export type RefundFormValue = Pick<OrderRefundPayload,
@@ -117,6 +122,7 @@ export function RefundForm({
   error, onSelectionChange, quote, onRetry, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
   const t = useT();
+  const phone = useIsPhone(); // v2's AlertDialogFooter: right-aligned Cancel, Confirm on a wide window (ADR-104)
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
   const lineTotalsShrinkOnReturn = useOptionalConnector()?.lineTotalsShrinkOnReturn === true;
@@ -127,6 +133,7 @@ export function RefundForm({
   const [reason, setReason] = useState('');
   const [picked, setPicked] = useState<'original_method' | 'cash' | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const confirmShownAt = useRef(0);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [thrown, setThrown] = useState('');
@@ -204,6 +211,7 @@ export function RefundForm({
     : reason.trim() === '' ? t('refund_form.invalid_reason') : null;
   const disabled = !!invalid || online === false || busy || (ownPaymentOnly && !originalMethod!.available) || estimate;
   const confirm = async () => {
+    if (monotonicNow() - confirmShownAt.current < CONFIRM_PRESS_GUARD_MS) return;
     if (invalid || online === false || busyRef.current || (ownPaymentOnly && !originalMethod!.available) || estimate) return;
     busyRef.current = true;
     setBusy(true);
@@ -236,6 +244,19 @@ export function RefundForm({
       setConfirming(false);
     }
   };
+
+  const footerClass = layout === 'dialog'
+    ? '-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4'
+    : 'flex-row justify-end gap-2 border-t border-border pt-4';
+  const confirmButton = <Button key="refund-confirm" testID="refund-confirm" variant="destructive" disabled={disabled} onPress={confirm}>
+    <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
+  </Button>;
+  const cancelButton = <Button key="refund-confirm-cancel" testID="refund-confirm-cancel" variant="outline" onPress={() => setConfirming(false)}><Text>{t('common.cancel')}</Text></Button>;
+  const confirmCopy = [
+    <Text key="refund-confirm-title" className="font-semibold">{t('refund_form.confirm_title')}</Text>,
+    <Text key="refund-confirm-text" testID="refund-confirm-text">{stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
+      : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference })}</Text>,
+  ];
 
   return (
     <View testID="refund-form" className="flex-1 flex-col gap-4">
@@ -302,7 +323,8 @@ export function RefundForm({
           : <View className="flex-row flex-wrap gap-2">
             {(['original_method', 'cash'] as const).map((option) => <Pressable key={option}
               testID={`refund-destination-${option}`} accessibilityRole="button"
-              accessibilityState={{ selected: destination === option }} aria-selected={destination === option}
+              // v2 Chip: a toggle button is aria-pressed on web (aria-selected is not allowed on role button); accessibilityState.selected is the native announcement.
+              accessibilityState={{ selected: destination === option }} aria-pressed={destination === option}
               disabled={option === 'original_method' && !originalMethod.available} onPress={() => setPicked(option)}
               className={`rounded-md border border-border px-3 py-2 min-h-11 ${destination === option ? 'bg-primary' : 'bg-card'}`}>
               <Text className={destination === option ? 'text-primary-foreground' : 'text-foreground'}>
@@ -338,26 +360,27 @@ export function RefundForm({
         {onRetry && <Button testID="refund-quote-retry" variant="outline" size="sm" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>}
       </View>}
       {!!(error ?? thrown) && <Text testID="refund-error" className="text-destructive">{error ?? thrown}</Text>}
-      {!confirming ? <View className={layout === 'dialog'
-        ? '-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4'
-        : 'flex-row justify-end gap-2 border-t border-border pt-4'}>
+      {!confirming ? <View className={footerClass}>
         <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
-        <Button testID="refund-submit" disabled={disabled} onPress={() => setConfirming(true)}>
+        <Button testID="refund-submit" disabled={disabled} onPress={() => { confirmShownAt.current = monotonicNow(); setConfirming(true); }}>
           <Text>{disabled ? t('refund_form.process')
             : stockOnly ? t('refund_form.submit_stock_only')
             : t(destination === 'cash' ? 'refund_form.submit_cash' : 'refund_form.submit_method', { amount: fmt(shownTotalMinor ?? 0) })}</Text>
         </Button>
-      </View> : <>
-        <Text className="font-semibold">{t('refund_form.confirm_title')}</Text>
-        <Text testID="refund-confirm-text">{stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
-          : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference })}</Text>
-        <View className="flex-row gap-2">
-          <Button testID="refund-confirm" variant="destructive" disabled={disabled} onPress={confirm}>
-            <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
-          </Button>
-          <Button testID="refund-confirm-cancel" variant="outline" onPress={() => setConfirming(false)}><Text>{t('common.cancel')}</Text></Button>
+      </View> : phone ? [
+        ...confirmCopy,
+        <View key="refund-confirm-row" className="flex-row gap-2">
+          {confirmButton}
+          {cancelButton}
+        </View>,
+      ] : <View className={footerClass}>
+        {/* Align the card with the form edges (inset 6 in the dialog footer) so it covers the Refund Total label along with the amount. */}
+        <View className={layout === 'dialog' ? 'absolute bottom-full left-6 right-6 mb-2 gap-1 rounded-lg border border-border bg-popover p-4' : 'absolute bottom-full left-0 right-0 mb-2 gap-1 rounded-lg border border-border bg-popover p-4'}>
+          {confirmCopy}
         </View>
-      </>}
+        {cancelButton}
+        {confirmButton}
+      </View>}
     </View>
   );
 }

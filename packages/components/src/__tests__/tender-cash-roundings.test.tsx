@@ -30,9 +30,9 @@ const carries: ServerCapabilities = { orderCreate: 12, cashRounding: true };
 const unflagged: [string, ServerCapabilities][] = [['R13', { orderCreate: 12 }], ['R13b', { orderCreate: 12, cashRounding: false }]];
 
 let tender: ReturnType<typeof useTender>;
-function SharedTender({ methods, beforeVoid, afterVoid }: { methods?: PaymentMethodDescriptor[]; beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid']; afterVoid?: Parameters<typeof Tender>[0]['afterVoid'] }) {
+function SharedTender({ methods, beforeVoid, afterVoid, offline }: { methods?: PaymentMethodDescriptor[]; beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid']; afterVoid?: Parameters<typeof Tender>[0]['afterVoid']; offline?: boolean }) {
   tender = useTender(sale, methods);
-  return <Tender sale={sale} tender={tender} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} />;
+  return <Tender sale={sale} tender={tender} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} offline={offline} />;
 }
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' }) ?? '';
 const text = (id: string) => screen.getByTestId(id).textContent;
@@ -49,8 +49,8 @@ function start(quantity = 2, methods?: PaymentMethodDescriptor[], capabilities?:
   return id;
 }
 /** R2's sale: one untaxed custom line of 3122 (order.create 5 or above, which every cap here gives). */
-function startCustom(priceMinor: number, methods: PaymentMethodDescriptor[], capabilities: ServerCapabilities, beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid'], afterVoid?: Parameters<typeof Tender>[0]['afterVoid']) {
-  render(<SaleHarness capabilities={capabilities}>{() => <SharedTender methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} />}</SaleHarness>);
+function startCustom(priceMinor: number, methods: PaymentMethodDescriptor[], capabilities: ServerCapabilities, beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid'], afterVoid?: Parameters<typeof Tender>[0]['afterVoid'], offline?: boolean) {
+  render(<SaleHarness capabilities={capabilities}>{() => <SharedTender methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} offline={offline} />}</SaleHarness>);
   act(() => { expect(sale.addCustomLine({ name: 'Item', priceMinor, taxStatus: 'none' })).toMatchObject({ id: expect.any(String) }); });
   act(() => sale.startTender('cash'));
 }
@@ -297,7 +297,7 @@ it('10.08 (desk): the void of a cash leg is allowed when no later cash leg carri
 });
 
 it('10.08 (desk): Cancel and void finishes with a card the till cannot void', () => {
-  startCustom(1008, [rounding(five)[0], { ...card, capabilities: { ...card.capabilities, void: false } }], carries);
+  startCustom(1008, [rounding(five)[0], { ...card, capabilities: { ...card.capabilities, void: false } }], carries, undefined, undefined, true);
   let part = '', cashA = '', cardId = '';
   act(() => { part = sale.addTender({ method: 'cash', amountMinor: 500 })!; });
   act(() => { cashA = sale.addTender({ method: 'cash', amountMinor: 510, rounding: five })!; });
@@ -314,7 +314,7 @@ it('10.08 (desk): Cancel and void finishes with a card the till cannot void', ()
 
 it('S8 (i): Cancel and void voids latest first and reaches the cart', async () => {
   const beforeVoid = vi.fn<NonNullable<Parameters<typeof Tender>[0]['beforeVoid']>>(() => undefined);
-  startCustom(1003, rounding(five), carries, beforeVoid);
+  startCustom(1003, rounding(five), carries, beforeVoid, undefined, true);
   let cardId = '', cashA = '', cashB = '';
   act(() => { cardId = sale.addTender({ method: 'external', amountMinor: 501 })!; });
   act(() => { cashA = sale.addTender({ method: 'cash', amountMinor: 500, rounding: five })!; });
@@ -428,7 +428,7 @@ it('S8 (i): Cancel and void never journals a void the core refuses', async () =>
   const journal: string[] = [];
   const beforeVoid = vi.fn<NonNullable<Parameters<typeof Tender>[0]['beforeVoid']>>((leg) => { journal.push(leg.id); });
   const nonVoidableCash = { ...rounding(five)[0], id: 'cash-no-void', title: 'Cash without void', capabilities: { ...cash.capabilities, void: false } };
-  const [line] = startLines([333, 333], [...rounding(five), nonVoidableCash], carries, pricing, undefined, beforeVoid);
+  const [line] = startLines([333, 333], [...rounding(five), nonVoidableCash], carries, pricing, undefined, beforeVoid, undefined, true);
   const cashA = cashPick(line, 335).id;
   let cashB = '';
   act(() => { cashB = sale.addTender({ method: 'cash', methodId: nonVoidableCash.id, amountMinor: 330, rounding: five })!; });
@@ -919,8 +919,8 @@ it.each(unflagged)('%s down: without the cashRounding flag the pane takes the ex
 // Picks/legs follow-up (b), ADR-094 (desk ruling): a cash part pick rounds its own target and carries its own entry on a
 // cashRounding store; a later cash remainder rounds only the remainder. Increment 0.05 unless a test says otherwise.
 /** Untaxed custom lines in the tender stage; returns their line ids. */
-function startLines(prices: number[], methods = rounding(five), capabilities = carries, settings = pricing, drafts?: RxCollection, beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid'], afterVoid?: Parameters<typeof Tender>[0]['afterVoid']) {
-  render(<SaleHarness settings={settings} capabilities={capabilities} drafts={drafts}>{() => <SharedTender methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} />}</SaleHarness>);
+function startLines(prices: number[], methods = rounding(five), capabilities = carries, settings = pricing, drafts?: RxCollection, beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid'], afterVoid?: Parameters<typeof Tender>[0]['afterVoid'], offline?: boolean) {
+  render(<SaleHarness settings={settings} capabilities={capabilities} drafts={drafts}>{() => <SharedTender methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} offline={offline} />}</SaleHarness>);
   for (const [i, priceMinor] of prices.entries()) {
     act(() => { expect(sale.addCustomLine({ name: `L${i}`, priceMinor, taxStatus: 'none' })).toMatchObject({ id: expect.any(String) }); });
   }
@@ -1905,10 +1905,10 @@ describe('ADR-094 item 8 (#1477): a void re-runs what depended on it', () => {
 });
 
 describe('ADR-094 item 8 (#1477): the masked pick is refused at the pre-check', () => {
-  async function maskedPick(beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid']) {
+  async function maskedPick(beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid'], offline?: boolean) {
     const drafts = (await database()).pos_drafts;
     const nonVoidable = { ...rounding(down)[0], id: 'cash-no-void', capabilities: { ...cash.capabilities, void: false } };
-    const [first, second] = startLines([106, 207, 100], [...rounding(down), nonVoidable], carries, pricing, drafts, beforeVoid);
+    const [first, second] = startLines([106, 207, 100], [...rounding(down), nonVoidable], carries, pricing, drafts, beforeVoid, undefined, offline);
     const earlier = cashPick(first, 100);
     press('tender-method-cash-no-void');
     const later = cashPick(second, 210);
@@ -1954,7 +1954,7 @@ describe('ADR-094 item 8 (#1477): the masked pick is refused at the pre-check', 
 
   it('Cancel and void identifies the earlier pick and never journals its void', async () => {
     const beforeVoid = vi.fn(() => undefined);
-    const { earlier } = await maskedPick(beforeVoid);
+    const { earlier } = await maskedPick(beforeVoid, true);
     expect(cancelRefusedLeg(sale.order, [earlier], sale.cashRoundingParts())).toBe(earlier);
     fireEvent.click(screen.getByText('Back'));
     await act(async () => { press('tender-cancel-confirm'); });
@@ -1964,7 +1964,7 @@ describe('ADR-094 item 8 (#1477): the masked pick is refused at the pre-check', 
 
   it('L1 (#1495): an up-front refusal that cleared after the render goes through beforeVoid, never voided unjournalled', async () => {
     const beforeVoid = vi.fn(() => undefined);
-    const { earlier, later } = await maskedPick(beforeVoid);
+    const { earlier, later } = await maskedPick(beforeVoid, true);
     expect(cancelRefusedLeg(sale.order, [earlier], sale.cashRoundingParts())).toBe(earlier);
     fireEvent.click(screen.getByText('Back'));
     await act(async () => { expect(sale.voidTender(later.id)).toBe(true); press('tender-cancel-confirm'); });

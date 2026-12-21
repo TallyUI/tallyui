@@ -43,7 +43,8 @@ export function QuickDiscountKeys({ keys, percent, onPress, flush }: {
   return <View testID="price-quick-discounts" className={flush ? 'flex-row border-b border-border' : 'flex-row border-y border-border py-1'}>
     {keys.map((key) => <Pressable key={key} testID={`price-discount-${key}`} accessibilityRole="button"
       accessibilityLabel={t('pos_cart.discount_percent', { percent: key })} accessibilityState={{ selected: key === percent }}
-      aria-selected={key === percent} onPress={() => onPress(key)}
+      // v2 Chip: a toggle button is aria-pressed on web (aria-selected is not allowed on role button); accessibilityState.selected is the native announcement.
+      aria-pressed={key === percent} onPress={() => onPress(key)}
       className={`${cell} ${key === percent ? 'bg-primary web:hover:bg-primary active:bg-primary' : 'web:hover:bg-accent active:bg-accent'}`}>
       <Text className={`text-sm font-semibold ${key === percent ? 'text-primary-foreground' : 'text-primary'}`}>{`−${key}%`}</Text>
     </Pressable>)}

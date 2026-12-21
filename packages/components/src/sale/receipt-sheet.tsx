@@ -2,11 +2,12 @@
  * The receipt print sheet: template choice, printer, the preview, and Close / Email Receipt / Print.
  * Layout of WCPOS v2, MIT, WCPOS: packages/core/src/screens/main/receipt/receipt.tsx, print-sheet.tsx,
  * receipt-body.tsx, template-switcher.tsx, printer-switcher.tsx and receipt-actions.tsx; the strings are v2's English ones from core.json;
- * after a send the sheet shows v2's 'Email sent' / 'Receipt email queued' as a line, not a toast.
+ * Email Receipt opens v2's email form in its own dialog over the sheet. After a send the sheet shows
+ * v2's 'Email sent' / 'Receipt email queued' as a line, not a toast.
  * Props-only: the sheet renders no receipt and prints nothing itself.
  */
-import { useRef, useState, type JSX, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -64,7 +65,7 @@ export interface ReceiptSheetProps {
   printLabel?: string;
   /** "Email Receipt" is drawn only when given. */
   onEmail?: () => void;
-  /** v2's email form: "Email Receipt" opens it inside the sheet. When given, it takes the place of `onEmail`. */
+  /** "Email Receipt" opens v2's email form in its own dialog over the sheet. When given, it takes the place of `onEmail`. */
   email?: ReceiptSheetEmail;
   /** v2's "Download PDF": drawn only when given, between Email Receipt and Print. The app makes and saves the PDF. */
   onDownloadPdf?: () => void;
@@ -178,21 +179,27 @@ export interface ReceiptEmailFormProps {
 }
 
 /**
- * v2's email.tsx (MIT, WCPOS) inline, the form ReceiptSheet draws: "Email Address" prefilled from `defaultAddress`,
+ * v2's email.tsx (MIT, WCPOS) inline, with the same fields as ReceiptSheet's dialog: "Email Address" prefilled from `defaultAddress`,
  * the save switch (off), the offline notice and Send. After `onSend` returns null it shows "Email sent" or
  * "Receipt email queued" in its own place and calls `onDone`. Remount it (for example with a new `key`) to send again.
  */
-export function ReceiptEmailForm({ email, onDone }: ReceiptEmailFormProps): JSX.Element {
+export function ReceiptEmailForm(props: ReceiptEmailFormProps): JSX.Element {
+  return <EmailForm {...props} />;
+}
+
+function EmailForm({ email, onDone, inDialog }: ReceiptEmailFormProps & { inDialog?: boolean }) {
   const t = useT();
   const [text, setText] = useState(email.defaultAddress ?? '');
   const [save, setSave] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const busy = useRef(false);
   const [sent, setSent] = useState<'sent' | 'queued' | null>(null);
   const send = async () => {
-    if (sending) return;
+    if (busy.current) return;
     const address = text.trim();
     if (!EMAIL_PATTERN.test(address)) return setError(t('receipt.enter_email'));
+    busy.current = true;
     setError(null);
     let refusal: string | null;
     try {
@@ -203,16 +210,27 @@ export function ReceiptEmailForm({ email, onDone }: ReceiptEmailFormProps): JSX.
       refusal = cause instanceof Error ? cause.message : t('receipt.send_failed');
     }
     setSending(false);
-    if (refusal !== null) return setError(refusal || t('receipt.send_failed'));
-    setSent(email.offline ? 'queued' : 'sent');
+    if (refusal !== null) {
+      busy.current = false;
+      return setError(refusal || t('receipt.send_failed'));
+    }
+    if (!inDialog) setSent(email.offline ? 'queued' : 'sent');
     onDone?.(Boolean(email.offline));
   };
   if (sent) return <EmailSentLine queued={sent === 'queued'} />;
-  return (
-    <View testID="receipt-email-form" className="gap-2 py-2">
+  const sendButton = (
+    <Button testID="receipt-email-send" className={inDialog ? undefined : 'self-end'} onPress={() => void send()} disabled={sending}
+      accessibilityState={{ disabled: sending, busy: sending }}>
+      {sending ? <Loader size="sm" /> : null}
+      <Text>{t(email.offline ? 'receipt.send_when_online' : 'receipt.send')}</Text>
+    </Button>
+  );
+  const form = (
+    <View testID="receipt-email-form" className={inDialog ? 'gap-4' : 'gap-2 py-2'}>
       <Text className="text-sm font-medium text-foreground">{t('receipt.email_address')}</Text>
       <Input><Input.Field testID="receipt-email-address" accessibilityLabel={t('receipt.email_address')} value={text} onChangeText={setText}
-        keyboardType="email-address" autoCapitalize="none" autoCorrect={false} /></Input>
+        onSubmitEditing={() => void send()}
+        keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoFocus={inDialog} /></Input>
       {email.saveToCustomer ? (
         <SheetRow testID="receipt-email-save-row" label={t('receipt.save_email_to_billing_address')}>
           <Switch testID="receipt-email-save" accessibilityLabel={t('receipt.save_email_to_billing_address')} checked={save} onCheckedChange={setSave} />
@@ -224,12 +242,23 @@ export function ReceiptEmailForm({ email, onDone }: ReceiptEmailFormProps): JSX.
         </Text>
       ) : null}
       {error ? <Text testID="receipt-email-error" accessibilityRole="alert" className="text-sm text-destructive">{error}</Text> : null}
-      <Button testID="receipt-email-send" className="self-end" onPress={() => void send()} disabled={sending}
-        accessibilityState={{ disabled: sending, busy: sending }}>
-        {sending ? <Loader size="sm" /> : null}
-        <Text>{t(email.offline ? 'receipt.send_when_online' : 'receipt.send')}</Text>
-      </Button>
+      {inDialog ? null : sendButton}
     </View>
+  );
+  if (!inDialog) return form;
+  return (
+    <>
+      <ScrollView testID="receipt-email-scroll" className="-mx-6 min-h-0 shrink grow-0"
+        contentContainerClassName="px-6 py-1" keyboardShouldPersistTaps="handled">
+        {form}
+      </ScrollView>
+      <DialogFooter className="gap-2">
+        <DialogClose asChild>
+          <Button variant="outline" testID="receipt-email-cancel"><Text>{t('common.cancel')}</Text></Button>
+        </DialogClose>
+        {sendButton}
+      </DialogFooter>
+    </>
   );
 }
 
@@ -303,10 +332,25 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
   const bodyRef = useRef<ScrollView>(null);
   const [sent, setSent] = useState<'sent' | 'queued' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [round, setRound] = useState(0);
+  const [seenOpen, setSeenOpen] = useState(open);
+  const [gen, setGen] = useState(0);
+  if (open !== seenOpen) { setSeenOpen(open); setGen((n) => n + 1); }
+  const latest = useRef({ gen, round, emailOpen });
+  useEffect(() => { latest.current = { gen, round, emailOpen }; });
+  const emailButtonRef = useRef<View>(null);
+  const wasEmailOpen = useRef(false);
+  useEffect(() => {
+    if (wasEmailOpen.current && !emailOpen && open && Platform.OS === 'web') {
+      (emailButtonRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+    }
+    wasEmailOpen.current = emailOpen;
+  }, [emailOpen, open]);
   const [pickedZoom, setPickedZoom] = useState<number | null>(null);
   // Closing the sheet resets the form and the cashier's zoom.
   if (!open && (emailOpen || sent || pickedZoom !== null)) { setEmailOpen(false); setSent(null); setPickedZoom(null); }
-  const onEmailPress = email ? () => { setSent(null); setEmailOpen((was) => !was); } : onEmail;
+  if (!email && emailOpen) setEmailOpen(false);
+  const onEmailPress = email ? () => { setSent(null); setRound((n) => n + 1); setEmailOpen(true); } : onEmail;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent side="right" testID="receipt-dialog" className="max-w-160 flex-col p-4" showClose closeLabel={t('common.close')}>
@@ -334,20 +378,19 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
         </View>
         {/* v2's preview well and zoom; TallyUI measures the app's children in place of a WebView. */}
         <PreviewWell paperWidth={paperWidth} pickedZoom={pickedZoom} onPickZoom={setPickedZoom}>{children}</PreviewWell>
-        {email && (emailOpen || sent) ? (
+        {email && sent ? (
           <View onLayout={() => bodyRef.current?.scrollToEnd({ animated: false })}>
-            {email && emailOpen ? <ReceiptEmailForm email={email} onDone={(queued) => { setEmailOpen(false); setSent(queued ? 'queued' : 'sent'); }} /> : null}
-            {email && sent ? <EmailSentLine queued={sent === 'queued'} /> : null}
+            <EmailSentLine queued={sent === 'queued'} />
           </View>
         ) : null}
         </ScrollView>
-        {/* v2's footer also has Sync order, which TallyUI does not have. `email` draws v2's form above, and the app sends. Download PDF is drawn when `onDownloadPdf` is given. */}
+        {/* v2's footer also has Sync order, which TallyUI does not have. `email` opens v2's dialog, and the app sends. Download PDF is drawn when `onDownloadPdf` is given. */}
         <DialogFooter bordered className="-mx-4 gap-2 px-4" testID="receipt-footer">
           <DialogClose asChild>
             <Button variant="outline" className="h-11" testID="receipt-close-button"><Text>{t('common.close')}</Text></Button>
           </DialogClose>
           {onEmailPress ? (
-            <Button variant="outline" className="h-11" testID="receipt-email-button" onPress={onEmailPress}><Text>{t('receipt.email_receipt')}</Text></Button>
+            <Button ref={emailButtonRef} variant="outline" className="h-11" testID="receipt-email-button" onPress={onEmailPress}><Text>{t('receipt.email_receipt')}</Text></Button>
           ) : null}
           {onDownloadPdf ? (
             <Button variant="outline" className="h-11" testID="receipt-download-pdf-button" onPress={onDownloadPdf} disabled={downloadingPdf}
@@ -362,6 +405,22 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
             <Text>{printed ? t('receipt.print_again') : printLabel ?? t('receipt.print_receipt')}</Text>
           </Button>
         </DialogFooter>
+        {email ? (
+          <Dialog open={emailOpen} onOpenChange={setEmailOpen}>
+            <DialogContent testID="receipt-email-dialog" className="max-h-full max-w-96" showClose closeLabel={t('common.close')}>
+              <DialogHeader><DialogTitle>{t('receipt.email_receipt')}</DialogTitle></DialogHeader>
+              <EmailForm key={round} inDialog email={email} onDone={(queued) => {
+                const now = latest.current;
+                // A send from before the sheet last opened or closed belongs to another order: drop it.
+                if (gen !== now.gen) return;
+                // A send from an earlier opening leaves a newer open dialog alone, and draws its line only when no dialog is open.
+                if (round !== now.round && now.emailOpen) return;
+                setEmailOpen(false);
+                setSent(queued ? 'queued' : 'sent');
+              }} />
+            </DialogContent>
+          </Dialog>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

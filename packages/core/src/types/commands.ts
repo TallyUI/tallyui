@@ -62,6 +62,16 @@ export interface OrderRefundResult {
   /** The platform refunds created, summing to totalMinor. Empty only for a stock-only return: totalMinor 0 and byMethod {} (ADR-080, #1330). */
   refunds: Array<{ id: string; paymentId: string; totalMinor: number; state: string }>;
 }
+/** What the store's own refunds say about one order.refund whose answer the till never got. */
+export type OrderRefundReading =
+  /** The store made this refund. */
+  | { kind: 'found'; refund: OrderRefundResult }
+  /** The store has no such refund, and the same command may be sent again. */
+  | { kind: 'absent' }
+  /** The store has no such refund, and the command is given up: a new attempt needs a new id. */
+  | { kind: 'released'; error: CommandError }
+  /** Not settled: the store could not be read, or a refund there may be this one. Nothing is sent. */
+  | { kind: 'unknown'; reason: string };
 /** Per-command refund refusals (ADR-080 decision 5). */
 export type OrderRefundRejectionCode = 'nothing_to_refund' | 'quantity_exceeds' | 'amount_mismatch'
   | 'order_state' | 'not_till_order' | 'forbidden' | 'no_open_session';

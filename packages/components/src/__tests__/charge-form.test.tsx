@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
@@ -76,13 +76,29 @@ describe('ChargeForm layout="dialog"', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('TOGGLE-ARIA-PRESSED: charge unit switches from amount to percent', () => {
+    render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={vi.fn()} onClose={vi.fn()} />);
+    const amount = screen.getByTestId('charge-form-unit-amount');
+    const percent = screen.getByTestId('charge-form-unit-percent');
+    expect(amount.getAttribute('aria-pressed')).toBe('true');
+    expect(percent.getAttribute('aria-pressed')).toBe('false');
+    expect(amount.getAttribute('aria-selected')).toBeNull();
+    expect(percent.getAttribute('aria-selected')).toBeNull();
+    fireEvent.click(percent);
+    expect(amount.getAttribute('aria-pressed')).toBe('false');
+    expect(percent.getAttribute('aria-pressed')).toBe('true');
+    expect(amount.getAttribute('aria-selected')).toBeNull();
+    expect(percent.getAttribute('aria-selected')).toBeNull();
+  });
+
   it('L4: switching to percent changes the unit and applies a percentage', () => {
     const onApply = vi.fn().mockReturnValue(null);
     render(<ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent onApply={onApply} onClose={vi.fn()} />);
     fireEvent.click(screen.getByTestId('charge-form-unit-percent'));
     // The unit shows on the toggle only: the dialog's amount box has no symbol of its own.
     expect(screen.queryByTestId('charge-form-currency')).toBeNull();
-    expect(screen.getByTestId('charge-form-unit-percent').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('charge-form-unit-percent').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('charge-form-unit-percent').getAttribute('aria-selected')).toBeNull();
     input('Amount', '10');
     click('Add to Cart');
     expect(onApply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ percent: 10, amountMinor: 0 }));
@@ -193,6 +209,10 @@ describe('ChargeForm layout="dialog"', () => {
       expect(ownClassName(row)).not.toContain('flex-row');
       expect(ownClassName(row.firstElementChild!)).not.toContain('w-32');
     }
+    const amount = screen.getByTestId('charge-form-row-amount');
+    const value = ownClassName(amount.children[1]).split(/\s+/);
+    expect(value).toEqual(expect.arrayContaining(['flex-row', 'items-center', 'gap-2']));
+    expect(value).not.toContain('gap-3');
     const amountBox = screen.getByRole('textbox', { name: 'Amount' }).parentElement!;
     const line = screen.getByTestId('charge-form-unit').parentElement!;
     expect(amountBox.parentElement).toBe(line);
@@ -205,6 +225,30 @@ describe('ChargeForm layout="dialog"', () => {
     const name = screen.getByTestId('charge-form-row-name');
     expect(ownClassName(name)).not.toContain('flex-row');
     expect(ownClassName(name.firstElementChild!)).not.toContain('w-32');
+    cleanup();
+    Object.assign(dimensions, { width: 1280, height: 800 });
+    setInnerHeight(800);
+    render(form);
+    const wideAmount = screen.getByTestId('charge-form-row-amount');
+    const wideValue = ownClassName(wideAmount.children[1]).split(/\s+/);
+    expect(wideValue).toEqual(expect.arrayContaining(['flex-row', 'items-center', 'gap-2', 'flex-1', 'min-w-0']));
+    expect(wideValue).not.toContain('gap-3');
+  });
+
+  it('(KR1) the Fee Name input node and its focus survive a width change across 768', () => {
+    setInnerHeight(800);
+    const props = { lineTax: { none: true, classes: true }, taxClasses, onApply: vi.fn(), onClose: vi.fn() };
+    const tree = () => <><ChargeForm currency="EUR" kind="fee" layout="dialog" allowPercent pricesIncludeTax
+      {...props} /><PortalHost /></>;
+    const { rerender } = render(tree());
+    const input = screen.getByRole('textbox', { name: 'Fee Name' });
+    act(() => input.focus());
+    expect(document.activeElement).toBe(input);
+
+    dimensions.width = 390;
+    rerender(tree());
+    expect(screen.getByRole('textbox', { name: 'Fee Name' })).toBe(input);
+    expect(document.activeElement).toBe(input);
   });
 
   it("KB1: an on-screen keyboard (only the visual height shrinks) keeps the dialog's wide key rows", () => {
@@ -370,11 +414,13 @@ describe('ChargeForm layout="dialog"', () => {
     const expectSelected = (selected: 'amount' | 'percent', other: 'amount' | 'percent') => {
       expect(half(selected).classes).toContain('bg-selected');
       expect(half(selected).ink).toContain('text-selected-foreground');
-      expect(half(selected).element.getAttribute('aria-selected')).toBe('true');
+      expect(half(selected).element.getAttribute('aria-pressed')).toBe('true');
+      expect(half(selected).element.getAttribute('aria-selected')).toBeNull();
       expect(half(other).classes).not.toContain('bg-selected');
       expect(half(other).classes).not.toContain('bg-primary');
       expect(half(other).ink).toContain('text-muted-foreground');
-      expect(half(other).element.getAttribute('aria-selected')).toBe('false');
+      expect(half(other).element.getAttribute('aria-pressed')).toBe('false');
+      expect(half(other).element.getAttribute('aria-selected')).toBeNull();
     };
     expect(half('percent').classes).toContain('border-l');
     expect(half('amount').classes).not.toContain('border-l');
@@ -529,6 +575,21 @@ describe('ChargeForm', () => {
     }
   });
 
+  it('TOGGLE-ARIA-PRESSED: charge kind switches from fee to shipping', () => {
+    render(<ChargeForm currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
+    const fee = screen.getByRole('button', { name: 'Fee' });
+    const shipping = screen.getByRole('button', { name: 'Shipping' });
+    expect(fee.getAttribute('aria-pressed')).toBe('true');
+    expect(shipping.getAttribute('aria-pressed')).toBe('false');
+    expect(fee.getAttribute('aria-selected')).toBeNull();
+    expect(shipping.getAttribute('aria-selected')).toBeNull();
+    click('Shipping');
+    expect(fee.getAttribute('aria-pressed')).toBe('false');
+    expect(shipping.getAttribute('aria-pressed')).toBe('true');
+    expect(fee.getAttribute('aria-selected')).toBeNull();
+    expect(shipping.getAttribute('aria-selected')).toBeNull();
+  });
+
   it('N2: switching kinds updates the label and placeholder and keeps the typed name', () => {
     render(<ChargeForm currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
     input('Fee Name', 'Bag');
@@ -558,7 +619,8 @@ describe('ChargeForm', () => {
     const onClose = vi.fn();
     render(<ChargeForm currency="EUR" onApply={onApply} onClose={onClose} />);
     click(label);
-    expect(screen.getByRole('button', { name: label }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: label }).getAttribute('aria-selected')).toBeNull();
     input(NAME_LABEL[kind], ' Wrapping ');
     input('Amount', '1,50');
     click('Add to Cart');
@@ -659,7 +721,26 @@ describe('ChargeForm', () => {
   ] as const)('gates the class picker on the capability and entries (%s, %s)', (lineTax, classes, shown) => {
     render(<ChargeForm currency="EUR" lineTax={lineTax} taxClasses={classes} onApply={() => null} onClose={() => {}} />);
     expect(Boolean(screen.queryByRole('group', { name: 'Tax class' }))).toBe(shown);
-    if (shown) expect(screen.getByRole('button', { name: 'No class' }).getAttribute('aria-selected')).toBe('true');
+    if (shown) {
+      expect(screen.getByRole('button', { name: 'No class' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: 'No class' }).getAttribute('aria-selected')).toBeNull();
+    }
+  });
+
+  it('TOGGLE-ARIA-PRESSED: charge tax class switches from No class to Reduced', () => {
+    render(<ChargeForm currency="EUR" lineTax={{ none: true, classes: true }} taxClasses={taxClasses}
+      onApply={vi.fn().mockReturnValue(null)} onClose={() => {}} />);
+    const noClass = screen.getByRole('button', { name: 'No class' });
+    const reduced = screen.getByRole('button', { name: 'Reduced' });
+    expect(noClass.getAttribute('aria-pressed')).toBe('true');
+    expect(reduced.getAttribute('aria-pressed')).toBe('false');
+    expect(noClass.getAttribute('aria-selected')).toBeNull();
+    expect(reduced.getAttribute('aria-selected')).toBeNull();
+    click('Reduced');
+    expect(noClass.getAttribute('aria-pressed')).toBe('false');
+    expect(reduced.getAttribute('aria-pressed')).toBe('true');
+    expect(noClass.getAttribute('aria-selected')).toBeNull();
+    expect(reduced.getAttribute('aria-selected')).toBeNull();
   });
 
   it('applies the selected tax status and class, and returns to the standard defaults', () => {
@@ -671,13 +752,15 @@ describe('ChargeForm', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'No tax' }));
     click('Reduced');
     expect(screen.getByRole('switch', { name: 'No tax' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Reduced' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Reduced' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Reduced' }).getAttribute('aria-selected')).toBeNull();
     click('Add to Cart');
     expect(onApply).toHaveBeenLastCalledWith({ kind: 'fee', name: 'Bag', amountMinor: 100, taxStatus: 'none', taxClass: 'reduced' });
     fireEvent.click(screen.getByRole('switch', { name: 'No tax' }));
     click('No class');
     expect(screen.getByRole('switch', { name: 'No tax' }).getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByRole('button', { name: 'Reduced' }).getAttribute('aria-selected')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Reduced' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Reduced' }).getAttribute('aria-selected')).toBeNull();
     click('Add to Cart');
     expect(onApply).toHaveBeenLastCalledWith({ kind: 'fee', name: 'Bag', amountMinor: 100, taxStatus: undefined, taxClass: undefined });
   });
@@ -753,7 +836,8 @@ describe('ChargeForm', () => {
 
     it('C5: without kind the form opens on Fee with no No tax switch; Shipping shows it', () => {
       mountShipping({ kind: undefined });
-      expect(screen.getByRole('button', { name: 'Fee' }).getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByRole('button', { name: 'Fee' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: 'Fee' }).getAttribute('aria-selected')).toBeNull();
       expect(screen.queryByRole('switch', { name: 'No tax' })).toBeNull();
       click('Shipping');
       expect(noTax()).toBeTruthy();
@@ -832,7 +916,8 @@ describe('ChargeForm', () => {
       render(<ChargeForm currency="EUR" allowPercent onApply={onApply} onClose={() => {}} />);
       expect(screen.getByTestId('charge-form-unit-amount').textContent).toBe('€');
       unit('percent');
-      expect(screen.getByTestId('charge-form-unit-percent').getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByTestId('charge-form-unit-percent').getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByTestId('charge-form-unit-percent').getAttribute('aria-selected')).toBeNull();
       expect(screen.getByTestId('charge-form-currency').textContent).toBe('%');
       input('Amount', '12,5');
       click('Add to Cart');
@@ -887,7 +972,8 @@ describe('ChargeForm', () => {
       render(<ChargeForm currency="EUR" kind="fee" allowPercent pricesIncludeTax
         initial={{ name: 'Service', amountMinor: 500, percent: 10, amountIncludesTax: false }} onApply={onApply} onClose={() => {}} />);
       expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount' }).value).toBe('10');
-      expect(screen.getByTestId('charge-form-unit-percent').getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByTestId('charge-form-unit-percent').getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByTestId('charge-form-unit-percent').getAttribute('aria-selected')).toBeNull();
       expect(includesTax()).toBeNull();
       click('Save');
       expect(onApply.mock.lastCall![0]).toMatchObject({ amountMinor: 0, percent: 10 });

@@ -138,7 +138,8 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(date).toHaveText('Today');
     await date.click();
     const today = page.getByTestId('order-filter-date-today');
-    await expect(today).toHaveAttribute('aria-selected', 'true');
+    await expect(today).toHaveAttribute('aria-pressed', 'true');
+    await expect(today).not.toHaveAttribute('aria-selected');
     expect(await fontSize(await label(done))).toBe(14);
     expect(await fontSize(await label(today))).toBe(14);
     expect(await fontSize(await label(page.getByTestId('order-filter-date-yesterday')))).toBe(14);

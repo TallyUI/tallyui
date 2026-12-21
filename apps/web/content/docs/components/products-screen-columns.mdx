@@ -68,7 +68,9 @@ Blur or press Enter to commit. An absent field shows “Not editable from the ti
 | Already at the requested value | `The store already has ${v}.` (`v` falls back to `this value`) |
 | Refused: `forbidden` | This store does not let you edit products. |
 | Refused: `not_found` | This product is no longer in the store. |
-| Refused: `invalid` | The store refused this value. Nothing was saved. |
+| Refused: `invalid`, with `reason: 'sale_not_below_regular'` | The sale price must be lower than the regular price. Nothing was saved. |
+| Refused: `invalid`, with any other `message` | The connector's message |
+| Refused: `invalid`, with no message | The store refused this value. Nothing was saved. |
 | `read_failed` | Could not read this product from the store. |
 | `unconfirmed`: `ProductEditPricesChangedError` | `error.message` |
 | `unconfirmed`: any other error | The store did not confirm the change. Check it in the store before trying again. |

@@ -48,7 +48,8 @@ describe('OrderFilterBar', () => {
     setup({ value: { dateRange: { from: '2026-11-11', to: '2026-11-11' } } });
     press('order-filter-date');
     const today = screen.getByTestId('order-filter-date-today');
-    expect(today.getAttribute('aria-selected')).toBe('true');
+    expect(today.getAttribute('aria-pressed')).toBe('true');
+    expect(today.getAttribute('aria-selected')).toBeNull();
     for (const textElement of [
       within(screen.getByTestId('order-filter-date-done')).getByText('Done'),
       within(today).getByText('Today'),
@@ -278,8 +279,9 @@ describe('OrderFilterBar', () => {
   it('shows the six date preset buttons in order', () => {
     setup();
     press('order-filter-date');
-    const buttons = screen.getAllByRole('button').filter((button) => button.hasAttribute('aria-selected')
+    const buttons = screen.getAllByRole('button').filter((button) => button.hasAttribute('aria-pressed')
       && !button.getAttribute('data-testid')?.startsWith('order-filter-date-calendar-'));
+    for (const button of buttons) expect(button.getAttribute('aria-selected')).toBeNull();
     expect(buttons.map((button) => button.getAttribute('data-testid'))).toEqual(presetKeys.map((key) => `order-filter-date-${key}`));
     expect(buttons.map((button) => button.textContent)).toEqual(['Today', 'Yesterday', 'This Week', 'Last Week', 'This Month', 'Last Month']);
   });
@@ -302,7 +304,8 @@ describe('OrderFilterBar', () => {
     setup({ value: { dateRange: { from, to } } });
     press('order-filter-date');
     for (const key of presetKeys) {
-      expect(screen.getByTestId(`order-filter-date-${key}`).getAttribute('aria-selected')).toBe(String(key === selected));
+      expect(screen.getByTestId(`order-filter-date-${key}`).getAttribute('aria-pressed')).toBe(String(key === selected));
+      expect(screen.getByTestId(`order-filter-date-${key}`).getAttribute('aria-selected')).toBeNull();
     }
   });
 

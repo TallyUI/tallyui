@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { TextInput } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import * as Dialog from '../dialog';
@@ -74,6 +75,70 @@ describe('Dialog', () => {
     expect(screen.getByTestId('content')).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('content')).toBeNull();
+  });
+
+  it('closes on Escape typed in a focused TextInput', () => {
+    render(
+      <div>
+        <PortalHost />
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Content testID="content">
+              <TextInput testID="field" />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByTestId('field'), { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
+  it('Escape that closes the dialog does not reach a field inside it', () => {
+    const onKeyPress = vi.fn();
+    render(
+      <div>
+        <PortalHost />
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Content testID="content">
+              <TextInput testID="field" onKeyPress={onKeyPress} />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByTestId('field'), { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+    expect(onKeyPress).not.toHaveBeenCalledWith(
+      expect.objectContaining({ nativeEvent: expect.objectContaining({ key: 'Escape' }) }),
+    );
+  });
+
+  it('Escape typed in a focused TextInput of the inner dialog closes only the inner one', () => {
+    render(
+      <div>
+        <PortalHost />
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Overlay />
+            <Dialog.Content testID="outer-content">
+              <Dialog.Root defaultOpen>
+                <Dialog.Portal>
+                  <Dialog.Overlay />
+                  <Dialog.Content testID="inner-content">
+                    <TextInput testID="inner-field" />
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByTestId('inner-field'), { key: 'Escape' });
+    expect(screen.queryByTestId('inner-content')).toBeNull();
+    expect(screen.getByTestId('outer-content')).toBeTruthy();
   });
 
   it('keeps open when onEscapeKeyDown prevents default', () => {

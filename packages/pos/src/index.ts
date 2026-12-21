@@ -142,6 +142,8 @@ export type {
   TerminalLegSale, CollectTerminalLegInput, SettleTerminalLegInput, TerminalLegOutcome, TerminalLegResult,
   PartialLegSale, ResolvePartialLegInput, ResolvePartialOutcome, ResolvePartialLegResult, VoidInput, VoidResult, SettleInput,
 } from './payment-driver';
+export { ORDER_PAY_POLL_MS, ORDER_PAY_POLL_WINDOW_MS, orderPayGate, readOrderPayResult, createOrderPayLeg } from './order-pay';
+export type { OrderPayRecordPayment, OrderPayRecord, OrderPayCheckReason, OrderPayJournalEntry, OrderPayJournal, OrderPayFrame, OrderPayGateRefusal, OrderPayLegRefusal, OrderPayLegState, OrderPayGateInput, OrderPayReadResult, OrderPayLegDeps, OrderPayOpenInput, OrderPayLeg } from './order-pay';
 
 // Printing
 export {
@@ -188,7 +190,7 @@ export type { OutboxCounts, OutboxHealth, UseOutboxHealthOptions, UseOutboxHealt
 export { createBackendNotFound } from './outbox/backend-not-found';
 export type { BackendNotFound } from './outbox/backend-not-found';
 export type { HttpTransportOptions, OrderOutboxOptions, OrderOutbox, TransportOutcome, CommandTransport, OrderTransportContext, OutboxState, UseOrderOutboxOptions, UseOrderOutboxResult } from './outbox';
-export { sendOrderRefund, type OrderRefundOutcome, posRefundSchema, posRefundCollection, posRefundCreator, addPosRefundCollection, PosRefundOpenClosedError, posRefundsLogger, POS_REFUND_MIGRATION_CLOSE_WAIT_MS, submitOrderRefund, RefundAnswerPendingError, type PosRefund, type PosRefundStatus, type PosRefundCollection, refundableLines, priceRefund } from './refund';
+export { sendOrderRefund, type OrderRefundOutcome, posRefundSchema, posRefundCollection, posRefundCreator, addPosRefundCollection, PosRefundOpenClosedError, posRefundsLogger, POS_REFUND_MIGRATION_CLOSE_WAIT_MS, submitOrderRefund, RefundAnswerPendingError, type OrderRefundTransport, type PosRefund, type PosRefundStatus, type PosRefundCollection, refundableLines, priceRefund } from './refund';
 export { refundNeedsAdminLine } from './refund';
 export { refundTaxOf, type PosRefundTax, type PosRefundTaxRate } from './refund';
 export { refundSelectionKey, type RefundSelection, type RefundQuote, type RefundQuoteLine } from './refund';

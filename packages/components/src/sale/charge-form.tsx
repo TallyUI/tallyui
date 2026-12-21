@@ -209,7 +209,8 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     <View role="group" accessibilityLabel={t('pos_cart.amount_unit')} testID={dialog ? 'charge-form-unit' : undefined}
       className={dialog ? 'w-28 shrink-0 min-h-11 flex-row overflow-hidden rounded-md border border-border bg-card' : 'flex-row gap-2'}>
       {([false, true] as const).map((option) => <Pressable key={String(option)} testID={option ? 'charge-form-unit-percent' : 'charge-form-unit-amount'}
-        accessibilityRole="button" accessibilityState={{ selected: unitPercent === option }} aria-selected={unitPercent === option}
+        // v2 Chip: a toggle button is aria-pressed on web (aria-selected is not allowed on role button); accessibilityState.selected is the native announcement.
+        accessibilityRole="button" accessibilityState={{ selected: unitPercent === option }} aria-pressed={unitPercent === option}
         onPress={() => setUnitPercent(option)} className={unitHalf(option)}>
         <Text className={unitInk(option)}>{option ? '%' : currencySymbol(currency)}</Text>
       </Pressable>)}
@@ -230,7 +231,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     {!dialog && <Text className="font-semibold text-foreground">{title}</Text>}
     {fixedKind === undefined ? <View className="flex-row gap-2">
       {(['fee', 'shipping', 'custom'] as const).map((option) => <Pressable key={option} accessibilityRole="button"
-        accessibilityState={{ selected: kind === option }} aria-selected={kind === option} onPress={() => setKind(option)}
+        accessibilityState={{ selected: kind === option }} aria-pressed={kind === option} onPress={() => setKind(option)}
         className={`${button} ${kind === option ? 'bg-primary' : 'bg-card'}`}>
         <Text className={kind === option ? 'text-primary-foreground' : 'text-foreground'}>
           {option === 'fee' ? t('pos_cart.fee') : option === 'shipping' ? t('common.shipping') : t('pos_cart.custom_item')}</Text>
@@ -283,7 +284,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
         </View>
       </KeyRow> : showClasses ? <View role="group" accessibilityLabel={t('pos_cart.tax_class')} className="flex-row flex-wrap gap-2">
         {[{ id: '', label: t('pos_cart.no_class') }, ...taxClasses!].map((option) => <Pressable key={option.id} accessibilityRole="button"
-          accessibilityState={{ selected: taxClass === option.id }} aria-selected={taxClass === option.id} onPress={() => setTaxClass(option.id)}
+          accessibilityState={{ selected: taxClass === option.id }} aria-pressed={taxClass === option.id} onPress={() => setTaxClass(option.id)}
           className={`${button} ${taxClass === option.id ? 'bg-primary' : 'bg-card'}`}>
           <Text className={taxClass === option.id ? 'text-primary-foreground' : 'text-foreground'}>{option.label}</Text>
         </Pressable>)}
