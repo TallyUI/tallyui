@@ -198,13 +198,37 @@ describe('WooCommerce orders', () => {
     ]);
   });
 
+  it('reads a captured cod ledger row as cash', () => {
+    const order = toWooStoreOrder({
+      id: 9, status: 'processing', currency: 'USD', date_created_gmt: '2026-10-06T04:54:03',
+      discount_total: '0', discount_tax: '0', total_tax: '0', total: '10.00',
+      payment_method: 'cod', payment_method_title: 'Cash on delivery',
+      meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments: [
+        { method_id: 'cod', amount: '10.00', currency: 'USD', status: 'captured' },
+      ] } }],
+    });
+    expect(order.payments).toStrictEqual([{ method: 'cod', title: 'Cash on delivery', kind: 'cash', amountMinor: 1000 }]);
+  });
+
+  it('leaves a captured bacs ledger row without a kind', () => {
+    const order = toWooStoreOrder({
+      id: 9, status: 'processing', currency: 'USD', date_created_gmt: '2026-10-06T04:54:03',
+      discount_total: '0', discount_tax: '0', total_tax: '0', total: '10.00',
+      payment_method: 'bacs', payment_method_title: 'Direct bank transfer',
+      meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments: [
+        { method_id: 'bacs', amount: '10.00', currency: 'USD', status: 'captured' },
+      ] } }],
+    });
+    expect(order.payments).toStrictEqual([{ method: 'bacs', title: 'Direct bank transfer', amountMinor: 1000 }]);
+  });
+
   it('treats date_paid alone as paid', () => {
     const order = toWooStoreOrder({
       id: 9, status: 'processing', currency: 'USD', date_created_gmt: '2026-10-06T04:54:03',
       discount_total: '0', discount_tax: '0', total_tax: '0', total: '15.10',
       payment_method: 'cod', date_paid: '2026-10-06T04:54:03',
     });
-    expect(order.payments).toStrictEqual([{ method: 'cod', amountMinor: 1510 }]);
+    expect(order.payments).toStrictEqual([{ method: 'cod', kind: 'cash', amountMinor: 1510 }]);
   });
 
   it('throws a server error for a captured ledger row without a method', () => {

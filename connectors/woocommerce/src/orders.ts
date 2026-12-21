@@ -52,7 +52,8 @@ const metaText = (metaData: unknown, key: string) => nonEmpty(rows(metaData).fin
 /** A WordPress id held as text; WooCommerce writes 0 for "none". */
 const wpId = (value: string | undefined) => (value && /^\d+$/.test(value) && value !== '0' ? value : undefined);
 
-const PAYMENT_KINDS: Record<string, PaymentMethodKind> = { pos_cash: 'cash', pos_card: 'external' };
+// COD is cash the cashier holds (desk ruling 21 Dec (a), ADR-106).
+const PAYMENT_KINDS: Record<string, PaymentMethodKind> = { pos_cash: 'cash', pos_card: 'external', cod: 'cash' };
 
 /** Ledger rows that hold no money; every other status (captured, authorized, pending, refunded, …) means money moved or may. */
 export const LEDGER_NO_MONEY_STATUSES = new Set(['failed', 'voided']);
