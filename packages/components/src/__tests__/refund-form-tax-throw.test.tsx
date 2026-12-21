@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { PortalHost } from '@tallyui/primitives';
 import { RefundForm } from '../order/refund-form';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
@@ -29,6 +30,7 @@ afterEach(() => cleanup());
 
 it('FT1: a throw while working out the refund tax shows the error and leaves the form usable', async () => {
   const onConfirm = vi.fn();
+  render(<PortalHost />);
   render(<RefundForm {...fixture} onConfirm={onConfirm} onCancel={vi.fn()} />);
   plus('line-b');
   fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });

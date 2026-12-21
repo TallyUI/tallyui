@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { priceRefund } from '@tallyui/core/server';
 import type { RefundQuote, RefundSelection } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
 import { Text } from '../ui/text';
 import { findFiber } from './fiber';
@@ -41,11 +42,31 @@ function setup(overrides: Partial<RefundFormProps> = {}) {
   const onSelectionChange = vi.fn<(selection: RefundSelection) => void>();
   const onRetry = vi.fn();
   const props = { ...soap, onConfirm, onCancel, onSelectionChange, onRetry, ...overrides };
+  render(<PortalHost />);
   const { rerender } = render(<RefundForm {...props} />);
   const key = () => onSelectionChange.mock.lastCall![0].selectionKey;
   const quote = (q: Omit<RefundQuote, 'selectionKey'>) => rerender(<RefundForm {...props} quote={{ selectionKey: key(), ...q }} />);
   return { props, rerender, key, quote, onConfirm, onRetry };
 }
+
+it('Row 9 loading or offline disables Confirm but allows Cancel', () => {
+  const { props, quote, rerender, key, onConfirm } = setup();
+  plus('l');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  for (const change of ['loading', 'offline']) {
+    quote(ready);
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    expect((screen.getByTestId('refund-confirm') as HTMLButtonElement).disabled).toBe(false);
+    if (change === 'loading') quote({ status: 'loading' });
+    else rerender(<RefundForm {...props} online={false} quote={{ selectionKey: key(), ...ready }} />);
+    const button = screen.getByTestId('refund-confirm') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    fireEvent.click(within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm-cancel'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(onConfirm).not.toHaveBeenCalled();
+  }
+});
 
 it('pin 1: a loading quote shows the estimate, marked and muted, with Confirm off', () => {
   const { quote } = setup();

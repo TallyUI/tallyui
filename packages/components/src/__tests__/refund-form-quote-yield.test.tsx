@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, expect, it, vi } from 'vitest';
 import { ConnectorProvider, formatMoney, type TallyConnector } from '@tallyui/core';
 import type { RefundQuote, RefundSelection } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
@@ -154,6 +155,7 @@ function setup(row: Row, state: 'ready' | 'stale' | 'absent' | 'loading') {
     const form = <RefundForm {...props} {...(quote ? { quote } : {})} />;
     return row.connector ? <ConnectorProvider connector={row.connector}>{form}</ConnectorProvider> : form;
   };
+  render(<PortalHost />);
   const { rerender } = render(tree());
   for (const id of row.select) fireEvent.click(within(screen.getByTestId(`refund-qty-${id}`)).getByText('+'));
   if (row.shipping) fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: row.shipping } });
