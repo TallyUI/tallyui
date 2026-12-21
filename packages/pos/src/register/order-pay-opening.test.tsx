@@ -401,7 +401,7 @@ it('10 held out records the approving manager as the confirmer', async () => {
   });
 });
 
-it('held out needs the store proof at contract 3 while live, even below the threshold', async () => {
+it('held out closes with an approver alone within the threshold after the store took the open; over it the proof is still asked', async () => {
   const { result, row } = await atFailureLimit({
     commands: db.register_commands, capabilities: { orderCreate: 1, register: 3, registerApproval: { thresholdMinor: 100000 } },
   });
@@ -410,18 +410,17 @@ it('held out needs the store proof at contract 3 while live, even below the thre
   await (await db.register_commands.findOne(key).exec(true)).incrementalPatch({ syncStatus: 'applied' });
   await waitFor(() => expect(result.current.liveAtStore).toBe(true));
   await act(async () => {
-    await expect(result.current.actions.closeSession({ counted, leaveOut, approvedBy: 'manager' }))
+    await expect(result.current.actions.closeSession({ counted, leaveOut })).rejects.toBeInstanceOf(RegisterApprovalRequiredError);
+    await expect(result.current.actions.closeSession({ counted: { cash: 300000 }, leaveOut, approvedBy: 'manager' }))
       .rejects.toBeInstanceOf(RegisterApprovalRequiredError);
   });
   expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('open');
   expect(await db.closures.count().exec()).toBe(0);
   await act(async () => {
-    const z = await result.current.actions.closeSession({
-      counted, leaveOut, approvedBy: 'manager', approval: 'proof-live', approvedVariance: { cash: 600 },
-    });
-    expect(z.toJSON().breakdowns.held_out_sales).toHaveLength(1);
+    const z = await result.current.actions.closeSession({ counted, leaveOut, approvedBy: 'manager' });
+    expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{ confirmed_by: 'manager' }]);
   });
-  expect((await db.register_sessions.findOne(row.id).exec(true)).toJSON()).toMatchObject({ status: 'closed', approver_token: 'proof-live' });
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('closed');
 });
 
 it('held out closes with an approver alone while the session is not live at the store', async () => {

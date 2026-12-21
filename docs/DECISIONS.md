@@ -8452,8 +8452,9 @@ interface OrderCreatePayload {
     (3) the sale stays held, is listed at the next opening and books there, so it is in exactly one Z; (4) no other close
     path may skip a held sale". As built: `closeSession({ leaveOut })` takes the sales and amounts the cashier saw, and
     refuses when they are not exactly the ones still held. With a `varianceThreshold` set, an approver is required
-    whatever the count, and at contract 3, while the session is live at the store, so is the store's proof (ADR-082).
-    `RegisterCount` asks the host's `approve` whenever there is one. The session keeps
+    whatever the count, and `RegisterCount` asks the host's `approve` whenever there is one. Within the threshold the
+    hook takes the approver's id on trust and does not ask for the store's proof: a till that opened online and then lost
+    the store must still be able to close. Over the threshold ADR-082 d5 applies unchanged. The session keeps
     `closed_without` and the closure `breakdowns.held_out_sales`: the sale, the store order, the amount and its cash, who
     confirmed and when. Expected cash is unchanged: float 100.00 with 6.00 held gives expected 100.00, counted 106.00,
     +6.00 over, and the Z names the 6.00 and the sale. Cash held out this way is not also in `held_cash_not_in_sales`.

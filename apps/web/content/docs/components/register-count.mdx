@@ -17,7 +17,7 @@ import { RegisterCount } from '@tallyui/components';
   currency="EUR"
   registerName="Front Counter"
   onCancel={closeSheet}
-  approve={({ counted }) => requestApproval(counted)}
+  approve={({ counted, leaveOut }) => requestApproval(counted, leaveOut)}
   onPrint={printZReport}
 />
 ```
