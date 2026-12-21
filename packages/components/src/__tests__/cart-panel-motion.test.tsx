@@ -69,7 +69,7 @@ describe('CartPanel motion', () => {
     const held: Done[] = [];
     start = (cb) => { if (cb) held.push(cb); };
     rerender(panel([{ id: 'b', quantity: 1 }]));
-    called({ toValue: 0.3, duration: 200, easing: EASE_EXIT });
+    called({ toValue: 0.3, duration: 200, delay: 0, easing: EASE_EXIT });
     expect(screen.getByTestId('cart-row-a')).toBeTruthy();
     expect(screen.getByText('a x1')).toBeTruthy();
     // The ghost stays where it was, before b.

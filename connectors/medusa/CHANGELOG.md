@@ -1,5 +1,30 @@
 # @tallyui/connector-medusa
 
+## 6.51.0
+
+### Minor Changes
+
+- 774aa84: Barcode is a product edit field. `ProductEditSnapshot` gains an optional `barcode: { value: string | null }` (the platform's own barcode field, never a fallback to EAN or UPC) and `ProductEditChange` gains `{ field: 'barcode', from, to }`; core refuses an empty or untrimmed value, and `null` clears the barcode.
+
+  Medusa reads and writes a variant's raw `barcode` (`POST /admin/products/:id/variants/:variant_id`). A 400, such as the store's duplicate barcode refusal, comes back as refused with the store's message; a 403 is forbidden. The snapshot offers the barcode whenever the variant response carries the field, even when no price binds.
+
+  The Products screen columns take an opt-in `barcode` option that adds a Barcode column after the name. A single-variant row edits its barcode inline: it saves on blur or Enter, trims the value, saves an emptied box as no barcode, and on a refusal puts the old barcode back and shows the store's message. A row with more than one variant, or a host that passes `readOnly`, shows the barcode as plain text.
+
+  `useProductEdit` reads a barcode change's current value like a SKU's, and Vendure never offers a barcode edit.
+
+### Patch Changes
+
+- 0ac2d0a: A refused product edit now says why. `ProductEditResult`'s `refused` result takes an optional `reason`, and `ProductEditNotice` carries the result's `message` and `reason`. The products screen shows "The sale price must be lower than the regular price. Nothing was saved." when the reason is `sale_not_below_regular`, which the WooCommerce connector now sends, and shows the connector's own message for any other `invalid` refusal. A refusal with no message reads as before. Medusa and Vendure no longer pass on the server's HTTP 400 text, so those refusals show the generic sentence, Vendure limits its plugin's refusal message to 200 characters, and the screen treats a blank message as missing.
+- Updated dependencies [774aa84]
+- Updated dependencies [ee552ea]
+- Updated dependencies [6046c15]
+- Updated dependencies [0ac2d0a]
+- Updated dependencies [303ea6d]
+- Updated dependencies [6048469]
+- Updated dependencies [f2402bc]
+- Updated dependencies [5e5a78f]
+  - @tallyui/core@6.51.0
+
 ## 6.50.0
 
 ### Patch Changes

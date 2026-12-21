@@ -355,7 +355,11 @@ export interface SettlePayment {
   methodId?: string;
 }
 /** Record the till's unrecorded legs on the store order a refused sale left part paid. */
-export interface SettlePayRequest extends SettleCancelRequest { currency: string; payments: readonly SettlePayment[] }
+export interface SettlePayRequest extends SettleCancelRequest {
+  currency: string; payments: readonly SettlePayment[];
+  /** Set for an order that was on its pay page: while a gateway payment on it is under way, answer `retry` and record nothing. */
+  waitForGateway?: true;
+}
 /** `recorded`: the ids in `payments` the store holds as captured when the call ends, in request order. */
 export interface SettlePayResult { outcome: SettleOutcome; recorded: readonly string[] }
 

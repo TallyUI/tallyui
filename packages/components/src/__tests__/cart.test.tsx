@@ -1277,10 +1277,8 @@ describe('Cart product line strip', () => {
     expect(screen.getByTestId(`cart-row-${id}`)).toBeTruthy();
   });
 
-  it('C6: with motion on, the row flies off toward its width before the line goes', async () => {
-    let finish: ((result: { finished: boolean }) => void) | undefined;
-    vi.spyOn(Animated, 'timing').mockImplementation(() => ({ start: (cb?: (result: { finished: boolean }) => void) => { finish = cb; },
-      stop() {}, reset() {} }) as unknown as Animated.CompositeAnimation);
+  it('C6: with motion on, the line leaves the sale at the press while the row flies off toward its width', async () => {
+    vi.spyOn(Animated, 'timing').mockImplementation(() => ({ start() {}, stop() {}, reset() {} }) as unknown as Animated.CompositeAnimation);
     reduceMotion(false);
     render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => sale.add(blue, traits));
@@ -1291,8 +1289,6 @@ describe('Cart product line strip', () => {
     act(() => node.__reactLayoutHandler({ nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 44 } } }));
     swipeRemove(id, 'Shirt');
     expect(Animated.timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: -360 }));
-    expect(sale.order.lineItems).toHaveLength(1);
-    act(() => finish!({ finished: true }));
     expect(sale.order.lineItems).toEqual([]);
   });
 

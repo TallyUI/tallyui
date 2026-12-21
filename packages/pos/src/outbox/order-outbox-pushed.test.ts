@@ -103,6 +103,25 @@ it('an isolated sale that turns out to be pushed is settled, not sent again', as
   expect((await stored(b)).syncStatus).toBe('pending');
 });
 
+it('a waiting pushed sale is tried again while another sale sits isolated', async () => {
+  await collection.bulkInsert([a, b, c]);
+  const { outbox, batches, send, state, settlePushed } = setup([a.id], { isolateAfterAttempts: 1 });
+  send.mockImplementation(async (batch, ...rest) => batch.some(command => command.id === b.commandId)
+    ? { kind: 'retry', reason: 'status_503' } : accepted(batch, ...rest));
+  for (let i = 0; i < 3; i++) await outbox.flush(); // Isolates B, which keeps failing.
+  expect(batches()).toEqual([[b.commandId, c.commandId], [b.commandId], [c.commandId]]);
+  for (let i = 0; i < 2; i++) {
+    settlePushed.mockClear();
+    await vi.advanceTimersByTimeAsync((await state()).nextAttemptAt! - Date.now());
+    expect(settlePushed.mock.calls.map(([row]) => row.id)).toEqual([a.id]);
+    expect((await stored(a)).syncStatus).toBe('pending');
+  }
+  settlePushed.mockResolvedValue(applied);
+  await vi.advanceTimersByTimeAsync((await state()).nextAttemptAt! - Date.now());
+  expect((await stored(a)).syncStatus).toBe('applied');
+  expect((await stored(b)).syncStatus).toBe('pending');
+});
+
 it('a link stored during a batch still keeps its row back', async () => {
   await collection.bulkInsert([a, b]);
   const { outbox, pushedRecordIds, batches, settlePushed } = setup();

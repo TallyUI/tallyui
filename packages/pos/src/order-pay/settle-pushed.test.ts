@@ -42,7 +42,7 @@ it("records the till's legs on the pushed store order", async () => {
   expect(await route.settlePushed(row)).toStrictEqual({ status: 'applied', serverRefs: { orderId: '203', displayId: '#804', totalMinor: 1200 } });
   expect(deps.links.get).toHaveBeenCalledWith(saleId);
   expect(deps.journal.get).toHaveBeenCalledWith(saleId);
-  const request = { storeOrderId: '203', clientOrderId: order.id, attemptId: order.commandId, currency: 'EUR', payments: [cash, card] };
+  const request = { storeOrderId: '203', clientOrderId: order.id, attemptId: order.commandId, currency: 'EUR', payments: [cash, card], waitForGateway: true };
   expect(pay.mock.calls).toStrictEqual([[context, request]]);
   deps.links.get.mockResolvedValue({ ...link, displayId: undefined });
   expect(await route.settlePushed(row)).toEqual({ status: 'applied', serverRefs: { orderId: '203', displayId: '203', totalMinor: 1200 } });
