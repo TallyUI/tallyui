@@ -113,12 +113,31 @@ describe('ReceiptSheet chrome', () => {
       fiber.memoizedProps?.testID === 'receipt-body' && fiber.memoizedProps.contentContainerClassName !== undefined);
     expect((scrollView!.memoizedProps!.contentContainerClassName as string).split(/\s+/)).toContain('py-1');
     const well = screen.getByTestId('receipt-preview');
+    const ownClasses = (well.getAttribute('data-class') ?? '').split(/\s+/);
+    expect(ownClasses).toEqual(expect.arrayContaining(['min-h-32', 'flex-1', 'basis-0']));
     expect(body.contains(screen.getByTestId('print-sheet-printer'))).toBe(true);
     expect(body.contains(well)).toBe(true);
     expect(body.contains(screen.getByTestId('receipt-footer'))).toBe(false);
     const classes = renderedClasses(well);
     expect(classes).toEqual(expect.arrayContaining(['min-h-32', 'flex-1', 'basis-0']));
     expect(classes).not.toContain('min-h-0');
+  });
+
+  it('the email dialog is centred, max-w-96, with Cancel left of Send from sm up', () => {
+    render(
+      <>
+        <ReceiptSheet open onOpenChange={vi.fn()} templates={[]} onPrint={vi.fn()} email={{ onSend: vi.fn() }}>{null}</ReceiptSheet>
+        <PortalHost />
+      </>,
+    );
+    fireEvent.click(screen.getByTestId('receipt-email-button'));
+    const classes = (screen.getByTestId('receipt-email-dialog').getAttribute('data-class') ?? '').split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['max-w-96', 'rounded-lg']));
+    expect(classes).not.toContain('fixed');
+    const send = screen.getByTestId('receipt-email-send');
+    const footer = send.parentElement!;
+    expect(footer.firstElementChild).toBe(screen.getByTestId('receipt-email-cancel'));
+    expect(footer.lastElementChild).toBe(send);
   });
 
   it('RECEIPT-PHONE-STACKED-KEYS: Template and Printer keys stack above their fields only on a phone', () => {

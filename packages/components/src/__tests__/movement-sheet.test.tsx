@@ -842,3 +842,31 @@ it('MI8: inline Back is disabled while the movement is recording', async () => {
   fireEvent.click(back());
   expect(onOpenChange).not.toHaveBeenCalled();
 });
+
+it('Escape keeps the dialog while a movement is being recorded', async () => {
+  const onOpenChange = vi.fn();
+  const sheet = (
+    <RegisterHarness db={db}>
+      {(register) => (
+        <MovementSheet
+          register={{ ...register, actions: { ...register.actions, recordMovement: () => new Promise<never>(() => {}) } }}
+          type="paid_in" currency="EUR" onOpenChange={onOpenChange}
+        />
+      )}
+    </RegisterHarness>
+  );
+  const { unmount } = render(sheet);
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  unmount();
+  onOpenChange.mockClear();
+
+  render(sheet);
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '20' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Till top-up' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(confirmButton().textContent).toBe('Recording…'));
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  fireEvent.keyDown(screen.getByTestId('movement-reason'), { key: 'Escape' });
+  expect(onOpenChange).not.toHaveBeenCalled();
+});

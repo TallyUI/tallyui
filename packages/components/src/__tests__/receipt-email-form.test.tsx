@@ -86,12 +86,12 @@ describe('ReceiptSheet with a send that resolves after its form unmounted', () =
     expect(screen.queryByTestId('receipt-email-form')).not.toBeNull();
   });
 
-  it('P2: form toggled closed mid-send, send resolves: Email sent shows and one press opens the form', async () => {
+  it('P2: Cancel pressed mid-send, send resolves: Email sent shows and one press opens the dialog', async () => {
     let resolve!: (v: null) => void;
     render(<><ReceiptSheet open templates={TEMPLATES} onPrint={() => {}} onOpenChange={() => {}} email={{ defaultAddress: 'a@b.co', onSend: () => new Promise<null>((r) => { resolve = r; }) }}><Text>P</Text></ReceiptSheet><PortalHost /></>);
     fireEvent.click(screen.getByTestId('receipt-email-button'));
     send();
-    fireEvent.click(screen.getByTestId('receipt-email-button'));
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
     await act(async () => { resolve(null); });
     expect(line()?.textContent).toBe('Email sent');
     fireEvent.click(screen.getByTestId('receipt-email-button'));

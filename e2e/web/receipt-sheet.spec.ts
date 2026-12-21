@@ -11,11 +11,13 @@ test.describe('ReceiptSheet email form (vendurepos gap 12.1b)', () => {
       await page.setViewportSize(size);
       await page.goto('/pos/receipt-sheet?open=1');
       const form = page.getByTestId('receipt-email-form');
+      const dialog = page.getByTestId('receipt-email-dialog');
       const field = page.getByTestId('receipt-email-address');
       const error = page.getByTestId('receipt-email-error');
       const sent = page.getByTestId('receipt-email-sent');
 
       await page.getByTestId('receipt-email-button').click();
+      await expect(dialog).toBeVisible();
       await expect(form).toBeVisible();
       await expect(field).toHaveValue('jo@example.com');
       await expect(sent).toHaveCount(0);
@@ -27,12 +29,15 @@ test.describe('ReceiptSheet email form (vendurepos gap 12.1b)', () => {
       await field.fill('refused@example.com');
       await page.getByTestId('receipt-email-send').click();
       await expect(error).toHaveText('The store refused this address.');
+      await expect(field).toHaveValue('refused@example.com');
+      await expect(dialog).toBeVisible();
       await expect(form).toBeVisible();
       await expect(sent).toHaveCount(0);
 
       await field.fill('sam@example.com');
       await page.getByTestId('receipt-email-send').click();
       await expect(form).toHaveCount(0);
+      await expect(dialog).toHaveCount(0);
       await expect(sent).toBeVisible();
       await expect(sent).toHaveText('Email sent');
       const box = await sent.boundingBox();
@@ -42,6 +47,72 @@ test.describe('ReceiptSheet email form (vendurepos gap 12.1b)', () => {
       await page.getByTestId('receipt-close-button').click();
       await page.getByTestId('receipt-sheet-open').click();
       await expect(sent).toHaveCount(0);
+    });
+  }
+});
+
+test.describe('ReceiptSheet email dialog layers', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  for (const [width, height] of [[1280, 720], [360, 740], [360, 480]] as const) {
+    test(`Escape, scrim and double Send at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/receipt-sheet?open=1');
+      const email = page.getByTestId('receipt-email-button');
+      const dialog = page.getByTestId('receipt-email-dialog');
+      const sheet = page.getByTestId('receipt-dialog');
+      await email.click();
+      for (const id of ['receipt-email-send', 'receipt-email-cancel', 'receipt-email-dialog-close']) {
+        await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      }
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(sheet).toBeVisible();
+
+      await email.click();
+      await expect(dialog).toBeVisible();
+      await page.mouse.click(3, 3);
+      await expect(dialog).toHaveCount(0);
+      await expect(sheet).toBeVisible();
+
+      await email.click();
+      await page.getByTestId('receipt-email-address').fill('sam@example.com');
+      await page.getByTestId('receipt-email-send').dblclick();
+      await expect(dialog).toHaveCount(0);
+      const sent = page.getByTestId('receipt-email-sent');
+      await expect(sent).toHaveCount(1);
+      await expect(sent).toHaveText('Email sent');
+      await expect(page.getByTestId('receipt-email-send-count')).toHaveText('Sends: 1');
+    });
+  }
+});
+
+test.describe('ReceiptSheet email dialog height', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  for (const [width, height] of [[360, 480], [844, 390]] as const) {
+    test(`tall form fits at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/receipt-sheet?open=1&tall=1');
+      await page.getByTestId('receipt-email-button').click();
+      await page.getByTestId('receipt-email-address').fill('refused@example.com');
+      await page.getByTestId('receipt-email-send').click();
+      await expect(page.getByTestId('receipt-email-error')).toContainText('asked not to receive email receipts');
+      await expect(page.getByTestId('receipt-email-save-row')).toHaveCount(1);
+
+      await expect(async () => {
+        for (const id of ['receipt-email-send', 'receipt-email-cancel', 'receipt-email-dialog-close']) {
+          const box = await page.getByTestId(id).boundingBox();
+          expect(box).not.toBeNull();
+          expect(box!.x).toBeGreaterThanOrEqual(0);
+          expect(box!.y).toBeGreaterThanOrEqual(0);
+          expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+          expect(box!.y + box!.height).toBeLessThanOrEqual(height);
+        }
+        const dialog = await page.getByTestId('receipt-email-dialog').boundingBox();
+        expect(dialog).not.toBeNull();
+        expect(dialog!.height).toBeLessThanOrEqual(height);
+      }).toPass({ timeout: 5000 });
     });
   }
 });
@@ -270,24 +341,26 @@ test.describe('ReceiptSheet short windows', () => {
     });
   }
 
-  test('SW2 360x640', async ({ page }) => {
+  test('SW2 360x640: the email dialog leaves the preview its full height', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto('/pos/receipt-sheet?open=1');
     const body = page.getByTestId('receipt-body');
     const footer = page.getByTestId('receipt-footer');
-    const send = page.getByTestId('receipt-email-send');
+    const preview = page.getByTestId('receipt-preview');
+    const before = (await preview.boundingBox())!.height;
     await page.getByTestId('receipt-email-button').click();
+    for (const id of ['receipt-email-send', 'receipt-email-cancel', 'receipt-email-dialog-close']) {
+      await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+    }
     await expect(async () => {
-      const button = (await send.boundingBox())!;
-      const box = (await body.boundingBox())!;
-      expect(box.y + box.height - (button.y + button.height)).toBeGreaterThanOrEqual(4 - 0.5);
-      expect(button.y).toBeGreaterThanOrEqual((await body.boundingBox())!.y);
-      expect(button.y + button.height).toBeLessThanOrEqual((await footer.boundingBox())!.y);
-      expect((await page.getByTestId('receipt-preview').boundingBox())!.height).toBeGreaterThanOrEqual(127);
+      const height = (await preview.boundingBox())!.height;
+      expect(height).toBeGreaterThanOrEqual(127);
+      expect(Math.abs(height - before)).toBeLessThanOrEqual(1);
     }).toPass({ timeout: 5000 });
 
     await page.getByTestId('receipt-email-address').fill('sam@example.com');
-    await send.click();
+    await page.getByTestId('receipt-email-address').press('Enter');
+    await expect(page.getByTestId('receipt-email-dialog')).toHaveCount(0);
     await expect(async () => {
       const sent = (await page.getByTestId('receipt-email-sent').boundingBox())!;
       expect(sent.y).toBeGreaterThanOrEqual((await body.boundingBox())!.y);

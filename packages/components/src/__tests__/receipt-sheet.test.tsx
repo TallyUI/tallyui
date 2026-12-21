@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'react-native';
 import { PortalHost } from '@tallyui/primitives';
@@ -219,21 +219,189 @@ describe('ReceiptSheet', () => {
     expect(screen.queryByTestId('receipt-email-form')).toBeNull();
   });
 
-  it('with email, onEmail is not called, the button toggles the form, and each opening starts fresh', () => {
+  it('with email, onEmail is not called, Email Receipt opens the email dialog, Cancel closes it, and each opening starts fresh', () => {
     const onEmail = vi.fn();
-    setup({ onEmail, email: { defaultAddress: 'jo@shop.co', saveToCustomer: true, onSend: vi.fn() } });
+    const { onOpenChange } = setup({ onEmail, email: { defaultAddress: 'jo@shop.co', saveToCustomer: true, onSend: vi.fn() } });
     openForm();
     typeAddress('ab.co');
     fireEvent.click(screen.getByTestId('receipt-email-save'));
     fireEvent.click(send());
     expect(screen.getByRole('alert')).toBeTruthy();
-    openForm();
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
     expect(screen.queryByTestId('receipt-email-form')).toBeNull();
+    expect(screen.getByTestId('receipt-dialog')).toBeTruthy();
+    expect(onOpenChange).not.toHaveBeenCalled();
     openForm();
     expect(address().value).toBe('jo@shop.co');
     expect(screen.getByTestId('receipt-email-save').getAttribute('aria-checked')).toBe('false');
     expect(screen.queryByTestId('receipt-email-error')).toBeNull();
     expect(onEmail).not.toHaveBeenCalled();
+  });
+
+  it("ED1: the form is drawn in its own dialog titled Email Receipt, outside the sheet's body", () => {
+    setup({ email: { onSend: vi.fn() } });
+    openForm();
+    const dialog = within(screen.getByTestId('receipt-email-dialog'));
+    expect(dialog.getByRole('heading', { name: 'Email Receipt' })).toBeTruthy();
+    const form = dialog.getByTestId('receipt-email-form');
+    expect(screen.getByTestId('receipt-body').contains(form)).toBe(false);
+    expect(dialog.getByTestId('receipt-email-send')).toBeTruthy();
+    expect(dialog.getByTestId('receipt-email-cancel').textContent).toBe('Cancel');
+    expect(dialog.getByTestId('receipt-email-dialog-close').getAttribute('aria-label')).toBe('Close');
+  });
+
+  it('ED2: Escape closes only the email dialog, and a second Escape closes the sheet', () => {
+    const { onOpenChange } = setup({ email: { onSend: vi.fn() } });
+    openForm();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+    expect(screen.getByTestId('receipt-dialog')).toBeTruthy();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('ED3: a refusal keeps the dialog open with the typed address', () => {
+    setup({ email: { onSend: () => 'Store email is off' } });
+    openForm();
+    typeAddress('sam@shop.co');
+    fireEvent.click(send());
+    expect(screen.getByRole('alert').textContent).toBe('Store email is off');
+    expect(screen.getByTestId('receipt-email-dialog')).toBeTruthy();
+    expect(address().value).toBe('sam@shop.co');
+    expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
+  });
+
+  it('ED4: two presses in one tick while onSend is pending call it once, then null closes the dialog and the line shows', async () => {
+    let resolve!: (value: null) => void;
+    const onSend = vi.fn(() => new Promise<null>((done) => { resolve = done; }));
+    setup({ email: { defaultAddress: 'sam@shop.co', onSend } });
+    openForm();
+    act(() => { fireEvent.click(send()); fireEvent.click(send()); });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    await act(async () => { resolve(null); });
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+    const line = screen.getByTestId('receipt-email-sent');
+    expect(line.textContent).toBe('Email sent');
+    expect(screen.getByTestId('receipt-body').contains(line)).toBe(true);
+  });
+
+  it('ED4b: a synchronous null with two presses in one tick sends once', () => {
+    const onSend = vi.fn(() => null);
+    setup({ email: { defaultAddress: 'sam@shop.co', onSend } });
+    openForm();
+    act(() => { fireEvent.click(send()); fireEvent.click(send()); });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+    expect(screen.getByTestId('receipt-email-sent').textContent).toBe('Email sent');
+  });
+
+  it('ED5: Cancel returns focus to Email Receipt', () => {
+    setup({ email: { onSend: vi.fn() } });
+    openForm();
+    expect(document.activeElement).toBe(address());
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
+    expect(document.activeElement).toBe(screen.getByTestId('receipt-email-button'));
+  });
+
+  it('ED6: Enter in the address field sends through the same guard', () => {
+    const onSend = vi.fn(() => null);
+    setup({ email: { defaultAddress: 'sam@shop.co', onSend } });
+    openForm();
+    act(() => { fireEvent.keyDown(address(), { key: 'Enter' }); fireEvent.click(send()); });
+    expect(onSend).toHaveBeenCalledExactlyOnceWith({ address: 'sam@shop.co', saveToCustomer: false });
+  });
+
+  it('ED6b: Enter alone in the address field sends once', () => {
+    const onSend = vi.fn(() => null);
+    setup({ email: { defaultAddress: 'sam@shop.co', onSend } });
+    openForm();
+    act(() => { fireEvent.keyDown(address(), { key: 'Enter' }); });
+    expect(onSend).toHaveBeenCalledExactlyOnceWith({ address: 'sam@shop.co', saveToCustomer: false });
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+  });
+
+  it('ED7: the dialog closes when email goes away, and stays closed when it comes back', () => {
+    const props = { templates: TEMPLATES, onPrint: vi.fn(), onOpenChange: vi.fn(), email: { onSend: vi.fn() } };
+    const { rerender } = render(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    openForm();
+    rerender(<><ReceiptSheet open {...props} email={undefined}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+    rerender(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
+  });
+
+  it('ED8: the dialog body scrolls between the pinned title and footer', () => {
+    setup({ email: { onSend: vi.fn() } });
+    openForm();
+    const dialog = within(screen.getByTestId('receipt-email-dialog'));
+    const scroll = dialog.getByTestId('receipt-email-scroll');
+    expect(scroll.contains(dialog.getByTestId('receipt-email-form'))).toBe(true);
+    expect(scroll.contains(dialog.getByTestId('receipt-email-send'))).toBe(false);
+    expect(scroll.contains(dialog.getByTestId('receipt-email-cancel'))).toBe(false);
+    expect(scroll.contains(dialog.getByRole('heading', { name: 'Email Receipt' }))).toBe(false);
+  });
+
+  it('ST1: a send from an earlier opening leaves the reopened dialog and its typed address alone', async () => {
+    let resolve!: (value: null) => void;
+    const onSend = vi.fn(() => new Promise<null>((done) => { resolve = done; }));
+    setup({ email: { defaultAddress: 'a@b.co', onSend } });
+    openForm();
+    fireEvent.click(send());
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
+    openForm();
+    typeAddress('second@shop.co');
+    await act(async () => { resolve(null); });
+    expect(screen.getByTestId('receipt-email-dialog')).toBeTruthy();
+    expect(address().value).toBe('second@shop.co');
+    expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
+  });
+
+  it('ST1b: that send, resolving with no dialog open, still shows the line', async () => {
+    let resolve!: (value: null) => void;
+    const onSend = vi.fn(() => new Promise<null>((done) => { resolve = done; }));
+    setup({ email: { defaultAddress: 'a@b.co', onSend } });
+    openForm();
+    fireEvent.click(send());
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
+    openForm();
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
+    await act(async () => { resolve(null); });
+    expect(screen.getByTestId('receipt-email-sent').textContent).toBe('Email sent');
+  });
+
+  it('ST2: a send from before the sheet closed draws nothing on the reopened sheet and leaves its dialog open', async () => {
+    let resolve!: (value: null) => void;
+    const onSend = vi.fn(() => new Promise<null>((done) => { resolve = done; }));
+    const props = { templates: TEMPLATES, onPrint: vi.fn(), onOpenChange: vi.fn(), email: { defaultAddress: 'a@b.co', onSend } };
+    const { rerender } = render(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    openForm();
+    fireEvent.click(send());
+    rerender(<><ReceiptSheet open={false} {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    rerender(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    openForm();
+    typeAddress('next@shop.co');
+    await act(async () => { resolve(null); });
+    expect(screen.getByTestId('receipt-email-dialog')).toBeTruthy();
+    expect(address().value).toBe('next@shop.co');
+    expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
+    expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
+  });
+
+  it('ST2b: a send from before the sheet closed, resolving on the reopened sheet with no dialog open, draws no line', async () => {
+    let resolve!: (value: null) => void;
+    const onSend = vi.fn(() => new Promise<null>((done) => { resolve = done; }));
+    const props = { templates: TEMPLATES, onPrint: vi.fn(), onOpenChange: vi.fn(), email: { defaultAddress: 'a@b.co', onSend } };
+    const { rerender } = render(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    openForm();
+    fireEvent.click(send());
+    rerender(<><ReceiptSheet open={false} {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    rerender(<><ReceiptSheet open {...props}><Text>Preview</Text></ReceiptSheet><PortalHost /></>);
+    await act(async () => { resolve(null); });
+    expect(screen.queryByTestId('receipt-email-sent')).toBeNull();
+    expect(screen.queryByTestId('receipt-email-dialog')).toBeNull();
   });
 
   it('closing the sheet closes the form', () => {
@@ -320,7 +488,7 @@ describe('email sent line', () => {
     expect(screen.getByTestId('receipt-email-form')).toBeTruthy();
     expect(address().value).toBe('jo@shop.co');
     expect(line()).toBeNull();
-    openForm();
+    fireEvent.click(screen.getByTestId('receipt-email-cancel'));
     expect(screen.queryByTestId('receipt-email-form')).toBeNull();
     expect(line()).toBeNull();
   });

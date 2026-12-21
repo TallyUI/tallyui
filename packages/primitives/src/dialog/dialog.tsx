@@ -180,14 +180,17 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     }
     if ((!open && !forceMount) || Platform.OS !== 'web' || typeof document === 'undefined') return;
     pushLayer(nativeID);
+    // Capture Escape before a focused react-native-web TextInput stops keydown, then stop it after closing so only one layer closes.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !isTopLayer(nativeID)) return;
       onEscapeKeyDownRef.current?.(event);
-      if (!event.defaultPrevented) onOpenChangeRef.current(false);
+      if (event.defaultPrevented) return;
+      onOpenChangeRef.current(false);
+      event.stopPropagation();
     };
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keydown', onKeyDown, true);
       removeLayer(nativeID);
     };
   }, [open, forceMount, nativeID]);
