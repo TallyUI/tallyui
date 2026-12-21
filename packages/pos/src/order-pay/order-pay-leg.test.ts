@@ -623,6 +623,14 @@ describe('order-pay leg', () => {
     await leg.open(input);
     getOrders.mockResolvedValue([paid('pos_cash')]);
     getOrders.mockResolvedValueOnce([order()]);
+    const readsBefore = journal.get.mock.calls.length;
+    let captured: OrderPayJournalEntry | undefined;
+    let answer!: (value: OrderPayJournalEntry | undefined) => void;
+    const pending = new Promise<OrderPayJournalEntry | undefined>(resolve => { answer = resolve; });
+    journal.get.mockImplementationOnce(() => {
+      captured = entries.get('sale');
+      return pending;
+    });
     let reconciled = false;
     leg.subscribe(state => {
       if (state.status !== 'not_paid' || reconciled) return;
@@ -630,8 +638,10 @@ describe('order-pay leg', () => {
       void leg.reconcile('sale', { tillPayments: [] });
     });
     await leg.returned();
+    answer(captured);
     await vi.advanceTimersByTimeAsync(0);
     expect(reconciled).toBe(true);
+    expect(journal.get).toHaveBeenCalledTimes(readsBefore);
     expect(getOrders).toHaveBeenCalledTimes(1);
     expect(leg.getState()).toEqual({ status: 'not_paid', attemptId: 'a1' });
     expect(entries.get('sale')).toMatchObject({ state: 'not_paid' });
@@ -686,5 +696,33 @@ describe('order-pay leg', () => {
     expect(journal.put).not.toHaveBeenCalled();
     expect(frame.show).not.toHaveBeenCalled();
     expect(leg.getState()).toEqual({ status: 'reading', attemptId: 'a1' });
+  });
+
+  it.each(['paid', 'not_paid'] as const)('T16 a listener that disposes during the settle publish stops the journal write: %s', async status => {
+    const { leg, journal } = setup(status === 'paid' ? paid('pos_cash') : order());
+    await leg.open(input);
+    leg.subscribe(state => {
+      if (state.status === status) leg.dispose();
+    });
+    await leg.returned();
+    expect(journal.put).not.toHaveBeenCalledWith(expect.objectContaining({ state: status }));
+  });
+
+  it('T17 a leg disposed while reading a refused order changes nothing', async () => {
+    const { leg, read, journal } = setup();
+    let answer!: (reading: OrderPayReading) => void;
+    const reading = new Promise<void>(started => {
+      read.mockImplementationOnce(() => new Promise(resolve => {
+        answer = resolve;
+        started();
+      }));
+    });
+    const opening = leg.open(input);
+    await reading;
+    leg.dispose();
+    answer({ status: 'refused', orderId: '42', reason: 'paid', orderStatus: 'processing' });
+    await opening;
+    expect(leg.getState()).toEqual({ status: 'reading', attemptId: 'a1' });
+    expect(journal.put).not.toHaveBeenCalled();
   });
 });
