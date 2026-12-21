@@ -25,6 +25,8 @@ export function CartLineStripGroup({ children }: { children: ReactNode | ((close
 export type CartLineStripProps = {
   /** The line's name, read in the Total, Edit and Remove buttons' accessible labels. */
   name: string;
+  /** The line's total as the row shows it, read in the Total button's accessible label after the name. */
+  amount?: string;
   /** Shows Edit beside Remove; pressing it closes the strip and calls this. */
   onEdit?: () => void;
   /** Called on Remove press or drag release, before the sweep. A returned string closes the strip and keeps the row. */
@@ -34,7 +36,7 @@ export type CartLineStripProps = {
 };
 
 /** A cart row with v2's hidden strip: pressing the row's Total slides a solid Remove in from the right over the price and total (the quantity and name stay in view), with Edit beside it when `onEdit` is given and, on web with a mouse, Close (on web, Escape and a press outside the buttons close it too). */
-export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
+export function CartLineStrip({ name, amount, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
   const group = useContext(OpenStrip);
   const exit = useContext(RowExit);
   const t = useT();
@@ -218,7 +220,8 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   // A peek retargeted mid-close keeps the spring's velocity: the strip is never right of rest, so no gap opens at the row's right edge.
   const shown = useRef(offset.interpolate({ inputRange: [-1, 0], outputRange: [-1, 0], extrapolateRight: 'clamp' })).current;
   const wrapTotal = (content: ReactNode) => <Pressable ref={total} testID="cart-line-total" accessibilityRole="button"
-    accessibilityLabel={t('pos_cart.edit_total_of', { name })} accessibilityState={{ expanded: open }} aria-expanded={open} className="justify-center"
+    accessibilityLabel={amount ? t('pos_cart.total_actions_amount', { name, amount }) : t('pos_cart.total_actions', { name })}
+    accessibilityState={{ expanded: open }} aria-expanded={open} className="justify-center"
     {...(Platform.OS === 'web' && { onKeyDown: (event: KeyboardEvent) => {
       if (event.key !== 'Enter' || event.target !== event.currentTarget || event.repeat || leaving.current) return;
       event.preventDefault();

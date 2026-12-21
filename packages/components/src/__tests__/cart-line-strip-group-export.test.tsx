@@ -26,8 +26,8 @@ describe('CartLineStripGroup public export', () => {
 
   it('X2: opening B closes A in the same group', () => {
     render(<CartLineStripGroup>{rows}</CartLineStripGroup>);
-    const totalA = screen.getByRole('button', { name: 'Edit total of A' });
-    const totalB = screen.getByRole('button', { name: 'Edit total of B' });
+    const totalA = screen.getByRole('button', { name: 'A, actions' });
+    const totalB = screen.getByRole('button', { name: 'B, actions' });
     fireEvent.click(totalA);
     expect(totalA.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(totalB);
@@ -38,7 +38,7 @@ describe('CartLineStripGroup public export', () => {
   it('X3: the function child can close the open strip', () => {
     let closeOpen!: () => void;
     render(<CartLineStripGroup>{(close) => { closeOpen = close; return rows; }}</CartLineStripGroup>);
-    const totalA = screen.getByRole('button', { name: 'Edit total of A' });
+    const totalA = screen.getByRole('button', { name: 'A, actions' });
     fireEvent.click(totalA);
     expect(totalA.getAttribute('aria-expanded')).toBe('true');
     act(closeOpen);

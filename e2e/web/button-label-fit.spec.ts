@@ -71,7 +71,7 @@ const rows: {
       await page.goto('/pos/sale-charges');
       await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
       const shirt = page.getByTestId('cart-line-row').filter({ hasText: 'Shirt' });
-      await shirt.getByRole('button', { name: 'Edit total of Shirt', exact: true }).click();
+      await shirt.getByRole('button', { name: /^Shirt, .+, actions$/ }).click();
       const actions = shirt.getByTestId('cart-line-strip-actions');
       const rowBox = (await shirt.boundingBox())!;
       await expect.poll(async () => {

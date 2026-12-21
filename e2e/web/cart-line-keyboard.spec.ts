@@ -16,7 +16,7 @@ test.describe('Cart line strip keyboard focus', () => {
 
   test('Enter focuses Edit and Escape returns to the Total', async ({ page }) => {
     const row = page.getByTestId('cart-fee-0');
-    const total = row.getByRole('button', { name: 'Edit total of Bag', exact: true });
+    const total = row.getByRole('button', { name: /^Bag, .+, actions$/ });
     await total.focus();
     await page.keyboard.press('Enter');
     await expect(row.getByRole('button', { name: 'Edit Bag', exact: true })).toBeFocused();
@@ -27,7 +27,7 @@ test.describe('Cart line strip keyboard focus', () => {
 
   test('Tab reaches Close and Enter returns to the Total', async ({ page }) => {
     const row = page.getByTestId('cart-fee-0');
-    const total = row.getByRole('button', { name: 'Edit total of Bag', exact: true });
+    const total = row.getByRole('button', { name: /^Bag, .+, actions$/ });
     await total.focus();
     await page.keyboard.press('Enter');
     await page.keyboard.press('Tab');
@@ -40,7 +40,7 @@ test.describe('Cart line strip keyboard focus', () => {
 
   test('Shift+Tab from a closed Total skips its own actions', async ({ page }) => {
     const row = page.getByTestId('cart-fee-0');
-    await row.getByRole('button', { name: 'Edit total of Bag', exact: true }).focus();
+    await row.getByRole('button', { name: /^Bag, .+, actions$/ }).focus();
     await page.keyboard.press('Shift+Tab');
     for (const id of ['cart-line-edit', 'cart-line-remove', 'cart-line-close']) {
       await expect(row.getByTestId(id)).not.toBeFocused();
@@ -49,7 +49,7 @@ test.describe('Cart line strip keyboard focus', () => {
 
   test('Enter on an open Total closes it and keeps focus there', async ({ page }) => {
     const row = page.getByTestId('cart-fee-0');
-    const total = row.getByRole('button', { name: 'Edit total of Bag', exact: true });
+    const total = row.getByRole('button', { name: /^Bag, .+, actions$/ });
     await total.focus();
     await page.keyboard.press('Enter');
     await expect(row.getByRole('button', { name: 'Edit Bag', exact: true })).toBeFocused();
@@ -62,7 +62,7 @@ test.describe('Cart line strip keyboard focus', () => {
 
   test('Enter on Edit closes the strip onto the Total', async ({ page }) => {
     const row = page.getByTestId('cart-fee-0');
-    const total = row.getByRole('button', { name: 'Edit total of Bag', exact: true });
+    const total = row.getByRole('button', { name: /^Bag, .+, actions$/ });
     await total.focus();
     await page.keyboard.press('Enter');
     await expect(row.getByRole('button', { name: 'Edit Bag', exact: true })).toBeFocused();
@@ -91,7 +91,7 @@ test('Enter opens the strip without scrolling the row, and Escape leaves it unsc
   const actions = (side: 'left' | 'right') => row.evaluate((node, edge) => node.querySelector('[data-testid="cart-line-strip-actions"]')!
     .getBoundingClientRect()[edge] + node.scrollLeft - node.getBoundingClientRect().right, side);
   await unmoved();
-  const total = row.getByRole('button', { name: 'Edit total of Shirt', exact: true });
+  const total = row.getByRole('button', { name: /^Shirt, .+, actions$/ });
   await total.focus();
   await page.keyboard.press('Enter');
   await expect(row.getByTestId('cart-line-edit').or(row.getByTestId('cart-line-remove')).first()).toBeFocused();

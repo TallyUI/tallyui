@@ -29,7 +29,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 async function remove(name: string) {
   await act(async () => {});
-  const total = screen.getByRole('button', { name: `Edit total of ${name}` });
+  const total = screen.getByRole('button', { name: new RegExp(`^${name}, .+, actions$`) });
   const row = total.closest<HTMLElement>('[data-testid="cart-line-row"]')!;
   const actions = within(row).getByTestId('cart-line-strip-actions');
   for (const [node, width] of [[row, 400], [actions, 160]] as const) {
@@ -89,7 +89,7 @@ it('P4: Undo during the sweep brings the strip home and allows another Remove', 
   const [offset] = vi.mocked(Animated.timing).mock.calls.find(([, config]) => config.toValue === -400)!;
   act(() => { sale.restore(onRemoved.mock.calls[0][0]); });
   expect(sale.order.lineItems).toEqual([shirt]);
-  expect(screen.getByRole('button', { name: 'Edit total of Shirt' }).getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByRole('button', { name: /^Shirt, .+, actions$/ }).getAttribute('aria-expanded')).toBe('false');
   expect(vi.mocked(Animated.spring).mock.calls.filter(([value]) => value === offset).at(-1)?.[1].toValue).toBe(0);
   await remove('Shirt');
   expect(sale.order.lineItems).toEqual([]);

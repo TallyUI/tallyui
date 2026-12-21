@@ -67,11 +67,11 @@ it('OR4: the charge strip reports the fee and shipping snapshots', { timeout: 20
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: amount } });
     click('Add to Cart');
   }
-  click('Edit total of Bag');
+  fireEvent.click(screen.getByRole('button', { name: /^Bag, .+, actions$/ }));
   click('Remove Bag');
   expect(onRemoved).toHaveBeenCalledTimes(1);
   expect(onRemoved.mock.calls[0][0]).toMatchObject({ kind: 'fee', item: { name: 'Bag' } });
-  click('Edit total of Delivery');
+  fireEvent.click(screen.getByRole('button', { name: /^Delivery, .+, actions$/ }));
   click('Remove Delivery');
   expect(onRemoved).toHaveBeenCalledTimes(2);
   expect(onRemoved.mock.calls[1][0]).toMatchObject({ kind: 'shipping', item: { name: 'Delivery' } });
@@ -84,7 +84,7 @@ it('OR5: refused line and fee removals do not notify', () => {
   act(() => { sale.add(blue, traits); sale.addFee({ name: 'Bag', amountMinor: 120 }); });
   click('Remove Shirt');
   expect(sale.order.lineItems[0].name).toBe('Shirt');
-  click('Edit total of Bag');
+  fireEvent.click(screen.getByRole('button', { name: /^Bag, .+, actions$/ }));
   click('Remove Bag');
   expect(sale.order.fees?.[0].name).toBe('Bag');
   expect(onRemoved).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ it('OR7: the product line strip reports the removed line once', () => {
   const onRemoved = vi.fn();
   render(<SaleHarness>{(sale) => <Cart sale={sale} onRemoved={onRemoved} />}</SaleHarness>);
   act(() => sale.add(blue, traits));
-  click('Edit total of Shirt');
+  fireEvent.click(screen.getByRole('button', { name: /^Shirt, .+, actions$/ }));
   const strip = within(screen.getByTestId('cart-line-strip-actions'));
   fireEvent.click(strip.getByRole('button', { name: 'Remove Shirt' }));
   expect(sale.order.lineItems).toEqual([]);

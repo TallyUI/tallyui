@@ -10,7 +10,7 @@ test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, isMobile: true });
   test('tapping the Total opens actions without Close', async ({ page }) => {
     expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matches)).toBe(false);
-    const total = page.getByRole('button', { name: 'Edit total of Shirt', exact: true });
+    const total = page.getByRole('button', { name: /^Shirt, .+, actions$/ });
     await total.tap();
     await expect(total).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('cart-line-remove')).toBeVisible();
@@ -21,7 +21,7 @@ test.describe('on a touch screen', () => {
 test.describe('with a mouse', () => {
   test('clicking the Total shows Close', async ({ page }) => {
     expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matches)).toBe(true);
-    await page.getByRole('button', { name: 'Edit total of Shirt', exact: true }).click();
+    await page.getByRole('button', { name: /^Shirt, .+, actions$/ }).click();
     await expect(page.getByRole('button', { name: 'Close actions for Shirt', exact: true })).toBeVisible();
   });
 });

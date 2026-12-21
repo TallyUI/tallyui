@@ -35,7 +35,7 @@ describe('Cart shipping method (D7)', { timeout: 20_000 }, () => {
   it('(h) editing the line changes its method and keeps its amount', () => {
     addShipping(shippingMethods, 'flat_rate');
     const { amountMinor } = sale.order.shipping![0];
-    click('Edit total of Delivery');
+    fireEvent.click(screen.getByRole('button', { name: /^Delivery, .+, actions$/ }));
     click('Edit Delivery');
     const form = within(screen.getByRole('group', { name: 'Edit Delivery' }));
     expect(form.getByTestId('charge-form-method').textContent).toBe('Flat rate');
@@ -56,7 +56,7 @@ describe('Cart shipping method (D7)', { timeout: 20_000 }, () => {
   it('M8: saving an untouched shipping line without a method keeps the same row', () => {
     addShipping(shippingMethods);
     const row = sale.order.shipping![0];
-    click('Edit total of Delivery');
+    fireEvent.click(screen.getByRole('button', { name: /^Delivery, .+, actions$/ }));
     click('Edit Delivery');
     click('Save');
     expect(sale.order.shipping![0]).toBe(row);

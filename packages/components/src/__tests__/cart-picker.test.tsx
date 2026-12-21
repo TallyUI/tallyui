@@ -39,7 +39,7 @@ const units = (id: string) => screen.getByTestId(`cart-line-${id}-pick-units`).t
 describe('Cart picker', () => {
   it('P1: without picker, the line and fee controls are unchanged', { timeout: 20_000 }, () => {
     setup();
-    for (const name of ['Decrease Shirt', 'Increase Shirt', 'Remove Shirt', 'Edit total of Bag', 'Split Shirt', 'Order discount', 'Add charge']) {
+    for (const name of ['Decrease Shirt', 'Increase Shirt', 'Remove Shirt', /^Bag, .+, actions$/, 'Split Shirt', 'Order discount', 'Add charge']) {
       expect(screen.getByRole('button', { name })).toBeTruthy();
     }
     expect(screen.getByRole('button', { name: /^Remove discount/ })).toBeTruthy();
@@ -52,7 +52,7 @@ describe('Cart picker', () => {
     pick({});
     expect(units(a)).toBe('0 of 3');
     expect(units(b)).toBe('0 of 1');
-    for (const name of ['Decrease Shirt', 'Increase Shirt', 'Remove Shirt', 'Order discount', 'Add charge', 'Edit total of Bag']) {
+    for (const name of ['Decrease Shirt', 'Increase Shirt', 'Remove Shirt', 'Order discount', 'Add charge', /^Bag, .+, actions$/]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
     expect(screen.queryByRole('button', { name: /^Remove discount/ })).toBeNull();
