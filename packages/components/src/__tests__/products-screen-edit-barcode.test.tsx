@@ -7,7 +7,7 @@ import { useT } from '../i18n';
 import { ProductTable } from '../product/product-table';
 import { productsScreenColumns, useProductsScreenColumns } from '../product/products-screen-columns';
 
-const doc = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{ id: 'grey', title: 'Grey', sku: 'GREY', barcode: '5012345678900',
+const doc = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{ id: 'grey', title: 'Grey', sku: 'GREY', barcode: '5012345678900' as string | null,
   prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
 const target = { productId: doc.id, variantId: 'grey' };
 const snapshot = { barcode: { value: '5012345678900' } };
@@ -30,11 +30,11 @@ function Table({ edit, items, barcode }: { edit?: ProductEditController; items: 
 const table = (edit?: ProductEditController, items = [doc], barcode: { readOnly?: boolean } = {}) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
   <Table edit={edit} items={items} barcode={barcode} />
 </ConnectorProvider>;
-function renderEditable(snapshot?: ProductEditSnapshot) {
+function renderEditable(snapshot?: ProductEditSnapshot, items = [doc]) {
   const { edit, states } = fakeController();
   if (snapshot) states.set(target.productId, { phase: 'open', snapshot, notice: null });
-  const { rerender } = render(table(edit));
-  return { edit, setCell(cell: ProductEditCell) { states.set(target.productId, cell); rerender(table(edit)); } };
+  const { rerender } = render(table(edit, items));
+  return { edit, setCell(cell: ProductEditCell) { states.set(target.productId, cell); rerender(table(edit, items)); } };
 }
 const row = () => within(screen.getByTestId('product-row-tracked'));
 const input = () => row().getByRole<HTMLInputElement>('textbox', { name: 'Barcode' });
@@ -143,5 +143,53 @@ describe('Products screen inline barcode editing', () => {
     expect(cell.getByTestId('product-edit-locked')).toBeTruthy();
     expect(row().queryByRole('textbox', { name: 'Barcode' })).toBeNull();
     expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('B11 focus then blur without typing writes nothing, even for an untrimmed or empty stored barcode', () => {
+    const { edit } = renderEditable({ barcode: { value: ' ABC ' } });
+    fireEvent.focus(input());
+    fireEvent.blur(input());
+    expect(edit.commit).not.toHaveBeenCalled();
+    expect(input().value).toBe(' ABC ');
+
+    cleanup();
+    const second = renderEditable({ barcode: { value: '' } });
+    fireEvent.focus(input());
+    fireEvent.blur(input());
+    expect(second.edit.commit).not.toHaveBeenCalled();
+  });
+
+  it("B12 drops text typed during the read when the store's raw barcode differs from the display", () => {
+    const eanDoc = { ...doc, variants: [{ ...doc.variants[0], barcode: null, ean: '123' }] };
+    const { edit, setCell } = renderEditable(undefined, [eanDoc]);
+    fireEvent.focus(input());
+    setCell({ ...idle, phase: 'reading' });
+    expect(input().value).toBe('123');
+    change(input(), '1234');
+    fireEvent.blur(input());
+    setCell({ phase: 'open', snapshot: { barcode: { value: null } }, notice: null });
+    expect(edit.commit).not.toHaveBeenCalled();
+    expect(input().value).toBe('');
+  });
+
+  it("B13 keeps text typed during the read when the store's barcode equals the display", () => {
+    const { edit, setCell } = renderEditable();
+    fireEvent.focus(input());
+    setCell({ ...idle, phase: 'reading' });
+    change(input(), '5012345678901');
+    setCell({ phase: 'open', snapshot, notice: null });
+    expect(input().value).toBe('5012345678901');
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('B14 a blur queued during the read sends the typed barcode once the snapshot opens', () => {
+    const { edit, setCell } = renderEditable();
+    fireEvent.focus(input());
+    setCell({ ...idle, phase: 'reading' });
+    change(input(), '5012345678901');
+    fireEvent.blur(input());
+    expect(edit.commit).not.toHaveBeenCalled();
+    setCell({ phase: 'open', snapshot, notice: null });
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'barcode', '5012345678901');
   });
 });

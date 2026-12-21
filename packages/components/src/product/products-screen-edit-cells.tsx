@@ -53,13 +53,15 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
   const cell = edit && target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
   const [text, setText] = useState('');
-  const [typedDuringRead, setTypedDuringRead] = useState(false);
+  const [readDisplay, setReadDisplay] = useState<string | null>(null);
+  const typedDuringRead = readDisplay !== null;
+  const keepTyped = readDisplay === (snapshot?.barcode?.value ?? '');
   const [commitQueued, setCommitQueued] = useState(false);
-  const latest = useRef({ typedDuringRead, commit, snapshot });
-  useEffect(() => { latest.current = { typedDuringRead, commit, snapshot }; });
+  const latest = useRef({ keepTyped, commit, snapshot });
+  useEffect(() => { latest.current = { keepTyped, commit, snapshot }; });
   useEffect(() => {
-    if (latest.current.typedDuringRead) setTypedDuringRead(false);
-    else setText(snapshot?.barcode?.value ?? '');
+    setReadDisplay(null);
+    if (!latest.current.keepTyped) setText(snapshot?.barcode?.value ?? '');
   }, [snapshot]);
   useEffect(() => {
     if (cell?.notice?.kind === 'refused' && cell.notice.field === 'barcode') {
@@ -67,8 +69,11 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
     }
   }, [cell?.notice]);
   useEffect(() => {
-    if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
-    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
+    if (commitQueued && cell?.phase === 'open') {
+      setCommitQueued(false);
+      if (latest.current.keepTyped) latest.current.commit();
+    }
+    if (cell?.phase === 'idle') { setCommitQueued(false); setReadDisplay(null); }
   }, [cell?.phase, commitQueued]);
 
   const plain = <Text testID="product-barcode" numberOfLines={1}>{display || '—'}</Text>;
@@ -79,6 +84,7 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
   }
   function commit() {
     if (!edit || !target || cell?.phase !== 'open' || !snapshot?.barcode) return;
+    if (text === (snapshot.barcode.value ?? '')) return;
     const next = text.trim() === '' ? null : text.trim();
     setText(next ?? '');
     if (next !== snapshot.barcode.value) edit.commit(target, 'barcode', next);
@@ -96,7 +102,7 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
       onChangeText={(next) => {
         if (cell.phase !== 'open' && cell.phase !== 'reading') return;
         setText(next);
-        if (cell.phase === 'reading') setTypedDuringRead(true);
+        if (cell.phase === 'reading' && !typedDuringRead) setReadDisplay(display ?? '');
       }} />}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {cell.notice?.field === 'barcode' ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
