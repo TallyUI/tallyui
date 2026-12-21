@@ -97,6 +97,19 @@ test.describe('Phone 360', () => {
     await expect(tee.getByTestId('product-price-range')).toHaveAttribute('aria-label', '€25.00 – €28.00');
     await expect(tee).not.toContainText('from');
   });
+
+  test("(PHONE-SALE-TAG) at 360 the mug's row shows its struck regular price before the price, and its sub line is not clipped", async ({ page }) => {
+    await expect(page.getByTestId('product-table-list')).toBeVisible();
+    const mug = page.getByTestId('product-row-mug');
+    const regular = mug.getByText('€12.00', { exact: true });
+    await expect(regular).toBeVisible();
+    await expect(regular).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(mug.locator('[aria-label="€9.00 (was €12.00)"]')).toHaveCount(1);
+    await expect(mug).not.toContainText('was');
+    const sub = mug.getByTestId('product-list-sub');
+    await expect(sub).toHaveText('MUG · Kitchen, Gifts');
+    expect(await sub.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
 });
 
 test.describe('Phone', () => {

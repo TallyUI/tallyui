@@ -414,6 +414,37 @@ describe('ProductPrice', () => {
       );
       expect(screen.getByText('(was $599.99)')).toBeDefined();
     });
+
+    it('PW3: wasStyle="tag" draws the struck regular price first, without the was words', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('woo')}>
+          <ProductPrice doc={saleDoc} wasStyle="tag" />
+        </ConnectorProvider>
+      );
+      expect(screen.getByText('$599.99').style.textDecoration).toContain('line-through');
+      expect(screen.getByLabelText('$499.99 (was $599.99)').textContent).toBe('$599.99 $499.99');
+      expect(screen.queryByText(/\(was/)).toBeNull();
+    });
+
+    it('PW4: wasStyle="tag" keeps a caller\'s aria-label', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('woo')}>
+          <ProductPrice doc={saleDoc} wasStyle="tag" aria-label="Sale price" />
+        </ConnectorProvider>
+      );
+      expect(screen.getByLabelText('Sale price')).toBeDefined();
+      expect(screen.queryByLabelText('$499.99 (was $599.99)')).toBeNull();
+    });
+
+    it('PW5: showWas={false} wins over wasStyle="tag"', () => {
+      render(
+        <ConnectorProvider connector={createTestConnector('woo')}>
+          <ProductPrice doc={saleDoc} showWas={false} wasStyle="tag" />
+        </ConnectorProvider>
+      );
+      expect(screen.getByText('$499.99')).toBeDefined();
+      expect(screen.queryByText('$599.99')).toBeNull();
+    });
   });
   // v2 tile-words.tsx: the "from" words are their own small muted Text beside the price.
   const rangeDoc = {

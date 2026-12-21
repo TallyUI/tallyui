@@ -499,12 +499,13 @@ describe('ProductTable loading', () => {
 });
 
 describe('ProductTable phone row price', () => {
-  it('PHONE-ROW-WAS-PRICE: a phone row draws only the sale price, without the was price', () => {
+  it('PHONE-ROW-SALE-TAG: a phone row draws the struck regular price before the sale price, without the was words', () => {
     render(table({ layout: 'list' }));
     const row = screen.getByTestId('product-row-2');
-    expect(row.textContent).toMatch(/5\.00/);
-    expect(row.textContent).not.toMatch(/20\.00/);
+    expect(within(row).getByText('$20.00').style.textDecoration).toContain('line-through');
+    expect(row.textContent).toMatch(/\$20\.00 \$5\.00/);
     expect(row.textContent).not.toMatch(/was/);
+    expect(within(row).getByLabelText('$5.00 (was $20.00)')).toBeDefined();
   });
 
   it('PHONE-ROW-WAS-PRICE: the table Price column still draws the was price', () => {

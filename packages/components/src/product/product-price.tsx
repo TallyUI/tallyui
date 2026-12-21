@@ -44,6 +44,8 @@ export interface ProductPriceProps extends Omit<TextProps, 'children'> {
   formatFrom?: (price: string) => string;
   /** Show the price a sale replaces, struck through. Default true. False renders an on-sale price like a regular one. */
   showWas?: boolean;
+  /** Show the struck regular price after the sale price with 'words' (default) or before it as a compact 'tag'. */
+  wasStyle?: 'words' | 'tag';
   /** The no-price dash keeps its muted colour. */
   className?: string;
 }
@@ -59,7 +61,7 @@ export interface ProductPriceProps extends Omit<TextProps, 'children'> {
  * <ProductPrice doc={productDocument} currency="EUR" />
  * ```
  */
-export function ProductPrice({ doc, currency, locale, currencySymbol = '$', className, showFromPrice = true, variantPrices = 'from', rangeSeparator = PRICE_RANGE_SEPARATOR, fromLabel, formatFrom, showWas = true, ...textProps }: ProductPriceProps) {
+export function ProductPrice({ doc, currency, locale, currencySymbol = '$', className, showFromPrice = true, variantPrices = 'from', rangeSeparator = PRICE_RANGE_SEPARATOR, fromLabel, formatFrom, showWas = true, wasStyle = 'words', ...textProps }: ProductPriceProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
   const { getPrices, getVariants } = useProductTraits();
@@ -127,6 +129,21 @@ export function ProductPrice({ doc, currency, locale, currencySymbol = '$', clas
   }
 
   if (resolved.was && showWas) {
+    if (wasStyle === 'tag') {
+      const current = format(resolved.current);
+      const was = format(resolved.was);
+      return (
+        <Text
+          className={cn('text-sm font-semibold text-sale', className)}
+          {...textProps}
+          aria-label={textProps['aria-label'] ?? textProps.accessibilityLabel ?? `${current} ${t('pos_products.was_price', { price: was })}`}
+          style={[{ fontVariant: ['tabular-nums'] }, textProps.style]}
+        >
+          <Text className="text-xs font-normal text-muted-foreground line-through" style={{ textDecorationLine: 'line-through' }}>{was}</Text>{' '}
+          {current}
+        </Text>
+      );
+    }
     return (
       <Text
         className={cn('text-sm font-semibold text-sale', className)}

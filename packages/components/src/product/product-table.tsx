@@ -246,9 +246,9 @@ export function ProductTable({
                   ) : image}
                   trailing={<>
                     {traits ? <View className="items-end gap-1">
-                      {/* v2's Products row (products/row.tsx) draws only the current price; the struck was price stays in the table's Price column. */}
+                      {/* v2's table money row: the struck regular price, small and muted, then the price (tiles/tile-words.tsx moneyRow); the wide Price column keeps "(was …)". */}
                       <ProductPrice doc={item} currencySymbol={currencySymbol} className="font-normal text-foreground"
-                        showWas={false}
+                        wasStyle="tag"
                         {...(listVariantPrices === 'range' ? { variantPrices: listVariantPrices, rangeSeparator: PHONE_PRICE_RANGE_SEPARATOR } : {})} />
                       <ProductStockBadge doc={item} showQuantity showAsOf={false} />
                     </View> : null}
