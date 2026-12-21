@@ -125,6 +125,12 @@ it('leaves excluded sales out of held cash and never books an already counted sa
   expect(await bookHeldOrderPay(counted, 's2', sessions)).toBe(counted);
 });
 
+it("never holds or books a late sale's own till cash", async () => {
+  const late: PosOrder = { ...order, lateSessionId: 's0', payments: [{ id: 'till', method: 'cash', amountMinor: 1000 }] };
+  expect(heldOrderPayCashMinor([late])).toBe(0);
+  expect(await bookHeldOrderPay(late, 's2', sessions)).toBe(late);
+});
+
 it('applies a sessions-off record with no session', async () => {
   const result = applyOrderPayRecord({ ...order, sessionId: undefined }, {
     ...record, sessionId: undefined, registerId: undefined, drawerMinor: 0, payments: [{ ...cod, drawer: false }, stripe],
