@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { TextInput } from 'react-native';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { Dimensions, TextInput } from 'react-native';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import * as Dialog from '../dialog';
 import * as Popover from '../popover';
@@ -24,6 +24,30 @@ describe('Popover', () => {
         </Popover.Root>
       </div>
     );
+
+  it('re-measures the trigger on a window size change while open, and stops listening on close', ({ onTestFinished }) => {
+    const remove = vi.fn();
+    let change!: () => void;
+    const listener = vi.spyOn(Dimensions, 'addEventListener').mockImplementation((_type, handler) => {
+      change = () => handler({ window: Dimensions.get('window'), screen: Dimensions.get('screen') });
+      return { remove } as unknown as ReturnType<typeof Dimensions.addEventListener>;
+    });
+    onTestFinished(() => listener.mockRestore());
+
+    renderPopover();
+    const trigger = screen.getByTestId('trigger');
+    const measureInWindow = vi.fn();
+    Object.assign(trigger, { measureInWindow });
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('content')).toBeTruthy();
+    const before = measureInWindow.mock.calls.length;
+
+    act(change);
+    expect(measureInWindow.mock.calls.length).toBeGreaterThan(before);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(remove).toHaveBeenCalled();
+  });
 
   it('is closed by default', () => {
     renderPopover();

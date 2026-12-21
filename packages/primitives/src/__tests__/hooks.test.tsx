@@ -1,8 +1,9 @@
-import { renderHook, act } from '@testing-library/react';
+import * as React from 'react';
+import { render, renderHook, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { Dimensions, type View } from 'react-native';
+import { Dimensions, View } from 'react-native';
 import { useControllableState, useRelativePosition } from '../hooks';
-import { measureTrigger } from '../hooks/measure-trigger';
+import { measureTrigger, useRemeasureOnResize } from '../hooks/measure-trigger';
 
 describe('useControllableState', () => {
   it('works in uncontrolled mode with defaultProp', () => {
@@ -185,5 +186,77 @@ describe('measureTrigger', () => {
 
     expect(onMeasure).toHaveBeenCalledWith({ pageX: 10, pageY: 20, width: 30, height: 40 });
     expect(measure).not.toHaveBeenCalled();
+  });
+});
+
+describe('useRemeasureOnResize', () => {
+  let change: () => void;
+  const remove = vi.fn();
+  const onMeasure = vi.fn();
+
+  beforeEach(() => {
+    remove.mockClear();
+    onMeasure.mockClear();
+    vi.spyOn(Dimensions, 'addEventListener').mockImplementation((_type, handler) => {
+      change = () => handler({ window: Dimensions.get('window'), screen: Dimensions.get('screen') });
+      return { remove } as unknown as ReturnType<typeof Dimensions.addEventListener>;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function Harness({ open }: { open: boolean }) {
+    const ref = React.useRef<View>(null);
+    useRemeasureOnResize(open, () => ref.current, onMeasure);
+    return <View ref={ref} testID="trigger" />;
+  }
+
+  it('H1: does not subscribe while closed', () => {
+    render(<Harness open={false} />);
+    expect(Dimensions.addEventListener).not.toHaveBeenCalled();
+  });
+
+  it('H2: measures the new trigger box on each change while open', () => {
+    const { getByTestId, rerender } = render(<Harness open={false} />);
+    const measureInWindow = vi.fn()
+      .mockImplementationOnce((cb) => cb(10, 20, 30, 40))
+      .mockImplementationOnce((cb) => cb(50, 60, 70, 80));
+    Object.assign(getByTestId('trigger'), { measureInWindow });
+    rerender(<Harness open />);
+    expect(Dimensions.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
+    expect(measureInWindow).not.toHaveBeenCalled();
+
+    act(change);
+    expect(onMeasure).toHaveBeenCalledWith({ pageX: 10, pageY: 20, width: 30, height: 40 });
+    act(change);
+    expect(measureInWindow).toHaveBeenCalledTimes(2);
+    expect(onMeasure).toHaveBeenLastCalledWith({ pageX: 50, pageY: 60, width: 70, height: 80 });
+  });
+
+  it('H3: removes the listener on close and ignores a late change', () => {
+    const { getByTestId, rerender } = render(<Harness open />);
+    const measureInWindow = vi.fn();
+    Object.assign(getByTestId('trigger'), { measureInWindow });
+    rerender(<Harness open={false} />);
+    expect(remove).toHaveBeenCalledTimes(1);
+    act(change);
+    expect(measureInWindow).not.toHaveBeenCalled();
+  });
+
+  it('H4: removes the listener when unmounted while open', () => {
+    const { unmount } = render(<Harness open />);
+    unmount();
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('H5: adds and removes one listener per open', () => {
+    const { rerender } = render(<Harness open />);
+    rerender(<Harness open={false} />);
+    rerender(<Harness open />);
+    expect(Dimensions.addEventListener).toHaveBeenCalledTimes(2);
+    rerender(<Harness open={false} />);
+    expect(remove).toHaveBeenCalledTimes(2);
   });
 });

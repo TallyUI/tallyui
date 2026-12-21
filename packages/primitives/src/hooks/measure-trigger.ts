@@ -1,4 +1,5 @@
-import { Platform, type View } from 'react-native';
+import * as React from 'react';
+import { Dimensions, Platform, type View } from 'react-native';
 import type { LayoutPosition } from './use-relative-position';
 
 // On web, react-native-web's `measure()` sums offsetLeft/offsetTop along the
@@ -11,4 +12,26 @@ export function measureTrigger(node: View | null, onMeasure: (position: LayoutPo
     return;
   }
   node?.measure?.((_x, _y, width, height, pageX, pageY) => onMeasure({ pageX, pageY, width, height }));
+}
+
+// Measure in a layout effect because a breakpoint re-render can move the trigger in the same commit.
+export function useRemeasureOnResize(
+  open: boolean,
+  getNode: () => View | null,
+  onMeasure: (position: LayoutPosition) => void
+): void {
+  const [count, setCount] = React.useState(0);
+  const latest = React.useRef({ open, getNode, onMeasure });
+  latest.current = { open, getNode, onMeasure };
+
+  React.useEffect(() => {
+    if (!open) return;
+    const subscription = Dimensions.addEventListener('change', () => setCount((n) => n + 1));
+    return () => subscription.remove();
+  }, [open]);
+
+  React.useLayoutEffect(() => {
+    const { open, getNode, onMeasure } = latest.current;
+    if (count > 0 && open) measureTrigger(getNode(), onMeasure);
+  }, [count]);
 }

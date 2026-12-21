@@ -1,5 +1,5 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { Platform } from 'react-native';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Dimensions, Platform } from 'react-native';
 import { describe, it, expect, vi } from 'vitest';
 import * as Select from '../select';
 import * as Dialog from '../dialog';
@@ -27,6 +27,30 @@ describe('Select', () => {
         </Select.Root>
       </div>
     );
+
+  it('re-measures the trigger on a window size change while open, and stops listening on close', ({ onTestFinished }) => {
+    const remove = vi.fn();
+    let change!: () => void;
+    const listener = vi.spyOn(Dimensions, 'addEventListener').mockImplementation((_type, handler) => {
+      change = () => handler({ window: Dimensions.get('window'), screen: Dimensions.get('screen') });
+      return { remove } as unknown as ReturnType<typeof Dimensions.addEventListener>;
+    });
+    onTestFinished(() => listener.mockRestore());
+
+    renderSelect();
+    const trigger = screen.getByTestId('trigger');
+    const measureInWindow = vi.fn();
+    Object.assign(trigger, { measureInWindow });
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('content')).toBeTruthy();
+    const before = measureInWindow.mock.calls.length;
+
+    act(change);
+    expect(measureInWindow.mock.calls.length).toBeGreaterThan(before);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(remove).toHaveBeenCalled();
+  });
 
   it('shows placeholder when no value selected', () => {
     renderSelect();

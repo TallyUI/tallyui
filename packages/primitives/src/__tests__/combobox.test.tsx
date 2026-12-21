@@ -1,5 +1,5 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { Pressable, View } from 'react-native';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Dimensions, Pressable, View } from 'react-native';
 import { describe, it, expect, vi } from 'vitest';
 import * as Combobox from '../combobox';
 import { PortalHost } from '../portal';
@@ -377,6 +377,39 @@ describe('Combobox', () => {
   // -------------------------------------------------------------------------
 
   describe('positioning', () => {
+    it('re-measures the trigger on a window size change while open, and stops listening on close', async ({ onTestFinished }) => {
+      const remove = vi.fn();
+      let change!: () => void;
+      const listener = vi.spyOn(Dimensions, 'addEventListener').mockImplementation((_type, handler) => {
+        change = () => handler({ window: Dimensions.get('window'), screen: Dimensions.get('screen') });
+        return { remove } as unknown as ReturnType<typeof Dimensions.addEventListener>;
+      });
+      onTestFinished(() => listener.mockRestore());
+
+      renderCombobox();
+      const trigger = screen.getByTestId('trigger');
+      let width = 200;
+      const measureInWindow = vi.fn((cb: (x: number, y: number, width: number, height: number) => void) =>
+        cb(10, 20, width, 40)
+      );
+      Object.assign(trigger, { measureInWindow });
+      fireEvent.click(trigger);
+      await waitFor(() => {
+        expect(getComputedStyle(screen.getByTestId('content')).minWidth).toBe('200px');
+      });
+      width = 260;
+      const before = measureInWindow.mock.calls.length;
+
+      act(change);
+      expect(measureInWindow.mock.calls.length).toBeGreaterThan(before);
+      await waitFor(() => {
+        expect(getComputedStyle(screen.getByTestId('content')).minWidth).toBe('260px');
+      });
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(remove).toHaveBeenCalled();
+    });
+
     it('on web measures the Trigger, not the Input, when it opens', () => {
       renderCombobox();
       const trigger = screen.getByTestId('trigger');
