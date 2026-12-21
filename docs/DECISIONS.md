@@ -8375,7 +8375,9 @@ interface OrderCreatePayload {
   - Ruling C (Front desk, 21 Dec 2026): cash the page took books to the session open when the till learns of it,
     like refunds (ADR-080 am. 5). With no session open it is held as unknown, shown as such, and booked to the next
     session that opens; never dropped, never booked to a closed session. This supersedes the PR 2 vet's P3-b note,
-    which would have applied it by the ADR-032 late-session rule.
+    which would have applied it by the ADR-032 late-session rule. A page payment carries no session of its own: it
+    counts in its order's, and the order gets that only through `stampSession`, because the closure and the live view
+    select orders by `order.sessionId`. Held is therefore page cash on an order with no session, a late sale included.
   - Ruling D (Front desk, 21 Dec 2026): when the store's total differs from the till's, no payment is recorded and
     the sale is marked 'the store total differs'. Only a store read clears the mark, after which the till shows the
     store's figures. The till never completes or prints such a sale from its own total.
