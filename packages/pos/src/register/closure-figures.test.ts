@@ -10,7 +10,7 @@ const withBreakdowns = (overrides: Record<string, unknown>) => ({ breakdowns: { 
 
 it('reads a closure writeClosure wrote', () => {
   expect(closureFigures(withBreakdowns({ items_sold: 6, discount_minor: 150, discount_count: 1 }))).toEqual({
-    discardedParkedSales: [],
+    discardedParkedSales: [], heldOutSales: [],
     openingFloat: { expectedMinor: 10000, countedMinor: 10000, varianceMinor: 0 },
     paymentMethods: [
       { id: 'cash', salesMinor: 13000, refundsMinor: 5000 },
@@ -31,14 +31,14 @@ it('reads a closure writeClosure wrote', () => {
 // none of its money is read, its counts and cashiers are.
 it('reads a closure adopted from the store', () => {
   expect(closureFigures(closureFixture.closure)).toEqual({
-    discardedParkedSales: [],
+    discardedParkedSales: [], heldOutSales: [],
     openingFloat: {}, paymentMethods: [], taxRates: [], movements: [],
     transactionCount: 12, refundCount: 2,
     cashiers: [{ id: '1', name: 'Alex' }],
     taxRoundingMixed: false, taxIncludesStorePaid: false,
   });
   expect(closureFigures({ breakdowns: {} })).toEqual({
-    discardedParkedSales: [],
+    discardedParkedSales: [], heldOutSales: [],
     openingFloat: {}, paymentMethods: [], taxRates: [], movements: [], cashiers: [],
     taxRoundingMixed: false, taxIncludesStorePaid: false,
   });
@@ -76,6 +76,30 @@ it('F1: reads discarded sale details, dropping missing ids and non-integer metho
       approvedByName: 'Sam', discardedAt: '10:00', reason: 'Cancelled', unreadable: true, currency: 'USD' },
   ]);
   expect(closureFigures({ breakdowns: {} }).discardedParkedSales).toEqual([]);
+});
+
+it.each([{}, { amount_minor: null }, { amount_minor: 1.5 }, { amount_minor: 0 }, { amount_minor: -1 }])(
+  '12 unbooked omits held cash without a positive whole amount %j', (summary) => {
+    expect(closureFigures(withBreakdowns({ held_cash_not_in_sales: summary }))).not.toHaveProperty('heldCashNotInSales');
+  },
+);
+
+it('19 held out reads only sales with an id and whole amounts', () => {
+  const entry = { sale_id: 'local', store_order_id: '42', amount_minor: 600, cash_minor: 600, currency: 'EUR',
+    confirmed_by: '7', confirmed_by_name: 'Pat', confirmed_at: '2026-12-21T11:00:00Z' };
+  for (const breakdowns of [{}, { held_out_sales: null }, { held_out_sales: entry }, { held_out_sales: 'bad' }]) {
+    expect(closureFigures({ breakdowns }).heldOutSales).toStrictEqual([]);
+  }
+  const held_out_sales = [
+    null, {}, entry, { ...entry, amount_minor: 600.5 }, { ...entry, cash_minor: 1.5 },
+    { amount_minor: 600, cash_minor: 600 }, { ...entry, sale_id: '' }, { ...entry, cash_minor: null },
+    { sale_id: 'other', store_order_id: null, amount_minor: 1000, cash_minor: 600 },
+  ];
+  expect(closureFigures({ breakdowns: { held_out_sales } }).heldOutSales).toStrictEqual([
+    { saleId: 'local', storeOrderId: '42', amountMinor: 600, cashMinor: 600, currency: 'EUR',
+      confirmedBy: '7', confirmedByName: 'Pat', confirmedAt: entry.confirmed_at },
+    { saleId: 'other', amountMinor: 1000, cashMinor: 600 },
+  ]);
 });
 
 it('G3: reads the frozen count and amount of refunds owed', () => {

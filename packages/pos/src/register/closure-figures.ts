@@ -21,6 +21,9 @@ export type ClosureFigures = {
   refundCount?: number;
   cardsToCheck?: { count: number; amountMinor: number };
   terminalRefundsOwed?: { count: number; amountMinor: number };
+  heldCashNotInSales?: { amountMinor: number; orderIds: string[] };
+  heldOutSales: { saleId: string; storeOrderId?: string; amountMinor: number; cashMinor: number; currency?: string;
+    confirmedBy?: string; confirmedByName?: string; confirmedAt?: string }[];
   discardedParkedSales: { draftId: string; parkedAt?: string; customer?: string; totalMinor?: number; byMethod: Record<string, number>;
     approvedBy?: string; approvedByName?: string; discardedAt?: string; reason?: string; unreadable: boolean; currency?: string }[];
   cashiers: { id: string; name: string }[];
@@ -55,6 +58,8 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
   const amountMinor = integer(cards?.amount_minor);
   const owed = record(b.terminal_refunds_owed);
   const [owedCount, owedMinor] = [integer(owed?.count), integer(owed?.amount_minor)];
+  const held = record(b.held_cash_not_in_sales);
+  const heldMinor = integer(held?.amount_minor);
   const paymentMethods = entries(b.payment_methods).flatMap(([id, entry]) => {
     const salesMinor = integer(entry.sales_minor);
     const refundsMinor = integer(entry.refunds_minor);
@@ -89,6 +94,17 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
       drawerCountMinor: integer(float.drawer_count_minor), heldMinor: integer(float.held_minor),
     }),
     paymentMethods, taxRates, movements,
+    heldOutSales: list(b.held_out_sales).flatMap((value) => {
+      const entry = record(value);
+      const saleId = text(entry?.sale_id);
+      const amountMinor = integer(entry?.amount_minor);
+      const cashMinor = integer(entry?.cash_minor);
+      if (!entry || !saleId || amountMinor === undefined || cashMinor === undefined) return [];
+      return [{ saleId, amountMinor, cashMinor, ...known({
+        storeOrderId: text(entry.store_order_id), currency: text(entry.currency), confirmedBy: text(entry.confirmed_by),
+        confirmedByName: text(entry.confirmed_by_name), confirmedAt: text(entry.confirmed_at),
+      }) }];
+    }),
     discardedParkedSales: list(b.discarded_parked_sales).flatMap((value) => {
       const entry = record(value);
       const draftId = text(entry?.draft_id);
@@ -105,6 +121,9 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
     }),
     ...(count !== undefined && count > 0 && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor } } : {}),
     ...(owedCount !== undefined && owedCount > 0 && owedMinor !== undefined ? { terminalRefundsOwed: { count: owedCount, amountMinor: owedMinor } } : {}),
+    ...(heldMinor !== undefined && heldMinor > 0 ? { heldCashNotInSales: {
+      amountMinor: heldMinor, orderIds: list(held?.order_ids).filter((id) => typeof id === 'string'),
+    } } : {}),
     ...known({ transactionCount: integer(b.transaction_count), refundCount: integer(b.refund_count) }),
     ...known({ itemsSold: integer(b.items_sold) }),
     ...(discountMinor !== undefined && discountCount !== undefined ? { discountMinor, discountCount } : {}),

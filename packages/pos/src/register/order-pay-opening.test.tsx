@@ -8,18 +8,20 @@ import type { OrderPayRecord } from '../order-pay/types';
 import { addPosOrderCollection } from '../pos-order/open';
 import type { PosOrder } from '../pos-order/types';
 import { readFresh } from '../rxdb';
+import { registerCommandCollection, type RegisterCommandCollection } from './register-commands';
 import { ensureRegister, readRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from './schemas';
 import {
-  closeSession, openSession, RegisterOpeningCountBelowHeldError, stampSession, writeClosure,
+  closeSession, openSession, RegisterOpeningCountBelowHeldError, RegisterPageSaleNotBookedError, stampSession, writeClosure,
   type CashMovementCollection, type ClosureCollection, type RegisterSessionCollection,
 } from './session-store';
 import { takingsByMethod } from './expected';
-import { RegisterHeldCashChangedError, RegisterPageSaleNotBookedError, RegisterSessionAlreadyOpenError, useRegisterSession } from './use-register-session';
+import { RegisterApprovalRequiredError, RegisterHeldCashChangedError, RegisterSessionAlreadyOpenError, useRegisterSession, type UseRegisterSessionOptions } from './use-register-session';
 
 let db: RxDatabase<{
   register_sessions: RegisterSessionCollection; cash_movements: CashMovementCollection;
   closures: ClosureCollection; pos_orders: RxCollection<PosOrder>;
+  register_commands: RegisterCommandCollection;
 }>;
 beforeEach(async () => {
   const created: RxDatabase = await createRxDatabase({
@@ -28,6 +30,7 @@ beforeEach(async () => {
   });
   await created.addCollections({
     register_sessions: registerSessionCreator(), cash_movements: { schema: cashMovementSchema }, closures: { schema: closureSchema },
+    register_commands: registerCommandCollection(),
   });
   await addPosOrderCollection(created);
   db = created as unknown as typeof db;
@@ -56,7 +59,7 @@ const input = {
 };
 
 async function close(sessionId: string, counted: number) {
-  const session = await closeSession(db.register_sessions, sessionId, { counted: { cash: counted } });
+  const session = await closeSession(db.register_sessions, sessionId, { counted: { cash: counted }, closedWithout: [] });
   const orders = await readFresh(db.pos_orders, { selector: { $or: [{ sessionId }, { toCheckSessionId: sessionId }] } });
   return writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session, counted,
     otherTenders: {}, movements: [], orders, softwareVersion: '1.0.0' });
@@ -75,13 +78,15 @@ function page(cash = 600, card = 0, registerId: string | null = 'register', sale
   return applied.order;
 }
 
-async function start(enabled = true, currency?: string, varianceThreshold?: number) {
+async function start(enabled = true, currency?: string, varianceThreshold?: number,
+  options: Pick<UseRegisterSessionOptions, 'commands' | 'capabilities' | 'labels'> = {}) {
   const ready: number[] = [];
   const hook = renderHook(() => {
     const state = useRegisterSession({
       sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders, register: db.register_sessions,
       storeKey: 'store', registerId: 'register', enabled, currency, varianceThreshold, actor: { id: '7', name: 'Pat' },
       timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
+      ...options,
     });
     if (!state.loading) ready.push(state.heldCashMinor);
     return state;
@@ -210,6 +215,566 @@ it.each([0, 600])('10 held cash changed from %i', async (shown) => {
 const held = { cashMinor: 600, orderIds: [order.id] };
 const cancelled = { storeSettlement: { kind: 'cancel', state: 'done', attemptId: 'a', at: now } } as const;
 
+const waitMessage = "A sale paid on the store's page could not be added to this session. Wait a moment, then close again.";
+const leaveOutMessage = "A sale of EUR 6.00 (store order 42), paid on the store's page, cannot be added to this session. You can close the register without it.";
+const candidate = { saleId: 'local', storeOrderId: '42', amountMinor: 600, cashMinor: 600, currency: 'EUR' };
+const otherCandidate = { saleId: 'other', amountMinor: 300, cashMinor: 300, currency: 'EUR' };
+const leaveOut = [{ saleId: 'local', amountMinor: 600 }] as const;
+const closedWithout = [{ sale_id: 'local', store_order_id: '42', amount_minor: 600, cash_minor: 600, currency: 'EUR' }];
+const counted = { cash: 10600 };
+
+it('1 held out names the order and amount from the fifth failed booking onward', async () => {
+  await db.pos_orders.insert(page());
+  db.pos_orders.preSave(() => { throw new Error('booking failed'); }, false);
+  const { result, open } = await start();
+  const row = await open(10600, 600);
+  for (let attempt = 2; attempt <= 6; attempt++) {
+    await act(async () => {
+      await expect(result.current.actions.closeSession({ counted: { cash: 10600 } })).rejects.toMatchObject({
+        name: 'RegisterPageSaleNotBookedError', message: attempt < 5 ? waitMessage : leaveOutMessage,
+        sales: attempt < 5 ? undefined : [candidate],
+      });
+    });
+  }
+  await expect(result.current.actions.closureVariance({ cash: 10600 })).rejects.toMatchObject({ message: leaveOutMessage });
+  expect(await db.closures.count().exec()).toBe(0);
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toEqual('open');
+});
+
+it('2 held out remembers failures across remounts and shows both amounts without exposing a local id', async () => {
+  await db.pos_orders.insert(page());
+  const { serverRefs: _refs, ...other } = page(300);
+  await db.pos_orders.insert({ ...other, id: 'other', saleId: 'other' });
+  db.pos_orders.preSave(() => { throw new Error('booking failed'); }, false);
+  const first = await start();
+  await first.open(10900, 900);
+  for (let attempt = 2; attempt <= 4; attempt++) {
+    await act(async () => {
+      await expect(first.result.current.actions.closeSession({ counted: { cash: 10900 } })).rejects.toMatchObject({ message: waitMessage });
+    });
+  }
+  first.unmount();
+  const { result } = await start();
+  await act(async () => {
+    const refusal = result.current.actions.closeSession({ counted: { cash: 10900 } });
+    await expect(refusal).rejects.toMatchObject({
+      message: "2 sales paid on the store's page cannot be added to this session: EUR 6.00 (store order 42), EUR 3.00. You can close the register without them.",
+      sales: [candidate, otherCandidate],
+    });
+    await expect(refusal).rejects.not.toHaveProperty('sales.1.storeOrderId');
+  });
+});
+
+async function atFailureLimit(options: { threshold?: number; low?: boolean; gateway?: number; second?: boolean }
+  & Pick<UseRegisterSessionOptions, 'commands' | 'capabilities'> = {}) {
+  await db.pos_orders.insert(page(600, options.gateway));
+  if (options.second) {
+    const { serverRefs: _refs, ...other } = page(300);
+    await db.pos_orders.insert({ ...other, id: 'other', saleId: 'other' });
+  }
+  let failing = true;
+  db.pos_orders.preSave(() => {
+    if (failing) throw new Error('booking failed');
+  }, false);
+  const hook = await start(true, undefined, options.threshold, { commands: options.commands, capabilities: options.capabilities });
+  const cash = options.second ? 900 : 600;
+  const count = options.low ? 500 : 10000 + cash;
+  const row = await hook.open(count, cash, options.low);
+  await act(async () => {
+    for (let attempt = 2; attempt <= 5; attempt++) {
+      await expect(hook.result.current.actions.closeSession({ counted: { cash: count } })).rejects.toBeInstanceOf(RegisterPageSaleNotBookedError);
+    }
+  });
+  return { ...hook, row, recover: () => { failing = false; } };
+}
+
+it('3 held out closes without counting the sale and records who confirmed it', async () => {
+  const { result, row } = await atFailureLimit();
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted, leaveOut });
+    const session = await db.register_sessions.findOne(row.id).exec(true);
+    expect(session.status).toBe('closed');
+    expect(session.toJSON().closed_without).toStrictEqual(closedWithout);
+    expect(z.expected.cash).toBe(10000);
+    expect(z.till_expected.cash).toBe(10000);
+    expect(z.variance.cash).toBe(600);
+    expect(z.order_ids).toStrictEqual([]);
+    expect(z.period_sales_total_minor).toBe(0);
+    expect(z.toJSON().breakdowns).not.toHaveProperty('held_cash_not_in_sales');
+    expect(z.toJSON().breakdowns).not.toHaveProperty('variance_note');
+    expect(z.toJSON().breakdowns.held_out_sales).toStrictEqual([{
+      ...closedWithout[0], reason: 'not_booked', confirmed_by: '7', confirmed_by_name: 'Pat', confirmed_at: session.closed_at_gmt,
+    }]);
+  });
+  expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toBeUndefined();
+});
+
+it('4 held out books exactly once at the next opening and leaves the first Z unchanged', async () => {
+  const first = await atFailureLimit();
+  await act(async () => { await first.result.current.actions.closeSession({ counted, leaveOut }); });
+  const frozen = (await db.closures.findOne(first.row.id).exec(true)).toMutableJSON(true);
+  first.unmount();
+  first.recover();
+  const next = await start();
+  expect(next.firstHeld).toBe(600);
+  const session = await next.open(10600, 600);
+  expect(session.counted_float_minor).toBe(10000);
+  expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toBe(session.id);
+  await act(async () => {
+    const z = await next.result.current.actions.closeSession({ counted });
+    expect(z.expected.cash).toBe(10600);
+    expect(z.variance.cash).toBe(0);
+    expect(z.order_ids).toStrictEqual(['local']);
+  });
+  const closures = await readFresh(db.closures, { selector: {} });
+  expect(closures).toHaveLength(2);
+  expect(closures.flatMap((z) => z.order_ids)).toStrictEqual(['local']);
+  expect(closures.reduce((total, z) => total + z.period_sales_total_minor, 0)).toBe(600);
+  expect((await db.closures.findOne(first.row.id).exec(true)).toMutableJSON(true)).toStrictEqual(frozen);
+});
+
+it('5 held out refuses an early confirmation', async () => {
+  await db.pos_orders.insert(page());
+  db.pos_orders.preSave(() => { throw new Error('booking failed'); }, false);
+  const { result, open } = await start();
+  const row = await open(10600, 600);
+  await act(async () => {
+    await expect(result.current.actions.closeSession({ counted, leaveOut })).rejects.toMatchObject({
+      name: 'RegisterPageSaleNotBookedError', message: waitMessage, sales: undefined,
+    });
+  });
+  expect(await db.closures.count().exec()).toBe(0);
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('open');
+});
+
+it('6 held out refuses a different id, changed amount or empty confirmation', async () => {
+  const { result, row } = await atFailureLimit();
+  for (const list of [[{ saleId: 'other', amountMinor: 600 }], [{ saleId: 'local', amountMinor: 601 }], []]) {
+    await act(async () => {
+      await expect(result.current.actions.closeSession({ counted, leaveOut: list })).rejects.toMatchObject({
+        name: 'RegisterPageSaleNotBookedError', sales: [candidate],
+      });
+    });
+    expect(await db.closures.count().exec()).toBe(0);
+    expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('open');
+  }
+});
+
+it('7 held out refuses confirmation of only one of two sales', async () => {
+  const { result, row } = await atFailureLimit({ second: true });
+  await act(async () => {
+    await expect(result.current.actions.closeSession({ counted: { cash: 10900 }, leaveOut })).rejects.toMatchObject({
+      name: 'RegisterPageSaleNotBookedError', sales: [candidate, otherCandidate],
+    });
+  });
+  expect(await db.closures.count().exec()).toBe(0);
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('open');
+});
+
+it('8 held out books a recovered sale on the confirming try', async () => {
+  const { result, recover } = await atFailureLimit();
+  recover();
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted, leaveOut });
+    expect(z.expected.cash).toBe(10600);
+    expect(z.variance.cash).toBe(0);
+    expect(z.order_ids).toStrictEqual(['local']);
+    expect(z.period_sales_total_minor).toBe(600);
+    expect(z.toJSON().breakdowns).not.toHaveProperty('held_out_sales');
+  });
+});
+
+it('9 held out needs approval even below the variance threshold', async () => {
+  const { result, row } = await atFailureLimit({ threshold: 100000 });
+  await act(async () => {
+    await expect(result.current.actions.closeSession({ counted, leaveOut })).rejects.toBeInstanceOf(RegisterApprovalRequiredError);
+  });
+  expect(await db.closures.count().exec()).toBe(0);
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('open');
+});
+
+it('10 held out records the approving manager as the confirmer', async () => {
+  const { result } = await atFailureLimit({ threshold: 100000 });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted, leaveOut, approvedBy: 'manager', approvedByName: 'Manager' });
+    expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{ confirmed_by: 'manager', confirmed_by_name: 'Manager' }]);
+  });
+});
+
+it('held out closes with an approver alone within the threshold after the store took the open; over it the proof is still asked', async () => {
+  const { result, row } = await atFailureLimit({
+    commands: db.register_commands, capabilities: { orderCreate: 1, register: 3, registerApproval: { thresholdMinor: 100000 } },
+  });
+  const key = `session.open:${row.id}`;
+  await waitFor(async () => expect(await db.register_commands.findOne(key).exec()).not.toBeNull());
+  await (await db.register_commands.findOne(key).exec(true)).incrementalPatch({ syncStatus: 'applied' });
+  await waitFor(() => expect(result.current.liveAtStore).toBe(true));
+  await act(async () => {
+    await expect(result.current.actions.closeSession({ counted, leaveOut })).rejects.toBeInstanceOf(RegisterApprovalRequiredError);
+    await expect(result.current.actions.closeSession({ counted: { cash: 300000 }, leaveOut, approvedBy: 'manager' }))
+      .rejects.toBeInstanceOf(RegisterApprovalRequiredError);
+  });
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('open');
+  expect(await db.closures.count().exec()).toBe(0);
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted, leaveOut, approvedBy: 'manager' });
+    expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{ confirmed_by: 'manager' }]);
+  });
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('closed');
+});
+
+it('held out closes with an approver alone while the session is not live at the store', async () => {
+  const { result, row } = await atFailureLimit({
+    commands: db.register_commands, capabilities: { orderCreate: 1, register: 3, registerApproval: { thresholdMinor: 100000 } },
+  });
+  expect(result.current.liveAtStore).toBe(false);
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted, leaveOut, approvedBy: 'manager' });
+    expect(z.toJSON().breakdowns.held_out_sales).toHaveLength(1);
+  });
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('closed');
+});
+
+it('11 held out still checks the approved variance', async () => {
+  const { result, row } = await atFailureLimit({ threshold: 100 });
+  await act(async () => {
+    await expect(result.current.actions.closeSession({ counted, leaveOut, approvedBy: 'manager', approvedVariance: { cash: 0 } }))
+      .rejects.toBeInstanceOf(RegisterApprovalRequiredError);
+  });
+  expect(await db.closures.count().exec()).toBe(0);
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('open');
+});
+
+it('12 held out reads variance only with the confirmed list', async () => {
+  const { result } = await atFailureLimit();
+  await expect(result.current.actions.closureVariance(counted)).rejects.toMatchObject({
+    name: 'RegisterPageSaleNotBookedError', sales: [candidate],
+  });
+  await expect(result.current.actions.closureVariance(counted, { leaveOut })).resolves.toStrictEqual({ cash: 600 });
+});
+
+it('13 held out retries a failed closure insert with the original confirmation', async () => {
+  const { result, row } = await atFailureLimit();
+  const insert = vi.spyOn(db.closures, 'insert').mockRejectedValueOnce(new Error('closure write failed'));
+  await act(async () => {
+    await expect(result.current.actions.closeSession({ counted, leaveOut })).rejects.toThrow('closure write failed');
+  });
+  const session = await db.register_sessions.findOne(row.id).exec(true);
+  expect(session.status).toBe('closed');
+  expect(session.toJSON().closed_without).toStrictEqual(closedWithout);
+  expect(await db.closures.count().exec()).toBe(0);
+  const entry = [{ ...closedWithout[0], reason: 'not_booked', confirmed_by: '7', confirmed_by_name: 'Pat', confirmed_at: session.closed_at_gmt }];
+  const attempted = insert.mock.calls[0][0];
+  assert('breakdowns' in attempted);
+  expect(attempted.breakdowns.held_out_sales).toStrictEqual(entry);
+  insert.mockRestore();
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted });
+    expect(z.toJSON().breakdowns.held_out_sales).toStrictEqual(entry);
+  });
+  expect((await db.closures.findOne(row.id).exec(true)).toJSON().breakdowns.held_out_sales).toStrictEqual(entry);
+});
+
+it("held out keeps the confirming manager's name on a close resumed after a restart", async () => {
+  const first = await atFailureLimit({ threshold: 100000 });
+  const insert = vi.spyOn(db.closures, 'insert').mockRejectedValueOnce(new Error('closure write failed'));
+  await act(async () => {
+    await expect(first.result.current.actions.closeSession({ counted, leaveOut, approvedBy: 'manager', approvedByName: 'Manager' }))
+      .rejects.toThrow('closure write failed');
+  });
+  expect((await db.register_sessions.findOne(first.row.id).exec(true)).status).toBe('closed');
+  expect(await db.closures.count().exec()).toBe(0);
+  insert.mockRestore();
+  first.unmount();
+  const { result } = await start(true, undefined, 100000, {
+    labels: { resolveCashierName: (id) => id === 'manager' ? 'Manager from the list' : id },
+  });
+  expect(result.current.session).toMatchObject({ id: first.row.id, status: 'closed' });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted });
+    // The Z's row was reserved before the write failed, so it keeps the name given at the confirm, not the list's.
+    expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{ confirmed_by: 'manager', confirmed_by_name: 'Manager' }]);
+  });
+});
+
+it('14 held out requires an explicit list only when closing a session with listed sales', async () => {
+  const sessions = db.register_sessions;
+  const row = await openSession(sessions, { ...input, countedFloatMinor: 10600, held });
+  await expect(closeSession(sessions, row.id, { counted })).rejects.toBeInstanceOf(RegisterPageSaleNotBookedError);
+  expect((await sessions.findOne(row.id).exec(true)).status).toBe('open');
+  const closed = await closeSession(sessions, row.id, { counted, closedWithout: [] });
+  expect(closed.status).toBe('closed');
+  expect(closed.closed_without).toBeNull();
+  const again = await closeSession(sessions, row.id, { counted: { cash: 1 } });
+  expect(again.toJSON()).toStrictEqual(closed.toJSON());
+  const plain = await openSession(sessions, input);
+  expect((await closeSession(sessions, plain.id, { counted: { cash: 10000 } })).status).toBe('closed');
+});
+
+it('15 held out caps missing cash at the low opening count after cancellation', async () => {
+  const sale = await db.pos_orders.insert(page());
+  db.pos_orders.preSave((order) => {
+    if (order.sessionId) throw new Error('booking failed');
+  }, false);
+  const { result, open } = await start();
+  await open(500, 600, true);
+  await act(async () => { await sale.incrementalPatch(cancelled); });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 500 } });
+    expect(z.toJSON().breakdowns.held_cash_not_in_sales).toStrictEqual({ amount_minor: 500, order_ids: ['local'] });
+  });
+});
+
+it('16 held out keeps the full sale cash even after a low opening count', async () => {
+  const { result } = await atFailureLimit({ low: true });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 500 }, leaveOut });
+    expect(z.toJSON().breakdowns).not.toHaveProperty('held_cash_not_in_sales');
+    expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{ cash_minor: 600 }]);
+  });
+});
+
+it('17 held out separates a mixed sale total from its cash', async () => {
+  const { result } = await atFailureLimit({ gateway: 400 });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted, leaveOut: [{ saleId: 'local', amountMinor: 1000 }] });
+    expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{ amount_minor: 1000, cash_minor: 600 }]);
+    expect(z.variance.cash).toBe(600);
+  });
+});
+
+it('18 held out counts a sale booked by a racing retry as a normal sale', async () => {
+  const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 10600, held });
+  const sale = { ...page(), sessionId: row.id };
+  const session = await closeSession(db.register_sessions, row.id, { counted, closedWithout });
+  const z = await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session,
+    counted: 10600, otherTenders: {}, movements: [], orders: [sale], softwareVersion: '1.0.0' });
+  expect(z.toJSON().breakdowns).not.toHaveProperty('held_out_sales');
+  expect(z.toJSON().breakdowns).not.toHaveProperty('held_cash_not_in_sales');
+  expect(z.order_ids).toStrictEqual(['local']);
+  expect(z.expected.cash).toBe(10600);
+  expect(z.variance.cash).toBe(0);
+  expect(z.period_sales_total_minor).toBe(600);
+});
+
+it('2 unbooked counts the 30 second retries before the first close', async () => {
+  await db.pos_orders.insert(page());
+  let attempts = 0;
+  db.pos_orders.preSave(() => {
+    attempts++;
+    throw new Error('booking failed');
+  }, false);
+  const { result, unmount } = await start();
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    await act(async () => {
+      await result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor: 10600, heldCashMinor: 600 });
+    });
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+    for (let attempt = 2; attempt <= 5; attempt++) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      await vi.waitFor(() => expect(attempts).toBe(attempt));
+    }
+    await act(async () => {
+      await expect(result.current.actions.closeSession({ counted: { cash: 10600 } })).rejects.toMatchObject({ message: leaveOutMessage });
+    });
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
+});
+
+it('3 unbooked closes after recovery and starts the next session with a fresh count', async () => {
+  await db.pos_orders.insert(page());
+  let failing = true;
+  db.pos_orders.preSave(() => {
+    if (failing) throw new Error('booking failed');
+  }, false);
+  const first = await start();
+  await first.open(10600, 600);
+  await act(async () => {
+    for (let i = 0; i < 2; i++) {
+      await expect(first.result.current.actions.closeSession({ counted: { cash: 10600 } })).rejects.toMatchObject({ message: waitMessage });
+    }
+    failing = false;
+    const z = await first.result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.order_ids).toEqual(['local']);
+    expect(z.expected.cash).toEqual(10600);
+  });
+  first.unmount();
+  await db.pos_orders.insert({ ...page(), id: 'other', saleId: 'other' });
+  failing = true;
+  const next = await start();
+  await next.open(10600, 600);
+  await act(async () => {
+    await expect(next.result.current.actions.closeSession({ counted: { cash: 10600 } })).rejects.toMatchObject({ message: waitMessage });
+  });
+});
+
+it('3 unbooked forgets failed tries once every listed sale has booked, also within one session', async () => {
+  await db.pos_orders.insert(page());
+  let failing = true;
+  db.pos_orders.preSave((order) => {
+    if (failing && order.sessionId) throw new Error('booking failed');
+  }, false);
+  const { result } = await start();
+  await act(async () => {
+    await openSession(db.register_sessions, { ...input, countedFloatMinor: 10900, held: { cashMinor: 900, orderIds: ['local', 'other'] } });
+  });
+  await waitFor(() => expect(result.current.session).not.toBeNull());
+  const refused = async () => {
+    await act(async () => {
+      await expect(result.current.actions.closureVariance({ cash: 10900 })).rejects.toMatchObject({ message: waitMessage });
+    });
+  };
+  for (let attempt = 1; attempt <= 4; attempt++) await refused();
+  failing = false;
+  await act(async () => { await result.current.actions.closureVariance({ cash: 10900 }); });
+  expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toEqual(result.current.session!.id);
+  failing = true;
+  await act(async () => { await db.pos_orders.insert({ ...page(300), id: 'other', saleId: 'other' }); });
+  await refused();
+});
+
+it('7 unbooked names a listed sale that another session holds', async () => {
+  const sale = await db.pos_orders.insert(page());
+  const { result, open } = await start();
+  const row = await open(10600, 600);
+  await act(async () => { await sale.getLatest().incrementalPatch({ sessionId: 'elsewhere', toCheckSessionId: row.id }); });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.expected.cash).toEqual(10000);
+    expect(z.breakdowns.held_cash_not_in_sales).toEqual({ amount_minor: 600, order_ids: ['local'] });
+  });
+});
+
+it.each([
+  { name: '4 unbooked cancelled before booking', booked: false, gateway: 0 },
+  { name: '5 unbooked cancelled after booking', booked: true, gateway: 0 },
+  { name: '9 unbooked excludes the cancelled gateway leg', booked: false, gateway: 400 },
+])('$name', async ({ booked, gateway }) => {
+  const sale = await db.pos_orders.insert(page(600, gateway));
+  db.pos_orders.preSave((order) => {
+    if (!booked && order.sessionId) throw new Error('booking failed');
+  }, false);
+  const { result, open } = await start();
+  const row = await open(10600, 600);
+  expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toEqual(booked ? row.id : undefined);
+  await act(async () => { await sale.incrementalPatch(cancelled); });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.expected.cash).toEqual(10000);
+    expect(z.variance.cash).toEqual(600);
+    expect(z.breakdowns.held_cash_not_in_sales).toEqual({ amount_minor: 600, order_ids: ['local'] });
+  });
+});
+
+it.each([0, 400])('6 unbooked names only the cancelled sale and its cash (booked sale with gateway %i)', async (gateway) => {
+  await db.pos_orders.insert(page(600, gateway));
+  const other = await db.pos_orders.insert({ ...page(300), id: 'other', saleId: 'other' });
+  const { result, open } = await start();
+  await open(10900, 900);
+  await act(async () => { await other.incrementalPatch(cancelled); });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10900 } });
+    expect(z.expected.cash).toEqual(10600);
+    expect(z.variance.cash).toEqual(300);
+    expect(z.breakdowns.held_cash_not_in_sales).toEqual({ amount_minor: 300, order_ids: ['other'] });
+  });
+});
+
+it('7 unbooked omits the key when the listed sale books', async () => {
+  await db.pos_orders.insert(page());
+  const { result, open } = await start();
+  await open(10600, 600);
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.expected.cash).toEqual(10600);
+    expect(z.toJSON().breakdowns).not.toHaveProperty('held_cash_not_in_sales');
+  });
+});
+
+it('8 unbooked omits the key for an ordinary cancelled till sale', async () => {
+  const { result, open } = await start();
+  const row = await open(10000);
+  await act(async () => {
+    const sale = await db.pos_orders.insert({ ...order, sessionId: row.id, subtotalMinor: 600, totalMinor: 600,
+      payments: [{ id: 'till', method: 'cash', amountMinor: 600 }] });
+    await sale.incrementalPatch(cancelled);
+  });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.expected.cash).toEqual(10000);
+    expect(z.toJSON().breakdowns).not.toHaveProperty('held_cash_not_in_sales');
+  });
+});
+
+it.each([
+  { name: '13 unbooked stops the timer when the listed sale is cancelled', missing: false },
+  { name: '14 unbooked restarts the timer when a missing listed sale arrives held', missing: true },
+])('$name', async ({ missing }) => {
+  const sale = await db.pos_orders.insert(page());
+  db.pos_orders.preSave((order) => {
+    if (order.id === 'local' && order.sessionId) throw new Error('booking failed');
+  }, false);
+  const { result, unmount } = await start();
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    await act(async () => {
+      if (missing) {
+        await openSession(db.register_sessions, { ...input, countedFloatMinor: 10900, held: { cashMinor: 900, orderIds: ['local', 'other'] } });
+      } else {
+        await result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor: 10600, heldCashMinor: 600 });
+      }
+    });
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+    await act(async () => { await db.pos_orders.insert({ ...page(), id: 'unlisted', saleId: 'unlisted' }); });
+    await act(async () => { await sale.incrementalPatch(cancelled); });
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0));
+    if (missing) {
+      await act(async () => { await db.pos_orders.insert({ ...page(300), id: 'other', saleId: 'other' }); });
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      await vi.waitFor(() => expect(result.current.expected.cash).toBe(10300));
+      expect((await db.pos_orders.findOne('other').exec(true)).sessionId).toEqual(result.current.session!.id);
+      expect(vi.getTimerCount()).toBe(0);
+    }
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  { name: '15 unbooked leaves a booked sale in the abandoned session', status: 'abandoned', booked: true },
+  { name: '16 unbooked leaves a booked sale in the superseded session', status: 'superseded', booked: true },
+  { name: '17 unbooked carries a failed booking into the next session after abandonment', status: 'abandoned', booked: false },
+] as const)('$name', async ({ status, booked }) => {
+  await db.pos_orders.insert(page());
+  let failing = !booked;
+  db.pos_orders.preSave(() => {
+    if (failing) throw new Error('booking failed');
+  }, false);
+  const first = await start();
+  const row = await first.open(10600, 600);
+  expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toEqual(booked ? row.id : undefined);
+  await act(async () => { await (await db.register_sessions.findOne(row.id).exec(true)).incrementalPatch({ status }); });
+  first.unmount();
+  failing = false;
+  const next = await start();
+  const cash = booked ? 0 : 600;
+  expect(next.firstHeld).toBe(cash);
+  const session = await next.open(10000 + cash, cash);
+  expect(session.opening_held_order_ids).toEqual(booked ? null : ['local']);
+  expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toEqual(booked ? row.id : session.id);
+  await act(async () => {
+    const z = await next.result.current.actions.closeSession({ counted: { cash: 10000 + cash } });
+    expect(z.order_ids).toEqual(booked ? [] : ['local']);
+    expect(z.expected.cash).toEqual(10000 + cash);
+  });
+  expect(await db.closures.count().exec()).toBe(1);
+});
+
 it.each([
   { name: '1 short by €1', count: 500, variance: -100, extra: 0 },
   { name: '2 short by the full amount', count: 0, variance: -600, extra: 0 },
@@ -274,7 +839,7 @@ it.each([-100, 600.5])('7 short confirmation refuses invalid held cash %s', asyn
 it('14 short resumes a closed session with a listed sale still held', async () => {
   await db.pos_orders.insert(page());
   const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 10600, held });
-  await closeSession(db.register_sessions, row.id, { counted: { cash: 10600 } });
+  await closeSession(db.register_sessions, row.id, { counted: { cash: 10600 }, closedWithout: [] });
   const { result } = await start();
   expect(result.current.session).toMatchObject({ status: 'closed', opening_held_order_ids: [order.id] });
   expect((await db.pos_orders.findOne(order.id).exec(true)).sessionId).toBeUndefined();

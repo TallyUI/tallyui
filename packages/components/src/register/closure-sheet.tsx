@@ -4,7 +4,7 @@ import type { useRegisterSession } from '@tallyui/pos';
 import { closureDrawerLedger, closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
 
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Dialog, DialogBody, DialogContent, DialogTitle } from '../ui/dialog';
@@ -62,13 +62,13 @@ export interface ClosureSheetProps {
  * amendment 1): WCPOS `next` `3b5331b5c` `closure-sheet.tsx` (LEDGER 54, 62). Leaves out the
  * Z-report preview, print/reprint and the server-number adoption (registers c2) — `onPrint` is
  * an optional hook for a host that later wires up printing; without it, no button renders.
- * Unlike WCPOS (which still shows counted cash to a blind cashier), every figure here is hidden
- * while blind, per the register-screens-b design, since TallyUI's closure lists every tender.
+ * Blind counts hide the figures except for held-out sales the cashier already confirmed.
  * `presentation="side"` follows WCPOS v2's eod-3 side sheet ("Closure #n written", Print closure and Done in one footer row; TallyUI#1960).
  * Its figures add v2's DRAWER ledger (`closureDrawerLedger`, omitted when its terms do not add up to expected cash), an Other tenders heading and, last, a Session block (cashiers, sales, items sold, discounts, average sale, No sale count) from the closure's own figures, hidden while blind.
  */
 export function ClosureSheet({ register, currency, onPrint, onDone, presentation = 'dialog' }: ClosureSheetProps) {
   const t = useT();
+  const locale = useIntlLocale();
   const formatMoney = useFormatMoney();
   const { lastClosure: closure, blind } = register;
   const digits = minorUnitDigits(currency);
@@ -77,8 +77,8 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const [error, setError] = useState('');
   if (!closure) return null;
   const drawerMethods = new Set([...Object.keys(closure.counted), ...Object.keys(closure.expected)]);
-  const { cardsToCheck, terminalRefundsOwed, discardedParkedSales, cashiers, transactionCount, movements,
-    itemsSold, discountMinor, discountCount, paymentMethods } = closureFigures(closure);
+  const { cardsToCheck, terminalRefundsOwed, heldCashNotInSales, discardedParkedSales, cashiers, transactionCount, movements,
+    itemsSold, discountMinor, discountCount, paymentMethods, heldOutSales } = closureFigures(closure);
   const methods = [...drawerMethods];
   for (const { id, salesMinor, refundsMinor } of paymentMethods) {
     if (id !== 'cash' && !drawerMethods.has(id) && (salesMinor !== 0 || refundsMinor !== 0)) methods.push(id);
@@ -250,6 +250,9 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
             {terminalRefundsOwed && terminalRefundsOwed.count > 0 && <View testID="closure-terminal-refunds-owed" className="flex-row justify-between">
               <Text>{t('register.label_count', { label: t('register_panel.refunds_owed'), number: terminalRefundsOwed.count })}</Text>
               <Text>{formatMoney({ amount: terminalRefundsOwed.amountMinor, currency })}</Text></View>}
+            {heldCashNotInSales && <View testID="closure-held-not-in-sales" className="flex-row justify-between">
+              <Text>{t('closure_sheet.held_cash_not_in_sales')}</Text>
+              <Text>{formatMoney({ amount: heldCashNotInSales.amountMinor, currency })}</Text></View>}
             {/* U6: information only; these amounts are already in the tenders above. */}
             {discardedParkedSales.map((entry) => {
               const amount = entry.unreadable ? entry.totalMinor : Object.keys(entry.byMethod).length === 0 ? undefined : Object.values(entry.byMethod).reduce((sum, minor) => sum + minor, 0);
@@ -329,6 +332,27 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
         {typeof note === 'string' && !!note.trim() && (
           <Text testID="closure-variance-note" className="text-muted-foreground">{t('closure_sheet.note', { note })}</Text>
         )}
+        {heldOutSales.map((entry) => {
+          const saleCurrency = entry.currency ?? currency;
+          const amount = formatMoney({ amount: entry.amountMinor, currency: saleCurrency });
+          const sale = entry.storeOrderId ? t('register.sale_order', { amount, id: entry.storeOrderId }) : amount;
+          const name = entry.confirmedByName || entry.confirmedBy;
+          return (
+            <View key={entry.saleId} testID={`closure-held-out-${entry.saleId}`} className="gap-1">
+              <Text>{t('closure_sheet.held_out', { sale })}</Text>
+              <Text>{t('closure_sheet.held_out_reason')}</Text>
+              {entry.cashMinor > 0 && (
+                <Text>{t('closure_sheet.held_out_cash', { cash: formatMoney({ amount: entry.cashMinor, currency: saleCurrency }) })}</Text>
+              )}
+              {!!name && <Text>{t('closure_sheet.confirmed_by', { name })}</Text>}
+              {!!entry.confirmedAt && (
+                <Text className="text-muted-foreground">
+                  {new Date(entry.confirmedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
+                </Text>
+              )}
+            </View>
+          );
+        })}
         {/* Not a figure either (#287). The wording is approved by the Front desk, 2026-09-30. */}
         {closure.breakdowns.tax_rounding_mixed === true && (
           <Text testID="closure-tax-rounding-mixed" className="text-muted-foreground">

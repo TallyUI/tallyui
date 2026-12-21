@@ -370,3 +370,21 @@ it.each([[20, 'p2', 'external'], [21, 'p3', 'cash']] as const)(
     expect(split.pageRefundRows).toEqual([]);
   },
 );
+
+it('22 refund keyed external on a page order with two gateways comes off the first one, and the totals hold', () => {
+  const applied = applyOrderPayRecord({ ...sale('page', [], 2000), serverRefs: { orderId: 'store-page', totalMinor: 2000 } }, {
+    attemptId: 'attempt', saleId: 'page', storeOrderId: 'store-page', currency: 'EUR', paidAt: now,
+    readTotalMinor: 2000, storeTotalMinor: 2000, paidMinor: 2000, drawerMinor: 0,
+    payments: [
+      { id: 'p1', method: 'stripe', title: name, amountMinor: 1200, drawer: false },
+      { id: 'p2', method: 'paypal', title: 'PayPal', amountMinor: 800, drawer: false },
+    ],
+  }, { registerId: 'register', openSessionId: sessionId });
+  assert(applied.kind === 'applied');
+  const rows = (row: PosRefund) => splitPageRefunds([row], [applied.order]).pageRefundRows
+    .map((part) => [part.method_id, part.amountMinor]);
+  expect(rows(refund({ paypal: 300 }))).toEqual([['external:paypal', 300]]);
+  expect(rows(refund({ stripe: 100, paypal: 300 }))).toEqual([['external:stripe', 100], ['external:paypal', 300]]);
+  expect(rows(refund({ external: 300 }))).toEqual([['external:stripe', 300]]);
+  expect(rows(refund({}, 'store-page', 300))).toEqual([['external:stripe', 300]]);
+});

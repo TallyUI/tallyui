@@ -877,7 +877,7 @@ function storedCollections(raw: DatabaseSync) {
         businessDay: { year: 2026, month: 12, day: 21 } };
       const close = async (id: string, counted: number) => writeClosure({
         closures, register: sessions, storeKey: 'store', counted, otherTenders: {}, movements: [], softwareVersion: '1',
-        session: await closeSession(sessions, id, { counted: { cash: counted } }),
+        session: await closeSession(sessions, id, { counted: { cash: counted }, closedWithout: [] }),
         orders: await readFresh(orders, { selector: { sessionId: id } }),
       });
       const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
