@@ -478,6 +478,8 @@ describe('wooSettleRefusedOrder.pay', () => {
     ['9 refunded', order({ status: 'refunded', date_paid: date }), 0],
     ['9 failed', order({ status: 'failed', date_paid: date }), 0],
     ['9 pending', order({ status: 'pending', date_paid: date }), 0],
+    ['9 trash', order({ status: 'trash', date_paid: date }), 0],
+    ['0.00 total', order({ total: '0.00', status: 'completed', date_paid: date }), 0],
   ])('C2 row %s: changed without proof of payment', async (_name, current, capturedMinor) => {
     const { calls, pay } = shop([conflict(current)]);
     await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'changed', status: current.status, capturedMinor }, recorded: [] });
@@ -499,6 +501,15 @@ describe('wooSettleRefusedOrder.pay', () => {
     await expect(pay()).resolves.toStrictEqual({ outcome, recorded });
     if (n === 14) expect(records()).toStrictEqual([{ payment: { id: newA, method_id: 'pos_card', amount: '20.00', currency: 'USD' }, revision: rev(1) }]);
     else expect(calls).toStrictEqual([readCall]);
+  });
+
+  it('a gateway payment the ledger already holds does not hold the rest', async () => {
+    const attempts = { key: '_wcpos_gateway_attempts', value: { attempts: { [attemptId]: { fate: 'paid' } } } };
+    const gateway = row(attemptId, 'captured', '30.00', 'stripe');
+    const { pay, records } = shop([conflict(order({ total: '50.00', status: 'pos-partial' }, [ledger([gateway]), attempts])), recordedAnswer(2),
+      conflict(order({ total: '50.00', status: 'completed' }, [ledger([gateway, ours]), attempts]), rev(2))]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'done', status: 'completed' }, recorded: [newA] });
+    expect(records()).toHaveLength(1);
   });
 
   it('row 1: reads, records the card 20.00 under the new id with the read revision, re-reads completed: done', async () => {
