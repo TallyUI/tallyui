@@ -52,8 +52,8 @@ it("counts page cash in the order's open session", async () => {
       amountMinor: 600, reference: 'Cash on delivery' },
     { ...common, id: '0193eac728a17c45baa7feca6a2dbf06-1', storePaymentId: 'p2', method: 'external', methodId: 'stripe', amountMinor: 400 },
   ] });
-  expect(heldOrderPayCash(result.order)).toStrictEqual([]);
-  expect(await bookHeldOrderPay(result.order, 's2', sessions)).toBe(result.order);
+  expect(heldOrderPayCash(result.order, 'r1')).toStrictEqual([]);
+  expect(await bookHeldOrderPay(result.order, 's2', sessions, 'r1')).toBe(result.order);
 });
 
 it('gives every page leg its own id', () => {
@@ -67,28 +67,28 @@ it('gives every page leg its own id', () => {
 });
 
 it('holds page cash as unknown when no session is open', () => {
-  const result = applyOrderPayRecord(order, record, {});
+  const result = applyOrderPayRecord(order, record, { registerId: 'r1' });
   assert(result.kind === 'applied');
   const { payments } = result.order;
   expect(result.order).not.toHaveProperty('sessionId');
   expect(payments.map((leg) => leg.storePaymentId)).toStrictEqual(['p1', 'p2']);
   expect(payments.reduce((sum, leg) => sum + leg.amountMinor, 0)).toBe(record.paidMinor);
   for (const leg of payments) expect(leg).not.toHaveProperty('sessionId');
-  expect(heldOrderPayCash(result.order)).toStrictEqual([payments[0]]);
-  expect(heldOrderPayCashMinor([result.order])).toBe(600);
+  expect(heldOrderPayCash(result.order, 'r1')).toStrictEqual([payments[0]]);
+  expect(heldOrderPayCashMinor([result.order], 'r1')).toBe(600);
   const other = { ...order, id: 'other', payments: [{ ...payments[0], amountMinor: 200 }] };
-  expect(heldOrderPayCashMinor([result.order, other])).toBe(800);
+  expect(heldOrderPayCashMinor([result.order, other], 'r1')).toBe(800);
 });
 
 it('books held page cash to the next session that opens', async () => {
-  const result = applyOrderPayRecord(order, record, {});
+  const result = applyOrderPayRecord(order, record, { registerId: 'r1' });
   assert(result.kind === 'applied');
   const held = result.order;
-  const booked = await bookHeldOrderPay(held, 's2', sessions);
+  const booked = await bookHeldOrderPay(held, 's2', sessions, 'r1');
   expect(booked).toStrictEqual({ ...held, sessionId: 's2' });
-  expect(heldOrderPayCashMinor([held])).toBe(600);
-  expect(heldOrderPayCashMinor([booked])).toBe(0);
-  expect(await bookHeldOrderPay(booked, 's3', sessions)).toBe(booked);
+  expect(heldOrderPayCashMinor([held], 'r1')).toBe(600);
+  expect(heldOrderPayCashMinor([booked], 'r1')).toBe(0);
+  expect(await bookHeldOrderPay(booked, 's3', sessions, 'r1')).toBe(booked);
   expect(paymentLedgerRows([booked])).toStrictEqual([
     { session_id: 's2', kind: 'cash', method_id: 'cash', status: 'captured', amountMinor: 600 },
   ]);
@@ -97,19 +97,19 @@ it('books held page cash to the next session that opens', async () => {
   });
   const till = { id: 'till', method: 'cash', amountMinor: 50 } as const;
   const mixed = { ...booked, payments: [till, booked.payments[0], held.payments[1]] };
-  expect(heldOrderPayCash(mixed)).toStrictEqual([]);
-  expect((await bookHeldOrderPay(mixed, 's3', sessions)).payments).toStrictEqual([till, booked.payments[0], held.payments[1]]);
+  expect(heldOrderPayCash(mixed, 'r1')).toStrictEqual([]);
+  expect((await bookHeldOrderPay(mixed, 's3', sessions, 'r1')).payments).toStrictEqual([till, booked.payments[0], held.payments[1]]);
 });
 
 it('keeps page cash held when the session is closed', async () => {
-  const result = applyOrderPayRecord(order, record, {});
+  const result = applyOrderPayRecord(order, record, { registerId: 'r1' });
   assert(result.kind === 'applied');
-  await expect(bookHeldOrderPay(result.order, 's0', sessions)).rejects.toBeInstanceOf(RegisterSessionClosedError);
-  expect(heldOrderPayCashMinor([result.order])).toBe(600);
+  await expect(bookHeldOrderPay(result.order, 's0', sessions, 'r1')).rejects.toBeInstanceOf(RegisterSessionClosedError);
+  expect(heldOrderPayCashMinor([result.order], 'r1')).toBe(600);
 });
 
 it('leaves excluded sales out of held cash and never books an already counted sale', async () => {
-  const result = applyOrderPayRecord(order, record, {});
+  const result = applyOrderPayRecord(order, record, { registerId: 'r1' });
   assert(result.kind === 'applied');
   const sale = result.order;
   const excluded: PosOrder[] = [
@@ -118,17 +118,17 @@ it('leaves excluded sales out of held cash and never books an already counted sa
     { ...sale, syncStatus: 'rejected', payments: sale.payments.map((leg) => ({ ...leg, paidBackMinor: leg.amountMinor, amountMinor: 0 })) },
   ];
   for (const skipped of excluded) {
-    expect(heldOrderPayCash(skipped)).toStrictEqual([]);
-    expect(await bookHeldOrderPay(skipped, 's2', sessions)).toBe(skipped);
+    expect(heldOrderPayCash(skipped, 'r1')).toStrictEqual([]);
+    expect(await bookHeldOrderPay(skipped, 's2', sessions, 'r1')).toBe(skipped);
   }
   const counted = { ...sale, countedInClosureOf: 's0' };
-  expect(await bookHeldOrderPay(counted, 's2', sessions)).toBe(counted);
+  expect(await bookHeldOrderPay(counted, 's2', sessions, 'r1')).toBe(counted);
 });
 
 it("never holds or books a late sale's own till cash", async () => {
   const late: PosOrder = { ...order, lateSessionId: 's0', payments: [{ id: 'till', method: 'cash', amountMinor: 1000 }] };
-  expect(heldOrderPayCashMinor([late])).toBe(0);
-  expect(await bookHeldOrderPay(late, 's2', sessions)).toBe(late);
+  expect(heldOrderPayCashMinor([late], 'r1')).toBe(0);
+  expect(await bookHeldOrderPay(late, 's2', sessions, 'r1')).toBe(late);
 });
 
 it('applies a sessions-off record with no session', async () => {
@@ -137,8 +137,8 @@ it('applies a sessions-off record with no session', async () => {
   }, {});
   assert(result.kind === 'applied');
   expect(result.order.payments.map((leg) => leg.method)).toStrictEqual(['external', 'external']);
-  expect(heldOrderPayCashMinor([result.order])).toBe(0);
-  expect(await bookHeldOrderPay(result.order, 's2', sessions)).toBe(result.order);
+  expect(heldOrderPayCashMinor([result.order], 'r1')).toBe(0);
+  expect(await bookHeldOrderPay(result.order, 's2', sessions, 'r1')).toBe(result.order);
   expect(paymentLedgerRows([result.order])).toStrictEqual([]);
 });
 

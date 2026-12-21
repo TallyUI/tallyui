@@ -38,6 +38,7 @@ import {
   RegisterMovementReasonError,
   RegisterMovementStrandedError,
   RegisterNeedsUpgradeError,
+  RegisterOpeningCountBelowHeldError,
   RegisterSessionClosedError,
   RegisterSessionRequiredError,
   requireOpenSession,
@@ -76,6 +77,12 @@ const input = {
   openedBy: '7',
   businessDay: { year: 2026, month: 9, day: 16 },
 };
+
+it.each([-1, 0.1, Number.MAX_SAFE_INTEGER + 1, NaN])('rejects invalid held cash %s without inserting', async (heldCashMinor) => {
+  await expect(openSession(db.register_sessions, { ...input, countedFloatMinor: 1e16, heldCashMinor, storeKey: 'store' }))
+    .rejects.toBeInstanceOf(RegisterOpeningCountBelowHeldError);
+  expect(await db.register_sessions.count().exec()).toBe(0);
+});
 
 describe('closure refunds (ADR-080 amendment 1)', () => {
   const refund = (id: string, sessionId: string, byMethod: Record<string, number>, status: PosRefund['status'] = 'applied'): PosRefund => {

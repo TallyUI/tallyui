@@ -136,6 +136,8 @@ function decimalizeBreakdowns(breakdowns: Values, exponent: number): Values {
             expected_minor: float.expectedMinor ?? null, counted_minor: float.countedMinor ?? null,
             variance_minor: float.varianceMinor ?? null, expected: decOrNull(float.expectedMinor),
             counted: decOrNull(float.countedMinor), variance: decOrNull(float.varianceMinor),
+            ...(float.drawerCountMinor !== undefined && { drawer_count: dec(float.drawerCountMinor) }),
+            ...(float.heldMinor !== undefined && { held: dec(float.heldMinor) }),
           },
         }
       : {}),
@@ -390,6 +392,8 @@ export function buildXReportDocument(session: RegisterSession, context: ClosureC
         opening_float: {
           expected: dec(session.expected_float_minor), counted: dec(session.counted_float_minor),
           variance: dec(session.opening_variance_minor),
+          ...(session.opening_counted_minor != null && { drawer_count: dec(session.opening_counted_minor) }),
+          ...(session.opening_held_minor != null && { held: dec(session.opening_held_minor) }),
         },
       },
     },

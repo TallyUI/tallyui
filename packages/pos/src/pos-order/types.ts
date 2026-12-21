@@ -73,6 +73,8 @@ export interface PosOrderPayment {
   /** The attempt that recorded this leg on the store's order-pay page. Page legs carry no session and count
    * in their order's session. Page cash is held while the order has none. */
   orderPayAttemptId?: string;
+  /** Local only, when sessions were enabled at application. */
+  orderPayRegisterId?: string;
   method: PaymentMethodKind;
   /** The payment method's own id on the platform, kept for labels and takings (`legMethodId`); `method` decides cash. */
   methodId?: string;

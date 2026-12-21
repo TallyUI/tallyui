@@ -65,7 +65,7 @@ it.each(['stamped', 'held'])('counts a %s page sale once in the live session and
   const sessions = db.register_sessions;
   const initial = kind === 'stamped' ? await openSession(sessions, input) : undefined;
   const sale = initial ? await stampSession(order, initial.id, sessions) : order;
-  const applied = applyOrderPayRecord(sale, record, { openSessionId: initial?.id });
+  const applied = applyOrderPayRecord(sale, record, { registerId: 'register', openSessionId: initial?.id });
   assert(applied.kind === 'applied');
   const { result, unmount } = renderHook(() => useRegisterSession({
     sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders, register: sessions,
@@ -78,16 +78,16 @@ it.each(['stamped', 'held'])('counts a %s page sale once in the live session and
   await act(async () => { await db.pos_orders.insert(applied.order); });
   if (!initial) {
     expect(result.current.expected).toStrictEqual({});
-    expect(heldOrderPayCashMinor([applied.order])).toBe(600);
+    expect(heldOrderPayCashMinor([applied.order], 'register')).toBe(600);
     await act(async () => { await openSession(sessions, input); });
     await waitFor(() => expect(result.current.expected.cash).toBe(10000));
     expect(result.current.salesCount).toBe(0);
     const sessionId = result.current.session!.id;
     await act(async () => {
       const doc = await db.pos_orders.findOne(order.id).exec(true);
-      const booked = await doc.incrementalModify((row) => bookHeldOrderPay(row, sessionId, sessions));
+      const booked = await doc.incrementalModify((row) => bookHeldOrderPay(row, sessionId, sessions, 'register'));
       expect(booked.sessionId).toBe(sessionId);
-      expect(heldOrderPayCashMinor([booked])).toBe(0);
+      expect(heldOrderPayCashMinor([booked], 'register')).toBe(0);
     });
   }
   await waitFor(() => expect(result.current.expected.cash).toBe(10600));
@@ -103,9 +103,9 @@ it.each(['stamped', 'held'])('counts a %s page sale once in the live session and
 it('holds a late page sale again and books it without changing the first Z', async () => {
   const sessions = db.register_sessions;
   const first = await openSession(sessions, input);
-  const applied = applyOrderPayRecord(await stampSession(order, first.id, sessions), record, { openSessionId: first.id });
+  const applied = applyOrderPayRecord(await stampSession(order, first.id, sessions), record, { registerId: 'register', openSessionId: first.id });
   assert(applied.kind === 'applied');
-  expect(heldOrderPayCashMinor([applied.order])).toBe(0);
+  expect(heldOrderPayCashMinor([applied.order], 'register')).toBe(0);
   const frozen = (await close(first.id, 10000)).toMutableJSON(true);
   expect(frozen.order_ids).toStrictEqual([]);
   expect(frozen.till_expected.cash).toBe(10000);
@@ -115,12 +115,12 @@ it('holds a late page sale again and books it without changing the first Z', asy
   const late = await db.pos_orders.findOne(order.id).exec(true);
   expect(late.sessionId).toBeUndefined();
   expect(late.lateSessionId).toBe(first.id);
-  expect(heldOrderPayCashMinor([late])).toBe(600);
+  expect(heldOrderPayCashMinor([late], 'register')).toBe(600);
   const second = await openSession(sessions, input);
-  const booked = await late.incrementalModify((row) => bookHeldOrderPay(row, second.id, sessions));
+  const booked = await late.incrementalModify((row) => bookHeldOrderPay(row, second.id, sessions, 'register'));
   expect(booked.sessionId).toBe(second.id);
   expect(booked.toJSON()).not.toHaveProperty('lateSessionId');
-  expect(heldOrderPayCashMinor([booked])).toBe(0);
+  expect(heldOrderPayCashMinor([booked], 'register')).toBe(0);
   const closure = await close(second.id, 10600);
   expect(closure.till_expected.cash).toBe(10600);
   expect(closure.order_ids).toStrictEqual([order.id]);

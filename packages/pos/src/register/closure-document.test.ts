@@ -630,3 +630,15 @@ it("the Z document's rounding line is labelled and the printed figures add up", 
   const french = createClosureContext({ currency: 'EUR', store: {}, labels: { cash_rounding: 'Arrondi' } });
   expect(buildClosureDocument(rounded, french).closure.cash_rounding?.name).toBe('Arrondi');
 });
+
+it('shows drawer count and held cash as decimals only on X and Z reports that have them', () => {
+  const session: RegisterSession = { id: 's', register_id: 'r', status: 'open', opened_at_gmt: row.opened_at, counted_float_minor: 10000 };
+  const opening_float = { counted_minor: 10000, drawer_count_minor: 10600, held_minor: 600 };
+  const z = buildClosureDocument({ ...row, breakdowns: { opening_float } }, context);
+  const x = buildXReportDocument({ ...session, opening_counted_minor: 10600, opening_held_minor: 600 }, context);
+  for (const doc of [x, z]) expect(doc.closure.breakdowns.opening_float).toMatchObject({ counted: '100.00', drawer_count: '106.00', held: '6.00' });
+  for (const doc of [buildClosureDocument(row, context), buildXReportDocument(session, context)]) {
+    expect(doc.closure.breakdowns.opening_float).not.toHaveProperty('drawer_count');
+    expect(doc.closure.breakdowns.opening_float).not.toHaveProperty('held');
+  }
+});
