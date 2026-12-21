@@ -81,7 +81,7 @@ function assess(body: Row, storeOrderId: string): Assessment {
   if (attempt === 'in_motion') return retry('payment_in_motion');
   const unpaid = rows.every((row) => LEDGER_NO_MONEY_STATUSES.has(row.status as string)) && blankPaidDate(current.date_paid) && blankPaidDate(current.date_paid_gmt);
   if (unpaid && status === 'cancelled') return { kind: 'done', status: 'cancelled' };
-  if (unpaid && (status === 'pending' || status === 'pos-open')) return { kind: 'cancellable', revision };
+  if (unpaid && (status === 'pending' || status === 'pos-open' || status === 'failed')) return { kind: 'cancellable', revision };
   return { kind: 'changed', status, capturedMinor };
 }
 

@@ -271,6 +271,50 @@ it.each(['absent', 'pushed'])('back to cart finds a lost push before cancelling'
   expect(await read()).toBeUndefined();
 });
 
+it('a lost push found in another currency never opens the page', async () => {
+  port.mockRejectedValueOnce({ code: 'network' });
+  await till.push(input);
+  time = later;
+  port.mockResolvedValueOnce({ ...pushed, currency: 'USD', adopted: true });
+  cancel.mockResolvedValueOnce(changed);
+  expect(await till.backToCart(back)).toEqual({ kind: 'refused', reason: 'store_order_changed', message: changed.status });
+  const link = await read();
+  expect(link).toMatchObject({ state: 'pushed', currency: 'USD' });
+  expect(await till.push(input)).toEqual({ kind: 'refused', reason: 'store_total_differs' });
+  expect(port).toHaveBeenCalledTimes(2);
+  expect(orderPayTenderRefusal({ link, entry: undefined, online: true, sale })).toBe(totalSentence);
+});
+
+const stockRefusal = { kind: 'refused', code: 'insufficient_stock', message: 'No longer available' } as const;
+
+it('back to cart clears at once after the store refused the push', async () => {
+  port.mockResolvedValueOnce(stockRefusal).mockResolvedValueOnce({ kind: 'absent' });
+  expect(await till.push(input)).toEqual({ kind: 'refused', reason: 'store_refused', message: stockRefusal.message });
+  const { recordId, pushId } = (await read())!;
+  expect(await till.backToCart(back)).toEqual({ kind: 'cleared' });
+  expect(await read()).toBeUndefined();
+  expect(cancel).not.toHaveBeenCalled();
+  expect(port.mock.calls[1]).toStrictEqual([deps.context, { pushId, recordId, adoptOnly: true }]);
+});
+
+it('a lost push before a refusal still waits', async () => {
+  port.mockRejectedValueOnce({ code: 'network' }).mockResolvedValueOnce(stockRefusal).mockResolvedValueOnce({ kind: 'absent' });
+  await till.push(input);
+  await till.push(input);
+  const original = await read();
+  expect(await till.backToCart(back)).toEqual({ kind: 'refused', reason: 'push_unanswered' });
+  expect(await read()).toStrictEqual(original);
+});
+
+it('a lost push after a refusal still waits', async () => {
+  port.mockResolvedValueOnce(stockRefusal).mockRejectedValueOnce({ code: 'network' }).mockResolvedValueOnce({ kind: 'absent' });
+  await till.push(input);
+  await till.push(input);
+  const original = await read();
+  expect(await till.backToCart(back)).toEqual({ kind: 'refused', reason: 'push_unanswered' });
+  expect(await read()).toStrictEqual(original);
+});
+
 it('a push that may still be landing is not taken as absent', async () => {
   expect(ORDER_PAY_PUSH_SETTLE_MS).toBe(60_000);
   port.mockRejectedValueOnce({ code: 'network' }).mockResolvedValue({ kind: 'absent' });

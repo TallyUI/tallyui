@@ -75,6 +75,9 @@ export function createOrderPayPush(deps: OrderPayPushDeps): OrderPayPush {
   const { orderPay, settle, context, journal, links, linkWriter, deviceId, newId = uuidv7, now } = deps;
   const tails = new Map<string, Promise<void>>();
   const unanswered = new Set<string>();
+  // The store refused every push of these links, so none can still be landing.
+  // Keep this in memory only so a restarted till waits as before.
+  const allRefused = new Set<string>();
 
   function run<T>(saleId: string, work: () => Promise<T>): Promise<T> {
     const result = (tails.get(saleId) ?? Promise.resolve()).then(work);
@@ -112,6 +115,7 @@ export function createOrderPayPush(deps: OrderPayPushDeps): OrderPayPush {
     if (sale.storeOrder !== undefined) return refused('reopened');
 
     const recordId = link?.recordId ?? newId();
+    const answered = !link || allRefused.has(recordId);
     const pushId = link?.pushId ?? newId();
     const order = finalizeOrder(sale, { ...finalize, recordId, forPush: true });
     const envelope = toOrderCreateEnvelope(order, deviceId, 1, {
@@ -120,8 +124,12 @@ export function createOrderPayPush(deps: OrderPayPushDeps): OrderPayPush {
     link = { recordId, pushId, state: 'pushing', currency: sale.currency, at: now() };
     try {
       await linkWriter.put(sale.id, link);
+      allRefused.delete(recordId);
       const answer = await send(sale.id, { pushId, recordId, envelope, local: order });
-      if (answer.kind === 'refused') return answer;
+      if (answer.kind === 'refused') {
+        if (answered && (answer.reason === 'store_refused' || answer.reason === 'store_order_changed')) allRefused.add(recordId);
+        return answer;
+      }
       if (answer.kind === 'absent') return refused('retry');
       const { storeOrderId, displayId, totalMinor, currency } = answer;
       link = { ...link, state: 'pushed', storeOrderId, displayId, totalMinor, currency };
@@ -139,12 +147,13 @@ export function createOrderPayPush(deps: OrderPayPushDeps): OrderPayPush {
       const found = await send(saleId, { pushId, recordId, adoptOnly: true });
       if (found.kind === 'refused') return found;
       if (found.kind === 'absent') {
-        if (Date.parse(now()) - Date.parse(link.at) < ORDER_PAY_PUSH_SETTLE_MS) return refused('push_unanswered');
+        if (!allRefused.has(recordId) && Date.parse(now()) - Date.parse(link.at) < ORDER_PAY_PUSH_SETTLE_MS) return refused('push_unanswered');
         await linkWriter.clear(saleId, recordId);
+        allRefused.delete(recordId);
         return { kind: 'cleared' };
       }
       storeOrderId = found.storeOrderId;
-      link = { ...link, storeOrderId, displayId: found.displayId, totalMinor: found.totalMinor };
+      link = { ...link, storeOrderId, displayId: found.displayId, totalMinor: found.totalMinor, currency: found.currency };
     }
 
     const attemptId = link.cancelAttemptId ?? newId();
@@ -159,6 +168,7 @@ export function createOrderPayPush(deps: OrderPayPushDeps): OrderPayPush {
         await journal.put({ ...entry, state: 'released', updatedAt: now() });
       }
       await linkWriter.clear(saleId, recordId);
+      allRefused.delete(recordId);
       return { kind: 'cleared' };
     }
     if (!voiding) {

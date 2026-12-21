@@ -37,8 +37,9 @@ export async function wooPushOrder(context: SyncContext, request: OrderPushReque
       return { kind: 'refused', code: 'unreadable', message: 'The store order could not be read.' };
     }
     const { unpaid, ...order } = found;
-    // The till needs the order id to confirm the store already cancelled the sale after a lost push answer.
-    if (unpaid && (order.status === 'pending' || order.status === 'pos-open' || (adoptOnly && order.status === 'cancelled'))) {
+    // After a lost push answer, the till needs the id to confirm a cancelled order or cancel a failed one.
+    if (unpaid && (order.status === 'pending' || order.status === 'pos-open'
+      || (adoptOnly && (order.status === 'cancelled' || order.status === 'failed')))) {
       return { kind: 'pushed', ...order, adopted: true };
     }
     return { kind: 'refused', code: 'store_order_changed', message: `The store order for this sale changed at the store (status ${order.status}).` };

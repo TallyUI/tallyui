@@ -113,6 +113,7 @@ describe('wooOrderPay.push', () => {
 
   it.each([
     { date_paid: createdAt }, { date_paid_gmt: createdAt }, { status: 'processing' }, { status: 'completed' }, { status: 'cancelled' },
+    { status: 'failed' },
     { meta_data: ledger('captured') }, { meta_data: ledger('authorized') }, { meta_data: ledger('pending') },
   ])('refuses an order that changed at the store (%j)', async (over) => {
     const { push, calls } = shop(site(), found(over));
@@ -220,6 +221,17 @@ describe('wooOrderPay.push', () => {
 
   it('an adopt-only push refuses a cancelled order that holds money', async () => {
     const { push } = shop(site(), found({ status: 'cancelled', meta_data: ledger('captured') }));
+    expect(await push({ pushId, recordId, adoptOnly: true })).toMatchObject({ kind: 'refused', code: 'store_order_changed' });
+  });
+
+  it('an adopt-only push finds a failed unpaid order', async () => {
+    const { push, calls } = shop(site(), found({ status: 'failed' }));
+    expect(await push({ pushId, recordId, adoptOnly: true })).toStrictEqual({ ...pushed, status: 'failed', adopted: true });
+    expect(calls).toStrictEqual([getSite, read]);
+  });
+
+  it('an adopt-only push refuses a failed order that holds money', async () => {
+    const { push } = shop(site(), found({ status: 'failed', meta_data: ledger('captured') }));
     expect(await push({ pushId, recordId, adoptOnly: true })).toMatchObject({ kind: 'refused', code: 'store_order_changed' });
   });
 
