@@ -595,6 +595,16 @@ it.each<[OrderPayLink, boolean, OrderPayJournalEntry | undefined, string]>([
   expect(port).not.toHaveBeenCalled();
 });
 
+it('a tender waits when no outbox carries the route', async () => {
+  const register = createOrderPayPush({ ...deps, outboxRoute: { attached: () => false } });
+  await deps.linkWriter.put(saleId, { ...pushedLink, state: 'pushing' });
+  await deps.linkWriter.put(saleId, pushedLink);
+  expect(await register.checkTender(input)).toEqual({ kind: 'refused', message: unreadSentence });
+  await deps.linkWriter.clear(saleId, pushedLink.recordId);
+  expect(await register.checkTender(input)).toEqual({ kind: 'clear' });
+  expect(port).not.toHaveBeenCalled();
+});
+
 it('a sale never pushed needs no store read', async () => {
   expect(await till.checkTender({ sale, online: false })).toEqual({ kind: 'clear' });
   expect(port).not.toHaveBeenCalled();

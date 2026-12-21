@@ -28,6 +28,10 @@ const TABLE: Record<string, string> = {
   'orders.refusal_coupon_invalid': "The online store refused this sale: a coupon on it isn't valid now. Reopen it to sell it again.",
   'orders.refusal_total_mismatch': "The online store refused this sale: its total didn't match the store's. Reopen it to sell it again.",
   'orders.refusal_store_precision': "This sale wasn't sent to the online store. The store rounds money to fewer decimal places than this sale uses. Tell the store owner.",
+  'orders.refusal_store_order_paid': 'The online store already has this sale as paid, so the customer has paid twice. Check the order in the store admin, then give one payment back.',
+  'orders.refusal_store_order_changed': "This sale's order changed in the online store after it was paid here. Check the order and its payments in the store admin.",
+  'orders.refusal_store_order_gone': "This sale's order isn't in the online store any more, so the payment taken here isn't recorded there. Ask the store owner to look into it.",
+  'orders.refusal_store_refused': "The online store wouldn't record this sale's payment on its order. Don't take payment again; ask the store owner to check the order.",
   'orders.refusal_store_configuration_press': 'The online store refused this sale: a setting on the store needs changing. Once the store owner fixes it, press {label}.',
   'orders.refusal_store_configuration_no_button': 'The online store refused this sale: a setting on the store needs changing. Ask the store owner to fix it.',
   'orders.update_unsendable_press': "The store can't accept this change yet. Ask the owner to update the POS plugin, then press {label}.",
@@ -43,6 +47,7 @@ const TABLE: Record<string, string> = {
 };
 const SOURCE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'sale/orders-list.tsx'), 'utf8');
 const LITERALS = ['refused this sale', 'hit a fault in its POS plugin', "has a different sale under this sale's number", 'Once the store owner fixes it',
+  'the customer has paid twice',
   'Ask the store owner to fix it', 'Ask the owner to update the POS plugin', 'after it was reopened here', 'could not confirm', 'Not in the online store yet',
   'Not finished in the online store', "Hasn't reached the online store", "retryLabel = 'Retry'", "=== 'Retry'"];
 function literalsIn(source: string) {
@@ -73,6 +78,10 @@ const fr = { fr: {
   'orders.refusal_coupon_invalid': 'Un coupon de cette vente n’est plus valide.',
   'orders.refusal_total_mismatch': 'Le total ne correspond pas à celui de la boutique.',
   'orders.refusal_store_precision': 'Ce terminal n’a pas envoyé cette vente.',
+  'orders.refusal_store_order_paid': 'Le client a payé deux fois. Vérifiez la commande dans la boutique et remboursez un paiement.',
+  'orders.refusal_store_order_changed': 'La commande a changé dans la boutique après le paiement en caisse. Vérifiez la commande et ses paiements.',
+  'orders.refusal_store_order_gone': 'La commande a disparu de la boutique. Le paiement en caisse n’y figure pas. Prévenez le propriétaire.',
+  'orders.refusal_store_refused': 'La boutique a refusé le paiement de cette vente. Ne faites pas payer le client à nouveau. Demandez au propriétaire de vérifier la commande.',
   'orders.refusal_store_configuration_press': 'Appuyez sur {label} après correction du réglage.',
   'orders.refusal_store_configuration_no_button': 'Demandez au propriétaire de corriger le réglage.',
   'orders.update_unsendable_press': 'Après la mise à jour, appuyez sur {label}.',
@@ -106,7 +115,8 @@ describe.each(LOCALES)('$name', ({ locale, wrap, copy }) => {
   const show = (props: OrderSyncNoticesProps) => render(wrap(<OrderSyncNotices {...props} />)).container.textContent;
   const rejected = (code: string) => order('r', { syncStatus: 'rejected', error: { code, message: 'store message' } });
   it.each(['invalid_payload', 'unsupported_version', 'idempotency_mismatch', 'store_configuration', 'platform_error', 'internal_error', 'insufficient_stock',
-    'unsupported_tax_mode', 'unknown_variant', 'invalid_quantity', 'underpaid', 'unsupported_currency', 'coupon_invalid', 'total_mismatch', 'store_precision'])('shows the %s refusal', (code) => {
+    'unsupported_tax_mode', 'unknown_variant', 'invalid_quantity', 'underpaid', 'unsupported_currency', 'coupon_invalid', 'total_mismatch', 'store_precision',
+    'store_order_paid', 'store_order_changed', 'store_order_gone', 'store_refused'])('shows the %s refusal', (code) => {
     expect(show({ order: rejected(code) })).toBe(copy[`orders.refusal_${code}`]);
   });
   it.each([undefined, 'toString'])('falls back for %s', (code) => {

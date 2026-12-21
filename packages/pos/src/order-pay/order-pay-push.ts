@@ -196,7 +196,7 @@ export function createOrderPayPush(deps: OrderPayPushDeps): OrderPayPush {
         const entry = await journal.get(sale.id);
         const message = orderPayTenderRefusal({ link, entry, online, sale });
         if (message) return { kind: 'refused', message };
-        if (!orderPay.push) return { kind: 'refused', message: UNREAD };
+        if (!orderPay.push || !deps.outboxRoute.attached()) return { kind: 'refused', message: UNREAD };
         const { pushId, recordId } = link;
         const answer = await send(sale.id, { pushId, recordId, adoptOnly: true });
         if (answer.kind === 'refused') {
