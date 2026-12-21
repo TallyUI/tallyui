@@ -55,6 +55,7 @@ it('aligns all six columns without wrapping on a wide window', () => {
   const columns = ['min-w-0 flex-[3]', 'min-w-24 flex-1', 'min-w-10 flex-1', 'min-w-28 flex-1', 'min-w-24 flex-1', 'min-w-16 flex-1'];
   for (const row of [head, line]) {
     expect(row.children).toHaveLength(6);
+    expect(renderedClasses(row)).toContain('flex-row');
     expect(renderedClasses(row)).not.toContain('flex-wrap');
     columns.forEach((column, i) => {
       expect(renderedClasses(row.children[i]!)).toEqual(expect.arrayContaining(column.split(' ')));
@@ -68,6 +69,9 @@ it('stacks phone lines with the full name, local labels and the same figures', (
   render(<RefundForm {...props} />);
   expect(screen.queryByText('Product')).toBeNull();
   const line = within(screen.getByTestId('refund-line-a'));
+  const row = line.getByTestId('refund-qty-a').parentElement!;
+  expect(renderedClasses(row)).toEqual(expect.arrayContaining(['flex-row', 'flex-wrap']));
+  expect(renderedClasses(line.getByTestId('refund-line-price-a').parentElement!)).not.toContain('min-w-0');
   expect(renderedProp(line.getByText(name), 'numberOfLines')).toBeUndefined();
   for (const label of ['Restock', 'Refund Qty', 'Refund Amount', '×']) expect(line.getByText(label)).toBeTruthy();
   const unit = formatMoney({ amount: 400, currency: 'EUR' });

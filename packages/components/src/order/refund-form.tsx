@@ -309,13 +309,14 @@ export function RefundForm({
               <Text className="text-xs text-muted-foreground">{t('refund_form.restock')}</Text>
               {checkbox}
             </View>
-            <View className="flex-row items-center gap-2">
-              <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
+            {/* Wrap the row so a long price is never cut off. */}
+            <View className="flex-row flex-wrap items-center gap-2">
+              <View className="grow flex-row items-center gap-1">
                 {price}<Text className={muted}>×</Text>{remaining}
               </View>
               <Text style={HIDDEN_LABEL}>{t('refund_form.refund_qty')}</Text>
               {stepper}
-              <View className="min-w-20 items-end">
+              <View className="ml-auto min-w-20 items-end">
                 <Text style={HIDDEN_LABEL}>{t('refund_form.refund_amount')}</Text>
                 {amount}
               </View>

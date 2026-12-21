@@ -23,7 +23,7 @@ import { RefundForm } from '@tallyui/components';
 
 ## Behaviour
 
-- By default, wide screens show a table with six aligned columns. Phones stack each line so the full product name can wrap above the price, quantity controls and refund amount.
+- The default `'auto'` layout stacks lines on phone-sized windows under 768 px wide or under 480 px tall, including phones in landscape. The full product name can wrap above the price, quantity controls and refund amount. Otherwise, `'auto'` shows the six-column `'table'` layout, which needs a pane about 600 px wide.
 - Refund quantities are capped at each line's remaining refundable quantity.
 - Each line's restock checkbox starts at `defaultRestock`, which is `true` unless set.
 - The shipping field is shown only when `refundableShippingMinor` is greater than zero.
@@ -83,7 +83,7 @@ import { RefundForm } from '@tallyui/components';
 | `defaultRestock` | `boolean` | `true` | Starting restock choice for each line |
 | `online` | `boolean` | `true` | Whether confirmation is enabled, subject to validation and busy state |
 | `layout` | `'inline' \| 'dialog'` | `'inline'` | In `'dialog'` the footer rule runs the full width of a host panel padded 24 px; inline it stays inside the form |
-| `lineLayout` | `'auto' \| 'table' \| 'stacked'` | `'auto'` | Choose a layout for order lines. Use `'stacked'` for a narrow pane on a wide screen. |
+| `lineLayout` | `'auto' \| 'table' \| 'stacked'` | `'auto'` | `'auto'` stacks lines when the window is under 768 px wide or under 480 px tall, as on a phone in landscape. `'table'` needs a pane about 600 px wide. Use `'stacked'` for a narrow pane on a wide screen. |
 | `error` | `string` | --- | Caller-supplied refusal displayed above the actions |
 | `onSelectionChange` | `(selection: RefundSelection) => void` | --- | Reports the current selection for the store to price |
 | `quote` | `RefundQuote` | --- | Store quote for a selection identified by `selectionKey` |
