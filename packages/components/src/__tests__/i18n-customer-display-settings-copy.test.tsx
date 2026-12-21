@@ -16,6 +16,15 @@ const fr = { fr: {
   'customer_display_settings.state_connected': 'Connecté',
   'customer_display_settings.state_connecting': 'Connexion…',
   'customer_display_settings.state_waiting': 'En attente de l’écran',
+  'customer_display_settings.actions_for': 'Actions pour {name}',
+  'customer_display_settings.last_seen_never': 'Jamais vu',
+  'customer_display_settings.last_seen_now': 'Vu à l’instant',
+  'customer_display_settings.last_seen_minutes_one': 'Vu il y a {count} minute',
+  'customer_display_settings.last_seen_minutes_other': 'Vu il y a {count} minutes',
+  'customer_display_settings.last_seen_hours_one': 'Vu il y a {count} heure',
+  'customer_display_settings.last_seen_hours_other': 'Vu il y a {count} heures',
+  'customer_display_settings.last_seen_days_one': 'Vu il y a {count} jour',
+  'customer_display_settings.last_seen_days_other': 'Vu il y a {count} jours',
   'customer_display_settings.forget': 'Oublier',
   'customer_display_settings.forget_title': 'Oublier {name} ?',
   'customer_display_settings.forget_description': 'Un nouveau code sera nécessaire pour associer cet écran à nouveau.',
@@ -37,10 +46,13 @@ const fr = { fr: {
   'customer_display.pair_error_server': 'La boutique n’a pas pu terminer. Réessayez.',
 } };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
-const entry = (displayId: string, name: string, link: TillDisplayEntry['link'], connected: boolean): TillDisplayEntry => ({
-  display: { displayId, name, cashierId: 'c1', lastSeenAt: null, connected }, link,
+const entry = (displayId: string, name: string, link: TillDisplayEntry['link'], connected: boolean, lastSeenAt: string | null = null): TillDisplayEntry => ({
+  display: { displayId, name, cashierId: 'c1', lastSeenAt, connected }, link,
 });
 const claim = (claimId: string, displayName: string, checkCode: string) => ({ claimId, displayName, checkCode, expiresAt: '2026-11-11T10:05:00Z' });
 const codePhase = (claims: ReturnType<typeof claim>[] = []): PairingPhase => ({ phase: 'code', code: '482913', expiresAt: '2026-11-11T10:05:00Z', claims });
@@ -119,14 +131,21 @@ describe('CustomerDisplaySettings in French', () => {
   });
 
   it('translates each display state, forget trigger and the forget dialog', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-11-11T10:00:00Z'), toFake: ['Date'] });
     show({ displays: { status: 'online', displays: [
-      entry('d1', 'Counter', 'open', true), entry('d2', 'Window', 'connecting', true),
-      entry('d3', 'Bar', 'closed', true), entry('d4', 'Patio', 'closed', false),
+      entry('d1', 'Counter', 'open', true), entry('d2', 'Window', 'connecting', true, '2026-11-11T09:59:00Z'),
+      entry('d3', 'Bar', 'closed', true, '2026-11-11T09:58:00Z'), entry('d4', 'Patio', 'closed', false),
     ] } });
+    expect(screen.getByRole('button', { name: 'Actions pour Window' })).toBe(screen.getByTestId('display-menu-d2'));
+    expect(text('display-last-seen-d2')).toBe('Vu il y a 1 minute');
+    expect(text('display-last-seen-d3')).toBe('Vu il y a 2 minutes');
     for (const [id, state] of [['d1', 'Connecté'], ['d2', 'Connexion…'], ['d3', 'En attente de l’écran'], ['d4', 'Hors ligne']]) {
       expect(text(`display-state-${id}`)).toBe(state);
+      fireEvent.click(screen.getByTestId(`display-menu-${id}`));
       expect(text(`forget-${id}`)).toBe('Oublier');
+      fireEvent.click(screen.getByTestId(`display-menu-${id}`));
     }
+    fireEvent.click(screen.getByTestId('display-menu-d1'));
     fireEvent.click(screen.getByTestId('forget-d1'));
     expect(screen.getByText('Oublier Counter ?')).toBeTruthy();
     expect(screen.getByText(fr.fr['customer_display_settings.forget_description'])).toBeTruthy();

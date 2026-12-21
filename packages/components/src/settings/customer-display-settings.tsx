@@ -10,10 +10,16 @@ import type { PairingError, PairingPhase, TillDisplayEntry, TillDisplayStatus } 
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
 import { draws } from '../lib/draws';
+import { AGE_TICK_MS, useNowMs } from '../sale/open-sale-text';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { DesktopIcon } from '../ui/icon/desktop-icon';
+import { MoreIcon } from '../ui/icon/more-icon';
+import { IconButton } from '../ui/icon-button';
 import { Input } from '../ui/input';
 import { Loader } from '../ui/loader';
+import { StatusBadge } from '../ui/status-badge';
 import { Text } from '../ui/text';
 import { SettingsGroup } from './settings-group';
 
@@ -62,22 +68,46 @@ function stateOf({ display, link }: TillDisplayEntry): string {
   return display.connected ? 'customer_display_settings.state_waiting' : 'common.status_offline';
 }
 
-function DisplayRow({ entry, onForget }: { entry: TillDisplayEntry; onForget: (displayId: string) => void }): JSX.Element {
+function DisplayRow({ entry, first, now, onForget }: {
+  entry: TillDisplayEntry; first: boolean; now: number; onForget: (display: TillDisplayEntry['display']) => void;
+}): JSX.Element {
   const t = useT();
-  const { displayId, name } = entry.display;
+  const { displayId, name, lastSeenAt } = entry.display;
+  const open = entry.link === 'open';
+  let lastSeen: string | undefined;
+  if (!open) {
+    const age = lastSeenAt === null ? NaN : now - Date.parse(lastSeenAt);
+    const minutes = Math.floor(age / 60_000);
+    if (Number.isNaN(age)) lastSeen = t('customer_display_settings.last_seen_never');
+    else if (minutes < 1) lastSeen = t('customer_display_settings.last_seen_now');
+    else if (minutes < 60) lastSeen = t('customer_display_settings.last_seen_minutes', { count: minutes });
+    else if (minutes < 24 * 60) lastSeen = t('customer_display_settings.last_seen_hours', { count: Math.floor(minutes / 60) });
+    else lastSeen = t('customer_display_settings.last_seen_days', { count: Math.floor(minutes / (24 * 60)) });
+  }
   return (
-    <View testID={`display-${displayId}`} className="flex-row items-center gap-3 px-4 py-3">
-      <View className="flex-1 gap-0.5">
-        <Text className="text-sm font-medium text-foreground">{name}</Text>
-        <Text testID={`display-state-${displayId}`} className="text-xs text-muted-foreground">{t(stateOf(entry))}</Text>
+    <View testID={`display-${displayId}`} className={cn('flex-row items-center gap-3 px-4 py-3', !first && 'border-t border-border')}>
+      <View testID={`display-icon-${displayId}`} aria-hidden className={cn('size-10 items-center justify-center rounded-lg', open ? 'bg-ok-bg' : 'bg-muted')}>
+        <DesktopIcon className={open ? 'text-success' : 'text-muted-foreground'} />
       </View>
-      <ConfirmDialog
-        testID={`forget-dialog-${displayId}`} cancelTestID={`forget-cancel-${displayId}`} confirmTestID={`forget-confirm-${displayId}`}
-        title={t('customer_display_settings.forget_title', { name })} description={t('customer_display_settings.forget_description')}
-        confirmLabel={t('customer_display_settings.forget')} cancelLabel={t('common.cancel')}
-        onConfirm={() => onForget(displayId)}
-        trigger={<Button testID={`forget-${displayId}`} variant="outline" className="min-h-11"><Text>{t('customer_display_settings.forget')}</Text></Button>}
-      />
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text testID={`display-name-${displayId}`} numberOfLines={1} className="text-base font-medium text-foreground">{name}</Text>
+        {lastSeen !== undefined && (
+          <Text testID={`display-last-seen-${displayId}`} numberOfLines={1} className="text-xs text-muted-foreground">{lastSeen}</Text>
+        )}
+      </View>
+      <StatusBadge testID={`display-state-${displayId}`} size="caption" variant={open ? 'ok' : 'muted'} label={t(stateOf(entry))} />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton testID={`display-menu-${displayId}`} size="sm" accessibilityLabel={t('customer_display_settings.actions_for', { name })}>
+            <MoreIcon className="text-foreground" />
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem testID={`forget-${displayId}`} onPress={() => onForget(entry.display)}>
+            <Text className="text-destructive">{t('customer_display_settings.forget')}</Text>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </View>
   );
 }
@@ -113,6 +143,14 @@ export function CustomerDisplaySettings({
   // Signing in again cannot fix a till the store does not recognise (#754).
   const statusLine = displays.status === 'paused' && displays.pauseReason === 'device_refused'
     ? PAIRING_ERRORS.device_refused : STATUS_LINES[displays.status];
+  const now = useNowMs(AGE_TICK_MS);
+  const [pending, setPending] = useState<TillDisplayEntry['display']>();
+  const [target, setTarget] = useState<TillDisplayEntry['display']>();
+  if (pending && !displays.displays.some(({ display }) => display.displayId === pending.displayId)) setPending(undefined);
+  const askForget = (display: TillDisplayEntry['display']) => {
+    setTarget(display);
+    setPending(display);
+  };
 
   return (
     <View className={cn('gap-6', className)}>
@@ -183,11 +221,20 @@ export function CustomerDisplaySettings({
       <SettingsGroup title={t('customer_display_settings.paired_displays')}>
         {displays.displays.length === 0
           ? <Text className="px-4 py-3 text-sm text-muted-foreground">{t('customer_display_settings.no_displays')}</Text>
-          : displays.displays.map((entry) => <DisplayRow key={entry.display.displayId} entry={entry} onForget={onForget} />)}
+          : displays.displays.map((entry, index) => (
+            <DisplayRow key={entry.display.displayId} entry={entry} first={index === 0} now={now} onForget={askForget} />
+          ))}
         {forgetError && (
           <Text testID="forget-error" className="px-4 py-3 text-sm text-destructive">{t(PAIRING_ERRORS[forgetError])}</Text>
         )}
       </SettingsGroup>
+      <ConfirmDialog
+        testID={`forget-dialog-${target?.displayId}`} cancelTestID={`forget-cancel-${target?.displayId}`} confirmTestID={`forget-confirm-${target?.displayId}`}
+        title={t('customer_display_settings.forget_title', { name: target?.name ?? '' })} description={t('customer_display_settings.forget_description')}
+        confirmLabel={t('customer_display_settings.forget')} cancelLabel={t('common.cancel')}
+        open={pending !== undefined} onOpenChange={(open) => { if (!open) setPending(undefined); }}
+        onConfirm={() => { if (pending) onForget(pending.displayId); }}
+      />
     </View>
   );
 }
