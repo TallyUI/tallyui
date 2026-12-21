@@ -8,7 +8,7 @@ import { OrderPayLinkConflictError } from './journal-collection';
 import type { OrderPayOutboxRoute } from './settle-pushed';
 import type {
   OrderPayBackOutcome, OrderPayJournal, OrderPayJournalEntry, OrderPayLink, OrderPayLinkReader, OrderPayLinkWriter,
-  OrderPayPushOutcome, OrderPayPushRefusal,
+  OrderPayPushOutcome, OrderPayPushRefusal, OrderPayTenderCheck,
 } from './types';
 
 /** A push younger than this may still be landing at the store, so an adopt-only read that answers absent is not trusted until it has passed. */
@@ -31,6 +31,8 @@ export interface OrderPayPushInput {
 
 export interface OrderPayPush {
   push(input: OrderPayPushInput): Promise<OrderPayPushOutcome>;
+  /** Reads the pushed store order just before the till takes money for the sale. Take the tender only on `clear`. Never changes the store or the link. */
+  checkTender(input: { sale: Pick<Order, 'id' | 'totalMinor' | 'currency'>; online: boolean }): Promise<OrderPayTenderCheck>;
   backToCart(input: { saleId: string; online: boolean }): Promise<OrderPayBackOutcome>;
   voidSale(saleId: string): Promise<void>;
   followVoids(online: boolean): Promise<Array<{ saleId: string; outcome: OrderPayBackOutcome }>>;
@@ -41,6 +43,8 @@ const PUSHING = 'The store has not answered for this sale yet. Try again.';
 const CLOSING = 'This sale is being taken off the store. Try again in a moment.';
 const DIFFERENT_TOTAL = "The store order's total is not this sale's total. Go back to the cart to change the sale.";
 const PAGE_OPENED = "The store's payment page was opened for this sale. Go back to the cart to take payment at the till.";
+const CHANGED = 'The store order for this sale was paid or changed at the store. No payment was taken here.';
+const UNREAD = 'The store order for this sale could not be checked. No payment was taken here. Try again.';
 
 export function orderPayCartLocked(link: OrderPayLink | undefined): boolean {
   return link !== undefined;
@@ -185,6 +189,29 @@ export function createOrderPayPush(deps: OrderPayPushDeps): OrderPayPush {
 
   return {
     push: input => run(input.sale.id, () => push(input)),
+    checkTender({ sale, online }) {
+      return run<OrderPayTenderCheck>(sale.id, async () => {
+        const link = await links.get(sale.id);
+        if (!link) return { kind: 'clear' };
+        const entry = await journal.get(sale.id);
+        const message = orderPayTenderRefusal({ link, entry, online, sale });
+        if (message) return { kind: 'refused', message };
+        if (!orderPay.push) return { kind: 'refused', message: UNREAD };
+        const { pushId, recordId } = link;
+        const answer = await send(sale.id, { pushId, recordId, adoptOnly: true });
+        if (answer.kind === 'refused') {
+          return { kind: 'refused', message: answer.reason === 'store_order_changed' ? CHANGED : UNREAD };
+        }
+        if (answer.kind !== 'pushed' || answer.storeOrderId !== link.storeOrderId
+          || (answer.status !== 'pending' && answer.status !== 'pos-open')) {
+          return { kind: 'refused', message: CHANGED };
+        }
+        if (answer.totalMinor !== sale.totalMinor || answer.currency !== sale.currency) {
+          return { kind: 'refused', message: DIFFERENT_TOTAL };
+        }
+        return { kind: 'clear' };
+      }).catch(() => ({ kind: 'refused', message: UNREAD } as const));
+    },
     async backToCart({ saleId, online }) {
       if (unanswered.has(saleId)) return refused('push_unanswered');
       return run<OrderPayBackOutcome>(saleId, async () => {

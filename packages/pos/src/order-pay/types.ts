@@ -115,3 +115,6 @@ export type OrderPayPushOutcome =
   | { kind: 'pushed'; link: OrderPayLink }
   | { kind: 'refused'; reason: OrderPayPushRefusal; message?: string };
 export type OrderPayBackOutcome = { kind: 'cleared' } | { kind: 'refused'; reason: OrderPayPushRefusal; message?: string };
+
+/** Whether the till may take a payment on a sale it pushed (WOO-ORDER-PAY 3d). `message` is the sentence to show. */
+export type OrderPayTenderCheck = { kind: 'clear' } | { kind: 'refused'; message: string };
