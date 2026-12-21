@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, View } from 'react-native';
 import { roundRatio, useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
 import { priceRefund, refundableLines, refundSelectionKey, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine, type RefundQuote, type RefundSelection, type UnroundedRefundBasis } from '@tallyui/pos';
 import { useT } from '../i18n';
@@ -354,13 +354,13 @@ export function RefundForm({
       {!!(error ?? thrown) && <Text testID="refund-error" className="text-destructive">{error ?? thrown}</Text>}
       <View className={footerClass}>
         <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
-        <Button testID="refund-submit" disabled={disabled} onPress={() => { confirmShownAt.current = monotonicNow(); setConfirming(true); }}>
+        <Button testID="refund-submit" disabled={disabled} onPress={() => { Keyboard.dismiss(); confirmShownAt.current = monotonicNow(); setConfirming(true); }}>
           <Text>{disabled ? t('refund_form.process')
             : stockOnly ? t('refund_form.submit_stock_only')
             : t(destination === 'cash' ? 'refund_form.submit_cash' : 'refund_form.submit_method', { amount: fmt(shownTotalMinor ?? 0) })}</Text>
         </Button>
       </View>
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+      <AlertDialog open={confirming} onOpenChange={(open) => { if (!busyRef.current) setConfirming(open); }}>
         <AlertDialogContent testID="refund-confirm-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>{t('refund_form.confirm_title')}</AlertDialogTitle>
@@ -371,7 +371,7 @@ export function RefundForm({
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
             <AlertDialogCancel asChild>
-              <Button testID="refund-confirm-cancel" variant="outline" className="min-h-11"><Text>{t('common.cancel')}</Text></Button>
+              <Button testID="refund-confirm-cancel" variant="outline" className="min-h-11" disabled={busy}><Text>{t('common.cancel')}</Text></Button>
             </AlertDialogCancel>
             <Button testID="refund-confirm" variant="destructive" className="min-h-11" disabled={disabled} onPress={confirm}>
               <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>

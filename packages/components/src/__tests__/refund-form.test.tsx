@@ -341,6 +341,44 @@ it('Row 10 pending confirmation stays open and rejects a second press', async ()
   expect(onConfirm).toHaveBeenCalledTimes(1);
 });
 
+it('Rows 10a and 10c Cancel is disabled and the confirmation stays open until the refund resolves', async () => {
+  let resolve!: () => void;
+  const onConfirm = vi.fn(() => new Promise<void>((done) => { resolve = done; }));
+  renderForm({ onConfirm });
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  fireEvent.click(screen.getByTestId('refund-confirm'));
+  const cancel = screen.getByTestId('refund-confirm-cancel') as HTMLButtonElement;
+  expect(cancel.disabled).toBe(true);
+  fireEvent.click(cancel);
+  expect(screen.getByRole('alertdialog')).toBeTruthy();
+  await act(async () => { resolve(); });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it('Rows 10b and 10c Escape keeps both dialogs open in RefundModal and rejection allows retry', async () => {
+  let reject!: (error: Error) => void;
+  const onConfirm = vi.fn(() => new Promise<void>((_, fail) => { reject = fail; }));
+  const onOpenChange = vi.fn();
+  render(<RefundModal {...fixture} open onOpenChange={onOpenChange} onConfirm={onConfirm} />);
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  fireEvent.click(screen.getByTestId('refund-confirm'));
+  fireEvent.keyDown(screen.getByTestId('refund-confirm-dialog'), { key: 'Escape' });
+  expect(screen.getByRole('alertdialog')).toBeTruthy();
+  expect(screen.getByTestId('refund-modal')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await act(async () => { reject(new Error('no_open_session')); });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.getByTestId('refund-error').textContent).toContain('no_open_session');
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  expect((screen.getByTestId('refund-confirm-cancel') as HTMLButtonElement).disabled).toBe(false);
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
 it('Row 11 rejection closes the dialog and keeps the form for retry', async () => {
   const onConfirm = vi.fn(() => Promise.reject(new Error('no_open_session')));
   renderForm({ onConfirm });
@@ -359,6 +397,20 @@ it('Row 11 rejection closes the dialog and keeps the form for retry', async () =
   fireEvent.click(screen.getByTestId('refund-submit'));
   expect(within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm-text').textContent).toBe(`Refund ${eur(600)} for Order #1042?`);
   expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it('Row 13 opening the confirmation blurs the adjustment field without changing its value', () => {
+  renderForm();
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  const adjustment = screen.getByTestId('refund-adjustment') as HTMLInputElement;
+  act(() => { adjustment.focus(); });
+  fireEvent.change(adjustment, { target: { value: '-1.00' } });
+  expect(document.activeElement).toBe(adjustment);
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  expect(screen.getByRole('alertdialog')).toBeTruthy();
+  expect(document.activeElement).not.toBe(adjustment);
+  expect(adjustment.value).toBe('-1.00');
 });
 
 it('shows a thrown error by its message alone, without its class name', async () => {
