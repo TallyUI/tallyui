@@ -93,8 +93,9 @@ type PayAssessment = SettlePayResult | { send: SettlePayment[]; revision: string
 
 /**
  * Fails closed: the till's unsent legs are sent only when the order still waits and its due (`total` less every captured
- * row) is exactly their sum. `recorded` is the request's ids the store holds as captured; one of them in any other state is
- * a refusal, and any row with money in motion is `changed`. With nothing left to send, only `completed` is done.
+ * row) is exactly their sum. `recorded` lists the request's captured ids. Full payment by others takes precedence over
+ * a refused till payment or a gateway attempt. Unsent legs wait for the gateway. Other unsettled rows mean `changed`.
+ * With nothing left to send, only `completed` is done.
  */
 function assessPay(body: Row, request: SettlePayRequest): PayAssessment {
   const read = readLedger(body, request.storeOrderId);
@@ -109,10 +110,25 @@ function assessPay(body: Row, request: SettlePayRequest): PayAssessment {
   if (request.currency !== currency) return { outcome: refused('currency_mismatch', 'The store order is in another currency.'), recorded: [] };
   const mine = rows.filter((row) => request.payments.some((payment) => payment.id === row.id));
   const recorded = request.payments.filter((payment) => mine.some((row) => row.id === payment.id && row.status === 'captured')).map(({ id }) => id);
+  const othersMinor = capturedMinor - mine.reduce((sum, row) => row.status === 'captured' ? sum + minor(row.amount, currency) : sum, 0);
+  const paidDate = [current.date_paid, current.date_paid_gmt].some(date => typeof date === 'string' && !blankPaidDate(date));
+  if (totalMinor > 0 && ((othersMinor >= totalMinor && status !== 'refunded')
+    || (recorded.length === 0 && paidDate && !OPEN.has(status) && !['cancelled', 'refunded', 'failed', 'trash'].includes(status)))) {
+    return { outcome: { kind: 'changed', status, capturedMinor, paid: true }, recorded };
+  }
   if (mine.some((row) => row.status !== 'captured')) return { outcome: refused('payment_refused', 'The store refused a payment from this till.'), recorded };
+  const unsent = request.payments.filter((payment) => !recorded.includes(payment.id));
+  if (unsent.length > 0) {
+    const ledgerIds = new Set<string>();
+    for (const row of rows) {
+      if (typeof row.id === 'string') ledgerIds.add(row.id.toLowerCase());
+    }
+    const attempt = attemptsInMotion(current, ledgerIds);
+    if (attempt === 'unreadable') return { outcome: unreadable(), recorded };
+    if (attempt === 'in_motion') return { outcome: retry('payment_in_motion'), recorded };
+  }
   const changed = { outcome: { kind: 'changed' as const, status, capturedMinor }, recorded };
   if (rows.some((row) => !SETTLED_ROW.has(row.status as string))) return changed;
-  const unsent = request.payments.filter((payment) => !recorded.includes(payment.id));
   if (unsent.length === 0) {
     return status === 'completed' ? { outcome: { kind: 'done', status }, recorded }
       : OPEN.has(status) ? { outcome: retry('not_completed'), recorded } : changed;

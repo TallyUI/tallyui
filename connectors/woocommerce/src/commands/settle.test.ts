@@ -453,6 +453,54 @@ describe('wooSettleRefusedOrder.pay', () => {
   }
   const readCall = { url: `${baseUrl}/push/orders`, body: push(readId, 'none', {}).body };
 
+  const date = '2026-11-26T10:00:00';
+  const page = row(newB, 'captured', '30.00', 'stripe');
+  const ours = row(newA, 'captured', '20.00', 'pos_card');
+  it.each<[string, Row, number, string[]]>([
+    ['1 completed', partial([page], { status: 'completed' }), 3000, []],
+    ['2 pending', partial([page], { status: 'pending' }), 3000, []],
+    ['3 refused over the balance', partial([page, { ...ours, status: 'failed' }], { status: 'completed' }), 3000, []],
+    ['4 both captured', paid([page, ours]), 5000, [newA]],
+    ['5 completed without a ledger', order({ status: 'completed', date_paid: date }), 0, []],
+    ['5 processing without a ledger', order({ status: 'processing', date_paid_gmt: date }), 0, []],
+  ])('C1 row %s: already paid by others', async (_name, current, capturedMinor, recorded) => {
+    const { calls, pay } = shop([conflict(current)]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'changed', status: current.status, capturedMinor, paid: true }, recorded });
+    expect(calls).toStrictEqual([readCall]);
+  });
+
+  it.each<[string, Row, number]>([
+    ['6 refunded', partial([page], { status: 'refunded' }), 3000],
+    ['7 partial payment', partial([{ ...page, amount: '15.00' }]), 1500],
+    ['8 cash on delivery', order({ status: 'processing', date_paid: '', date_paid_gmt: '' }), 0],
+    ['8 absent dates', order({ status: 'processing', date_paid: undefined, date_paid_gmt: undefined }), 0],
+    ['9 cancelled', order({ status: 'cancelled', date_paid: date }), 0],
+    ['9 refunded', order({ status: 'refunded', date_paid: date }), 0],
+    ['9 failed', order({ status: 'failed', date_paid: date }), 0],
+    ['9 pending', order({ status: 'pending', date_paid: date }), 0],
+  ])('C2 row %s: changed without proof of payment', async (_name, current, capturedMinor) => {
+    const { calls, pay } = shop([conflict(current)]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'changed', status: current.status, capturedMinor }, recorded: [] });
+    expect(calls).toStrictEqual([readCall]);
+  });
+
+  it.each<[number, string, string, Row[], Row, string[]]>([
+    [12, 'sent', 'pending', [], { kind: 'retry', reason: 'payment_in_motion' }, []],
+    [13, 'bogus', 'pending', [], { kind: 'refused', code: 'ledger_unreadable', message: "The store's payment record for this order could not be read." }, []],
+    [14, 'cancelled', 'pending', [], { kind: 'done', status: 'completed' }, [newA]],
+    [15, 'sent', 'completed', [ours], { kind: 'done', status: 'completed' }, [newA]],
+    [16, 'sent', 'pending', [page], { kind: 'changed', status: 'pending', capturedMinor: 3000, paid: true }, []],
+  ])('C3 row %i: gateway attempt %s on a %s order', async (n, fate, status, rows, outcome, recorded) => {
+    const attempts = { key: '_wcpos_gateway_attempts', value: { attempts: { [attemptId]: { fate } } } };
+    const current = order({ total: '20.00', status }, [ledger(rows), attempts]);
+    const replies = [conflict(current)];
+    if (n === 14) replies.push(recordedAnswer(2), conflict(order({ total: '20.00', status: 'completed' }, [ledger([ours])]), rev(2)));
+    const { calls, pay, records } = shop(replies);
+    await expect(pay()).resolves.toStrictEqual({ outcome, recorded });
+    if (n === 14) expect(records()).toStrictEqual([{ payment: { id: newA, method_id: 'pos_card', amount: '20.00', currency: 'USD' }, revision: rev(1) }]);
+    else expect(calls).toStrictEqual([readCall]);
+  });
+
   it('row 1: reads, records the card 20.00 under the new id with the read revision, re-reads completed: done', async () => {
     const { calls, pay } = shop([conflict(partial([till10])), recordedAnswer(2),
       conflict(paid([till10, row(newA, 'captured', '20.00', 'pos_card')]), rev(2))]);
@@ -487,7 +535,7 @@ describe('wooSettleRefusedOrder.pay', () => {
 
   it('row 5: an order already completed on the store with no row of this till is changed, nothing posted', async () => {
     const { calls, pay } = shop([conflict(paid([till10, row('019abcde-0000-7000-8000-0000000000cc', 'captured', '20.00')]))]);
-    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'changed', status: 'completed', capturedMinor: 3000 }, recorded: [] });
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'changed', status: 'completed', capturedMinor: 3000, paid: true }, recorded: [] });
     expect(calls).toHaveLength(1);
   });
 
