@@ -3,6 +3,7 @@ import { ConnectorUnauthorizedError } from '@tallyui/core';
 import type { OrderPay, OrderPayReading, StoreOrder } from '@tallyui/core';
 import { createOrderPayLeg, ORDER_PAY_POLL_MS, ORDER_PAY_POLL_WINDOW_MS } from './index';
 import type { OrderPayJournalEntry, OrderPayLegDeps, OrderPayLegState, OrderPayOpenInput } from './index';
+import { ORDER_PAY_READ_TIMEOUT_MS } from './order-pay-leg';
 
 const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(method =>
   vi.spyOn(console, method).mockImplementation(() => {}));
@@ -23,16 +24,16 @@ const paidAt = '2026-12-20T12:00:15Z';
 const context = { connectorId: 'shop', baseUrl: 'https://shop.test', headers: {} };
 const input: OrderPayOpenInput = {
   saleId: 'sale', storeOrderId: '42', supported: true, online: true, tillPayments: [],
-  drawerMethodIds: new Set(['pos_cash']), session: { id: 's1', registerId: 'r1' },
+  sessionsOn: true, session: { id: 's1', registerId: 'r1' },
 };
 const entry: OrderPayJournalEntry = {
   attemptId: 'a1', saleId: 'sale', storeOrderId: '42', sessionId: 's1', registerId: 'r1',
-  currency: 'EUR', readTotalMinor: 1000, drawerMethodIds: ['pos_cash'],
+  currency: 'EUR', readTotalMinor: 1000, drawerMethodIds: ['cod'],
   state: 'open', openedAt: now, updatedAt: now,
 };
 const payable: OrderPayReading = {
   status: 'payable', orderId: '42', currency: 'EUR', totalMinor: 1000, methods: [],
-  drawerMethodIds: [],
+  drawerMethodIds: ['cod'],
   page: {
     origin: 'https://shop.test',
     withToken: t => `https://shop.test/checkout/order-pay/42/?pay_for_order=1&key=wc_order_SECRET&wcpos_jwt=${t}`,
@@ -73,8 +74,8 @@ function setup(answer = order()) {
 }
 
 describe('order-pay leg', () => {
-  it("records pos_cash to the open session's drawer", async () => {
-    const payment = { id: 'p1', method: 'pos_cash', title: 'Cash', kind: 'cash', amountMinor: 1000 } as const;
+  it("records cod to the open session's drawer", async () => {
+    const payment = { id: 'p1', method: 'cod', title: 'Cash on delivery', kind: 'cash', amountMinor: 1000 } as const;
     const { leg, states, journal, read, getOrders, frame, entries } = setup(order({ payments: [payment], paidAt }));
     expect(leg.getState()).toEqual({ status: 'idle' });
     await leg.open(input);
@@ -99,7 +100,7 @@ describe('order-pay leg', () => {
     const { leg, read, journal, frame } = setup();
     await leg.open({ ...input, session: null });
     expect(leg.getState()).toEqual({ status: 'refused', reason: 'register_closed' });
-    expect(read).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledWith(context, '42');
     expect(journal.put).not.toHaveBeenCalled();
     expect(frame.show).not.toHaveBeenCalled();
   });
@@ -131,8 +132,18 @@ describe('order-pay leg', () => {
     });
   });
 
+  it('a pos_cash payment is never tagged to the drawer', async () => {
+    const { leg } = setup(paid('pos_cash'));
+    await leg.open(input);
+    await leg.returned();
+    expect(leg.getState()).toMatchObject({
+      status: 'paid', record: { payments: [{ method: 'pos_cash', drawer: false }], drawerMinor: 0 },
+    });
+  });
+
   it('cod outside the drawer set is recorded with no drawer', async () => {
-    const { leg } = setup(paid('cod'));
+    const { leg, read } = setup(paid('cod'));
+    read.mockResolvedValue({ ...payable, drawerMethodIds: [] });
     await leg.open(input);
     await leg.returned();
     expect(leg.getState()).toMatchObject({
@@ -142,10 +153,9 @@ describe('order-pay leg', () => {
 
   it('cod in the drawer set goes to the drawer', async () => {
     const { leg } = setup(paid('cod'));
-    const drawerMethodIds = new Set(['pos_cash', 'cod']);
-    await leg.open({ ...input, drawerMethodIds, session: null });
+    await leg.open({ ...input, session: null });
     expect(leg.getState()).toEqual({ status: 'refused', reason: 'register_closed' });
-    await leg.open({ ...input, drawerMethodIds });
+    await leg.open(input);
     await leg.returned();
     expect(leg.getState()).toMatchObject({
       status: 'paid', record: { payments: [{ method: 'cod', drawer: true }], drawerMinor: 1000 },
@@ -153,11 +163,44 @@ describe('order-pay leg', () => {
   });
 
   it('an empty drawer set needs no register', async () => {
-    const { leg, entries } = setup();
-    await leg.open({ ...input, drawerMethodIds: new Set(), session: null });
+    const { leg, entries, read } = setup(paid('cod'));
+    read.mockResolvedValue({ ...payable, drawerMethodIds: [] });
+    await leg.open({ ...input, session: null });
     expect(leg.getState()).toEqual({ status: 'open', attemptId: 'a1' });
     expect(entries.get('sale')).not.toHaveProperty('sessionId');
     expect(entries.get('sale')).not.toHaveProperty('registerId');
+    await leg.returned();
+    expect(leg.getState()).toMatchObject({
+      status: 'paid', record: { payments: [{ method: 'cod', drawer: false }], drawerMinor: 0 },
+    });
+  });
+
+  it('sessions off: the page opens with no register and tags no drawer', async () => {
+    const { leg, entries, frame } = setup(paid('cod'));
+    await leg.open({ ...input, sessionsOn: false, session: null });
+    expect(leg.getState()).toEqual({ status: 'open', attemptId: 'a1' });
+    expect(frame.show).toHaveBeenCalledTimes(1);
+    expect(entries.get('sale')).toMatchObject({ state: 'open', drawerMethodIds: [] });
+    expect(entries.get('sale')).not.toHaveProperty('sessionId');
+    expect(entries.get('sale')).not.toHaveProperty('registerId');
+    await leg.returned();
+    expect(leg.getState()).toMatchObject({
+      status: 'paid', record: { payments: [{ method: 'cod', drawer: false }], drawerMinor: 0 },
+    });
+  });
+
+  it('sessions off ignores a session it is handed', async () => {
+    const { leg, entries } = setup(paid('cod'));
+    await leg.open({ ...input, sessionsOn: false });
+    expect(entries.get('sale')).toMatchObject({ state: 'open', drawerMethodIds: [] });
+    expect(entries.get('sale')).not.toHaveProperty('sessionId');
+    expect(entries.get('sale')).not.toHaveProperty('registerId');
+    await leg.returned();
+    expect(leg.getState()).toMatchObject({
+      status: 'paid', record: { payments: [{ method: 'cod', drawer: false }], drawerMinor: 0 },
+    });
+    expect(entries.get('sale')?.record).not.toHaveProperty('sessionId');
+    expect(entries.get('sale')?.record).not.toHaveProperty('registerId');
   });
 
   it('an unpaid return records nothing', async () => {
@@ -202,7 +245,7 @@ describe('order-pay leg', () => {
   });
 
   it('offline at return locks, then reconciles', async () => {
-    const { leg, getOrders, entries, deps } = setup(paid('pos_cash'));
+    const { leg, getOrders, entries, deps } = setup(paid('cod'));
     getOrders.mockRejectedValueOnce({ code: 'network' });
     await leg.open(input);
     await leg.returned();
@@ -212,6 +255,47 @@ describe('order-pay leg', () => {
     await restarted.reconcile('sale', { tillPayments: [] });
     expect(restarted.getState()).toMatchObject({ status: 'paid', record: { paidMinor: 1000, sessionId: 's1', drawerMinor: 1000 } });
     expect(entries.get('sale')).not.toHaveProperty('checkReason');
+  });
+
+  it('a store read that hangs locks the tender as offline', async () => {
+    const { leg, getOrders, entries, journal } = setup();
+    let answer!: (orders: StoreOrder[]) => void;
+    getOrders.mockImplementationOnce(() => new Promise(resolve => {
+      answer = resolve;
+    }));
+    await leg.open(input);
+    const returning = leg.returned();
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_READ_TIMEOUT_MS - 1);
+    expect(leg.getState()).toEqual({ status: 'confirming', attemptId: 'a1' });
+    await vi.advanceTimersByTimeAsync(1);
+    const locked = { status: 'check_order', attemptId: 'a1', reason: 'offline' };
+    expect(leg.getState()).toEqual(locked);
+    await returning;
+    expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'check_order', checkReason: 'offline' });
+    answer([paid('cod')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(leg.getState()).toEqual(locked);
+    expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'check_order', checkReason: 'offline' });
+    expect(journal.put).toHaveBeenCalledTimes(2);
+  });
+
+  it('an order-pay read that hangs refuses offline', async () => {
+    const { leg, read, journal, frame } = setup();
+    let answer!: (reading: OrderPayReading) => void;
+    read.mockImplementationOnce(() => new Promise(resolve => {
+      answer = resolve;
+    }));
+    const opening = leg.open(input);
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_READ_TIMEOUT_MS - 1);
+    expect(leg.getState()).toEqual({ status: 'reading', attemptId: 'a1' });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'offline' });
+    await opening;
+    answer(payable);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'offline' });
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(frame.show).not.toHaveBeenCalled();
   });
 
   it('records once on a double return', async () => {
@@ -324,7 +408,7 @@ describe('order-pay leg', () => {
   });
 
   it('cancel after the store took the money still records', async () => {
-    const { leg, entries, frame } = setup(paid('pos_cash'));
+    const { leg, entries, frame } = setup(paid('cod'));
     await leg.open(input);
     await leg.cancel();
     expect(leg.getState()).toMatchObject({ status: 'paid', record: { paidMinor: 1000 } });
@@ -576,6 +660,49 @@ describe('order-pay leg', () => {
     await leg.reconcile(entry.saleId, { tillPayments: [] });
     expect(states).toEqual([{ status: 'confirming', attemptId: 'a1' }, { status: 'not_paid', attemptId: 'a1' }]);
     expect(entries.get('sale')).toEqual({ ...entry, state: 'not_paid' });
+  });
+
+  it('a not-paid attempt the store later shows paid records under that attempt', async () => {
+    const { leg, deps, entries, read, getOrders, frame, states } = setup(paid('cod'));
+    entries.set('sale', { ...entry, state: 'not_paid' });
+    deps.newAttemptId = () => 'a2';
+    read.mockResolvedValue({ status: 'refused', orderId: '42', reason: 'paid' });
+    await leg.open(input);
+    expect(getOrders).toHaveBeenCalledExactlyOnceWith(context, ['42']);
+    const record = {
+      attemptId: 'a1', saleId: 'sale', storeOrderId: '42', sessionId: 's1', registerId: 'r1',
+      paidAt, currency: 'EUR', readTotalMinor: 1000, storeTotalMinor: 1000, paidMinor: 1000,
+      drawerMinor: 1000, payments: [{ method: 'cod', amountMinor: 1000, drawer: true }],
+    };
+    expect(states.slice(1)).toEqual([
+      { status: 'confirming', attemptId: 'a1' }, { status: 'paid', attemptId: 'a1', record },
+    ]);
+    expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'paid', record });
+    expect(frame.show).not.toHaveBeenCalled();
+  });
+
+  it('a not-paid attempt the store calls paid but shows unpaid locks the tender', async () => {
+    const { leg, deps, entries, read, getOrders, frame } = setup();
+    entries.set('sale', { ...entry, state: 'not_paid' });
+    deps.newAttemptId = () => 'a2';
+    read.mockResolvedValue({ status: 'refused', orderId: '42', reason: 'paid' });
+    await leg.open(input);
+    expect(getOrders).toHaveBeenCalledExactlyOnceWith(context, ['42']);
+    expect(leg.getState()).toEqual({ status: 'check_order', attemptId: 'a1', reason: 'unclear' });
+    expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'check_order', checkReason: 'unclear' });
+    expect(frame.show).not.toHaveBeenCalled();
+  });
+
+  it('a not-paid attempt with a payment in motion locks the tender', async () => {
+    const { leg, deps, entries, read, getOrders, frame } = setup();
+    entries.set('sale', { ...entry, state: 'not_paid' });
+    deps.newAttemptId = () => 'a2';
+    read.mockResolvedValue({ status: 'refused', orderId: '42', reason: 'payment_in_motion' });
+    await leg.open(input);
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(leg.getState()).toEqual({ status: 'check_order', attemptId: 'a1', reason: 'awaiting' });
+    expect(entries.get('sale')).toStrictEqual({ ...entry, state: 'check_order', checkReason: 'awaiting' });
+    expect(frame.show).not.toHaveBeenCalled();
   });
 
   it.each(['paid', 'payment_in_motion', 'no_methods'] as const)("passes on the store's refusal: %s", async reason => {
