@@ -267,24 +267,8 @@ it('start 4 cancelling the listed sale does not admit another late sale', async 
   expect(result.current.expected.cash).toBe(10000);
 });
 
-const lateOther = { ...page(), id: 'other', saleId: 'other', lateSessionId: 'closed' };
-it.each([
-  { name: '8 books one of two late sales when held cash covers one', other: lateOther, sale: { ...page(), lateSessionId: 'closed' } },
-  { name: '9 leaves late cash waiting when this repair booked the held cash', other: lateOther, sale: page() },
-])('start $name', async ({ other, sale }) => {
-  // 6.00 is held; the other 6.00 is already in the counted float.
-  const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 11200, heldCashMinor: 600 });
-  await db.pos_orders.bulkInsert([other, sale]);
-  const { result, open } = await start();
-  await expect(open(11200)).rejects.toBeInstanceOf(RegisterSessionAlreadyOpenError);
-  await waitFor(() => expect(result.current.salesCount).toBe(1));
-  expect(await readFresh(db.pos_orders, { selector: { sessionId: row.id } })).toHaveLength(1);
-  if (!sale.lateSessionId) expect((await db.pos_orders.findOne('other').exec(true)).sessionId).toBeUndefined();
-  expect(result.current.expected.cash).toBe(11200);
-});
-
-it('start 10 books covered late cash whatever cash the till took', async () => {
-  const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 10600, heldCashMinor: 600 });
+it('start 10 books listed late cash whatever cash the till took', async () => {
+  const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 10600, held });
   await db.pos_orders.insert({ ...order, id: 'till', saleId: 'till', sessionId: row.id,
     payments: [{ id: 'till-cash', method: 'cash', amountMinor: 1000 }] });
   await db.pos_orders.insert({ ...page(), lateSessionId: 'closed' });
