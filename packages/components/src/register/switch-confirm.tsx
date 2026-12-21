@@ -3,7 +3,7 @@ import type { SwitchKind, SwitchWarnings } from '@tallyui/pos';
 
 import { useT } from '../i18n';
 import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { Text } from '../ui/text';
 
 const WARNING_KEYS = {
@@ -97,19 +97,24 @@ export function SwitchConfirm({
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
       <DialogContent testID="switch-confirm">
         <DialogTitle testID="switch-confirm-title">{title}</DialogTitle>
-        {!!description && <DialogDescription testID="switch-confirm-description">{description}</DialogDescription>}
-        {lines.length > 0 && (
-          <View testID="switch-confirm-warnings" className="gap-1">
-            {lines.map((line) => (
-              <Text key={line.code} testID={`switch-warning-${line.code}`} className="text-muted-foreground">{line.text}</Text>
-            ))}
-          </View>
+        {(layout === 'stack' || !!description || lines.length > 0) && (
+          <DialogBody testID="switch-confirm-body">
+            {!!description && <DialogDescription testID="switch-confirm-description">{description}</DialogDescription>}
+            {lines.length > 0 && (
+              <View testID="switch-confirm-warnings" className="gap-1">
+                {lines.map((line) => (
+                  <Text key={line.code} testID={`switch-warning-${line.code}`} className="text-muted-foreground">{line.text}</Text>
+                ))}
+              </View>
+            )}
+            {layout === 'stack' && <>{confirmButton}{closeButton}{handoverButton}{cancelButton}</>}
+          </DialogBody>
         )}
-        {layout === 'footer' ? (
+        {layout === 'footer' && (
           <View testID="switch-confirm-footer" className="flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
             {cancelButton}{closeFirst ? confirmButton : handoverButton}{closeFirst ? closeButton : confirmButton}
           </View>
-        ) : <>{confirmButton}{closeButton}{handoverButton}{cancelButton}</>}
+        )}
       </DialogContent>
     </Dialog>
   );

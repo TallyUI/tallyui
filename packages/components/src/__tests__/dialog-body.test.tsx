@@ -1,9 +1,13 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeSession, writeClosure } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
+import { ClosureSheet } from '../register/closure-sheet';
 import { MovementSheet } from '../register/movement-sheet';
+import { SwitchConfirm } from '../register/switch-confirm';
 import { OrderNoteSheet } from '../sale/order-note-sheet';
+import { RestartReleaseDialog } from '../sale/restart-release-dialog';
 import { ShortcutHelpSheet, ShortcutProvider } from '../shell/shortcuts';
 import { Dialog, DialogBody, DialogContent, DialogTitle } from '../ui/dialog';
 import { findFiber, renderedClasses } from './fiber';
@@ -80,6 +84,16 @@ describe('MovementSheet', () => {
     expect(screen.queryByTestId('movement-body')).toBeNull();
     expect(screen.getByTestId('movement-sheet').lastElementChild).toBe(screen.getByTestId('movement-confirm'));
   });
+
+  it.each([false, true])('DHC11 keeps validation directly before Confirm (inline=%s)', (inline) => {
+    render(<RegisterHarness db={db}>
+      {(register) => <MovementSheet inline={inline} register={register} type="paid_out" currency="EUR" onOpenChange={vi.fn()} />}
+    </RegisterHarness>);
+    const invalid = screen.getByTestId('movement-invalid');
+    expect(screen.getByTestId('movement-sheet').contains(invalid)).toBe(true);
+    if (!inline) expect(screen.getByTestId('movement-body').contains(invalid)).toBe(false);
+    expect(screen.getByTestId('movement-confirm').previousElementSibling).toBe(invalid);
+  });
 });
 
 it('DHC5 scrolls the note without Close only when there are no JSON tabs', () => {
@@ -98,4 +112,61 @@ it('DHC6 scrolls the shortcut rows and keeps the title outside', () => {
   const body = screen.getByTestId('help-body');
   expect(body.contains(screen.getByTestId('help-sale.checkout'))).toBe(true);
   expect(body.contains(screen.getByRole('heading', { name: 'Keyboard shortcuts' }))).toBe(false);
+});
+
+it('DHC7 scrolls the closure number and keeps the title and Done outside', async ({ onTestFinished }) => {
+  const db = await createRegisterDb();
+  const motion = vi.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  onTestFinished(async () => {
+    motion.mockRestore();
+    await db.remove();
+  });
+  const session = await seedSession(db);
+  const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: 10000 } });
+  await writeClosure({
+    closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted: 10000,
+    otherTenders: {}, movements: [], orders: [], softwareVersion: '1.0.0',
+  });
+  render(<RegisterHarness db={db}>
+    {(register) => <ClosureSheet register={register} currency="EUR" onDone={vi.fn()} />}
+  </RegisterHarness>);
+  const sheet = await screen.findByTestId('closure-sheet');
+  const body = screen.getByTestId('closure-body');
+  expect(body.contains(screen.getByTestId('closure-number'))).toBe(true);
+  for (const id of ['closure-title', 'closure-done']) {
+    const control = screen.getByTestId(id);
+    expect(sheet.contains(control)).toBe(true);
+    expect(body.contains(control)).toBe(false);
+  }
+});
+
+it('DHC8 scrolls the switch description above the footer and omits an empty body', () => {
+  const props = { onConfirm: vi.fn(), onCancel: vi.fn(), layout: 'footer' as const };
+  const warnings = { warnings: [], unsentSales: 0, sessionOpen: false };
+  const { rerender } = render(<>
+    <SwitchConfirm {...props} kind="register" targetName="Till 2" warnings={{ ...warnings, kind: 'register' }} />
+    <PortalHost />
+  </>);
+  const body = screen.getByTestId('switch-confirm-body');
+  expect(body.contains(screen.getByTestId('switch-confirm-description'))).toBe(true);
+  expect(body.contains(screen.getByTestId('switch-confirm-confirm'))).toBe(false);
+  rerender(<><SwitchConfirm {...props} kind="signOut" warnings={{ ...warnings, kind: 'signOut' }} /><PortalHost /></>);
+  expect(screen.queryByTestId('switch-confirm-body')).toBeNull();
+});
+
+it('DHC9 scrolls the stacked switch buttons and keeps the title outside', () => {
+  const warnings = { kind: 'signOut' as const, warnings: [], unsentSales: 0, sessionOpen: false };
+  render(<><SwitchConfirm kind="signOut" warnings={warnings} onConfirm={vi.fn()} onCancel={vi.fn()} /><PortalHost /></>);
+  const body = screen.getByTestId('switch-confirm-body');
+  expect(body.contains(screen.getByTestId('switch-confirm-confirm'))).toBe(true);
+  expect(body.contains(screen.getByTestId('switch-confirm-cancel'))).toBe(true);
+  expect(body.contains(screen.getByTestId('switch-confirm-title'))).toBe(false);
+});
+
+it('DHC10 scrolls the release checkbox and keeps the footer buttons outside', () => {
+  render(<><RestartReleaseDialog amount="€10.00" onCancel={vi.fn()} onRelease={vi.fn()} /><PortalHost /></>);
+  const body = screen.getByTestId('restart-release-dialog-body');
+  expect(body.contains(screen.getByTestId('restart-release-dialog-tick'))).toBe(true);
+  expect(body.contains(screen.getByTestId('restart-release-dialog-cancel'))).toBe(false);
+  expect(body.contains(screen.getByTestId('restart-release-dialog-confirm'))).toBe(false);
 });

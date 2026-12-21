@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../ui/dialog';
 import { Text } from '../ui/text';
 
 /** The instant a uuidv7 id was minted (its first 48 bits, milliseconds since the epoch), as an ISO string; undefined for any id that is not a uuidv7. Server legs get a uuidv7 id when the till records them (use-sale.ts addTender). */
@@ -26,12 +26,14 @@ export function RestartReleaseDialog({ amount, time, kind = 'no_charge_found', f
   return <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
     <DialogContent testID="restart-release-dialog">
       <DialogTitle>{t('pos_checkout.release_payment_question')}</DialogTitle>
-      <DialogDescription>{description}</DialogDescription>
-      <Text testID="restart-release-dialog-charged">{t(over ? 'pos_checkout.restart_amount_over_note' : 'pos_checkout.restart_release_charged')}</Text>
-      <View className="flex-row items-center gap-2">
-        <Checkbox testID="restart-release-dialog-tick" accessibilityLabel={line} checked={ticked} onCheckedChange={setTicked} />
-        <Text>{line}</Text>
-      </View>
+      <DialogBody testID="restart-release-dialog-body">
+        <DialogDescription>{description}</DialogDescription>
+        <Text testID="restart-release-dialog-charged">{t(over ? 'pos_checkout.restart_amount_over_note' : 'pos_checkout.restart_release_charged')}</Text>
+        <View className="flex-row items-center gap-2">
+          <Checkbox testID="restart-release-dialog-tick" accessibilityLabel={line} checked={ticked} onCheckedChange={setTicked} />
+          <Text>{line}</Text>
+        </View>
+      </DialogBody>
       <DialogFooter>
         <Button testID="restart-release-dialog-cancel" variant="outline" className="min-h-11" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
         <Button testID="restart-release-dialog-confirm" variant="destructive" className="min-h-11" disabled={!ticked} onPress={() => { if (ticked) onRelease(); }}><Text>{t('pos_checkout.release_payment')}</Text></Button>

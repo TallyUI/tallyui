@@ -238,6 +238,11 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
             accessibilityLabelledBy={REASON_LABEL_ID}
           />
         </Input>
+    </>
+  );
+  // A second press records the withdrawal, so keep its warning in view outside the scrolling body.
+  const notices = (
+    <>
         {!!error && <Text className="text-destructive">{error}</Text>}
         {!!invalid && (
           <Text testID="movement-invalid" className="text-muted-foreground">
@@ -267,6 +272,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
       </View>
       {!!drawerLine.length && <Text testID="movement-drawer-line" className="text-sm text-muted-foreground">{drawerLine}</Text>}
       {fields}
+      {notices}
       {confirmButton}
     </View>
   );
@@ -276,6 +282,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
         <DialogTitle>{t(LABEL_KEYS[type])}</DialogTitle>
         {!!drawerLine.length && <DialogDescription testID="movement-drawer-line">{drawerLine}</DialogDescription>}
         <DialogBody testID="movement-body" keyboardShouldPersistTaps="handled">{fields}</DialogBody>
+        {notices}
         {confirmButton}
       </DialogContent>
     </Dialog>
