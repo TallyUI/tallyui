@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { monotonicNow } from '../lib/clock';
 import { errorText } from '../lib/error-text';
+import { useIsPhone } from '../lib/use-is-phone';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
 import {
@@ -16,9 +17,21 @@ import { Checkbox } from '../ui/checkbox';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
+import { Textarea } from '../ui/textarea';
 
 // Ignore the second press of a double click for 500 ms after the confirmation opens.
 const CONFIRM_PRESS_GUARD_MS = 500;
+
+const LINE_COLUMNS = {
+  product: 'min-w-0 flex-[3]',
+  price: 'min-w-24 flex-1',
+  qty: 'min-w-10 flex-1',
+  refundQty: 'min-w-28 flex-1',
+  refundAmount: 'min-w-24 flex-1',
+  restock: 'min-w-16 flex-1',
+};
+const LINE_CAPTION = 'text-xs font-medium uppercase tracking-wide text-muted-foreground';
+const HIDDEN_LABEL = { position: 'absolute', width: 1, height: 1, overflow: 'hidden' } as const;
 
 /** What the form hands back: the order.refund payload minus the ids, session and clock the caller adds. */
 export type RefundFormValue = Pick<OrderRefundPayload,
@@ -80,6 +93,8 @@ export interface RefundFormProps {
   online?: boolean;
   /** In 'dialog' the footer rule runs the full width of a host panel padded 24 px; inline it stays inside the form. */
   layout?: 'inline' | 'dialog';
+  /** Defaults to 'auto'. A host showing the form in a narrow pane on a wide screen passes 'stacked'. */
+  lineLayout?: 'auto' | 'table' | 'stacked';
   /** A refusal from the caller's last attempt, shown above the actions. */
   error?: string;
   /**
@@ -119,11 +134,13 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
   refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
-  layout = 'inline',
+  layout = 'inline', lineLayout = 'auto',
   refundVersion = 1,
   error, onSelectionChange, quote, onRetry, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
   const t = useT();
+  const isPhone = useIsPhone();
+  const stacked = lineLayout === 'auto' ? isPhone : lineLayout === 'stacked';
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
   const lineTotalsShrinkOnReturn = useOptionalConnector()?.lineTotalsShrinkOnReturn === true;
@@ -259,34 +276,58 @@ export function RefundForm({
         {refundedMinor > 0 && <View className="flex-row justify-between gap-2">
           <Text className="text-muted-foreground">{t('refund_form.previously_refunded')}</Text><Text testID="refund-previously-refunded">{fmt(-refundedMinor)}</Text>
         </View>}
-        <View className="flex-row flex-wrap items-center gap-2 border-b border-border pb-2">
-          <Text className="flex-[3] text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('common.product')}</Text>
-          <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('common.price')}</Text>
-          <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('refund_form.qty')}</Text>
-          <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('refund_form.refund_qty')}</Text>
-          <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('refund_form.refund_amount')}</Text>
-          <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('refund_form.restock')}</Text>
-        </View>
+        {!stacked && <View className="flex-row items-end gap-2 border-b border-border pb-2">
+          <Text className={`${LINE_COLUMNS.product} ${LINE_CAPTION}`}>{t('common.product')}</Text>
+          <Text className={`${LINE_COLUMNS.price} ${LINE_CAPTION}`}>{t('common.price')}</Text>
+          <Text className={`${LINE_COLUMNS.qty} ${LINE_CAPTION}`}>{t('refund_form.qty')}</Text>
+          <Text className={`${LINE_COLUMNS.refundQty} ${LINE_CAPTION}`}>{t('refund_form.refund_qty')}</Text>
+          <Text className={`${LINE_COLUMNS.refundAmount} ${LINE_CAPTION}`}>{t('refund_form.refund_amount')}</Text>
+          <Text className={`${LINE_COLUMNS.restock} ${LINE_CAPTION}`}>{t('refund_form.restock')}</Text>
+        </View>}
         {lines.map(({ id, name, quantity, totalMinor, taxMinor, soldTotalMinor, soldTaxMinor }, index) => {
           const { refundableQuantity } = available[index];
           const quoteLine = ready?.lines?.find((line) => line.orderLineId === id);
           // Unit price with tax, like v2's formatRefundUnitPrice; sold figures win because live totals can shrink on return.
           const unitMinor = quantity > 0
             ? Number(roundRatio(BigInt((soldTotalMinor ?? totalMinor) + (soldTaxMinor ?? taxMinor)), BigInt(quantity), 'half_up')) : 0;
-          return <View key={id} testID={`refund-line-${id}`} className="flex-row flex-wrap items-center gap-2 border-b border-border py-2">
-            <Text className="flex-[3]" numberOfLines={1}>{name}</Text>
-            <Text testID={`refund-line-price-${id}`}>{fmt(unitMinor)}</Text>
-            <Text testID={`refund-remaining-${id}`}>{refundableQuantity}</Text>
-            <QuantityStepper testID={`refund-qty-${id}`} min={0} max={refundableQuantity}
-              quantity={Math.min(quantities[id] ?? 0, refundableQuantity)}
-              onChangeQuantity={(quantity) => setQuantities((current) => ({ ...current, [id]: quantity }))} />
-            <Text testID={`refund-line-amount-${id}`} className={estimate ? 'text-muted-foreground' : undefined}>
-              {fmt(ready !== undefined ? (quoteLine ? quoteLine.netMinor + quoteLine.taxMinor : 0)
-                : priced.priced.find((line) => line.orderLineId === id)?.totalMinor ?? 0)}
-            </Text>
-            <Checkbox testID={`refund-restock-${id}`} accessibilityLabel={t('refund_form.restock_line', { name })}
-              checked={restock[id] ?? defaultRestock}
-              onCheckedChange={(checked) => setRestock((current) => ({ ...current, [id]: checked }))} />
+          const muted = stacked ? 'text-muted-foreground' : undefined;
+          const price = <Text testID={`refund-line-price-${id}`} className={muted}>{fmt(unitMinor)}</Text>;
+          const remaining = <Text testID={`refund-remaining-${id}`} className={muted}>{refundableQuantity}</Text>;
+          const stepper = <QuantityStepper testID={`refund-qty-${id}`} min={0} max={refundableQuantity}
+            quantity={Math.min(quantities[id] ?? 0, refundableQuantity)}
+            onChangeQuantity={(quantity) => setQuantities((current) => ({ ...current, [id]: quantity }))} />;
+          const amount = <Text testID={`refund-line-amount-${id}`} className={estimate ? 'text-muted-foreground' : undefined}>
+            {fmt(ready !== undefined ? (quoteLine ? quoteLine.netMinor + quoteLine.taxMinor : 0)
+              : priced.priced.find((line) => line.orderLineId === id)?.totalMinor ?? 0)}
+          </Text>;
+          const checkbox = <Checkbox testID={`refund-restock-${id}`} accessibilityLabel={t('refund_form.restock_line', { name })}
+            checked={restock[id] ?? defaultRestock}
+            onCheckedChange={(checked) => setRestock((current) => ({ ...current, [id]: checked }))} />;
+          if (stacked) return <View key={id} testID={`refund-line-${id}`} className="gap-1 border-b border-border py-2">
+            <View className="flex-row items-center gap-2">
+              <Text className="min-w-0 flex-1">{name}</Text>
+              <Text className="text-xs text-muted-foreground">{t('refund_form.restock')}</Text>
+              {checkbox}
+            </View>
+            <View className="flex-row items-center gap-2">
+              <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
+                {price}<Text className={muted}>×</Text>{remaining}
+              </View>
+              <Text style={HIDDEN_LABEL}>{t('refund_form.refund_qty')}</Text>
+              {stepper}
+              <View className="min-w-20 items-end">
+                <Text style={HIDDEN_LABEL}>{t('refund_form.refund_amount')}</Text>
+                {amount}
+              </View>
+            </View>
+          </View>;
+          return <View key={id} testID={`refund-line-${id}`} className="flex-row items-center gap-2 border-b border-border py-2">
+            <View className={LINE_COLUMNS.product}><Text numberOfLines={2}>{name}</Text></View>
+            <View className={LINE_COLUMNS.price}>{price}</View>
+            <View className={LINE_COLUMNS.qty}>{remaining}</View>
+            <View className={LINE_COLUMNS.refundQty}>{stepper}</View>
+            <View className={LINE_COLUMNS.refundAmount}>{amount}</View>
+            <View className={`${LINE_COLUMNS.restock} items-start`}>{checkbox}</View>
           </View>;
         })}
         {refundableShippingMinor > 0 && <View className="gap-2">
@@ -305,9 +346,9 @@ export function RefundForm({
         </View>
         <View className="gap-2">
           <Label nativeID="refund-reason-label" className="text-muted-foreground">{t('refund_form.reason')}</Label>
-          <Input><Input.Field testID="refund-reason" accessibilityLabel={t('refund_form.reason')}
+          <Textarea testID="refund-reason" accessibilityLabel={t('refund_form.reason')}
             accessibilityLabelledBy="refund-reason-label" placeholder={t('refund_form.reason_placeholder')} maxLength={500}
-            value={reason} onChangeText={setReason} /></Input>
+            value={reason} onChangeText={setReason} />
         </View>
         {originalMethod && <View className="gap-2">
           <Text>{t('refund_form.destination')}</Text>

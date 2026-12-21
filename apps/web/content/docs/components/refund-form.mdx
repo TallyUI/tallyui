@@ -23,6 +23,7 @@ import { RefundForm } from '@tallyui/components';
 
 ## Behaviour
 
+- By default, wide screens show a table with six aligned columns. Phones stack each line so the full product name can wrap above the price, quantity controls and refund amount.
 - Refund quantities are capped at each line's remaining refundable quantity.
 - Each line's restock checkbox starts at `defaultRestock`, which is `true` unless set.
 - The shipping field is shown only when `refundableShippingMinor` is greater than zero.
@@ -34,6 +35,7 @@ import { RefundForm } from '@tallyui/components';
 - The refund that empties every line and the shipping, with no adjustment, cash rounding or remainder share, is capped at `orderTotalMinor - refundedMinor` when its rounded line figures exceed that by at most one minor unit per line. Line figures rounded to the currency can add up to more than the order total the store holds; a larger excess is still refused.
 - The refund that takes every line's whole remaining quantity adds `cashRoundingMinor` to the total. With `refundVersion` 1 (the default) it is also folded into `adjustmentMinor`; with `refundVersion` 2 it is handed back as the value's own `cashRoundingMinor`, and `adjustmentMinor` is goodwill only.
 - A cash refund that is not a multiple of `cashIncrementMinor` shows a one-line notice; the refund itself is not rounded and the notice does not prevent confirmation.
+- The Reason field accepts multiple lines of text up to 500 characters in total.
 - Confirmation requires a non-blank reason.
 - The destination defaults to `original_method` when `originalMethod.available` is true, and to `cash` otherwise.
 - With `originalMethod.only` the form shows only "Refund to" followed by the method's title, offers no cash, sends `original_method`, carries no cash rounding and shows no cash-step notice. When `available` is false it shows the unavailable sentence and cannot be confirmed. An order with a non-zero `cashRoundingMinor` is refused in this mode. When the store prices the last units at the money left, pass the difference as `remainderShareMinor`: the emptying refund shows it as a Remainder row and adds it to the total it shows and sends. Render the form only once `only` is known, because before that the cashier can pick cash.
@@ -81,6 +83,7 @@ import { RefundForm } from '@tallyui/components';
 | `defaultRestock` | `boolean` | `true` | Starting restock choice for each line |
 | `online` | `boolean` | `true` | Whether confirmation is enabled, subject to validation and busy state |
 | `layout` | `'inline' \| 'dialog'` | `'inline'` | In `'dialog'` the footer rule runs the full width of a host panel padded 24 px; inline it stays inside the form |
+| `lineLayout` | `'auto' \| 'table' \| 'stacked'` | `'auto'` | Choose a layout for order lines. Use `'stacked'` for a narrow pane on a wide screen. |
 | `error` | `string` | --- | Caller-supplied refusal displayed above the actions |
 | `onSelectionChange` | `(selection: RefundSelection) => void` | --- | Reports the current selection for the store to price |
 | `quote` | `RefundQuote` | --- | Store quote for a selection identified by `selectionKey` |
