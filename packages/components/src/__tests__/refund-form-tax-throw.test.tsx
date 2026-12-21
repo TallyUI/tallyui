@@ -2,6 +2,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, it, vi } from 'vitest';
 import { RefundForm } from '../order/refund-form';
 
+// The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
+vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
+
 vi.mock('@tallyui/pos', async (importOriginal) => {
   const real = await importOriginal<typeof import('@tallyui/pos')>();
   let calls = 0;
