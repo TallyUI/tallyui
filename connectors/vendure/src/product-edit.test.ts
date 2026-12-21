@@ -159,6 +159,7 @@ describe('Vendure product edit', () => {
 
   it.each<ProductEditChange>([
     { field: 'salePrice', from: null, to: 800, basis: { currency: 'USD', taxInclusive: false } },
+    { field: 'barcode', from: null, to: 'B' },
     { field: 'categories', from: [], to: ['col'] },
     { field: 'meta', key: 'note', from: null, to: 'x' },
   ])('decides $field from a fresh read without posting', async (unsupported) => {

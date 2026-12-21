@@ -2,10 +2,10 @@ import { ConnectorUnauthorizedError, CustomerServiceError, decideProductEdit, Pr
 import { medusaMajor, medusaMinor } from './money';
 
 type Price = { id: string; amount: number; currency_code: string; min_quantity: number | null; max_quantity: number | null; rules?: Record<string, unknown> };
-type Variant = { id: string; prices: Price[] };
+type Variant = { id: string; prices: Price[]; barcode?: unknown };
 type Preference = { attribute: string; value: unknown; is_tax_inclusive: boolean };
 
-async function request(context: SyncContext, path: string, body?: { prices: (Pick<Price, 'id' | 'currency_code' | 'min_quantity' | 'max_quantity'> & { amount?: number })[] }) {
+async function request(context: SyncContext, path: string, body?: Record<string, unknown>) {
   const init = body ? { method: 'POST', headers: { ...context.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
     : { method: 'GET', headers: context.headers };
   let response: Response;
@@ -113,6 +113,17 @@ function changedPriceIds(before: Price[], after: Price[], editedId: string, sent
   return [...changed, ...remaining.keys()];
 }
 
+function barcodeOf(variant: Variant): { value: string | null } | undefined {
+  return typeof variant.barcode === 'string' || variant.barcode === null ? { value: variant.barcode } : undefined;
+}
+
+function snapshotOf(variant: Variant, context: SyncContext, listIds: Set<string>, preferences: Preference[]) {
+  const price = bind(variant, context, listIds, preferences);
+  const barcode = barcodeOf(variant);
+  if (!price && !barcode) return { price, snapshot: null };
+  return { price, snapshot: { ...(price?.snapshot ?? {}), ...(barcode ? { barcode } : {}) } };
+}
+
 async function readBound(context: SyncContext, target: ProductEditTarget) {
   if (!target.variantId) return null;
   const path = `products/${encodeURIComponent(target.productId)}`;
@@ -121,8 +132,8 @@ async function readBound(context: SyncContext, target: ProductEditTarget) {
   const variant = await readVariant(response, target.variantId);
   if (!variant) return null;
   const [listIds, preferences] = await Promise.all([priceListIds(context), pricePreferences(context)]);
-  const bound = bind(variant, context, listIds, preferences);
-  return bound && { ...bound, listIds, preferences, path: `${path}/variants/${encodeURIComponent(variant.id)}`, variantId: variant.id };
+  const bound = snapshotOf(variant, context, listIds, preferences);
+  return { ...bound, listIds, preferences, path: `${path}/variants/${encodeURIComponent(variant.id)}`, variantId: variant.id };
 }
 
 export const medusaProductEdit: ProductEdit = {
@@ -131,16 +142,32 @@ export const medusaProductEdit: ProductEdit = {
     const bound = await readBound(context, target);
     const decision = decideProductEdit(change, bound?.snapshot ?? null);
     if ('status' in decision) return decision;
-    if (!bound || change.field !== 'basePrice') throw new CustomerServiceError('server', 'unexpected write decision');
-    const currency = bound.snapshot.basePrice.currency;
+    if (bound && change.field === 'barcode') {
+      const response = await request(context, bound.path, { barcode: change.to });
+      if (response.status === 400) {
+        // Show the store's text to the cashier: Medusa's unique index rejects duplicate barcodes with a 400 naming the barcode.
+        const body = await response.json().catch(() => null);
+        const message = body?.message;
+        return { status: 'refused', code: 'invalid', ...(typeof message === 'string' && message.trim() ? { message } : {}) };
+      }
+      if (response.status === 403) return { status: 'refused', code: 'forbidden' };
+      if (response.status === 404) return { status: 'refused', code: 'not_found' };
+      const variant = await readVariant(response, bound.variantId);
+      const saved = variant && snapshotOf(variant, context, bound.listIds, bound.preferences).snapshot;
+      if (saved?.barcode?.value !== change.to) throw unexpected(response);
+      return { status: 'saved', snapshot: saved };
+    }
+    if (!bound?.price || change.field !== 'basePrice') throw new CustomerServiceError('server', 'unexpected write decision');
+    const { price } = bound;
+    const currency = price.snapshot.basePrice.currency;
     const major = medusaMajor(change.to, currency);
     if (medusaMinor(JSON.parse(JSON.stringify(major)), currency) !== change.to) return { status: 'refused', code: 'invalid' };
     // Proven from 2.11.2 to 2.23.1, and the 2.23.2 snapshot of 27 Nov 2026, by running each release's own updatePriceSets_ on the bodies this connector sends.
     // 2.10.0 to 2.11.1 hash a 0 bound like none; the || key in bind covers them.
     // 2.0 to 2.9 use another write path that replaces the set and are unproven. Only the read-back compare protects them.
     // The server reports no version, so every release is written to. Rerun the proof on every Medusa release the connector adopts.
-    const prices = bound.defaults.map(({ id, currency_code, min_quantity, max_quantity }) =>
-      ({ id, currency_code, min_quantity, max_quantity, ...(id === bound.candidate.id ? { amount: major } : {}) }));
+    const prices = price.defaults.map(({ id, currency_code, min_quantity, max_quantity }) =>
+      ({ id, currency_code, min_quantity, max_quantity, ...(id === price.candidate.id ? { amount: major } : {}) }));
     const response = await request(context, bound.path, { prices });
     if (response.status === 400) {
       // The 400 text comes from the framework's validator and is not written for the cashier.
@@ -149,10 +176,10 @@ export const medusaProductEdit: ProductEdit = {
     if (response.status === 403) return { status: 'refused', code: 'forbidden' };
     if (response.status === 404) return { status: 'refused', code: 'not_found' };
     const variant = await readVariant(response, bound.variantId);
-    const changed = changedPriceIds(bound.prices, variant?.prices ?? [], bound.candidate.id, major);
+    const changed = changedPriceIds(price.prices, variant?.prices ?? [], price.candidate.id, major);
     if (changed.length) throw new ProductEditPricesChangedError(changed, { status: response.status });
-    const saved = variant && bind(variant, context, bound.listIds, bound.preferences);
-    if (!saved) throw unexpected(response);
+    const saved = variant && snapshotOf(variant, context, bound.listIds, bound.preferences);
+    if (!saved?.price) throw unexpected(response);
     return { status: 'saved', snapshot: saved.snapshot };
   },
 };

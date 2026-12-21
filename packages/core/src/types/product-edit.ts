@@ -15,7 +15,7 @@ export interface ProductEditStatusOption { value: string; label: string; leavesT
 /** A category the connector can assign, with its name. */
 export interface ProductEditCategoryOption { id: string; name: string }
 /** The catalogue fields of ADR-095 d9. */
-export type ProductEditCatalogueField = 'name' | 'sku' | 'status' | 'categories' | 'meta';
+export type ProductEditCatalogueField = 'name' | 'sku' | 'barcode' | 'status' | 'categories' | 'meta';
 
 /**
  * What this one target can edit, read fresh from the store, bound to the one record a write would touch.
@@ -31,6 +31,8 @@ export interface ProductEditSnapshot {
   name?: { value: string };
   /** `value: null` = no sku set. On a variant-only platform this key appears on the variant target. */
   sku?: { value: string | null };
+  /** `value: null` = no barcode set. The platform's own barcode field, never a fallback to another code (EAN, UPC). On a variant-only platform this key appears on the variant target. */
+  barcode?: { value: string | null };
   /** `options` always include the current value. */
   status?: { value: string; options: ProductEditStatusOption[] };
   /** `label` is the connector's own word for categories (e.g. "Collections"). */
@@ -49,6 +51,7 @@ export type ProductEditChange =
   | { field: 'manageStock'; from: 'on' | 'off' | 'inherit'; to: 'on' | 'off' }
   | { field: 'name'; from: string; to: string }
   | { field: 'sku'; from: string | null; to: string | null }
+  | { field: 'barcode'; from: string | null; to: string | null }
   | { field: 'status'; from: string; to: string }
   | { field: 'categories'; from: string[]; to: string[] }
   | { field: 'meta'; key: string; from: string | null; to: string | null };
@@ -88,7 +91,7 @@ export interface ProductEdit {
 
 /** Compare against the fresh store value before writing (ADR-095). A resend that finds `to` does not write again. */
 export function decideProductEdit(change: ProductEditChange, fresh: ProductEditSnapshot | null): { action: 'write' } | ProductEditResult {
-  if (change.field === 'name' || change.field === 'sku' || change.field === 'status' || change.field === 'categories' ||
+  if (change.field === 'name' || change.field === 'sku' || change.field === 'barcode' || change.field === 'status' || change.field === 'categories' ||
       change.field === 'meta') return decideCatalogueEdit(change, fresh);
   let current: ProductEditChange['from'] | undefined;
   if ((change.field === 'basePrice' || change.field === 'salePrice') &&
@@ -137,6 +140,7 @@ function invalidCatalogueChange(change: ProductEditCatalogueChange): boolean {
   switch (change.field) {
     case 'name': return typeof change.to !== 'string' || change.to.trim() === '';
     case 'sku': return change.to !== null && (typeof change.to !== 'string' || change.to === '');
+    case 'barcode': return change.to !== null && (typeof change.to !== 'string' || change.to === '' || change.to !== change.to.trim());
     case 'status': return typeof change.to !== 'string';
     case 'categories': return !Array.isArray(change.from) || !Array.isArray(change.to) ||
       change.to.some((id, index, ids) => typeof id !== 'string' || id === '' || ids.indexOf(id) !== index);

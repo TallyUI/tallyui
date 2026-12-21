@@ -116,7 +116,7 @@ Plus all React Native `PressableProps`.
 
 - Role: `dialog`
 - ARIA on Content: `aria-modal` (read on the web; a native View has no modal flag), `aria-labelledby` (linked to Title), `aria-describedby` (linked to Description). The Overlay carries no ARIA of its own
-- Focus is not moved into the dialog or trapped there on the web yet (#1548)
+- On the web, Tab and Shift+Tab stay inside the open dialog, and closing it returns focus to the element that opened it.
 - Escape key closes the dialog on web
 - Each press of the Android back button closes only the top open layer. Call `preventDefault()` in `onEscapeKeyDown` to keep it open.
 

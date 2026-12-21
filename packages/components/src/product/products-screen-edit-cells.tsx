@@ -46,6 +46,69 @@ function ProductEditNoticeToast({ notice, describe, dismiss }: {
 
 interface CellProps { doc: unknown; edit: ProductEditController; traits: ProductTraits }
 
+export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?: ProductEditController; traits: ProductTraits }) {
+  const t = useT();
+  const display = traits.getBarcode(doc);
+  const target = !edit || traits.getVariantCount(doc) > 1 ? null : edit.targetOf(doc);
+  const cell = edit && target ? edit.stateOf(target) : null;
+  const snapshot = cell?.snapshot;
+  const [text, setText] = useState('');
+  const [readDisplay, setReadDisplay] = useState<string | null>(null);
+  const typedDuringRead = readDisplay !== null;
+  const keepTyped = readDisplay === (snapshot?.barcode?.value ?? '');
+  const [commitQueued, setCommitQueued] = useState(false);
+  const latest = useRef({ keepTyped, commit, snapshot });
+  useEffect(() => { latest.current = { keepTyped, commit, snapshot }; });
+  useEffect(() => {
+    setReadDisplay(null);
+    if (!latest.current.keepTyped) setText(snapshot?.barcode?.value ?? '');
+  }, [snapshot]);
+  useEffect(() => {
+    if (cell?.notice?.kind === 'refused' && cell.notice.field === 'barcode') {
+      setText(latest.current.snapshot?.barcode?.value ?? '');
+    }
+  }, [cell?.notice]);
+  useEffect(() => {
+    if (commitQueued && cell?.phase === 'open') {
+      setCommitQueued(false);
+      if (latest.current.keepTyped) latest.current.commit();
+    }
+    if (cell?.phase === 'idle') { setCommitQueued(false); setReadDisplay(null); }
+  }, [cell?.phase, commitQueued]);
+
+  const plain = <Text testID="product-barcode" numberOfLines={1}>{display || '—'}</Text>;
+  if (!edit || !target || !cell) return plain;
+  function blurOrSubmit() {
+    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(true);
+    else commit();
+  }
+  function commit() {
+    if (!edit || !target || cell?.phase !== 'open' || !snapshot?.barcode) return;
+    if (text === (snapshot.barcode.value ?? '')) return;
+    const next = text.trim() === '' ? null : text.trim();
+    setText(next ?? '');
+    if (next !== snapshot.barcode.value) edit.commit(target, 'barcode', next);
+  }
+  const describe: Describe = (field, fresh) => field === 'barcode' && fresh.barcode ? fresh.barcode.value ?? t('product_edit.no_barcode') : undefined;
+  return <VStack space="none" className="gap-1 self-stretch">
+    {cell.phase === 'open' && !snapshot?.barcode ? <>
+      {plain}
+      <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text>
+    </> : <FontTextInput testID="product-edit-barcode" accessibilityLabel={t('common.barcode')}
+      className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-foreground"
+      autoCapitalize="none" autoCorrect={false}
+      value={cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : display ?? ''}
+      onFocus={() => edit.open(target, 'barcode')} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
+      onChangeText={(next) => {
+        if (cell.phase !== 'open' && cell.phase !== 'reading') return;
+        setText(next);
+        if (cell.phase === 'reading' && !typedDuringRead) setReadDisplay(display ?? '');
+      }} />}
+    {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
+    {cell.notice?.field === 'barcode' ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
+  </VStack>;
+}
+
 export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps & { numberOfLines?: number }) {
   const t = useT();
   const target = edit.targetOf(doc);
