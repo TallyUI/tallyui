@@ -252,11 +252,11 @@ export function RefundForm({
     <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
   </Button>;
   const cancelButton = <Button key="refund-confirm-cancel" testID="refund-confirm-cancel" variant="outline" onPress={() => setConfirming(false)}><Text>{t('common.cancel')}</Text></Button>;
-  const confirmCopy = <>
-    <Text className="font-semibold">{t('refund_form.confirm_title')}</Text>
-    <Text testID="refund-confirm-text">{stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
-      : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference })}</Text>
-  </>;
+  const confirmCopy = [
+    <Text key="refund-confirm-title" className="font-semibold">{t('refund_form.confirm_title')}</Text>,
+    <Text key="refund-confirm-text" testID="refund-confirm-text">{stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
+      : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference })}</Text>,
+  ];
 
   return (
     <View testID="refund-form" className="flex-1 flex-col gap-4">
@@ -367,13 +367,13 @@ export function RefundForm({
             : stockOnly ? t('refund_form.submit_stock_only')
             : t(destination === 'cash' ? 'refund_form.submit_cash' : 'refund_form.submit_method', { amount: fmt(shownTotalMinor ?? 0) })}</Text>
         </Button>
-      </View> : phone ? <>
-        {confirmCopy}
-        <View className="flex-row gap-2">
+      </View> : phone ? [
+        ...confirmCopy,
+        <View key="refund-confirm-row" className="flex-row gap-2">
           {confirmButton}
           {cancelButton}
-        </View>
-      </> : <View className={footerClass}>
+        </View>,
+      ] : <View className={footerClass}>
         {/* Align the card with the form edges (inset 6 in the dialog footer) so it covers the Refund Total label along with the amount. */}
         <View className={layout === 'dialog' ? 'absolute bottom-full left-6 right-6 mb-2 gap-1 rounded-lg border border-border bg-popover p-4' : 'absolute bottom-full left-0 right-0 mb-2 gap-1 rounded-lg border border-border bg-popover p-4'}>
           {confirmCopy}
