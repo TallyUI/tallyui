@@ -259,4 +259,38 @@ describe('useRemeasureOnResize', () => {
     rerender(<Harness open={false} />);
     expect(remove).toHaveBeenCalledTimes(2);
   });
+
+  it('H6: measures after the commit that the same resize caused', () => {
+    let layoutX = 10;
+    let setMoved: (moved: boolean) => void;
+
+    function Mover({ moved }: { moved: boolean }) {
+      React.useLayoutEffect(() => {
+        layoutX = moved ? 99 : 10;
+      }, [moved]);
+      return null;
+    }
+
+    function Scene() {
+      const [moved, updateMoved] = React.useState(false);
+      setMoved = updateMoved;
+      return (
+        <>
+          <Mover moved={moved} />
+          <Harness open />
+        </>
+      );
+    }
+
+    const { getByTestId } = render(<Scene />);
+    Object.assign(getByTestId('trigger'), {
+      measureInWindow: vi.fn((cb) => cb(layoutX, 0, 1, 1)),
+    });
+
+    act(() => {
+      change();
+      setMoved(true);
+    });
+    expect(onMeasure).toHaveBeenLastCalledWith({ pageX: 99, pageY: 0, width: 1, height: 1 });
+  });
 });
