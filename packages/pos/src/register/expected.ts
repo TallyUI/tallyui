@@ -207,7 +207,7 @@ export interface DrawerTerms {
   /** Non-cash methods: captured rows minus applied refunds, keyed by method_id. */
   otherTenders: Record<string, DrawerTerm>;
   /** Non-cash page payments by legMethodId, outside expected and the cashier's count. */
-  pageTenders?: Record<string, DrawerTerm>;
+  pageTenders?: Record<string, DrawerTerm & { name?: string }>;
   /**
    * Cash sales − cash refunds + other tenders + page tenders, with late refunds left out
    * entirely: their non-cash parts are added back, so no late refund changes it (#1537).
@@ -228,7 +228,7 @@ export interface DrawerTerms {
  * `cashRefunds`, and their other methods' amounts, which lower `otherTenders`, are added back.
  * Non-cash page rows add to `pageTenders` and `sessionSalesMinor` only.
  */
-export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & { toCheckRows?: readonly LedgerRow[]; owedRows?: readonly LedgerRow[]; pageRows?: readonly LedgerRow[] }): DrawerTerms {
+export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & { toCheckRows?: readonly LedgerRow[]; owedRows?: readonly LedgerRow[]; pageRows?: readonly (LedgerRow & { name?: string })[] }): DrawerTerms {
   const { session, movements, ledgerRowsBySession, refunds } = input;
   const term = (): DrawerTerm => ({ amountMinor: 0, count: 0 });
   const add = (target: DrawerTerm, amountMinor: number) => {
@@ -271,13 +271,13 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
       }
     }
   }
-  const page = new Map<string, DrawerTerm>();
+  const page = new Map<string, DrawerTerm & { name?: string }>();
   let pageMinor = 0;
   for (const row of input.pageRows ?? []) {
     if (row.session_id !== session.id || row.status !== 'captured') continue;
     const tender = page.get(row.method_id) ?? term();
     add(tender, row.amountMinor);
-    page.set(row.method_id, tender);
+    page.set(row.method_id, { ...tender, name: row.name });
     pageMinor += row.amountMinor;
   }
   const otherTenders = Object.fromEntries(others);

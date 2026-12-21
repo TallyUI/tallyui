@@ -36,14 +36,22 @@ it('keeps only captured non-cash page rows in the order session with unescaped k
     session_id: 's1', kind: 'other', method_id: 'external:my.gate%way', status: 'captured', amountMinor: 400, name: 'Card',
   }]);
   const input = { session: { ...session, countedFloatMinor: 10000 }, movements: [], ledgerRowsBySession: [] };
-  expect(deriveDrawerTerms({ ...input, pageRows }).pageTenders).toStrictEqual({ 'external:my.gate%way': { amountMinor: 400, count: 1 } });
+  expect(deriveDrawerTerms({ ...input, pageRows }).pageTenders).toStrictEqual({ 'external:my.gate%way': { amountMinor: 400, count: 1, name: 'Card' } });
   const skipped = [{ ...pageRows[0], session_id: 's0' }, { ...pageRows[0], status: 'failed' }];
   expect(deriveDrawerTerms({ ...input, pageRows: skipped })).toStrictEqual(deriveDrawerTerms(input));
   const proto = { ...pageRows[0], method_id: '__proto__' };
   const terms = deriveDrawerTerms({ ...input, pageRows: [proto, ...skipped, proto] });
-  expect(terms.pageTenders).toStrictEqual({ ['__proto__']: { amountMinor: 800, count: 2 } });
+  expect(terms.pageTenders).toStrictEqual({ ['__proto__']: { amountMinor: 800, count: 2, name: 'Card' } });
   expect(terms.sessionSalesMinor).toBe(800);
   expect(terms.expected).toStrictEqual({ cash: 10000 });
+});
+
+it('keeps the last captured title for each page tender', () => {
+  const row = { session_id: 's1', kind: 'other', method_id: 'external:stripe', status: 'captured', amountMinor: 400, name: 'Card' };
+  const terms = deriveDrawerTerms({ session, movements: [], ledgerRowsBySession: [], pageRows: [
+    row, { ...row, name: 'Card (Stripe)', amountMinor: 600 }, { ...row, status: 'failed' }, { ...row, session_id: 's0' },
+  ] });
+  expect(terms.pageTenders).toStrictEqual({ 'external:stripe': { amountMinor: 1000, count: 2, name: 'Card (Stripe)' } });
 });
 
 it("counts a page cod payment in its session's cash", () => {

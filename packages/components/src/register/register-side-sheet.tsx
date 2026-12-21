@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { View } from 'react-native';
 import type { TFunction } from 'i18next';
-import type { CashMovement, DrawerTerms, RegisterSession } from '@tallyui/pos';
+import type { CashMovement, DrawerTerm, DrawerTerms, RegisterSession } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
 import { useT } from '../i18n';
@@ -229,7 +229,9 @@ export function RegisterSideLedger({ terms, blind, currency, movements, onUndo, 
     ? [...rows, { labelKey: 'register.no_sale', term: null, sign: '', type: 'no_sale' }]
     : rows;
   // v2 register-panel.tsx:211-213 leaves out zero-net methods.
-  const others = Object.entries(terms.otherTenders).filter(([, term]) => term.amountMinor !== 0);
+  const others: [string, DrawerTerm & { name?: string }][] = [
+    ...Object.entries(terms.otherTenders), ...Object.entries(terms.pageTenders ?? {}),
+  ].filter(([, term]) => term.amountMinor !== 0);
   return (
     <>
       <View testID="register-panel-ledger">
@@ -265,7 +267,7 @@ export function RegisterSideLedger({ terms, blind, currency, movements, onUndo, 
             open={othersOpen} onPress={() => setOthersOpen(!othersOpen)} />
           {othersOpen && <View testID="register-panel-other-tenders-lines">
             {others.map(([method, term]) => (
-              <Line key={method} label={t('register.label_count', { label: tenderText(method, t), number: term.count })} amount={money(term.amountMinor)} />
+              <Line key={method} label={t('register.label_count', { label: term.name ?? tenderText(method, t), number: term.count })} amount={money(term.amountMinor)} />
             ))}
           </View>}
         </View>

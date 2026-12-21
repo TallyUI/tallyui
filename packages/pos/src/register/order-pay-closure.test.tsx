@@ -199,7 +199,7 @@ async function liveTerms(order: PosOrder) {
 it.each([0, 600])('13 separates live page tenders with %i cash', async (cash) => {
   const terms = await liveTerms(page(cash));
   expect(terms.sessionSalesMinor).toBe(1000);
-  expect(terms.pageTenders).toStrictEqual({ 'external:stripe': { amountMinor: 1000 - cash, count: 1 } });
+  expect(terms.pageTenders).toStrictEqual({ 'external:stripe': { amountMinor: 1000 - cash, count: 1, name: 'Card (Stripe)' } });
   expect(terms.expected).toStrictEqual({ cash: 10000 + cash });
   expect(terms.otherTenders).toStrictEqual({});
 });

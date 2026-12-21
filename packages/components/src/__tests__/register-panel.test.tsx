@@ -660,6 +660,47 @@ it('RL2: the Expected toggle has no label of its own, so its name carries the am
   expect(screen.getByTestId('register-panel-expected').textContent).toBe('Expected in the drawer€110.00');
 });
 
+const pageTenders = { 'external:stripe': { amountMinor: 1000, count: 1, name: 'Card (Stripe)' } };
+
+it('5 hides page tenders on a blind panel', () => {
+  const terms = { ...emptyLedger, pageTenders };
+  const view = render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  fireEvent.click(screen.getByTestId('register-panel-other-tenders-toggle'));
+  expect(screen.getByText('Card (Stripe) · 1')).toBeTruthy();
+  view.rerender(<RegisterSideLedger terms={terms} blind currency="EUR" />);
+  expect(screen.queryByTestId('register-panel-other-tenders')).toBeNull();
+  expect(screen.queryByText('Card (Stripe) · 1')).toBeNull();
+  expect(screen.queryByText('€10.00')).toBeNull();
+});
+
+it('7 expands page tenders alone with the gateway count', () => {
+  render(<RegisterSideLedger terms={{ ...emptyLedger, pageTenders }} blind={false} currency="EUR" />);
+  const toggle = screen.getByTestId('register-panel-other-tenders-toggle');
+  expect(toggle.textContent).toBe('Other tenders€10.00');
+  expect(screen.queryByTestId('register-panel-other-tenders-lines')).toBeNull();
+  fireEvent.click(toggle);
+  expect(screen.getByTestId('register-panel-other-tenders-lines').textContent).toBe('Card (Stripe) · 1€10.00');
+});
+
+it('8 totals card and page tenders in order and omits zero amounts', () => {
+  const terms = { ...emptyLedger, otherTenders: { external: { amountMinor: 500, count: 1 } },
+    pageTenders: { ...pageTenders, 'external:zero': { amountMinor: 0, count: 2, name: 'Zero' } } };
+  render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  const toggle = screen.getByTestId('register-panel-other-tenders-toggle');
+  expect(toggle.textContent).toBe('Other tenders€15.00');
+  fireEvent.click(toggle);
+  expect(screen.getByTestId('register-panel-other-tenders-lines').textContent).toBe('Card · 1€5.00Card (Stripe) · 1€10.00');
+});
+
+it('9 keeps the card line alone without page tenders', () => {
+  const terms = { ...emptyLedger, otherTenders: { external: { amountMinor: 500, count: 1 } } };
+  render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  const toggle = screen.getByTestId('register-panel-other-tenders-toggle');
+  expect(toggle.textContent).toBe('Other tenders€5.00');
+  fireEvent.click(toggle);
+  expect(screen.getByTestId('register-panel-other-tenders-lines').textContent).toBe('Card · 1€5.00');
+});
+
 it('OT1: Other tenders nets a refunded tender into its total and toggles its lines independently of Expected', () => {
   const terms = { ...emptyLedger, otherTenders: {
     external: { amountMinor: 952, count: 1 }, bacs: { amountMinor: -500, count: 1 },
