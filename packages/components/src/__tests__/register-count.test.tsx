@@ -652,6 +652,26 @@ it("passes approve()'s approval and approvedVariance to closeSession, and the cl
   expect((await db.register_sessions.findOne(session.id).exec())?.approver_token).toBe('proof-1');
 });
 
+it('F13: an ordinary close over the threshold forwards the approver and the offline error', async () => {
+  const storeUnreachable = Object.assign(new Error('x'), { code: 'network' });
+  const { session, closeSession } = await renderSpied(async () => ({ approvedBy: 'mgr-1', storeUnreachable }));
+  enter('90.00');
+  fireEvent.click(closeButton());
+  await waitFor(async () => expect(await db.closures.findOne(session.id).exec()).not.toBeNull());
+  expect(closeSession).toHaveBeenCalledTimes(1);
+  expect(closeSession.mock.calls[0]![0]).toMatchObject({ counted: { cash: 9000 }, approvedBy: 'mgr-1' });
+  expect(closeSession.mock.calls[0]![0].storeUnreachable).toBe(storeUnreachable);
+});
+
+it('F14: a thrown network error from approve stops the close and shows its message', async () => {
+  const failure = Object.assign(new Error('Could not reach the approval route'), { code: 'network' });
+  const { closeSession } = await renderSpied(async () => { throw failure; });
+  enter('90.00');
+  fireEvent.click(closeButton());
+  expect((await screen.findByTestId('count-error')).textContent).toContain(failure.message);
+  expect(closeSession).not.toHaveBeenCalled();
+});
+
 it('keeps the not-granted copy and never calls closeSession when approve resolves null', async () => {
   const { closeSession } = await renderSpied(async () => null);
   enter('1.00');
@@ -894,6 +914,20 @@ describe('closing without a page sale', () => {
     expect(approve).toHaveBeenCalledTimes(1);
     expect(approve).toHaveBeenCalledWith({ counted: { cash: 10000 }, leaveOut });
     expect(closeSession.mock.calls[1]![0]).toStrictEqual({ counted: { cash: 10000 }, leaveOut, ...proof });
+  });
+
+  it('F13: confirming a leave-out forwards the approver and the offline error', async () => {
+    const storeUnreachable = Object.assign(new Error('x'), { code: 'network' });
+    const sale = { ...first, amountMinor: 600 };
+    const { closeSession, print } = await refuse(async () => ({ approvedBy: 'mgr-1', storeUnreachable }), pageError([sale]));
+    enter('106.00');
+    fireEvent.click(button());
+    confirm();
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    expect(closeSession.mock.calls[1]![0]).toMatchObject({
+      counted: { cash: 10600 }, leaveOut: [{ saleId: 'local', amountMinor: 600 }], approvedBy: 'mgr-1',
+    });
+    expect(closeSession.mock.calls[1]![0].storeUnreachable).toBe(storeUnreachable);
   });
 
   it('9 leave out can ask again after approval is not granted', async () => {
