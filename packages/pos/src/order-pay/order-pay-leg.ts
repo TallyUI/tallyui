@@ -239,7 +239,8 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       if (reading === readTimeout) return setState({ status: 'refused', reason: 'offline' });
       if (reading.status === 'refused') {
         const { reason, orderStatus } = reading;
-        if ((journalEntry?.state === 'not_paid' || journalEntry?.state === 'released') && (reason === 'paid' || reason === 'payment_in_motion')) {
+        if ((journalEntry?.state === 'not_paid' || journalEntry?.state === 'released')
+          && journalEntry.storeOrderId === storeOrderId && (reason === 'paid' || reason === 'payment_in_motion')) {
           entry = journalEntry;
           const { attemptId } = journalEntry;
           setState({ status: 'confirming', attemptId });
