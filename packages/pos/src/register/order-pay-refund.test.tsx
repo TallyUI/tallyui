@@ -273,6 +273,24 @@ it('14 refund names both the page and till card on one order', async () => {
   expect(z.period_refunds_total_minor).toBe(400);
 });
 
+it('14 refund of the page payment stays on the Z beside an own payment it cannot place', async () => {
+  const order = page();
+  order.payments.push(...terminal().payments);
+  const z = await close(await live(refund({ 'external:stripe': 300 }, 'store-page', 25), [order]));
+  expect(z.breakdowns.payment_methods).toEqual({ external: till, 'external:stripe': stripe });
+  expect(z.period_refunds_total_minor).toBe(300);
+  expect(z.breakdowns.refund_ids).toEqual(['refund']);
+});
+
+it('14 refund of the page payment stays with the late refunds beside an own payment it cannot place', async () => {
+  const order = { ...page(), sessionId: 'earlier', storeOrderId: 'earlier-store' };
+  order.payments.push({ ...terminal().payments[0], sessionId: 'earlier' });
+  const row = late('external:stripe');
+  const z = await close(await live({ ...row, result: { ...row.result!, ownPaymentMinor: 25 } }, [order, terminal()]));
+  expect(z.breakdowns.late_refunds).toEqual([expect.objectContaining({ by_method: { 'external:stripe': 300 }, amount_minor: 300 })]);
+  expect(z.period_refunds_total_minor).toBe(0);
+});
+
 it('14 refund keeps external on the till beside a gateway named external and preserves other keys', () => {
   const order = page(0, 'external');
   order.payments.push(...terminal().payments);
