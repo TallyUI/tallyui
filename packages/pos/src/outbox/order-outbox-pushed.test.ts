@@ -74,6 +74,22 @@ it('a pushed row never goes out as a create', async () => {
   expect((await stored(a)).syncStatus).toBe('pending');
 });
 
+it('an isolated sale that turns out to be pushed is settled, not sent again', async () => {
+  await collection.bulkInsert([b, c]);
+  const ids: string[] = [];
+  const { outbox, batches, send, state, settlePushed } = setup(ids, { isolateAfterAttempts: 1 });
+  const fail = { kind: 'retry', reason: 'status_503' } as const;
+  send.mockResolvedValueOnce(fail).mockResolvedValueOnce(fail);
+  for (let i = 0; i < 3; i++) await outbox.flush(); // Isolates B.
+  const sent = [[b.commandId, c.commandId], [b.commandId], [c.commandId]];
+  expect(batches()).toEqual(sent);
+  ids.push(b.id);
+  await vi.advanceTimersByTimeAsync((await state()).nextAttemptAt! - Date.now());
+  expect(batches()).toEqual(sent);
+  expect(settlePushed.mock.calls.map(([row]) => row.id)).toEqual([b.id]);
+  expect((await stored(b)).syncStatus).toBe('pending');
+});
+
 it('a link stored during a batch still keeps its row back', async () => {
   await collection.bulkInsert([a, b]);
   const { outbox, pushedRecordIds, batches, settlePushed } = setup();
