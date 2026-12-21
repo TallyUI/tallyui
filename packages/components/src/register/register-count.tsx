@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
-import type { useRegisterSession } from '@tallyui/pos';
+import type { UnbookedPageSale, useRegisterSession } from '@tallyui/pos';
 import {
   closeNeedsApproval,
   countVariance,
@@ -19,6 +19,7 @@ import { errorText } from '../lib/error-text';
 import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
 import { useHeroFieldFit } from '../scale/hero-figure';
 import { Button } from '../ui/button';
+import { ConfirmDialog } from '../ui/confirm-dialog';
 import { IconButton } from '../ui/icon-button';
 import { ArrowDownIcon } from '../ui/icon/arrow-down-icon';
 import { ArrowUpIcon } from '../ui/icon/arrow-up-icon';
@@ -78,9 +79,11 @@ export interface RegisterCountProps {
    * proof, ADR-082) and `approvedVariance` (from `actions.closureVariance`) go to `closeSession`,
    * which enforces the same gate and puts the approver on the Z. A count edited while this is
    * pending, or a variance that moved since (the hook's gate), asks again on the next Close.
-   * A zero-argument function still fits.
+   * Also asked on every close that leaves a sale out, whatever the count. Pass the same
+   * `leaveOut` to `actions.closureVariance(counted, { leaveOut })`. Without `approve`, the
+   * hook decides whether that close is allowed. A zero-argument function still fits.
    */
-  approve?: (input: { counted: Record<string, number> }) => Promise<{
+  approve?: (input: { counted: Record<string, number>; leaveOut?: { saleId: string; amountMinor: number }[] }) => Promise<{
     approvedBy: string;
     approvedByName?: string;
     approval?: string;
@@ -147,6 +150,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [refusal, setRefusal] = useState('');
+  const [sales, setSales] = useState<(UnbookedPageSale & { label: string })[]>([]);
+  const [confirming, setConfirming] = useState<typeof sales>();
   const [keypadOpen, setKeypadOpen] = useState(true);
   const [notesOpen, setNotesOpen] = useState(false);
   const [tendersOpen, setTendersOpen] = useState(false);
@@ -225,7 +230,18 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
     } catch (e) {
       // The hook's own gate (by name: components import no class from pos, ADR-064).
       if (e instanceof Error && e.name === 'RegisterApprovalRequiredError') setRefusal(t('register_count.approval_required'));
-      else if (e instanceof StoreCallFailed) setError(failureText ?? errorText(t, e.cause));
+      else if (e instanceof Error && e.name === 'RegisterPageSaleNotBookedError') {
+        const list = (e as Error & { sales?: UnbookedPageSale[] }).sales ?? [];
+        const entries = list.map((sale) => {
+          const amount = formatMoney({ amount: sale.amountMinor, currency: sale.currency }) ?? '';
+          const label = sale.storeOrderId ? t('register.sale_order', { amount, id: sale.storeOrderId }) : amount;
+          return { ...sale, label };
+        });
+        setSales(entries);
+        setError(entries.length ? t('register_count.not_booked', {
+          count: entries.length, sales: entries.map(({ label }) => label).join(', '),
+        }) : errorText(t, e));
+      } else if (e instanceof StoreCallFailed) setError(failureText ?? errorText(t, e.cause));
       else setError(errorText(t, e));
     } finally {
       setBusy(false);
@@ -237,16 +253,19 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
     setKeypadOpen(false);
   };
 
-  const onClose = () => {
+  const onClose = (leaveOut?: { saleId: string; amountMinor: number }[]) => {
     setRefusal('');
-    if (needsApproval && !approve) {
+    if (!leaveOut && needsApproval && !approve) {
+      setError('');
       setRefusal(t('register_count.approval_required'));
       return;
     }
-    if (needsApproval) {
-      const asked = shownCount.current;
-      void attempt(async () => {
-        const result = await approve!({ counted });
+    void attempt(async () => {
+      const input = { counted, ...(leaveOut ? { leaveOut } : {}) };
+      const close: Parameters<typeof actions.closeSession>[0] = { ...input, ...(note ? { note } : {}) };
+      if (approve && (needsApproval || leaveOut)) {
+        const asked = shownCount.current;
+        const result = await approve(input);
         if (!result) {
           setRefusal(t('register_count.approval_not_granted'));
           return;
@@ -256,17 +275,12 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           setRefusal(t('register_count.approval_required'));
           return;
         }
-        const { approvedBy, approvedByName, approval, approvedVariance } = result;
-        await saving(() => actions.closeSession({
-          counted, approvedBy, approvedByName, ...(note ? { note } : {}),
-          ...(approval ? { approval } : {}), ...(approvedVariance ? { approvedVariance } : {}),
-        }));
-        await onPrint?.();
-      });
-      return;
-    }
-    void attempt(async () => {
-      await saving(() => actions.closeSession({ counted, ...(note ? { note } : {}) }));
+        close.approvedBy = result.approvedBy;
+        close.approvedByName = result.approvedByName;
+        if (result.approval) close.approval = result.approval;
+        if (result.approvedVariance) close.approvedVariance = result.approvedVariance;
+      }
+      await saving(() => actions.closeSession(close));
       await onPrint?.();
     });
   };
@@ -429,6 +443,28 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
               {error}
             </Text>
           )}
+          {sales.length > 0 && (
+            <ConfirmDialog
+              testID="count-leave-out-confirm"
+              trigger={
+                <Button testID="count-leave-out" variant="outline" className="min-h-11" disabled={!valid || otherTendersInvalid || busy}>
+                  <Text>{t('register_count.leave_out', { count: sales.length })}</Text>
+                </Button>
+              }
+              open={confirming === sales}
+              onOpenChange={(open) => setConfirming(open ? sales : undefined)}
+              title={t('register_count.leave_out_title', { count: sales.length })}
+              description={sales.map(({ label, cashMinor, currency }) => [
+                t('register_count.stays_out', { sale: label }),
+                cashMinor > 0 && t('register_count.leave_out_cash', { cash: formatMoney({ amount: cashMinor, currency }) }),
+                t('register_count.next_open'),
+              ].filter(Boolean).join(' ')).join('\n')}
+              confirmLabel={t('register_count.leave_out_confirm', { count: sales.length })}
+              onConfirm={() => {
+                if (confirming === sales) onClose(confirming.map(({ saleId, amountMinor }) => ({ saleId, amountMinor })));
+              }}
+            />
+          )}
         </ScrollView>
         {/* Below the tile list, not inside it: at phone height the tiles alone can push these past the fold,
             and the Front desk asked for Close to stay reachable without hunting; a host too short for both scrolls the frame. */}
@@ -438,7 +474,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             testID="count-close"
             size="lg"
             disabled={!valid || otherTendersInvalid || busy}
-            onPress={onClose}
+            onPress={() => onClose()}
           >
             <Text>{busy ? t('register_count.closing') : onPrint ? t('register_count.close_and_print') : t('common.close_register')}</Text>
           </Button>

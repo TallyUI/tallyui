@@ -26,6 +26,8 @@ Renders the cash amount with its keypad, which folds away once a valid amount lo
 
 A Note field, shown blind or not, sends the cashier's explanation of any difference with the close.
 
+If a sale paid on the store's page still cannot be added after five tries, the cashier can review the amount and confirm a close without that sale. The confirmation dialog needs a `PortalHost` in the tree.
+
 The non-cash tender inputs sit under an "Other tenders" toggle, which is closed by default and shown only when the session expects a non-cash tender.
 
 `notices` takes what only the host knows, as WCPOS v2's count pane shows it under those rows: typically a `Notice` for records not yet on the server (the closure carries them) and one for carts still open. RegisterCount does not compute either.
@@ -38,7 +40,7 @@ The non-cash tender inputs sit under an "Other tenders" toggle, which is closed 
 |------|------|---------|-------------|
 | `register` | `ReturnType<typeof useRegisterSession>` | required | Session, expected amounts, blind state, variance threshold, and back-to-selling and close actions |
 | `currency` | `string` | required | ISO 4217 code used for denomination faces, parsing, and display |
-| `approve` | `(input: { counted: Record<string, number> }) => Promise<{ approvedBy: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number> } \| null>` | --- | Requested above `register.varianceThreshold` with the count; `null` refuses without changing the count, omission refuses with `register_count.approval_required` (in English, `APPROVAL_REQUIRED_TEXT`), and the approval fields are passed to `closeSession` |
+| `approve` | `(input: { counted: Record<string, number>; leaveOut?: { saleId: string; amountMinor: number }[] }) => Promise<{ approvedBy: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number> } \| null>` | --- | Requested above `register.varianceThreshold` and on every close that leaves out a sale, whatever the count. Pass the same `leaveOut` to `register.actions.closureVariance(counted, { leaveOut })`. Ordinary closes omit the key. Returning `null` keeps the count unchanged. Without `approve`, an ordinary close above the threshold shows `register_count.approval_required` and `closeSession` decides whether a sale can be left out. |
 | `onPrint` | `() => void \| Promise<void>` | --- | The host's Z-report print, as `ClosureSheet`'s; awaited after a successful close; a print failure is the host's to show |
 | `failureText` | `string` | --- | Shown instead of the store's message when closing the register or going back to selling fails; `approve` and `onPrint` failures, and the approval-required and sale-in-progress refusals, keep their own text |
 | `registerName` | `string` | --- | Names the register in the title; without it the title stays "Count the drawer" |
