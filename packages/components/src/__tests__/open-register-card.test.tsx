@@ -8,7 +8,7 @@
 // Not ported: `Toast.show`'s success message — TallyUI has no imperative toast manager; the
 // card opening the session is already visible through the caller swapping it out once
 // `register.session` is set (RegisterColumn).
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { closeSession, writeClosure } from '@tallyui/pos';
@@ -16,7 +16,7 @@ import { I18nProvider } from '../i18n';
 import { OpenRegisterCard, type OpenRegisterCardProps } from '../register/open-register-card';
 import { ScaleProvider } from '../scale/scale-provider';
 import { renderedClasses } from './fiber';
-import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
+import { createRegisterDb, RegisterHarness, seedHeldCash, seedSession, type RegisterDb } from './register-harness';
 
 let db: RegisterDb;
 beforeEach(async () => {
@@ -59,6 +59,147 @@ it('prefills the configured float, offers the last count, shows variance only wh
   await waitFor(async () => {
     const rows = await db.register_sessions.find({ selector: { register_id: 'register', status: 'open' } }).exec();
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe('cash taken before opening', () => {
+  const held = '€6.00 in cash was taken before this session opened. Put it in the drawer, then count everything in it.';
+  const changed = 'The cash taken before this session opened has changed. Count the drawer again.';
+  const recount = 'The count is less than the €6.00 taken before this session opened. Count the drawer again.';
+  const field = () => screen.getByTestId('open-register-amount') as HTMLInputElement;
+  const button = () => screen.getByTestId('open-register-button') as HTMLButtonElement;
+  const type = (value: string) => fireEvent.change(field(), { target: { value } });
+  const mount = (blind = false, shown?: number) => {
+    const onOpened = vi.fn();
+    render(
+      <RegisterHarness db={db} overrides={{ blind }}>
+        {(register) => (
+          <OpenRegisterCard register={shown === undefined ? register : { ...register, heldCashMinor: shown }}
+            currency="EUR" configuredFloatMinor={10000} onOpened={onOpened} />
+        )}
+      </RegisterHarness>,
+    );
+    return onOpened;
+  };
+  const expectFullCount = async () => {
+    const line = await screen.findByTestId('open-register-held-cash');
+    expect(line.textContent).toBe(held);
+    expect(renderedClasses(line)).toContain('text-foreground');
+    expect(field().value).toBe('');
+    expect(screen.queryByTestId('open-register-chip-configured')).toBeNull();
+    expect(screen.queryByTestId('open-register-chip-last')).toBeNull();
+    expect(screen.queryByText(changed)).toBeNull();
+    expect(button().disabled).toBe(true);
+    type('106');
+    expect(button().disabled).toBe(false);
+  };
+
+  it('1 keeps the float and chips with nothing held', async () => {
+    await closeWithCount(10200);
+    const onOpened = mount();
+    const last = await screen.findByTestId('open-register-chip-last');
+    expect(screen.queryByTestId('open-register-held-cash')).toBeNull();
+    expect(field().value).toBe('100.00');
+    expect(screen.getByTestId('open-register-chip-configured').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByTestId('opening-variance')).toBeNull();
+    fireEvent.click(last);
+    expect(screen.getByTestId('opening-variance').textContent).toBe('Opening variance €2.00');
+    fireEvent.click(button());
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith(10200));
+    const row = await db.register_sessions.findOne({ selector: { status: 'open' } }).exec(true);
+    expect(row.counted_float_minor).toBe(10200);
+  });
+
+  it('2 requires a full count with cash held', async () => {
+    await closeWithCount(10200);
+    await seedHeldCash(db, 'first', 600);
+    mount();
+    await expectFullCount();
+  });
+
+  it('3 stores the full count and reports the float', async () => {
+    await seedHeldCash(db, 'first', 600);
+    const onOpened = mount();
+    await screen.findByText(held);
+    type('106');
+    expect(screen.queryByTestId('opening-variance')).toBeNull();
+    fireEvent.click(button());
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith(10000));
+    expect(onOpened).toHaveBeenCalledTimes(1);
+    const row = await db.register_sessions.findOne({ selector: { status: 'open' } }).exec(true);
+    expect(row).toMatchObject({ counted_float_minor: 10000, opening_counted_minor: 10600, opening_held_minor: 600 });
+  });
+
+  it('4 subtracts held cash from opening variance', async () => {
+    await seedHeldCash(db, 'first', 600);
+    mount();
+    await screen.findByText(held);
+    type('104');
+    expect(screen.getByTestId('opening-variance').textContent).toBe('Opening variance -€2.00');
+  });
+
+  it('5 asks for a recount only on Open below held cash', async () => {
+    await seedHeldCash(db, 'first', 600);
+    const onOpened = mount();
+    await screen.findByText(held);
+    type('5');
+    expect(screen.queryByText(recount)).toBeNull();
+    fireEvent.click(button());
+    await screen.findByText(recount);
+    expect(await db.register_sessions.count().exec()).toBe(0);
+    expect(onOpened).not.toHaveBeenCalled();
+    type('106');
+    expect(screen.queryByText(recount)).toBeNull();
+    fireEvent.click(button());
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith(10000));
+  });
+
+  it('6 drops a typed count when more cash arrives', async () => {
+    await seedHeldCash(db, 'first', 600);
+    const onOpened = mount();
+    await screen.findByText(held);
+    type('106');
+    await act(() => seedHeldCash(db, 'second', 300));
+    await screen.findByText(held.replace('€6.00', '€9.00'));
+    expect(field().value).toBe('');
+    expect(screen.getAllByText(changed)).toHaveLength(1);
+    expect(button().disabled).toBe(true);
+    expect(await db.register_sessions.count().exec()).toBe(0);
+    type('109');
+    expect(screen.queryByText(changed)).toBeNull();
+    fireEvent.click(button());
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith(10000));
+    const row = await db.register_sessions.findOne({ selector: { status: 'open' } }).exec(true);
+    expect(row.counted_float_minor).toBe(10000);
+  });
+
+  it('7 clears an untouched prefill when cash arrives', async () => {
+    await closeWithCount(10200);
+    mount();
+    await screen.findByTestId('open-register-chip-last');
+    expect(field().value).toBe('100.00');
+    await act(() => seedHeldCash(db, 'first', 600));
+    await expectFullCount();
+  });
+
+  it('8 shows held cash to a blind cashier', async () => {
+    await seedHeldCash(db, 'first', 600);
+    mount(true);
+    expect((await screen.findByTestId('open-register-held-cash')).textContent).toBe(held);
+  });
+
+  it('9 clears the count when storage changes before the card sees it', async () => {
+    await seedHeldCash(db, 'first', 600);
+    const onOpened = mount(false, 600);
+    type('106');
+    await act(() => seedHeldCash(db, 'second', 300));
+    expect(screen.getByText(held)).toBeTruthy();
+    expect(screen.queryByText(changed)).toBeNull();
+    fireEvent.click(button());
+    expect(await screen.findAllByText(changed)).toHaveLength(1);
+    expect(field().value).toBe('');
+    expect(onOpened).not.toHaveBeenCalled();
+    expect(await db.register_sessions.count().exec()).toBe(0);
   });
 });
 

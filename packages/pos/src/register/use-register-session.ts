@@ -67,7 +67,7 @@ export class RegisterSessionAlreadyOpenError extends Error {
 
 export class RegisterHeldCashChangedError extends Error {
   constructor() {
-    super('More cash was taken while you counted. Count the drawer again.');
+    super('The cash taken before this session opened has changed. Count the drawer again.');
     this.name = 'RegisterHeldCashChangedError';
   }
 }
@@ -370,8 +370,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     }
     const target = state.target;
     if (!target) return Promise.resolve();
-    const run = store.sweepOrphanStamps({ ...target, full: !!full }).then(async (patched) => {
-      if (target.liveId && (full === 'start' || patched.length)) {
+    const run = store.sweepOrphanStamps({ ...target, full: !!full }).then(async () => {
+      if (target.liveId && full === 'start') {
         await bookPageSales(target.orders, target.sessions, target.registerId, target.liveId, await readFresh(target.orders, unstamped));
       }
     }).catch((error: unknown) => {
