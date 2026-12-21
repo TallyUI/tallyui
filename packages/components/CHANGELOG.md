@@ -1,5 +1,126 @@
 # @tallyui/components
 
+## 6.51.0
+
+### Minor Changes
+
+- 043555d: `CartLineStrip` now calls `onRemove` when you press Remove or release a drag past the remove point, before the slide. Checkout during the slide no longer charges for the removed item, and adding the same product during the slide no longer loses the added unit.
+
+  If the host refuses the removal, the strip closes without sliding the row away. Hosts that relied on `onRemove` running after the slide should account for it now running first.
+
+  The slide now shows only where the row stays mounted after the removal: in `Cart`, and in `CartPanel` with `pulseKey`. A host with its own list that drops the row in `onRemove` sees the row go at once, without the slide.
+
+- 4504fdc: Keypad defaults to `fit="tile"`. Filled keys on a wide window use the scale's tile height (64 px at Regular, 56 px at Compact, 80 px at Spacious). On a phone they stay at 44 px. Cell and flush keys are unchanged.
+
+  The new `fit="shrink"` starts keys at 44 px and lets them grow into free height up to the tile height. TenderPane, OpenRegisterCard and MovementSheet use it. In MovementSheet's dialog there is no free height, so its keys stay at 44 px.
+
+  If you wrap the tender pane in a `ScrollView`, pass `contentContainerClassName="grow"` or `contentContainerStyle={{ flexGrow: 1 }}` to give it free height. Without it, the keys stay at 44 px.
+
+- 774aa84: Barcode is a product edit field. `ProductEditSnapshot` gains an optional `barcode: { value: string | null }` (the platform's own barcode field, never a fallback to EAN or UPC) and `ProductEditChange` gains `{ field: 'barcode', from, to }`; core refuses an empty or untrimmed value, and `null` clears the barcode.
+
+  Medusa reads and writes a variant's raw `barcode` (`POST /admin/products/:id/variants/:variant_id`). A 400, such as the store's duplicate barcode refusal, comes back as refused with the store's message; a 403 is forbidden. The snapshot offers the barcode whenever the variant response carries the field, even when no price binds.
+
+  The Products screen columns take an opt-in `barcode` option that adds a Barcode column after the name. A single-variant row edits its barcode inline: it saves on blur or Enter, trims the value, saves an emptied box as no barcode, and on a refusal puts the old barcode back and shows the store's message. A row with more than one variant, or a host that passes `readOnly`, shows the barcode as plain text.
+
+  `useProductEdit` reads a barcode change's current value like a SKU's, and Vendure never offers a barcode edit.
+
+- aba00ee: Add the optional `handOver` prop to `OrderNoteSheet` and `Cart`'s `noteSheet` to show read-only order details under the customer note.
+- 4029689: ProductTable's phone rows draw an on-sale product as v2's shelf tag, the struck regular price small and muted before the price, so the sale stays visible at 360 px without widening the price column, and a screen reader hears the price once and first, then "(was …)"; the table's Price column keeps "(was …)". `ProductPrice` takes optional `wasStyle` ('words' by default, or 'tag').
+- 09451c7: ProductTableColumn takes `listTrailing`: the column's cell is also drawn at the end of each phone row, after the price and stock, as v2's Products row ends with its open chevron. With `onSelect`, the row draws its own chevron and skips these cells.
+- eac5393: On the receipt, a Cart with `checkoutTitle` and `tenderLedger` stays stilled as at checkout, as WCPOS v2's StilledCart: the checkout title, read-only lines and totals, and the paid ledger (Total, Paid, Paid in full) in place of the foot, with no Cancel payment or other leg action and no Order details. `OpenSale` gains an optional `atReceipt` flag; OpenSaleTabs and OpenSalesList read it as v2's "Paid · receipt", on a success chip when the tab is not current. A host that passes none of these props sees no change.
+- 363cb33: Refund form: the column heads draw at the caption rank over a hairline, the Refund Total closes under a hairline and Cancel / Process Refund sit right under a rule, as v2's refund dialog (REFUND-HEAD-CAPTION). `RefundForm` takes `layout="dialog"`, which runs that rule the full width of a host panel padded 24 px, as `RefundModal` does; the default `'inline'` keeps it inside the form. No figure, copy or flow changes.
+- c8ed115: Add the optional `tillRow` prop to `SalesRoom`: v2's till strip above the filters, today the "No register on this device" card with an optional Closures button.
+- 49fc89a: Add `scope` to `SalesRoom` to move the register picker into the title and `hideRegister` to `SalesFiltersBar` to omit the register chip.
+- 0d0ecea: The sale and close screens draw v2's glyphs: tender cash tiles draw the cash register, the close count's result band leads with an arrow down, arrow up or check, and the line quantity popover's steppers draw minus and plus icons. The Add Discount coupon trigger is v2's 44 px field. New icons `ArrowUpIcon`, `ArrowDownIcon` and `MinusIcon` (icon names `arrowUp`, `arrowDown`, `minus`) in every icon set.
+
+### Patch Changes
+
+- dbbc804: Barcode Scanning settings: a long unbroken scanned code now wraps inside the test headline on a phone, and the check icon keeps its width. The page's remaining lines rank as v2's text ladder: the no-setup hint and "My scanner isn’t in the list" read as 14 px subheadings, the single-key and typing verdicts as 13 px muted key text, the scan detail as 12 px help, and the check icon is 18 px.
+- 220b03d: Barcode settings test panel: the "Detected as a scan" headline and the Recent attempts heading are 14 px medium subheadings, the headline in a 36 px row, as in WCPOS v2.
+- eba9d28: The cart foot's Checkout label now reads v2's `pos_cart.checkout` catalogue key ("Checkout {order_total}"), so it can be translated; English is unchanged.
+- 8257147: The cart foot follows WCPOS v2's sale button and ⋮: Checkout has the commit radius (rounded-lg), px-6 and a text-lg semibold label, and the ⋮ draws the 18 px `more` icon on a rounded-lg 44 px box. CheckoutTitle sets the order reference semibold in the foreground and the rest muted at body size, on a 44 px line with a bottom rule.
+- 31b3982: CashierSheet draws its sales-today and drawer figures bold, as v2's tile figure.
+- 1de230f: CashierSheet draws its awaiting-store box as a warning Notice and its "Finish the payment first" hold as an info Notice. Both keep their testIDs and copy. The drawer door's "In the drawer" label is small muted text. RegisterPicker's "Which register is this device at?" prompt is base size with `pt-3`, as in WCPOS v2.
+- 2b96ff9: `ChargeForm` now accepts `false` from `onApply` when the host declines a charge silently. The form stays open, keeps the entered values and clears any earlier refusal.
+- dadff84: The checkout heading is WCPOS v2's stilled cart header row: px-2 and one line, where the order reference, separators, day and time keep their width and only the customer name truncates, so a long name no longer makes the row taller. The heading keeps its whole line as its accessible name. In Printing settings a long printer name truncates to one line and the Default tag keeps its width, as v2's DeviceRow.
+- 1780d1f: RegisterCount's body takes v2's layout: the count note at 64 px under its label, a hairline above "Count by notes and coins" and "Other tenders", and gap-4 px-4 py-5 spacing. The register's hero figures (the side sheet's "in the drawer", the opening amount and the counted cash) draw bold at the scale's amount size, 40 px at Regular. The opening and count fields step down the font size for long amounts so every digit stays in view.
+- 31b3982: RegisterCount's header drops its bottom rule and draws the register mark as the shared muted ToneDisc, as v2.
+- 569aa22: CustomersList on a phone runs its list edge to edge under v2's 16 px gutter: the card keeps only its top border, with no side margin or radius, and the search row and caption sit 16 px in. Off a phone nothing changes.
+- 09451c7: CustomersList's sort chevrons are v2's xs icon at every density step (14 px Regular, 17.5 px Spacious), as ProductTable and OrderTable.
+- 02ea529: Dialog: the centred panel never grows past the window, and a new `DialogBody` scrolls between the title and the actions. MovementSheet, OrderNoteSheet (without its JSON tab), ShortcutHelpSheet, ClosureSheet, SwitchConfirm and RestartReleaseDialog use it, so on a short window their title stays in view and so does the confirm, Close or Done button. SwitchConfirm's default stacked buttons scroll with the text. MovementSheet's warnings stay above Confirm, outside the scrolling part.
+- 192cee6: Add Discount, Add Coupon and Add Fee dialogs: a key row keeps its fields mounted when the window crosses the phone breakpoint, so focus and an open coupon list survive a resize, and the controls on a value line sit 8 px apart, as in WCPOS v2.
+- 8f21fb3: On a phone the Add Discount dialog's keys stack above their fields, as v2's and Add Fee's do, so the amount has the full row.
+- d95646b: The Add Discount dialog's unit pick is one joined toggle (the currency symbol and %, the chosen half tinted) beside a right-aligned amount field with a zero placeholder, as v2's.
+- b60ded9: CustomersList `actions`, SettingsRow `action`, the filter pill icon and Catalogue `statusAccessory` that draw nothing (an empty array or fragment, a boolean, `''`, `0`) no longer leave an empty wrapper, and a `0` beside the catalogue status text no longer reaches the row.
+- 2a93c9e: Six slots no longer draw an empty wrapper when given a value that draws nothing (an empty array or fragment, and for some also `0`, `''` or `true`): `Receipt` `footerSlot` (no dashed rule), `OrderNoteSheet` `actions` (no footer row or actions box), `ProductFilterBar` `accessory`, `RegisterPanel` `notices` (no notices container, and no longer keeps the panel showing with no session or closure), `SalesFiltersBar` `actions` and `SettingsGroup` `children` (no empty card). Each now tests its slot with the same rule as the other hosts. A slot that draws looks and behaves as before, and its neighbours keep their place when it goes empty and comes back.
+- 2388e78: Filter pills: a picked pill's clear control is a 44 px cell with a 16 px X, as WCPOS v2's chip.
+- 31b3982: ProductFilterBar's Tag and Brand pills read v2's singular Tag and Brand again (catalogue keys `common.tag` and `common.brand`).
+- 594ff15: The register's opening and count amount fields budget 0.71 em per digit when they step the hero size down, enough for DM Sans 700's 0.704 em zero (the DM Sans · Fraunces type set), so a long amount is no longer cut by a pixel.
+- 7422a47: The DropdownMenu and ContextMenu docs list the live panel and row classes, and CategoryTile's tintKey doc says a tinted tile's count uses foreground/70 ink.
+- ca6d522: Dropdown and context menus draw WCPOS v2's flat panel: 8 px corners, a hairline border and no shadow, with separators in the border colour.
+- 0e9f08b: Escape no longer leaves a cash movement while it is being recorded, in the register panel or in the movement dialog; before, the result or the error could go unseen.
+- 557ad9e: The phone `NavDrawer` is now a layer in the primitives layer stack, as WCPOS v2's drawer closes on back: Android's hardware back closes the open drawer and is consumed, and with the drawer closed it is left to the app. While a dialog or popover is open above the drawer, Escape and back close only that overlay, and Tab stays inside it instead of being pulled back to the drawer.
+
+  `@tallyui/primitives` now exports `useEscapeDismiss` and `useFocusTrap`, the hooks its own Dialog and Popover use, so components outside the package can join the same layer stack.
+
+- 09451c7: Order details draws its Hidden fields count and the opened hidden values in the foreground ink, as v2's property values; the keys stay muted.
+- 8371553: Order detail: the Discount and Shipping rows let their label side shrink beside the amount, as WCPOS v2's money list, so a long coupon list or shipping method no longer pushes the amount off a phone-width screen.
+- ebf9aec: Scale the Last closure chevron on the open-register card with display density (18 px Regular, 22.5 px Spacious).
+- 298f95c: Open-sale tabs keep WCPOS v2's 96 px floor, so a short tab stays a touch target. On a phone, an inactive tab's status chip is the coloured dot alone, and the current tab drops its status line. The status words move into the tab's accessible name.
+- 1be59a7: Order detail: the Totals rows draw at body size with tabular amounts and the Total closes semibold under a hairline, as v2's money list (OD-TOTALS-TEXT-BASE).
+- 7a8caad: Select, Combobox, Popover, HoverCard and Tooltip, and the customer, line, variation, tax-based-on and nav-rail panels, draw v2's flat anchored panel: rounded-lg with a hairline border and no shadow. The Select separator uses the border colour (OVERLAY-PANELS-FLAT).
+- 05a0af8: CustomersList's phone search row keeps v2's 8 px sides (`px-2`), and its card ends 8 px over the caption row (`mb-2`, no top padding on the caption), as v2's TableSurface and CaptionRowInset.
+- 28021aa: The phone bottom tab bar draws its Products and Cart icons at v2's 18 px instead of 20 px.
+- 28021aa: PrinterForm stacks each key above its value below the sm width, as v2's PropertyRow does on a phone, so the Address field and the Receipt language chips no longer clip at 320 to 390 px; from sm up nothing moves.
+- 0ac2d0a: A refused product edit now says why. `ProductEditResult`'s `refused` result takes an optional `reason`, and `ProductEditNotice` carries the result's `message` and `reason`. The products screen shows "The sale price must be lower than the regular price. Nothing was saved." when the reason is `sale_not_below_regular`, which the WooCommerce connector now sends, and shows the connector's own message for any other `invalid` refusal. A refusal with no message reads as before. Medusa and Vendure no longer pass on the server's HTTP 400 text, so those refusals show the generic sentence, Vendure limits its plugin's refusal message to 200 characters, and the screen treats a blank message as missing.
+- 143919a: ProductTable's sortable heads take v2's shape, as OrderTable and CustomersList already do: hovering an inactive head shows a muted up chevron, the active chevron draws in the foreground ink, and the Sort by button fills its 44 px head and keeps the column's alignment.
+- 1ee4f4b: The Products screen's inline name is v2's outline button at rest, 44 px tall with an 8 px radius, and a press turns it into a textarea that grows with a long name. A blank name keeps the field open with its error.
+- 52b4ce5: The Products screen's option lines draw each value in v2's primary ink ("Size: XS, S, M"), with the label muted and the commas in the default ink. The "Tax based on" trigger ends with v2's chevron-down icon instead of a text glyph, and the tax settings' "Calculate tax based on" select draws one chevron instead of two.
+- 0e9f08b: ReceiptSheet's Email Receipt opens WCPOS v2's email dialog over the sheet, with Cancel and Send in its footer, so the preview keeps its full height. Enter in the address field sends, in the dialog and in the inline ReceiptEmailForm. A send that resolves after the cashier reopened the dialog, or after the sheet closed and opened again, no longer closes the newer dialog or shows its line on the reopened sheet.
+- 4c6af41: The receipt sheet's Template and Printer selects take v2's 48 px trigger and rows with base-size item text, the Print button's printer glyph is 18 px, and on a phone each key stacks over its field as v2's property rows do.
+- c420ce0: ReceiptSheet: on a phone the Template and Printer keys sit in v2 PropertyRow's 36 px key column, and the stacked rows touch with no extra gap, as in v2's PropertyList (RECEIPT-STACKED-KEY-HEIGHT). The phone pins now measure select to select (RECEIPT-PHONE-GAP-PIN).
+  On a short window the sheet's body scrolls and the preview stays at least 128 px tall (RECEIPT-SHORT-WELL).
+- 562607c: RefundForm: Confirm ignores presses for 500 ms after the confirm step appears, so a double click on Process Refund cannot refund; on a wide window the confirm title and text sit in a card above the footer, so Confirm appears exactly where Process Refund was.
+- fb890d1: RefundForm's confirm step on a wide window ends with the same right-aligned footer as its first step, Cancel then Process Refund, as WCPOS v2's confirm dialog does (ADR-104). On a phone the confirm row is unchanged.
+- 812f204: The register's Paid in, Paid out and No sale tile icons are 18 px, as WCPOS v2's Icon default (REG-TILE-ICON-18). The cashier sheet's "In the drawer" card and its awaiting-store and finish-payment notices run the full content width, without the extra 12 px inset (CASHIER-DRAWER-FULL-WIDTH).
+- db0c67d: RegisterPanel `presentation="side"` lists each paid in, paid out and no sale under its line in the Expected ledger, with its reason, amount and Undo, and no longer draws the "Paid in / out" toggle (a blind side sheet keeps it, since it has no ledger). Paid in and paid out still start from the side sheet's tiles; the dialog presentation is unchanged.
+- 8e48f93: MenuChip draws its icon wrapper only when the icon slot draws something. The Sales room's Closures chevron is v2's 44 px touch box. `useStoreOrderListRow` starts the phone row with `#` and the reference, as v2's orders row does; the Order Number column stays the bare reference.
+- 3781ac4: Row-ending chevrons in `ProductTable` (phone rows with `onSelect`, and the add cell's chevron and plus), `CustomersList` and `OrderTable` rows, `RegisterPicker`, `ClosureList` and the Sales cards are WCPOS v2's default icon size: 18 px at Regular, following the density step (22.5 px Spacious, 15.75 px Compact). The `CustomersList` and `OrderTable` wide-table open carets are v2's IconButton sm icon: 16 px at Regular, following the density step (20 px Spacious).
+- c4a702c: Printing settings' empty state draws v2's 32 px printer with base-size title and hint, printer and template rows name at base size, and Display settings' theme tiles title at base size medium and mark the chosen tile bg-muted, as WCPOS v2.
+- 19c36b0: ProductTable's and OrderTable's sort chevrons are v2's xs icon, 3.5 spacing units, so they follow the density step (14 px at Regular, 12.25 at Compact, 17.5 at Spacious). On the web, Shift+Enter or a multi-line paste in the Products screen's inline name field keeps the caret where the break was instead of throwing it to the end.
+- 0b7de03: Tender pane: the Percent split tile shows whenever no split plan is active, the percent Type chip is pressed whenever the entry is not a preset share, and the quick amount chips no longer stay lit after a press (WCPOS v2's checkout).
+- 579fba7: Back in TenderPane and Tender completes a fully paid sale, as WCPOS v2's close button does, instead of asking "Cancel this payment?". It does so once, and only while `offline` is not set and no save is running. `backRequest` does the same. A part-paid sale, an offline till, a sale that cannot complete and a save that failed still open the cancel-payment view. A host that passes `back={false}` and no `backRequest` sees no change.
+- 27bc395: TenderPane draws Split, the percent chips and the quick amounts as v2's rounded chips at regular weight, lit with the selected fill, and puts Exact after the step amounts.
+  The Split the rest ways keep one row that scrolls sideways instead of wrapping, as v2's. When they do not fit, the tiles are sized so that one is cut off at the edge, which shows that the row scrolls.
+- 8db0984: A variant tile's parent-name line and a category tile's product count are drawn in the foreground colour at 70% (photo, tint and primary-wash faces), as WCPOS v2 does. The filled All products tile keeps its primary-foreground count (TILE-SUB-INK-70).
+- 5befb81: Toggle buttons in the refund, charge, discount and price forms and the date presets announce `aria-pressed` on web, as v2's Chip does, instead of `aria-selected`, which a button does not support.
+- 27e8cad: Variation options in the variations popover and ProductVariantPicker are drawn as WCPOS v2's chips: 44 px pills with the selected fill, dimmed values faded to 45%, labels on one line. In the popover, pressing the picked value again now keeps it, as in v2. A group that already has a pick stays free to change instead of locking the other values; once every group has a pick, a combination no variant has says Variant not available. Chips announce their state as v2's do: aria-pressed on the web, selected on native.
+- ad73a20: VariationPicker picks a group's only value left that fits, on opening and after each pick, as WCPOS v2 does; select items are no longer disabled by a zero match.
+- Updated dependencies [4168407]
+- Updated dependencies [0e9f08b]
+- Updated dependencies [3b44106]
+- Updated dependencies [774aa84]
+- Updated dependencies [557ad9e]
+- Updated dependencies [97b7ee7]
+- Updated dependencies [ee552ea]
+- Updated dependencies [6046c15]
+- Updated dependencies [0fe8ee9]
+- Updated dependencies [4028fa5]
+- Updated dependencies [0ac2d0a]
+- Updated dependencies [eac5393]
+- Updated dependencies [303ea6d]
+- Updated dependencies [6048469]
+- Updated dependencies [57d26af]
+- Updated dependencies [297beda]
+- Updated dependencies [4f90364]
+- Updated dependencies [f2402bc]
+- Updated dependencies [9392354]
+- Updated dependencies [5e5a78f]
+  - @tallyui/primitives@6.51.0
+  - @tallyui/core@6.51.0
+  - @tallyui/pos@6.51.0
+  - @tallyui/theme@6.51.0
+
 ## 6.50.0
 
 ### Minor Changes

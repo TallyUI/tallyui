@@ -1,5 +1,39 @@
 # @tallyui/core
 
+## 6.51.0
+
+### Minor Changes
+
+- 774aa84: Barcode is a product edit field. `ProductEditSnapshot` gains an optional `barcode: { value: string | null }` (the platform's own barcode field, never a fallback to EAN or UPC) and `ProductEditChange` gains `{ field: 'barcode', from, to }`; core refuses an empty or untrimmed value, and `null` clears the barcode.
+
+  Medusa reads and writes a variant's raw `barcode` (`POST /admin/products/:id/variants/:variant_id`). A 400, such as the store's duplicate barcode refusal, comes back as refused with the store's message; a 403 is forbidden. The snapshot offers the barcode whenever the variant response carries the field, even when no price binds.
+
+  The Products screen columns take an opt-in `barcode` option that adds a Barcode column after the name. A single-variant row edits its barcode inline: it saves on blur or Enter, trims the value, saves an emptied box as no barcode, and on a refusal puts the old barcode back and shows the store's message. A row with more than one variant, or a host that passes `readOnly`, shows the barcode as plain text.
+
+  `useProductEdit` reads a barcode change's current value like a SKU's, and Vendure never offers a barcode edit.
+
+- 6046c15: Settle a sale the till already pushed onto its own store order. `createPushedSettler` gives the order outbox an `orderPay` route: a pushed sale is never sent as a new order, and its payments go onto the order the store already holds. While the till cannot read its order-pay links, the outbox holds every send and shows a sync problem. `createOrderPayPush` now requires that route as `outboxRoute`, and refuses to push until an outbox carries it. `createOrderPayStore` takes a function that opens the collection, and opens it again after a failure. A settle answered `changed` may carry `paid: true` when the store order was paid with other money.
+- 0ac2d0a: A refused product edit now says why. `ProductEditResult`'s `refused` result takes an optional `reason`, and `ProductEditNotice` carries the result's `message` and `reason`. The products screen shows "The sale price must be lower than the regular price. Nothing was saved." when the reason is `sale_not_below_regular`, which the WooCommerce connector now sends, and shows the connector's own message for any other `invalid` refusal. A refusal with no message reads as before. Medusa and Vendure no longer pass on the server's HTTP 400 text, so those refusals show the generic sentence, Vendure limits its plugin's refusal message to 200 characters, and the screen treats a blank message as missing.
+- 303ea6d: A refund whose answer never arrived can be read from the store before it is sent again. `submitOrderRefund` takes an `OrderRefundTransport`, a `CommandTransport` with an optional `readRefund`. When a connector gives it, a pending refund is sent again only after the store says it has no such refund, and another refund of the same order is refused with `RefundAnswerPendingError` until the first one is settled. A pending refund that reads `absent` is sent again only when every other pending refund of the order also reads `absent`. A refund that the read finds with another total than the till asked for stays pending. A transport without `readRefund` works as before. Core gains the `OrderRefundReading` type for the read's answer.
+- 6048469: A WooCommerce cash-on-delivery payment now reads as cash. A payable order-pay reading carries `drawerMethodIds`, the page's methods whose money goes in the till's drawer: the store's enabled cash methods other than `pos_cash`, which the pay page drops.
+- f2402bc: Order pay can push a sale as a pending, unpaid store order before the store's pay page opens (WOO-ORDER-PAY 3d2a).
+
+  `OrderPay` gains an optional `push(context, { pushId, recordId, envelope, local, adoptOnly })`, which answers `pushed`, `absent`, `refused` or `retry`. The WooCommerce connector implements it as `wooOrderPay.push`:
+
+  - It reads the store by the record uuid before it creates anything, so a lost create answer is read back and the order is adopted, never created twice.
+  - It creates only when the store's uuid resolver says no such record exists. The create carries no payment and no close.
+  - It adopts a found order only when that order is still `pending` or `pos-open` with nothing paid. Any other found order is refused as `store_order_changed`.
+  - `adoptOnly` reads and never creates.
+  - It refuses a malformed request before sending anything. That includes a `pushId` whose read mutation id would equal its own.
+
+  `SettlePayment` gains `methodId`. The refused-order settle records a leg under the till's own method id when the store lists that method, and as `pos_cash` or `pos_card` otherwise. When the store's method list cannot be read, it retries before recording anything.
+
+- 5e5a78f: Add an optional `orderPay` connector surface and capability: the WooCommerce connector (WCPOS 2.0.7 and up) reads an order's pay link and says whether the till can send it to the store's order-pay page, with the order key kept out of every log, error and serialised form.
+
+### Patch Changes
+
+- ee552ea: Order pay: `createOrderPayPush` puts a sale on the store as a pending order, takes it back when the cashier returns to the cart, and cancels it after a void. `orderPayCartLocked` and `orderPayTenderRefusal` tell a till when to lock the cart and when to refuse a tender. The outbox refuses an unpaid push form. The WooCommerce settle cancel now also cancels an unpaid order in status `failed`, such as one whose card was declined on the payment page. No till uses the module yet.
+
 ## 6.50.0
 
 ## 6.49.1

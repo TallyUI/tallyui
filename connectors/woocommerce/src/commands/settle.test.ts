@@ -449,9 +449,109 @@ describe('wooSettleRefusedOrder.pay', () => {
     });
     const context: SyncContext = { connectorId: 'woocommerce', baseUrl, headers: { Authorization: 'Bearer t' }, fetch };
     return { calls, records: () => calls.filter((call) => call.url === paymentsUrl).map((call) => call.body),
-      pay: () => wooSettleRefusedOrder.pay!(context, { storeOrderId: '16', clientOrderId, attemptId, currency, payments }) };
+      pay: (options: { waitForGateway?: true } = {}) => wooSettleRefusedOrder.pay!(context, { storeOrderId: '16', clientOrderId, attemptId, currency, payments, ...options }) };
   }
   const readCall = { url: `${baseUrl}/push/orders`, body: push(readId, 'none', {}).body };
+
+  const date = '2026-11-26T10:00:00';
+  const page = row(newB, 'captured', '30.00', 'stripe');
+  const ours = row(newA, 'captured', '20.00', 'pos_card');
+  it.each<[string, Row, number, string[]]>([
+    ['1 completed', partial([page], { status: 'completed' }), 3000, []],
+    ['2 pending', partial([page], { status: 'pending' }), 3000, []],
+    ['3 refused over the balance', partial([page, { ...ours, status: 'failed' }], { status: 'completed' }), 3000, []],
+    ['4 both captured', paid([page, ours]), 5000, [newA]],
+    ['6d completed without refunds', partial([page], { status: 'completed', refunds: [] }), 3000, []],
+  ])('C1 row %s: already paid by others', async (_name, current, capturedMinor, recorded) => {
+    const { calls, pay } = shop([conflict(current)]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'changed', status: current.status, capturedMinor, paid: true }, recorded });
+    expect(calls).toStrictEqual([readCall]);
+  });
+
+  it.each<[string, Row, number]>([
+    ['5 completed without a ledger', order({ status: 'completed', date_paid: date }), 0],
+    ['5 processing without a ledger', order({ status: 'processing', date_paid_gmt: date }), 0],
+    ['5b completed with a partial payment', paid([{ ...page, amount: '15.00' }]), 1500],
+    ['5c on-hold without a ledger', order({ status: 'on-hold', date_paid: date }), 0],
+    ['6 refunded', partial([page], { status: 'refunded' }), 3000],
+    ['6b cancelled', partial([page], { status: 'cancelled' }), 3000],
+    ['6b failed', partial([page], { status: 'failed' }), 3000],
+    ['6b trash', partial([page], { status: 'trash' }), 3000],
+    ['6c completed with a refund', partial([page], { status: 'completed', refunds: [{ id: 1, reason: 'return', total: '-5.00' }] }), 3000],
+    ['7 partial payment', partial([{ ...page, amount: '15.00' }]), 1500],
+    ['8 cash on delivery', order({ status: 'processing', date_paid: '', date_paid_gmt: '' }), 0],
+    ['8 absent dates', order({ status: 'processing', date_paid: undefined, date_paid_gmt: undefined }), 0],
+    ['9 cancelled', order({ status: 'cancelled', date_paid: date }), 0],
+    ['9 refunded', order({ status: 'refunded', date_paid: date }), 0],
+    ['9 failed', order({ status: 'failed', date_paid: date }), 0],
+    ['9 trash', order({ status: 'trash', date_paid: date }), 0],
+    ['0.00 total', order({ total: '0.00', status: 'completed', date_paid: date }), 0],
+  ])('C2 row %s: changed without proof of payment', async (_name, current, capturedMinor) => {
+    const { calls, pay } = shop([conflict(current)]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'changed', status: current.status, capturedMinor }, recorded: [] });
+    expect(calls).toStrictEqual([readCall]);
+  });
+
+  const key = '_wcpos_gateway_attempts';
+  const sent = { key, value: { attempts: { [attemptId]: { fate: 'sent' } } } };
+  it.each<[string, Row, number, string[], { waitForGateway?: true }]>([
+    ['4b both captured with a refund', { ...paid([page, ours]), refunds: [{ id: 1, reason: 'return', total: '-5.00' }] }, 5000, [newA], {}],
+    ['6e cancelled with our payment failed', partial([page, { ...ours, status: 'failed' }], { status: 'cancelled' }), 3000, [], {}],
+    ['6f cancelled with a sent attempt', order({ status: 'cancelled', total: '30.00' }, [ledger([page]), sent]), 3000, [], { waitForGateway: true }],
+  ])('C2b row %s: others cover the total', async (_name, current, capturedMinor, recorded, options) => {
+    const { calls, pay } = shop([conflict(current)]);
+    await expect(pay(options)).resolves.toStrictEqual({ outcome: { kind: 'changed', status: current.status, capturedMinor }, recorded });
+    expect(calls).toStrictEqual([readCall]);
+  });
+
+  const bogus = { key, value: { attempts: { [attemptId]: { fate: 'bogus' } } } };
+  const waiting = { kind: 'retry', reason: 'payment_in_motion' };
+  const unreadable = { kind: 'refused', code: 'ledger_unreadable', message: "The store's payment record for this order could not be read." };
+  it.each<[number, string, string, Row[], Row[], Row, string[]]>([
+    [12, 'sent', 'pending', [], [sent], waiting, []],
+    [12, 'paid', 'pending', [], [{ key, value: { attempts: { [attemptId]: { fate: 'paid' } } } }], waiting, []],
+    [12, 'cancelled and awaiting', 'pending', [], [{ key, value: { attempts: { [attemptId]: { fate: 'cancelled', awaiting: {} } } } }], waiting, []],
+    [13, 'bogus', 'pending', [], [bogus], unreadable, []],
+    [13, 'broken JSON', 'pending', [], [{ key, value: '{' }], unreadable, []],
+    [13, 'missing attempts', 'pending', [], [{ key, value: { schema: 1 } }], unreadable, []],
+    [13, 'two entries', 'pending', [], [sent, sent], unreadable, []],
+    [14, 'cancelled', 'pending', [], [{ key, value: { attempts: { [attemptId]: { fate: 'cancelled' } } } }], { kind: 'done', status: 'completed' }, [newA]],
+    [15, 'sent', 'completed', [ours], [sent], { kind: 'done', status: 'completed' }, [newA]],
+    [16, 'sent', 'pending', [page], [sent], { kind: 'changed', status: 'pending', capturedMinor: 3000, paid: true }, []],
+  ])('C3 row %i: gateway attempt %s on a %s order', async (n, _name, status, rows, attempts, outcome, recorded) => {
+    const current = order({ total: '20.00', status }, [ledger(rows), ...attempts]);
+    const replies = [conflict(current)];
+    if (n === 14) replies.push(recordedAnswer(2), conflict(order({ total: '20.00', status: 'completed' }, [ledger([ours])]), rev(2)));
+    const { calls, pay, records } = shop(replies);
+    await expect(pay({ waitForGateway: true })).resolves.toStrictEqual({ outcome, recorded });
+    if (n === 14) expect(records()).toStrictEqual([{ payment: { id: newA, method_id: 'pos_card', amount: '20.00', currency: 'USD' }, revision: rev(1) }]);
+    else expect(calls).toStrictEqual([readCall]);
+  });
+
+  it('C3 row 17: a gateway payment the ledger already holds does not hold the rest', async () => {
+    const attempts = { key: '_wcpos_gateway_attempts', value: { attempts: { [attemptId]: { fate: 'paid' } } } };
+    const gateway = row(attemptId, 'captured', '30.00', 'stripe');
+    const { pay, records } = shop([conflict(order({ total: '50.00', status: 'pos-partial' }, [ledger([gateway]), attempts])), recordedAnswer(2),
+      conflict(order({ total: '50.00', status: 'completed' }, [ledger([gateway, ours]), attempts]), rev(2))]);
+    await expect(pay({ waitForGateway: true })).resolves.toStrictEqual({ outcome: { kind: 'done', status: 'completed' }, recorded: [newA] });
+    expect(records()).toHaveLength(1);
+  });
+
+  it('C4 row 10: completed with no payments requested', async () => {
+    const { calls, pay } = shop([conflict(paid([page]))], []);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'done', status: 'completed' }, recorded: [] });
+    expect(calls).toStrictEqual([readCall]);
+  });
+
+  it.each([
+    ['20 sent', sent],
+    ['21 unreadable', bogus],
+  ] as const)('C5 row %s: records the rest without waiting for the gateway', async (_name, attempt) => {
+    const { pay, records } = shop([conflict(order({ total: '30.00', status: 'pos-partial' }, [ledger([till10]), attempt])),
+      recordedAnswer(2), conflict(paid([till10, ours]), rev(2))]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'done', status: 'completed' }, recorded: [newA] });
+    expect(records()).toStrictEqual([{ payment: { id: newA, method_id: 'pos_card', amount: '20.00', currency: 'USD' }, revision: rev(1) }]);
+  });
 
   it('row 1: reads, records the card 20.00 under the new id with the read revision, re-reads completed: done', async () => {
     const { calls, pay } = shop([conflict(partial([till10])), recordedAnswer(2),
@@ -487,7 +587,7 @@ describe('wooSettleRefusedOrder.pay', () => {
 
   it('row 5: an order already completed on the store with no row of this till is changed, nothing posted', async () => {
     const { calls, pay } = shop([conflict(paid([till10, row('019abcde-0000-7000-8000-0000000000cc', 'captured', '20.00')]))]);
-    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'changed', status: 'completed', capturedMinor: 3000 }, recorded: [] });
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'changed', status: 'completed', capturedMinor: 3000, paid: true }, recorded: [] });
     expect(calls).toHaveLength(1);
   });
 

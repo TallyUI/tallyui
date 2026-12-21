@@ -44,7 +44,7 @@ export function createPushedSettler(deps: {
       }));
       let answer: SettlePayResult;
       try {
-        answer = await settle.pay(context, { storeOrderId, clientOrderId: order.id, attemptId: order.commandId, currency: order.currency, payments });
+        answer = await settle.pay(context, { storeOrderId, clientOrderId: order.id, attemptId: order.commandId, currency: order.currency, payments, waitForGateway: true });
       } catch (error) {
         return { status: 'retry', reason: error instanceof ConnectorUnauthorizedError ? 'unauthorized' : 'order_pay_pushed' };
       }
