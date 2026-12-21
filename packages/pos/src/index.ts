@@ -143,6 +143,8 @@ export type {
   PartialLegSale, ResolvePartialLegInput, ResolvePartialOutcome, ResolvePartialLegResult, VoidInput, VoidResult, SettleInput,
 } from './payment-driver';
 export { ORDER_PAY_POLL_MS, ORDER_PAY_POLL_WINDOW_MS, orderPayGate, orderPayLocksTill, readOrderPayResult, createOrderPayLeg } from './order-pay';
+export { createOrderPayPush, orderPayCartLocked, orderPayTenderRefusal, ORDER_PAY_PUSH_SETTLE_MS } from './order-pay';
+export type { OrderPayPushDeps, OrderPayPushInput, OrderPayPush, OrderPayPushRefusal, OrderPayPushOutcome, OrderPayBackOutcome } from './order-pay';
 export { ORDER_PAY_JOURNAL_COLLECTION, addOrderPayJournalCollection, createOrderPayStore, OrderPayJournalNotReadyError, OrderPayLinkConflictError } from './order-pay';
 export type { OrderPayJournalDoc, OrderPayStore, OrderPayLink, OrderPayLinkReader, OrderPayLinkWriter } from './order-pay';
 export type { OrderPayRecordPayment, OrderPayRecord, OrderPayCheckReason, OrderPayJournalEntry, OrderPayJournal, OrderPayFrame, OrderPayGateRefusal, OrderPayLegRefusal, OrderPayLegState, OrderPayGateInput, OrderPayReadResult, OrderPayLegDeps, OrderPayOpenInput, OrderPayLeg } from './order-pay';
