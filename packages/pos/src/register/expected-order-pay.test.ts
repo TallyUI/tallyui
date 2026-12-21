@@ -3,7 +3,8 @@ import { applyOrderPayRecord } from '../order-pay/apply-record';
 import type { OrderPayRecord } from '../order-pay/types';
 import { countedTillPayments, drawerCountedPayments, tillPayments, zCountedPayments } from '../pos-order/till-payments';
 import type { PosOrder } from '../pos-order/types';
-import { deriveDrawerTerms, paymentLedgerRows, takingsByMethod } from './expected';
+import { reportOrderFromPosOrder } from '../reports/adapters';
+import { deriveDrawerTerms, pagePaymentRows, paymentLedgerRows, takingsByMethod } from './expected';
 
 const now = '2026-12-21T11:00:00Z';
 const order: PosOrder = {
@@ -22,7 +23,39 @@ const record: OrderPayRecord = {
 };
 const session = { id: 's1', countedFloatMinor: 0 };
 
-it("counts a page cod payment in its session's cash", () => {
+it('keeps only captured non-cash page rows in the order session with unescaped keys', () => {
+  const result = applyOrderPayRecord(order, { ...record, payments: [
+    record.payments[0], { ...record.payments[1], method: 'my.gate%way', title: 'Card' },
+  ] }, { openSessionId: 's1' });
+  assert(result.kind === 'applied');
+  const card = result.order.payments[1];
+  const pageRows = pagePaymentRows([result.order, { ...order, payments: [
+    { id: 'terminal', method: 'external', amountMinor: 500 },
+    { ...card, amountMinor: 0, paidBackMinor: 400 },
+  ] }]);
+  expect(pageRows).toStrictEqual([{
+    session_id: 's1', kind: 'other', method_id: 'external:my.gate%way', status: 'captured', amountMinor: 400, name: 'Card',
+  }]);
+  const input = { session: { ...session, countedFloatMinor: 10000 }, movements: [], ledgerRowsBySession: [] };
+  expect(deriveDrawerTerms({ ...input, pageRows }).pageTenders).toStrictEqual({ 'external:my.gate%way': { amountMinor: 400, count: 1, name: 'Card' } });
+  const skipped = [{ ...pageRows[0], session_id: 's0' }, { ...pageRows[0], status: 'failed' }];
+  expect(deriveDrawerTerms({ ...input, pageRows: skipped })).toStrictEqual(deriveDrawerTerms(input));
+  const proto = { ...pageRows[0], method_id: '__proto__' };
+  const terms = deriveDrawerTerms({ ...input, pageRows: [proto, ...skipped, proto] });
+  expect(terms.pageTenders).toStrictEqual({ ['__proto__']: { amountMinor: 800, count: 2, name: 'Card' } });
+  expect(terms.sessionSalesMinor).toBe(800);
+  expect(terms.expected).toStrictEqual({ cash: 10000 });
+});
+
+it('keeps the last captured title for each page tender', () => {
+  const row = { session_id: 's1', kind: 'other', method_id: 'external:stripe', status: 'captured', amountMinor: 400, name: 'Card' };
+  const terms = deriveDrawerTerms({ session, movements: [], ledgerRowsBySession: [], pageRows: [
+    row, { ...row, name: 'Card (Stripe)', amountMinor: 600 }, { ...row, status: 'failed' }, { ...row, session_id: 's0' },
+  ] });
+  expect(terms.pageTenders).toStrictEqual({ 'external:stripe': { amountMinor: 1000, count: 2, name: 'Card (Stripe)' } });
+});
+
+it("1 key counts a page cod payment in its session's cash and reports it without a label", () => {
   const result = applyOrderPayRecord(order, record, { openSessionId: 's1' });
   assert(result.kind === 'applied');
   const ledgerRowsBySession = paymentLedgerRows([result.order]);
@@ -32,7 +65,8 @@ it("counts a page cod payment in its session's cash", () => {
   const terms = deriveDrawerTerms({ session, movements: [], ledgerRowsBySession });
   expect(terms.cashSales).toStrictEqual({ count: 1, amountMinor: 600 });
   expect(terms.expected).toStrictEqual({ cash: 600 });
-  expect(takingsByMethod([result.order], 's1')['cash:cod']).toStrictEqual({ count: 1, amountMinor: 600 });
+  expect(takingsByMethod([result.order], 's1').cash).toStrictEqual({ count: 1, amountMinor: 600 });
+  expect(reportOrderFromPosOrder(result.order).payments[0]).toStrictEqual({ method: 'cash', amountMinor: 600 });
   expect({ ...takingsByMethod([result.order], 's0') }).toStrictEqual({});
 });
 
@@ -79,7 +113,7 @@ it('counts a page leg missing its store payment id only once', () => {
   const damaged = { ...order, payments: [cash, result.order.payments[1]] };
   expect(zCountedPayments(damaged)).toStrictEqual(damaged.payments);
   expect(drawerCountedPayments(damaged)).toStrictEqual([cash]);
-  expect(takingsByMethod([damaged], 's1')['cash:cod']).toStrictEqual({ count: 1, amountMinor: 600 });
+  expect(takingsByMethod([damaged], 's1').cash).toStrictEqual({ count: 1, amountMinor: 600 });
 });
 
 it('excludes a reversed page leg while the other leg is still being reversed', () => {

@@ -749,6 +749,101 @@ describe('#2746 per-method sales and refunds', () => {
   });
 });
 
+const pageMethods = { 'external:stripe': { name: 'Card (Stripe)', sales_minor: 1000, refunds_minor: 0 } };
+
+it('1 shows page sales without drawer figures', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, payment_methods: pageMethods } });
+  await renderClosure();
+  expect(screen.getByText('Card (Stripe)')).toBeTruthy();
+  const sales = screen.getByTestId('closure-sales-external:stripe');
+  expect(sales.textContent).toBe('Sales €10.00');
+  expect(sales.parentElement?.textContent).toBe('Card (Stripe)Sales €10.00');
+  for (const row of ['counted', 'expected', 'variance', 'refunds']) {
+    expect(screen.queryByTestId(`closure-${row}-external:stripe`)).toBeNull();
+  }
+  expect(screen.queryByText('Not counted')).toBeNull();
+});
+
+it('2 lists counted card before page sales', async () => {
+  const closure = await closeWithMovements(10000, [], {
+    otherTenders: { external: 500 }, tillExpected: { cash: 10000, external: 500 },
+  });
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, payment_methods: {
+    ...pageMethods, external: { sales_minor: 500, refunds_minor: 0 },
+  } } });
+  await renderClosure();
+  expect(screen.getByText('Card')).toBeTruthy();
+  expect(screen.getByTestId('closure-counted-external').textContent).toBe('Counted €5.00');
+  expect(screen.getByTestId('closure-sales-external').textContent).toBe('Sales €5.00');
+  expect(screen.getByTestId('closure-expected-external').textContent).toBe('Expected €5.00');
+  const variance = screen.getByTestId('closure-variance-external');
+  expect(variance.compareDocumentPosition(screen.getByText('Card (Stripe)')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByTestId('closure-sales-external:stripe').textContent).toBe('Sales €10.00');
+});
+
+it('3 heads page sales alone with Other tenders', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, payment_methods: pageMethods } });
+  await renderSideClosure();
+  const heading = screen.getByTestId('closure-other-tenders');
+  expect(heading.textContent).toBe('Other tenders');
+  expect(heading.compareDocumentPosition(screen.getByText('Card (Stripe)')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('4 shows a refund-only page method by name without drawer figures', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, payment_methods: {
+    'external:stripe': { sales_minor: 0, refunds_minor: 300, name: 'Card (Stripe)' },
+  } } });
+  await renderClosure();
+  expect(screen.getByText('Card (Stripe)')).toBeTruthy();
+  expect(screen.getByTestId('closure-sales-external:stripe').textContent).toBe('Sales €0.00');
+  expect(screen.getByTestId('closure-refunds-external:stripe').textContent).toBe('Refunds −€3.00');
+  expect(screen.queryByTestId('closure-counted-external:stripe')).toBeNull();
+  expect(screen.queryByTestId('closure-expected-external:stripe')).toBeNull();
+  expect(screen.queryByTestId('closure-variance-external:stripe')).toBeNull();
+});
+
+it('5 hides page sales on a blind closure', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, payment_methods: pageMethods } });
+  await renderSideClosure({ blind: true });
+  expect(screen.queryByTestId('closure-other-tenders')).toBeNull();
+  expect(screen.queryByText('Card (Stripe)')).toBeNull();
+  expect(screen.queryByTestId('closure-sales-external:stripe')).toBeNull();
+});
+
+it('6 preserves counted-only and expected-only tenders and omits zero page figures', async () => {
+  const closure = await closeWithCount(10000, { external: 500 });
+  await closure.incrementalPatch({ expected: { cash: 10000, gift: 300 }, breakdowns: {
+    ...closure.breakdowns, payment_methods: {
+      external: { sales_minor: 500, refunds_minor: 0, name: 'Terminal' },
+      gift: { sales_minor: 300, refunds_minor: 0, name: 'Voucher' },
+      'external:stripe': { sales_minor: 0, refunds_minor: 0, name: 'Card (Stripe)' },
+    },
+  } });
+  await renderClosure();
+  expect(screen.getByText('Card')).toBeTruthy();
+  expect(screen.getByText('Gift')).toBeTruthy();
+  expect(screen.getByTestId('closure-counted-external').textContent).toBe('Counted €5.00');
+  expect(screen.getByTestId('closure-counted-gift').textContent).toBe('Not counted');
+  expect(screen.getByTestId('closure-expected-gift').textContent).toBe('Expected €3.00');
+  expect(screen.getAllByTestId(/^closure-sales-/).map((line) => line.textContent)).toEqual(['Sales €5.00', 'Sales €3.00']);
+  expect(screen.queryByText('Card (Stripe)')).toBeNull();
+});
+
+it('10 excludes cash missing from both drawer maps', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ counted: {}, expected: {}, breakdowns: {
+    ...closure.breakdowns, payment_methods: { cash: { sales_minor: 1000, refunds_minor: 0 } },
+  } });
+  await renderSideClosure();
+  expect(screen.queryByTestId('closure-other-tenders')).toBeNull();
+  expect(screen.queryByTestId('closure-sales-cash')).toBeNull();
+  expect(screen.queryByTestId('closure-counted-cash')).toBeNull();
+});
+
 it('OT1: an uncounted other tender shows Not counted and its expected amount without a variance', async () => {
   const closure = await closeWithMovements(10000, [], { otherTenders: { external: 2200 } });
   await closure.incrementalPatch({ expected: { ...closure.expected, cardx: 531 } });

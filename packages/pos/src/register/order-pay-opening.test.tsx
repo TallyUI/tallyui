@@ -136,6 +136,21 @@ it.each([
   });
 });
 
+it('8 key books a page card sale on the next Z without changing the float or cash variance', async () => {
+  await db.pos_orders.insert(page(0, 1000));
+  const { result, open, unmount } = await start();
+  const session = await open(10000, 0);
+  expect(session.counted_float_minor).toBe(10000);
+  await waitFor(() => expect(result.current.salesCount).toBe(1));
+  unmount();
+  const z = (await close(session.id, 10000)).toJSON();
+  expect(z.till_expected.cash).toBe(10000);
+  expect(z.expected.cash).toBe(10000);
+  expect(z.variance.cash).toBe(0);
+  expect(z.breakdowns.payment_methods).toStrictEqual({ 'external:stripe': { sales_minor: 1000, refunds_minor: 0, name: 'stripe' } });
+  expect(z.period_sales_total_minor).toBe(1000);
+});
+
 it('2 refuses a count below held cash', async () => {
   await db.pos_orders.insert(page());
   const { open, result } = await start();
@@ -265,6 +280,17 @@ it('start 4 cancelling the listed sale does not admit another late sale', async 
   await expect(open(10600)).rejects.toBeInstanceOf(RegisterSessionAlreadyOpenError);
   expect((await db.pos_orders.findOne('C').exec(true)).toMutableJSON(true)).toStrictEqual(before);
   expect(result.current.expected.cash).toBe(10000);
+});
+
+it('start 10 books listed late cash whatever cash the till took', async () => {
+  const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 10600, held });
+  await db.pos_orders.insert({ ...order, id: 'till', saleId: 'till', sessionId: row.id,
+    payments: [{ id: 'till-cash', method: 'cash', amountMinor: 1000 }] });
+  await db.pos_orders.insert({ ...page(), lateSessionId: 'closed' });
+  const { result } = await start();
+  await waitFor(() => expect(result.current.salesCount).toBe(2));
+  expect((await db.pos_orders.findOne(order.id).exec(true)).sessionId).toBe(row.id);
+  expect(result.current.expected.cash).toBe(11600);
 });
 
 it('start 7 books a failed opening write once on remount', async () => {
