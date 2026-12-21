@@ -2,6 +2,7 @@
 // presentation) and the drawer options of `apps/main/app/(app)/(drawer)/_layout.tsx`, MIT, WCPOS.
 import * as React from 'react';
 import { Animated, Platform, Pressable, View } from 'react-native';
+import { useEscapeDismiss, useFocusTrap } from '@tallyui/primitives';
 import { useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { NavButton, splitGroups, type ShellNavItem } from './nav-item';
@@ -25,46 +26,11 @@ export interface NavDrawerProps {
   testID?: string;
 }
 
-/** Keeps Tab inside `panel`, moves focus in on open and hands it back on close (web only). */
-function useFocusTrap(panel: React.RefObject<View | null>, active: boolean, onEscape: () => void) {
-  const escape = React.useRef(onEscape);
-  escape.current = onEscape;
-  React.useEffect(() => {
-    if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const root = panel.current as unknown as HTMLElement | null;
-    const previous = document.activeElement as HTMLElement | null;
-    const focusables = () => Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    focusables()[0]?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        escape.current();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const list = focusables();
-      if (list.length === 0) return;
-      const first = list[0];
-      const last = list[list.length - 1];
-      const inside = root?.contains(document.activeElement) ?? false;
-      if (event.shiftKey && (document.activeElement === first || !inside)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !inside)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      previous?.focus?.();
-    };
-  }, [active, panel]);
-}
-
 /**
  * The phone's navigation: a 200-wide panel that slides over the screen from the left, v2's
  * `drawerType: 'front'`, with a backdrop that closes it. Pressing the current page only closes it.
+ * Escape and Android back close the drawer only when it tops the primitives layer stack.
+ * On web, focus moves in on open and returns on close. Only the top trap keeps Tab inside.
  */
 export function NavDrawer({ open, onOpenChange, items, activeId, onNavigate, header, footer, testID = 'nav-drawer' }: NavDrawerProps) {
   const [mounted, setMounted] = React.useState(open);
@@ -87,7 +53,14 @@ export function NavDrawer({ open, onOpenChange, items, activeId, onNavigate, hea
   }, [open, mounted, offset]);
 
   const close = React.useCallback(() => onOpenChange(false), [onOpenChange]);
-  useFocusTrap(panel, open && mounted, close);
+  const panelId = React.useId();
+  const layerId = useEscapeDismiss(open && mounted, close);
+  useFocusTrap(open && mounted, panelId, layerId);
+  React.useEffect(() => {
+    if (!open || !mounted || Platform.OS !== 'web') return;
+    const root = panel.current as unknown as HTMLElement | null;
+    root?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+  }, [open, mounted]);
   // Desk ruling on #1553: any overlay that takes focus blocks chords; released as the exit slide starts (#1545 ruling b).
   useShortcutBlock(open);
 
@@ -120,6 +93,7 @@ export function NavDrawer({ open, onOpenChange, items, activeId, onNavigate, hea
       </Animated.View>
       <Animated.View
         ref={panel}
+        nativeID={panelId}
         role="dialog"
         aria-modal
         aria-label={t('shell_nav.menu')}

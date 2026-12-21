@@ -4,7 +4,7 @@
 
 export * from './types';
 export { Slot, composeRefs, mergeProps } from './slot';
-export { useControllableState, useAugmentedRef, useRelativePosition } from './hooks';
+export { useControllableState, useAugmentedRef, useRelativePosition, useEscapeDismiss, useFocusTrap } from './hooks';
 export type { LayoutPosition } from './hooks';
 export { Portal, PortalHost } from './portal';
 export { toggleGroupUtils, EmptyGestureResponderEvent } from './utils';
