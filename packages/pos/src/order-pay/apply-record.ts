@@ -46,8 +46,9 @@ export function heldOrderPayCash(order: PosOrder, registerId: string): PosOrderP
 }
 
 /** The amount to show as held: cash the page took that is in no session's count. */
-export function heldOrderPayCashMinor(orders: readonly PosOrder[], registerId: string): number {
-  return orders.flatMap((order) => heldOrderPayCash(order, registerId)).reduce((sum, leg) => sum + leg.amountMinor, 0);
+export function heldOrderPayCashMinor(orders: readonly PosOrder[], registerId: string, currency?: string): number {
+  return orders.filter((order) => currency === undefined || order.currency.toUpperCase() === currency.toUpperCase())
+    .flatMap((order) => heldOrderPayCash(order, registerId)).reduce((sum, leg) => sum + leg.amountMinor, 0);
 }
 
 /** Books the whole page sale, including a card-only sale. The caller stores the stamped order. */

@@ -567,6 +567,16 @@ it('shows RegisterSaleSavingError as its own message on Close', async () => {
   expect(await db.register_sessions.find({ selector: { status: 'closed' } }).exec()).toHaveLength(0);
 });
 
+it('shows RegisterPageSaleNotBookedError instead of failureText on Close', async () => {
+  const message = "A sale paid on the store's page could not be added to this session. Wait a moment, then close again.";
+  const refused = Object.assign(new Error(message), { name: 'RegisterPageSaleNotBookedError' });
+  await renderFailing({ closeSession: async () => { throw refused; } });
+  enter('100.00');
+  fireEvent.click(closeButton());
+  await waitFor(() => expect(countError()).toBe(message));
+  expect(await db.register_sessions.find({ selector: { status: 'closed' } }).exec()).toHaveLength(0);
+});
+
 // ADR-082: `approve` gets the count and returns the store's proof, which RegisterCount carries to
 // `closeSession`. `closeSession` is spied, delegating to the hook's, so the real gate still runs.
 type Register = RegisterCountProps['register'];

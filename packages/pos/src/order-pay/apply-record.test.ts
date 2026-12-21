@@ -78,6 +78,10 @@ it('holds page cash as unknown when no session is open', () => {
   expect(heldOrderPayCashMinor([result.order], 'r1')).toBe(600);
   const other = { ...order, id: 'other', payments: [{ ...payments[0], amountMinor: 200 }] };
   expect(heldOrderPayCashMinor([result.order, other], 'r1')).toBe(800);
+  const mixed = [result.order, { ...other, currency: 'USD' }];
+  expect(heldOrderPayCashMinor(mixed, 'r1', 'EUR')).toBe(600);
+  expect(heldOrderPayCashMinor(mixed, 'r1', 'eur')).toBe(600);
+  expect(heldOrderPayCashMinor(mixed, 'r1')).toBe(800);
 });
 
 it('books held page cash to the next session that opens', async () => {

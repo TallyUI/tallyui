@@ -12,7 +12,7 @@ import { registerSessionSchema, type RegisterSession } from './schemas';
 
 addRxPlugin(RxDBLocalDocumentsPlugin);
 
-type VersionTwoSession = Omit<RegisterSession, 'opening_counted_minor' | 'opening_held_minor'>;
+type VersionTwoSession = Omit<RegisterSession, 'opening_counted_minor' | 'opening_held_minor' | 'opening_held_order_ids'>;
 type VersionZeroSession = Omit<VersionTwoSession, 'status' | 'server_session_id' | 'count_note'> & { status: 'open' | 'counting' | 'closed' };
 type VersionOneSession = Omit<VersionTwoSession, 'count_note'>;
 
@@ -156,7 +156,7 @@ const closed: VersionZeroSession = {
 };
 
 /** A version-0 row as version 3 stores it. */
-const migrated = (row: object) => ({ ...row, server_session_id: null, count_note: null, opening_counted_minor: null, opening_held_minor: null });
+const migrated = (row: object) => ({ ...row, server_session_id: null, count_note: null, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null });
 const conflict: VersionOneSession = { ...counting, id: 'session-4', status: 'conflict', server_session_id: 'store-session-4' };
 
 export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<any, any>) {
@@ -245,9 +245,9 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     try {
       const sessions = await addRegisterSessionCollection(db);
       expect(sessions.schema.version).toBe(3);
-      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null });
+      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null });
       expect(await readRegister(sessions)).toStrictEqual(register);
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null })) });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null })) });
     } finally { await db.close(); }
   });
 
@@ -268,8 +268,8 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     const reopened = await open();
     try {
       const sessions = await addRegisterSessionCollection(reopened);
-      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null });
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null })) });
+      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null })) });
     } finally { await reopened.close(); }
   });
 
@@ -291,9 +291,9 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     try {
       const sessions = await addRegisterSessionCollection(db);
       expect(sessions.schema.version).toBe(3);
-      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, opening_counted_minor: null, opening_held_minor: null });
+      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null });
       expect(await readRegister(sessions)).toStrictEqual(register);
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, opening_counted_minor: null, opening_held_minor: null })) });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null })) });
     } finally { await db.close(); }
   });
 
@@ -314,8 +314,8 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     const reopened = await open();
     try {
       const sessions = await addRegisterSessionCollection(reopened);
-      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, opening_counted_minor: null, opening_held_minor: null });
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, opening_counted_minor: null, opening_held_minor: null })) });
+      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null })) });
     } finally { await reopened.close(); }
   });
 

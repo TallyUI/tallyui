@@ -79,7 +79,7 @@ const input = {
 };
 
 it.each([-1, 0.1, Number.MAX_SAFE_INTEGER + 1, NaN])('rejects invalid held cash %s without inserting', async (heldCashMinor) => {
-  await expect(openSession(db.register_sessions, { ...input, countedFloatMinor: 1e16, heldCashMinor, storeKey: 'store' }))
+  await expect(openSession(db.register_sessions, { ...input, countedFloatMinor: 1e16, held: { cashMinor: heldCashMinor, orderIds: ['local'] }, storeKey: 'store' }))
     .rejects.toBeInstanceOf(RegisterOpeningCountBelowHeldError);
   expect(await db.register_sessions.count().exec()).toBe(0);
 });
