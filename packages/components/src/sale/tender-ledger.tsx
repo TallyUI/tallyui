@@ -17,6 +17,7 @@ import { shortTime } from './since-text';
 import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
+import { setCompleteArm } from './complete-arm';
 
 /** #1980: release refusals whose message asks the cashier to press Release payment again; every other refusal clears the offer. */
 const RETRYABLE_RELEASE = new Set<string>([HOLD_RELEASE_NOT_SAVED, REGISTER_CLOSING, SALE_SAVING]);
@@ -277,6 +278,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
               setHeldBusy((ids) => new Set(ids).add(leg.id));
               try {
                 const reply = await sale.settleTerminalLeg({ driver: check.driver, method: check.descriptor, legId: leg.id, transport: check.driver.status$.get().reader?.transport ?? 'network' });
+                if (stage.kind === 'tender' && (reply.outcome === 'captured' || reply.outcome === 'authorized')) setCompleteArm(stage, order.id, leg.id);
                 if (reply.outcome === 'held' && reply.failureReason !== 'saving' && reply.failureReason !== 'register_closing' && reply.failureReason !== 'not_found') setHeldErrors((errors) => ({ ...errors, [leg.id]: lookup ? 'restart_lookup_retry' : 'restart_pending' }));
               } finally { setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; }); }
             }}><Text>{t('pos_checkout.check_payment')}</Text></Pressable> : null}
@@ -296,7 +298,8 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
               setHeldBusy((ids) => new Set(ids).add(leg.id));
               const { driver, descriptor } = provider;
               // a server leg's reader is on the network; the transport is only echoed into the result
-              await sale.settleTerminalLeg({ driver, method: descriptor, legId: leg.id, transport: driver.status$.get().reader?.transport ?? 'network' });
+              const reply = await sale.settleTerminalLeg({ driver, method: descriptor, legId: leg.id, transport: driver.status$.get().reader?.transport ?? 'network' });
+              if (stage.kind === 'tender' && (reply.outcome === 'captured' || reply.outcome === 'authorized')) setCompleteArm(stage, order.id, leg.id);
               setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
             }}><Text>{t('pos_checkout.check_payment')}</Text></Pressable> : null}
         </> : null}

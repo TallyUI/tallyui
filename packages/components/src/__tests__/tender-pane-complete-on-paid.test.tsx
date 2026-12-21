@@ -4,9 +4,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { defaultPaymentMethods, formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { createPaymentDriverRegistry, createSimulatedDriver, PaymentStateUnknownError, SIMULATED_PROVIDER, type PaymentDriver } from '@tallyui/pos';
+import { createPaymentDriverRegistry, createSimulatedDriver, PaymentStateUnknownError, SIMULATED_PROVIDER, type CollectResult, type PaymentDriver } from '@tallyui/pos';
 import { closingByRegister } from '@tallyui/pos/register/closing';
 import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
+import { TenderLedger } from '../sale/tender-ledger';
 import { Tender } from '../sale/tender';
 import { claimTake, releaseTake } from '../sale/take-in-flight';
 import { useTender } from '../sale/use-tender';
@@ -43,17 +44,20 @@ afterEach(() => { cleanup(); closingByRegister.delete('register-1'); });
 function Pane(props: Props) {
   const { state, dispatch } = useTender(sale, props.methods);
   mostLegs = Math.max(mostLegs, sale.order.payments.length);
-  return <TenderPane sale={{ ...sale, complete, addTender }} state={state} dispatch={dispatch} {...props} />;
+  return <>
+    <TenderPane sale={{ ...sale, complete, addTender }} state={state} dispatch={dispatch} {...props} />
+    {props.ledger === false ? <TenderLedger sale={sale} methods={props.methods} drivers={props.drivers} /> : null}
+  </>;
 }
 
 /** A 10.00 sale in tender. `hidden` leaves the pane unmounted until the returned show(true); show's `next` rerenders with other props. `wrapper` renders Tender instead of Pane. */
-function start(props: Props = {}, { onSaleCompleted, hidden = false, wrapper = false }: { onSaleCompleted?: Completed; hidden?: boolean; wrapper?: boolean } = {}) {
+function start(props: Props = {}, { onSaleCompleted, hidden = false, wrapper = false, totalMinor = 1000 }: { onSaleCompleted?: Completed; hidden?: boolean; wrapper?: boolean; totalMinor?: number } = {}) {
   const tree = (shown: boolean, next: Props = props) => <SaleHarness settings={{ ...pricing, taxRatesPpm: { default: 0 } }} capabilities={{ orderCreate: 12, cashRounding: true }} onSaleCompleted={onSaleCompleted}>
     {(current) => !shown ? null : wrapper ? <Tender sale={{ ...current, complete, addTender }} {...next} /> : <Pane {...next} />}
   </SaleHarness>;
   const root = render(tree(!hidden));
   act(() => sale.add(blue, traits));
-  act(() => sale.setUnitPrice(sale.order.lineItems[0].id, 1000));
+  act(() => sale.setUnitPrice(sale.order.lineItems[0].id, totalMinor));
   act(() => sale.startTender('cash'));
   return (shown: boolean, next?: Props) => root.rerender(tree(shown, next));
 }
@@ -341,33 +345,223 @@ it('C16: turning completeOnPaid off disarms a standing arm: a host-recorded leg 
   expect(complete).toHaveBeenCalledTimes(1);
 });
 
-it('C17: a Send disarms the standing cash arm; a held leg captured through Check payment leaves Complete sale to the cashier', { timeout: 20_000 }, async () => {
+async function checkPayment({ completeOnPaid = true, ledger = true, cashFirst = false, amountMinor = 1000, outcome = 'captured', onSaleCompleted }: {
+  completeOnPaid?: boolean; ledger?: boolean; cashFirst?: boolean; amountMinor?: number; outcome?: 'captured' | 'declined' | 'unknown'; onSaleCompleted?: Completed;
+} = {}) {
   // The held-result driver of tender-pane-terminal.test.tsx (P1/P2), with tender-ledger-held.test.tsx's settle for Check payment.
   const server: PaymentMethodDescriptor = { ...reader, id: 'server-reader', capture: { mode: 'server', provider: SIMULATED_PROVIDER, hardware: null } };
   const settle = vi.fn<NonNullable<PaymentDriver['settle']>>();
   const driver: PaymentDriver = { ...createSimulatedDriver({ timing: { connectMs: 0, decisionMs: 0, readWindowMs: 0 } }), captureModes: ['server'], settle, collect: vi.fn().mockRejectedValue(new PaymentStateUnknownError('pi_1')) };
   const drivers = createPaymentDriverRegistry();
   drivers.register(driver);
-  start({ completeOnPaid: true, methods: [...defaultPaymentMethods(), server], drivers });
+  const props = { completeOnPaid, ledger, methods: [...defaultPaymentMethods(), server], drivers };
+  const show = start(props, { onSaleCompleted });
   await connect(driver, 'sim-approve');
-  enter(400);
-  await take();
-  expect(sale.order.balanceDueMinor).toBe(600);
+  if (cashFirst) {
+    enter(400);
+    await take();
+    expect(sale.order.balanceDueMinor).toBe(600);
+  }
   press('tender-method-server-reader');
+  if (amountMinor < sale.order.balanceDueMinor) enter(amountMinor);
   await take();
-  const held = sale.order.payments[1];
-  expect(held).toMatchObject({ status: 'pending', paymentIntentId: 'pi_1', amountMinor: 600 });
-  settle.mockResolvedValue({ outcome: 'captured', amountMinor: 600, providerRefs: {}, receipt: {}, transport: 'bluetooth' });
-  await act(async () => { press(`tender-leg-${held.id}-check`); });
-  expect(sale.order.payments[1].status).toBe('captured');
-  expect(sale.order.balanceDueMinor).toBe(0);
+  const held = sale.order.payments[cashFirst ? 1 : 0];
+  expect(held).toMatchObject({ status: 'pending', paymentIntentId: 'pi_1', amountMinor });
   expect(complete).not.toHaveBeenCalled();
-  expect(sale.stage.kind).toBe('tender');
-  expect(label()).toBe('Complete sale');
-  await act(async () => { press('tender-complete'); });
+  if (outcome === 'unknown') settle.mockRejectedValue(new PaymentStateUnknownError('pi_1'));
+  else settle.mockResolvedValue({ outcome, amountMinor, providerRefs: {}, receipt: {}, transport: 'bluetooth' });
+  await act(async () => { press(`tender-leg-${held.id}-check`); });
+  expect(settle).toHaveBeenCalledTimes(1);
+  return { show, props };
+}
+
+it('Z1: Check payment captures the full balance and completes once', { timeout: 20_000 }, async () => {
+  await checkPayment();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+  expect(legs()).toMatchObject([{ status: 'captured', amountMinor: 1000 }]);
+});
+
+it('Z2: Check payment captures the remaining 6.00 after 4.00 cash and completes once', { timeout: 20_000 }, async () => {
+  await checkPayment({ cashFirst: true, amountMinor: 600 });
+  expect(legs()[1].status).toBe('captured');
+  expect(sale.stage.kind === 'receipt' && sale.stage.order.balanceDueMinor).toBe(0);
   expect(sale.stage.kind).toBe('receipt');
   expect(complete).toHaveBeenCalledTimes(1);
   expect(legs().map((leg) => leg.amountMinor)).toEqual([400, 600]);
+});
+
+it('Z3: Check payment captures 6.00 and only the remaining 4.00 cash completes', { timeout: 20_000 }, async () => {
+  await checkPayment({ amountMinor: 600 });
+  expect(legs()[0].status).toBe('captured');
+  expect(sale.order.balanceDueMinor).toBe(400);
+  expect(complete).not.toHaveBeenCalled();
+  press(`tender-method-${cash.id}`);
+  press('tender-quick-exact');
+  expect(entry()).toBe(money(400));
+  await take();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+  expect(legs().map((leg) => leg.amountMinor)).toEqual([600, 400]);
+});
+
+it('Z4: a failed Check payment leaves the full amount due and Complete sale disabled', { timeout: 20_000 }, async () => {
+  await checkPayment({ outcome: 'declined' });
+  expect(legs()[0].status).toBe('failed');
+  expect(sale.order.paidMinor).toBe(0);
+  expect(sale.order.balanceDueMinor).toBe(1000);
+  expect(complete).not.toHaveBeenCalled();
+  expect(screen.getByTestId('tender-complete').getAttribute('aria-disabled')).toBe('true');
+});
+
+it('Z5: Check payment leaves an unknown payment held without completing', { timeout: 20_000 }, async () => {
+  await checkPayment({ outcome: 'unknown' });
+  expect(legs()[0].status).toBe('pending');
+  expect(sale.order.balanceDueMinor).toBe(1000);
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it('Z6: with completeOnPaid off, a recovered payment waits for Complete sale', { timeout: 20_000 }, async () => {
+  await checkPayment({ completeOnPaid: false });
+  expect(legs()[0].status).toBe('captured');
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(label()).toBe('Complete sale');
+});
+
+it('Z7: turning completeOnPaid on after a recovery does not complete', { timeout: 20_000 }, async () => {
+  const { show, props } = await checkPayment({ completeOnPaid: false });
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  await act(async () => { show(true, { ...props, completeOnPaid: true }); });
+  expect(complete).not.toHaveBeenCalled();
+  expect(label()).toBe('Complete sale');
+});
+
+it('Z8: a failed save after Check payment offers Retry without a second leg', { timeout: 20_000 }, async () => {
+  const onSaleCompleted = vi.fn<Completed>().mockImplementationOnce(() => { throw new Error('disk full'); }).mockResolvedValue(undefined);
+  await checkPayment({ onSaleCompleted });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(label()).toBe('Retry');
+  expect(legs()).toHaveLength(1);
+  const id = legs()[0].id;
+  await act(async () => { press('tender-complete'); });
+  expect(complete).toHaveBeenCalledTimes(2);
+  expect(onSaleCompleted).toHaveBeenCalledTimes(2);
+  expect(sale.stage.kind).toBe('receipt');
+  expect(legs().map((leg) => leg.id)).toEqual([id]);
+  expect(mostLegs).toBe(1);
+});
+
+it('Z9: Check payment in a separate ledger completes through the pane once', { timeout: 20_000 }, async () => {
+  await checkPayment({ ledger: false });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+});
+
+async function unmountDuringSend() {
+  let resolve!: (result: CollectResult) => void;
+  const pending = new Promise<CollectResult>((done) => { resolve = done; });
+  const driver: PaymentDriver = {
+    ...createSimulatedDriver({ timing: { connectMs: 0, decisionMs: 0, readWindowMs: 0 } }),
+    collect: () => pending,
+  };
+  const drivers = createPaymentDriverRegistry();
+  drivers.register(driver);
+  const show = start({ completeOnPaid: true, methods: [...defaultPaymentMethods(), reader], drivers });
+  await connect(driver, 'sim-approve');
+  press('tender-method-reader');
+  await take();
+  expect(legs()).toMatchObject([{ status: 'pending', amountMinor: 1000 }]);
+  show(false);
+  const original = complete;
+  complete = vi.fn(() => sale.complete());
+  const capture = async () => {
+    await act(async () => { resolve({ outcome: 'captured', amountMinor: 1000, providerRefs: {}, receipt: {}, transport: 'bluetooth' }); });
+  };
+  return { show, capture, original };
+}
+
+it('Z10: only the remounted pane completes when a waiting Send captures', { timeout: 20_000 }, async () => {
+  const { show, capture, original } = await unmountDuringSend();
+  show(true);
+  expect(complete).not.toHaveBeenCalled();
+  await capture();
+  expect(original).not.toHaveBeenCalled();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+});
+
+it('Z11: a pane mounted after the waiting Send captures completes once', { timeout: 20_000 }, async () => {
+  const { show, capture, original } = await unmountDuringSend();
+  await capture();
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(original).not.toHaveBeenCalled();
+  expect(complete).not.toHaveBeenCalled();
+  await act(async () => { show(true); });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+});
+
+it('Z12: remounting after a failed cash save keeps Retry and waits for a press', { timeout: 20_000 }, async () => {
+  const onSaleCompleted = vi.fn<Completed>().mockImplementationOnce(() => { throw new Error('disk full'); }).mockResolvedValue(undefined);
+  const show = start({ completeOnPaid: true }, { onSaleCompleted });
+  await take();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(label()).toBe('Retry');
+  show(false);
+  show(true);
+  expect(label()).toBe('Retry');
+  expect(complete).toHaveBeenCalledTimes(1);
+  await act(async () => { press('tender-complete'); });
+  expect(complete).toHaveBeenCalledTimes(2);
+  expect(sale.stage.kind).toBe('receipt');
+  expect(legs()).toHaveLength(1);
+});
+
+it('Z13: a new tender stage does not inherit the partial cash leg’s arm', { timeout: 20_000 }, async () => {
+  start({ completeOnPaid: true });
+  enter(400);
+  await take();
+  expect(sale.order.balanceDueMinor).toBe(600);
+  act(() => sale.cancelTender());
+  expect(sale.stage.kind).toBe('cart');
+  act(() => sale.startTender('cash'));
+  await act(async () => { sale.addTender({ method: 'cash', amountMinor: 600 }); });
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(sale.stage.kind).toBe('tender');
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it('Z14: a sale paid by the host before tender opens waits for Complete sale', { timeout: 20_000 }, async () => {
+  const show = start({ completeOnPaid: true }, { hidden: true });
+  act(() => sale.cancelTender());
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+  expect(sale.order.balanceDueMinor).toBe(0);
+  act(() => sale.startTender('cash'));
+  await act(async () => { show(true); });
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(label()).toBe('Complete sale');
+});
+
+it('Z15: a zero total in tender waits for Complete sale', { timeout: 20_000 }, () => {
+  start({ completeOnPaid: true }, { totalMinor: 0 });
+  expect(sale.stage.kind).toBe('tender');
+  expect(sale.order.totalMinor).toBe(0);
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(label()).toBe('Complete sale');
+});
+
+it('Z16: remounting after a recovered payment completed does not complete again', { timeout: 20_000 }, async () => {
+  const { show } = await checkPayment();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+  show(false);
+  await act(async () => { show(true); });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
 });
 
 it('C18: Tender passes completeOnPaid through: a cash Take of exactly 10.00 completes the sale once', { timeout: 20_000 }, async () => {

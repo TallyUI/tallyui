@@ -1,0 +1,22 @@
+import { useSyncExternalStore } from 'react';
+import type { SaleStage } from '@tallyui/pos';
+
+type Arm = Readonly<{ orderId: string; legId: string | null; tried: boolean }>;
+// The arm survives a pane remount and lives only as long as the tender stage.
+const arms = new WeakMap<SaleStage, Arm>();
+const listeners = new Set<() => void>();
+const subscribe = (notify: () => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; };
+
+export function setCompleteArm(stage: SaleStage, orderId: string, legId: string | null, tried = false): void {
+  arms.set(stage, { orderId, legId, tried });
+  listeners.forEach((notify) => notify());
+}
+
+export function readCompleteArm(stage: SaleStage, orderId: string): Arm | undefined {
+  const arm = arms.get(stage);
+  return arm?.orderId === orderId ? arm : undefined;
+}
+
+export function useCompleteArm(stage: SaleStage, orderId: string): Arm | undefined {
+  return useSyncExternalStore(subscribe, () => readCompleteArm(stage, orderId), () => undefined);
+}
