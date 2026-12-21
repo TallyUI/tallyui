@@ -497,3 +497,23 @@ describe('ProductTable loading', () => {
     expect(rows[0].style.minHeight).toBe('69px');
   });
 });
+
+describe('ProductTable phone row price', () => {
+  it('PHONE-ROW-SALE-TAG: a phone row draws the struck regular price before the sale price; the was words are only for a screen reader', () => {
+    render(table({ layout: 'list' }));
+    const row = screen.getByTestId('product-row-2');
+    const struck = within(row).getByText('$20.00');
+    expect(struck.style.textDecoration).toContain('line-through');
+    // A screen reader skips the struck price and hears the sale price, then the visually hidden "(was …)".
+    expect(struck.getAttribute('aria-hidden')).toBe('true');
+    expect(row.textContent).toMatch(/\$20\.00 \$5\.00 \(was \$20\.00\)/);
+    expect(within(row).getByText('(was $20.00)').style.position).toBe('absolute');
+  });
+
+  it('PHONE-ROW-WAS-PRICE: the table Price column still draws the was price', () => {
+    render(table());
+    const row = screen.getByTestId('product-row-2');
+    expect(row.textContent).toMatch(/5\.00/);
+    expect(row.textContent).toMatch(/\(was [^)]*20\.00\)/);
+  });
+});
