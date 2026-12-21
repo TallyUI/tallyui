@@ -8433,15 +8433,28 @@ interface OrderCreatePayload {
     without cash may still book to the open session.
   - A listed order that is not booked yet is tried again while the session is open and before the closing figures are
     read. If it still cannot be booked, the close is refused (`RegisterPageSaleNotBookedError`): no closure, no
-    closure number and no change to the session. Other waiting sales may have been booked by the same step.
+    closure number and no change to the session. Other waiting sales may have been booked by the same step. The seventh
+    ruling below gives the one way to close without it.
     A listed order the store has cancelled does not block the close. A close done on the server cannot be refused by the
     till: the sale then stays held and is listed at the next opening.
   - Three additions the Front desk asked for with its approval of #3047 (21 Dec 2026). (1) After five failed tries in a
-    row the refusal names the store order and the way out: cancel it in the store, or close the register there. The
-    count of tries is kept per session while the app runs. (2) A listed sale that is not in the session's sales, for
+    row the refusal names the sale and the way out. A failed try is one booking pass, on the 30 second retry or at a
+    close, that leaves a listed sale unbooked. The count is kept per session while the app runs. (2) A listed sale that is not in the session's sales, for
     example one the store cancelled, leaves its cash in the drawer as variance; the closure names that amount and the
     orders in `breakdowns.held_cash_not_in_sales`. It is information only and enters no other figure. (3) The 30 second
     retry runs only while a listed sale is still held.
+  - Closing without a sale that will not book (Front desk, 21 Dec 2026, seventh ruling on PR 3, on #3052): "a register
+    nobody can close is never the answer. After 5 failed tries the refusal names the sale and its amount, and a second,
+    separate confirm closes without it." Its conditions: "(1) the confirm shows the sale and the amount before it acts,
+    and if the host has a manager or closure right it is required for this step, the existing one, no new right; (2) the
+    Z says in plain words that one sale of X was held out of this close and why, and records who confirmed and when;
+    (3) the sale stays held, is listed at the next opening and books there, so it is in exactly one Z; (4) no other close
+    path may skip a held sale". As built: `closeSession({ leaveOut })` takes the sales and amounts the cashier saw, and
+    refuses when they are not exactly the ones still held. With a `varianceThreshold` set, an approver is required
+    whatever the count, and `RegisterCount` asks the host's `approve` whenever there is one. The session keeps
+    `closed_without` and the closure `breakdowns.held_out_sales`: the sale, the store order, the amount and its cash, who
+    confirmed and when. Expected cash is unchanged: float 100.00 with 6.00 held gives expected 100.00, counted 106.00,
+    +6.00 over, and the Z names the 6.00 and the sale. Cash held out this way is not also in `held_cash_not_in_sales`.
   - A page sale booked at the opening into a session that then ends without a close (`abandoned`, or `superseded` by
     the store) reaches no Z on the till: the sale keeps that session's id, that session gets no closure, and the next
     session does not take the sale. The same is true of every till sale in such a session. A sale whose booking had
