@@ -1,5 +1,22 @@
 # @tallyui/primitives
 
+## 6.51.0
+
+### Patch Changes
+
+- 4168407: Android: one hardware back press closes only the top open Dialog, AlertDialog, Popover, Select, Combobox, DropdownMenu or ContextMenu (and their sub menus), as WCPOS v2's overlays do. A layer whose `onEscapeKeyDown` calls `preventDefault()` refuses back as well, and with nothing open the press is left to the app. iOS is unchanged.
+
+  A `Select.Content` with both `forceMount` and `disablePositioningStyle` (an inline list that never closes on screen, such as the customer picker's list) is no longer a dismiss layer, on web or Android: the first Escape or back press inside a dialog now closes the dialog instead of being swallowed by the list.
+
+- 0e9f08b: Escape closes the top Dialog on web while a text field inside it has focus; before, the field swallowed the key.
+- 3b44106: Web: Tab and Shift+Tab stay inside the top open Dialog or AlertDialog, wrapping at its edges, as WCPOS v2's Radix dialog does. A Select, menu, Combobox or Popover opened inside the dialog keeps its own keys while it is on top. Closing the dialog returns focus to the element that opened it, unless focus has already moved elsewhere. Native platforms are unchanged.
+- 557ad9e: The phone `NavDrawer` is now a layer in the primitives layer stack, as WCPOS v2's drawer closes on back: Android's hardware back closes the open drawer and is consumed, and with the drawer closed it is left to the app. While a dialog or popover is open above the drawer, Escape and back close only that overlay, and Tab stays inside it instead of being pulled back to the drawer.
+
+  `@tallyui/primitives` now exports `useEscapeDismiss` and `useFocusTrap`, the hooks its own Dialog and Popover use, so components outside the package can join the same layer stack.
+
+- 0fe8ee9: On web, Escape typed in a field inside a Popover now closes the Popover (it listens in the capture phase, as Dialog does), and Tooltip and HoverCard close on Escape before a Dialog beneath them.
+- 4028fa5: An open Tooltip, HoverCard, DropdownMenu, ContextMenu, Popover, Select or Combobox now re-measures its trigger when the window size changes (a web resize, a native rotation), so it stays against the trigger instead of where the trigger was when it opened. It listens only while open.
+
 ## 6.50.0
 
 ## 6.49.1

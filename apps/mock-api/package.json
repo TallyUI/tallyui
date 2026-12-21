@@ -1,6 +1,6 @@
 {
   "name": "@tallyui/mock-api",
-  "version": "6.50.0",
+  "version": "6.51.0",
   "private": true,
   "type": "module",
   "scripts": {
