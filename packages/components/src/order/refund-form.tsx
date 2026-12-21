@@ -252,6 +252,11 @@ export function RefundForm({
     <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
   </Button>;
   const cancelButton = <Button key="refund-confirm-cancel" testID="refund-confirm-cancel" variant="outline" onPress={() => setConfirming(false)}><Text>{t('common.cancel')}</Text></Button>;
+  const confirmCopy = <>
+    <Text className="font-semibold">{t('refund_form.confirm_title')}</Text>
+    <Text testID="refund-confirm-text">{stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
+      : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference })}</Text>
+  </>;
 
   return (
     <View testID="refund-form" className="flex-1 flex-col gap-4">
@@ -363,18 +368,15 @@ export function RefundForm({
             : t(destination === 'cash' ? 'refund_form.submit_cash' : 'refund_form.submit_method', { amount: fmt(shownTotalMinor ?? 0) })}</Text>
         </Button>
       </View> : phone ? <>
-        <Text className="font-semibold">{t('refund_form.confirm_title')}</Text>
-        <Text testID="refund-confirm-text">{stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
-          : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference })}</Text>
+        {confirmCopy}
         <View className="flex-row gap-2">
           {confirmButton}
           {cancelButton}
         </View>
       </> : <View className={footerClass}>
-        <View className={layout === 'dialog' ? 'absolute bottom-full right-6 mb-2 max-w-md gap-1 rounded-lg border border-border bg-popover p-4' : 'absolute bottom-full right-0 mb-2 max-w-md gap-1 rounded-lg border border-border bg-popover p-4'}>
-          <Text className="font-semibold">{t('refund_form.confirm_title')}</Text>
-          <Text testID="refund-confirm-text">{stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
-            : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference })}</Text>
+        {/* Align the card with the form edges (inset 6 in the dialog footer) so it covers the Refund Total label along with the amount. */}
+        <View className={layout === 'dialog' ? 'absolute bottom-full left-6 right-6 mb-2 gap-1 rounded-lg border border-border bg-popover p-4' : 'absolute bottom-full left-0 right-0 mb-2 gap-1 rounded-lg border border-border bg-popover p-4'}>
+          {confirmCopy}
         </View>
         {cancelButton}
         {confirmButton}

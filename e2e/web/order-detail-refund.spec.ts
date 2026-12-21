@@ -114,6 +114,33 @@ test('(E3) Enter on Confirm inside 500 ms does nothing; Enter after it refunds',
   await expect(page.getByTestId('refund-modal')).toHaveCount(0);
 });
 
+test('(E4) held Enter, and two Enters 100 ms apart, on Process Refund do not refund; Confirm works after 600 ms', async ({ page }) => {
+  for (const mode of ['held', 'twice'] as const) {
+    await openWideReady(page);
+    await page.getByTestId('refund-submit').focus();
+    if (mode === 'held') {
+      // A held key repeats: the first keydown, then auto-repeat keydowns for about a second.
+      await page.keyboard.down('Enter');
+      for (let i = 0; i < 30; i++) {
+        await page.waitForTimeout(33);
+        await page.keyboard.down('Enter');
+      }
+      await page.keyboard.up('Enter');
+    } else {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(100);
+      await page.keyboard.press('Enter');
+    }
+    // The stub shows its note 300 ms after a confirm, so wait past that before checking none came.
+    await page.waitForTimeout(400);
+    await expect(page.getByTestId('order-detail-refund-note'), mode).toHaveCount(0);
+    await expect(page.getByTestId('refund-confirm'), mode).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.getByTestId('refund-confirm').click();
+    await expect(page.getByTestId('refund-modal'), mode).toHaveCount(0);
+  }
+});
+
 test('(shots) the modal with the watch chosen, light and dark', async ({ page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     // Dark is set before a fresh load: switching a loaded page leaves parts of it light.
