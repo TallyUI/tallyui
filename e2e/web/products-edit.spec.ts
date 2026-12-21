@@ -70,6 +70,39 @@ test('a long name shrinks back to one line without losing the screen', async ({ 
   await expect(row.getByTestId('product-edit-name')).toHaveText('Hat');
 });
 
+test('saves a trimmed barcode and reads it back on focus', async ({ page }) => {
+  const row = page.getByTestId('product-row-beanie');
+  const barcode = row.getByRole('textbox', { name: 'Barcode' });
+  await barcode.focus();
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await barcode.fill('  4006381333931  ');
+  await barcode.press('Enter');
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await expect(barcode).toHaveValue('4006381333931');
+  await row.getByRole('textbox', { name: 'Regular price' }).focus();
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await barcode.focus();
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await expect(barcode).toHaveValue('4006381333931');
+});
+
+test("refuses a duplicate barcode with the store's message and keeps the old one", async ({ page }) => {
+  const row = page.getByTestId('product-row-scarf');
+  const barcode = row.getByRole('textbox', { name: 'Barcode' });
+  await barcode.focus();
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await barcode.fill('5012345678900');
+  await barcode.press('Enter');
+  await expect(row.getByTestId('product-edit-notice')).toContainText('is already on another variant.');
+  await expect(barcode).toHaveValue('');
+});
+
+test("leaves the multi-variant row's barcode read-only", async ({ page }) => {
+  const row = page.getByTestId('product-row-tee');
+  await expect(row.getByTestId('product-edit-barcode')).toHaveCount(0);
+  await expect(row.getByTestId('product-barcode')).toBeVisible();
+});
+
 test('saves a regular price and reads it back on focus', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
   const regular = row.getByRole('textbox', { name: 'Regular price' });

@@ -1341,6 +1341,7 @@
 	"product_edit.name_required": "Enter a name.",
 	"product_edit.no_categories": "no categories",
 	"product_edit.no_sku": "no SKU",
+	"product_edit.no_barcode": "no barcode",
 	"product_edit.no_value": "no value",
 	"product_edit.not_editable": "Not editable from the till.",
 	"product_edit.not_taxable": "Not taxable",
