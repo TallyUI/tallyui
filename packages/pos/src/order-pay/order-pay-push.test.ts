@@ -8,7 +8,8 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { ConnectorUnauthorizedError, type OrderPay, type OrderPushResult, type RefusedOrderSettlement } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
-import { UnsupportedOrderVersionError } from '../pos-order/command';
+import { toOrderCreateEnvelope, UnsupportedOrderVersionError } from '../pos-order/command';
+import { finalizeOrder } from '../pos-order/finalize';
 import { uuidv7 } from '../pos-order/uuidv7';
 import {
   addOrderPayJournalCollection, createOrderPayStore, createOrderPayPush, orderPayCartLocked, orderPayTenderRefusal,
@@ -491,6 +492,117 @@ it('the cart is locked while the sale is on the store', () => {
 const pageSentence = "The store's payment page was opened for this sale. Go back to the cart to take payment at the till.";
 const closingSentence = 'This sale is being taken off the store. Try again in a moment.';
 const totalSentence = "The store order's total is not this sale's total. Go back to the cart to change the sale.";
+const changedSentence = 'The store order for this sale was paid or changed at the store. No payment was taken here.';
+const unreadSentence = 'The store order for this sale could not be checked. No payment was taken here. Try again.';
+
+it.each(['pending', 'pos-open'])('a tender on a pushed, never-opened sale leaves one order on the store', async status => {
+  const builder = cart();
+  const order = builder.getSnapshot();
+  const orders = new Map<string, number>();
+  port.mockImplementation(async (_, { recordId, envelope, adoptOnly }) => {
+    if (adoptOnly) return orders.has(recordId) ? { ...pushed, status, adopted: true } : { kind: 'absent' } as const;
+    orders.set(envelope!.payload.clientOrderId, envelope!.payload.payments.length);
+    return pushed;
+  });
+  expect((await till.push({ sale: order, online: true })).kind).toBe('pushed');
+  const link = (await deps.links.get(order.id))!;
+  const { pushId, recordId } = link;
+  expect(orders).toEqual(new Map([[recordId, 0]]));
+  port.mockClear();
+  expect(await till.checkTender({ sale: order, online: true })).toEqual({ kind: 'clear' });
+  expect(port.mock.calls).toStrictEqual([[deps.context, { pushId, recordId, adoptOnly: true }]]);
+  expect(await deps.links.get(order.id)).toStrictEqual(link);
+  builder.addPayment({ method: 'cash', amountMinor: order.totalMinor });
+  const finalized = finalizeOrder(builder.getSnapshot(), { recordId });
+  const { payload } = toOrderCreateEnvelope(finalized, deps.deviceId);
+  orders.set(payload.clientOrderId, payload.payments.length);
+  expect(orders).toEqual(new Map([[recordId, 1]]));
+});
+
+it('a tender is refused when the store order was paid meanwhile', async () => {
+  await till.push(input);
+  const link = await read();
+  port.mockResolvedValueOnce({ kind: 'refused', code: 'store_order_changed', message: 'Already paid' });
+  const takeTender = vi.fn();
+  const check = await till.checkTender(input);
+  if (check.kind === 'clear') takeTender();
+  expect(check).toEqual({ kind: 'refused', message: changedSentence });
+  expect(takeTender).not.toHaveBeenCalled();
+  expect(await read()).toStrictEqual(link);
+});
+
+it.each([
+  { ...pushed, status: 'cancelled' },
+  { ...pushed, status: 'failed' },
+  { ...pushed, storeOrderId: '204' },
+  { kind: 'absent' } as const,
+])('a tender needs the store order still waiting', async answer => {
+  await till.push(input);
+  port.mockResolvedValueOnce(answer);
+  expect(await till.checkTender(input)).toEqual({ kind: 'refused', message: changedSentence });
+});
+
+it.each([{ totalMinor: 1201 }, { currency: 'USD' }])("a tender needs the store's own total to match", async difference => {
+  await till.push(input);
+  port.mockResolvedValueOnce({ ...pushed, ...difference });
+  expect(await till.checkTender(input)).toEqual({ kind: 'refused', message: totalSentence });
+});
+
+it.each([
+  { answer: retry },
+  { answer: stockRefusal },
+  { error: { code: 'network' } },
+  { error: new ConnectorUnauthorizedError('HTTP 401', 401) },
+])('a tender waits when the store cannot be read', async ({ answer, error }) => {
+  await till.push(input);
+  if (answer) port.mockResolvedValueOnce(answer);
+  else port.mockRejectedValueOnce(error);
+  expect(await till.checkTender(input)).toEqual({ kind: 'refused', message: unreadSentence });
+});
+
+it.each<[OrderPayLink, boolean, OrderPayJournalEntry | undefined, string]>([
+  [pushedLink, false, undefined, 'This sale is on the store as an order. Take payment when the till is back online, or park or void the sale.'],
+  [{ ...pushedLink, state: 'pushing' }, true, undefined, 'The store has not answered for this sale yet. Try again.'],
+  [{ ...pushedLink, state: 'cancelling' }, true, undefined, closingSentence],
+  [{ ...pushedLink, state: 'voiding' }, true, undefined, closingSentence],
+  [{ ...pushedLink, totalMinor: 1201 }, true, undefined, totalSentence],
+  [pushedLink, true, entry, pageSentence],
+])("a tender keeps the till's own refusals", async (link, online, attempt, message) => {
+  await deps.linkWriter.put(saleId, { ...link, state: 'pushing' });
+  await deps.linkWriter.put(saleId, link);
+  if (attempt) await deps.journal.put(attempt);
+  expect(await till.checkTender({ sale, online })).toEqual({ kind: 'refused', message });
+  expect(port).not.toHaveBeenCalled();
+});
+
+it('a sale never pushed needs no store read', async () => {
+  expect(await till.checkTender({ sale, online: false })).toEqual({ kind: 'clear' });
+  expect(port).not.toHaveBeenCalled();
+});
+
+it.each(['links', 'journal', 'push'])('a tender waits when the till cannot read its own record', async failure => {
+  await till.push(input);
+  port.mockClear();
+  if (failure === 'links') vi.spyOn(deps.links, 'get').mockRejectedValueOnce(new Error('disk'));
+  if (failure === 'journal') vi.spyOn(deps.journal, 'get').mockRejectedValueOnce(new Error('disk'));
+  const register = failure === 'push' ? createOrderPayPush({ ...deps, orderPay: {} }) : till;
+  expect(await register.checkTender(input)).toEqual({ kind: 'refused', message: unreadSentence });
+  expect(port).not.toHaveBeenCalled();
+});
+
+it('a tender check waits for Back to cart', async () => {
+  await till.push(input);
+  port.mockClear();
+  let checking!: ReturnType<OrderPayPush['checkTender']>;
+  cancel.mockImplementationOnce(async () => {
+    checking = till.checkTender(input);
+    return done;
+  });
+  expect(await till.backToCart(back)).toEqual({ kind: 'cleared' });
+  expect(await checking).toEqual({ kind: 'clear' });
+  expect(await read()).toBeUndefined();
+  expect(port).not.toHaveBeenCalled();
+});
 
 it.each<[string, OrderPayLink | undefined, OrderPayJournalEntry | undefined, boolean, string | undefined]>([
   ['no link', undefined, entry, false, undefined],
