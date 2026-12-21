@@ -15,7 +15,7 @@ import {
   type CashMovementCollection, type ClosureCollection, type RegisterSessionCollection,
 } from './session-store';
 import { takingsByMethod } from './expected';
-import { RegisterHeldCashChangedError, useRegisterSession } from './use-register-session';
+import { RegisterHeldCashChangedError, RegisterSessionAlreadyOpenError, useRegisterSession } from './use-register-session';
 
 let db: RxDatabase<{
   register_sessions: RegisterSessionCollection; cash_movements: CashMovementCollection;
@@ -205,4 +205,67 @@ it('11 repairs an interrupted opening once', async () => {
   const z = await close(row.id, 10600);
   expect(z.order_ids).toStrictEqual([order.id]);
   expect(z.till_expected.cash).toBe(10600);
+});
+
+it.each([
+  { name: '1 leaves late cash in the counted float', held: 0 },
+  { name: '3 leaves late cash waiting when booked page cash uses all held cash', held: 600 },
+])('start $name', async ({ held }) => {
+  const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 10600, heldCashMinor: held });
+  if (held) await db.pos_orders.insert({ ...page(), id: 'booked', saleId: 'booked', sessionId: row.id });
+  const before = (await db.pos_orders.insert({ ...page(), lateSessionId: 'closed' })).toMutableJSON(true);
+  const { result, open } = await start();
+  await expect(open(10600)).rejects.toBeInstanceOf(RegisterSessionAlreadyOpenError);
+  expect((await db.pos_orders.findOne(order.id).exec(true)).toMutableJSON(true)).toStrictEqual(before);
+  expect(result.current.expected.cash).toBe(10600);
+});
+
+it.each([
+  { name: '2 books late cash covered by held cash', held: 600, sale: { ...page(), lateSessionId: 'closed' }, expected: 10600 },
+  { name: '5 books non-late cash without held cash', held: 0, sale: page(), expected: 10600 },
+  { name: '6 books a late gateway sale without held cash', held: 0, sale: { ...page(0, 1000), lateSessionId: 'closed' }, expected: 10000 },
+])('start $name', async ({ held, sale, expected }) => {
+  const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 10000 + held, heldCashMinor: held });
+  await db.pos_orders.insert(sale);
+  const { result } = await start();
+  await waitFor(() => expect(result.current.salesCount).toBe(1));
+  const booked = await db.pos_orders.findOne(order.id).exec(true);
+  expect(booked.sessionId).toBe(row.id);
+  expect(booked.lateSessionId).toBeUndefined();
+  expect(result.current.expected.cash).toBe(expected);
+});
+
+it('start 4 books non-late cash before late cash stored first', async () => {
+  const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 10900, heldCashMinor: 900 });
+  await db.pos_orders.insert({ ...page(300), id: 'first', saleId: 'first', lateSessionId: 'closed' });
+  await db.pos_orders.insert(page());
+  const writes: string[] = [];
+  db.pos_orders.preSave((sale) => { writes.push(sale.id); }, false);
+  const { result } = await start();
+  await waitFor(() => expect(result.current.salesCount).toBe(2));
+  expect(writes).toStrictEqual([order.id, 'first']);
+  const booked = await readFresh(db.pos_orders, { selector: { sessionId: row.id } });
+  expect(booked.map((sale) => sale.id).sort()).toStrictEqual(['first', order.id]);
+  for (const sale of booked) expect(sale.lateSessionId).toBeUndefined();
+  expect(result.current.expected.cash).toBe(10900);
+});
+
+it('start 7 books a failed opening write once on remount', async () => {
+  const before = (await db.pos_orders.insert(page())).toMutableJSON(true);
+  let attempts = 0;
+  db.pos_orders.preSave(() => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('booking failed');
+  }, false);
+  const first = await start();
+  const row = await first.open(10600, 600);
+  expect(row.opening_held_minor).toBe(600);
+  expect(attempts).toBe(1);
+  expect((await db.pos_orders.findOne(order.id).exec(true)).toMutableJSON(true)).toStrictEqual(before);
+  first.unmount();
+  const { result } = await start();
+  await waitFor(() => expect(result.current.salesCount).toBe(1));
+  expect(attempts).toBe(2);
+  expect((await db.pos_orders.findOne(order.id).exec(true)).sessionId).toBe(row.id);
+  expect(result.current.expected.cash).toBe(10600);
 });

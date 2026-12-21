@@ -25,7 +25,7 @@ import { bookHeldOrderPay, heldOrderPayCashMinor, isHeldOrderPay } from '../orde
 import type { PosOrder } from '../pos-order/types';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { countsAsZTransaction } from '../pos-order/till-payments';
+import { countsAsZTransaction, drawerCountedPayments } from '../pos-order/till-payments';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
@@ -161,12 +161,17 @@ const unstamped = { selector: { sessionId: { $exists: false } } } as const;
 
 async function bookPageSales(
   orders: RxCollection<PosOrder>, sessions: RegisterSessionCollection, registerId: string, sessionId: string, sales: PosOrder[],
+  heldLimit?: number,
 ) {
+  let remaining = heldLimit;
   for (const sale of sales) {
     if (!isHeldOrderPay(sale, registerId)) continue;
+    const cash = remaining === undefined ? 0 : heldOrderPayCashMinor([sale], registerId);
+    if (remaining !== undefined && cash > remaining) continue;
     try {
       const doc = await orders.findOne(sale.id).exec(true);
-      await doc.incrementalModify((order) => bookHeldOrderPay(order, sessionId, sessions, registerId));
+      const booked = await doc.incrementalModify((order) => bookHeldOrderPay(order, sessionId, sessions, registerId));
+      if (remaining !== undefined && booked.sessionId === sessionId) remaining -= cash;
     } catch (error) {
       try {
         registerFactsLogger.error('Register page sale booking failed', {
@@ -372,7 +377,21 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     if (!target) return Promise.resolve();
     const run = store.sweepOrphanStamps({ ...target, full: !!full }).then(async () => {
       if (target.liveId && full === 'start') {
-        await bookPageSales(target.orders, target.sessions, target.registerId, target.liveId, await readFresh(target.orders, unstamped));
+        const { orders, sessions, registerId, liveId } = target;
+        const first: PosOrder[] = [];
+        const lateCash: PosOrder[] = [];
+        for (const sale of await readFresh(orders, unstamped)) {
+          if (sale.lateSessionId !== undefined && heldOrderPayCashMinor([sale], registerId) > 0) lateCash.push(sale);
+          else first.push(sale);
+        }
+        await bookPageSales(orders, sessions, registerId, liveId, first);
+        if (!lateCash.length) return;
+        // Late cash beyond the remaining opening hold may already be in the counted float.
+        const stored = await store.readSession(sessions, liveId);
+        const booked = await readFresh(orders, { selector: { sessionId: liveId } });
+        const pageCash = booked.flatMap((order) => drawerCountedPayments(order))
+          .filter((leg) => leg.orderPayAttemptId !== undefined).reduce((sum, leg) => sum + leg.amountMinor, 0);
+        await bookPageSales(orders, sessions, registerId, liveId, lateCash, (stored.opening_held_minor ?? 0) - pageCash);
       }
     }).catch((error: unknown) => {
       try {
