@@ -15,6 +15,7 @@ import { couponPricingBasis, createOrderBuilder } from '@tallyui/pos/order/order
 import { mintUuid } from '@tallyui/pos/register/register-document';
 import { DEFAULT_TAX_ROUNDING } from '@tallyui/pos/tax/exact';
 import { finalizeOrder } from '@tallyui/pos/pos-order/finalize';
+import { applyOrderPayRecord, bookHeldOrderPayCash, heldOrderPayCashMinor } from '@tallyui/pos/order-pay/apply-record';
 import { addPosOrderCollection, PosOrderOpenClosedError, posOrdersLogger } from '@tallyui/pos/pos-order/open';
 import { toOrderCreateEnvelope, toOrderUpdateEnvelope } from '@tallyui/pos/pos-order/command';
 import { posOrderCollection } from '@tallyui/pos/pos-order/schema';
@@ -135,6 +136,49 @@ function versionThreeOrder(): OlderPosOrder {
       expect(await raw.findDocumentsById([original.id], true)).toEqual([]);
     } finally {
       await raw.close();
+      handle.raw.close();
+    }
+  });
+
+(getRxStorageSQLite ? it : it.skip).each([true, false])(
+  'keeps what the order-pay page took, and its held legs, over a reopen (validated: %s)', async (validated) => {
+    const handle = openNodeSQLite();
+    const storage = getRxStorageSQLite!(handle.database);
+    const name = `posorder${uuidv7().replaceAll('-', '')}`;
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: 'p1', name: 'Item', unitPrice: { amount: 1000, currency: 'EUR' } });
+    builder.addPayment({ method: 'cash', amountMinor: 1000 });
+    const { saleId: _sale, ...sale } = finalizeOrder(builder.getSnapshot(), { registerId: 'r1', cashierRef: 'staff1', capabilities: { orderCreate: 3 } });
+    const order: PosOrder = { ...sale, saleId: uuidv7(), sessionId: mintUuid(), payments: [], serverRefs: { orderId: '203', totalMinor: 1000 } };
+    const attemptId = uuidv7();
+    const applied = applyOrderPayRecord(order, {
+      attemptId, saleId: order.saleId!, storeOrderId: '203', currency: 'EUR', paidAt: order.createdAt,
+      readTotalMinor: 1000, storeTotalMinor: 1000, paidMinor: 1000, drawerMinor: 600,
+      payments: [{ id: 'a1', method: 'cod', amountMinor: 600, drawer: true }, { id: 'a2', method: 'stripe', amountMinor: 400, drawer: false }],
+    }, {});
+    if (applied.kind !== 'applied') throw new Error(applied.kind);
+    const open = () => createRxDatabase({ name, storage: validated ? wrappedValidateAjvStorage({ storage }) : storage, multiInstance: false });
+
+    const first = await open();
+    await (await addPosOrderCollection(first)).insert(structuredClone(applied.order));
+    await first.close();
+
+    const db = await open();
+    try {
+      const orders = await addPosOrderCollection(db);
+      const doc = await orders.findOne(order.id).exec(true);
+      const stored = doc.toMutableJSON() as PosOrder;
+      expect(stored).toStrictEqual(applied.order);
+      expect(stored.payments.map((leg) => [leg.orderPayAttemptId, leg.amountMinor, 'sessionId' in leg])).toEqual([[attemptId, 600, false], [attemptId, 400, false]]);
+      expect(heldOrderPayCashMinor([stored])).toBe(600);
+      const sessionId = mintUuid();
+      const booked = bookHeldOrderPayCash(stored, sessionId);
+      await doc.incrementalPatch({ payments: booked.payments });
+      const after = (await orders.findOne(order.id).exec(true)).toMutableJSON() as PosOrder;
+      expect(after.payments.map((leg) => leg.sessionId)).toEqual([sessionId, sessionId]);
+      expect(heldOrderPayCashMinor([after])).toBe(0);
+    } finally {
+      await db.close();
       handle.raw.close();
     }
   });
