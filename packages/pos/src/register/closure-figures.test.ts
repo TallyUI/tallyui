@@ -130,3 +130,9 @@ it('pos reads the closure opening float and cashiers through closureFigures', ()
   expect(source).not.toContain('breakdowns.opening_float as');
   expect(source).not.toContain('breakdowns.cashiers ?? []) as');
 });
+
+it('keeps the original drawer count and held cash alongside the opening float', () => {
+  const opening_float = { counted_minor: 10000, drawer_count_minor: 10600, held_minor: 600 };
+  expect(closureFigures(withBreakdowns({ opening_float })).openingFloat)
+    .toStrictEqual({ countedMinor: 10000, drawerCountMinor: 10600, heldMinor: 600 });
+});

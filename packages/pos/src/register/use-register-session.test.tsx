@@ -48,6 +48,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { LogEntry } from '../logging';
 import { createOrderBuilder } from '../order/order-builder';
+import { applyOrderPayRecord } from '../order-pay/apply-record';
 import { orderDraftSchema, restoreOrderDraft, sessionTakenLegs, writeOrderDraft } from '../order/order-drafts';
 import { finalizeOrder } from '../pos-order/finalize';
 import { addPosOrderCollection } from '../pos-order/open';
@@ -1966,6 +1967,29 @@ describe('the orphan-stamp sweep', () => {
       otherTenders: {}, movements: [], orders: await readFresh(db.pos_orders, {}), softwareVersion: '1.0.0',
     });
   }
+
+  it('leaves a page sale waiting when a later sweep repairs its stamp', async () => {
+    const first = await seed();
+    await closedOnServer(first.id);
+    await seed();
+    const result = await settled();
+    await act(async () => {
+      const order = await sale('page', first.id, [], {
+        saleId: 'page', subtotalMinor: 600, totalMinor: 600, serverRefs: { orderId: '42', totalMinor: 600 },
+      });
+      const applied = applyOrderPayRecord(order.toMutableJSON(), {
+        attemptId: 'attempt', saleId: 'page', storeOrderId: '42', currency: 'EUR', paidAt: order.createdAt,
+        readTotalMinor: 600, storeTotalMinor: 600, paidMinor: 600, drawerMinor: 600,
+        payments: [{ id: 'p1', method: 'cod', amountMinor: 600, drawer: true }],
+      }, { registerId: 'register', openSessionId: first.id });
+      if (applied.kind !== 'applied') throw new Error(applied.kind);
+      await order.incrementalPatch({ payments: applied.order.payments });
+      // A second open awaits a full sweep before refusing the already-open session.
+      await expect(result.current.actions.openSession(openInput)).rejects.toBeInstanceOf(RegisterSessionAlreadyOpenError);
+    });
+    expect(await stored('page')).toMatchObject({ lateSessionId: first.id });
+    expect(await stored('page')).not.toHaveProperty('sessionId');
+  });
 
   // Revert: drop the sweep on start.
   it('makes a sale stamped before a server close, and stored after its closure, a late sale on the next start', async () => {

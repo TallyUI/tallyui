@@ -21,6 +21,7 @@ import type { RegisterSessionAlreadyOpenData, ServerCapabilities } from '@tallyu
 import { CLOSURE_HOLDING_REJECTIONS } from '../outbox/register-outbox';
 import { safeErrorString } from '../outbox/safe-error';
 import type { CashRounding, Payment } from '../order/types';
+import { bookHeldOrderPay, heldOrderPayCashMinor, isHeldOrderPay } from '../order-pay/apply-record';
 import type { PosOrder } from '../pos-order/types';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
@@ -64,6 +65,21 @@ export class RegisterSessionAlreadyOpenError extends Error {
   }
 }
 
+export class RegisterHeldCashChangedError extends Error {
+  constructor() {
+    super('The cash taken before this session opened has changed. Count the drawer again.');
+    this.name = 'RegisterHeldCashChangedError';
+  }
+}
+
+/** A held page sale is missing from the count. Its message can be shown to a cashier as it is. */
+export class RegisterPageSaleNotBookedError extends Error {
+  constructor() {
+    super("A sale paid on the store's page could not be added to this session. Wait a moment, then close again.");
+    this.name = 'RegisterPageSaleNotBookedError';
+  }
+}
+
 /** An earlier session's close didn't finish (its closure is unwritten or unapplied); close it first. Its message can be shown to a cashier as it is. */
 export class RegisterCloseIncompleteError extends Error {
   constructor() {
@@ -86,7 +102,7 @@ const openingByRegister = new Map<string, Promise<unknown>>();
 const closedFacts = new Set<string>();
 
 export interface UseRegisterSessionOptions {
-  /** The session's currency. A parked sale in another currency stays off the tender sums (16 Dec ruling). */
+  /** The session's currency. A parked sale in another currency stays off the tender sums (16 Dec ruling), and such a page sale stays held. */
   currency?: string;
   /** `register_sessions`, created with `addRegisterSessionCollection`; `null` while it opens. */
   sessions: RegisterSessionCollection | null;
@@ -149,7 +165,42 @@ export interface UseRegisterSessionOptions {
 }
 
 type Reservation = RegisterBucket['closure_reservation'];
+const unstamped = { selector: { sessionId: { $exists: false } } } as const;
+
+// Retry missing opening sales every 30 seconds so the live count catches up without a remount.
+const PAGE_SALE_RETRY_MS = 30_000;
+
+async function bookPageSales(
+  orders: RxCollection<PosOrder>, sessions: RegisterSessionCollection, registerId: string, sessionId: string, currency?: string,
+) {
+  const stored = await store.readSession(sessions, sessionId);
+  if (stored?.status !== 'open' && stored?.status !== 'counting') return { stored, stillHeld: false };
+  const listed = stored.opening_held_order_ids ?? [];
+  for (const sale of await readFresh(orders, unstamped)) {
+    if (!isHeldOrderPay(sale, registerId)) continue;
+    if (!listed.includes(sale.id)) {
+      if (currency !== undefined && sale.currency.toUpperCase() !== currency.toUpperCase()) continue;
+      if (heldOrderPayCashMinor([sale], registerId, currency) !== 0) continue;
+    }
+    try {
+      const doc = await orders.findOne(sale.id).exec(true);
+      await doc.incrementalModify((order) => bookHeldOrderPay(order, sessionId, sessions, registerId));
+    } catch (error) {
+      try {
+        registerFactsLogger.error('Register page sale booking failed', {
+          context: { type: 'register.booking-failed', registerId, orderId: sale.id, error: safeErrorString(error) },
+        });
+      } catch {
+        // A failing sink must not fail the open.
+      }
+    }
+  }
+  const after = listed.length ? await orders.storageInstance.findDocumentsById([...listed], false) : [];
+  return { stored, stillHeld: after.some((order) => isHeldOrderPay(order, registerId)) };
+}
+
 type Snapshot = {
+  heldCashMinor: number;
   rejectedIds: string[];
   rows: RegisterSession[]; closureRows: Closure[]; reservation: Reservation;
   entries: CashMovement[]; sales: PosOrder[]; carried: PosOrder[]; refundRows: PosRefund[]; parked: { data?: unknown }[];
@@ -272,7 +323,10 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       } }) : of([] as RegisterCommand[]),
     ]).pipe(switchMap(([rows, closureRows, reservation, commandRows]) => {
       const current = currentSession(rows, closureRows, reservation);
-      if (!current) return of({ rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], parked: [], rejectedIds: [], commandRows } as Snapshot);
+      if (!current) return watchFresh(orders, unstamped).pipe(map((waiting): Snapshot => ({
+        rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], parked: [], rejectedIds: [], commandRows,
+        heldCashMinor: heldOrderPayCashMinor(waiting, registerId, options.currency),
+      })));
       return combineLatest([
         watchFresh(movements, { selector: { session_id: current.id } }),
         watchFresh(orders, { selector: { sessionId: current.id } }),
@@ -281,9 +335,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         refunds ? watchFresh(refunds, { selector: { $or: [{ sessionId: current.id }, { appliedSessionId: current.id }] } }) : of([]),
         drafts ? watchFresh(drafts, { selector: {} }) : of([]),
         watchFresh(orders, { selector: { syncStatus: 'rejected' } }).pipe(map((rows) => [...adminRejectedOrderIds(rows)])),
-      ]).pipe(map(([entries, sales, carried, refundRows, parked, rejectedIds]) => ({ rows, closureRows, reservation, entries, sales, carried, refundRows, parked, rejectedIds, commandRows })));
+      ]).pipe(map(([entries, sales, carried, refundRows, parked, rejectedIds]) => ({ rows, closureRows, reservation, entries, sales, carried, refundRows, parked, rejectedIds, commandRows, heldCashMinor: 0 })));
     }));
-  }, [enabled, sessions, movements, closures, orders, register, storeKey, registerId, commandTarget, refunds, drafts]);
+  }, [enabled, sessions, movements, closures, orders, register, storeKey, registerId, commandTarget, refunds, drafts, options.currency]);
   // A latest-value ref: an `actions` object from an earlier render still sees the current flag.
   const tender = useRef(tenderInProgress);
   tender.current = tenderInProgress;
@@ -312,21 +366,23 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // Only an emission from the current source is trusted: a changed register or collection starts empty.
   const data = source && observed?.source === source ? observed.snapshot : null;
 
+  const session = data ? currentSession(data.rows, data.closureRows, data.reservation) : null;
   // The orphan-stamp sweep (`store.sweepOrphanStamps`): one run at a time, and a request during a
   // run schedules one more, which reads afresh (carrying `full` forward if any waiting call asked
   // for it). A failure is logged, never thrown into the UI.
   const sweeper = useRef<{
-    running?: Promise<void>; queued?: Promise<void>; queuedFull?: boolean;
-    target?: Parameters<typeof store.sweepOrphanStamps>[0];
+    running?: Promise<void>; queued?: Promise<void>; queuedFull?: boolean | 'start';
+    target?: Parameters<typeof store.sweepOrphanStamps>[0] & { liveId?: string };
   }>({});
   sweeper.current.target = enabled && sessions && closures && orders && registerId && register
-    ? { sessions, closures, orders, registerId, register, storeKey } : undefined;
-  const sweep = (full = false): Promise<void> => {
+    ? { sessions, closures, orders, registerId, register, storeKey,
+      liveId: session?.status === 'open' || session?.status === 'counting' ? session.id : undefined } : undefined;
+  const sweep = (full: boolean | 'start' = false): Promise<void> => {
     const state = sweeper.current;
     if (state.running) {
-      state.queuedFull = state.queuedFull || full;
+      state.queuedFull = full === 'start' ? full : state.queuedFull || full;
       return (state.queued ??= state.running.then(() => {
-        const runFull = !!state.queuedFull;
+        const runFull = state.queuedFull;
         state.queued = undefined;
         state.queuedFull = undefined;
         return sweep(runFull);
@@ -334,7 +390,12 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     }
     const target = state.target;
     if (!target) return Promise.resolve();
-    const run = store.sweepOrphanStamps({ ...target, full }).then(() => undefined, (error: unknown) => {
+    const run = store.sweepOrphanStamps({ ...target, full: !!full }).then(async () => {
+      if (target.liveId && full === 'start') {
+        const { orders, sessions, registerId, liveId } = target;
+        await bookPageSales(orders, sessions, registerId, liveId, options.currency);
+      }
+    }).catch((error: unknown) => {
       try {
         registerFactsLogger.error('Register orphan-stamp sweep failed', { context: { type: 'register.sweep-failed', registerId: target.registerId, error: String(error) } });
       } catch {
@@ -353,13 +414,12 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     const ids = data.closureRows.map((row) => row.id);
     if (seen.current?.source !== source) {
       seen.current = { source, ids: new Set(ids) };
-      void sweep(true);
+      void sweep('start');
     } else if (ids.some((id) => !seen.current!.ids.has(id))) {
       ids.forEach((id) => seen.current!.ids.add(id));
       void sweep();
     }
   }, [data, source]);
-  const session = data ? currentSession(data.rows, data.closureRows, data.reservation) : null;
   const commandRows = data?.commandRows ?? [];
   const open = session ? commandRows.find((row) => row.key === `session.open:${session.id}`) : undefined;
   const refusal = open?.error?.data as RegisterSessionAlreadyOpenData | undefined;
@@ -372,6 +432,17 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const sales = data?.sales ?? [];
   const replaced = replacedOrderIds(sales);
   const salesIds = new Set(sales.map((order) => order.id));
+  const retryId = (session?.status === 'open' || session?.status === 'counting')
+    && session.opening_held_order_ids?.some((id) => !salesIds.has(id)) ? session.id : undefined;
+  useEffect(() => {
+    if (!retryId || !orders || !sessions || !registerId) return;
+    const timer = setInterval(() => {
+      void bookPageSales(orders, sessions, registerId, retryId, options.currency).catch((error: unknown) => {
+        registerFactsLogger.error('Register page sale retry failed', { context: { registerId, error: safeErrorString(error) } });
+      });
+    }, PAGE_SALE_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [source, retryId, orders, sessions, registerId, options.currency]);
   const carried = (data?.carried ?? []).filter((order) => !salesIds.has(order.id));
   const parked = data?.parked;
   // The drawer ledger's terms; their `expected` is `deriveExpected`'s own result for the same rows.
@@ -438,6 +509,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
 
   return {
     session,
+    heldCashMinor: data?.heldCashMinor ?? 0,
     /** The other till's live session, or the session this till is waiting to take over. */
     conflict,
     /** Any unknown session status in the current snapshot means the register needs upgrade. */
@@ -492,12 +564,13 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        * An unknown stored status refuses with `RegisterNeedsUpgradeError`.
        * A conflict session refuses with `RegisterSessionConflictError`; superseded and abandoned sessions do not block.
        */
-      openSession: async (input: { expectedFloatMinor: number | null; countedFloatMinor: number }) => {
+      openSession: async (input: { expectedFloatMinor: number | null; countedFloatMinor: number; heldCashMinor?: number }) => {
         // A double tap: the second call sees the first's promise, set before its first await.
         const key = registerId ?? '';
         if (openingByRegister.has(key)) throw new RegisterSessionAlreadyOpenError();
         const run = (async () => {
-          const { sessions, closures, registerId, register } = live();
+          const { sessions, closures, orders, registerId, register } = live();
+          await sweep(true);
           // The storage, not the rendered snapshot or a cached query, which can lag a new write.
           const rows = await readFresh(sessions, { selector: { register_id: registerId } });
           if (rows.some((row) => !store.isKnownSessionStatus(row.status))) throw new store.RegisterNeedsUpgradeError();
@@ -510,9 +583,16 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           if ((reservation && !reservation.applied) || rows.some((row) => unwritten(row, closureRows))) {
             throw new RegisterCloseIncompleteError();
           }
+          const waiting = await readFresh(orders, unstamped);
+          const cashMinor = heldOrderPayCashMinor(waiting, registerId, options.currency);
+          if (cashMinor !== (input.heldCashMinor ?? 0)) throw new RegisterHeldCashChangedError();
+          const orderIds = waiting.filter((sale) => heldOrderPayCashMinor([sale], registerId, options.currency) > 0).map((sale) => sale.id);
           const [year, month, day] = store.businessDayOf(new Date().toISOString(), timezone).split('-').map(Number);
           const row = await store.openSession(sessions, {
-            ...input, registerId, openedBy: actor.id, businessDay: { year, month, day }, storeKey: options.storeKey,
+            ...input, held: { cashMinor, orderIds }, registerId, openedBy: actor.id, businessDay: { year, month, day }, storeKey: options.storeKey,
+          });
+          await bookPageSales(orders, sessions, registerId, row.id, options.currency).catch((error: unknown) => {
+            registerFactsLogger.error('Register page sale read failed', { context: { registerId, error: safeErrorString(error) } });
           });
           recordRegisterFact({
             kind: 'session-opened', actor, sessionId: row.id, registerId: row.register_id,
@@ -569,12 +649,13 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         const key = registerId ?? '';
         if (closingByRegister.has(key)) return closingByRegister.get(key)!;
         const run = (async () => {
-        const { sessions, movements, closures, orders, register, refunds } = live();
+        const { sessions, movements, closures, orders, register, refunds, registerId } = live();
         const open = current();
         // The gate reads the stored session and the Z's own inputs past the query cache, not this
         // render's snapshot, which can lag a sale or a close that already landed (#168 review).
-        const stored = await store.readSession(sessions, open.id);
+        const { stored, stillHeld } = await bookPageSales(orders, sessions, registerId, open.id, options.currency);
         if (!stored) throw new RegisterSessionRequiredError();
+        if (stillHeld) throw new RegisterPageSaleNotBookedError();
         // ADR-082 d5: at contract 3 with the store's threshold, a close without the store's proof may still need one.
         const proofChecked = (options.capabilities?.register ?? 0) >= 3 && options.capabilities?.registerApproval != null && !input.approval;
         if (stored.status !== 'closed' && (!input.approvedBy || input.approvedVariance || proofChecked)) {
@@ -639,8 +720,10 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       },
       /** ADR-082 d3: the variance this count would close with, read as the gate reads it; the app sends it to its approval route and back as `approvedVariance`. */
       closureVariance: async (counted: Record<string, number>) => {
-        const stored = await store.readSession(live().sessions, current().id);
+        const { orders, sessions, registerId } = live();
+        const { stored, stillHeld } = await bookPageSales(orders, sessions, registerId, current().id, options.currency);
         if (!stored) throw new RegisterSessionRequiredError();
+        if (stillHeld) throw new RegisterPageSaleNotBookedError();
         return closureVariance(closedCount(counted), await freshExpected(stored));
       },
       recordMovement: async (input: { type: 'paid_in' | 'paid_out' | 'no_sale'; amountMinor: number; reason: string }) => {

@@ -2,6 +2,11 @@
 // `addPosOrderCollection` on SQLite, the production storage, where a close can interrupt a
 // migration that RxDB's own open path leaves running (ADR-032 amendment 2), from version 0, 1, 2 and 3;
 // and the order outbox restoring a stored serverFailures there.
+import { createRequire } from 'node:module';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react/pure';
+import { firstValueFrom } from 'rxjs';
+import { readFresh, watchFresh } from '@tallyui/core/rxdb';
+import { useRegisterSession } from '@tallyui/pos/register/use-register-session';
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
 import { addRxPlugin, createRxDatabase, fillWithDefaultSettings, normalizeMangoQuery, prepareQuery, type RxDatabase } from 'rxdb';
@@ -12,9 +17,9 @@ import { createOrderOutbox, type OrderOutbox } from '@tallyui/pos/outbox/order-o
 import type { CommandTransport } from '@tallyui/pos/outbox/types';
 import { addPosOrderCollectionTests, olderCollection, type OlderPosOrder } from '@tallyui/pos/pos-order/open.test-helper';
 import { couponPricingBasis, createOrderBuilder } from '@tallyui/pos/order/order-builder';
-import { mintUuid } from '@tallyui/pos/register/register-document';
-import { registerSessionCreator } from '@tallyui/pos/register/schemas';
-import { openSession } from '@tallyui/pos/register/session-store';
+import { ensureRegister, mintUuid } from '@tallyui/pos/register/register-document';
+import { cashMovementSchema, closureSchema, registerSessionCreator } from '@tallyui/pos/register/schemas';
+import { closeSession, openSession, stampSession, writeClosure } from '@tallyui/pos/register/session-store';
 import { DEFAULT_TAX_ROUNDING } from '@tallyui/pos/tax/exact';
 import { finalizeOrder } from '@tallyui/pos/pos-order/finalize';
 import { applyOrderPayRecord, bookHeldOrderPay, heldOrderPayCashMinor } from '@tallyui/pos/order-pay/apply-record';
@@ -157,7 +162,7 @@ function versionThreeOrder(): OlderPosOrder {
       attemptId, saleId: order.saleId!, storeOrderId: '203', currency: 'EUR', paidAt: order.createdAt,
       readTotalMinor: 1000, storeTotalMinor: 1000, paidMinor: 1000, drawerMinor: 600,
       payments: [{ id: 'a1', method: 'cod', amountMinor: 600, drawer: true }, { id: 'a2', method: 'stripe', amountMinor: 400, drawer: false }],
-    }, {});
+    }, { registerId: 'r1' });
     if (applied.kind !== 'applied') throw new Error(applied.kind);
     const open = () => createRxDatabase({ name, storage: validated ? wrappedValidateAjvStorage({ storage }) : storage, multiInstance: false });
 
@@ -173,17 +178,17 @@ function versionThreeOrder(): OlderPosOrder {
       expect(stored).toStrictEqual(applied.order);
       expect(stored).not.toHaveProperty('sessionId');
       expect(stored.payments.map((leg) => [leg.orderPayAttemptId, leg.amountMinor, 'sessionId' in leg])).toEqual([[attemptId, 600, false], [attemptId, 400, false]]);
-      expect(heldOrderPayCashMinor([stored])).toBe(600);
+      expect(heldOrderPayCashMinor([stored], 'r1')).toBe(600);
       const { register_sessions: sessions } = await db.addCollections({ register_sessions: registerSessionCreator() });
       const { id: sessionId } = await openSession(sessions, { registerId: 'r1', storeKey: 'store', openedBy: 'staff1',
         expectedFloatMinor: 0, countedFloatMinor: 0, businessDay: { year: 2026, month: 12, day: 21 } });
-      const booked = await bookHeldOrderPay(stored, sessionId, sessions);
+      const booked = await bookHeldOrderPay(stored, sessionId, sessions, 'r1');
       expect(booked.payments).toStrictEqual(stored.payments);
       await doc.incrementalPatch({ sessionId: booked.sessionId });
       const after = (await orders.findOne(order.id).exec(true)).toMutableJSON() as PosOrder;
       expect(after.sessionId).toBe(sessionId);
       expect(after.payments.map((leg) => 'sessionId' in leg)).toEqual([false, false]);
-      expect(heldOrderPayCashMinor([after])).toBe(0);
+      expect(heldOrderPayCashMinor([after], 'r1')).toBe(0);
     } finally {
       await db.close();
       handle.raw.close();
@@ -849,3 +854,85 @@ function storedCollections(raw: DatabaseSync) {
     await db.remove();
   }
 });
+
+(getRxStorageSQLite ? it : it.skip).each(['1 page cash', '6 late cash', '11 interrupted opening'])(
+  'SQLite %s', async (scenario) => {
+    // Keep the SQLite suite in Node. Only the hook renderer needs a document.
+    const { JSDOM } = createRequire(import.meta.url)('jsdom');
+    const { window } = new JSDOM();
+    vi.stubGlobal('window', window);
+    vi.stubGlobal('document', window.document);
+    const handle = openNodeSQLite();
+    const db = await createRxDatabase({
+      name: 'opening' + mintUuid().replaceAll('-', ''), multiInstance: false,
+      storage: wrappedValidateAjvStorage({ storage: getRxStorageSQLite!(handle.database) }),
+    });
+    try {
+      const { register_sessions: sessions, closures, cash_movements: movements } = await db.addCollections({
+        register_sessions: registerSessionCreator(), closures: { schema: closureSchema }, cash_movements: { schema: cashMovementSchema },
+      });
+      const orders = await addPosOrderCollection(db);
+      await ensureRegister(sessions, 'web');
+      const input = { registerId: 'r1', storeKey: 'store', openedBy: '7', expectedFloatMinor: 10000, countedFloatMinor: 10000,
+        businessDay: { year: 2026, month: 12, day: 21 } };
+      const close = async (id: string, counted: number) => writeClosure({
+        closures, register: sessions, storeKey: 'store', counted, otherTenders: {}, movements: [], softwareVersion: '1',
+        session: await closeSession(sessions, id, { counted: { cash: counted } }),
+        orders: await readFresh(orders, { selector: { sessionId: id } }),
+      });
+      const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+      builder.addLine({ productId: 'p1', name: 'Item', unitPrice: { amount: 600, currency: 'EUR' } });
+      builder.addPayment({ method: 'cash', amountMinor: 600 });
+      const base = finalizeOrder(builder.getSnapshot(), { registerId: 'r1', cashierRef: '7', capabilities: { orderCreate: 3 } });
+      const sale = { ...base, saleId: uuidv7(), payments: [], serverRefs: { orderId: '203', totalMinor: 600 } };
+      const prior = scenario === '6 late cash' ? await openSession(sessions, input) : undefined;
+      const applied = applyOrderPayRecord(prior ? await stampSession(sale, prior.id, sessions) : sale, {
+        attemptId: uuidv7(), saleId: sale.saleId, storeOrderId: '203', currency: 'EUR', paidAt: sale.createdAt,
+        readTotalMinor: 600, storeTotalMinor: 600, paidMinor: 600, drawerMinor: 600,
+        payments: [{ id: 'a1', method: 'cod', amountMinor: 600, drawer: true }],
+      }, { registerId: 'r1', openSessionId: prior?.id });
+      if (applied.kind !== 'applied') throw new Error(applied.kind);
+      const frozen = prior && (await close(prior.id, 10000)).toMutableJSON(true);
+      await orders.insert(applied.order);
+      const query = { selector: { sessionId: { $exists: false } } } as const;
+      const ids = prior ? [] : [sale.id];
+      expect((await readFresh(orders, query)).map((row) => row.id)).toStrictEqual(ids);
+      expect((await firstValueFrom(watchFresh(orders, query))).map((row) => row.id)).toStrictEqual(ids);
+      const opening = { ...input, countedFloatMinor: 10600, heldCashMinor: 600 };
+      const interrupted = scenario === '11 interrupted opening';
+      if (interrupted) await openSession(sessions, { ...input, countedFloatMinor: 10600, held: { cashMinor: 600, orderIds: [sale.id] } });
+      const mount = () => renderHook(() => useRegisterSession({
+        sessions, movements, closures, orders, register: sessions, storeKey: 'store', registerId: 'r1', enabled: true,
+        actor: { id: '7', name: 'Pat' }, timezone: 'UTC', softwareVersion: '1', tenderInProgress: false, drafts: null, liveSale: null,
+      }));
+      const hook = mount();
+      if (!interrupted) {
+        await waitFor(() => expect(hook.result.current.heldCashMinor).toBe(600));
+        await act(async () => { await hook.result.current.actions.openSession(opening); });
+      }
+      await waitFor(() => expect(hook.result.current.expected.cash).toBe(10600));
+      const session = hook.result.current.session!;
+      expect(session).toMatchObject({ counted_float_minor: 10000, opening_variance_minor: 0, opening_counted_minor: 10600, opening_held_minor: 600, opening_held_order_ids: [sale.id] });
+      hook.unmount();
+      expect(await readFresh(orders, query)).toStrictEqual([]);
+      const booked = (await orders.findOne(sale.id).exec(true)).toMutableJSON(true);
+      expect(booked.sessionId).toBe(session.id);
+      if (interrupted) {
+        const restart = mount();
+        await waitFor(() => expect(restart.result.current.expected.cash).toBe(10600));
+        restart.unmount();
+        expect((await orders.findOne(sale.id).exec(true)).toMutableJSON(true)).toStrictEqual(booked);
+      }
+      const z = await close(session.id, 10600);
+      expect(z.till_expected.cash).toBe(10600);
+      expect(z.order_ids).toStrictEqual([sale.id]);
+      if (prior) expect((await closures.findOne(prior.id).exec(true)).toMutableJSON(true)).toStrictEqual(frozen);
+      expect((await readFresh(closures, { selector: {} })).flatMap((row) => row.order_ids)).toStrictEqual([sale.id]);
+    } finally {
+      cleanup();
+      window.close();
+      vi.unstubAllGlobals();
+      await db.close();
+      handle.raw.close();
+    }
+  });

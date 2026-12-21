@@ -31,7 +31,7 @@ export interface OpenRegisterCardProps {
   keypad?: boolean;
   /** Called when the Last closure row is pressed; without it the row is plain text. */
   onLastClosure?: () => void;
-  /** Called after `openSession` resolves, with the counted float in minor units (for a host's "Register open" toast). */
+  /** Called after `openSession` resolves with the float in minor units (drawer count less held cash). */
   onOpened?: (countedFloatMinor: number) => void;
   className?: string;
 }
@@ -52,28 +52,49 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   const format = useMoneyFormat();
   const digits = minorUnitDigits(currency);
   const separator = format?.decimalSeparator || '.';
-  const { lastClosure } = register;
+  const { lastClosure, heldCashMinor } = register;
+  const [previousHeld, setPreviousHeld] = useState(heldCashMinor);
+  const heldAmount = formatMoney({ amount: heldCashMinor, currency });
   const lastCountedMinor = lastClosure?.counted?.cash ?? null;
   const expectedFloatMinor = configuredFloatMinor ?? lastCountedMinor ?? null;
   const [enteredAmount, setEnteredAmount] = useState<string | null>(null);
   const [fromChip, setFromChip] = useState(false);
-  const amount = enteredAmount ?? (expectedFloatMinor != null ? moneyInputText(expectedFloatMinor, currency, format) : '');
+  const amount = enteredAmount ?? (!heldCashMinor && expectedFloatMinor != null ? moneyInputText(expectedFloatMinor, currency, format) : '');
   const hero = useHeroFieldFit(amount);
   const rowChevronSize = useRowChevronSize();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ text: string; recount?: boolean } | null>(null);
+  if (previousHeld !== heldCashMinor) {
+    setPreviousHeld(heldCashMinor);
+    setFromChip(false);
+    if (enteredAmount && !fromChip && !register.session) {
+      setEnteredAmount('');
+      setError({ text: t('register.held_cash_changed'), recount: true });
+    } else {
+      setEnteredAmount(null);
+    }
+  }
   const canonical = readMoneyText(amount, format);
   const valid = canonical !== undefined && validAmount(canonical, digits);
   const countedMinor = valid ? parseMinor(canonical, digits) : NaN;
+  const floatMinor = countedMinor - heldCashMinor;
   const open = async () => {
     if (busy || !valid) return;
     setBusy(true);
-    setError('');
+    setError(null);
     try {
-      await register.actions.openSession({ expectedFloatMinor, countedFloatMinor: countedMinor });
-      onOpened?.(countedMinor);
+      await register.actions.openSession({ expectedFloatMinor, countedFloatMinor: countedMinor, heldCashMinor });
+      onOpened?.(floatMinor);
     } catch (e) {
-      setError(errorText(t, e));
+      if (e instanceof Error && e.name === 'RegisterHeldCashChangedError') {
+        setEnteredAmount('');
+        setFromChip(false);
+        setError({ text: t('register.held_cash_changed'), recount: true });
+      } else if (e instanceof Error && e.name === 'RegisterOpeningCountBelowHeldError') {
+        setError({ text: t('register.held_cash_recount', { amount: heldAmount }), recount: true });
+      } else {
+        setError({ text: errorText(t, e) });
+      }
     } finally {
       setBusy(false);
     }
@@ -93,6 +114,9 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   return (
     <View testID="open-register-card" className={cn('bg-card gap-3 rounded-md p-4', className)}>
       <Text className="text-lg font-semibold">{t('register.open_register')}</Text>
+      {heldCashMinor > 0 && (
+        <Text testID="open-register-held-cash">{t('register.held_cash', { amount: heldAmount })}</Text>
+      )}
       <Label testID="open-register-amount-label" nativeID={AMOUNT_LABEL_ID} className="text-base font-normal text-muted-foreground">
         {amountLabel}
       </Label>
@@ -103,6 +127,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
           onChangeText={(text) => {
             setEnteredAmount(text);
             setFromChip(false);
+            if (error?.recount) setError(null);
           }}
           className="font-bold tabular-nums"
           style={{ fontSize: hero.fontSize }}
@@ -113,7 +138,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
           accessibilityLabelledBy={AMOUNT_LABEL_ID}
         />
       </Input>
-      {([
+      {!heldCashMinor && ([
         ['open-register-chip-configured', 'register.float_default_chip', configuredFloatMinor],
         ['open-register-chip-last', 'register.float_last_chip', register.blind ? null : lastCountedMinor],
       ] as const).map(([testID, label, value]) => {
@@ -138,15 +163,16 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
           onPress={(key) => {
             setEnteredAmount(typeDecimal(fromChip ? '' : enteredAmount ?? '', key, digits, separator, format));
             setFromChip(false);
+            if (error?.recount) setError(null);
           }}
         />
       )}
-      {expectedFloatMinor !== null && valid && countedMinor !== expectedFloatMinor && (
+      {expectedFloatMinor !== null && valid && floatMinor !== expectedFloatMinor && (
         <Text testID="opening-variance" className="text-muted-foreground">
-          {t('register.opening_variance', { amount: formatMoney({ amount: countedMinor - expectedFloatMinor, currency }) })}
+          {t('register.opening_variance', { amount: formatMoney({ amount: floatMinor - expectedFloatMinor, currency }) })}
         </Text>
       )}
-      {!!error && <Text className="text-destructive">{error}</Text>}
+      {!!error?.text && <Text className="text-destructive">{error.text}</Text>}
       <Button testID="open-register-button" size="lg" disabled={busy || !valid} onPress={open}>
         <Text>{busy ? t('register.opening') : t('register.open_register')}</Text>
       </Button>
