@@ -45,8 +45,10 @@ describe('Select', () => {
     expect(screen.getByTestId('content')).toBeTruthy();
     const before = measureInWindow.mock.calls.length;
 
+    measureInWindow.mockImplementationOnce((cb) => cb(10, 20, 240, 40));
     act(change);
     expect(measureInWindow.mock.calls.length).toBeGreaterThan(before);
+    expect(getComputedStyle(screen.getByTestId('content')).minWidth).toBe('240px');
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(remove).toHaveBeenCalled();

@@ -32,6 +32,11 @@ export function useRemeasureOnResize(
 
   React.useLayoutEffect(() => {
     const { open, getNode, onMeasure } = latest.current;
-    if (count > 0 && open) measureTrigger(getNode(), onMeasure);
+    // A trigger the resize hid or detached measures 0 by 0: keep the last position instead of the page corner.
+    if (count > 0 && open) {
+      measureTrigger(getNode(), (box) => {
+        if (box.width || box.height) onMeasure(box);
+      });
+    }
   }, [count]);
 }

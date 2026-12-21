@@ -253,6 +253,8 @@ describe('useRemeasureOnResize', () => {
 
   it('H5: adds and removes one listener per open', () => {
     const { rerender } = render(<Harness open />);
+    rerender(<Harness open />);
+    expect(Dimensions.addEventListener).toHaveBeenCalledTimes(1);
     rerender(<Harness open={false} />);
     rerender(<Harness open />);
     expect(Dimensions.addEventListener).toHaveBeenCalledTimes(2);
@@ -292,5 +294,20 @@ describe('useRemeasureOnResize', () => {
       setMoved(true);
     });
     expect(onMeasure).toHaveBeenLastCalledWith({ pageX: 99, pageY: 0, width: 1, height: 1 });
+  });
+
+  it('H7: keeps the last box when the resize hides the trigger', () => {
+    const { getByTestId } = render(<Harness open />);
+    const measureInWindow = vi.fn()
+      .mockImplementationOnce((cb) => cb(0, 0, 0, 0))
+      .mockImplementationOnce((cb) => cb(50, 60, 70, 80));
+    Object.assign(getByTestId('trigger'), { measureInWindow });
+
+    act(change);
+    expect(onMeasure).not.toHaveBeenCalled();
+    expect(measureInWindow).toHaveBeenCalledTimes(1);
+    act(change);
+    expect(onMeasure).toHaveBeenCalledTimes(1);
+    expect(onMeasure).toHaveBeenCalledWith({ pageX: 50, pageY: 60, width: 70, height: 80 });
   });
 });
