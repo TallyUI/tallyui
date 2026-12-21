@@ -103,6 +103,13 @@ test("leaves the multi-variant row's barcode read-only", async ({ page }) => {
   await expect(row.getByTestId('product-barcode')).toBeVisible();
 });
 
+test('a 13-digit barcode fits its box at 1280', async ({ page }) => {
+  const row = page.getByTestId('product-row-beanie');
+  const barcode = row.getByRole('textbox', { name: 'Barcode' });
+  await expect(barcode).toHaveValue('5012345678900');
+  expect(await barcode.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test('saves a regular price and reads it back on focus', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
   const regular = row.getByRole('textbox', { name: 'Regular price' });

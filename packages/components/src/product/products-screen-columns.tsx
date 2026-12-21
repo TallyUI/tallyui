@@ -108,7 +108,7 @@ export function productsScreenColumns(
   ];
   if (options?.barcode) {
     const readOnly = options.barcode.readOnly === true;
-    columns.splice(2, 0, { id: 'barcode', header: t('common.barcode'), flex: 1.5,
+    columns.splice(2, 0, { id: 'barcode', header: t('common.barcode'), flex: 2,
       render: (doc) => <EditableBarcodeCell doc={doc} edit={readOnly ? undefined : edit} traits={traits} /> });
   }
   if (edit) {
