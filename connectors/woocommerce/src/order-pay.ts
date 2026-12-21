@@ -1,4 +1,5 @@
 import { noResponse, type OrderPay, type OrderPayPage, type OrderPayRefusal } from '@tallyui/core';
+import { wooPushOrder } from './commands/push';
 import { wooMinorFromDecimal } from './commands/transport';
 import { blankPaidDate, paymentLedger } from './orders';
 import { wooPaymentMethods } from './payment-methods';
@@ -9,7 +10,7 @@ type Row = Record<string, unknown>;
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
 const unreadable = () => new Error('connector-woocommerce: order pay read failed (unreadable answer)');
 
-function attemptsInMotion(row: Row, ledgerIds: Set<string>): null | 'in_motion' | 'unreadable' {
+export function attemptsInMotion(row: Row, ledgerIds: Set<string>): null | 'in_motion' | 'unreadable' {
   const entries = Array.isArray(row.meta_data) ? row.meta_data.filter((meta) => isRow(meta) && meta.key === '_wcpos_gateway_attempts') : [];
   if (!entries.length) return null;
   if (entries.length > 1) return 'unreadable';
@@ -51,6 +52,7 @@ function orderPayPage(href: string): OrderPayPage {
 
 /** Reads the WCPOS order-pay page for a whole POS payment, without exposing its order key. */
 export const wooOrderPay: OrderPay = {
+  push: wooPushOrder,
   async read(context, orderId) {
     if (!/^[1-9]\d*$/.test(orderId)) return { status: 'refused', orderId, reason: 'not_found' };
     const get = async (resource: 'site' | 'orders'): Promise<unknown> => {

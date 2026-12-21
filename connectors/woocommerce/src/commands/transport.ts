@@ -115,13 +115,16 @@ function wooTaxId({ type, value, country }: { type: string; value: string; count
   return { type: known ? type : 'other', value, ...(country !== undefined ? { country } : {}), ...(known ? {} : { label: type }) };
 }
 
-export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLocalOrder, options?: { paymentsList?: boolean; ledger?: boolean; methods?: WooRecordMethods }): { payload: Record<string, unknown>; money?: WooMoneyCommand[] } | { error: { code: string; message: string } } {
+export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLocalOrder, options?: { paymentsList?: boolean; ledger?: boolean; methods?: WooRecordMethods; forPush?: boolean }): { payload: Record<string, unknown>; money?: WooMoneyCommand[] } | { error: { code: string; message: string } } {
   const p = envelope.payload;
-  if (p.payments.length === 0 || (p.payments.length > 1 && !options?.paymentsList)) {
+  if (options?.forPush && (options.ledger !== true || p.payments.length !== 0)) {
+    return { error: { code: 'invalid_payload', message: 'The push form is a ledger order with no payments.' } };
+  }
+  if (!options?.forPush && (p.payments.length === 0 || (p.payments.length > 1 && !options?.paymentsList))) {
     return { error: { code: 'invalid_payload', message: 'WooCommerce orders take one payment.' } };
   }
   const ledger = options?.ledger === true;
-  const closes = p.totalMinor === 0 && !p.payments.some((payment) => payment.amountMinor > 0);
+  const closes = !options?.forPush && p.totalMinor === 0 && !p.payments.some((payment) => payment.amountMinor > 0);
   if (ledger && p.payments.some((payment) => !UUID.test(payment.clientPaymentId))) {
     return { error: { code: 'invalid_payload', message: 'WooCommerce POS 2.0 records each payment by a UUID; this sale has a payment without one.' } };
   }
@@ -252,8 +255,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     shipping_lines.push({ method_id: shipping.methodId ?? 'pos', method_title: shipping.name, total,
       ...(shipping.taxStatus === 'none' ? { meta_data: [{ key: '_woocommerce_pos_data', value: JSON.stringify({ tax_status: 'none' }) }] } : {}) });
   }
-  const primary = p.payments.reduce((largest, payment) => payment.amountMinor > largest.amountMinor ? payment : largest);
-  const cash = primary.method === 'cash';
+  const cash = !options?.forPush && p.payments.reduce((largest, payment) => payment.amountMinor > largest.amountMinor ? payment : largest).method === 'cash';
   const meta_data = [{ key: WCPOS_UUID_META_KEY, value: p.clientOrderId }];
   if (p.taxExempt === true) meta_data.push({ key: 'is_vat_exempt', value: 'yes' });
   if (p.payments.length > 1 && !ledger) {
@@ -284,7 +286,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
   // 62-75,138-163; id, method_id, positive amount, matching currency, cash-only tendered: Ledger.php:603-636,1644-1661), or a
   // free sale closed (Payments_Controller.php:69,172-179) with the envelope id at version nibble 8 as its uuid command_id
   // (Money_Command.php:70-72): the same on every retry, never equal to a till's v7 id.
-  const money: WooMoneyCommand[] | undefined = !ledger ? undefined : closes
+  const money: WooMoneyCommand[] | undefined = !ledger || options?.forPush ? undefined : closes
     ? [{ path: 'close', body: { command_id: `${envelope.id.slice(0, 14)}8${envelope.id.slice(15)}` } }]
     : p.payments.map((payment) => ({ path: 'payments', body: paymentRecordBody({ ...payment, id: payment.clientPaymentId }, p.currency, digits, options?.methods) }));
   return { ...(money ? { money } : {}), payload: {
