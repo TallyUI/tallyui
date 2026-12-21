@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { describe, it, expect, vi } from 'vitest';
 import * as Combobox from '../combobox';
 import { PortalHost } from '../portal';
+import * as Tooltip from '../tooltip';
 
 const FRUITS = [
   { value: 'apple', label: 'Apple' },
@@ -527,6 +528,36 @@ describe('Combobox', () => {
       fireEvent.pointerDown(document.body);
       expect(screen.queryByTestId('content-b')).toBeNull();
       expect(screen.getByTestId('content-a')).toBeTruthy();
+    });
+
+    it('P7: an open Tooltip above the list does not block its outside press', () => {
+      render(
+        <div>
+          <PortalHost />
+          <Combobox.Root defaultOpen>
+            <Combobox.Input testID="input" placeholder="Search fruits..." />
+            <Combobox.Trigger testID="trigger" />
+            <Combobox.Portal>
+              <Combobox.Content testID="content">
+                <Combobox.Item value="apple" label="Apple" testID="item-apple">
+                  <Combobox.ItemText />
+                </Combobox.Item>
+              </Combobox.Content>
+            </Combobox.Portal>
+          </Combobox.Root>
+          <Tooltip.Root delayDuration={0}>
+            <Tooltip.Trigger testID="tip-trigger" />
+            <Tooltip.Portal>
+              <Tooltip.Content testID="tooltip">tip</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </div>
+      );
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.pointerEnter(screen.getByTestId('tip-trigger'));
+      expect(screen.getByTestId('tooltip')).toBeTruthy();
+      fireEvent.pointerDown(document.body);
+      expect(screen.queryByTestId('content')).toBeNull();
     });
   });
 });
