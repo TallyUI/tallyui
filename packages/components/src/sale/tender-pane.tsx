@@ -373,7 +373,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       setCompleteArm(current.stage, current.order.id, null);
       return;
     }
-    // The open cancel-payment view keeps the arm: closing it with the sale still paid completes then.
+    // The open cancel-payment view keeps the arm for Keep taking payment.
     if (!canComplete || cancelling) return;
     setCompleteArm(current.stage, current.order.id, null, true);
     trackComplete(current.complete);
@@ -596,7 +596,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   </View>;
 
   if (cancelling) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
-    <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} />
+    <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} onRefused={() => {
+      const current = latest.current.sale;
+      if (readCompleteArm(current.stage, current.order.id)?.legId != null) setCompleteArm(current.stage, current.order.id, null);
+      setCancelling(false);
+    }} />
   </View>;
 
   if (physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
