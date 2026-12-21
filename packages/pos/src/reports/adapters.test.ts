@@ -1,10 +1,11 @@
-import { assert, describe, expect, it } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import type { OrderRefundWire, StoreOrder, TaxRounding } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
 import { applyOrderPayRecord } from '../order-pay/apply-record';
 import { finalizeOrder } from '../pos-order/finalize';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
+import { pagePaymentRows, takingsByMethod } from '../register/expected';
 import { roundMicrosToMinor } from '../tax/exact';
 import { reportOrderFromPosOrder, reportOrderFromStoreOrder, reportRefundFromPosRefund } from './adapters';
 import { salesFigures } from './sales-figures';
@@ -29,7 +30,10 @@ function finalizedSale(pricesIncludeTax: boolean, rounding?: TaxRounding, charge
   return { order, posOrder };
 }
 
-it('15 reports page cash and card by method', () => {
+it.each([
+  { name: '2 key reports page cash and card with the stored card title', title: 'Card (Stripe)', label: 'Card (Stripe)' },
+  { name: '3 key uses the gateway id for an untitled page card even when the host has a title', title: undefined, label: 'stripe' },
+])('$name', ({ title, label }) => {
   const { posOrder } = finalizedSale(false);
   const applied = applyOrderPayRecord({
     ...posOrder, saleId: 'sale', payments: [], totalMinor: 1000, serverRefs: { orderId: '42', totalMinor: 1000 },
@@ -38,14 +42,19 @@ it('15 reports page cash and card by method', () => {
     readTotalMinor: 1000, storeTotalMinor: 1000, paidMinor: 1000, drawerMinor: 600,
     payments: [
       { id: 'p1', method: 'cod', amountMinor: 600, drawer: true },
-      { id: 'p2', method: 'stripe', title: 'Card (Stripe)', amountMinor: 400, drawer: false },
+      { id: 'p2', method: 'stripe', title, amountMinor: 400, drawer: false },
     ],
   }, { openSessionId: posOrder.sessionId });
   assert(applied.kind === 'applied');
-  expect(reportOrderFromPosOrder(applied.order).payments).toStrictEqual([
-    { method: 'cash:cod', label: 'cod', amountMinor: 600 },
-    { method: 'external:stripe', label: 'stripe', amountMinor: 400 },
-  ]);
+  const methodTitle = vi.fn(() => 'Host title');
+  const payments = [
+    { method: 'cash', amountMinor: 600 },
+    { method: 'external:stripe', label, amountMinor: 400 },
+  ];
+  expect(reportOrderFromPosOrder(applied.order).payments).toStrictEqual(payments);
+  expect(reportOrderFromPosOrder(applied.order, undefined, methodTitle).payments).toStrictEqual(payments);
+  expect(methodTitle).not.toHaveBeenCalled();
+  expect(pagePaymentRows([applied.order])[0].name).toBe(label);
 });
 
 it('16 reports earlier store money separately on a reopened order', () => {
@@ -446,12 +455,15 @@ describe('payment method ids (condition 4)', () => {
     expect(reportOrderFromPosOrder(posOrder, undefined, methodTitle)).toStrictEqual(pinned);
   });
 
-  it('reports a leg with an id under its kind and id, titled by its raw id', () => {
+  it('6 key keeps the till method id in takings and the host title in the report', () => {
     const posOrder = withIds(splitSale());
     const asked: string[] = [];
     expect(reportOrderFromPosOrder(posOrder, undefined, (id) => { asked.push(id); return methodTitle(id); }).payments)
       .toStrictEqual([{ method: 'external:stripe', label: 'Stripe', amountMinor: 500 }, { method: 'cash', amountMinor: 639 }]);
     expect(asked).toStrictEqual(['stripe']);
+    expect({ ...takingsByMethod([{ ...posOrder, sessionId: 's1' }], 's1') }).toStrictEqual({
+      'external:stripe': { amountMinor: 500, count: 1 }, cash: { amountMinor: 639, count: 1 },
+    });
   });
 
   it('labels a leg whose id the host cannot name with the id itself', () => {

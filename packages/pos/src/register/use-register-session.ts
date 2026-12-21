@@ -31,6 +31,7 @@ import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
 import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
+import { refundedOrderSelector, splitPageRefunds } from './page-refunds';
 import { closeNeedsApproval, closureVariance } from './register-count.helpers';
 import {
   abandonSession, adoptRegisterResults, closureApprovalStatus, isLiveAtStore, reapproveClosure, takeOverSession, type ClosureApprovalStatus,
@@ -200,6 +201,7 @@ async function bookPageSales(
 }
 
 type Snapshot = {
+  refundedOrders: PosOrder[];
   heldCashMinor: number;
   rejectedIds: string[];
   rows: RegisterSession[]; closureRows: Closure[]; reservation: Reservation;
@@ -324,7 +326,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     ]).pipe(switchMap(([rows, closureRows, reservation, commandRows]) => {
       const current = currentSession(rows, closureRows, reservation);
       if (!current) return watchFresh(orders, unstamped).pipe(map((waiting): Snapshot => ({
-        rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], parked: [], rejectedIds: [], commandRows,
+        rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], refundedOrders: [], parked: [], rejectedIds: [], commandRows,
         heldCashMinor: heldOrderPayCashMinor(waiting, registerId, options.currency),
       })));
       return combineLatest([
@@ -332,10 +334,13 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         watchFresh(orders, { selector: { sessionId: current.id } }),
         watchFresh(orders, { selector: { toCheckSessionId: current.id } }),
         // #1537: its own refunds and late ones paid out from its drawer.
-        refunds ? watchFresh(refunds, { selector: { $or: [{ sessionId: current.id }, { appliedSessionId: current.id }] } }) : of([]),
+        (refunds ? watchFresh(refunds, { selector: { $or: [{ sessionId: current.id }, { appliedSessionId: current.id }] } }) : of([] as PosRefund[]))
+          .pipe(switchMap((refundRows) => refundRows.length
+            ? watchFresh(orders, { selector: refundedOrderSelector(refundRows) }).pipe(map((refundedOrders) => ({ refundRows, refundedOrders })))
+            : of({ refundRows, refundedOrders: [] }))),
         drafts ? watchFresh(drafts, { selector: {} }) : of([]),
         watchFresh(orders, { selector: { syncStatus: 'rejected' } }).pipe(map((rows) => [...adminRejectedOrderIds(rows)])),
-      ]).pipe(map(([entries, sales, carried, refundRows, parked, rejectedIds]) => ({ rows, closureRows, reservation, entries, sales, carried, refundRows, parked, rejectedIds, commandRows, heldCashMinor: 0 })));
+      ]).pipe(map(([entries, sales, carried, refundData, parked, rejectedIds]) => ({ rows, closureRows, reservation, entries, sales, carried, ...refundData, parked, rejectedIds, commandRows, heldCashMinor: 0 })));
     }));
   }, [enabled, sessions, movements, closures, orders, register, storeKey, registerId, commandTarget, refunds, drafts, options.currency]);
   // A latest-value ref: an `actions` object from an earlier render still sees the current flag.
@@ -445,6 +450,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   }, [source, retryId, orders, sessions, registerId, options.currency]);
   const carried = (data?.carried ?? []).filter((order) => !salesIds.has(order.id));
   const parked = data?.parked;
+  const refundedOrders = data?.refundedOrders ?? [];
+  const standing = refundsOfStandingSales(data?.refundRows ?? [], new Set(data?.rejectedIds ?? []), refundedOrders);
   // The drawer ledger's terms; their `expected` is `deriveExpected`'s own result for the same rows.
   const sale = options.liveSale?.();
   const countedSale = session && countEachSaleOnce({ sessionId: session.id, orders: sales, drafts: parked ?? [], liveSaleId: sale?.saving ? undefined : sale?.saleId,
@@ -453,7 +460,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const terms = session && countedSale
     ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows([...sales, ...carried].filter((order) => !replaced.has(order.id))),
       pageRows: pagePaymentRows(sales.filter((order) => !replaced.has(order.id))),
-      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)], replaced), refunds: refundsOfStandingSales(data?.refundRows ?? [], new Set(data?.rejectedIds ?? [])) })
+      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)], replaced),
+      ...splitPageRefunds(standing, refundedOrders) })
     : null;
   const expected = terms ? terms.expected : {};
   const now = new Date();
@@ -494,12 +502,16 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const freshExpected = async (row: RegisterSession) => {
     const { movements, orders, refunds } = live();
     const sales = await readFresh(orders, { selector: { sessionId: row.id } });
+    const refundRows = refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: row.id }, { appliedSessionId: row.id }] } }) : [];
+    const refundedOrders = refundRows.length ? await readFresh(orders, { selector: refundedOrderSelector(refundRows) }) : [];
+    const standing = refundRows.length ? refundsOfStandingSales(refundRows,
+      adminRejectedOrderIds(await readFresh(orders, { selector: { syncStatus: 'rejected' } })), refundedOrders) : [];
     const countedSale = countEachSaleOnce({ sessionId: row.id, currency: options.currency, orders: sales, drafts: await parkedFresh(), ...liveTaken() });
     return deriveExpected({
       session: { id: row.id, countedFloatMinor: row.counted_float_minor },
       movements: await readFresh(movements, { selector: { session_id: row.id } }),
       ledgerRowsBySession: ledgerRows(sales, [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]),
-      refunds: refunds ? refundsOfStandingSales(await readFresh(refunds, { selector: { $or: [{ sessionId: row.id }, { appliedSessionId: row.id }] } }), adminRejectedOrderIds(await readFresh(orders, { selector: { syncStatus: 'rejected' } }))) : undefined,
+      refunds: splitPageRefunds(standing, refundedOrders).refunds,
     });
   };
   const refuseDuringTender = () => {
@@ -684,6 +696,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         const approvedByName = (input.approvedBy && closed.approved_by === input.approvedBy && input.approvedByName) || nameOf(closed.approved_by);
         const { cash = 0, ...otherTenders } = closed.counted ?? input.counted;
         // Read past the query cache: the Z's figures are derived from these rows.
+        const refundRows = refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: closed.id }, { appliedSessionId: closed.id }] } }) : undefined;
         const closure = await store.writeClosure({
           currency: options.currency,
           closures, register, storeKey, session: closed,
@@ -691,7 +704,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           movements: await readFresh(movements, { selector: { session_id: closed.id } }),
           orders: await readFresh(orders, { selector: { $or: [{ sessionId: closed.id }, { toCheckSessionId: closed.id }] } }),
           drafts: await parkedFresh(), ...liveTaken(),
-          refunds: refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: closed.id }, { appliedSessionId: closed.id }] } }) : undefined,
+          refunds: refundRows,
+          refundedOrders: refundRows?.length ? await readFresh(orders, { selector: refundedOrderSelector(refundRows) }) : [],
           rejectedOrderIds: [...adminRejectedOrderIds(await readFresh(orders, { selector: { syncStatus: 'rejected' } }))],
           resolveCashierName: labels?.resolveCashierName,
           labels: {

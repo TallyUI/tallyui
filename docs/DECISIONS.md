@@ -8386,6 +8386,19 @@ interface OrderCreatePayload {
     stored Z: `payment_methods` lists each under its own gateway key with its title, and `period_sales_total_minor`
     includes it. The Z's expected, counted and variance figures leave it out, because no one counts it at the till.
     The key is escaped as `tax_rates` keys are, since RxDB reads stored fields by dot path.
+  - Keys for page payments (Front desk, 21 Dec 2026, on #3049): page cash is `cash`, in the Z, in `takingsByMethod` and
+    in the sales report. Any other page payment is `method:gateway`, always with a colon, so a gateway whose own id is
+    `external` is `external:external` and cannot meet the till's counted `external`. The live view and the report use
+    the plain key; only the stored Z escapes it. The name is the gateway title the store gave, else the gateway id,
+    never a transaction id.
+  - Refunds of page payments (same ruling): "a refund of a page card or gateway payment comes off that payment's own
+    line (same escaped key, refunds_minor), is in period_refunds_total_minor once, and never touches expected, counted
+    or variance of any counted tender". WCPOS 2.0.11 answers such a refund with an allocation that names the payment's
+    row id and its gateway id. `splitPageRefunds` moves the amount to the page leg with that gateway id. An `external`
+    or unknown key moves only when the page payment is the order's one non-cash payment; beside a till card payment it
+    stays with the till. A refund in a later session is listed in that session's Z, as for other tenders.
+  - A refund handed out in cash is cash that left the drawer, so it lowers expected cash whatever the page took. A
+    refund of page cash does too.
   - Opening count (Front desk, 21 Dec 2026, fifth ruling on PR 3): with cash held, the opening screen names the amount
     and asks the cashier to put it in the drawer and count everything. The opening float is the count less the held
     cash, and the held cash books as that session's sale, so expected cash equals the count. A count below the held

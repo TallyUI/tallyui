@@ -791,16 +791,18 @@ it('3 heads page sales alone with Other tenders', async () => {
   expect(heading.compareDocumentPosition(screen.getByText('Card (Stripe)')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-it('4 uses tender text for a nameless refund-only method', async () => {
+it('4 shows a refund-only page method by name without drawer figures', async () => {
   const closure = await closeWithCount(10000);
   await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, payment_methods: {
-    'external:stripe': { sales_minor: 0, refunds_minor: 300 },
+    'external:stripe': { sales_minor: 0, refunds_minor: 300, name: 'Card (Stripe)' },
   } } });
   await renderClosure();
-  expect(screen.getByText('External:stripe')).toBeTruthy();
+  expect(screen.getByText('Card (Stripe)')).toBeTruthy();
   expect(screen.getByTestId('closure-sales-external:stripe').textContent).toBe('Sales €0.00');
   expect(screen.getByTestId('closure-refunds-external:stripe').textContent).toBe('Refunds −€3.00');
   expect(screen.queryByTestId('closure-counted-external:stripe')).toBeNull();
+  expect(screen.queryByTestId('closure-expected-external:stripe')).toBeNull();
+  expect(screen.queryByTestId('closure-variance-external:stripe')).toBeNull();
 });
 
 it('5 hides page sales on a blind closure', async () => {
