@@ -255,6 +255,72 @@ it('Split again ends percent mode', () => {
   expect(text('tender-entry-amount')).toBe(money(1000));
 });
 
+describe('percent tile after a plan', () => {
+  it('an underpaid last share brings the tile back and 25 % holds', () => {
+    start(1000);
+    press('tender-split-chip');
+    press('tender-split-even-2');
+    press('tender-take');
+    press('tender-keypad-key-clear');
+    enter(300);
+    press('tender-take');
+    expect(sale.order.balanceDueMinor).toBe(200);
+    press('tender-split-chip');
+    expect(wayIds()[0]).toBe('tender-percent');
+    press('tender-percent');
+    press('tender-percent-25');
+    expect(tender.state.entryMode).toBe('percent');
+    expect(text('tender-percent-heading')).toBe('Percent of the rest');
+    expect(text('tender-entry-amount')).toBe(money(50));
+    expect(text('tender-take')).toBe(`Take ${money(50)} in Cash`);
+    press('tender-take');
+    expect(sale.order.payments.map((leg) => leg.amountMinor)).toEqual([500, 300, 50]);
+  });
+
+  it('a used-up plan left in state still offers the tile, and percent holds', () => {
+    start(1000);
+    press('tender-split-chip');
+    press('tender-split-even-2');
+    press('tender-take');
+    enter(1);
+    act(() => { sale.addTender({ method: 'external', amountMinor: 300 }); });
+    expect(tender.state.plan).not.toBeNull();
+    press('tender-split-chip');
+    expect(wayIds()[0]).toBe('tender-percent');
+    press('tender-percent');
+    expect(tender.state.entryMode).toBe('percent');
+    press('tender-percent-25');
+    expect(tender.state.entryMode).toBe('percent');
+    expect(text('tender-entry-amount')).toBe(money(50));
+    press('tender-take');
+    expect(sale.order.payments.map((leg) => leg.amountMinor)).toEqual([500, 300, 50]);
+  });
+
+  it('an active plan still hides the tile', () => {
+    start(1000);
+    press('tender-split-chip');
+    press('tender-split-even-3');
+    press('tender-split-chip');
+    expect(screen.queryByTestId('tender-split-ways')).toBeNull();
+  });
+
+  it('Type is pressed when percent entry opens and one chip is always pressed', () => {
+    start(1001);
+    openPercent();
+    expect(screen.getByTestId('tender-percent-type').getAttribute('aria-pressed')).toBe('true');
+    for (const value of [10, 20, 25, 50]) {
+      expect(screen.getByTestId(`tender-percent-${value}`).getAttribute('aria-pressed')).toBe('false');
+    }
+    expect(ownClassName(screen.getByTestId('tender-percent-type')).split(/\s+/)).toContain('bg-selected');
+    press('tender-percent-25');
+    expect(screen.getByTestId('tender-percent-25').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('tender-percent-type').getAttribute('aria-pressed')).toBe('false');
+    press('tender-percent-type');
+    expect(screen.getByTestId('tender-percent-type').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('tender-percent-25').getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
 describe.each([{}, { percentSplit: false }, { percentSplit: true }])('props %j', (props: Props) => {
   it('Percent tile is first and only with the prop', () => {
     start(1001, props);
