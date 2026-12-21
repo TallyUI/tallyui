@@ -283,6 +283,7 @@ describe('a French catalogue reaches each cart component', () => {
     render(french(<CartLineStrip name="Bag" onEdit={vi.fn()} onRemove={vi.fn()}>
       {(wrapTotal) => <View>{wrapTotal(<Text>€1.20</Text>)}</View>}</CartLineStrip>));
     await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Actions pour Bag' })).toBeTruthy();
     expect(screen.getByText('Modifier')).toBeTruthy();
     expect(screen.getByText('Retirer')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Modifier Bag', hidden: true })).toBeTruthy();

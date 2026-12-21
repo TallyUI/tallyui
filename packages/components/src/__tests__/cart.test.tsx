@@ -54,6 +54,21 @@ describe('Cart', () => {
     expect(buttons[1]!.getAttribute('aria-label')).not.toBe(buttons[2]!.getAttribute('aria-label'));
   });
 
+  it('omits the line total from button names when the Total column is hidden', async () => {
+    render(<SaleHarness>{(sale) => <Cart sale={sale} columns={{ total: { show: false } }} />}</SaleHarness>);
+    await act(async () => { sale.add(blue, traits); sale.add(blue, traits); });
+    expect(sale.order.lineItems[0].quantity).toBe(2);
+    expect(screen.getByRole('button', { name: 'Shirt, actions' }).textContent).toBe(money(1250));
+    expect(screen.queryByRole('button', { name: (name) => name.includes(money(2500)) })).toBeNull();
+  });
+
+  it('names a percent fee without its amount when the Total column is hidden', async () => {
+    render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} columns={{ total: { show: false } }} />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    await act(async () => { sale.addFee({ name: 'Service', amountMinor: 0, percent: 10 }); });
+    expect(screen.getByRole('button', { name: 'Service, actions' }).textContent).toBe('10%');
+  });
+
   it('closes the open product strip when the lines scroll vertically', () => {
     render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => sale.add(blue, traits));
