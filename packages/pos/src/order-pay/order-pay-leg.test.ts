@@ -698,14 +698,20 @@ describe('order-pay leg', () => {
     expect(leg.getState()).toEqual({ status: 'reading', attemptId: 'a1' });
   });
 
-  it.each(['paid', 'not_paid'] as const)('T16 a listener that disposes during the settle publish stops the journal write: %s', async status => {
+  it.each(['paid', 'not_paid'] as const)('T16 the settle write is started before the publish and is not skipped when a listener disposes: %s', async status => {
     const { leg, journal } = setup(status === 'paid' ? paid('pos_cash') : order());
     await leg.open(input);
+    journal.put.mockClear();
+    const terminal = expect.objectContaining({ state: status });
+    let started = false;
     leg.subscribe(state => {
-      if (state.status === status) leg.dispose();
+      if (state.status !== status) return;
+      started = journal.put.mock.calls.some(([value]) => terminal.asymmetricMatch(value));
+      leg.dispose();
     });
     await leg.returned();
-    expect(journal.put).not.toHaveBeenCalledWith(expect.objectContaining({ state: status }));
+    expect(started).toBe(true);
+    expect(journal.put).toHaveBeenCalledExactlyOnceWith(terminal);
   });
 
   it('T17 a leg disposed while reading a refused order changes nothing', async () => {
@@ -724,5 +730,30 @@ describe('order-pay leg', () => {
     await opening;
     expect(leg.getState()).toEqual({ status: 'reading', attemptId: 'a1' });
     expect(journal.put).not.toHaveBeenCalled();
+  });
+
+  it('T18 a listener that disposes on open stops the page being shown', async () => {
+    const { leg, frame, getOrders } = setup();
+    leg.subscribe(state => {
+      if (state.status === 'open') leg.dispose();
+    });
+    await leg.open(input);
+    expect(frame.show).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_POLL_MS * 3);
+    expect(getOrders).not.toHaveBeenCalled();
+  });
+
+  it('T19 dispose closes an open page once and nothing else', async () => {
+    const { leg, frame, getOrders } = setup();
+    await leg.open(input);
+    leg.dispose();
+    leg.dispose();
+    expect(frame.close).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_POLL_MS * 3);
+    expect(getOrders).not.toHaveBeenCalled();
+
+    const idle = setup();
+    idle.leg.dispose();
+    expect(idle.frame.close).not.toHaveBeenCalled();
   });
 });

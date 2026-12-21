@@ -44,10 +44,9 @@ export interface OrderPayJournalEntry {
   openedAt: string; updatedAt: string;
 }
 
-/** Where the leg keeps its journal (PR 3 stores it in a local collection). */
+/** Where the leg keeps its journal (PR 3 stores it in a local collection). Calls for one sale apply in the order they are made, and a get sees every put called before it. */
 export interface OrderPayJournal {
   get(saleId: string): Promise<OrderPayJournalEntry | undefined>;
-  /** Puts for one sale apply in the order they are called (PR 3's collection serialises them). */
   put(entry: OrderPayJournalEntry): Promise<void>;
 }
 

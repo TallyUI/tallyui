@@ -92,7 +92,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let deadline: number;
   let polling: Promise<void> | undefined;
-  // A disposed leg does no further work, so a replacement leg for the same sale owns the journal.
+  // A disposed leg starts no further work; a settle write it already started still lands, before any replacement leg's read.
   let disposed = false;
 
   function setState(next: OrderPayLegState) {
@@ -112,15 +112,19 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
     const { record: _record, checkReason: _reason, ...attempt } = entry;
     writing++;
     try {
+      let write: Promise<void> | undefined;
+      try {
+        write = deps.journal.put({
+          ...attempt, state: next.status, updatedAt: deps.now(),
+          ...(next.status === 'paid' && { record: next.record }),
+          ...(next.status === 'check_order' && { checkReason: next.reason }),
+        });
+      } catch {
+        // The store's answer stands even if the journal write fails.
+      }
       setState(next);
       try {
-        if (!disposed) {
-          await deps.journal.put({
-            ...attempt, state: next.status, updatedAt: deps.now(),
-            ...(next.status === 'paid' && { record: next.record }),
-            ...(next.status === 'check_order' && { checkReason: next.reason }),
-          });
-        }
+        await write;
       } catch {
         // The store's answer stands even if the journal write fails.
       }
@@ -245,7 +249,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
         return setState({ status: 'cancelled' });
       }
       setState({ status: 'open', attemptId });
-      if (state.status !== 'open') return;
+      if (disposed || state.status !== 'open') return;
       deadline = Date.now() + ORDER_PAY_POLL_WINDOW_MS;
       deps.frame.show(reading.page.withToken(token));
       if (state.status === 'open') timer = setTimeout(tick, ORDER_PAY_POLL_MS);
@@ -292,8 +296,10 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       }
     },
     dispose() {
+      if (disposed) return;
       disposed = true;
       stopPoll();
+      if (state.status === 'open') deps.frame.close();
     },
   };
 }
