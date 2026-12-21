@@ -168,7 +168,7 @@ describe('wooOrderPay.push', () => {
   it('adopt-only reads and never creates', async () => {
     const input = { pushId, recordId, adoptOnly: true as const };
     const { push, calls } = shop(site(), missing(), site(), found(), site(), new TypeError('Failed to fetch'));
-    expect(await push(input)).toStrictEqual({ kind: 'absent' });
+    expect(await push({ ...input, envelope })).toStrictEqual({ kind: 'absent' });
     expect(await push({ ...input, envelope: { ...envelope, id: pushId } })).toStrictEqual({ ...pushed, adopted: true });
     expect(await push(input)).toMatchObject({ kind: 'retry' });
     expect(calls).toStrictEqual([getSite, read, getSite, read, getSite, read]);
