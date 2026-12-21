@@ -8284,9 +8284,12 @@ interface OrderCreatePayload {
   - The dialog keeps v2's button order, Cancel then Confirm. Confirm no longer takes Process Refund's slot; decisions 1
     and 2 above are superseded. The form keeps its first footer behind the dialog, and Cancel or Escape returns to it
     unchanged.
-  - The 500 ms guard stays: focus is still on Process Refund when the dialog opens, and a double click can land on
-    Confirm.
-  - An inline `RefundForm` now needs a `PortalHost` above it, as every dialog does.
+  - Opening the dialog takes the focus out of a text field of the form. On native and iPad Safari a press on a button
+    does not, so further keys would have changed the amount behind the dialog.
+  - While the refund is being sent, Cancel is disabled and Escape and Android back do nothing. v2 lets the dialog
+    close then; the refund goes through all the same, which reads as a cancelled refund.
+  - The 500 ms guard stays: a double click on Process Refund can land on Confirm.
+  - A host that renders `RefundForm` inline now needs a mounted `PortalHost`, as every dialog does.
 
 ## ADR-105 A refund with a part still owed: how the till records it (amends ADR-080; TallyUI#3003)
 
