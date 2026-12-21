@@ -8,6 +8,7 @@ import type { OrderPayRecord } from '../order-pay/types';
 import { addPosOrderCollection } from '../pos-order/open';
 import type { PosOrder } from '../pos-order/types';
 import { readFresh } from '../rxdb';
+import { registerCommandCollection, type RegisterCommandCollection } from './register-commands';
 import { ensureRegister, readRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from './schemas';
 import {
@@ -15,11 +16,12 @@ import {
   type CashMovementCollection, type ClosureCollection, type RegisterSessionCollection,
 } from './session-store';
 import { takingsByMethod } from './expected';
-import { RegisterApprovalRequiredError, RegisterHeldCashChangedError, RegisterSessionAlreadyOpenError, useRegisterSession } from './use-register-session';
+import { RegisterApprovalRequiredError, RegisterHeldCashChangedError, RegisterSessionAlreadyOpenError, useRegisterSession, type UseRegisterSessionOptions } from './use-register-session';
 
 let db: RxDatabase<{
   register_sessions: RegisterSessionCollection; cash_movements: CashMovementCollection;
   closures: ClosureCollection; pos_orders: RxCollection<PosOrder>;
+  register_commands: RegisterCommandCollection;
 }>;
 beforeEach(async () => {
   const created: RxDatabase = await createRxDatabase({
@@ -28,6 +30,7 @@ beforeEach(async () => {
   });
   await created.addCollections({
     register_sessions: registerSessionCreator(), cash_movements: { schema: cashMovementSchema }, closures: { schema: closureSchema },
+    register_commands: registerCommandCollection(),
   });
   await addPosOrderCollection(created);
   db = created as unknown as typeof db;
@@ -75,13 +78,15 @@ function page(cash = 600, card = 0, registerId: string | null = 'register', sale
   return applied.order;
 }
 
-async function start(enabled = true, currency?: string, varianceThreshold?: number) {
+async function start(enabled = true, currency?: string, varianceThreshold?: number,
+  options: Pick<UseRegisterSessionOptions, 'commands' | 'capabilities' | 'labels'> = {}) {
   const ready: number[] = [];
   const hook = renderHook(() => {
     const state = useRegisterSession({
       sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders, register: db.register_sessions,
       storeKey: 'store', registerId: 'register', enabled, currency, varianceThreshold, actor: { id: '7', name: 'Pat' },
       timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
+      ...options,
     });
     if (!state.loading) ready.push(state.heldCashMinor);
     return state;
@@ -260,7 +265,8 @@ it('2 held out remembers failures across remounts and shows both amounts without
   });
 });
 
-async function atFailureLimit(options: { threshold?: number; low?: boolean; gateway?: number; second?: boolean } = {}) {
+async function atFailureLimit(options: { threshold?: number; low?: boolean; gateway?: number; second?: boolean }
+  & Pick<UseRegisterSessionOptions, 'commands' | 'capabilities'> = {}) {
   await db.pos_orders.insert(page(600, options.gateway));
   if (options.second) {
     const { serverRefs: _refs, ...other } = page(300);
@@ -270,7 +276,7 @@ async function atFailureLimit(options: { threshold?: number; low?: boolean; gate
   db.pos_orders.preSave(() => {
     if (failing) throw new Error('booking failed');
   }, false);
-  const hook = await start(true, undefined, options.threshold);
+  const hook = await start(true, undefined, options.threshold, { commands: options.commands, capabilities: options.capabilities });
   const cash = options.second ? 900 : 600;
   const count = options.low ? 500 : 10000 + cash;
   const row = await hook.open(count, cash, options.low);
@@ -395,6 +401,41 @@ it('10 held out records the approving manager as the confirmer', async () => {
   });
 });
 
+it('held out needs the store proof at contract 3 while live, even below the threshold', async () => {
+  const { result, row } = await atFailureLimit({
+    commands: db.register_commands, capabilities: { orderCreate: 1, register: 3, registerApproval: { thresholdMinor: 100000 } },
+  });
+  const key = `session.open:${row.id}`;
+  await waitFor(async () => expect(await db.register_commands.findOne(key).exec()).not.toBeNull());
+  await (await db.register_commands.findOne(key).exec(true)).incrementalPatch({ syncStatus: 'applied' });
+  await waitFor(() => expect(result.current.liveAtStore).toBe(true));
+  await act(async () => {
+    await expect(result.current.actions.closeSession({ counted, leaveOut, approvedBy: 'manager' }))
+      .rejects.toBeInstanceOf(RegisterApprovalRequiredError);
+  });
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('open');
+  expect(await db.closures.count().exec()).toBe(0);
+  await act(async () => {
+    const z = await result.current.actions.closeSession({
+      counted, leaveOut, approvedBy: 'manager', approval: 'proof-live', approvedVariance: { cash: 600 },
+    });
+    expect(z.toJSON().breakdowns.held_out_sales).toHaveLength(1);
+  });
+  expect((await db.register_sessions.findOne(row.id).exec(true)).toJSON()).toMatchObject({ status: 'closed', approver_token: 'proof-live' });
+});
+
+it('held out closes with an approver alone while the session is not live at the store', async () => {
+  const { result, row } = await atFailureLimit({
+    commands: db.register_commands, capabilities: { orderCreate: 1, register: 3, registerApproval: { thresholdMinor: 100000 } },
+  });
+  expect(result.current.liveAtStore).toBe(false);
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted, leaveOut, approvedBy: 'manager' });
+    expect(z.toJSON().breakdowns.held_out_sales).toHaveLength(1);
+  });
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('closed');
+});
+
 it('11 held out still checks the approved variance', async () => {
   const { result, row } = await atFailureLimit({ threshold: 100 });
   await act(async () => {
@@ -433,6 +474,27 @@ it('13 held out retries a failed closure insert with the original confirmation',
     expect(z.toJSON().breakdowns.held_out_sales).toStrictEqual(entry);
   });
   expect((await db.closures.findOne(row.id).exec(true)).toJSON().breakdowns.held_out_sales).toStrictEqual(entry);
+});
+
+it("held out keeps the confirming manager's name on a close resumed after a restart", async () => {
+  const first = await atFailureLimit({ threshold: 100000 });
+  const insert = vi.spyOn(db.closures, 'insert').mockRejectedValueOnce(new Error('closure write failed'));
+  await act(async () => {
+    await expect(first.result.current.actions.closeSession({ counted, leaveOut, approvedBy: 'manager', approvedByName: 'Manager' }))
+      .rejects.toThrow('closure write failed');
+  });
+  expect((await db.register_sessions.findOne(first.row.id).exec(true)).status).toBe('closed');
+  expect(await db.closures.count().exec()).toBe(0);
+  insert.mockRestore();
+  first.unmount();
+  const { result } = await start(true, undefined, 100000, {
+    labels: { resolveCashierName: (id) => id === 'manager' ? 'Manager from the list' : id },
+  });
+  expect(result.current.session).toMatchObject({ id: first.row.id, status: 'closed' });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted });
+    expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{ confirmed_by: 'manager', confirmed_by_name: 'Manager from the list' }]);
+  });
 });
 
 it('14 held out requires an explicit list only when closing a session with listed sales', async () => {

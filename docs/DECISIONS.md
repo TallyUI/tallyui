@@ -8438,8 +8438,9 @@ interface OrderCreatePayload {
     A listed order the store has cancelled does not block the close. A close done on the server cannot be refused by the
     till: the sale then stays held and is listed at the next opening.
   - Three additions the Front desk asked for with its approval of #3047 (21 Dec 2026). (1) After five failed tries in a
-    row the refusal names the sale and the way out. A failed try is one booking pass, on the 30 second retry or at a
-    close, that leaves a listed sale unbooked. The count is kept per session while the app runs. (2) A listed sale that is not in the session's sales, for
+    row the refusal names the sale and the way out. A failed try is one booking pass that leaves a listed sale
+    unbooked: at the opening, on the 30 second retry, at a close or when the closing variance is read. The count is kept
+    per session while the app runs. (2) A listed sale that is not in the session's sales, for
     example one the store cancelled, leaves its cash in the drawer as variance; the closure names that amount and the
     orders in `breakdowns.held_cash_not_in_sales`. It is information only and enters no other figure. (3) The 30 second
     retry runs only while a listed sale is still held.
@@ -8451,7 +8452,8 @@ interface OrderCreatePayload {
     (3) the sale stays held, is listed at the next opening and books there, so it is in exactly one Z; (4) no other close
     path may skip a held sale". As built: `closeSession({ leaveOut })` takes the sales and amounts the cashier saw, and
     refuses when they are not exactly the ones still held. With a `varianceThreshold` set, an approver is required
-    whatever the count, and `RegisterCount` asks the host's `approve` whenever there is one. The session keeps
+    whatever the count, and at contract 3, while the session is live at the store, so is the store's proof (ADR-082).
+    `RegisterCount` asks the host's `approve` whenever there is one. The session keeps
     `closed_without` and the closure `breakdowns.held_out_sales`: the sale, the store order, the amount and its cash, who
     confirmed and when. Expected cash is unchanged: float 100.00 with 6.00 held gives expected 100.00, counted 106.00,
     +6.00 over, and the Z names the 6.00 and the sale. Cash held out this way is not also in `held_cash_not_in_sales`.

@@ -173,7 +173,7 @@ describe('sales left for the next session', () => {
   };
   const heading = 'Sale held out of this close: €10.00 (store order 42)';
   const reason = 'It could not be added to this session. It is added to the next one.';
-  const cash = 'Its cash, €6.00, is in the drawer but not in the expected amount.';
+  const cash = '€6.00 of it was paid in cash and is not in the expected amount.';
 
   it('14 held out shows the sale, reason, confirmer and time', async () => {
     const closure = await closeWithCount(10600);
@@ -189,7 +189,7 @@ describe('sales left for the next session', () => {
     await renderClosure({ blind: false });
     const block = screen.getByTestId('closure-held-out-local');
     if (cashMinor) expect(block.textContent).toContain(cash);
-    else expect(block.textContent).not.toContain('Its cash');
+    else expect(block.textContent).not.toContain('of it was paid in cash');
   });
 
   it('16 held out remains visible on a blind closure', async () => {

@@ -837,7 +837,7 @@ describe('closing without a page sale', () => {
     expect(button().textContent).toBe('Close without these sales');
     fireEvent.click(button());
     expect(dialog().textContent).toContain('€10.00 (store order 42)');
-    expect(dialog().textContent).toContain('€3.00 stays out of this close. €3.00 of it is cash');
+    expect(dialog().textContent).toContain('€3.00 stays out of this close. €3.00 of it was paid in cash');
     expect(screen.getByTestId('count-leave-out-confirm-confirm').textContent).toBe('Close without them');
     confirm();
     await waitFor(() => expect(closeSession).toHaveBeenCalledTimes(2));
@@ -848,7 +848,7 @@ describe('closing without a page sale', () => {
     const { closeSession } = await refuse();
     fireEvent.click(button());
     expect(dialog().textContent).toContain('Close without this sale?');
-    expect(dialog().textContent).toContain('€10.00 (store order 42) stays out of this close. €6.00 of it is cash: it is in the drawer but not in the expected amount. The sale is added when the register next opens.');
+    expect(dialog().textContent).toContain('€10.00 (store order 42) stays out of this close. €6.00 of it was paid in cash and is not in the expected amount. The sale is added when the register next opens.');
     expect(screen.getByTestId('count-leave-out-confirm-confirm').textContent).toBe('Close without it');
     expect(closeSession).toHaveBeenCalledTimes(1);
   });

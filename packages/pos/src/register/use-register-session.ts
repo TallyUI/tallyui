@@ -681,6 +681,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        * the count persisted on the session, not the one passed to the retry (WCPOS uses the retry's).
        * After five failed bookings, `leaveOut` must match every still-held sale id and amount to close without them.
        * Leaving sales out requires `approvedBy` when `varianceThreshold` is set.
+       * At contract 3 with the store's `registerApproval`, leaving sales out also requires the store's proof
+       * (`approval`) while the session is `liveAtStore`, whatever the count.
        * Over `varianceThreshold` (`closeNeedsApproval`, as `RegisterCount`), a close without
        * `approvedBy` throws `RegisterApprovalRequiredError` before any write, blind or not; so does one without
        * `approval` at contract 3 with the store's `registerApproval` while the session is `liveAtStore` (ADR-082 d5); a
@@ -712,7 +714,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           if (over && !input.approvedBy) throw new RegisterApprovalRequiredError();
           // Live at the store, the route can be used, so `approvedBy` alone is not enough. Offline, or before the store
           // applies the open, it closes with `approvedBy` and the store's refusal is recovered later (decision 7).
-          if (over && proofChecked && commandTarget && isLiveAtStore(stored,
+          if ((over || closedWithout.length) && proofChecked && commandTarget && isLiveAtStore(stored,
             (await readFresh(commandTarget.commands, { selector: { key: `session.open:${stored.id}` } }))[0])) throw new RegisterApprovalRequiredError();
           // ADR-082 d5: a sale or a movement since the approval moved the variance the proof is bound to; ask again.
           if (input.approvedVariance && !sameVariance(input.approvedVariance, closureVariance(closedCount(input.counted), fresh))) throw new RegisterApprovalRequiredError();
