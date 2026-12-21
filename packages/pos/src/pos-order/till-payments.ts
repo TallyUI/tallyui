@@ -22,18 +22,35 @@ export function captureWarnedPayments(order: { syncStatus?: string; warnings?: u
   };
 }
 
-/** #1380: follow the plugin's captured-only Z, leaving out cancelled sales and confirmed voids.
- * Front desk, 4 Dec 2026 (item 6): an admin-rejected sale (TALLY_ADMIN_REJECTED) leaves the Z like a sale settled away. */
+/** This till's captured payments, excluding confirmed voids and sales settled away, admin-rejected or discarded with pay-back. */
 export function countedTillPayments<P extends { id?: string; storePaymentId?: string; amountMinor?: number; paidBackMinor?: number }>(order: {
   syncStatus?: string; error?: CommandError; warnings?: unknown;
   payments: readonly P[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state' | 'legs'>;
 }): P[] {
+  return countedPayments(order, tillPayments(order.payments));
+}
+
+function countedPayments<P extends { id?: string }>(order: Parameters<typeof countedTillPayments>[0], legs: P[]): P[] {
   const settlement = order.storeSettlement;
   // #1895: a fully paid-back discard leaves the drawer and Z; owed refunds still read the original legs.
   if (settledAwayOnStore(order) || adminRejected(order) || discardedWithPayBack(order)) return [];
   const { failed, uncertain } = captureWarnedPayments(order);
-  const payments = tillPayments(order.payments).filter(({ id }) => id === undefined || (!failed.has(id) && !uncertain.has(id)));
+  const payments = legs.filter(({ id }) => id === undefined || (!failed.has(id) && !uncertain.has(id)));
   return settlement?.kind === 'reverse' ? payments.filter((payment) => !settlement.legs?.some((leg) => leg.done && leg.paymentId === payment.id)) : payments;
+}
+
+type CountedLeg = Parameters<typeof countedTillPayments>[0]['payments'][number] & {
+  orderPayAttemptId?: string; method: string;
+};
+
+/** Till and page legs for the Z's per-method totals. Page legs carry no session and count in the order's. */
+export function zCountedPayments<P extends CountedLeg>(order: Parameters<typeof countedTillPayments<P>>[0]): P[] {
+  return countedPayments(order, order.payments.filter((leg) => leg.storePaymentId === undefined || leg.orderPayAttemptId !== undefined));
+}
+
+/** The same without the page's card and gateway legs: what expected cash and the ledger rows count. */
+export function drawerCountedPayments<P extends CountedLeg>(order: Parameters<typeof countedTillPayments<P>>[0]): P[] {
+  return zCountedPayments(order).filter((leg) => leg.orderPayAttemptId === undefined || leg.method === 'cash');
 }
 
 /** #1741 ruling 2: this till's legs whose capture still needs checking. */

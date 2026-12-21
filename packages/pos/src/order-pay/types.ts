@@ -42,6 +42,11 @@ export interface OrderPayJournalEntry {
   state: 'open' | 'check_order' | 'paid' | 'not_paid' | 'released';
   checkReason?: OrderPayCheckReason;
   record?: OrderPayRecord;
+  /** Ruling D: the store's total differed from the sale's when the record came back. No payment is recorded,
+   * and the sale neither completes nor prints, until a store read clears this. */
+  storeTotalDiffers?: true;
+  /** The store's figures from the read that cleared `storeTotalDiffers`; the till shows these. */
+  storeFigures?: { totalMinor: number; taxMinor: number; discountMinor: number; couponCodes: string[] };
   openedAt: string; updatedAt: string;
 }
 
