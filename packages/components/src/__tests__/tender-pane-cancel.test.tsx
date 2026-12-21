@@ -274,7 +274,7 @@ describe('row 501: the cash to return, through the pane', () => {
     let held!: ReturnType<typeof useSale>;
     function Held({ drafts }: { drafts: RxCollection }) {
       held = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', drafts });
-      return <Tender sale={held} />;
+      return <Tender sale={held} offline />;
     }
     render(<TaxProvider {...taxProviderProps(settings)}><Held drafts={db.pos_drafts} /></TaxProvider>);
     await act(async () => { expect(await held.resume(builder.getSnapshot().id)).toBeNull(); });
