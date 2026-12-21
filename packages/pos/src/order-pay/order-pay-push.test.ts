@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import type { OrderPay, OrderPushResult, RefusedOrderSettlement } from '@tallyui/core';
+import { ConnectorUnauthorizedError, type OrderPay, type OrderPushResult, type RefusedOrderSettlement } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
 import { UnsupportedOrderVersionError } from '../pos-order/command';
 import { uuidv7 } from '../pos-order/uuidv7';
@@ -407,6 +407,34 @@ it('a void does not take a landing push as absent', async () => {
   expect(port.mock.calls[1][1]).toStrictEqual({ recordId: link.recordId, pushId: link.pushId, adoptOnly: true });
   expect(cancel).not.toHaveBeenCalled();
   expect(await read()).toStrictEqual(link);
+});
+
+it('a sale being taken off the store is not pushed again', async () => {
+  await till.push(input);
+  cancel.mockResolvedValueOnce(retry);
+  await till.backToCart(back);
+  const closing = { kind: 'refused', reason: 'closing' };
+  expect((await read())?.state).toBe('cancelling');
+  expect(await till.push(input)).toEqual(closing);
+  await till.voidSale(saleId);
+  const voiding = await read();
+  expect(voiding?.state).toBe('voiding');
+  expect(await till.push(input)).toEqual(closing);
+  expect(await till.backToCart(back)).toEqual(closing);
+  expect(await read()).toStrictEqual(voiding);
+  expect(port).toHaveBeenCalledTimes(1);
+  expect(cancel).toHaveBeenCalledTimes(1);
+});
+
+it('a signed-out till is told so and keeps its link', async () => {
+  const signedOut = { kind: 'refused', reason: 'unauthorized' };
+  port.mockRejectedValueOnce(new ConnectorUnauthorizedError('HTTP 401', 401));
+  expect(await till.push(input)).toEqual(signedOut);
+  expect((await read())?.state).toBe('pushing');
+  await till.push(input);
+  cancel.mockRejectedValueOnce(new ConnectorUnauthorizedError('HTTP 401', 401));
+  expect(await till.backToCart(back)).toEqual(signedOut);
+  expect((await read())?.state).toBe('cancelling');
 });
 
 it('the cart is locked while the sale is on the store', () => {
