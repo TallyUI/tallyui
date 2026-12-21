@@ -241,6 +241,40 @@ describe('cash taken before opening', () => {
     expect(await db.register_sessions.count().exec()).toBe(0);
   });
 
+  it('11 short drops a refusal that lands after the count was edited', async () => {
+    await seedHeldCash(db, 'first', 600);
+    let land = () => {};
+    const sent = vi.fn();
+    render(
+      <RegisterHarness db={db}>
+        {(register) => (
+          <OpenRegisterCard currency="EUR" configuredFloatMinor={10000} register={{ ...register, actions: { ...register.actions,
+            openSession: async (input) => {
+              sent(input);
+              if (sent.mock.calls.length === 1) await new Promise<void>((resolve) => { land = resolve; });
+              return register.actions.openSession(input);
+            } } }} />
+        )}
+      </RegisterHarness>,
+    );
+    await screen.findByText(held);
+    type('5.00');
+    fireEvent.click(button());
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    type('4.00');
+    await act(async () => { land(); });
+    await waitFor(() => expect(button().textContent).toBe('Open register'));
+    expect(screen.queryByText(recount)).toBeNull();
+    now = 500;
+    fireEvent.click(button());
+    await screen.findByText(recount.replace('€5.00', '€4.00').replaceAll('€1.00', '€2.00'));
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(sent.mock.calls[1]![0]).toMatchObject({ countedFloatMinor: 400, heldCashMinor: 600 });
+    expect(sent.mock.calls[1]![0]).not.toHaveProperty('acceptBelowHeld');
+    expect(button().textContent).toBe('Open €2.00 short');
+    expect(await db.register_sessions.count().exec()).toBe(0);
+  });
+
   it('12 short forgets the refusal when more cash arrives', async () => {
     await seedHeldCash(db, 'first', 600);
     mount();

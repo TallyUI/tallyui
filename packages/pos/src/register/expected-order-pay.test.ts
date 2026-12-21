@@ -3,6 +3,7 @@ import { applyOrderPayRecord } from '../order-pay/apply-record';
 import type { OrderPayRecord } from '../order-pay/types';
 import { countedTillPayments, drawerCountedPayments, tillPayments, zCountedPayments } from '../pos-order/till-payments';
 import type { PosOrder } from '../pos-order/types';
+import { reportOrderFromPosOrder } from '../reports/adapters';
 import { deriveDrawerTerms, pagePaymentRows, paymentLedgerRows, takingsByMethod } from './expected';
 
 const now = '2026-12-21T11:00:00Z';
@@ -54,7 +55,7 @@ it('keeps the last captured title for each page tender', () => {
   expect(terms.pageTenders).toStrictEqual({ 'external:stripe': { amountMinor: 1000, count: 2, name: 'Card (Stripe)' } });
 });
 
-it("counts a page cod payment in its session's cash", () => {
+it("1 key counts a page cod payment in its session's cash and reports it without a label", () => {
   const result = applyOrderPayRecord(order, record, { openSessionId: 's1' });
   assert(result.kind === 'applied');
   const ledgerRowsBySession = paymentLedgerRows([result.order]);
@@ -64,7 +65,8 @@ it("counts a page cod payment in its session's cash", () => {
   const terms = deriveDrawerTerms({ session, movements: [], ledgerRowsBySession });
   expect(terms.cashSales).toStrictEqual({ count: 1, amountMinor: 600 });
   expect(terms.expected).toStrictEqual({ cash: 600 });
-  expect(takingsByMethod([result.order], 's1')['cash:cod']).toStrictEqual({ count: 1, amountMinor: 600 });
+  expect(takingsByMethod([result.order], 's1').cash).toStrictEqual({ count: 1, amountMinor: 600 });
+  expect(reportOrderFromPosOrder(result.order).payments[0]).toStrictEqual({ method: 'cash', amountMinor: 600 });
   expect({ ...takingsByMethod([result.order], 's0') }).toStrictEqual({});
 });
 
@@ -111,7 +113,7 @@ it('counts a page leg missing its store payment id only once', () => {
   const damaged = { ...order, payments: [cash, result.order.payments[1]] };
   expect(zCountedPayments(damaged)).toStrictEqual(damaged.payments);
   expect(drawerCountedPayments(damaged)).toStrictEqual([cash]);
-  expect(takingsByMethod([damaged], 's1')['cash:cod']).toStrictEqual({ count: 1, amountMinor: 600 });
+  expect(takingsByMethod([damaged], 's1').cash).toStrictEqual({ count: 1, amountMinor: 600 });
 });
 
 it('excludes a reversed page leg while the other leg is still being reversed', () => {

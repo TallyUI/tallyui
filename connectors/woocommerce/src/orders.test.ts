@@ -210,6 +210,21 @@ describe('WooCommerce orders', () => {
     expect(order.payments).toStrictEqual([{ method: 'cod', title: 'Cash on delivery', kind: 'cash', amountMinor: 1000 }]);
   });
 
+  it('names a page payment by its gateway title, never by its transaction id', () => {
+    const raw = {
+      id: 151, status: 'completed', currency: 'USD', date_created_gmt: '2026-12-21T10:43:00',
+      discount_total: '0', discount_tax: '0', total_tax: '0', total: '22.00',
+      payment_method: 'soak_sim_terminal', payment_method_title: 'Soak simulated terminal', transaction_id: 'txn_proof_151',
+      meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments: [
+        { id: '91abc554-0088-42f5-92d0-1e0a749270b9', source: 'webview', method_id: 'soak_sim_terminal', kind: 'other',
+          amount: '22.00', currency: 'USD', status: 'captured', provider_refs: { transaction_id: 'txn_proof_151' } },
+      ] } }],
+    };
+    const payment = { id: '91abc554-0088-42f5-92d0-1e0a749270b9', method: 'soak_sim_terminal', amountMinor: 2200 };
+    expect(toWooStoreOrder(raw).payments).toStrictEqual([{ ...payment, title: 'Soak simulated terminal' }]);
+    expect(toWooStoreOrder({ ...raw, payment_method_title: '' }).payments).toStrictEqual([payment]);
+  });
+
   it('leaves a captured bacs ledger row without a kind', () => {
     const order = toWooStoreOrder({
       id: 9, status: 'processing', currency: 'USD', date_created_gmt: '2026-10-06T04:54:03',
