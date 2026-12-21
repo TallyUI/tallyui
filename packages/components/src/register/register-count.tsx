@@ -238,8 +238,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           return { ...sale, label };
         });
         setSales(entries);
-        setError(entries.length ? t('register_count.not_booked', {
-          count: entries.length, sales: entries.map(({ label }) => label).join(', '),
+        setError(entries.length ? t(entries.length === 1 ? 'register_count.not_booked_single' : 'register_count.not_booked_several', {
+          sales: entries.map(({ label }) => label).join(', '),
         }) : errorText(t, e));
       } else if (e instanceof StoreCallFailed) setError(failureText ?? errorText(t, e.cause));
       else setError(errorText(t, e));
@@ -448,18 +448,18 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
               testID="count-leave-out-confirm"
               trigger={
                 <Button testID="count-leave-out" variant="outline" className="min-h-11" disabled={!valid || otherTendersInvalid || busy}>
-                  <Text>{t('register_count.leave_out', { count: sales.length })}</Text>
+                  <Text>{t(sales.length === 1 ? 'register_count.leave_out_single' : 'register_count.leave_out_several')}</Text>
                 </Button>
               }
               open={confirming === sales}
               onOpenChange={(open) => setConfirming(open ? sales : undefined)}
-              title={t('register_count.leave_out_title', { count: sales.length })}
+              title={t(sales.length === 1 ? 'register_count.leave_out_title_single' : 'register_count.leave_out_title_several')}
               description={sales.map(({ label, cashMinor, currency }) => [
                 t('register_count.stays_out', { sale: label }),
                 cashMinor > 0 && t('register_count.leave_out_cash', { cash: formatMoney({ amount: cashMinor, currency }) }),
                 t('register_count.next_open'),
               ].filter(Boolean).join(' ')).join('\n')}
-              confirmLabel={t('register_count.leave_out_confirm', { count: sales.length })}
+              confirmLabel={t(sales.length === 1 ? 'register_count.leave_out_confirm_single' : 'register_count.leave_out_confirm_several')}
               onConfirm={() => {
                 if (confirming === sales) onClose(confirming.map(({ saleId, amountMinor }) => ({ saleId, amountMinor })));
               }}

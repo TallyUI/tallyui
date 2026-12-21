@@ -833,7 +833,7 @@ describe('closing without a page sale', () => {
 
   it('3 leave out names both sales and shows an order only where known', async () => {
     const { closeSession } = await refuse(undefined, pageError([first, second]));
-    expect(countError()).toBe("2 sales paid on the store's page cannot be added to this session: €10.00 (store order 42), €3.00. You can close the register without them.");
+    expect(countError()).toBe("Sales paid on the store's page cannot be added to this session: €10.00 (store order 42), €3.00. You can close the register without them.");
     expect(button().textContent).toBe('Close without these sales');
     fireEvent.click(button());
     expect(dialog().textContent).toContain('€10.00 (store order 42)');

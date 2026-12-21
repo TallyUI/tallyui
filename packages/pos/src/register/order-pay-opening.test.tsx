@@ -492,7 +492,8 @@ it("held out keeps the confirming manager's name on a close resumed after a rest
   expect(result.current.session).toMatchObject({ id: first.row.id, status: 'closed' });
   await act(async () => {
     const z = await result.current.actions.closeSession({ counted });
-    expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{ confirmed_by: 'manager', confirmed_by_name: 'Manager from the list' }]);
+    // The Z's row was reserved before the write failed, so it keeps the name given at the confirm, not the list's.
+    expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{ confirmed_by: 'manager', confirmed_by_name: 'Manager' }]);
   });
 });
 
