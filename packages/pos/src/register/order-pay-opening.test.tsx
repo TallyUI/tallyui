@@ -402,6 +402,17 @@ it('start 4 cancelling the listed sale does not admit another late sale', async 
   expect(result.current.expected.cash).toBe(10000);
 });
 
+it('start 10 books listed late cash whatever cash the till took', async () => {
+  const row = await openSession(db.register_sessions, { ...input, countedFloatMinor: 10600, held });
+  await db.pos_orders.insert({ ...order, id: 'till', saleId: 'till', sessionId: row.id,
+    payments: [{ id: 'till-cash', method: 'cash', amountMinor: 1000 }] });
+  await db.pos_orders.insert({ ...page(), lateSessionId: 'closed' });
+  const { result } = await start();
+  await waitFor(() => expect(result.current.salesCount).toBe(2));
+  expect((await db.pos_orders.findOne(order.id).exec(true)).sessionId).toBe(row.id);
+  expect(result.current.expected.cash).toBe(11600);
+});
+
 it('start 7 books a failed opening write once on remount', async () => {
   const before = (await db.pos_orders.insert(page())).toMutableJSON(true);
   let attempts = 0;

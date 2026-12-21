@@ -6,7 +6,7 @@ test('E1: adding another Shirt during removal leaves one new Shirt', async ({ pa
   await page.goto('/pos/sale-charges?editor=popover&commit=close');
   const add = page.getByRole('button', { name: 'Add Shirt', exact: true });
   await add.click();
-  await page.getByRole('button', { name: 'Edit total of Shirt' }).click();
+  await page.getByRole('button', { name: /^Shirt, .+, actions$/ }).click();
   const shirts = page.getByTestId('cart-line-row').filter({ has: page.getByText('Shirt', { exact: true }) });
   const original = await shirts.elementHandle();
   await page.evaluate(({ row, button }) => {
@@ -22,7 +22,7 @@ test('E2: Checkout during removal charges only the Mug', async ({ page }) => {
   await page.goto('/pos/sale-charges');
   await page.getByRole('button', { name: 'Add Shirt' }).click();
   await page.getByRole('button', { name: 'Add Mug' }).click();
-  await page.getByRole('button', { name: 'Edit total of Shirt' }).click();
+  await page.getByRole('button', { name: /^Shirt, .+, actions$/ }).click();
   const shirt = page.getByTestId('cart-line-row').filter({ has: page.getByText('Shirt', { exact: true }) });
   const checkout = page.getByRole('button', { name: /^Checkout/ });
   await page.evaluate(({ row, button }) => {
@@ -39,7 +39,7 @@ test('E3: the Shirt stays mounted during the sweep and then goes', async ({ page
   await page.goto('/pos/sale-charges');
   await page.getByRole('button', { name: 'Add Shirt' }).click();
   await page.getByRole('button', { name: 'Add Mug' }).click();
-  await page.getByRole('button', { name: 'Edit total of Shirt' }).click();
+  await page.getByRole('button', { name: /^Shirt, .+, actions$/ }).click();
   const shirt = page.getByTestId('cart-line-row').filter({ has: page.getByText('Shirt', { exact: true }) });
   await shirt.getByTestId('cart-line-remove').click();
   const start = await page.evaluate(() => performance.now());

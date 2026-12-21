@@ -8382,8 +8382,10 @@ interface OrderCreatePayload {
     the sale is marked 'the store total differs'. Only a store read clears the mark, after which the till shows the
     store's figures. The till never completes or prints such a sale from its own total.
   - Ruling E (Front desk, 21 Dec 2026, second ruling on PR 3): "card and gateway legs from the page count in the Z's
-    per-method totals, not in expected cash, like today's card legs." `takingsByMethod` counts them. The stored Z's
-    `payment_methods` does not yet, and no host is wired until it does.
+    per-method totals, not in expected cash, like today's card legs." `takingsByMethod` counts them, and so does the
+    stored Z: `payment_methods` lists each under its own gateway key with its title, and `period_sales_total_minor`
+    includes it. The Z's expected, counted and variance figures leave it out, because no one counts it at the till.
+    The key is escaped as `tax_rates` keys are, since RxDB reads stored fields by dot path.
   - Opening count (Front desk, 21 Dec 2026, fifth ruling on PR 3): with cash held, the opening screen names the amount
     and asks the cashier to put it in the drawer and count everything. The opening float is the count less the held
     cash, and the held cash books as that session's sale, so expected cash equals the count. A count below the held

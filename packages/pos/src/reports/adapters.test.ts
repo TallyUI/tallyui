@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import type { OrderRefundWire, StoreOrder, TaxRounding } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
+import { applyOrderPayRecord } from '../order-pay/apply-record';
 import { finalizeOrder } from '../pos-order/finalize';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
@@ -27,6 +28,34 @@ function finalizedSale(pricesIncludeTax: boolean, rounding?: TaxRounding, charge
   });
   return { order, posOrder };
 }
+
+it('15 reports page cash and card by method', () => {
+  const { posOrder } = finalizedSale(false);
+  const applied = applyOrderPayRecord({
+    ...posOrder, saleId: 'sale', payments: [], totalMinor: 1000, serverRefs: { orderId: '42', totalMinor: 1000 },
+  }, {
+    attemptId: 'attempt', saleId: 'sale', storeOrderId: '42', currency: posOrder.currency, paidAt: posOrder.createdAt,
+    readTotalMinor: 1000, storeTotalMinor: 1000, paidMinor: 1000, drawerMinor: 600,
+    payments: [
+      { id: 'p1', method: 'cod', amountMinor: 600, drawer: true },
+      { id: 'p2', method: 'stripe', title: 'Card (Stripe)', amountMinor: 400, drawer: false },
+    ],
+  }, { openSessionId: posOrder.sessionId });
+  assert(applied.kind === 'applied');
+  expect(reportOrderFromPosOrder(applied.order).payments).toStrictEqual([
+    { method: 'cash:cod', label: 'cod', amountMinor: 600 },
+    { method: 'external:stripe', label: 'stripe', amountMinor: 400 },
+  ]);
+});
+
+it('16 reports earlier store money separately on a reopened order', () => {
+  const report = reportOrderFromPosOrder({ ...finalizedSale(false).posOrder, storeOrderId: '42', totalMinor: 1000, payments: [
+    { id: 'old', storePaymentId: 'store', method: 'external', amountMinor: 500 },
+    { id: 'till', method: 'cash', amountMinor: 500 },
+  ] });
+  expect(report.payments).toStrictEqual([{ method: 'cash', amountMinor: 500 }]);
+  expect(report.paidEarlierMinor).toBe(500);
+});
 
 it('leaves a leg paid back to zero out of report payments and order counts by method', () => {
   const report = reportOrderFromPosOrder({ ...finalizedSale(false).posOrder, totalMinor: 70, payments: [

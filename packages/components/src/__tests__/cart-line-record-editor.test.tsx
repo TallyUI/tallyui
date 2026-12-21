@@ -18,7 +18,7 @@ function addShirt() {
   act(() => sale.add(blue, traits));
 }
 function openEditor(name = 'Shirt') {
-  click(`Edit total of ${name}`);
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name} ?, .+, actions$`) }));
   click(`Edit ${name}`);
 }
 const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
@@ -158,7 +158,7 @@ describe('Cart line record editor', { timeout: 20_000 }, () => {
 
   it('LE1: the strip opens the record with the current name, SKU and regular price', () => {
     addShirt();
-    click('Edit total of Shirt');
+    fireEvent.click(screen.getByRole('button', { name: /^Shirt, .+, actions$/ }));
     fireEvent.click(within(screen.getByTestId('cart-line-strip')).getByRole('button', { name: 'Edit Shirt' }));
     expect(screen.getByRole('group', { name: 'Edit Shirt' })).toBe(editor());
     expect(field('Name').value).toBe('Shirt');

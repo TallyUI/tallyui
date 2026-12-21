@@ -76,9 +76,13 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!closure) return null;
-  const methods = [...new Set([...Object.keys(closure.counted), ...Object.keys(closure.expected)])];
+  const drawerMethods = new Set([...Object.keys(closure.counted), ...Object.keys(closure.expected)]);
   const { cardsToCheck, terminalRefundsOwed, discardedParkedSales, cashiers, transactionCount, movements,
     itemsSold, discountMinor, discountCount, paymentMethods } = closureFigures(closure);
+  const methods = [...drawerMethods];
+  for (const { id, salesMinor, refundsMinor } of paymentMethods) {
+    if (id !== 'cash' && !drawerMethods.has(id) && (salesMinor !== 0 || refundsMinor !== 0)) methods.push(id);
+  }
   const noSaleCount = movements.filter(({ type, voided }) => type === 'no_sale' && !voided).length;
   const ledger = presentation === 'side' ? closureDrawerLedger(closure) : null;
   const approvedByName = closure.breakdowns.approved_by_name;
@@ -198,15 +202,17 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
             )}
             {methods.filter((method) => method !== 'cash').map((method) => {
               const entry = paymentMethods.find(({ id }) => id === method);
-              const countedMinor = closure.counted[method];
+              const inDrawer = drawerMethods.has(method);
+              const name = inDrawer ? undefined : entry?.name;
+              const countedMinor = inDrawer ? closure.counted[method] : undefined;
               const expectedMinor = closure.expected[method] ?? 0;
               const varianceMinor = countedMinor === undefined ? undefined : closure.variance[method] ?? countVariance(countedMinor, expectedMinor);
               return (
                 <View key={method} className="gap-1">
-                  <Text className="text-muted-foreground text-xs font-semibold">{tenderText(method, t)}</Text>
-                  <Text testID={`closure-counted-${method}`} className="min-h-11 tabular-nums">
+                  <Text className="text-muted-foreground text-xs font-semibold">{name ?? tenderText(method, t)}</Text>
+                  {inDrawer && <Text testID={`closure-counted-${method}`} className="min-h-11 tabular-nums">
                     {countedMinor === undefined ? t('closure_panel.not_counted') : t('closure_panel.counted_amount', { amount: formatMoney({ amount: countedMinor, currency }) })}
-                  </Text>
+                  </Text>}
                   {entry && (
                     <Text testID={`closure-sales-${method}`} className="min-h-11 tabular-nums">
                       {t('closure_panel.sales_amount', { amount: formatMoney({ amount: entry.salesMinor, currency }) })}
@@ -221,9 +227,9 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                       })}
                     </Text>
                   )}
-                  <Text testID={`closure-expected-${method}`} className="min-h-11 tabular-nums">
+                  {inDrawer && <Text testID={`closure-expected-${method}`} className="min-h-11 tabular-nums">
                     {t('closure_panel.expected_amount', { amount: formatMoney({ amount: expectedMinor, currency }) })}
-                  </Text>
+                  </Text>}
                   {varianceMinor !== undefined && <Text testID={`closure-variance-${method}`} className="min-h-11 tabular-nums">
                     {varianceText(
                       varianceMinor,

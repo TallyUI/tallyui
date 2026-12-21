@@ -87,7 +87,7 @@ export type LedgerRow = {
 
 /**
  * The ledger rows of these orders' payments. Each payment is captured, and a cash payment's amount is already net of change.
- * A locked store payment (storePaymentId set) is the store's earlier money, not this till's, and is left out (ADR-090 gate 11).
+ * Earlier store money and non-cash page payments stay off the drawer ledger.
  * A payment stamped with the session that took it counts there, else in its order's (S3).
  */
 export function paymentLedgerRows<P extends { id?: string; method: string; amountMinor: number; paidBackMinor?: number; storePaymentId?: string; sessionId?: string }>(
@@ -98,6 +98,16 @@ export function paymentLedgerRows<P extends { id?: string; method: string; amoun
     session_id: payment.sessionId ?? order.sessionId, kind: payment.method === 'cash' ? 'cash' : 'other', method_id: payment.method,
     status: 'captured', amountMinor: payment.amountMinor,
   })));
+}
+
+/** Page takings outside the drawer ledger, in the order's session. */
+export function pagePaymentRows(orders: readonly PosOrder[]): (LedgerRow & { name: string })[] {
+  return orders.flatMap((order) => sentPayments(zCountedPayments(order))
+    .filter((leg) => leg.orderPayAttemptId !== undefined && leg.method !== 'cash')
+    .map((leg) => ({
+      session_id: order.sessionId, kind: 'other', method_id: legMethodId(leg), status: 'captured',
+      amountMinor: leg.amountMinor, name: leg.reference || leg.methodId || leg.method,
+    })));
 }
 
 /** Each uncertain leg belongs to exactly one session: the one it was carried to (to-check part B), else the one that took it. */
@@ -196,8 +206,10 @@ export interface DrawerTerms {
   voids?: number;
   /** Non-cash methods: captured rows minus applied refunds, keyed by method_id. */
   otherTenders: Record<string, DrawerTerm>;
+  /** Non-cash page payments by legMethodId, outside expected and the cashier's count. */
+  pageTenders?: Record<string, DrawerTerm & { name?: string }>;
   /**
-   * Cash sales − cash refunds + Σ other tenders' amounts (v2 `register-panel.tsx:216-219`), with late refunds left out
+   * Cash sales − cash refunds + other tenders + page tenders, with late refunds left out
    * entirely: their non-cash parts are added back, so no late refund changes it (#1537).
    */
   sessionSalesMinor: number;
@@ -214,8 +226,9 @@ export interface DrawerTerms {
  * (made in an earlier session, counted here, #1537) is `lateCashRefunds`, not `cashRefunds`; its other methods are in
  * `otherTenders` as any refund's are. `sessionSalesMinor` leaves late refunds out entirely: their cash is not in
  * `cashRefunds`, and their other methods' amounts, which lower `otherTenders`, are added back.
+ * Non-cash page rows add to `pageTenders` and `sessionSalesMinor` only.
  */
-export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & { toCheckRows?: readonly LedgerRow[]; owedRows?: readonly LedgerRow[] }): DrawerTerms {
+export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & { toCheckRows?: readonly LedgerRow[]; owedRows?: readonly LedgerRow[]; pageRows?: readonly (LedgerRow & { name?: string })[] }): DrawerTerms {
   const { session, movements, ledgerRowsBySession, refunds } = input;
   const term = (): DrawerTerm => ({ amountMinor: 0, count: 0 });
   const add = (target: DrawerTerm, amountMinor: number) => {
@@ -258,6 +271,15 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
       }
     }
   }
+  const page = new Map<string, DrawerTerm & { name?: string }>();
+  let pageMinor = 0;
+  for (const row of input.pageRows ?? []) {
+    if (row.session_id !== session.id || row.status !== 'captured') continue;
+    const tender = page.get(row.method_id) ?? term();
+    add(tender, row.amountMinor);
+    page.set(row.method_id, { ...tender, name: row.name });
+    pageMinor += row.amountMinor;
+  }
   const otherTenders = Object.fromEntries(others);
   const otherMinor = Object.values(otherTenders).reduce((sum, row) => sum + row.amountMinor, 0);
   return {
@@ -265,7 +287,8 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
     terminalRefundsOwed,
     voids: standingVoids,
     floatMinor: session.countedFloatMinor, cashSales, cashRefunds, lateCashRefunds, paidIn, paidOut, noSales, otherTenders,
-    sessionSalesMinor: cashSales.amountMinor - cashRefunds.amountMinor + otherMinor + lateOtherMinor,
+    ...(page.size ? { pageTenders: Object.fromEntries(page) } : {}),
+    sessionSalesMinor: cashSales.amountMinor - cashRefunds.amountMinor + otherMinor + lateOtherMinor + pageMinor,
     expected: deriveExpected(input),
   };
 }
@@ -274,17 +297,15 @@ type TillLeg = { id?: string; method: string; methodId?: string; amountMinor: nu
 type TillOrder = { sessionId?: string; payments: readonly TillLeg[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state' | 'legs'> };
 
 /**
- * Takings per payment method for one session, for the closure sheet: this till's captured payments (`countedTillPayments`) in
+ * Takings per payment method for one session, for the closure sheet: captured till and page payments (`zCountedPayments`) in
  * `sessionId`: a payment's own session, else its order's (S3), keyed by `legMethodId`'s kind plus id (`external:stripe`), with the number of
- * payments behind each. Local only, never synced: register rows and payloads keep `method_id: payment.method` (#256, ADR-070
- * decision 1). A leg with no methodId keys exactly as deriveDrawerTerms does (`cash` or its method); the figures sum to
- * deriveDrawerTerms' cash sales plus other tenders for the same orders. `extra` adds taken legs no order holds yet (S3: a
+ * payments behind each. Drawer ledger rows keep `method_id: payment.method` (#256, ADR-070 decision 1).
+ * Non-cash page rows keep the full key, escaped on the stored Z. The figures sum to
+ * deriveDrawerTerms' cash sales plus other and page tenders before refunds. `extra` adds taken legs no order holds yet (S3: a
  * parked draft's `parkedTakenLegs`, the live sale's `registerView().takenLegs`), each counted only in its own `sessionId`; they are legs,
  * not `LedgerRow`s, because a row keeps no `methodId` to key by. Refunds and movements are not here: they are keyed
  * by the wire method. The map has no prototype, so a platform id such as `__proto__` or `toString` is a key like any other.
  * A leg paid back to 0 (uvp, ruling Q6) is not taken, as in deriveDrawerTerms.
- * A page leg that is not drawer cash (ruling E, 21 Dec 2026) is counted here but not in `deriveDrawerTerms`,
- * so for such orders the figures exceed cash sales plus other tenders by those legs.
  */
 export function takingsByMethod(
   orders: readonly TillOrder[], sessionId: string, extra: readonly TillLeg[] = [],

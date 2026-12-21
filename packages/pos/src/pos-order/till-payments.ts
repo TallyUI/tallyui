@@ -3,9 +3,14 @@ import { adminRejected } from './admin-rejected';
 import { discardedWithPayBack } from './pay-back';
 import type { PosOrderStoreSettlement } from './types';
 
-/** The payments this till took: a locked store payment (storePaymentId set) is the store's earlier money (ADR-090 gate 11). */
+/** The payments this till took directly, excluding both earlier store money and the pay page. */
 export function tillPayments<P extends { storePaymentId?: string }>(payments: readonly P[]): P[] {
   return payments.filter((payment) => payment.storePaymentId === undefined);
+}
+
+/** Every leg taken for this sale on the till or its pay page, excluding earlier store money. */
+export function salePayments<P extends { storePaymentId?: string; orderPayAttemptId?: string }>(payments: readonly P[]): P[] {
+  return payments.filter((leg) => leg.storePaymentId === undefined || leg.orderPayAttemptId !== undefined);
 }
 
 export function settledAwayOnStore(order: { storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state'> }): boolean {
@@ -45,10 +50,10 @@ type CountedLeg = Parameters<typeof countedTillPayments>[0]['payments'][number] 
 
 /** Till and page legs for the Z's per-method totals. Page legs carry no session and count in the order's. */
 export function zCountedPayments<P extends CountedLeg>(order: Parameters<typeof countedTillPayments<P>>[0]): P[] {
-  return countedPayments(order, order.payments.filter((leg) => leg.storePaymentId === undefined || leg.orderPayAttemptId !== undefined));
+  return countedPayments(order, salePayments(order.payments));
 }
 
-/** The same without the page's card and gateway legs: what expected cash and the ledger rows count. */
+/** Drawer ledger and expected tenders include page cash. Page cards and gateways count separately in sales. */
 export function drawerCountedPayments<P extends CountedLeg>(order: Parameters<typeof countedTillPayments<P>>[0]): P[] {
   return zCountedPayments(order).filter((leg) => leg.orderPayAttemptId === undefined || leg.method === 'cash');
 }
