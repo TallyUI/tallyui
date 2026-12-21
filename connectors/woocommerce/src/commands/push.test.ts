@@ -181,6 +181,8 @@ describe('wooOrderPay.push', () => {
     for (const input of [{ pushId, recordId }, { ...request, pushId: 'bad' }, { ...request, recordId: uuid(7) },
       { ...request, recordId: 'bad', envelope: { ...envelope, payload: { ...envelope.payload, clientOrderId: 'bad' } } },
       { ...request, pushId: recordId }, { ...request, pushId: envelope.id }, { ...request, envelope: paid },
+      { ...request, pushId: '019965af-0000-8000-8000-000000000001' },
+      { pushId: '019965af-0000-8000-8000-000000000001', recordId, adoptOnly: true as const },
       { pushId, recordId: 'bad', adoptOnly: true as const }]) {
       expect(await push(input)).toMatchObject(invalid);
     }

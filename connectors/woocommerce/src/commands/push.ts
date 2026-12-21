@@ -8,6 +8,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function wooPushOrder(context: SyncContext, request: OrderPushRequest): Promise<OrderPushResult> {
   const { pushId, recordId, envelope, adoptOnly } = request;
   if (!UUID.test(pushId) || !UUID.test(recordId) || pushId === recordId
+    // The read's mutation id is pushId with version nibble 8 and must never equal the create's.
+    || pushId.charAt(14) === '8'
     || (!adoptOnly && (!envelope || envelope.payload.clientOrderId !== recordId || envelope.payload.payments.length !== 0 || pushId === envelope.id))) {
     return { kind: 'refused', code: 'invalid_payload', message: "The push needs distinct UUIDs and the sale's unpaid order." };
   }
