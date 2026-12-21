@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View, Text, Pressable, Animated, Dimensions, Platform } from 'react-native';
+import { View, Text, Pressable, Animated, Dimensions, Platform, ScrollView } from 'react-native';
 import { Dialog as DialogPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { MinTargetBand } from '../../scale/min-target';
@@ -30,7 +30,7 @@ DialogOverlay.displayName = 'DialogOverlay';
 /** Where the content sits: centred (the default; a full-screen flex wrapper centres it, as in v2), or a full-height sheet on the left or right edge, full width on a phone. */
 // WCPOS v2's dialog surface is bg-card.
 const SIDE_CLASS = {
-  center: 'z-50 w-full max-w-lg gap-4 rounded-lg border border-border bg-card p-6 shadow-lg',
+  center: 'z-50 w-full max-w-lg max-h-full gap-4 rounded-lg border border-border bg-card p-6 shadow-lg',
   // v2's left sheets (Add Fee, Add Discount: fee.jpg, coupon.jpg) sit their title, body and footer 16 px in.
   left: 'fixed left-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-r border-border bg-card p-4 shadow-lg',
   right: 'fixed right-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-l border-border bg-card p-6 shadow-lg',
@@ -140,6 +140,17 @@ function DialogHeader({ className, ...props }: React.ComponentPropsWithoutRef<ty
   );
 }
 
+/** v2's DialogBody scrolls between the title and a footer. */
+function DialogBody({ className, contentContainerClassName, ...props }: React.ComponentPropsWithoutRef<typeof ScrollView>) {
+  return (
+    <ScrollView
+      className={cn('-mx-1 -my-1 grow-0 shrink', className)}
+      contentContainerClassName={cn('gap-4 px-1 py-1', contentContainerClassName)}
+      {...props}
+    />
+  );
+}
+
 function DialogFooter({ className, bordered = false, ...props }: React.ComponentPropsWithoutRef<typeof View> & {
   /** v2's dialog chrome: a top divider above the actions; opt-in so existing dialogs are unchanged (desk ruling 18 Nov). */
   bordered?: boolean;
@@ -187,6 +198,7 @@ export {
   DialogOverlay,
   DialogContent,
   DialogHeader,
+  DialogBody,
   DialogFooter,
   DialogTitle,
   DialogDescription,
