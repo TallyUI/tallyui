@@ -1123,7 +1123,7 @@ describe('Price column', () => {
   });
 
   it('P8: the header reads Product, Price, Qty, Refund Qty, Refund Amount, Restock', () => {
-    renderForm();
+    renderForm({ lineLayout: 'table' });
     const header = screen.getByText('Product').parentElement!;
     expect(Array.from(header.children, (cell) => cell.textContent))
       .toStrictEqual(['Product', 'Price', 'Qty', 'Refund Qty', 'Refund Amount', 'Restock']);
@@ -1132,7 +1132,7 @@ describe('Price column', () => {
 
 describe('head, total and footer ink (REFUND-HEAD-CAPTION)', () => {
   it('RH1: draws the six column heads as captions above a hairline', () => {
-    renderForm();
+    renderForm({ lineLayout: 'table' });
     const head = screen.getByText('Product').parentElement!;
     expect(renderedClasses(head)).toEqual(expect.arrayContaining(['border-b', 'border-border', 'pb-2']));
     for (const label of ['Product', 'Price', 'Qty', 'Refund Qty', 'Refund Amount', 'Restock']) {

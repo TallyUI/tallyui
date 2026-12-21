@@ -81,7 +81,8 @@ function renderForm(overrides: Partial<RefundFormProps> = {}) {
 }
 
 it('translates the headings, fields and shipping limit', () => {
-  renderForm({ refundableShippingMinor: 500 });
+  // jsdom's window is 0x0, a phone, whose stacked lines have no column headers; the headers are the table's.
+  renderForm({ refundableShippingMinor: 500, lineLayout: 'table' });
   for (const label of ['Produit', 'Prix', 'Qté', 'Qté à rembourser', 'Montant à rembourser', 'Remettre en stock',
     'Montant total', 'Déjà remboursé', 'Livraison', 'Ajustement', 'Motif', 'Un signe moins déduit le montant du remboursement.']) {
     expect(screen.getByText(label)).toBeTruthy();
