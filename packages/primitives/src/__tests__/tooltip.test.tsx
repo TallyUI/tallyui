@@ -100,6 +100,36 @@ describe('Tooltip', () => {
     expect(screen.queryByTestId('dialog-content')).toBeNull();
   });
 
+  it('TE5: onEscapeKeyDown runs on Escape, and preventDefault keeps the tooltip open', () => {
+    const spy = vi.fn((event: KeyboardEvent) => event.preventDefault());
+    render(
+      <>
+        <PortalHost />
+        <Tooltip.Root defaultOpen>
+          <Tooltip.Portal>
+            <Tooltip.Content testID="content" onEscapeKeyDown={spy} />
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      </>
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('content')).toBeTruthy();
+  });
+
+  it('TE6: Escape cancels a hover delay scheduled while focus held the tooltip open', () => {
+    vi.useFakeTimers();
+    renderTooltip({ delayDuration: 300 });
+    const trigger = screen.getByTestId('trigger');
+    fireEvent.focus(trigger);
+    expect(screen.getByTestId('content')).toBeTruthy();
+    hover(trigger);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+    advance(1000);
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
   it('hover opens after delayDuration, not before', () => {
     vi.useFakeTimers();
     renderTooltip({ delayDuration: 300 });

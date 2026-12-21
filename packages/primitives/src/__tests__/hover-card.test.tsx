@@ -59,6 +59,23 @@ describe('HoverCard', () => {
     expect(screen.queryByTestId('dialog-content')).toBeNull();
   });
 
+  it('HE3: onEscapeKeyDown runs on Escape, and preventDefault keeps the hover card open', () => {
+    const spy = vi.fn((event: KeyboardEvent) => event.preventDefault());
+    render(
+      <>
+        <PortalHost />
+        <HoverCard.Root defaultOpen>
+          <HoverCard.Portal>
+            <HoverCard.Content testID="content" onEscapeKeyDown={spy} />
+          </HoverCard.Portal>
+        </HoverCard.Root>
+      </>
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('content')).toBeTruthy();
+  });
+
   it('content rendered when open', () => {
     renderHoverCard({ defaultOpen: true });
     expect(screen.getByTestId('content')).toBeTruthy();

@@ -144,6 +144,11 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
   // A hover delay still pending at unmount must not open, or report opening, a gone tooltip.
   React.useEffect(() => clearDelay, [clearDelay]);
 
+  // Escape or any other close cancels a pending hover delay.
+  React.useEffect(() => {
+    if (!open) clearDelay();
+  }, [open, clearDelay]);
+
   const augmentedRef = useAugmentedRef<View>({
     ref,
     methods: {
@@ -356,6 +361,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     insets,
     style,
     disablePositioningStyle,
+    onEscapeKeyDown,
     onLayout: onLayoutProp,
     ...props
   },
@@ -371,7 +377,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     setContentLayout(null);
     onOpenChange(false);
   };
-  useEscapeDismiss(open, close, undefined, undefined, true);
+  useEscapeDismiss(open, close, onEscapeKeyDown, undefined, true);
 
   const positionStyle = useRelativePosition({
     align,

@@ -208,6 +208,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     insets,
     style,
     disablePositioningStyle,
+    onEscapeKeyDown,
     onLayout: onLayoutProp,
     ...props
   },
@@ -223,7 +224,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     setContentLayout(null);
     onOpenChange(false);
   };
-  useEscapeDismiss(open, close, undefined, undefined, true);
+  useEscapeDismiss(open, close, onEscapeKeyDown, undefined, true);
 
   const positionStyle = useRelativePosition({
     align,
