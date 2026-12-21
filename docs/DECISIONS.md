@@ -5934,6 +5934,16 @@ interface OrderCreatePayload {
       total, which `found` would hold for good. Such a connector needs another comparison before it gets a read.
   - No schema change: the statuses are those of amendment 1.
 
+- **Amendment 7 (2026-12-22): a store says which refunded methods were paid on its own page.**
+  - A till without the order cannot tell a gateway key such as `external` from a till tender. A connector whose
+    store takes payments on its own page must send `OrderRefundResult.pageMethods` for every page payment it refunds.
+    Each entry uses the corresponding `byMethod` key and gives the gateway's `methodId`, its display `name` and
+    a boolean `cash` that is true when the money went into the till's drawer. Amounts stay in `byMethod`.
+  - Local page legs decide first. Only when no matching order has a page leg does the till use `pageMethods`.
+    Page cash lowers drawer cash and other page refunds appear on the gateway's own Z line. The `cash` key always
+    means drawer cash. Without a page entry the till reads the key as a till tender as before.
+  - No connector sends this field yet. TallyUI#3058 stays open until the WooCommerce refund write sends it.
+
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
 - **Date:** 2026-10-14 · **Status:** Accepted (front desk ruling, 2026-10-14) · **Amended by ADR-090:** decision 5,

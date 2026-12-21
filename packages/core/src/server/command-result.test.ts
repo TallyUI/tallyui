@@ -10,6 +10,7 @@ const warnings = [
 const applied = { id: 'command_123', status: 'applied', serverRefs, warnings }
 const rejected = { id: 'command_123', status: 'rejected', error: { code: 'invalid', message: '' } }
 const refundEntry = { id: 'refund-1', paymentId: 'payment-1', totalMinor: 700, state: 'Settled' }
+const pageCard = { methodId: 'stripe', name: 'Card (Stripe)', cash: false }
 const refund = { totalMinor: 1200, byMethod: { cash: 700, external: 500 }, refunds: [
   refundEntry, { ...refundEntry, id: 'refund-2', paymentId: 'payment-2', totalMinor: 500 },
 ] }
@@ -128,6 +129,28 @@ it('parses an applied refund without serverRefs and drops undeclared refund fiel
   expect(parsed.refunds[0]).not.toBe(refundEntry)
 })
 
+it('copies page methods and keeps only the declared fields', () => {
+  const cash = { methodId: 'cod', name: 'Cash on delivery', cash: true }
+  const pageMethods = { external: { ...pageCard, extra: true }, cash }
+  const parsed = parseCommandResult({ ...applied, refund: { ...refund, pageMethods } }).refund!
+  expect(parsed).toStrictEqual({ ...refund, pageMethods: { external: pageCard, cash } })
+  expect(parsed.pageMethods).not.toBe(pageMethods)
+  expect(parsed.pageMethods?.external).not.toBe(pageMethods.external)
+  expect(parsed.pageMethods?.cash).not.toBe(cash)
+})
+
+it('leaves pageMethods absent when the store sends none', () => {
+  expect(parseCommandResult({ ...applied, refund }).refund).not.toHaveProperty('pageMethods')
+})
+
+it('keeps __proto__ as an own page method key', () => {
+  const byMethod = JSON.parse('{"__proto__":1200}')
+  const pageMethods = JSON.parse('{"__proto__":{"methodId":"stripe","name":"Card (Stripe)","cash":false}}')
+  const parsed = parseCommandResult({ ...applied, refund: { ...refund, byMethod, pageMethods } }).refund!
+  expect(Object.hasOwn(parsed.pageMethods!, '__proto__')).toBe(true)
+  expect(parsed.pageMethods!['__proto__']).toStrictEqual(pageCard)
+})
+
 it('P1: keeps own payment alongside the till tender', () => {
   const value = { id: 'c', status: 'applied', refund: { ...refund, byMethod: { cash: 700 }, ownPaymentMinor: 500 } }
   expect(parseCommandResult(value)).toStrictEqual(value)
@@ -194,6 +217,20 @@ it.each([
   ['refund.byMethod.cash', { ...refund, byMethod: { cash: Number.MAX_SAFE_INTEGER + 1 } }],
   ['refund.byMethod.cash', { ...refund, byMethod: { cash: '1200' } }],
   ['refund.byMethod', { ...refund, byMethod: { cash: 1201 } }],
+  ['refund.pageMethods', { ...refund, pageMethods: null }],
+  ['refund.pageMethods', { ...refund, pageMethods: [] }],
+  ['refund.pageMethods', { ...refund, pageMethods: new Date() }],
+  ['refund.pageMethods.stripe', { ...refund, pageMethods: { stripe: pageCard } }],
+  ['refund.pageMethods.toString', { ...refund, pageMethods: { toString: pageCard } }],
+  ['refund.pageMethods.external', { ...refund, pageMethods: { external: null } }],
+  ['refund.pageMethods.external', { ...refund, pageMethods: { external: Object.assign([], pageCard) } }],
+  ['refund.pageMethods.external', { ...refund, pageMethods: { external: Object.assign(new Date(), pageCard) } }],
+  ['refund.pageMethods.external', { ...refund, pageMethods: { external: { ...pageCard, methodId: ['stripe'] } } }],
+  ['refund.pageMethods.external', { ...refund, pageMethods: { external: { ...pageCard, methodId: '' } } }],
+  ['refund.pageMethods.external', { ...refund, pageMethods: { external: { ...pageCard, name: ['Card'] } } }],
+  ['refund.pageMethods.external', { ...refund, pageMethods: { external: { ...pageCard, name: '' } } }],
+  ['refund.pageMethods.external', { ...refund, pageMethods: { external: { ...pageCard, cash: 'false' } } }],
+  ['refund.pageMethods.external', { ...refund, pageMethods: { external: { methodId: 'stripe', name: 'Card' } } }],
   ['refund.refunds', { ...refund, refunds: [] }],
   ['refund.refunds', { totalMinor: 0, byMethod: { cash: 0 }, refunds: [] }],
   ['refund.refunds', { totalMinor: 118, byMethod: { cash: 118 }, refunds: [] }],

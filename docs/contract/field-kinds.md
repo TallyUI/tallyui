@@ -988,6 +988,7 @@ empty only for a stock-only return: `totalMinor` 0 and `byMethod` `{}`;
 any money needs at least one refund (`parseCommandResult`,
 `docs/DECISIONS.md:5540–5548`, #1330). A store may add `ownPaymentMinor`, the part refunded to a payment it took itself
 outside every till tender; `byMethod` plus `ownPaymentMinor` then sum to `totalMinor`, drawer figures never count it (#1914), and the Z counts only the till's share of its tax (#1916).
+For every refunded payment made on the store's own page, the connector must send its `methodId`, `name` and `cash` flag (true for drawer cash) in `pageMethods` under the same key as its amount in `byMethod` (ADR-080 amendment 7).
 
 ### Amounts
 

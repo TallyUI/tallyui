@@ -196,6 +196,12 @@ it('R1: converts both ordered splits to the same ISO total', () => {
   expect(parseCommandResult(result)).toStrictEqual(result);
 });
 
+it('keeps page methods when converting refund amounts to ISO units', () => {
+  const pageMethods = { card: { methodId: 'stripe', name: 'Card (Stripe)', cash: false } };
+  const result = vendureRefundResultToIso({ ...applied, refund: { ...refund, pageMethods } }, jpy);
+  expect(result.refund).toMatchObject({ byMethod: { cash: 100, card: 100 }, pageMethods });
+});
+
 it('R2: assigns the remaining ISO share to the store payment', () => {
   const result = vendureRefundResultToIso({ ...applied, refund: { ...refund, byMethod: { cash: 10049 }, ownPaymentMinor: 9901 } }, jpy);
   expect(result.refund).toMatchObject({ totalMinor: 200, byMethod: { cash: 100 }, ownPaymentMinor: 100 });
