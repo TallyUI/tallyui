@@ -216,7 +216,18 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       Object.fromEntries(fields.map((key) => [`${key}_display`, context.formatMoney(String(values[key] ?? ''))])),
     ) as T & Record<`${K}_display`, string>;
   const breakdowns = (row.breakdowns ?? {}) as Values;
-  const { cardsToCheck, terminalRefundsOwed, cashiers, discardedParkedSales } = closureFigures({ breakdowns });
+  const { cardsToCheck, terminalRefundsOwed, heldCashNotInSales, heldOutSales, varianceNote, cashiers, discardedParkedSales } = closureFigures({ breakdowns });
+  const held_out_sales = heldOutSales.map((sale) => money({
+    name: context.i18n.held_out_sale, sale_id: sale.saleId, store_order_id: sale.storeOrderId ?? '',
+    amount: minorToDecimal(sale.amountMinor, context.exponent), cash: minorToDecimal(sale.cashMinor, context.exponent),
+    confirmed_by_name: sale.confirmedByName || sale.confirmedBy || '', confirmed_at: formatClosureDate(sale.confirmedAt, context),
+  }, ['amount', 'cash']));
+  const note = [varianceNote, ...held_out_sales.map(({ amount_display, store_order_id, confirmed_by_name, confirmed_at }) => {
+    const order = store_order_id ? ` (store order ${store_order_id})` : '';
+    const by = confirmed_by_name ? ` by ${confirmed_by_name},` : '';
+    return `One sale of ${amount_display}${order}, paid on the store's page, was held out of this close because it could not be added to this session. ` +
+      `Confirmed${by} ${confirmed_at.datetime}. It is added to the next session.`;
+  })].filter(Boolean).join(' ');
   const labels: Values = {
     opened_by_name: '', closed_by_name: '', approved_by_name: '',
     ...Object.fromEntries(Object.entries(breakdowns).filter(([key]) => key.endsWith('_name'))),
@@ -262,6 +273,8 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       ...(breakdowns.tax_includes_store_paid === true ? { tax_store_paid_note: TAX_STORE_PAID_NOTE } : {}),
       ...(breakdowns.refunds_tax_partial === true ? { refund_tax_note: REFUND_TAX_NOTE } : {}),
       ...money(row, ['period_sales_total', 'period_refunds_total', 'perpetual_sales_total', 'perpetual_refunds_total', 'unsynced_total']),
+      ...(held_out_sales.length ? { has_held_out_sales: true, held_out_sales } : {}),
+      ...(note ? { has_variance_note: true } : {}),
       ...(breakdowns.cash_rounding !== undefined
         ? { cash_rounding: money({ name: context.i18n.cash_rounding, amount: breakdowns.cash_rounding }, ['amount']) } : {}),
       ...(breakdowns.refunds_tax_unassigned !== undefined
@@ -274,6 +287,10 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       ...(terminalRefundsOwed ? { has_terminal_refunds_owed: true,
         terminal_refunds_owed: money({ name: context.i18n.terminal_refunds_owed, count: terminalRefundsOwed.count,
           amount: minorToDecimal(terminalRefundsOwed.amountMinor, context.exponent) }, ['amount']),
+      } : {}),
+      ...(heldCashNotInSales ? { has_held_cash_not_in_sales: true,
+        held_cash_not_in_sales: money({ name: context.i18n.held_cash_not_in_sales, order_ids: heldCashNotInSales.orderIds,
+          amount: minorToDecimal(heldCashNotInSales.amountMinor, context.exponent) }, ['amount']),
       } : {}),
       // #1537: late refunds paid out from this drawer, each its own line, and the note saying why they stand apart.
       ...(lateRefunds.length > 0 ? {
@@ -308,6 +325,7 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       tenders,
       breakdowns: {
         ...breakdowns,
+        ...(note ? { variance_note: note } : {}),
         labels,
         payment_methods: Object.entries(methods).map(([entryKey, value]) => {
           const method = value.method ?? entryKey;

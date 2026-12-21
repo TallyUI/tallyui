@@ -13,6 +13,7 @@ export type OrderStatus =
   | 'processing'
   | 'completed'
   | 'refunded'
+  | 'partially-refunded'
   | 'cancelled'
   | 'canceled'
   | 'on-hold'
@@ -32,6 +33,7 @@ type Tone = NonNullable<StatusBadgeProps['variant']>;
 const STATUS_CONFIG: Record<OrderStatus, { labelKey: string; tone: Tone }> = {
   pending: { labelKey: 'order_status.pending', tone: 'warning' }, processing: { labelKey: 'order_status.processing', tone: 'info' },
   completed: { labelKey: 'order_status.completed', tone: 'ok' }, refunded: { labelKey: 'order_status.refunded', tone: 'muted' },
+  'partially-refunded': { labelKey: 'order_status.partially_refunded', tone: 'warning' },
   cancelled: { labelKey: 'order_status.cancelled', tone: 'muted' }, canceled: { labelKey: 'order_status.cancelled', tone: 'muted' },
   'on-hold': { labelKey: 'order_status.on_hold', tone: 'warning' }, failed: { labelKey: 'order_status.failed', tone: 'bad' },
   'pos-open': { labelKey: 'order_status.pos_open', tone: 'info' }, 'pos-partial': { labelKey: 'order_status.pos_partial', tone: 'warning' },

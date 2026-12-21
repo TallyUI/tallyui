@@ -11,6 +11,7 @@ const fr = { fr: {
   'order_status.processing': 'En cours',
   'order_status.completed': 'Terminée',
   'order_status.refunded': 'Remboursée',
+  'order_status.partially_refunded': 'Partiellement remboursée',
   'order_status.cancelled': 'Annulée',
   'order_status.on_hold': 'En pause',
   'order_status.failed': 'Échouée',
@@ -51,6 +52,7 @@ afterEach(cleanup);
 describe('French order status and column copy', () => {
   it.each([
     ['completed', 'Terminée'], ['canceled', 'Annulée'], ['cancelled', 'Annulée'],
+    ['partially-refunded', 'Partiellement remboursée'],
     ['on-hold', 'En pause'], ['checkout-draft', 'Brouillon'], ['wc-custom', 'wc-custom'],
   ])('shows the badge label for %s', (status, label) => {
     render(<I18nProvider locale="fr" resources={fr}><OrderStatusBadge status={status as OrderStatus} /></I18nProvider>);

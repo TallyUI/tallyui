@@ -60,6 +60,7 @@ describe('OrderStatusBadge', () => {
     ['pos-open', 'POS open', 'bg-info'],
     ['pos-partial', 'POS partial', 'bg-warning'],
     ['refunded', 'Refunded', 'bg-muted-foreground'],
+    ['partially-refunded', 'Partially refunded', 'bg-warning'],
     ['trash', 'Trash', 'bg-muted-foreground'],
     ['checkout-draft', 'Draft', 'bg-primary'],
   ] as const)('renders v2\'s label and tone for %s', (status, label, dot) => {

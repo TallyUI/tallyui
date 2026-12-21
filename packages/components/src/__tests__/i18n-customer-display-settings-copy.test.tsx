@@ -30,6 +30,9 @@ const fr = { fr: {
   'customer_display_settings.forget_description': 'Un nouveau code sera nécessaire pour associer cet écran à nouveau.',
   'customer_display_settings.pair_a_display': 'Associer un écran',
   'customer_display_settings.enter_code': 'Saisissez ce code sur l’écran. Expire à {time}.',
+  'customer_display_settings.enter_code_minutes_one': 'Saisissez ce code sur l’écran. Il expire dans {count} minute.',
+  'customer_display_settings.enter_code_minutes_other': 'Saisissez ce code sur l’écran. Il expire dans {count} minutes.',
+  'customer_display_settings.enter_code_soon': 'Saisissez ce code sur l’écran. Il expire dans moins d’une minute.',
   'customer_display_settings.waiting_for_display': 'En attente d’un écran…',
   'customer_display_settings.claims_hint': 'Saisissez le code affiché sur votre écran. Si un écran inconnu demande à s’associer, refusez.',
   'customer_display_settings.wants_to_pair': '{name} veut s’associer. Saisissez le code de vérification affiché.',
@@ -115,6 +118,16 @@ describe('CustomerDisplaySettings in French', () => {
     expect(screen.getByText('Saisissez ce code sur l’écran. Expire à 10:05.')).toBeTruthy();
     expect(screen.getByText('En attente d’un écran…')).toBeTruthy();
     expect(text('pairing-cancel')).toBe('Annuler');
+  });
+
+  it.each([
+    [90, 'Il expire dans 2 minutes.'],
+    [60, 'Il expire dans 1 minute.'],
+    [59, 'Il expire dans moins d’une minute.'],
+  ] as const)('translates the default expiry with %i seconds left', (seconds, sentence) => {
+    vi.useFakeTimers({ now: Date.parse('2026-11-11T10:05:00Z') - seconds * 1000, toFake: ['Date'] });
+    show({ phase: codePhase(), formatTime: undefined });
+    expect(screen.getByText(`Saisissez ce code sur l’écran. ${sentence}`)).toBeTruthy();
   });
 
   it('translates the claim, accessible input label, actions and mismatch notice', () => {
