@@ -6232,7 +6232,8 @@ interface OrderCreatePayload {
        gate and return `approvedBy` with the caught error as `storeUnreachable`. Only an error `neutralFailureClass`
        calls `'offline'` lets the close go without proof. The store refuses it `register_approval_required`, and
        decision 7 asks again once the till is live. A client-only signal cannot prove the store was unreachable,
-       so the store stays the authority.
+       so the store stays the authority. The host still returns `approvedVariance`, so a sale or a movement that
+       lands after the manager's approval asks again.
      - **Under the threshold,** an `approval` the app passes is still sent. The store verifies and records it (ADR 0023,
        line 112).
      - **A resumed close** (the stored session is already closed) is not gated again, as today.

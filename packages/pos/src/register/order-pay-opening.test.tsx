@@ -469,6 +469,8 @@ describe('leaving a sale out after the store applied the open', () => {
     await act(async () => {
       const z = await next.result.current.actions.closeSession({ counted });
       expect(z.order_ids).toStrictEqual(['local']);
+      expect(z.expected.cash).toBe(10600);
+      expect(z.variance.cash).toBe(0);
     });
     const closures = await readFresh(db.closures, { selector: {} });
     expect(closures).toHaveLength(2);

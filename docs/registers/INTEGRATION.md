@@ -433,7 +433,9 @@ take over and supersede are ADR-078.
   threshold needs the store's proof, not `approvedBy` alone. The exception is
   a till that cannot reach the store: when the close's own approval request
   fails with an error `neutralFailureClass` calls `'offline'`, ask your manager
-  gate and return `approvedBy` with that error as `storeUnreachable`. The close
+  gate and return `approvedBy` with that error as `storeUnreachable`. Still
+  return the `approvedVariance` the manager agreed to, so a sale that lands after
+  the approval asks again. The close
   goes without a proof, and `approvalNeeded` asks for one later. Until the store
   applies the closure with its proof, `closureApprovalStatus` is `unverified`
   and the closure sheet shows "Approval not yet verified by the store" beside
