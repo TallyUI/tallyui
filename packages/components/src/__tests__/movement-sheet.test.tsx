@@ -28,6 +28,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   cleanup();
+  Object.assign(dimensions, { width: 1280, height: 800 });
   Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: innerHeight });
   await db.remove();
 });
@@ -195,14 +196,36 @@ const chipIds = () =>
 const reasonInput = () => screen.getByTestId('movement-reason') as HTMLInputElement;
 const pressed = (id: string) => screen.getByTestId(id).getAttribute('aria-pressed');
 
-it("paid out offers v2's reasons as chips", () => {
-  render(
+it.each([
+  [1280, 800, 3],
+  [390, 844, 2],
+])("at %ix%i paid out offers v2's reasons in rows of %i equal cells", (width, height, columns) => {
+  Object.assign(dimensions, { width, height });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: height });
+  const sheet = (reasons?: string[]) => (
     <RegisterHarness db={db}>
-      {(register) => <MovementSheet register={register} type="paid_out" currency="EUR" onOpenChange={vi.fn()} />}
-    </RegisterHarness>,
+      {(register) => <MovementSheet register={register} type="paid_out" reasons={reasons} currency="EUR" onOpenChange={vi.fn()} />}
+    </RegisterHarness>
   );
+  const { rerender } = render(sheet());
   expect(chipIds()).toEqual(['supplier', 'petty-cash', 'bank', 'tips', 'change', 'other'].map((k) => `movement-reason-${k}`));
   expect(screen.getByTestId('movement-reason-petty-cash').textContent).toBe('Petty cash');
+  const rows = screen.getByTestId('movement-reason-chips').children;
+  expect(rows).toHaveLength(6 / columns);
+  for (const row of Array.from(rows)) {
+    expect(renderedClasses(row)).toEqual(expect.arrayContaining(['flex-row', 'gap-2']));
+    expect(row.children).toHaveLength(columns);
+    for (const cell of Array.from(row.children)) {
+      expect(renderedClasses(cell)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1']));
+      expect(cell.childElementCount).toBe(1);
+    }
+  }
+  rerender(sheet(['Supplier', 'Petty cash', 'Bank', 'Tips']));
+  const last = screen.getByTestId('movement-reason-chips').lastElementChild!;
+  expect(last.children).toHaveLength(columns);
+  expect(last.lastElementChild?.childElementCount).toBe(0);
+  expect(renderedClasses(last.lastElementChild!)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1']));
+  expect(last.lastElementChild?.previousElementSibling?.firstElementChild).toBe(screen.getByTestId('movement-reason-other'));
 });
 
 it('a chip fills the reason, a second tap clears it, and the reason records', async () => {

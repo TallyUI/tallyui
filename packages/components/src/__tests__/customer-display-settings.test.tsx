@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { PairingError, PairingPhase, TillDisplayEntry } from '@tallyui/pos';
-import { I18nProvider } from '../i18n';
 import { CustomerDisplaySettings, type CustomerDisplaySettingsProps } from '../settings';
 import { Text } from '../ui/text';
 
@@ -233,16 +232,38 @@ describe('CustomerDisplaySettings', () => {
     expect(onStartPairing).not.toHaveBeenCalled();
   });
 
-  it('formats the code expiry in the app language by default', () => {
-    const phase = codePhase();
-    render(<I18nProvider locale="ar_EG">
-      <CustomerDisplaySettings pairing={{ phase, forgetError: null }} displays={{ status: 'online', displays: [] }} {...makeHandlers()} />
-    </I18nProvider>);
-    const date = new Date('2026-11-11T10:05:00Z');
-    const options = { hour: '2-digit', minute: '2-digit' } as const;
-    const label = screen.getByText(/Expires at/).textContent;
-    expect(label).toBe(`Enter this code on the display. Expires at ${new Intl.DateTimeFormat('ar-EG', options).format(date)}.`);
-    expect(label).not.toContain(new Intl.DateTimeFormat('en', options).format(date));
+  it('shows the remaining time in the muted code panel by default', () => {
+    vi.useFakeTimers({ now, toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const expiresAt = new Date(now + 10 * 60_000).toISOString();
+    show({ phase: { phase: 'code', code: '482913', expiresAt, claims: [] }, formatTime: undefined });
+    const panel = screen.getByTestId('pairing-code-panel');
+    expect(classes(panel)).toContain('bg-muted');
+    expect(panel.contains(screen.getByTestId('pairing-code'))).toBe(true);
+    expect(panel.textContent).toContain('Enter this code on the display. It expires in 10 minutes.');
+    act(() => { vi.advanceTimersByTime(9 * 60_000); });
+    expect(panel.textContent).toContain('It expires in 1 minute.');
+    act(() => { vi.advanceTimersByTime(31_000); });
+    expect(panel.textContent).toContain('It expires in less than a minute.');
+  });
+
+  it('updates the countdown as a code goes from 90 to 70 to 59 seconds left', () => {
+    vi.useFakeTimers({ now, toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const expiresAt = new Date(now + 90_000).toISOString();
+    show({ phase: { phase: 'code', code: '482913', expiresAt, claims: [] }, formatTime: undefined });
+    expect(text('pairing-code-panel')).toContain('It expires in 2 minutes.');
+    act(() => { vi.advanceTimersByTime(20_000); });
+    expect(text('pairing-code-panel')).toContain('It expires in 1 minute.');
+    act(() => { vi.advanceTimersByTime(11_000); });
+    expect(text('pairing-code-panel')).toContain('It expires in less than a minute.');
+  });
+
+  it('reads the clock when a code appears 50 seconds after the page mounted', () => {
+    vi.useFakeTimers({ now, toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const { rerender } = show({ formatTime: undefined });
+    act(() => { vi.advanceTimersByTime(50_000); });
+    const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
+    rerender({ phase: { phase: 'code', code: '482913', expiresAt, claims: [] }, formatTime: undefined });
+    expect(text('pairing-code-panel')).toContain('It expires in 10 minutes.');
   });
 
   it('code shows the code and its expiry from formatTime, waits for a display, and Cancel cancels', () => {
