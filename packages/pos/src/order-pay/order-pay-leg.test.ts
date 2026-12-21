@@ -617,4 +617,74 @@ describe('order-pay leg', () => {
     if (failure !== 'journal') expect(journal.put).not.toHaveBeenCalled();
     expect(frame.show).not.toHaveBeenCalled();
   });
+
+  it("T12 a listener's reconcile during the settle publish does nothing", async () => {
+    const { leg, getOrders, journal, entries } = setup();
+    await leg.open(input);
+    getOrders.mockResolvedValue([paid('pos_cash')]);
+    getOrders.mockResolvedValueOnce([order()]);
+    let reconciled = false;
+    leg.subscribe(state => {
+      if (state.status !== 'not_paid' || reconciled) return;
+      reconciled = true;
+      void leg.reconcile('sale', { tillPayments: [] });
+    });
+    await leg.returned();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reconciled).toBe(true);
+    expect(getOrders).toHaveBeenCalledTimes(1);
+    expect(leg.getState()).toEqual({ status: 'not_paid', attemptId: 'a1' });
+    expect(entries.get('sale')).toMatchObject({ state: 'not_paid' });
+    expect(journal.put).not.toHaveBeenCalledWith(expect.objectContaining({ state: 'paid' }));
+  });
+
+  it('T13 a disposed leg ignores its pending journal read', async () => {
+    const { leg, journal, getOrders } = setup();
+    let answer!: (value: OrderPayJournalEntry | undefined) => void;
+    journal.get.mockImplementationOnce(() => new Promise(resolve => {
+      answer = resolve;
+    }));
+    const r = leg.reconcile('sale', { tillPayments: [] });
+    leg.dispose();
+    answer(entry);
+    await r;
+    expect(getOrders).not.toHaveBeenCalled();
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(leg.getState()).toEqual({ status: 'idle' });
+  });
+
+  it.each(['poll', 'confirm'] as const)('T14 a disposed leg ignores a pending paid read: %s', async via => {
+    const { leg, getOrders, states, journal } = setup(paid('pos_cash'));
+    await leg.open(input);
+    let answer!: (orders: StoreOrder[]) => void;
+    getOrders.mockImplementationOnce(() => new Promise(resolve => {
+      answer = resolve;
+    }));
+    const started = via === 'poll' ? leg.bridgePaid() : leg.returned();
+    expect(getOrders).toHaveBeenCalledTimes(1);
+    leg.dispose();
+    answer([paid('pos_cash')]);
+    await started;
+    expect(states.some(state => state.status === 'paid')).toBe(false);
+    expect(journal.put).not.toHaveBeenCalledWith(expect.objectContaining({ state: 'paid' }));
+  });
+
+  it('T15 a leg disposed while opening writes nothing more', async () => {
+    const { leg, read, journal, frame } = setup();
+    let answer!: (reading: OrderPayReading) => void;
+    const reading = new Promise<void>(started => {
+      read.mockImplementationOnce(() => new Promise(resolve => {
+        answer = resolve;
+        started();
+      }));
+    });
+    const opening = leg.open(input);
+    await reading;
+    leg.dispose();
+    answer(payable);
+    await opening;
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(frame.show).not.toHaveBeenCalled();
+    expect(leg.getState()).toEqual({ status: 'reading', attemptId: 'a1' });
+  });
 });

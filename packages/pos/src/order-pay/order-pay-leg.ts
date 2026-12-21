@@ -68,6 +68,7 @@ export interface OrderPayLegDeps {
   now: () => string;
 }
 export interface OrderPayOpenInput extends Omit<OrderPayGateInput, 'journalEntry'> { saleId: string; storeOrderId: string }
+/** One live leg per sale: dispose the old leg before making another for the same sale. */
 export interface OrderPayLeg {
   getState(): OrderPayLegState;
   subscribe(listener: (state: OrderPayLegState) => void): () => void;
@@ -91,6 +92,8 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let deadline: number;
   let polling: Promise<void> | undefined;
+  // A disposed leg does no further work, so a replacement leg for the same sale owns the journal.
+  let disposed = false;
 
   function setState(next: OrderPayLegState) {
     state = next;
@@ -103,20 +106,24 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
   }
 
   async function settle(next: Extract<OrderPayLegState, { status: 'paid' | 'not_paid' | 'check_order' }>) {
-    if ((state.status !== 'open' && state.status !== 'confirming') || state.attemptId !== next.attemptId) return;
+    if ((state.status !== 'open' && state.status !== 'confirming') || state.attemptId !== next.attemptId || disposed) return;
     stopPoll();
     if (state.status === 'open') deps.frame.close();
     const { record: _record, checkReason: _reason, ...attempt } = entry;
-    setState(next);
     writing++;
     try {
-      await deps.journal.put({
-        ...attempt, state: next.status, updatedAt: deps.now(),
-        ...(next.status === 'paid' && { record: next.record }),
-        ...(next.status === 'check_order' && { checkReason: next.reason }),
-      });
-    } catch {
-      // The store's answer stands even if the journal write fails.
+      setState(next);
+      try {
+        if (!disposed) {
+          await deps.journal.put({
+            ...attempt, state: next.status, updatedAt: deps.now(),
+            ...(next.status === 'paid' && { record: next.record }),
+            ...(next.status === 'check_order' && { checkReason: next.reason }),
+          });
+        }
+      } catch {
+        // The store's answer stands even if the journal write fails.
+      }
     } finally {
       writing--;
     }
@@ -132,7 +139,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
   }
 
   async function poll() {
-    if (state.status !== 'open') return;
+    if (disposed || state.status !== 'open') return;
     if (polling) return polling;
     const { attemptId } = state;
     polling = read(entry).then(async result => {
@@ -156,7 +163,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
     setState({ status: 'confirming', attemptId });
     // Let an outstanding poll finish, then check afresh if it did not confirm payment.
     if (polling) await polling;
-    if (state.status !== 'confirming') return;
+    if (disposed || state.status !== 'confirming') return;
     const result = await read(entry);
     if (result.kind === 'paid') return settle({ status: 'paid', attemptId, record: result.record });
     if (result.kind === 'unpaid') return settle({ status: 'not_paid', attemptId });
@@ -164,14 +171,14 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
   }
 
   async function returned() {
-    if (state.status !== 'open') return;
+    if (disposed || state.status !== 'open') return;
     stopPoll();
     deps.frame.close();
     await confirm();
   }
 
   async function open(input: OrderPayOpenInput) {
-    if (busy || !['idle', 'refused', 'cancelled', 'not_paid'].includes(state.status)) return;
+    if (disposed || busy || !['idle', 'refused', 'cancelled', 'not_paid'].includes(state.status)) return;
     busy = true;
     try {
       const { saleId, storeOrderId, session } = input;
@@ -179,8 +186,10 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       try {
         journalEntry = await deps.journal.get(saleId);
       } catch {
+        if (disposed) return;
         return setState({ status: 'refused', reason: 'journal_failed' });
       }
+      if (disposed) return;
       const gate = orderPayGate({ ...input, journalEntry });
       if (!gate.open) return setState({ status: 'refused', reason: gate.reason });
       const attemptId = deps.newAttemptId();
@@ -190,10 +199,12 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       try {
         reading = await deps.orderPay.read(deps.context, storeOrderId);
       } catch (error) {
+        if (disposed) return;
         const reason = error instanceof ConnectorUnauthorizedError ? 'unauthorized'
           : neutralFailureClass(error) === 'offline' ? 'offline' : 'unreadable';
         return setState({ status: 'refused', reason });
       }
+      if (disposed) return;
       if (reading.status === 'refused') {
         const { reason, orderStatus } = reading;
         return setState({ status: 'refused', reason, ...(orderStatus !== undefined && { orderStatus }) });
@@ -203,8 +214,10 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       try {
         token = await deps.token();
       } catch {
+        if (disposed) return;
         return setState({ status: 'refused', reason: 'no_token' });
       }
+      if (disposed) return;
       if (cancelled) return setState({ status: 'cancelled' });
       if (!token) return setState({ status: 'refused', reason: 'no_token' });
       entry = {
@@ -217,8 +230,10 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       try {
         await deps.journal.put(entry);
       } catch {
+        if (disposed) return;
         return setState({ status: 'refused', reason: 'journal_failed' });
       }
+      if (disposed) return;
       if (cancelled) {
         // The page was never shown, so close the attempt as not paid.
         try {
@@ -226,6 +241,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
         } catch {
           // A failed write leaves the open entry for reconciliation.
         }
+        if (disposed) return;
         return setState({ status: 'cancelled' });
       }
       setState({ status: 'open', attemptId });
@@ -253,7 +269,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
     },
     async reconcile(saleId, sale) {
       const resting = ['idle', 'refused', 'cancelled', 'not_paid', 'check_order'];
-      if (busy || writing > 0 || !resting.includes(state.status)) return;
+      if (disposed || busy || writing > 0 || !resting.includes(state.status)) return;
       busy = true;
       let prior;
       try {
@@ -265,7 +281,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       }
       if (!prior) return;
       if ('attemptId' in state && state.attemptId !== prior.attemptId) return;
-      if (writing > 0 || !resting.includes(state.status)) return;
+      if (disposed || writing > 0 || !resting.includes(state.status)) return;
       if (prior.state === 'paid' && prior.record) {
         setState({ status: 'paid', attemptId: prior.attemptId, record: prior.record });
       } else if (prior.state === 'open' || prior.state === 'check_order') {
@@ -275,6 +291,9 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
         await confirm();
       }
     },
-    dispose: stopPoll,
+    dispose() {
+      disposed = true;
+      stopPoll();
+    },
   };
 }
