@@ -2,7 +2,7 @@ export type {
   OrderPayRecordPayment, OrderPayRecord, OrderPayCheckReason, OrderPayJournalEntry, OrderPayJournal, OrderPayFrame,
   OrderPayGateRefusal, OrderPayLegRefusal, OrderPayLegState, OrderPayGateInput, OrderPayReadResult,
   OrderPayLink, OrderPayLinkReader, OrderPayLinkWriter,
-  OrderPayPushRefusal, OrderPayPushOutcome, OrderPayBackOutcome,
+  OrderPayPushRefusal, OrderPayPushOutcome, OrderPayBackOutcome, OrderPayTenderCheck,
 } from './types';
 export { ORDER_PAY_JOURNAL_COLLECTION, addOrderPayJournalCollection, createOrderPayStore, OrderPayJournalNotReadyError, OrderPayLinkConflictError } from './journal-collection';
 export type { OrderPayJournalDoc, OrderPayStore } from './journal-collection';
