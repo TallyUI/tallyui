@@ -229,9 +229,10 @@ export function RegisterSideLedger({ terms, blind, currency, movements, onUndo, 
     ? [...rows, { labelKey: 'register.no_sale', term: null, sign: '', type: 'no_sale' }]
     : rows;
   // v2 register-panel.tsx:211-213 leaves out zero-net methods.
-  const others: [string, DrawerTerm & { name?: string }][] = [
-    ...Object.entries(terms.otherTenders), ...Object.entries(terms.pageTenders ?? {}),
-  ].filter(([, term]) => term.amountMinor !== 0);
+  const others: { key: string; method: string; term: DrawerTerm & { name?: string } }[] = [
+    ...Object.entries(terms.otherTenders).map(([method, term]) => ({ key: `till:${method}`, method, term })),
+    ...Object.entries(terms.pageTenders ?? {}).map(([method, term]) => ({ key: `page:${method}`, method, term })),
+  ].filter(({ term }) => term.amountMinor !== 0);
   return (
     <>
       <View testID="register-panel-ledger">
@@ -263,11 +264,11 @@ export function RegisterSideLedger({ terms, blind, currency, movements, onUndo, 
       {others.length > 0 && (
         <View testID="register-panel-other-tenders">
           <ToggleRow testID="register-panel-other-tenders-toggle" label={t('register_panel.other_tenders')}
-            amount={money(others.reduce((sum, [, term]) => sum + term.amountMinor, 0))}
+            amount={money(others.reduce((sum, { term }) => sum + term.amountMinor, 0))}
             open={othersOpen} onPress={() => setOthersOpen(!othersOpen)} />
           {othersOpen && <View testID="register-panel-other-tenders-lines">
-            {others.map(([method, term]) => (
-              <Line key={method} label={t('register.label_count', { label: term.name ?? tenderText(method, t), number: term.count })} amount={money(term.amountMinor)} />
+            {others.map(({ key, method, term }) => (
+              <Line key={key} label={t('register.label_count', { label: term.name ?? tenderText(method, t), number: term.count })} amount={money(term.amountMinor)} />
             ))}
           </View>}
         </View>

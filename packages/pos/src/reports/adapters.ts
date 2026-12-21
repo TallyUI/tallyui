@@ -1,8 +1,9 @@
-import { legMethodId, type StoreOrder } from '@tallyui/core';
+import type { StoreOrder } from '@tallyui/core';
 import { sentPayments } from '../pos-order/pay-back';
 import { captureWarnedPayments, salePayments } from '../pos-order/till-payments';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
+import { pageTenderName, takingsKey } from '../register/expected';
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import type { LineJoin, ReportLine, ReportOrder, ReportRefund } from './types';
@@ -48,8 +49,11 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
     }),
     // uvp, ruling Q6: a leg paid back to 0 was never sent and took nothing.
     payments: sentPayments(till.filter(({ id }) => !failed.has(id) && !uncertain.has(id))).map((payment) => {
-      const method = legMethodId(payment);
-      // The title is looked up by the platform's own id, never the kind+id key; an id the host cannot name labels itself.
+      const method = takingsKey(payment);
+      if (payment.orderPayAttemptId !== undefined) {
+        return { method, ...(payment.method !== 'cash' && { label: pageTenderName(payment) }), amountMinor: payment.amountMinor };
+      }
+      // Look up till titles by platform id, falling back to the id itself.
       const label = payment.methodId !== undefined && payment.methodId !== payment.method ? methodTitle?.(payment.methodId) ?? payment.methodId : undefined;
       return { method, ...(label ? { label } : {}), amountMinor: payment.amountMinor };
     }),

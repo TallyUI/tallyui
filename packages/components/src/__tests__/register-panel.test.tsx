@@ -662,6 +662,22 @@ it('RL2: the Expected toggle has no label of its own, so its name carries the am
 
 const pageTenders = { 'external:stripe': { amountMinor: 1000, count: 1, name: 'Card (Stripe)' } };
 
+it('5 key renders separate till and page lines for the same method without duplicate React keys', () => {
+  const terms = { ...emptyLedger, otherTenders: { external: { amountMinor: 500, count: 1 } },
+    pageTenders: { external: { amountMinor: 1000, count: 1, name: 'Gateway' } } };
+  const error = vi.spyOn(console, 'error');
+  try {
+    render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+    fireEvent.click(screen.getByTestId('register-panel-other-tenders-toggle'));
+    const lines = screen.getByTestId('register-panel-other-tenders-lines');
+    expect(lines.children).toHaveLength(2);
+    expect(lines.textContent).toBe('Card · 1€5.00Gateway · 1€10.00');
+    expect(error).not.toHaveBeenCalled();
+  } finally {
+    error.mockRestore();
+  }
+});
+
 it('5 hides page tenders on a blind panel', () => {
   const terms = { ...emptyLedger, pageTenders };
   const view = render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);

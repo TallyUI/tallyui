@@ -100,13 +100,24 @@ export function paymentLedgerRows<P extends { id?: string; method: string; amoun
   })));
 }
 
+/** Page cash joins drawer cash. Other page keys always include a colon to separate them from till tenders. */
+export function takingsKey(leg: { method: string; methodId?: string; orderPayAttemptId?: string }): string {
+  if (leg.orderPayAttemptId === undefined) return legMethodId(leg);
+  return leg.method === 'cash' ? 'cash' : `${leg.method}:${leg.methodId ?? ''}`;
+}
+
+/** Use the stored page title so the report and Z agree even if the host renames the gateway. */
+export function pageTenderName(leg: { method: string; methodId?: string; reference?: string }): string {
+  return leg.reference || leg.methodId || leg.method;
+}
+
 /** Page takings outside the drawer ledger, in the order's session. */
 export function pagePaymentRows(orders: readonly PosOrder[]): (LedgerRow & { name: string })[] {
   return orders.flatMap((order) => sentPayments(zCountedPayments(order))
     .filter((leg) => leg.orderPayAttemptId !== undefined && leg.method !== 'cash')
     .map((leg) => ({
-      session_id: order.sessionId, kind: 'other', method_id: legMethodId(leg), status: 'captured',
-      amountMinor: leg.amountMinor, name: leg.reference || leg.methodId || leg.method,
+      session_id: order.sessionId, kind: 'other', method_id: takingsKey(leg), status: 'captured',
+      amountMinor: leg.amountMinor, name: pageTenderName(leg),
     })));
 }
 
@@ -206,7 +217,7 @@ export interface DrawerTerms {
   voids?: number;
   /** Non-cash methods: captured rows minus applied refunds, keyed by method_id. */
   otherTenders: Record<string, DrawerTerm>;
-  /** Non-cash page payments by legMethodId, outside expected and the cashier's count. */
+  /** Non-cash page payments by takingsKey, outside expected and the cashier's count. */
   pageTenders?: Record<string, DrawerTerm & { name?: string }>;
   /**
    * Cash sales − cash refunds + other tenders + page tenders, with late refunds left out
@@ -293,12 +304,12 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
   };
 }
 
-type TillLeg = { id?: string; method: string; methodId?: string; amountMinor: number; storePaymentId?: string; sessionId?: string };
+type TillLeg = { id?: string; method: string; methodId?: string; amountMinor: number; storePaymentId?: string; orderPayAttemptId?: string; sessionId?: string };
 type TillOrder = { sessionId?: string; payments: readonly TillLeg[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state' | 'legs'> };
 
 /**
  * Takings per payment method for one session, for the closure sheet: captured till and page payments (`zCountedPayments`) in
- * `sessionId`: a payment's own session, else its order's (S3), keyed by `legMethodId`'s kind plus id (`external:stripe`), with the number of
+ * `sessionId`: a payment's own session, else its order's (S3), grouped by `takingsKey`, with the number of
  * payments behind each. Drawer ledger rows keep `method_id: payment.method` (#256, ADR-070 decision 1).
  * Non-cash page rows keep the full key, escaped on the stored Z. The figures sum to
  * deriveDrawerTerms' cash sales plus other and page tenders before refunds. `extra` adds taken legs no order holds yet (S3: a
@@ -314,7 +325,7 @@ export function takingsByMethod(
   for (const order of [...orders, { payments: extra }] as readonly TillOrder[]) {
     for (const payment of sentPayments(zCountedPayments(order))) {
       if ((payment.sessionId ?? order.sessionId) !== sessionId) continue;
-      const term = (takings[legMethodId(payment)] ??= { amountMinor: 0, count: 0 });
+      const term = (takings[takingsKey(payment)] ??= { amountMinor: 0, count: 0 });
       term.amountMinor += payment.amountMinor;
       term.count += 1;
     }

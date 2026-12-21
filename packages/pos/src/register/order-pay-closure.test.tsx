@@ -6,6 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { applyOrderPayRecord } from '../order-pay/apply-record';
 import { addPosOrderCollection } from '../pos-order/open';
 import type { PosOrder } from '../pos-order/types';
+import { reportOrderFromPosOrder } from '../reports/adapters';
 import { readFresh } from '../rxdb';
 import { takingsByMethod } from './expected';
 import { ensureRegister } from './register-document';
@@ -155,7 +156,7 @@ it('10 reconciles takings by method with period sales', async () => {
   const takings = takingsByMethod(orders, sessionId);
   const z = await close(orders, 10600, { external: 500 });
   const methods = z.breakdowns.payment_methods as Record<string, { sales_minor: number }>;
-  expect(methods.cash.sales_minor).toBe(takings['cash:cod'].amountMinor);
+  expect(methods.cash.sales_minor).toBe(takings.cash.amountMinor);
   expect(methods.external.sales_minor).toBe(takings.external.amountMinor);
   expect(methods['external:stripe'].sales_minor).toBe(takings['external:stripe'].amountMinor);
   expect(Object.values(takings).reduce((sum, row) => sum + row.amountMinor, 0)).toBe(z.period_sales_total_minor);
@@ -185,19 +186,54 @@ it('12 preserves a terminal-only closure', async () => {
   expect(z.variance).toStrictEqual({ cash: 0, external: 0 });
 });
 
-async function liveTerms(order: PosOrder) {
-  await db.pos_orders.insert(order);
-  const { result } = renderHook(() => useRegisterSession({
+async function liveTerms(orders: PosOrder[], salesCount = orders.length) {
+  for (const order of orders) await db.pos_orders.insert(order);
+  const { result, unmount } = renderHook(() => useRegisterSession({
     sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders, register: db.register_sessions,
     storeKey: 'store', registerId: 'register', enabled: true, actor: { id: '7', name: 'Pat' },
     timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
   }));
-  await waitFor(() => expect(result.current.salesCount).toBe(1));
-  return result.current.terms!;
+  await waitFor(() => {
+    expect(result.current.terms).not.toBeNull();
+    expect(result.current.salesCount).toBe(salesCount);
+  });
+  const terms = result.current.terms!;
+  unmount();
+  return terms;
 }
 
+it('4 key separates the external gateway from the till card live and on the Z', async () => {
+  const orders = [page(0, { method: 'external', title: 'Gateway' }), terminal()];
+  expect(reportOrderFromPosOrder(orders[0]).payments).toStrictEqual([
+    { method: 'external:external', label: 'Gateway', amountMinor: 1000 },
+  ]);
+  const terms = await liveTerms(orders);
+  expect(terms.pageTenders).toStrictEqual({ 'external:external': { amountMinor: 1000, count: 1, name: 'Gateway' } });
+  expect(terms.otherTenders).toStrictEqual({ external: { amountMinor: 500, count: 1 } });
+  expect({ ...takingsByMethod(orders, sessionId) }).toStrictEqual({
+    external: { amountMinor: 500, count: 1 }, 'external:external': { amountMinor: 1000, count: 1 },
+  });
+  const z = await close(orders, 10000, { external: 500 });
+  expect(z.breakdowns.payment_methods).toStrictEqual({
+    external: five, 'external:external': { sales_minor: 1000, refunds_minor: 0, name: 'Gateway' },
+  });
+  expect(z.till_expected).toStrictEqual({ cash: 10000, external: 500 });
+  expect(z.expected).toStrictEqual({ cash: 10000, external: 500 });
+  expect(z.variance).toStrictEqual({ cash: 0, external: 0 });
+});
+
+it('7 key excludes a cancelled page card sale from live tenders, takings and the Z', async () => {
+  const orders: PosOrder[] = [{ ...page(), storeSettlement: { kind: 'cancel', state: 'done', attemptId: 'cancel', at: now } }];
+  expect(await liveTerms(orders, 0)).not.toHaveProperty('pageTenders');
+  expect({ ...takingsByMethod(orders, sessionId) }).toStrictEqual({});
+  const z = await close(orders);
+  expect(z.breakdowns.payment_methods).toStrictEqual({});
+  expect(z.period_sales_total_minor).toBe(0);
+  expect(z.breakdowns.transaction_count).toBe(0);
+});
+
 it.each([0, 600])('13 separates live page tenders with %i cash', async (cash) => {
-  const terms = await liveTerms(page(cash));
+  const terms = await liveTerms([page(cash)]);
   expect(terms.sessionSalesMinor).toBe(1000);
   expect(terms.pageTenders).toStrictEqual({ 'external:stripe': { amountMinor: 1000 - cash, count: 1, name: 'Card (Stripe)' } });
   expect(terms.expected).toStrictEqual({ cash: 10000 + cash });
@@ -205,7 +241,7 @@ it.each([0, 600])('13 separates live page tenders with %i cash', async (cash) =>
 });
 
 it('14 omits live page tenders without page payments', async () => {
-  const terms = await liveTerms(terminal());
+  const terms = await liveTerms([terminal()]);
   expect(terms).not.toHaveProperty('pageTenders');
   expect(terms.sessionSalesMinor).toBe(500);
   expect(terms.otherTenders).toStrictEqual({ external: { amountMinor: 500, count: 1 } });
