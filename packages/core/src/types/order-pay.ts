@@ -40,7 +40,11 @@ export type OrderPayRefusal =
 
 /** A page for the whole order payment and its gateways, or the reason the page cannot take payment. */
 export type OrderPayReading =
-  | { status: 'payable'; orderId: string; page: OrderPayPage; totalMinor: number; currency: string; methods: PaymentMethodDescriptor[] }
+  | {
+    status: 'payable'; orderId: string; page: OrderPayPage; totalMinor: number; currency: string; methods: PaymentMethodDescriptor[];
+    /** The ids of the page's methods whose money goes in the till's drawer: the store's enabled cash-kind methods the page offers. Empty when none. */
+    drawerMethodIds: string[];
+  }
   | { status: 'refused'; orderId: string; reason: OrderPayRefusal; orderStatus?: string };
 
 /**

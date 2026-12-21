@@ -18,6 +18,14 @@ const bacs = {
   },
   defaults: { rounding: null, openDrawer: false },
 };
+const cod = {
+  schema: 1, id: 'cod', title: 'Cash on delivery', kind: 'cash',
+  capture: { mode: 'manual', provider: null, hardware: null, modes: [] },
+  capabilities: {
+    amount: { partial: false }, change: false, refunds: { via: 'none', partial: false }, tips: 'none', offline: 'none', void: false,
+  },
+  defaults: { rounding: null, open_drawer: false },
+};
 
 const spyOnConsole = () => (['log', 'info', 'warn', 'error', 'debug'] as const).map((name) =>
   vi.spyOn(console, name).mockImplementation(() => {}));
@@ -238,6 +246,29 @@ describe('WooCommerce order pay', () => {
     await refused({ methods: () => Response.json({ ...gateways, methods: methods.filter((method) => method.id !== 'bacs') }) }, 'no_methods');
   });
 
+  it("names an enabled cod as the page's drawer method", async () => {
+    const methods = [...gateways.methods, { ...cod, pos_enabled: true }];
+    const store = shop({ methods: () => Response.json({ ...gateways, methods }) });
+    const reading = await store.read();
+    if (reading.status !== 'payable') throw new Error('expected a payable order');
+    expect(reading.drawerMethodIds).toEqual(['cod']);
+    expect(reading.methods).toEqual([bacs]);
+  });
+
+  it('never names pos_cash as a drawer method', async () => {
+    const reading = await shop().read();
+    if (reading.status !== 'payable') throw new Error('expected a payable order');
+    expect(reading.drawerMethodIds).toEqual([]);
+  });
+
+  it('leaves a cod that is not enabled out of the drawer methods', async () => {
+    const methods = [...gateways.methods, { ...cod, pos_enabled: false }];
+    const store = shop({ methods: () => Response.json({ ...gateways, methods }) });
+    const reading = await store.read();
+    if (reading.status !== 'payable') throw new Error('expected a payable order');
+    expect(reading.drawerMethodIds).toEqual([]);
+  });
+
   it('refuses an order that holds a till payment', async () => {
     await refused({ order: { meta_data: [ledger([{ status: 'captured' }])] } }, 'till_payment');
   });
@@ -343,7 +374,9 @@ describe('WooCommerce order pay', () => {
     expect(inspect(reading, { depth: 10 })).not.toContain(KEY);
     const json = JSON.stringify(reading);
     expect(json).not.toContain(KEY);
-    expect(JSON.parse(json)).toStrictEqual({ status: 'payable', orderId, page: { origin }, totalMinor: 2500, currency: 'AUD', methods: [bacs] });
+    expect(JSON.parse(json)).toStrictEqual({
+      status: 'payable', orderId, page: { origin }, totalMinor: 2500, currency: 'AUD', methods: [bacs], drawerMethodIds: [],
+    });
     function checkValues(value: unknown) {
       if (typeof value === 'string') expect(value).not.toContain(KEY);
       if (typeof value !== 'object' || value === null) return;

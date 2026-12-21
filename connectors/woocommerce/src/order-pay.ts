@@ -122,8 +122,11 @@ export const wooOrderPay: OrderPay = {
       return refuse('foreign_link');
     }
 
-    const methods = (await wooPaymentMethods(context)).filter((m) => m.capture.mode === 'webview' && m.id !== 'pos_cash' && m.id !== 'pos_card');
+    const all = await wooPaymentMethods(context);
+    const methods = all.filter((m) => m.capture.mode === 'webview' && m.id !== 'pos_cash' && m.id !== 'pos_card');
     if (!methods.length) return refuse('no_methods');
-    return { status: 'payable', orderId, page: orderPayPage(href), totalMinor, currency, methods };
+    // The page drops pos_cash (WCPOS Manual_Handler); every other enabled cash method stays on it, COD on a default store.
+    const drawerMethodIds = all.filter((m) => m.kind === 'cash' && m.id !== 'pos_cash').map((m) => m.id);
+    return { status: 'payable', orderId, page: orderPayPage(href), totalMinor, currency, methods, drawerMethodIds };
   },
 };

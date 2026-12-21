@@ -32,6 +32,7 @@ const entry: OrderPayJournalEntry = {
 };
 const payable: OrderPayReading = {
   status: 'payable', orderId: '42', currency: 'EUR', totalMinor: 1000, methods: [],
+  drawerMethodIds: [],
   page: {
     origin: 'https://shop.test',
     withToken: t => `https://shop.test/checkout/order-pay/42/?pay_for_order=1&key=wc_order_SECRET&wcpos_jwt=${t}`,
