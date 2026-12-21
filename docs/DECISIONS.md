@@ -8381,3 +8381,13 @@ interface OrderCreatePayload {
   - Ruling D (Front desk, 21 Dec 2026): when the store's total differs from the till's, no payment is recorded and
     the sale is marked 'the store total differs'. Only a store read clears the mark, after which the till shows the
     store's figures. The till never completes or prints such a sale from its own total.
+  - Ruling E (Front desk, 21 Dec 2026, second ruling on PR 3): "card and gateway legs from the page count in the Z's
+    per-method totals, not in expected cash, like today's card legs." `takingsByMethod` counts them. The stored Z's
+    `payment_methods` does not yet, and no host is wired until it does.
+  - Opening count (Front desk, 21 Dec 2026, fifth ruling on PR 3): with cash held, the opening screen names the amount
+    and asks the cashier to put it in the drawer and count everything. The opening float is the count less the held
+    cash, and the held cash books as that session's sale, so expected cash equals the count. A count below the held
+    cash is refused and counted again; no negative float is stored. The session keeps both figures
+    (`opening_counted_minor`, `opening_held_minor`), and the Z shows them.
+  - The same ruling, for a page sale that missed its session's Z: it books to the next session that opens, whichever
+    method paid it, because a sale lands in exactly one Z. Only its cash enters the opening count.
