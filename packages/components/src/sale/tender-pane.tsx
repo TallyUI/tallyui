@@ -373,10 +373,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       setCompleteArm(current.stage, current.order.id, null);
       return;
     }
-    if (!canComplete) return;
+    // The open cancel-payment view keeps the arm: closing it with the sale still paid completes then.
+    if (!canComplete || cancelling) return;
     setCompleteArm(current.stage, current.order.id, null, true);
     trackComplete(current.complete);
-  }, [arm, canComplete, legsKey, completeOnPaid, trackComplete]);
+  }, [arm, canComplete, cancelling, legsKey, completeOnPaid, trackComplete]);
   if (stage.kind !== 'tender') return null;
 
   const percent = percentHeld && !percentStale;

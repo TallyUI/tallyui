@@ -3,8 +3,14 @@
 // vi.fn wrappers around the real useSale members, so the automatic call and every Complete sale / Retry press count.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createRxDatabase, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { defaultPaymentMethods, formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { createPaymentDriverRegistry, createSimulatedDriver, PaymentStateUnknownError, SIMULATED_PROVIDER, type CollectResult, type PaymentDriver } from '@tallyui/pos';
+import {
+  createOrderBuilder, createPaymentDriverRegistry, createSimulatedDriver, createTaxContext, orderDraftSchema, PaymentStateUnknownError, SIMULATED_PROVIDER,
+  TaxProvider, taxProviderProps, useSale, uuidv7, writeOrderDraft, type CollectResult, type Payment, type PaymentDriver,
+} from '@tallyui/pos';
 import { closingByRegister } from '@tallyui/pos/register/closing';
 import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
 import { TenderLedger } from '../sale/tender-ledger';
@@ -34,12 +40,14 @@ let complete: ReturnType<typeof vi.fn<() => Promise<void>>>;
 let addTender: ReturnType<typeof vi.fn<(input: Parameters<typeof sale.addTender>[0]) => string | null>>;
 /** The most legs the sale held at any render of the row. */
 let mostLegs = 0;
+/** The restored rows' drafts (Y4-Y6). */
+let db: RxDatabase | undefined;
 beforeEach(() => {
   complete = vi.fn(() => sale.complete());
   addTender = vi.fn((input) => sale.addTender(input));
   mostLegs = 0;
 });
-afterEach(() => { cleanup(); closingByRegister.delete('register-1'); });
+afterEach(async () => { cleanup(); closingByRegister.delete('register-1'); await db?.remove(); db = undefined; });
 
 function Pane(props: Props) {
   const { state, dispatch } = useTender(sale, props.methods);
@@ -345,8 +353,8 @@ it('C16: turning completeOnPaid off disarms a standing arm: a host-recorded leg 
   expect(complete).toHaveBeenCalledTimes(1);
 });
 
-async function checkPayment({ completeOnPaid = true, ledger = true, cashFirst = false, amountMinor = 1000, outcome = 'captured', onSaleCompleted }: {
-  completeOnPaid?: boolean; ledger?: boolean; cashFirst?: boolean; amountMinor?: number; outcome?: 'captured' | 'declined' | 'unknown'; onSaleCompleted?: Completed;
+async function checkPayment({ completeOnPaid = true, ledger = true, cashFirst = false, amountMinor = 1000, outcome = 'captured', answer, onSaleCompleted }: {
+  completeOnPaid?: boolean; ledger?: boolean; cashFirst?: boolean; amountMinor?: number; outcome?: 'captured' | 'declined' | 'unknown'; answer?: Promise<CollectResult>; onSaleCompleted?: Completed;
 } = {}) {
   // The held-result driver of tender-pane-terminal.test.tsx (P1/P2), with tender-ledger-held.test.tsx's settle for Check payment.
   const server: PaymentMethodDescriptor = { ...reader, id: 'server-reader', capture: { mode: 'server', provider: SIMULATED_PROVIDER, hardware: null } };
@@ -368,7 +376,8 @@ async function checkPayment({ completeOnPaid = true, ledger = true, cashFirst = 
   const held = sale.order.payments[cashFirst ? 1 : 0];
   expect(held).toMatchObject({ status: 'pending', paymentIntentId: 'pi_1', amountMinor });
   expect(complete).not.toHaveBeenCalled();
-  if (outcome === 'unknown') settle.mockRejectedValue(new PaymentStateUnknownError('pi_1'));
+  if (answer) settle.mockReturnValue(answer);
+  else if (outcome === 'unknown') settle.mockRejectedValue(new PaymentStateUnknownError('pi_1'));
   else settle.mockResolvedValue({ outcome, amountMinor, providerRefs: {}, receipt: {}, transport: 'bluetooth' });
   await act(async () => { press(`tender-leg-${held.id}-check`); });
   expect(settle).toHaveBeenCalledTimes(1);
@@ -562,6 +571,119 @@ it('Z16: remounting after a recovered payment completed does not complete again'
   await act(async () => { show(true); });
   expect(complete).toHaveBeenCalledTimes(1);
   expect(sale.stage.kind).toBe('receipt');
+});
+
+/** Y1's state: 4.00 cash taken, the 6.00 reader leg captured by a slow Check payment while the cancel view is open. */
+async function captureUnderCancelView() {
+  let resolve!: (result: CollectResult) => void;
+  await checkPayment({ cashFirst: true, amountMinor: 600, answer: new Promise((done) => { resolve = done; }) });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back' })); });
+  expect(screen.getByTestId('tender-cancel-view')).toBeTruthy();
+  expect(legs().map((leg) => leg.status ?? 'captured')).toEqual(['captured', 'pending']);
+  await act(async () => { resolve({ outcome: 'captured', amountMinor: 600, providerRefs: {}, receipt: {}, transport: 'bluetooth' }); });
+  expect(legs().map((leg) => leg.status ?? 'captured')).toEqual(['captured', 'captured']);
+}
+
+it('Y1: a capture that lands under the open cancel view does not complete the sale', { timeout: 20_000 }, async () => {
+  await captureUnderCancelView();
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(sale.stage.kind).toBe('tender');
+  expect(screen.getByTestId('tender-cancel-view')).toBeTruthy();
+});
+
+it('Y2: closing the cancel view with nothing cancelled completes the paid sale once', { timeout: 20_000 }, async () => {
+  await captureUnderCancelView();
+  expect(complete).not.toHaveBeenCalled();
+  await act(async () => { press('tender-cancel-keep'); });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+  expect(legs().map((leg) => leg.amountMinor)).toEqual([400, 600]);
+});
+
+it('Y3: cancelling in the view voids the cash and returns to the cart without completing', { timeout: 20_000 }, async () => {
+  await captureUnderCancelView();
+  expect(complete).not.toHaveBeenCalled();
+  await act(async () => { press('tender-cancel-confirm'); });
+  expect(sale.stage.kind).toBe('cart');
+  expect(legs().map((leg) => leg.status)).toEqual(['voided', 'captured']);
+  expect(sale.order.balanceDueMinor).toBe(400);
+  expect(complete).not.toHaveBeenCalled();
+});
+
+/** A 10.00 USD sale resumed from a live draft with one reader leg to check, in tender (restart-legs-real-hook.test.tsx's mount, with the pane), after its Check payment press. Returns a reader of the live sale. */
+async function restore(status: 'pending' | 'captured', completeOnPaid = true) {
+  const settings = { currency: 'USD', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
+  const at = '2026-12-17T10:00:00.000Z';
+  const server: PaymentMethodDescriptor = { ...reader, id: 'server-reader', capture: { mode: 'server', provider: SIMULATED_PROVIDER, hardware: null } };
+  const leg: Payment = { id: uuidv7(), method: 'external', methodId: server.id, captureMode: 'server', status, amountMinor: 1000, ...(status === 'captured' ? { takenAt: at } : {}) };
+  const simulated = createSimulatedDriver({ timing: { connectMs: 0, decisionMs: 0, readWindowMs: 0 } });
+  const settle = vi.fn<NonNullable<PaymentDriver['settle']>>();
+  const drivers = createPaymentDriverRegistry();
+  drivers.register({ ...simulated, captureModes: ['server'], capabilities: { ...simulated.capabilities, lookup: true }, settle });
+  const methods = [...defaultPaymentMethods(), server];
+  const created = await createRxDatabase({ name: `restored${uuidv7().replaceAll('-', '')}`, storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+  db = created;
+  await created.addCollections({ pos_drafts: { schema: orderDraftSchema } });
+  const builder = createOrderBuilder({ currency: 'USD', taxContext: createTaxContext(taxProviderProps(settings)) });
+  builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: 1000, currency: 'USD' } });
+  builder.addPayment(leg);
+  const order = builder.getSnapshot();
+  await writeOrderDraft(created.pos_drafts, order, undefined, { live: { sessionId: 's1', registerId: 'register-1', at } });
+
+  let restored!: ReturnType<typeof useSale>;
+  complete = vi.fn(() => restored.complete());
+  function Restored() {
+    restored = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', capabilities: { orderCreate: 12 }, drafts: created.pos_drafts, autosave: false, restartLookup: { drivers, methods: [server] } });
+    const { state, dispatch } = useTender(restored, methods);
+    return <TenderPane sale={{ ...restored, complete }} state={state} dispatch={dispatch} completeOnPaid={completeOnPaid} methods={methods} drivers={drivers} />;
+  }
+  render(<TaxProvider {...taxProviderProps(settings)}><Restored /></TaxProvider>);
+  // The resume's own lookup of a pending leg finds the store offline, so the leg still needs the press.
+  if (status === 'pending') settle.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => { expect(await restored.resume(order.id)).toBeNull(); });
+  await act(async () => { restored.startTender('cash'); });
+  expect(restored.restartLegs).toEqual(status === 'pending' ? { unknown: [leg.id], recheck: [] } : { unknown: [], recheck: [leg.id] });
+  expect(restored.order.payments).toMatchObject([{ id: leg.id, status }]);
+  expect(complete).not.toHaveBeenCalled();
+  settle.mockClear();
+  settle.mockResolvedValue({ outcome: 'captured', amountMinor: 1000, providerRefs: { paymentIntentId: 'pi_1' }, receipt: {}, transport: 'network' });
+  await act(async () => { press(`tender-leg-${leg.id}-restart-check`); });
+  expect(settle).toHaveBeenCalledTimes(1);
+  return () => restored;
+}
+
+it('Y4: Check payment on a restored pending payment captures it and completes once', { timeout: 20_000 }, async () => {
+  const restored = await restore('pending');
+  expect(complete).toHaveBeenCalledTimes(1);
+  const { stage } = restored();
+  expect(stage.kind === 'receipt' && stage.order.payments).toMatchObject([{ status: 'captured', amountMinor: 1000 }]);
+});
+
+it('Y5: Check payment on a restored captured payment changes no leg and completes once', { timeout: 20_000 }, async () => {
+  const restored = await restore('captured');
+  expect(complete).toHaveBeenCalledTimes(1);
+  const { stage } = restored();
+  expect(stage.kind === 'receipt' && stage.order.payments).toMatchObject([{ status: 'captured', amountMinor: 1000 }]);
+});
+
+it('Y6: with completeOnPaid off, a restored payment that Check payment captures waits for Complete sale', { timeout: 20_000 }, async () => {
+  const restored = await restore('pending', false);
+  expect(restored().order.payments).toMatchObject([{ status: 'captured', amountMinor: 1000 }]);
+  expect(restored().order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(restored().stage.kind).toBe('tender');
+  expect(label()).toBe('Complete sale');
+});
+
+it('Y7: a Check payment answered held does not arm: a capture that lands later waits for Complete sale', { timeout: 20_000 }, async () => {
+  await checkPayment({ outcome: 'unknown' });
+  await act(async () => { expect(sale.setTenderStatus(legs()[0].id, 'captured')).toBe(true); });
+  expect(legs()).toMatchObject([{ status: 'captured', amountMinor: 1000 }]);
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(sale.stage.kind).toBe('tender');
+  expect(label()).toBe('Complete sale');
 });
 
 it('C18: Tender passes completeOnPaid through: a cash Take of exactly 10.00 completes the sale once', { timeout: 20_000 }, async () => {
