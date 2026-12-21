@@ -509,7 +509,7 @@ it('CS4: the default dialog keeps its title, number line and Z-report label, wit
   expect(screen.getByTestId('closure-number').textContent).toBe('Closure #1');
   expect(screen.getByTestId('closure-print').textContent).toBe('Print the Z report');
   expect(screen.queryByTestId('closure-footer')).toBeNull();
-  expect(screen.queryByTestId('closure-body')).toBeNull();
+  expect(within(screen.getByTestId('closure-body')).queryByTestId('closure-print')).toBeNull();
 });
 
 it('CS5: side Print shows Printing… and is disabled while printing', async () => {

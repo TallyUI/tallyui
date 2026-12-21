@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { useControllableState } from '@tallyui/primitives';
 import { useT } from '../../i18n';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../ui/dialog';
 import { Text } from '../../ui/text';
 import type { BuiltInShortcutId, ShortcutId } from './chords';
 import { chordKeycaps, isMacPlatform } from './format-chord';
@@ -71,7 +71,7 @@ function WebShortcutHelpSheet({ open: prop, onOpenChange, title, mac = isMacPlat
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent testID={testID}>
         <DialogHeader><DialogTitle>{title ?? t('shortcut_help.title')}</DialogTitle></DialogHeader>
-        {rows.map(({ id, label, chord, available }) => {
+        <DialogBody testID={`${testID}-body`}>{rows.map(({ id, label, chord, available }) => {
           if (chord === null) return null;
           const disabled = !available || id === 'shortcuts.help';
           const tone = disabled ? 'text-muted-foreground' : 'text-foreground';
@@ -84,7 +84,7 @@ function WebShortcutHelpSheet({ open: prop, onOpenChange, title, mac = isMacPlat
               ))}</View>
             </Pressable>
           );
-        })}
+        })}</DialogBody>
       </DialogContent>
     </Dialog>
   );

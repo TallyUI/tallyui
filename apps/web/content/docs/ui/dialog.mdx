@@ -7,7 +7,7 @@ description: A modal window that interrupts the user with important content, req
 
 ```tsx
 import {
-  Dialog, DialogTrigger, DialogContent, DialogHeader,
+  Dialog, DialogTrigger, DialogContent, DialogHeader, DialogBody,
   DialogFooter, DialogTitle, DialogDescription, DialogClose,
 } from '@tallyui/components';
 ```
@@ -63,6 +63,10 @@ Plus all props from the Dialog primitive's `Content` component. `showClose` here
 A layout wrapper for title and description.
 
 Default classes: `flex flex-col gap-1.5 text-center sm:text-left`
+
+### DialogBody
+
+The centred panel is capped at the window height with `max-h-full`. When the content is taller, `DialogBody` scrolls. Put the title above it and the footer after it to keep both in view.
 
 ### DialogFooter
 

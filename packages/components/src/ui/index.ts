@@ -90,7 +90,7 @@ export { Tabs, TabsList, TabsTrigger, TabsContent } from './tabs';
 // Dialog
 export {
   Dialog, DialogTrigger, DialogPortal, DialogOverlay, DialogContent,
-  DialogHeader, DialogFooter, DialogTitle, DialogDescription, DialogClose,
+  DialogHeader, DialogBody, DialogFooter, DialogTitle, DialogDescription, DialogClose,
 } from './dialog';
 
 // Alert Dialog

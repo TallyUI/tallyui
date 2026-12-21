@@ -135,6 +135,53 @@ test.describe('Overlay anchoring', () => {
     });
   }
 
+  test('a popover and a dropdown menu inside a centred Dialog follow their trigger after a resize', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const dropdown = overlays.find((overlay) => overlay.name === 'dropdown-menu')!;
+    // Both open 4 px below their trigger.
+    for (const overlay of [{ name: 'popover', align: 'center', edgeGap: dropdown.edgeGap }, dropdown]) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/ui/dialog');
+      const popover = overlay.name === 'popover';
+      const dialog = popover ? 'Dialog with a popover' : 'Dialog with overlays';
+      const name = popover ? 'Open dialog with a popover' : 'Open dialog with overlays';
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(page.getByRole('dialog').filter({ hasText: dialog })).toBeVisible();
+
+      const trigger = popover
+        ? page.getByRole('button', { name: 'Open nested popover', exact: true })
+        : page.getByTestId(`nested-${overlay.name}-trigger`);
+      await trigger.click();
+      const content = popover
+        ? page.getByRole('dialog').filter({ hasText: 'Nested Popover Content' })
+        : page.getByTestId(`nested-${overlay.name}-content`);
+      await expect(content).toBeVisible();
+
+      const boxes = async () => ({ t: (await trigger.boundingBox())!, c: (await content.boundingBox())! });
+      const expectAnchored = async () => {
+        await expect.poll(async () => {
+          const { t, c } = await boxes();
+          return Math.abs(overlay.edgeGap(t, c));
+        }, { message: dropdown.edge }).toBeLessThanOrEqual(2);
+        await expect.poll(async () => {
+          const { t, c } = await boxes();
+          return overlay.align === 'start'
+            ? Math.abs(c.x - t.x)
+            : Math.abs(c.x + c.width / 2 - (t.x + t.width / 2));
+        }, { message: `${overlay.name} ${overlay.align} alignment` }).toBeLessThanOrEqual(2);
+      };
+
+      await expectAnchored();
+      const before = (await trigger.boundingBox())!;
+      await page.setViewportSize({ width: 1000, height: 640 });
+      await expect.poll(async () => {
+        const after = (await trigger.boundingBox())!;
+        return Math.max(Math.abs(after.x - before.x), Math.abs(after.y - before.y));
+      }).toBeGreaterThan(20);
+      await expectAnchored();
+    }
+  });
+
   test('a Combobox on a plain page opens under its input', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });

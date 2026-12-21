@@ -23,6 +23,26 @@ async function openCoupon(page: Page) {
   await page.getByTestId('add-coupon-combobox').click();
 }
 
+test('(R1) the open coupon list follows its picker across a 1280 to 390 resize', async ({ page }) => {
+  await openCoupon(page);
+  const trigger = page.getByTestId('add-coupon-combobox');
+  const list = page.getByRole('listbox');
+  await expect(list).toBeVisible();
+  const topGapError = async () => {
+    const t = (await trigger.boundingBox())!;
+    const c = (await list.boundingBox())!;
+    return Math.abs(c.y - (t.y + t.height + 4));
+  };
+  await expect.poll(topGapError).toBeLessThanOrEqual(1);
+  const before = (await trigger.boundingBox())!;
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(async () => Math.abs((await trigger.boundingBox())!.x - before.x)).toBeGreaterThan(50);
+  await expect.poll(topGapError).toBeLessThanOrEqual(1);
+  await expect.poll(async () => Math.abs((await list.boundingBox())!.x - (await trigger.boundingBox())!.x))
+    .toBeLessThanOrEqual(1);
+});
+
 test('(c1) a listed coupon applies and closes the dialog', async ({ page }) => {
   await openCoupon(page);
   await page.getByTestId('add-coupon-option-SUMMER10').click();

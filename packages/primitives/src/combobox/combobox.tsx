@@ -11,7 +11,7 @@ import {
   type TextInputChangeEventData,
 } from 'react-native';
 import { useAugmentedRef, useControllableState, useRelativePosition, type LayoutPosition } from '../hooks';
-import { measureTrigger } from '../hooks/measure-trigger';
+import { measureTrigger, useRemeasureOnResize } from '../hooks/measure-trigger';
 import { useEscapeDismiss } from '../hooks/use-escape-dismiss';
 import { Portal as RNPortal } from '../portal';
 import { spacePressProps } from '../hooks/space-press';
@@ -288,6 +288,8 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
       setContentLayout(null);
     };
   }, [open, triggerRef, inputRef, setTriggerPosition, setContentLayout]);
+
+  useRemeasureOnResize(open, () => triggerRef.current ?? inputRef.current, setTriggerPosition);
 
   // Web: a press outside the list, the Trigger and the Input also closes it (v2's non-modal popover).
   // Touch closes at the click, not the pointerdown, so a scroll keeps it open (outside-press.ts).
