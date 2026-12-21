@@ -8417,14 +8417,23 @@ interface OrderCreatePayload {
     cash, and the held cash books as that session's sale, so expected cash equals the count. A count below the held
     cash is refused and counted again; no negative float is stored. The session keeps both figures
     (`opening_counted_minor`, `opening_held_minor`), and the Z shows them.
+  - Held cash that is not in the drawer (Front desk, 21 Dec 2026, with the sixth ruling on PR 3): "First low count
+    refused as now; a second confirm of the same low count opens with float 0, the held 6.00 books, the 1.00 shows as
+    that session's variance, the record keeps counted 5.00 and held 6.00, and the confirm sentence states the shortfall
+    in figures before the cashier accepts. No negative float is ever stored." Without it, held cash that went missing
+    would keep the register closed. `openSession` takes `acceptBelowHeld` for the second confirm. `OpenRegisterCard`
+    sends it only for the same count and the same held cash, and not within 500 ms of the refusal, so a double tap
+    cannot accept a shortfall. Editing the count forgets the refusal.
   - The same ruling, for a page sale that missed its session's Z: it books to the next session that opens, whichever
     method paid it, because a sale lands in exactly one Z. Only its cash enters the opening count.
   - The hold is by order, not by amount (Front desk, 21 Dec 2026, sixth ruling on PR 3). At opening the session stores
-    the ids of the held orders whose cash made up `opening_held_minor` (`opening_held_order_ids`), and page cash books
-    into a session only if its order is on that list. Any other page cash stays held for the next opening. A page sale
+    the ids of the held orders whose cash made up `opening_held_minor` (`opening_held_order_ids`), and held page
+    cash books into a session only if its order is on that list. Any other held page cash waits for the next opening.
+    Page cash on an order that already belongs to the open session is not held, and counts without the list. A page sale
     without cash may still book to the open session.
   - A listed order that is not booked yet is tried again while the session is open and before the closing figures are
-    read. If it still cannot be booked, the close is refused (`RegisterPageSaleNotBookedError`) and nothing is written.
+    read. If it still cannot be booked, the close is refused (`RegisterPageSaleNotBookedError`): no closure, no
+    closure number and no change to the session. Other waiting sales may have been booked by the same step.
     A listed order the store has cancelled does not block the close. A close done on the server cannot be refused by the
     till: the sale then stays held and is listed at the next opening.
   - Currency: a session counts one currency. When the host passes `currency`, the held amount and the list take only

@@ -577,7 +577,13 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        * An unknown stored status refuses with `RegisterNeedsUpgradeError`.
        * A conflict session refuses with `RegisterSessionConflictError`; superseded and abandoned sessions do not block.
        */
-      openSession: async (input: { expectedFloatMinor: number | null; countedFloatMinor: number; heldCashMinor?: number }) => {
+      openSession: async (input: {
+        expectedFloatMinor: number | null;
+        countedFloatMinor: number;
+        heldCashMinor?: number;
+        /** The cashier confirmed a count below the held cash, so the float is zero. */
+        acceptBelowHeld?: boolean;
+      }) => {
         // A double tap: the second call sees the first's promise, set before its first await.
         const key = registerId ?? '';
         if (openingByRegister.has(key)) throw new RegisterSessionAlreadyOpenError();

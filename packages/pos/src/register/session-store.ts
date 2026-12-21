@@ -272,6 +272,8 @@ export function openSession(
     expectedFloatMinor: number | null;
     countedFloatMinor: number;
     held?: { cashMinor: number; orderIds: readonly string[] };
+    /** The cashier confirmed a count below the held cash, so the float is zero. */
+    acceptBelowHeld?: boolean;
     openedBy: string;
     /** The store's day, not the device's UTC day. */
     businessDay: { year: number; month: number; day: number };
@@ -297,10 +299,11 @@ export function openSession(
   }
   const { held, countedFloatMinor } = input;
   const heldCashMinor = held ? held.cashMinor : 0;
-  if (!Number.isSafeInteger(heldCashMinor) || heldCashMinor < 0 || countedFloatMinor < heldCashMinor) {
+  if (!Number.isSafeInteger(heldCashMinor) || heldCashMinor < 0 ||
+      (input.acceptBelowHeld ? !Number.isSafeInteger(countedFloatMinor) || countedFloatMinor < 0 : countedFloatMinor < heldCashMinor)) {
     return Promise.reject(new RegisterOpeningCountBelowHeldError());
   }
-  const float = countedFloatMinor - heldCashMinor;
+  const float = Math.max(0, countedFloatMinor - heldCashMinor);
   const { year, month, day } = input.businessDay;
   return sessions.insert({
     id: uuid(),

@@ -8,6 +8,7 @@ import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
+import { monotonicNow } from '../lib/clock';
 import { errorText } from '../lib/error-text';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
 import { useHeroFieldFit } from '../scale/hero-figure';
@@ -19,6 +20,7 @@ import { Label } from '../ui/label';
 import { Text } from '../ui/text';
 
 const AMOUNT_LABEL_ID = 'open-register-amount-label';
+const CONFIRM_PRESS_GUARD_MS = 500;
 
 export interface OpenRegisterCardProps {
   /** `useRegisterSession`'s return value: opens the session through `register.actions.openSession`. */
@@ -31,7 +33,7 @@ export interface OpenRegisterCardProps {
   keypad?: boolean;
   /** Called when the Last closure row is pressed; without it the row is plain text. */
   onLastClosure?: () => void;
-  /** Called after `openSession` resolves with the float in minor units (drawer count less held cash). */
+  /** Called after `openSession` resolves with the float in minor units (zero if short). */
   onOpened?: (countedFloatMinor: number) => void;
   className?: string;
 }
@@ -63,7 +65,12 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   const hero = useHeroFieldFit(amount);
   const rowChevronSize = useRowChevronSize();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ text: string; recount?: boolean } | null>(null);
+  const [error, setError] = useState<{
+    text: string;
+    recount?: boolean;
+    refusal?: { countedMinor: number; heldCashMinor: number; label: string; at: number };
+  } | null>(null);
+  const refusal = error?.refusal;
   if (previousHeld !== heldCashMinor) {
     setPreviousHeld(heldCashMinor);
     setFromChip(false);
@@ -72,18 +79,26 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       setError({ text: t('register.held_cash_changed'), recount: true });
     } else {
       setEnteredAmount(null);
+      if (refusal) setError(null);
     }
   }
   const canonical = readMoneyText(amount, format);
   const valid = canonical !== undefined && validAmount(canonical, digits);
   const countedMinor = valid ? parseMinor(canonical, digits) : NaN;
-  const floatMinor = countedMinor - heldCashMinor;
+  const floatMinor = Math.max(0, countedMinor - heldCashMinor);
+  // The figures can change while the opening request is in flight.
+  if (previousHeld === heldCashMinor && refusal && (refusal.countedMinor !== countedMinor || refusal.heldCashMinor !== heldCashMinor)) {
+    setError(null);
+  }
   const open = async () => {
     if (busy || !valid) return;
+    if (refusal && monotonicNow() - refusal.at < CONFIRM_PRESS_GUARD_MS) return;
     setBusy(true);
     setError(null);
     try {
-      await register.actions.openSession({ expectedFloatMinor, countedFloatMinor: countedMinor, heldCashMinor });
+      await register.actions.openSession({
+        expectedFloatMinor, countedFloatMinor: countedMinor, heldCashMinor, ...(refusal && { acceptBelowHeld: true }),
+      });
       onOpened?.(floatMinor);
     } catch (e) {
       if (e instanceof Error && e.name === 'RegisterHeldCashChangedError') {
@@ -91,7 +106,12 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         setFromChip(false);
         setError({ text: t('register.held_cash_changed'), recount: true });
       } else if (e instanceof Error && e.name === 'RegisterOpeningCountBelowHeldError') {
-        setError({ text: t('register.held_cash_recount', { amount: heldAmount }), recount: true });
+        const counted = formatMoney({ amount: countedMinor, currency });
+        const short = formatMoney({ amount: heldCashMinor - countedMinor, currency });
+        setError({
+          text: t('register.held_cash_recount', { counted, amount: heldAmount, short }), recount: true,
+          refusal: { countedMinor, heldCashMinor, label: t('register.open_short', { short }), at: monotonicNow() },
+        });
       } else {
         setError({ text: errorText(t, e) });
       }
@@ -174,7 +194,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       )}
       {!!error?.text && <Text className="text-destructive">{error.text}</Text>}
       <Button testID="open-register-button" size="lg" disabled={busy || !valid} onPress={open}>
-        <Text>{busy ? t('register.opening') : t('register.open_register')}</Text>
+        <Text>{busy ? t('register.opening') : refusal?.label ?? t('register.open_register')}</Text>
       </Button>
       {lastClosure && (onLastClosure ? (
         <Pressable {...closureRowProps} accessibilityRole="button" onPress={onLastClosure}>
