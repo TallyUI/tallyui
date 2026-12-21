@@ -38,9 +38,11 @@ import { RefundForm } from '@tallyui/components';
 - The destination defaults to `original_method` when `originalMethod.available` is true, and to `cash` otherwise.
 - With `originalMethod.only` the form shows only "Refund to" followed by the method's title, offers no cash, sends `original_method`, carries no cash rounding and shows no cash-step notice. When `available` is false it shows the unavailable sentence and cannot be confirmed. An order with a non-zero `cashRoundingMinor` is refused in this mode. When the store prices the last units at the money left, pass the difference as `remainderShareMinor`: the emptying refund shows it as a Remainder row and adds it to the total it shows and sends. Render the form only once `only` is known, because before that the cashier can pick cash.
 - Setting `online` to `false` disables confirmation.
-- The first submit action opens a confirmation step showing the amount and order reference.
+- The first submit action opens a confirmation dialog over the form, showing the amount and order reference. Opening it takes the focus out of a text field, and the cashier cannot change the form while it is open. Cancel or Escape returns to the form unchanged.
+- The confirmation renders through `PortalHost` from `@tallyui/primitives`. Without one in the app, the dialog does not appear and the refund cannot be confirmed.
+- A press on the confirmation within 500 ms of it opening is ignored, so a double click cannot refund.
 - The confirmation action calls `onConfirm` with the collected value and `extra.tax`, the refund's tax by rate from `refundTaxOf` (absent when a shipping refund has no `shippingLines`, or when a remainder share applies); the caller passes `extra.tax` to `submitOrderRefund`, and it never joins the payload.
-- Confirmation stays disabled while the promise returned by `onConfirm` is pending.
+- While the promise returned by `onConfirm` is pending, the dialog stays open: both buttons are disabled and Escape does nothing. It closes when the promise settles, so give a request that can hang a time limit; after a rejection the form shows the error and keeps its values.
 - The form displays the `error` prop in preference to a caught confirmation error.
 
 ## Store quote
