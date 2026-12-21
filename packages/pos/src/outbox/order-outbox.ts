@@ -1,4 +1,4 @@
-import type { OrderCreateEnvelope, OrderUpdateEnvelope, ServerCapabilities } from '@tallyui/core';
+import type { CommandError, CommandServerRefs, OrderCreateEnvelope, OrderUpdateEnvelope, ServerCapabilities } from '@tallyui/core';
 import { deepEqual, type RxCollection, type RxDocumentData } from 'rxdb';
 import { BehaviorSubject, type Observable, type Subscription } from 'rxjs';
 import { outboxLogger } from './logger';
@@ -20,9 +20,11 @@ const AUTH_FAILURES_BEFORE_PROMPT = 3;
 // so requeue() leaves these for manual reconciliation. Refusals the payload alone decides on every server that sends
 // them (#1925: tender_mismatch, overpaid, underpaid, invalid_quantity) fail the same way on every resend, so they stay
 // too. Every REOPENABLE_CODES code is here too: a reopenable sale is sold again only as its reopened successor, never
-// resent as it was.
+// resent as it was. A pushed sale's refusal (WOO-ORDER-PAY) leaves its store order in place, so it is settled there
+// and never resent as a create.
 const NOT_REQUEUEABLE = new Set(['idempotency_mismatch', 'coupon_invalid', 'total_mismatch', 'unknown_variant',
-  'tender_mismatch', 'overpaid', 'underpaid', 'invalid_quantity']);
+  'tender_mismatch', 'overpaid', 'underpaid', 'invalid_quantity',
+  'store_order_paid', 'store_order_changed', 'store_refused', 'store_order_gone']);
 
 // The server does not store these refusals, so the same command applies once the store is fixed (ADR-038, #1741).
 const SAME_COMMAND_CODES = new Set(['store_configuration', 'unsupported_currency', 'unsupported_tax_mode']);
@@ -87,6 +89,20 @@ export interface OrderOutboxOptions {
   stuckAfterMs?: number;
   /** Counts 404s toward OutboxState.backendMissing; pass the register outbox's too, so either one's 404s show one notice. */
   backendNotFound?: BackendNotFound;
+  /** WOO-ORDER-PAY 3d: the route for a sale finalized onto a store order the order-pay leg pushed. Absent: no sale is pushed. */
+  orderPay?: {
+    /** Every pushed record id, read fresh for each batch. A rejection holds the outbox: nothing is sent. */
+    pushedRecordIds(): Promise<readonly string[]>;
+    /** Records one pending pushed row's payments on its store order; never sends an order.create. */
+    settlePushed(order: PosOrder): Promise<
+      | { status: 'applied'; serverRefs: CommandServerRefs }
+      | { status: 'rejected'; error: CommandError }
+      | { status: 'retry'; reason: string }>;
+    /** Called once a pushed row has left pending, so the leg can clear its link. */
+    pushedSettled(order: PosOrder): Promise<void>;
+    /** Called while this outbox carries the route; the returned function lets go. */
+    attach(): () => void;
+  };
 }
 
 export interface OrderOutbox {
@@ -113,7 +129,7 @@ const stateRefreshers = new WeakMap<OrderOutbox, () => Promise<void>>();
 export const refreshOutboxState = (outbox: OrderOutbox): Promise<void> => stateRefreshers.get(outbox)?.() ?? Promise.resolve();
 
 export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
-  const { collection, transport, deviceId } = options;
+  const { collection, transport, deviceId, orderPay } = options;
   // A reopened sale goes as order.update, never order.create (ADR-090 decision 4).
   const toEnvelope = (order: PosOrder, attempt: number, maxVersion: number, customLineFacts?: ServerCapabilities['customLineFacts']) =>
     order.storeOrderId !== undefined ? toOrderUpdateEnvelope(order, deviceId, attempt, { maxVersion, customLineFacts })
@@ -130,6 +146,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     if (backendMissing !== state$.value.backendMissing) state$.next({ ...state$.value, backendMissing });
   });
   watchBackendMissing();
+  let detach = orderPay?.attach();
   const attempts = new Map<string, number>();
   let backoff = initialBackoff;
   let unauthorizedSinceAccepted = 0;
@@ -292,8 +309,20 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     stoppedDuringRun = false;
     runProgressed = false;
     const sentAlone = new Set<string>();
+    const handed = new Set<string>();
+    const notified = new Set<string>();
+    let pushedRetry: string | undefined;
     while (!stopped) try {
-      const unsendable = await readFresh(collection, { selector: { syncStatus: 'pending', 'error.code': UPDATE_UNSENDABLE } });
+      let pushed: readonly string[] = [];
+      if (orderPay) {
+        try { pushed = await orderPay.pushedRecordIds(); }
+        catch {
+          outboxLogger.warn('Failed to read order-pay links');
+          return scheduleRetry('order_pay_links');
+        }
+      }
+      const ordinary = pushed.length ? { id: { $nin: [...pushed] } } : {};
+      const unsendable = await readFresh(collection, { selector: { syncStatus: 'pending', ...ordinary, 'error.code': UPDATE_UNSENDABLE } });
       const holds = new Map<string, string>();
       for (const order of unsendable) if (order.storeOrderId !== undefined
         && (!holds.has(order.storeOrderId) || order.createdAt < holds.get(order.storeOrderId)!)) holds.set(order.storeOrderId, order.createdAt);
@@ -305,16 +334,62 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       if (!restored) await restore();
       await updateState({ sending: true, nextAttemptAt: undefined });
       insertedDuringRun = false;
+      if (orderPay && pushed.length) {
+        const id = { $in: [...pushed] };
+        const pending = await readFresh(collection, { selector: { id, syncStatus: 'pending' }, sort: [{ createdAt: 'asc' }] });
+        for (const order of pending) {
+          if (stopped) break;
+          if (handed.has(order.id)) continue;
+          handed.add(order.id);
+          let result;
+          try { result = await orderPay.settlePushed(order); }
+          catch { pushedRetry = 'order_pay_pushed'; continue; }
+          if (result.status === 'retry') { pushedRetry = result.reason; continue; }
+          const updatedAt = new Date(now()).toISOString();
+          let changed = false;
+          await (await collection.findOne(order.id).exec())?.incrementalModify((data) => {
+            changed = !data._deleted && data.syncStatus === 'pending' && data.commandId === order.commandId;
+            if (!changed) return data;
+            delete data.serverFailures;
+            return Object.assign(data, result.status === 'rejected'
+              ? { syncStatus: 'rejected' as const, error: result.error, updatedAt }
+              : { syncStatus: 'applied' as const, serverRefs: result.serverRefs, updatedAt });
+          });
+          if (!changed) continue;
+          if (result.status === 'rejected') {
+            const { code } = result.error;
+            const message = result.error.message.slice(0, REFUSAL_LOG_MESSAGE_MAX);
+            outboxLogger[code === 'unsupported_version' ? 'error' : 'warn']('Order refused by the store',
+              { orderId: order.id, code, message }, { syncRecord: { ...syncRecordOf(order.id, 'failed'),
+                ...(code ? { code } : {}), ...(message ? { reason: message } : {}) } });
+          } else {
+            outboxLogger.info('Order accepted by the store', { orderId: order.id }, { syncRecord: syncRecordOf(order.id, 'ok') });
+          }
+          attempts.delete(order.commandId);
+          isolated.delete(order.commandId);
+          clocks.delete(order.commandId);
+          backoff = initialBackoff;
+          await updateState({ lastRetryReason: undefined });
+        }
+        const settled = await readFresh(collection, { selector: { id, syncStatus: { $ne: 'pending' } } });
+        for (const order of settled) {
+          if (stopped) break;
+          if (notified.has(order.id)) continue;
+          notified.add(order.id);
+          try { await orderPay.pushedSettled(order); }
+          catch { outboxLogger.warn('Failed to clear order-pay link', { orderId: order.id }); }
+        }
+      }
       // An order no longer pending under its commandId leaves the isolated set and loses its stuck clock.
       const tracked = [...new Set([...isolated.keys(), ...clocks.keys()])];
-      const held = tracked.length ? await readFresh(collection, { selector: { syncStatus: 'pending', ...hold, commandId: { $in: tracked } },
+      const held = tracked.length ? await readFresh(collection, { selector: { syncStatus: 'pending', ...ordinary, ...hold, commandId: { $in: tracked } },
         sort: [{ createdAt: 'asc' }] }) : [];
       for (const id of tracked) if (!held.some((order) => order.commandId === id)) { isolated.delete(id); clocks.delete(id); }
       // During a walk, the oldest pending order neither probed nor isolated, alone. A sale rung up during
       // a walk triggers its next probe: still one request per sale. None left: the store is down.
       let probe: PosOrder | undefined;
       if (walk) {
-        [probe] = await readFresh(collection, { selector: { syncStatus: 'pending', ...hold,
+        [probe] = await readFresh(collection, { selector: { syncStatus: 'pending', ...ordinary, ...hold,
           commandId: { $nin: [...isolated.keys(), ...walk.failed.keys()] } }, sort: [{ createdAt: 'asc' }], limit: 1 });
         if (!probe) { walk = undefined; head = undefined; }
       }
@@ -324,11 +399,25 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       const [due] = held.filter((order) => isDue(order.commandId) && !sentAlone.has(order.commandId))
         .sort((a, b) => isolated.get(a.commandId)!.nextAt - isolated.get(b.commandId)!.nextAt);
       let orders = turn === 'isolated' && due ? [due] : probe ? [probe] : await readFresh(collection, {
-        selector: { syncStatus: 'pending', ...hold, ...(isolated.size ? { commandId: { $nin: [...isolated.keys()] } } : {}) },
+        selector: { syncStatus: 'pending', ...ordinary, ...hold, ...(isolated.size ? { commandId: { $nin: [...isolated.keys()] } } : {}) },
         sort: [{ createdAt: 'asc' }], limit: batchSize,
       });
       if (!orders.length && due) orders = [due];
+      // The leg may have stored a link and finalized its sale since this pass began.
+      if (orderPay && orders.length && !stopped) {
+        try {
+          const latest = await orderPay.pushedRecordIds();
+          if (orders.some(order => latest.includes(order.id))) continue;
+        } catch {
+          outboxLogger.warn('Failed to read order-pay links');
+          return scheduleRetry('order_pay_links');
+        }
+      }
       if (!orders.length || stopped) {
+        if (!stopped && !isolated.size && pushedRetry !== undefined) {
+          if (insertedDuringRun) continue;
+          return scheduleRetry(pushedRetry);
+        }
         if (stopped || !isolated.size) { stoppedDuringRun = stopped; return; }
         if (insertedDuringRun) continue;
         const next = [...isolated.values()].sort((a, b) => a.nextAt - b.nextAt)[0];
@@ -566,6 +655,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
   }
 
   function flush(): Promise<void> {
+    detach ??= orderPay?.attach();
     if (running) return running;
     stopped = false;
     watchBackendMissing();
@@ -658,6 +748,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     },
     start() {
       stopped = false;
+      detach ??= orderPay?.attach();
       watchBackendMissing();
       if (!subscription) subscription = collection.$.subscribe((event) => {
         // An UPDATE without previousDocumentData counts as a change: a needless send costs a request, a skipped one a sale.
@@ -677,6 +768,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       subscription?.unsubscribe();
       subscription = undefined;
       missingSubscription?.unsubscribe(); missingSubscription = undefined;
+      detach?.(); detach = undefined;
       state$.next({ ...state$.value, nextAttemptAt: undefined });
     },
   };

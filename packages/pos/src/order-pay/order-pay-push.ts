@@ -5,6 +5,7 @@ import { toOrderCreateEnvelope } from '../pos-order/command';
 import { finalizeOrder, type FinalizeOptions } from '../pos-order/finalize';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { OrderPayLinkConflictError } from './journal-collection';
+import type { OrderPayOutboxRoute } from './settle-pushed';
 import type {
   OrderPayBackOutcome, OrderPayJournal, OrderPayJournalEntry, OrderPayLink, OrderPayLinkReader, OrderPayLinkWriter,
   OrderPayPushOutcome, OrderPayPushRefusal, OrderPayTenderCheck,
@@ -14,6 +15,7 @@ import type {
 export const ORDER_PAY_PUSH_SETTLE_MS = 60_000;
 
 export interface OrderPayPushDeps {
+  outboxRoute: Pick<OrderPayOutboxRoute, 'attached'>;
   orderPay: Pick<OrderPay, 'push'>; settle: Pick<RefusedOrderSettlement, 'cancel'>; context: SyncContext;
   journal: OrderPayJournal; links: OrderPayLinkReader; linkWriter: OrderPayLinkWriter;
   deviceId: string; newId?: () => string;
@@ -110,6 +112,7 @@ export function createOrderPayPush(deps: OrderPayPushDeps): OrderPayPush {
 
   async function push({ sale, online, finalize }: OrderPayPushInput): Promise<OrderPayPushOutcome> {
     if (!orderPay.push) return refused('unsupported');
+    if (!deps.outboxRoute.attached()) return refused('outbox_not_wired');
     let link: OrderPayLink | undefined;
     try { link = await links.get(sale.id); }
     catch { return refused('journal_failed'); }

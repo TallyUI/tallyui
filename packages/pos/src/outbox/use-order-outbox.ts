@@ -4,7 +4,7 @@ import type { RxCollection, RxError } from 'rxdb';
 import { outboxLogger } from './logger';
 import { markAttentionHandled, OrderContentMismatchError, sameSale, type PosOrder } from '../pos-order';
 import { watchFresh } from '../rxdb';
-import { createOrderOutbox, refreshOutboxState } from './order-outbox';
+import { createOrderOutbox, refreshOutboxState, type OrderOutboxOptions } from './order-outbox';
 import { cancelOnStore as cancelStoreOrder, payRestOnStore as payStoreRest, reverseOnStore } from './store-settlement';
 import type { CommandTransport, OutboxState } from './types';
 
@@ -21,6 +21,8 @@ export interface UseOrderOutboxOptions {
   open(storeKey: string): Promise<{ orders: RxCollection<PosOrder>; close(): Promise<void> }>;
   /** Builds the command transport for `storeKey` (the app's HTTP transport and auth headers). Read once per open. */
   transport(storeKey: string): CommandTransport<OrderCreateEnvelope | OrderUpdateEnvelope>;
+  /** Read once per open. Reopen to add or remove. */
+  orderPay?(storeKey: string): OrderOutboxOptions['orderPay'] | undefined;
   /** The device id sent on every command (see `getDeviceId`). A change reopens. */
   deviceId: string;
   /** Presence is fixed when the store opens; calls use the latest function. Reopen to add or remove. */
@@ -123,6 +125,7 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
     void latest.current.open(storeKey).then(async (store) => {
       if (!active) { await store.close(); return; }
       const outbox = createOrderOutbox({ collection: store.orders, deviceId, transport: latest.current.transport(storeKey),
+        orderPay: latest.current.orderPay?.(storeKey),
         openSessionId: latest.current.openSessionId ? () => latest.current.openSessionId?.() : undefined,
         getMaxOrderCreateVersion: latest.current.getMaxOrderCreateVersion ? () => latest.current.getMaxOrderCreateVersion?.() : undefined,
         getCustomLineFacts: latest.current.getCustomLineFacts ? () => latest.current.getCustomLineFacts?.() : undefined,

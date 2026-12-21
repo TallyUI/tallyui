@@ -10,3 +10,4 @@ export { ORDER_PAY_POLL_MS, ORDER_PAY_POLL_WINDOW_MS, orderPayGate, orderPayLock
 export type { OrderPayLegDeps, OrderPayOpenInput, OrderPayLeg } from './order-pay-leg';
 export { createOrderPayPush, orderPayCartLocked, orderPayTenderRefusal, ORDER_PAY_PUSH_SETTLE_MS } from './order-pay-push';
 export type { OrderPayPushDeps, OrderPayPushInput, OrderPayPush } from './order-pay-push';
+export { createPushedSettler, type OrderPayOutboxRoute } from './settle-pushed';

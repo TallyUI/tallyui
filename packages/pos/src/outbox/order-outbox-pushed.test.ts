@@ -1,0 +1,331 @@
+// @vitest-environment node
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { firstValueFrom } from 'rxjs';
+import type { LogEntry } from '../logging';
+import { createOrderBuilder } from '../order/order-builder';
+import { addOrderPayJournalCollection, createOrderPayStore, OrderPayJournalNotReadyError } from '../order-pay';
+import { finalizeOrder, posOrderCollection, uuidv7, type PosOrder } from '../pos-order';
+import { outboxLogger } from './logger';
+import { createOrderOutbox, isRequeueableOrder, type OrderOutbox, type OrderOutboxOptions } from './order-outbox';
+
+type Route = NonNullable<OrderOutboxOptions['orderPay']>;
+type Send = OrderOutboxOptions['transport']['send'];
+const epoch = Date.parse('2026-12-21T10:00:00.000Z');
+function order(i: number) {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+  builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1200, currency: 'EUR' } });
+  builder.addPayment({ method: 'cash', amountMinor: 1200 });
+  return finalizeOrder(builder.getSnapshot(), { recordId: uuidv7(), now: new Date(epoch + i * 1000) });
+}
+const [a, b, c] = [1, 2, 3].map(order);
+const serverRefs = { orderId: '203', displayId: '#804', totalMinor: 1200 };
+const applied = { status: 'applied', serverRefs } as const;
+const retry = { status: 'retry', reason: 'payment_in_motion' } as const;
+const error = { code: 'store_refused', message: 'Refused', data: { orderId: '203', displayId: '#804', recorded: 0 } };
+const accepted: Send = async batch => ({ kind: 'results', results: batch.map(({ id }) => ({ id, ...applied })) });
+let db: RxDatabase;
+let collection: RxCollection<PosOrder>;
+let outboxes: OrderOutbox[];
+const stored = async (order: PosOrder) => (await collection.storageInstance.findDocumentsById([order.id], false))[0];
+
+const MAX_LINK_READS = 200;
+let linkReads = 0;
+afterEach(() => {
+  const reads = linkReads;
+  linkReads = 0;
+  expect(reads, 'the outbox read the links round and round').toBeLessThanOrEqual(MAX_LINK_READS);
+});
+
+function setup(pushed: string[] = [a.id], overrides: Partial<OrderOutboxOptions> = {}) {
+  const send = vi.fn<Send>(accepted);
+  const pushedRecordIds = vi.fn<Route['pushedRecordIds']>().mockResolvedValue(pushed);
+  const settlePushed = vi.fn<Route['settlePushed']>().mockResolvedValue(retry);
+  const pushedSettled = vi.fn<Route['pushedSettled']>().mockResolvedValue(undefined);
+  // A pass that goes round for ever ends here, and afterEach fails it by name.
+  const bounded = async () => {
+    if (++linkReads > MAX_LINK_READS) throw new Error('pushedRecordIds read too often');
+    return pushedRecordIds();
+  };
+  const orderPay = { pushedRecordIds: bounded, settlePushed, pushedSettled, attach: () => () => {} };
+  const outbox = createOrderOutbox({ collection, transport: { send }, deviceId: 'till', random: () => 0.5, orderPay, ...overrides });
+  outboxes.push(outbox);
+  const batches = () => send.mock.calls.map(([batch]) => batch.map(command => command.id));
+  const state = () => firstValueFrom(outbox.state$);
+  return { outbox, send, batches, state, pushedRecordIds, settlePushed, pushedSettled };
+}
+
+beforeEach(async () => {
+  db = await createRxDatabase({ name: `pushed${uuidv7().replaceAll('-', '')}`, multiInstance: false,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+  ({ pos_orders: collection } = await db.addCollections({ pos_orders: posOrderCollection() }));
+  outboxes = [];
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.setSystemTime(epoch);
+});
+
+afterEach(async () => {
+  for (const outbox of outboxes) outbox.stop();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await db.remove();
+});
+
+it('a pushed row never goes out as a create', async () => {
+  await collection.bulkInsert([a, b, c]);
+  const { outbox, batches, send, state } = setup([a.id], { isolateAfterAttempts: 1 });
+  const fail = { kind: 'retry', reason: 'status_503' } as const;
+  send.mockResolvedValueOnce(fail).mockResolvedValueOnce(fail);
+  await outbox.flush();
+  await outbox.flush(); // The first probe fails.
+  await outbox.flush(); // The second probe succeeds, isolating B.
+  expect(batches()).toEqual([[b.commandId, c.commandId], [b.commandId], [c.commandId]]);
+  await vi.advanceTimersByTimeAsync((await state()).nextAttemptAt! - Date.now());
+  expect(batches()).toEqual([[b.commandId, c.commandId], [b.commandId], [c.commandId], [b.commandId]]);
+  expect((await stored(a)).syncStatus).toBe('pending');
+});
+
+it('an isolated sale that turns out to be pushed is settled, not sent again', async () => {
+  await collection.bulkInsert([b, c]);
+  const ids: string[] = [];
+  const { outbox, batches, send, state, settlePushed } = setup(ids, { isolateAfterAttempts: 1 });
+  const fail = { kind: 'retry', reason: 'status_503' } as const;
+  send.mockResolvedValueOnce(fail).mockResolvedValueOnce(fail);
+  for (let i = 0; i < 3; i++) await outbox.flush(); // Isolates B.
+  const sent = [[b.commandId, c.commandId], [b.commandId], [c.commandId]];
+  expect(batches()).toEqual(sent);
+  ids.push(b.id);
+  await vi.advanceTimersByTimeAsync((await state()).nextAttemptAt! - Date.now());
+  expect(batches()).toEqual(sent);
+  expect(settlePushed.mock.calls.map(([row]) => row.id)).toEqual([b.id]);
+  expect((await stored(b)).syncStatus).toBe('pending');
+});
+
+it('a link stored during a batch still keeps its row back', async () => {
+  await collection.bulkInsert([a, b]);
+  const { outbox, pushedRecordIds, batches, settlePushed } = setup();
+  pushedRecordIds.mockResolvedValueOnce([]);
+  await outbox.flush();
+  expect(batches()).toEqual([[b.commandId]]);
+  expect(settlePushed).toHaveBeenCalledTimes(1);
+  expect((await stored(a)).sentVersion).toBeUndefined();
+});
+
+it.each([new Error('private read error'), new OrderPayJournalNotReadyError()])('a failed link read holds every send', async cause => {
+  await collection.bulkInsert([a, b]);
+  const { outbox, pushedRecordIds, send, state, batches, settlePushed } = setup();
+  const warn = vi.spyOn(outboxLogger, 'warn');
+  pushedRecordIds.mockRejectedValueOnce(cause);
+  await outbox.flush();
+  expect(send).not.toHaveBeenCalled();
+  expect(settlePushed).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(warn.mock.calls)).not.toContain(cause.message);
+  expect(await state()).toMatchObject({ lastRetryReason: 'order_pay_links', nextAttemptAt: epoch + 1000 });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(batches()).toEqual([[b.commandId]]);
+  expect(send.mock.calls[0][0][0].attempt).toBe(1);
+});
+
+it.each([2, 3])('the link lookup is retried every batch', async successfulReads => {
+  await collection.bulkInsert([b, c]);
+  const { outbox, pushedRecordIds, state, batches } = setup([], { batchSize: 1 });
+  for (let i = 0; i < successfulReads; i++) pushedRecordIds.mockResolvedValueOnce([]);
+  pushedRecordIds.mockRejectedValueOnce(new Error('disk'));
+  const before = await stored(c);
+  await outbox.flush();
+  expect(batches()).toEqual([[b.commandId]]);
+  expect(await stored(c)).toStrictEqual(before);
+  expect(await state()).toMatchObject({ pending: 1, lastRetryReason: 'order_pay_links', nextAttemptAt: epoch + 1000 });
+  await outbox.flush();
+  expect(pushedRecordIds.mock.calls.length).toBeGreaterThan(successfulReads + 1);
+  expect(batches()).toEqual([[b.commandId], [c.commandId]]);
+});
+
+it('a held run shows as a sync problem', async () => {
+  await collection.bulkInsert([a, b]);
+  const { outbox, pushedRecordIds, state } = setup();
+  pushedRecordIds.mockRejectedValue(new Error('disk'));
+  await outbox.flush();
+  expect(await state()).toMatchObject({ pending: 2, sending: false, lastRetryReason: 'order_pay_links', nextAttemptAt: epoch + 1000 });
+});
+
+async function ordinaryBatches() {
+  const { ordinary } = await db.addCollections({ ordinary: posOrderCollection() });
+  await ordinary.bulkInsert([a, b, c]);
+  const { outbox, send } = setup([], { collection: ordinary, orderPay: undefined, batchSize: 2 });
+  await outbox.flush();
+  return send.mock.calls.map(([batch]) => batch);
+}
+
+it('sales made during a hold go out in order', async () => {
+  const { outbox, pushedRecordIds, send } = setup([], { batchSize: 2 });
+  pushedRecordIds.mockRejectedValueOnce(new Error('disk')).mockRejectedValueOnce(new Error('disk'));
+  await collection.insert(a);
+  await outbox.flush();
+  await collection.insert(b);
+  await outbox.flush();
+  expect(send).not.toHaveBeenCalled();
+  await collection.insert(c);
+  await outbox.flush();
+  expect(send.mock.calls.map(([batch]) => batch)).toStrictEqual(await ordinaryBatches());
+});
+
+it('a hold changes no row', async () => {
+  await collection.bulkInsert([a, b, c]);
+  const { outbox, pushedRecordIds } = setup();
+  pushedRecordIds.mockRejectedValue(new Error('disk'));
+  const before = await Promise.all([a, b, c].map(stored));
+  await outbox.flush();
+  await outbox.flush();
+  expect(await Promise.all([a, b, c].map(stored))).toStrictEqual(before);
+});
+
+it("with no pushed sale the sends are today's", async () => {
+  await collection.bulkInsert([c, b, a]);
+  const { outbox, send, settlePushed } = setup([], { batchSize: 2 });
+  await outbox.flush();
+  expect(send.mock.calls.map(([batch]) => batch)).toStrictEqual(await ordinaryBatches());
+  expect(settlePushed).not.toHaveBeenCalled();
+});
+
+it.each([applied, { status: 'rejected', error } as const])('a pushed row is settled, not created', async result => {
+  await collection.insert({ ...a, serverFailures: { since: epoch, reason: 'status_503', isolated: true } });
+  const { outbox, send, settlePushed, state } = setup();
+  settlePushed.mockResolvedValue(result);
+  const logged: LogEntry[] = [];
+  outboxLogger.addSink({ id: 'pushed', levels: ['info', 'warn'], write: entry => logged.push(entry) });
+  try { await outbox.flush(); } finally { outboxLogger.removeSink('pushed'); }
+  expect(settlePushed).toHaveBeenCalledTimes(1);
+  expect(send).not.toHaveBeenCalled();
+  const row = await stored(a);
+  expect(row).toMatchObject({ commandId: a.commandId, syncStatus: result.status, updatedAt: new Date(epoch).toISOString(),
+    ...(result.status === 'applied' ? { serverRefs } : { error }) });
+  expect([row.sentVersion, row.serverFailures, row.warnings, row.toCheckSessionId]).toEqual([undefined, undefined, undefined, undefined]);
+  expect(await state()).toMatchObject({ sending: false, pending: 0, rejected: result.status === 'applied' ? 0 : 1 });
+  expect(logged.map(entry => entry.syncRecord)).toEqual([{ collection: 'pos_orders', recordId: a.id,
+    ...(result.status === 'applied' ? { outcome: 'ok' } : { outcome: 'failed', code: error.code, reason: error.message }) }]);
+});
+
+it.each(['payment_in_motion', 'order_pay_pushed'])('a pushed row waiting for the store stays pending', async reason => {
+  await collection.bulkInsert([a, b, c]);
+  const before = await stored(a);
+  const { outbox, settlePushed, pushedSettled, batches, state } = setup([a.id], { batchSize: 1 });
+  if (reason === 'order_pay_pushed') settlePushed.mockRejectedValue(new Error('boom'));
+  await outbox.flush();
+  expect(settlePushed).toHaveBeenCalledTimes(1);
+  expect(pushedSettled).not.toHaveBeenCalled();
+  expect(await stored(a)).toStrictEqual(before);
+  expect(batches()).toEqual([[b.commandId], [c.commandId]]);
+  expect(await state()).toMatchObject({ pending: 1, sending: false, lastRetryReason: reason, nextAttemptAt: epoch + 1000 });
+});
+
+it.each(['settling', 'sending'])('a pushed sale rung up mid-run is settled', async during => {
+  await collection.insert(a);
+  const ids = during === 'settling' ? [a.id, c.id] : [a.id];
+  const { outbox, settlePushed, send, batches, state } = setup(ids);
+  async function ringUp() {
+    if (during === 'sending') ids.push(c.id);
+    await collection.insert(c);
+  }
+  if (during === 'sending') {
+    await collection.insert(b);
+    send.mockImplementationOnce(async batch => { await ringUp(); return accepted(batch); });
+  } else {
+    settlePushed.mockImplementationOnce(async () => { await ringUp(); return retry; });
+  }
+  settlePushed.mockImplementation(async row => row.id === a.id ? retry : applied);
+  outbox.start();
+  await outbox.flush();
+  expect(settlePushed.mock.calls.map(([row]) => row.id)).toEqual([a.id, c.id]);
+  expect((await stored(c)).syncStatus).toBe('applied');
+  expect(batches()).toEqual(during === 'sending' ? [[b.commandId]] : []);
+  expect(await state()).toMatchObject({ pending: 1, lastRetryReason: retry.reason });
+});
+
+it('the link clears only after the row has left pending', async () => {
+  await collection.bulkInsert([a, b, { ...c, syncStatus: 'applied', serverRefs }]);
+  const { outbox, send, settlePushed, pushedSettled } = setup([c.id, b.id, a.id]);
+  settlePushed.mockResolvedValueOnce(applied);
+  const seen: Array<[string, string, string]> = [];
+  pushedSettled.mockImplementation(async row => {
+    seen.push([row.id, row.syncStatus, (await stored(row)).syncStatus]);
+    if (row.id === a.id) throw new Error('disk');
+  });
+  const warn = vi.spyOn(outboxLogger, 'warn');
+  const before = await Promise.all([b, c].map(stored));
+  await outbox.flush();
+  expect(settlePushed.mock.calls.map(([row]) => row.id)).toEqual([a.id, b.id]);
+  expect(seen.sort()).toEqual([[a.id, 'applied', 'applied'], [c.id, 'applied', 'applied']].sort());
+  expect(warn).toHaveBeenCalledTimes(1);
+  const written = await stored(a);
+  await outbox.flush();
+  expect(seen.filter(([id]) => id === a.id)).toHaveLength(2);
+  expect(seen.some(([id]) => id === b.id)).toBe(false);
+  expect(await stored(a)).toStrictEqual(written);
+  expect(await Promise.all([b, c].map(stored))).toStrictEqual(before);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('a changed command stays pending and keeps its link', async () => {
+  const doc = await collection.insert(a);
+  const commandId = uuidv7();
+  const { outbox, settlePushed, pushedSettled, send } = setup();
+  settlePushed.mockImplementationOnce(async () => {
+    await doc.incrementalPatch({ commandId });
+    return applied;
+  });
+  await outbox.flush();
+  expect(await stored(a)).toMatchObject({ commandId, syncStatus: 'pending' });
+  expect(pushedSettled).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('stopping during a pushed turn hands over no further row', async () => {
+  await collection.bulkInsert([b, a]);
+  const { outbox, settlePushed, pushedSettled, send } = setup([b.id, a.id]);
+  settlePushed.mockImplementationOnce(async () => { outbox.stop(); return applied; });
+  await outbox.flush();
+  expect(settlePushed.mock.calls.map(([row]) => row.id)).toEqual([a.id]);
+  expect(pushedSettled).not.toHaveBeenCalled();
+  expect((await stored(b)).syncStatus).toBe('pending');
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each(['store_order_paid', 'store_order_changed', 'store_refused', 'store_order_gone'])(
+  'a refused pushed row is never resent', async code => {
+    await collection.insert(a);
+    const { outbox, send, settlePushed, pushedSettled, pushedRecordIds } = setup();
+    settlePushed.mockResolvedValue({ status: 'rejected', error: { ...error, code } });
+    pushedSettled.mockImplementation(async () => { pushedRecordIds.mockResolvedValue([]); });
+    await outbox.flush();
+    const refused = await stored(a);
+    expect(refused).toMatchObject({ syncStatus: 'rejected', error: { code } });
+    expect(pushedSettled).toHaveBeenCalledTimes(1);
+    expect(isRequeueableOrder(refused)).toBe(false);
+    expect(await outbox.requeue([a.id])).toBe(0);
+    await outbox.flush();
+    expect(await stored(a)).toStrictEqual(refused);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+it('held sales go out once the journal opens', async () => {
+  const journal = await addOrderPayJournalCollection(db);
+  let opens = 0;
+  const { links } = createOrderPayStore(async () => {
+    if (++opens === 1) throw new Error('open failed');
+    return journal;
+  });
+  await collection.bulkInsert([b, c]);
+  const { outbox, send, batches, pushedRecordIds, state } = setup();
+  pushedRecordIds.mockImplementation(links.pushedRecordIds);
+  await outbox.flush();
+  expect(send).not.toHaveBeenCalled();
+  expect(await state()).toMatchObject({ pending: 2, lastRetryReason: 'order_pay_links' });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(opens).toBe(2);
+  expect(batches()).toEqual([[b.commandId, c.commandId]]);
+  expect((await state()).pending).toBe(0);
+});

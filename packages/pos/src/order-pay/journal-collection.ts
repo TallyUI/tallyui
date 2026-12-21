@@ -69,17 +69,26 @@ async function read(collection: OrderPayJournalCollection, saleId: string) {
 // One tab, one database (single-instance storage), so one collection object holds every store's calls.
 const tailsByCollection = new WeakMap<OrderPayJournalCollection, Map<string | undefined, Promise<void>>>();
 
-export function createOrderPayStore(collection: OrderPayJournalCollection | Promise<OrderPayJournalCollection>): OrderPayStore {
+export function createOrderPayStore(collection: OrderPayJournalCollection | Promise<OrderPayJournalCollection>
+  | (() => Promise<OrderPayJournalCollection>)): OrderPayStore {
   let opened: OrderPayJournalCollection | undefined;
   let openingError: unknown = new OrderPayJournalNotReadyError();
-  if (collection instanceof Promise) {
-    collection.then(value => { opened = value; }, cause => { openingError = cause; });
-  } else opened = collection;
+  let opening = false;
+  function open(promise: Promise<OrderPayJournalCollection>) {
+    opening = true;
+    promise.then(value => { opened = value; opening = false; }, cause => { openingError = cause; opening = false; });
+  }
+  if (typeof collection === 'function') open(collection());
+  else if (collection instanceof Promise) open(collection);
+  else opened = collection;
 
   // Each tail settles successfully even if the caller got a rejection. Listings wait for all current tails.
   function run<T>(saleId: string | undefined, work: (ready: OrderPayJournalCollection) => Promise<T>): Promise<T> {
     const ready = opened;
-    if (!ready) return Promise.reject(openingError);
+    if (!ready) {
+      if (!opening && typeof collection === 'function') open(collection());
+      return Promise.reject(openingError);
+    }
     let tails = tailsByCollection.get(ready);
     if (!tails) {
       tails = new Map();

@@ -12,6 +12,48 @@ describe('order pay journal on memory storage', () => {
   addOrderPayJournalCollectionTests(previous => previous ?? getRxStorageMemory());
 });
 
+it('opens again after a failed open', async () => {
+  const db = await createRxDatabase({ name: `reopen${uuidv7().replaceAll('-', '')}`, multiInstance: false,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+  try {
+    const collection = await addOrderPayJournalCollection(db);
+    const error = new Error('open failed');
+    let opens = 0;
+    let resolve!: (value: typeof collection) => void;
+    const reopening = new Promise<typeof collection>(done => { resolve = done; });
+    const store = createOrderPayStore(() => ++opens === 1 ? Promise.reject(error) : reopening);
+    expect(opens).toBe(1);
+    await expect(store.links.get('sale')).rejects.toThrow('order pay journal: not ready');
+    await expect(store.links.pushedRecordIds()).rejects.toBe(error);
+    await expect(store.journal.get('sale')).rejects.toBe(error);
+    await expect(store.links.all()).rejects.toBe(error);
+    expect(opens).toBe(2);
+    resolve(collection);
+    await reopening;
+    expect(await store.links.pushedRecordIds()).toEqual([]);
+    expect(await store.journal.get('sale')).toBeUndefined();
+    expect(opens).toBe(2);
+  } finally { await db.remove(); }
+});
+
+it('two stores over one collection share one order', async () => {
+  const db = await createRxDatabase({ name: `shared${uuidv7().replaceAll('-', '')}`, multiInstance: false,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+  try {
+    const collection = await addOrderPayJournalCollection(db);
+    const opening = Promise.resolve(collection);
+    const first = createOrderPayStore(opening);
+    const second = createOrderPayStore(collection);
+    await opening;
+    const link = { recordId: uuidv7(), pushId: uuidv7(), state: 'pushing', currency: 'EUR', at: new Date().toISOString() } as const;
+    const put = first.linkWriter.put('sale', link);
+    const read = second.links.get('sale');
+    const clear = second.linkWriter.clear('sale', link.recordId);
+    const last = first.links.get('sale');
+    expect(await Promise.all([put, read, clear, last])).toEqual([undefined, link, true, undefined]);
+  } finally { await db.remove(); }
+});
+
 it('the link reader cannot write', async () => {
   const db = await createRxDatabase({ name: `reader${uuidv7().replaceAll('-', '')}`, multiInstance: false,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
