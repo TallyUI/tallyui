@@ -218,6 +218,8 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
     savesInFlight: savesInFlightCount,
     stuckCommandIds,
     async record(posOrder) {
+      // WOO-ORDER-PAY 3d: the unpaid push belongs only on the store.
+      if (posOrder.payments.length === 0 && posOrder.totalMinor > 0) throw new Error('The push form is never recorded as a sale.');
       savesInFlight.current++;
       setSavesInFlightCount(savesInFlight.current);
       try {

@@ -104,6 +104,14 @@ export interface OrderPayLinkReader {
 
 /** The leg's alone. */
 export interface OrderPayLinkWriter {
+  /** Rejects with OrderPayLinkConflictError if a new link isn't pushing or a live link has another recordId. */
   put(saleId: string, link: OrderPayLink): Promise<void>;
   clear(saleId: string, recordId: string): Promise<boolean>;
 }
+
+export type OrderPayPushRefusal = 'unsupported' | 'offline' | 'unauthorized' | 'retry' | 'journal_failed' | 'reopened'
+  | 'store_refused' | 'store_order_changed' | 'store_total_differs' | 'closing' | 'attempt_open' | 'paid' | 'push_unanswered';
+export type OrderPayPushOutcome =
+  | { kind: 'pushed'; link: OrderPayLink }
+  | { kind: 'refused'; reason: OrderPayPushRefusal; message?: string };
+export type OrderPayBackOutcome = { kind: 'cleared' } | { kind: 'refused'; reason: OrderPayPushRefusal; message?: string };

@@ -212,6 +212,30 @@ describe('wooSettleRefusedOrder.cancel', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('2b: cancels a failed unpaid order (a card declined on the pay page)', async () => {
+    const current = order({ status: 'failed' }, [ledger([payment('failed')])]);
+    const { calls, cancel } = store([conflict(current, rev(3)), cancelled()]);
+    expect(await cancel()).toStrictEqual({ kind: 'done', status: 'cancelled' });
+    expect(calls).toStrictEqual([push(readId, 'none', {}), push(attemptId, rev(3), { status: 'cancelled' })]);
+  });
+
+  it.each([
+    order({ status: 'failed' }, [ledger([payment('captured')])]),
+    order({ status: 'failed' }, [ledger([payment('authorized')])]),
+    order({ status: 'failed', date_paid: '2026-11-25T21:29:25' }),
+  ])('2c: a failed order that holds money is changed', async (current) => {
+    const { calls, cancel } = store([conflict(current)]);
+    expect(await cancel()).toMatchObject({ kind: 'changed', status: 'failed' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('2d: a failed order with a payment attempt in motion is not cancelled', async () => {
+    const sent = { key: '_wcpos_gateway_attempts', value: { attempts: { [attemptId]: { fate: 'sent' } } } };
+    const { calls, cancel } = store([conflict(order({ status: 'failed' }, [sent]))]);
+    expect(await cancel()).toStrictEqual({ kind: 'retry', reason: 'payment_in_motion' });
+    expect(calls).toStrictEqual([push(readId, 'none', {})]);
+  });
+
   it('3: cancels when the ledger holds only failed and voided rows', async () => {
     const { calls, cancel } = store([conflict(order({}, [ledger([payment('failed'), payment('voided')])])), cancelled()]);
     await expect(cancel()).resolves.toStrictEqual({ kind: 'done', status: 'cancelled' });
