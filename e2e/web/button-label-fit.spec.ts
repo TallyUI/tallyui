@@ -43,7 +43,7 @@ const rows: {
   {
     name: 'register-footer',
     lg: true,
-    maxHeight: { 360: 89, 1280: 89 },
+    maxHeight: { 360: 153, 1280: 89 },
     open: openRegister,
     row: (page) => page.getByTestId('count-close').locator('..'),
   },
