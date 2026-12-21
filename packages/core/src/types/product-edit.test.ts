@@ -141,6 +141,28 @@ describe('decideProductEdit: catalogue fields', () => {
     });
   });
 
+  describe('barcode', () => {
+    const change: ProductEditChange = { field: 'barcode', from: '123', to: '456' };
+    it('writes when the store holds from', () => {
+      expect(decide(change, { barcode: { value: '123' } })).toEqual({ action: 'write' });
+    });
+    it('returns already when the store holds to', () => {
+      const fresh = { barcode: { value: '456' } };
+      expect(decide(change, fresh)).toEqual({ status: 'already', snapshot: fresh });
+    });
+    it('returns a conflict when the store holds a third value', () => {
+      const fresh = { barcode: { value: '789' } };
+      expect(decide(change, fresh)).toEqual({ status: 'conflict', snapshot: fresh });
+    });
+    it.each(['', ' 123'])('refuses invalid to (%s), even before a missing target', (to) => {
+      expect(decide({ ...change, to }, { barcode: { value: '123' } })).toEqual(invalid);
+      expect(decide({ ...change, to }, null)).toEqual(invalid);
+    });
+    it('writes a clear when the store holds from', () => {
+      expect(decide({ ...change, to: null }, { barcode: { value: '123' } })).toEqual({ action: 'write' });
+    });
+  });
+
   describe('status', () => {
     const options = [
       { value: 'publish', label: 'Published', leavesTill: false },

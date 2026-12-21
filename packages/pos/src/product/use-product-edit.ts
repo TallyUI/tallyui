@@ -17,7 +17,7 @@ export interface ProductEditCell {
   notice: ProductEditNotice | null;
 }
 
-/** The value a commit asks for. Prices: minor units (`null` clears a sale price). Stock: a count. Manage stock: `'on'` or `'off'`. Name and status: a string. Sku: a string, or `null` to clear it. Categories: the full id list. Meta: one key and its new value (`null` deletes it). */
+/** The value a commit asks for. Prices: minor units (`null` clears a sale price). Stock: a count. Manage stock: `'on'` or `'off'`. Name and status: a string. Sku and barcode: a string, or `null` to clear it. Categories: the full id list. Meta: one key and its new value (`null` deletes it). */
 export type ProductEditValue = number | string | null | readonly string[] | { key: string; value: string | null };
 
 export interface ProductEditController {
@@ -101,6 +101,11 @@ function changeFrom(snapshot: ProductEditSnapshot, field: ProductEditField, to: 
     case 'sku': {
       if (!snapshot.sku || (to !== null && typeof to !== 'string')) return null;
       const { value: from } = snapshot.sku;
+      return from === to ? null : { field, from, to };
+    }
+    case 'barcode': {
+      if (!snapshot.barcode || (to !== null && typeof to !== 'string')) return null;
+      const { value: from } = snapshot.barcode;
       return from === to ? null : { field, from, to };
     }
     case 'status': {

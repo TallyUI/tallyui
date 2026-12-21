@@ -90,7 +90,7 @@ export const createVendureProductEdit = (moneyPrecision = DEFAULT_VENDURE_MONEY_
   async update(context, target, change) {
     // Vendure never offers these fields; core decides from a fresh read, so a field missing from the snapshot is a conflict
     // as every connector answers (integration conformance), where the plugin would answer invalid.
-    if (change.field === 'salePrice' || change.field === 'categories' || change.field === 'meta') {
+    if (change.field === 'salePrice' || change.field === 'barcode' || change.field === 'categories' || change.field === 'meta') {
       const decision = decideProductEdit(change, await read(context, target, moneyPrecision));
       if ('status' in decision) return decision;
       throw new CustomerServiceError('server', 'unexpected write decision');
