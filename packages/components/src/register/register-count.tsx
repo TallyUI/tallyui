@@ -88,6 +88,9 @@ export interface RegisterCountProps {
     approvedByName?: string;
     approval?: string;
     approvedVariance?: Record<string, number>;
+    /** The error from this close's approval request when it could not reach the store.
+     * Only an error `neutralFailureClass` calls `'offline'` counts, and the value is never stored. */
+    storeUnreachable?: unknown;
   } | null>;
   /** The host's Z-report print, as `ClosureSheet`'s: given, Close reads "Close & print" and awaits it after a successful close; a print failure is the host's to show. */
   onPrint?: () => void | Promise<void>;
@@ -279,6 +282,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         close.approvedByName = result.approvedByName;
         if (result.approval) close.approval = result.approval;
         if (result.approvedVariance) close.approvedVariance = result.approvedVariance;
+        if (result.storeUnreachable !== undefined) close.storeUnreachable = result.storeUnreachable;
       }
       await saving(() => actions.closeSession(close));
       await onPrint?.();

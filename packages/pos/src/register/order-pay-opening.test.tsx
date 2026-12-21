@@ -1,14 +1,15 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { applyOrderPayRecord } from '../order-pay/apply-record';
+import { applyOrderPayRecord, isHeldOrderPay } from '../order-pay/apply-record';
 import type { OrderPayRecord } from '../order-pay/types';
 import { addPosOrderCollection } from '../pos-order/open';
 import type { PosOrder } from '../pos-order/types';
 import { readFresh } from '../rxdb';
-import { registerCommandCollection, type RegisterCommandCollection } from './register-commands';
+import { registerFactsLogger } from './facts';
+import { registerCommandCollection, registerCommandsLogger, type RegisterCommandCollection } from './register-commands';
 import { ensureRegister, readRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from './schemas';
 import {
@@ -421,6 +422,111 @@ it('held out closes with an approver alone within the threshold after the store 
     expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{ confirmed_by: 'manager' }]);
   });
   expect((await db.register_sessions.findOne(row.id).exec(true)).status).toBe('closed');
+});
+
+describe('leaving a sale out after the store applied the open', () => {
+  let first: Awaited<ReturnType<typeof atFailureLimit>>;
+  const capabilities = { orderCreate: 1, register: 3, registerApproval: { thresholdMinor: 500 } };
+  const offline = { counted, leaveOut, approvedBy: 'manager', storeUnreachable: Object.assign(new Error('x'), { code: 'network' }) };
+
+  beforeEach(async () => {
+    first = await atFailureLimit({ commands: db.register_commands, capabilities });
+    const key = `session.open:${first.row.id}`;
+    await waitFor(async () => expect(await db.register_commands.findOne(key).exec()).not.toBeNull());
+    await (await db.register_commands.findOne(key).exec(true)).incrementalPatch({ syncStatus: 'applied' });
+    await waitFor(() => expect(first.result.current.liveAtStore).toBe(true));
+  });
+
+  it('F5: an offline close records the held sale, amount, confirmer and time without adding the cash', async () => {
+    await act(async () => {
+      const z = await first.result.current.actions.closeSession(offline);
+      const session = await db.register_sessions.findOne(first.row.id).exec(true);
+      expect(session.status).toBe('closed');
+      expect(z.expected.cash).toBe(10000);
+      expect(z.variance.cash).toBe(600);
+      expect(z.toJSON().breakdowns.held_out_sales).toMatchObject([{
+        ...closedWithout[0], reason: 'not_booked', confirmed_by: 'manager', confirmed_at: session.closed_at_gmt,
+      }]);
+    });
+    expect(isHeldOrderPay((await db.pos_orders.findOne('local').exec(true)).toMutableJSON(), 'register')).toBe(true);
+    const key = `closure.submit:${first.row.id}`;
+    await waitFor(async () => expect((await db.register_commands.findOne(key).exec())?.version).toBe(3));
+    expect((await db.register_commands.findOne(key).exec(true)).payload).not.toHaveProperty('approval');
+  });
+
+  it('F6: the next opening lists and books the sale held out offline into exactly one Z', async () => {
+    await act(async () => { await first.result.current.actions.closeSession(offline); });
+    first.unmount();
+    first.recover();
+    const next = await start(true, 'EUR', undefined, { commands: db.register_commands, capabilities });
+    expect(next.firstHeld).toBe(600);
+    const session = await next.open(10600, 600);
+    expect(session.opening_held_order_ids).toStrictEqual(['local']);
+    expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toBe(session.id);
+    const key = `session.open:${session.id}`;
+    await waitFor(async () => expect(await db.register_commands.findOne(key).exec()).not.toBeNull());
+    await (await db.register_commands.findOne(key).exec(true)).incrementalPatch({ syncStatus: 'applied' });
+    await act(async () => {
+      const z = await next.result.current.actions.closeSession({ counted });
+      expect(z.order_ids).toStrictEqual(['local']);
+    });
+    const closures = await readFresh(db.closures, { selector: {} });
+    expect(closures).toHaveLength(2);
+    expect(closures.flatMap((z) => z.order_ids)).toStrictEqual(['local']);
+    expect(closures.reduce((total, z) => total + z.period_sales_total_minor, 0)).toBe(600);
+  });
+
+  it('F7: an offline failure cannot confirm a different held amount', async () => {
+    await act(async () => {
+      await expect(first.result.current.actions.closeSession({ ...offline, leaveOut: [{ saleId: 'local', amountMinor: 599 }] }))
+        .rejects.toMatchObject({ name: 'RegisterPageSaleNotBookedError', sales: [candidate] });
+    });
+    expect(await db.closures.count().exec()).toBe(0);
+  });
+
+  it('F8: a 500 response still requires proof to leave a sale out over the threshold', async () => {
+    const storeUnreachable = Object.assign(new Error('x'), { status: 500 });
+    await act(async () => {
+      await expect(first.result.current.actions.closeSession({ ...offline, storeUnreachable })).rejects.toBeInstanceOf(RegisterApprovalRequiredError);
+    });
+    expect(await db.closures.count().exec()).toBe(0);
+  });
+
+  it('F10: reapproval requeues the proof and preserves the Z including the original held sale confirmation', async () => {
+    const { result, row } = first;
+    await act(async () => { await result.current.actions.closeSession(offline); });
+    const frozen = (await db.closures.findOne(row.id).exec(true)).toMutableJSON(true);
+    expect(frozen.breakdowns.held_out_sales).toMatchObject([{ ...closedWithout[0], confirmed_by: 'manager' }]);
+    const key = `closure.submit:${row.id}`;
+    await waitFor(async () => expect((await db.register_commands.findOne(key).exec())?.syncStatus).toBe('pending'));
+    const code = 'register_approval_required';
+    const data = { sessionId: row.id, thresholdMinor: 500, variance: { cash: 600 } };
+    await (await db.register_commands.findOne(key).exec(true)).incrementalPatch({ syncStatus: 'rejected', error: { code, message: 'Refused', data } });
+    await waitFor(() => expect(result.current.approvalNeeded).toMatchObject({ closureId: row.id, code, variance: data.variance, liveAtStore: true }));
+    await act(async () => {
+      await result.current.actions.reapproveClosure({ closureId: row.id, approval: 'proof-2', approvedBy: 'mgr-2' });
+    });
+    await waitFor(() => expect(result.current.approvalNeeded).toBeNull());
+    expect((await db.register_commands.findOne(key).exec(true)).toJSON()).toMatchObject({
+      syncStatus: 'pending', version: 3, payload: { approval: 'proof-2', approvedBy: 'mgr-2' },
+    });
+    expect((await db.closures.findOne(row.id).exec(true)).toMutableJSON(true)).toStrictEqual(frozen);
+  });
+
+  it('F12: leaving a sale out never stores or logs the approval request error', async ({ onTestFinished }) => {
+    const logs: unknown[] = [];
+    for (const logger of [registerFactsLogger, registerCommandsLogger]) {
+      logger.addSink({ id: 'offline-close', levels: ['debug', 'info', 'warn', 'error'], write: (entry) => logs.push(entry) });
+      onTestFinished(() => logger.removeSink('offline-close'));
+    }
+    const storeUnreachable = Object.assign(new Error('private approval failure'), { code: 'network' });
+    await act(async () => { await first.result.current.actions.closeSession({ ...offline, storeUnreachable }); });
+    await waitFor(async () => expect(await db.register_commands.findOne(`closure.submit:${first.row.id}`).exec()).not.toBeNull());
+    const docs = await Promise.all(Object.values(db.collections).map((collection) => collection.find().exec()));
+    const json = JSON.stringify([docs, await readRegister(db.register_sessions), logs]);
+    expect(json).not.toContain(storeUnreachable.message);
+    expect(json).not.toMatch(/storeUnreachable|"code":"network"/);
+  });
 });
 
 it('held out closes with an approver alone while the session is not live at the store', async () => {

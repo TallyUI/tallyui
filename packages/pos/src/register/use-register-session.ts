@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { combineLatest, map, of, switchMap } from 'rxjs';
 import type { RxCollection } from 'rxdb';
-import type { RegisterSessionAlreadyOpenData, ServerCapabilities } from '@tallyui/core';
+import { neutralFailureClass, type RegisterSessionAlreadyOpenData, type ServerCapabilities } from '@tallyui/core';
 import { CLOSURE_HOLDING_REJECTIONS } from '../outbox/register-outbox';
 import { safeErrorString } from '../outbox/safe-error';
 import type { CashRounding, Payment } from '../order/types';
@@ -685,8 +685,10 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        * store can still close.
        * Over `varianceThreshold` (`closeNeedsApproval`, as `RegisterCount`), a close without
        * `approvedBy` throws `RegisterApprovalRequiredError` before any write, blind or not; so does one without
-       * `approval` at contract 3 with the store's `registerApproval` while the session is `liveAtStore` (ADR-082 d5); a
-       * resumed close (the stored session already closed) isn't gated again. `approvedBy` reaches the Z
+       * `approval` at contract 3 with the store's `registerApproval` while the session is `liveAtStore`, except offline (ADR-082 d5).
+       * `storeUnreachable` is the error from this close's approval request when it could not reach the store.
+       * Only an error `neutralFailureClass` calls `'offline'` counts, and the value is never stored.
+       * A resumed close (the stored session already closed) isn't gated again. `approvedBy` reaches the Z
        * (`breakdowns.approved_by`), and `approvedByName` its `approved_by_name`.
        * `approval` is the store's opaque proof (ADR-082): it goes to the session's
        * `approver_token` and from there only onto a version 3 closure command, never onto the Z, a fact or a log. With
@@ -695,7 +697,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        * One close per register runs at a time, in any hook instance: a call while one is in flight joins
        * it, getting its closure or error, and its own `counted`, `approvedBy` and `approvedByName` are ignored.
        */
-      closeSession: async (input: { counted: Record<string, number>; approvedBy?: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number>; note?: string; leaveOut?: LeaveOut }) => {
+      closeSession: async (input: { counted: Record<string, number>; approvedBy?: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number>; storeUnreachable?: unknown; note?: string; leaveOut?: LeaveOut }) => {
         refuseDuringTender();
         const key = registerId ?? '';
         if (closingByRegister.has(key)) return closingByRegister.get(key)!;
@@ -712,10 +714,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           const fresh = await freshExpected(stored);
           const over = closeNeedsApproval(input.counted.cash ?? 0, fresh.cash ?? 0, varianceThreshold);
           if (over && !input.approvedBy) throw new RegisterApprovalRequiredError();
-          // Once the store has applied the open, a close over the threshold needs the store's answer and is refused
-          // while the store is unreachable: `isLiveAtStore` reads the open's command, not the connection. Only before
-          // the store applies the open does it close with `approvedBy`, the refusal recovered later (decision 7).
-          if (over && proofChecked && commandTarget && isLiveAtStore(stored,
+          // Once the store has applied the open, only an offline failure of this close's approval request lets
+          // an approver close over the threshold without proof. Decision 7 recovers the store's refusal.
+          if (over && proofChecked && commandTarget && neutralFailureClass(input.storeUnreachable) !== 'offline' && isLiveAtStore(stored,
             (await readFresh(commandTarget.commands, { selector: { key: `session.open:${stored.id}` } }))[0])) throw new RegisterApprovalRequiredError();
           // ADR-082 d5: a sale or a movement since the approval moved the variance the proof is bound to; ask again.
           if (input.approvedVariance && !sameVariance(input.approvedVariance, closureVariance(closedCount(input.counted), fresh))) throw new RegisterApprovalRequiredError();

@@ -6227,11 +6227,12 @@ interface OrderCreatePayload {
      - **When the session is not live** (the store has not applied its open), the route can't be used. The close
        then goes with `approvedBy` only, as at contract 2. The till queues a version 3 closure with no `approval`. The
        store refuses it `register_approval_required`, and decision 7 asks again once the till is live.
-     - **Correction, 21 Dec 2026 (review of #3052).** This decision said a till that is offline can close with
-       `approvedBy` only, whenever it opened. As built it cannot. `isLiveAtStore` reads whether the store applied the
-       open, not whether the store can be reached now. So a register that opened online and then lost the store is
-       refused a close over the threshold until the store answers. The Front desk does not accept that as the final
-       state: the offline path is the next slice of the order pay work (3c6).
+     - **Offline exception (21 Dec 2026).** Once the store has applied the open, a close over the threshold needs
+       the store's proof. If this close's own approval request cannot reach the store, the host may ask its manager
+       gate and return `approvedBy` with the caught error as `storeUnreachable`. Only an error `neutralFailureClass`
+       calls `'offline'` lets the close go without proof. The store refuses it `register_approval_required`, and
+       decision 7 asks again once the till is live. A client-only signal cannot prove the store was unreachable,
+       so the store stays the authority.
      - **Under the threshold,** an `approval` the app passes is still sent. The store verifies and records it (ADR 0023,
        line 112).
      - **A resumed close** (the stored session is already closed) is not gated again, as today.
@@ -8458,8 +8459,8 @@ interface OrderCreatePayload {
     refuses when they are not exactly the ones still held. With a `varianceThreshold` set, an approver is required
     whatever the count, and `RegisterCount` asks the host's `approve` whenever there is one. Within the threshold the
     hook takes the approver's id on trust and does not ask for the store's proof, so this close works while the store is
-    unreachable. Over the threshold ADR-082 d5 applies unchanged: once the store has applied the open, the close needs
-    the store's answer and is refused while the store is unreachable (see the correction there). The session keeps
+    unreachable. Over the threshold ADR-082 d5 applies, including its offline path. The eighth ruling (Front desk,
+    21 Dec 2026, on #3052) says "Next PR, straight after (call it 3c6): the offline path for both kinds of close, so ADR-082 d5 holds again. Same rule as online: the sale is named with its amount, a second separate confirm, the Z says one sale of X was held out, who confirmed and when; the sale stays held and books at the next opening, in exactly one Z." The session keeps
     `closed_without` and the closure `breakdowns.held_out_sales`: the sale, the store order, the amount and its cash, who
     confirmed and when. Expected cash is unchanged: float 100.00 with 6.00 held gives expected 100.00, counted 106.00,
     +6.00 over, and the Z names the 6.00 and the sale. Cash held out this way is not also in `held_cash_not_in_sales`.
