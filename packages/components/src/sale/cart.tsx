@@ -236,10 +236,12 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const unpaid = (line: typeof order.lineItems[number]) => line.quantity - (picker?.paid[line.id] ?? 0);
   const pickable = (line: typeof order.lineItems[number]) => Number.isInteger(line.quantity) && line.quantity > 0
     && display(line.id).amountMinor >= 0 && unpaid(line) > 0;
-  const renderItem = (line: typeof order.lineItems[number]) => <View testID="cart-line-block" className="border-b border-border bg-card">
-    <Strip name={line.name} onEdit={() => setForm({ type: 'edit-line', lineId: line.id })} onRemove={() => removeLine(line.id)}>{(wrapTotal) => <CartLine name={line.name} attributes={line.attributes} quantity={line.quantity} unitPrice={money(line.unitPriceMinor)}
+  const renderItem = (line: typeof order.lineItems[number]) => {
+    const lineTotal = money(displayLineTotalMinor(order, line.id));
+    return <View testID="cart-line-block" className="border-b border-border bg-card">
+    <Strip name={line.name} amount={formatMoney(lineTotal) ?? undefined} onEdit={() => setForm({ type: 'edit-line', lineId: line.id })} onRemove={() => removeLine(line.id)}>{(wrapTotal) => <CartLine name={line.name} attributes={line.attributes} quantity={line.quantity} unitPrice={money(line.unitPriceMinor)}
       regularUnitPrice={line.regularUnitPriceMinor === undefined ? undefined : money(line.regularUnitPriceMinor)}
-      lineTotal={money(displayLineTotalMinor(order, line.id))} lineSubtotal={money(display(line.id).amountMinor)} showPrice={showPrice}
+      lineTotal={lineTotal} lineSubtotal={money(display(line.id).amountMinor)} showPrice={showPrice}
       columns={columns} sku={line.sku} imageUrl={line.imageUrl} onSplit={readOnly ? undefined : () => split(line.id)} picking={picker !== undefined}
       quantitySlot={picker ? pickable(line) ? <PickStepper picker={picker} id={line.id} name={line.name} unpaid={unpaid(line)}
         currency={order.currency} /> : undefined : !stilled && lineEditor === 'popover' ? <LinePopover kind="quantity" lineName={line.name} currency={order.currency}
@@ -281,7 +283,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     {form?.type === 'edit-line' && form.lineId === line.id ? <LineRecordEditor key={line.id} line={line} currency={order.currency} canEditPrice={canEditPrice}
       skuMaxLength={line.custom ? skuMaxLength?.custom ?? ORDER_CUSTOM_LINE_SKU_MAX : skuMaxLength?.product ?? ORDER_LINE_SKU_MAX}
       onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
-  </View>;
+    </View>;
+  };
   const restartAmounts = order.payments.flatMap(leg => {
     const over = sale.restartRelease(leg.id) === 'server_amount_differs', change = sale.restartAmountChange(leg.id);
     if (!over && !change) return [];
@@ -321,12 +324,13 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     </View> : undefined}
     afterItems={<>
       {(['fees', 'shipping'] as const).map((kind) => <MotionRows key={kind} items={order[kind] ?? []} keyOf={(charge) => charge.id}
-        pulseKey={() => 0} identity={order.id} renderItem={(charge, index) =>
-        <View testID={`cart-${kind === 'fees' ? 'fee' : 'shipping'}-${index}`} className="border-b border-border bg-card">
-          <Strip name={charge.name} onEdit={() => setForm({ type: 'edit-charge', kind, id: charge.id })}
+        pulseKey={() => 0} identity={order.id} renderItem={(charge, index) => {
+          const total = money(order.display[kind]!.find((row) => row.id === charge.id)!.amountMinor);
+          return <View testID={`cart-${kind === 'fees' ? 'fee' : 'shipping'}-${index}`} className="border-b border-border bg-card">
+          <Strip name={charge.name} amount={formatMoney(total) ?? undefined} onEdit={() => setForm({ type: 'edit-charge', kind, id: charge.id })}
             onRemove={() => removeCharge(kind, charge.id)}>
             {(wrapTotal) => <CartChargeLine name={charge.name} price={money(charge.amountMinor)} percent={charge.percent}
-              total={money(order.display[kind]!.find((row) => row.id === charge.id)!.amountMinor)}
+              total={total}
               showPrice={showPrice} columns={columns} picking={picker !== undefined} testID="cart-charge-line" wrapTotal={wrapTotal} />}
           </Strip>
           {form?.type === 'edit-charge' && form.kind === kind && form.id === charge.id ? <ChargeForm key={charge.id}
@@ -349,7 +353,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
               if (!Object.keys(patch).length) return null;
               return kind === 'fees' ? sale.updateFee(charge.id, patch) : sale.updateShipping(charge.id, patch);
             }} /> : null}
-        </View>} />)}
+          </View>;
+        }} />)}
       {showOrderDiscount || showCharge ? <View className="gap-3 px-3 py-2">
       {showOrderDiscount ? <>
       {orderDiscountChips ? <DiscountChips discounts={order.discounts} amounts={orderAmounts} currency={order.currency}

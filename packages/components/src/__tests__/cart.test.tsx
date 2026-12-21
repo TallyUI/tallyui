@@ -36,10 +36,28 @@ afterEach(() => { cleanup(); dimensions = tablet; });
 afterEach(() => setInnerHeight(innerHeight));
 
 describe('Cart', () => {
+  it('every Total is named with the amount its cell shows', async () => {
+    render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
+    act(() => { sale.add(blue, traits); sale.add(blue, traits); });
+    await act(async () => {
+      sale.applyDiscount(sale.order.lineItems[0].id, { type: 'fixed', value: 50 });
+      sale.addFee({ name: 'Service', amountMinor: 120 });
+      sale.addFee({ name: 'Service', amountMinor: 240 });
+      sale.addShipping({ name: 'Delivery', amountMinor: 360 });
+    });
+    const buttons = screen.getAllByTestId('cart-line-total');
+    expect(buttons).toHaveLength(4);
+    ['Shirt', 'Service', 'Service', 'Delivery'].forEach((name, index) => {
+      const button = buttons[index]!;
+      expect(button.getAttribute('aria-label')).toBe(`${name}, ${button.textContent}, actions`);
+    });
+    expect(buttons[1]!.getAttribute('aria-label')).not.toBe(buttons[2]!.getAttribute('aria-label'));
+  });
+
   it('closes the open product strip when the lines scroll vertically', () => {
     render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => sale.add(blue, traits));
-    const total = screen.getByRole('button', { name: 'Edit total of Shirt' });
+    const total = screen.getByRole('button', { name: /^Shirt, .+, actions$/ });
     fireEvent.click(total);
     expect(total.getAttribute('aria-expanded')).toBe('true');
     const lines = screen.getByTestId('cart-footer').parentElement!.previousElementSibling!;
@@ -91,12 +109,12 @@ describe('Cart', () => {
     expect(within(footer.getByText('Total').parentElement!).getByText(money(sale.order.display.totalMinor))).toBeTruthy();
     expect(within(footer.getByTestId('cart-total-fees')).getByText(money(sale.order.display.fees![0].amountMinor))).toBeTruthy();
     expect(within(footer.getByTestId('cart-total-shipping')).getByText(money(sale.order.display.shipping![0].amountMinor))).toBeTruthy();
-    click('Edit total of Bag');
+    fireEvent.click(screen.getByRole('button', { name: /^Bag, .+, actions$/ }));
     click('Remove Bag');
     expect(screen.queryByTestId('cart-fee-0')).toBeNull();
     expect(sale.order.fees ?? []).toEqual([]);
     expect(footer.queryByTestId('cart-total-fees')).toBeNull();
-    click('Edit total of Delivery');
+    fireEvent.click(screen.getByRole('button', { name: /^Delivery, .+, actions$/ }));
     click('Remove Delivery');
     expect(screen.queryByTestId('cart-shipping-0')).toBeNull();
     expect(sale.order.shipping ?? []).toEqual([]);
@@ -137,7 +155,7 @@ describe('Cart', () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: amount } });
       click('Add to Cart');
     }
-    click('Edit total of Bag');
+    fireEvent.click(screen.getByRole('button', { name: /^Bag, .+, actions$/ }));
     click('Edit Bag');
     const feeForm = within(screen.getByRole('group', { name: 'Edit Bag' }));
     expect(feeForm.getByRole<HTMLInputElement>('textbox', { name: 'Fee Name' }).value).toBe('Bag');
@@ -147,7 +165,7 @@ describe('Cart', () => {
     expect(sale.order.fees).toMatchObject([{ name: 'Bag', amountMinor: 200 }]);
     expect(sale.order.shipping).toMatchObject([{ name: 'Delivery', amountMinor: 240 }]);
     expect(within(screen.getByTestId('cart-fee-0')).getByTestId('cart-charge-price').textContent).toBe(money(200));
-    click('Edit total of Delivery');
+    fireEvent.click(screen.getByRole('button', { name: /^Delivery, .+, actions$/ }));
     click('Edit Delivery');
     const shippingForm = within(screen.getByRole('group', { name: 'Edit Delivery' }));
     fireEvent.change(shippingForm.getByRole('textbox', { name: 'Shipping Method Title' }), { target: { value: 'Courier' } });
@@ -246,7 +264,7 @@ describe('Cart', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '2' } });
     click('Add to Cart');
     expect(sale.order.shipping![0].taxStatus).not.toBe('none');
-    click('Edit total of Delivery');
+    fireEvent.click(screen.getByRole('button', { name: /^Delivery, .+, actions$/ }));
     click('Edit Delivery');
     const shippingForm = within(screen.getByRole('group', { name: 'Edit Delivery' }));
     fireEvent.click(shippingForm.getByRole('switch', { name: 'No tax' }));
@@ -1103,7 +1121,7 @@ describe('Cart columns (v2 Cart Settings › Columns)', () => {
       render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
       act(() => sale.add(blue, traits));
       addFee('Service', '10', { percent: true });
-      click('Edit total of Service');
+      fireEvent.click(screen.getByRole('button', { name: /^Service, .+, actions$/ }));
       click('Edit Service');
       const form = chargeForm('Edit Service');
       fireEvent.click(form.getByTestId('charge-form-unit-amount'));
@@ -1123,7 +1141,7 @@ describe('Cart columns (v2 Cart Settings › Columns)', () => {
       expect(Object.keys(fees()[0])).not.toContain('amountIncludesTax');
       addFee('Wrap', '1.00', { toggleTax: true });
       expect(fees()[1].amountIncludesTax).toBe(!store);
-      click('Edit total of Wrap');
+      fireEvent.click(screen.getByRole('button', { name: /^Wrap, .+, actions$/ }));
       click('Edit Wrap');
       const form = chargeForm('Edit Wrap');
       expect(form.getByRole('switch', { name: 'Amount Includes Tax' }).getAttribute('aria-checked')).toBe(String(!store));
@@ -1152,7 +1170,7 @@ describe('Cart columns (v2 Cart Settings › Columns)', () => {
       fireEvent.change(form.getByRole('textbox', { name: 'Amount' }), { target: { value: '2.00' } });
       click('Add to Cart');
       expect(sale.order.shipping![0].amountIncludesTax).toBe(!store);
-      click('Edit total of Courier');
+      fireEvent.click(screen.getByRole('button', { name: /^Courier, .+, actions$/ }));
       click('Edit Courier');
       const edit = chargeForm('Edit Courier');
       expect(edit.getByRole('switch', { name: 'Amount Includes Tax' }).getAttribute('aria-checked')).toBe(String(!store));
@@ -1166,7 +1184,7 @@ describe('Cart columns (v2 Cart Settings › Columns)', () => {
       act(() => sale.add(blue, traits));
       addFee('Wrap', '1.00', { toggleTax: true });
       expect(fees()[0].amountIncludesTax).toBe(!sale.order.pricesIncludeTax);
-      click('Edit total of Wrap');
+      fireEvent.click(screen.getByRole('button', { name: /^Wrap, .+, actions$/ }));
       click('Edit Wrap');
       const form = chargeForm('Edit Wrap');
       fireEvent.click(form.getByTestId('charge-form-unit-percent'));
@@ -1193,7 +1211,7 @@ describe('Cart columns (v2 Cart Settings › Columns)', () => {
       act(() => sale.add(blue, traits));
       const own = !sale.order.pricesIncludeTax;
       act(() => { sale.addFee({ name: 'Service', amountMinor: 500, amountIncludesTax: own }); });
-      click('Edit total of Service');
+      fireEvent.click(screen.getByRole('button', { name: /^Service, .+, actions$/ }));
       click('Edit Service');
       const form = chargeForm('Edit Service');
       expect(form.queryByRole('switch', { name: 'Amount Includes Tax' })).toBeNull();
@@ -1228,7 +1246,7 @@ describe('Cart product line strip', () => {
   const lineRow = (id: string) => within(screen.getByTestId(`cart-row-${id}`)).getByTestId('cart-line-row');
   const strip = (id: string) => within(within(screen.getByTestId(`cart-row-${id}`)).getByTestId('cart-line-strip'));
   const swipeRemove = (id: string, name: string) => {
-    click(`Edit total of ${name}`);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}, .+, actions$`) }));
     fireEvent.click(strip(id).getByRole('button', { name: `Remove ${name}` }));
   };
 
@@ -1244,7 +1262,7 @@ describe('Cart product line strip', () => {
       act(() => { fireEvent.keyDown(document, { key: 'Escape' }); });
       expect(screen.queryByRole('dialog')).toBeNull();
     }
-    click('Edit total of Shirt');
+    fireEvent.click(screen.getByRole('button', { name: /^Shirt, .+, actions$/ }));
     expect(strip(id).getByRole('button', { name: 'Edit Shirt' })).toBe(strip(id).getByTestId('cart-line-edit'));
     fireEvent.click(strip(id).getByRole('button', { name: 'Remove Shirt' }));
     expect(sale.order.lineItems).toEqual([]);
@@ -1298,12 +1316,12 @@ describe('Cart product line strip', () => {
     act(() => { sale.add(blue, traits); sale.addCustomLine({ name: 'Alteration', priceMinor: 360 }); });
     act(() => { sale.addFee({ name: 'Bag', amountMinor: 400, taxStatus: 'taxable' }); });
     await act(async () => {});
-    const expanded = (name: string) => screen.getByRole('button', { name: `Edit total of ${name}` }).getAttribute('aria-expanded');
-    click('Edit total of Shirt');
-    click('Edit total of Alteration');
+    const expanded = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, .+, actions$`) }).getAttribute('aria-expanded');
+    fireEvent.click(screen.getByRole('button', { name: /^Shirt, .+, actions$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Alteration, .+, actions$/ }));
     expect(expanded('Shirt')).toBe('false');
     expect(expanded('Alteration')).toBe('true');
-    click('Edit total of Bag');
+    fireEvent.click(screen.getByRole('button', { name: /^Bag, .+, actions$/ }));
     expect(expanded('Alteration')).toBe('false');
     expect(expanded('Bag')).toBe('true');
   });

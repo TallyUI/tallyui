@@ -25,7 +25,7 @@ function seed(caps: ServerCapabilities = capabilities, withTaxClasses = false) {
 }
 
 function edit(name: string) {
-  click(`Edit total of ${name}`);
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}, .+, actions$`) }));
   click(`Edit ${name}`);
   return within(screen.getByRole('group', { name: `Edit ${name}` }));
 }

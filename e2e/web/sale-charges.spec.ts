@@ -61,7 +61,7 @@ test.describe('Cart charges (order.create 5)', () => {
       // Remove sits in v2's line strip, opened by pressing the row's Total. Through the keyboard: scrolling the cart
       // closes an open strip (v2) unless focus is inside its buttons, and a pointer click scrolls Remove into view first.
       const bag = page.getByTestId('cart-fee-0');
-      await bag.getByRole('button', { name: 'Edit total of Bag', exact: true }).focus();
+      await bag.getByRole('button', { name: /^Bag, .+, actions$/ }).focus();
       await page.keyboard.press('Enter');
       await expect(bag.getByRole('button', { name: 'Edit Bag', exact: true })).toBeFocused();
       await page.keyboard.press('Tab');

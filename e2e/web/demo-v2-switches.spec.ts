@@ -62,10 +62,10 @@ test('S4: wide tender keeps the Shirt line but removes editing controls', async 
   await page.goto('/pos/sale-charges');
   await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
   const cart = page.getByTestId('sale-charges-cart');
-  await expect(page.getByRole('button', { name: 'Edit total of Shirt', exact: true })).not.toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Shirt, .+, actions$/ })).not.toHaveCount(0);
   await page.getByRole('button', { name: /^Checkout/ }).click();
   await expect(cart).toBeVisible();
-  await expect(cart.getByRole('button', { name: 'Edit total of Shirt', exact: true })).toHaveCount(0);
+  await expect(cart.getByRole('button', { name: /^Shirt, .+, actions$/ })).toHaveCount(0);
   await expect(cart.getByRole('button', { name: 'Remove Shirt' })).toHaveCount(0);
   await expect(cart.getByRole('button', { name: 'Order discount', exact: true })).toHaveCount(0);
   await expect(cart.getByRole('button', { name: 'Add charge', exact: true })).toHaveCount(0);

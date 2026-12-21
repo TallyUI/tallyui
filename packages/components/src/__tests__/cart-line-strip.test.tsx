@@ -96,7 +96,7 @@ describe('CartLineStrip', () => {
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); window.matchMedia = matchMedia; });
 
-  const expanded = (name: string) => screen.getByRole('button', { name: `Edit total of ${name}` }).getAttribute('aria-expanded');
+  const expanded = (name: string) => screen.getByRole('button', { name: `${name}, actions` }).getAttribute('aria-expanded');
   function groupWithCloser() {
     let closeOpen!: () => void;
     render(<CartLineStripGroup>{(close) => {
@@ -109,7 +109,7 @@ describe('CartLineStrip', () => {
 
   it('G1: closeOpen closes the open strip', () => {
     const closeOpen = groupWithCloser();
-    click('Edit total of A');
+    click('A, actions');
     expect(expanded('A')).toBe('true');
     act(closeOpen);
     expect(expanded('A')).toBe('false');
@@ -120,13 +120,13 @@ describe('CartLineStrip', () => {
     act(closeOpen);
     expect(expanded('A')).toBe('false');
     expect(expanded('B')).toBe('false');
-    click('Edit total of B');
+    click('B, actions');
     expect(expanded('B')).toBe('true');
   });
 
   it('G3: closeOpen leaves the strip open when Remove has focus', () => {
     const closeOpen = groupWithCloser();
-    click('Edit total of A');
+    click('A, actions');
     act(() => screen.getByRole('button', { name: 'Remove A' }).focus());
     act(closeOpen);
     expect(expanded('A')).toBe('true');
@@ -134,7 +134,7 @@ describe('CartLineStrip', () => {
 
   it('G4: a focused Total allows a scroll close, and focused actions allow another strip to open', () => {
     const closeOpen = groupWithCloser();
-    const total = screen.getByRole('button', { name: 'Edit total of A' });
+    const total = screen.getByRole('button', { name: 'A, actions' });
     act(() => total.focus());
     fireEvent.click(total);
     expect(expanded('A')).toBe('true');
@@ -143,7 +143,7 @@ describe('CartLineStrip', () => {
 
     fireEvent.click(total);
     act(() => screen.getByRole('button', { name: 'Remove A' }).focus());
-    click('Edit total of B');
+    click('B, actions');
     expect(expanded('A')).toBe('false');
     expect(expanded('B')).toBe('true');
   });
@@ -164,29 +164,29 @@ describe('CartLineStrip', () => {
 
   it('O1: opening either grouped strip closes the other', async () => {
     await twoStrips(true);
-    click('Edit total of A');
-    click('Edit total of B');
+    click('A, actions');
+    click('B, actions');
     expect(expanded('A')).toBe('false');
     expect(expanded('B')).toBe('true');
-    click('Edit total of A');
+    click('A, actions');
     expect(expanded('A')).toBe('true');
     expect(expanded('B')).toBe('false');
   });
 
   it('O2: ungrouped strips can both stay open', async () => {
     await twoStrips(false);
-    click('Edit total of A');
-    click('Edit total of B');
+    click('A, actions');
+    click('B, actions');
     expect(expanded('A')).toBe('true');
     expect(expanded('B')).toBe('true');
   });
 
   it('O3: opening B does not close an already closed A again', async () => {
     await twoStrips(true);
-    click('Edit total of A');
-    click('Edit total of A');
+    click('A, actions');
+    click('A, actions');
     vi.mocked(Animated.spring).mockClear();
-    click('Edit total of B');
+    click('B, actions');
     expect(expanded('A')).toBe('false');
     expect(expanded('B')).toBe('true');
     expect(Animated.spring).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
@@ -194,16 +194,28 @@ describe('CartLineStrip', () => {
 
   it('O4: opening B does not close an unmounted A', async () => {
     const unmountA = await twoStrips(true);
-    click('Edit total of A');
+    click('A, actions');
     unmountA();
     vi.mocked(Animated.spring).mockClear();
-    click('Edit total of B');
+    click('B, actions');
     expect(Animated.spring).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
+  });
+
+  it("the Total's name reads the amount", async () => {
+    for (const onEdit of [vi.fn(), undefined]) {
+      for (const amount of ['€1.20', undefined, '']) {
+        const { unmount } = render(<CartLineStrip name="Bag" amount={amount} onEdit={onEdit} onRemove={vi.fn()}>
+          {(wrapTotal) => <View>{wrapTotal(<Text>€1.20</Text>)}</View>}</CartLineStrip>);
+        await act(async () => {});
+        expect(screen.getByRole('button', { name: amount ? 'Bag, €1.20, actions' : 'Bag, actions' })).toBeTruthy();
+        unmount();
+      }
+    }
   });
 
   it('C1: Close follows Edit and Remove on web and closes without editing or removing', async () => {
     const { onEdit, onRemove } = await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     const buttons = within(screen.getByTestId('cart-line-strip-actions')).getAllByRole('button');
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Edit Bag', 'Remove Bag', 'Close actions for Bag']);
     expect(buttons[2]!.textContent).toBe('');
@@ -216,7 +228,7 @@ describe('CartLineStrip', () => {
 
   it('C2: Escape closes an open web strip, but another key leaves it open', async () => {
     await strip();
-    const total = screen.getByRole('button', { name: 'Edit total of Bag' });
+    const total = screen.getByRole('button', { name: 'Bag, actions' });
     fireEvent.click(total);
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).not.toBeNull();
     fireEvent.keyDown(document, { key: 'a' });
@@ -230,7 +242,7 @@ describe('CartLineStrip', () => {
     (Platform as { OS: string }).OS = 'ios';
     try {
       await strip();
-      click('Edit total of Bag');
+      click('Bag, actions');
       expect(screen.queryByTestId('cart-line-close')).toBeNull();
     } finally { (Platform as { OS: string }).OS = os; }
   });
@@ -238,7 +250,7 @@ describe('CartLineStrip', () => {
   it("C7: a touch-screen browser's strip has no Close, and Escape still closes it", async () => {
     window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
     await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     expect(screen.queryByTestId('cart-line-close')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).not.toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -248,7 +260,7 @@ describe('CartLineStrip', () => {
   it('C8: a fine pointer without hover is not a mouse', async () => {
     window.matchMedia = vi.fn((media: string) => ({ matches: media === '(pointer: fine)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
     await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     expect(screen.queryByTestId('cart-line-close')).toBeNull();
   });
 
@@ -261,7 +273,7 @@ describe('CartLineStrip', () => {
       removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
     }) as unknown as MediaQueryList);
     await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     expect(screen.queryByTestId('cart-line-close')).toBeNull();
     matches = true;
     act(() => listeners.forEach(listener => listener()));
@@ -277,7 +289,7 @@ describe('CartLineStrip', () => {
 
   it('C5: Escape after unmounting an open strip does not start a spring', async () => {
     await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     cleanup();
     vi.mocked(Animated.spring).mockClear();
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -286,7 +298,7 @@ describe('CartLineStrip', () => {
 
   it('C6: an already-handled Escape leaves the strip open', async () => {
     await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
     escape.preventDefault();
     act(() => { document.dispatchEvent(escape); });
@@ -295,7 +307,7 @@ describe('CartLineStrip', () => {
 
   it('P1: pressing outside an open web strip closes it', async () => {
     await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     expect(screen.getByRole('button', { name: 'Remove Bag' })).toBeTruthy();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
@@ -303,7 +315,7 @@ describe('CartLineStrip', () => {
 
   it('P2: pressing Remove, the Total or its text leaves the strip open', async () => {
     await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     for (const target of [screen.getByRole('button', { name: 'Remove Bag' }), screen.getByTestId('cart-line-total'), screen.getByText('€1.20')]) {
       fireEvent.pointerDown(target);
       expect(expanded('Bag')).toBe('true');
@@ -317,7 +329,7 @@ describe('CartLineStrip', () => {
     (Platform as { OS: string }).OS = 'ios';
     try {
       await strip();
-      click('Edit total of Bag');
+      click('Bag, actions');
       fireEvent.pointerDown(document.body);
       expect(expanded('Bag')).toBe('true');
     } finally { (Platform as { OS: string }).OS = os; }
@@ -327,7 +339,7 @@ describe('CartLineStrip', () => {
     await strip();
     fireEvent.pointerDown(document.body);
     expect(Animated.spring).not.toHaveBeenCalled();
-    click('Edit total of Bag');
+    click('Bag, actions');
     cleanup();
     vi.mocked(Animated.spring).mockClear();
     fireEvent.pointerDown(document.body);
@@ -336,7 +348,7 @@ describe('CartLineStrip', () => {
 
   const pressName = async (rowWidth?: number) => {
     await strip(undefined, undefined, rowWidth, true);
-    click('Edit total of Bag');
+    click('Bag, actions');
     const name = screen.getByText('Bag name');
     fireEvent.pointerDown(name);
     return name;
@@ -386,7 +398,7 @@ describe('CartLineStrip', () => {
 
   it('P10: only the pointer that pressed the name can close the strip on release', async () => {
     await strip(undefined, undefined, undefined, true);
-    click('Edit total of Bag');
+    click('Bag, actions');
     const name = screen.getByText('Bag name');
     fireEvent.pointerDown(name, { pointerId: 1 });
     fireEvent.pointerUp(document.body, { pointerId: 2 });
@@ -399,14 +411,14 @@ describe('CartLineStrip', () => {
     const { onRemove } = await strip();
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit Bag' })).toBeNull();
-    click('Edit total of Bag');
+    click('Bag, actions');
     springs({ toValue: -160, overshootClamping: true });
     expect(screen.getByRole('button', { name: 'Remove Bag' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Edit Bag' })).toBeTruthy();
     click('Remove Bag');
     expect(onRemove).toHaveBeenCalledTimes(1);
     const count = vi.mocked(Animated.spring).mock.calls.length;
-    click('Edit total of Bag');
+    click('Bag, actions');
     expect(Animated.spring).toHaveBeenCalledTimes(count);
   });
 
@@ -426,7 +438,7 @@ describe('CartLineStrip', () => {
 
   it('Edit calls onEdit and closes the strip', async () => {
     const { onEdit } = await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Edit Bag');
     expect(onEdit).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
@@ -435,14 +447,14 @@ describe('CartLineStrip', () => {
   it('with reduced motion, opening sets the offset without a spring', async () => {
     vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
     await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     expect(screen.getByRole('button', { name: 'Remove Bag' })).toBeTruthy();
     expect(Animated.spring).not.toHaveBeenCalled();
   });
 
   it('an unmeasured row removes at once', async () => {
     const { onRemove } = await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(Animated.timing).not.toHaveBeenCalled();
@@ -451,7 +463,7 @@ describe('CartLineStrip', () => {
   it('reduced motion removes a measured row at once', async () => {
     vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
     const { onRemove } = await strip(undefined, undefined, 300);
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(Animated.timing).not.toHaveBeenCalled();
@@ -460,7 +472,7 @@ describe('CartLineStrip', () => {
   it('unknown motion removes a measured row at once', async () => {
     vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockReturnValue(new Promise<boolean>(() => {}));
     const { onRemove } = await strip(undefined, undefined, 300);
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(Animated.timing).not.toHaveBeenCalled();
@@ -469,7 +481,7 @@ describe('CartLineStrip', () => {
   it('Remove calls onRemove at the press, then the row flies', async () => {
     const { onRemove } = await strip(undefined, undefined, 300);
     start = (cb) => { if (cb) held.push(cb); };
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     expect(Animated.timing).toHaveBeenCalledTimes(1);
     expect(Animated.timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
@@ -483,7 +495,7 @@ describe('CartLineStrip', () => {
   it('a double press during the flight removes once', async () => {
     const { onRemove } = await strip(undefined, undefined, 300);
     start = (cb) => { if (cb) held.push(cb); };
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     click('Remove Bag');
     expect(Animated.timing).toHaveBeenCalledTimes(1);
@@ -494,7 +506,7 @@ describe('CartLineStrip', () => {
   it('a double press with reduced motion removes once', async () => {
     vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
     const { onRemove } = await strip(undefined, undefined, 300);
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     click('Remove Bag');
     expect(onRemove).toHaveBeenCalledTimes(1);
@@ -503,7 +515,7 @@ describe('CartLineStrip', () => {
   it('a flight cut short does not remove twice', async () => {
     const { onRemove } = await strip(undefined, undefined, 300);
     start = (cb) => { if (cb) held.push(cb); };
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     cleanup();
     expect(onRemove).toHaveBeenCalledTimes(1);
@@ -512,13 +524,13 @@ describe('CartLineStrip', () => {
   it('a refused removal closes the strip and never flies', async () => {
     const { onRemove } = await strip(undefined, vi.fn(() => 'Held'), 300);
     start = (cb) => { if (cb) held.push(cb); };
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     expect(Animated.timing).not.toHaveBeenCalled();
     expect(onRemove).toHaveBeenCalledTimes(1);
     springs({ toValue: 0 });
     expect(expanded('Bag')).toBe('false');
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     expect(onRemove).toHaveBeenCalledTimes(2);
     expect(Animated.timing).not.toHaveBeenCalled();
@@ -527,10 +539,10 @@ describe('CartLineStrip', () => {
   it('during the flight, the Total and Edit do nothing', async () => {
     const { onEdit } = await strip(undefined, undefined, 300);
     start = (cb) => { if (cb) held.push(cb); };
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     const count = vi.mocked(Animated.spring).mock.calls.length;
-    click('Edit total of Bag');
+    click('Bag, actions');
     expect(Animated.spring).toHaveBeenCalledTimes(count);
     click('Edit Bag');
     expect(onEdit).not.toHaveBeenCalled();
@@ -556,7 +568,7 @@ describe('CartLineStrip', () => {
 
   it('H3: an open strip does not peek, and hovering out does not close it', async () => {
     await strip();
-    click('Edit total of Bag');
+    click('Bag, actions');
     hover(true);
     expect(peeked()).toBe(0);
     hover(false);
@@ -567,7 +579,7 @@ describe('CartLineStrip', () => {
   it('H4: a leaving row ignores hover', async () => {
     await strip(undefined, undefined, 300);
     start = (cb) => { if (cb) held.push(cb); };
-    click('Edit total of Bag');
+    click('Bag, actions');
     click('Remove Bag');
     const count = vi.mocked(Animated.spring).mock.calls.length;
     hover(true);
@@ -641,7 +653,7 @@ describe('CartLineStrip', () => {
   it('D5: dragging an open strip back past half closes it', async () => {
     capturePan();
     await strip(undefined, undefined, 400);
-    click('Edit total of Bag');
+    click('Bag, actions');
     drag(100);
     springs({ toValue: 0 });
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
@@ -665,7 +677,7 @@ describe('CartLineStrip', () => {
     vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
     capturePan();
     await strip(undefined, undefined, 400);
-    click('Edit total of Bag');
+    click('Bag, actions');
     expect(translate()).toBe('translateX(-160px)');
     expect((screen.getByTestId('cart-line-row').children[1] as HTMLElement).style.transform).toBe('');
   });
@@ -682,7 +694,7 @@ describe('CartLineStrip', () => {
     act(() => pan.onPanResponderRelease!(event, gesture(-100)));
     expect(screen.getByRole('button', { name: 'Remove Bag' })).toBeTruthy();
     expect(translate()).toBe('translateX(-160px)');
-    click('Edit total of Bag');
+    click('Bag, actions');
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
     drag(-250);
     expect(onRemove).toHaveBeenCalledTimes(1);
@@ -755,7 +767,7 @@ describe('CartLineStrip', () => {
   it('S4: an open strip follows the full 70 px rightward swipe and stays open', async () => {
     capturePan();
     await strip(undefined, undefined, 400);
-    click('Edit total of Bag');
+    click('Bag, actions');
     const offset = vi.mocked(Animated.spring).mock.calls.at(-1)![0] as Animated.Value & { __getValue: () => number };
     vi.mocked(Animated.spring).mockClear();
     expect(pan.onMoveShouldSetPanResponder!(event, gesture(20, 0))).toBe(true);
@@ -806,7 +818,7 @@ describe('CartLineStrip', () => {
   it('B1: a row grabbed mid-spring starts from where it is, not from where it was heading', async () => {
     capturePan();
     await strip(undefined, undefined, 400);
-    click('Edit total of Bag');
+    click('Bag, actions');
     const offset = vi.mocked(Animated.spring).mock.calls.at(-1)![0] as Animated.Value & { __getValue: () => number };
     // Caught at -40 on its way open to -strip.
     act(() => offset.setValue(-40));
@@ -821,7 +833,7 @@ describe('CartLineStrip', () => {
   it('B2: when stopAnimation never calls back, the grant starts from the open place plus the claimed distance', async () => {
     capturePan();
     await strip(undefined, undefined, 400);
-    click('Edit total of Bag');
+    click('Bag, actions');
     const offset = vi.mocked(Animated.spring).mock.calls.at(-1)![0] as Animated.Value & { __getValue: () => number };
     expect(offset.__getValue()).toBe(-160);
     vi.spyOn(offset, 'stopAnimation').mockImplementation(() => {});
@@ -837,7 +849,7 @@ describe('CartLineStrip', () => {
     const onRemove = vi.fn();
     render(<CartLineStrip name="Bag" onRemove={onRemove}>{(wrapTotal) => <View>{wrapTotal(<Text>€1.20</Text>)}</View>}</CartLineStrip>);
     await act(async () => {});
-    click('Edit total of Bag');
+    click('Bag, actions');
     expect(screen.queryByRole('button', { name: 'Edit Bag' })).toBeNull();
     expect(screen.queryByTestId('cart-line-edit')).toBeNull();
     click('Remove Bag');
@@ -948,7 +960,7 @@ describe('CartLineStrip', () => {
     it('K9: Close during the remove flight leaves focus on Close', async () => {
       await strip(undefined, undefined, 300);
       start = (cb) => { if (cb) held.push(cb); };
-      click('Edit total of Bag');
+      click('Bag, actions');
       click('Remove Bag');
       const close = screen.getByTestId('cart-line-close');
       act(() => close.focus());
@@ -982,7 +994,7 @@ describe('CartLineStrip', () => {
     it('OL1: a strip opened before its first layout slides to the measured width', async () => {
       vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
       await unmeasured();
-      click('Edit total of Bag');
+      click('Bag, actions');
       expect(expanded('Bag')).toBe('true');
       expect(translate()).toBe('translateX(0px)');
       layout(160);

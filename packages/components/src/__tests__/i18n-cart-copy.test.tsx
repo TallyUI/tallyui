@@ -76,7 +76,8 @@ const TABLE: Record<string, string> = {
   'pos_cart.edit_quantity_of': 'Edit quantity of {name}',
   'pos_cart.edit_price_of': 'Edit price of {name}',
   'pos_cart.regular_price_amount': 'Regular price {amount}',
-  'pos_cart.edit_total_of': 'Edit total of {name}',
+  'pos_cart.total_actions_amount': '{name}, {amount}, actions',
+  'pos_cart.total_actions': '{name}, actions',
   'pos_cart.add_customer_note': 'Add customer note',
   'pos_cart.add_label': 'Add {label}',
   // Slice 5c, the Order details sheet: reused keys, v2's keys and English, then the new keys.
@@ -134,7 +135,7 @@ const LITERALS = [
   '`Remove ${', "'Order discount'", '"Order discount"',
   // Slice 3b.
   "'Tap a product to start a sale'", '`Tax ${', '`Decrease ${', '`Increase ${', '`Discount on ${', '`Edit ${kind}',
-  '`Regular price ${', '`Edit total of ${', '`Add ${',
+  '`Regular price ${', ', actions', '`Add ${',
   // Slice 5e: #2131 item 4, the popover action label.
   '`${action.label} ${',
 ];
@@ -192,7 +193,8 @@ const fr = {
     'pos_cart.edit_quantity_of': 'Modifier la quantité de {name}',
     'pos_cart.edit_price_of': 'Modifier le prix de {name}',
     'pos_cart.regular_price_amount': 'Prix normal : {amount}',
-    'pos_cart.edit_total_of': 'Modifier le total de {name}',
+    'pos_cart.total_actions_amount': 'Actions pour {name}, {amount}',
+    'pos_cart.total_actions': 'Actions pour {name}',
     'pos_cart.add_customer_note': 'Ajouter une note client',
     'pos_cart.edit_note': 'Modifier la note : {note}',
     'pos_cart.add_label': 'Ajouter : {label}',
@@ -353,10 +355,10 @@ describe('a French catalogue reaches each cart component', () => {
   });
 
   it('CartLineStrip: the Total button', async () => {
-    render(french(<CartLineStrip name="Bag" onEdit={vi.fn()} onRemove={vi.fn()}>
+    render(french(<CartLineStrip name="Bag" amount="€1.20" onEdit={vi.fn()} onRemove={vi.fn()}>
       {(wrapTotal) => <View>{wrapTotal(<Text>€1.20</Text>)}</View>}</CartLineStrip>));
     await act(async () => {});
-    expect(screen.getByRole('button', { name: 'Modifier le total de Bag' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Actions pour Bag, €1.20' })).toBeTruthy();
   });
 
   it('CartNoteInput: a lower-cased label, and addLabel over both defaults', () => {
@@ -395,11 +397,11 @@ describe('cart English is unchanged without a provider', () => {
     expect(screen.getByLabelText('Regular price €23.00')).toBeTruthy();
   });
 
-  it('CartLineStrip: Edit total of', async () => {
+  it('CartLineStrip: the Total button', async () => {
     render(<CartLineStrip name="Bag" onEdit={vi.fn()} onRemove={vi.fn()}>
       {(wrapTotal) => <View>{wrapTotal(<Text>€1.20</Text>)}</View>}</CartLineStrip>);
     await act(async () => {});
-    expect(screen.getByRole('button', { name: 'Edit total of Bag' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Bag, actions' })).toBeTruthy();
   });
 
   it('CartNoteInput: Add customer note, Add order note, and addLabel', () => {
