@@ -256,12 +256,20 @@ export function businessDayOf(atGmt: string, timezone: string) {
 /** Set once `openSession` has warned about a missing `storeKey`, so it warns once per module instance. */
 let warnedNoStoreKey = false;
 
+export class RegisterOpeningCountBelowHeldError extends Error {
+  constructor() {
+    super('The count is less than the cash taken before this session opened. Count the drawer again.');
+    this.name = 'RegisterOpeningCountBelowHeldError';
+  }
+}
+
 export function openSession(
   sessions: RegisterSessionCollection,
   input: {
     registerId: string;
     expectedFloatMinor: number | null;
     countedFloatMinor: number;
+    held?: { cashMinor: number; orderIds: readonly string[] };
     openedBy: string;
     /** The store's day, not the device's UTC day. */
     businessDay: { year: number; month: number; day: number };
@@ -285,6 +293,12 @@ export function openSession(
         'Pass storeKey; it becomes required at the next major.');
     }
   }
+  const { held, countedFloatMinor } = input;
+  const heldCashMinor = held ? held.cashMinor : 0;
+  if (!Number.isSafeInteger(heldCashMinor) || heldCashMinor < 0 || countedFloatMinor < heldCashMinor) {
+    return Promise.reject(new RegisterOpeningCountBelowHeldError());
+  }
+  const float = countedFloatMinor - heldCashMinor;
   const { year, month, day } = input.businessDay;
   return sessions.insert({
     id: uuid(),
@@ -295,9 +309,12 @@ export function openSession(
     opened_by: input.openedBy,
     business_day: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
     expected_float_minor: input.expectedFloatMinor,
-    counted_float_minor: input.countedFloatMinor,
+    counted_float_minor: float,
+    opening_counted_minor: heldCashMinor > 0 ? countedFloatMinor : null,
+    opening_held_minor: heldCashMinor > 0 ? heldCashMinor : null,
+    opening_held_order_ids: held && heldCashMinor > 0 ? [...held.orderIds] : null,
     opening_variance_minor:
-      input.expectedFloatMinor === null ? null : countVariance(input.countedFloatMinor, input.expectedFloatMinor),
+      input.expectedFloatMinor === null ? null : countVariance(float, input.expectedFloatMinor),
   });
 }
 
@@ -765,6 +782,8 @@ export async function writeClosure({
         expected_minor: session.expected_float_minor ?? null,
         counted_minor: session.counted_float_minor,
         variance_minor: session.opening_variance_minor ?? null,
+        ...(session.opening_counted_minor != null && { drawer_count_minor: session.opening_counted_minor }),
+        ...(session.opening_held_minor != null && { held_minor: session.opening_held_minor }),
       },
       movements: entries.map(({ id, type, amountMinor, reason, voids, voided_by, created_at_gmt, created_by }) => ({
         id, type, amountMinor, reason, voids: voids ?? null, created_at_gmt, created_by: created_by ?? null, voided_by: voided_by ?? null,

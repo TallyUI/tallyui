@@ -8394,3 +8394,29 @@ interface OrderCreatePayload {
   - Ruling D (Front desk, 21 Dec 2026): when the store's total differs from the till's, no payment is recorded and
     the sale is marked 'the store total differs'. Only a store read clears the mark, after which the till shows the
     store's figures. The till never completes or prints such a sale from its own total.
+  - Ruling E (Front desk, 21 Dec 2026, second ruling on PR 3): "card and gateway legs from the page count in the Z's
+    per-method totals, not in expected cash, like today's card legs." `takingsByMethod` counts them. The stored Z's
+    `payment_methods` does not yet, and no host is wired until it does.
+  - Opening count (Front desk, 21 Dec 2026, fifth ruling on PR 3): with cash held, the opening screen names the amount
+    and asks the cashier to put it in the drawer and count everything. The opening float is the count less the held
+    cash, and the held cash books as that session's sale, so expected cash equals the count. A count below the held
+    cash is refused and counted again; no negative float is stored. The session keeps both figures
+    (`opening_counted_minor`, `opening_held_minor`), and the Z shows them.
+  - The same ruling, for a page sale that missed its session's Z: it books to the next session that opens, whichever
+    method paid it, because a sale lands in exactly one Z. Only its cash enters the opening count.
+  - The hold is by order, not by amount (Front desk, 21 Dec 2026, sixth ruling on PR 3). At opening the session stores
+    the ids of the held orders whose cash made up `opening_held_minor` (`opening_held_order_ids`), and page cash books
+    into a session only if its order is on that list. Any other page cash stays held for the next opening. A page sale
+    without cash may still book to the open session.
+  - A listed order that is not booked yet is tried again while the session is open and before the closing figures are
+    read. If it still cannot be booked, the close is refused (`RegisterPageSaleNotBookedError`) and nothing is written.
+    A listed order the store has cancelled does not block the close. A close done on the server cannot be refused by the
+    till: the sale then stays held and is listed at the next opening.
+  - Currency: a session counts one currency. When the host passes `currency`, the held amount and the list take only
+    orders in it, and a page sale in another currency stays held, with or without cash, until a session opens in its
+    currency. Nothing is converted or added across currencies. Without `currency` every order counts, so a host that
+    can change currency must pass it.
+  - Known behaviour, accepted in the same ruling: a late page sale's cash may already have been in its own session's
+    drawer when that session was counted. The next opening still says it was taken before the session opened and asks
+    for it in the count, so that float comes out low by the amount and the earlier session over by it. The two net out
+    and both figures are on record.

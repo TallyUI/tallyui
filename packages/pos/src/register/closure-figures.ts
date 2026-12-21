@@ -10,7 +10,7 @@
 import type { Closure } from './schemas';
 
 export type ClosureFigures = {
-  openingFloat: { expectedMinor?: number; countedMinor?: number; varianceMinor?: number };
+  openingFloat: { expectedMinor?: number; countedMinor?: number; drawerCountMinor?: number; heldMinor?: number; varianceMinor?: number };
   paymentMethods: { id: string; name?: string; salesMinor: number; refundsMinor: number }[];
   taxRates: { key: string; name?: string; netMinor: number; taxMinor: number; grossMinor: number }[];
   movements: { id: string; type: string; amountMinor: number; reason: string; voided: boolean; createdAtGmt?: string; createdBy?: string }[];
@@ -86,6 +86,7 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
     openingFloat: known({
       expectedMinor: integer(float.expected_minor), countedMinor: integer(float.counted_minor),
       varianceMinor: integer(float.variance_minor),
+      drawerCountMinor: integer(float.drawer_count_minor), heldMinor: integer(float.held_minor),
     }),
     paymentMethods, taxRates, movements,
     discardedParkedSales: list(b.discarded_parked_sales).flatMap((value) => {

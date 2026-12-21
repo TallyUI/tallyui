@@ -10,6 +10,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import {
   addPosOrderCollection,
   addRegisterSessionCollection,
+  applyOrderPayRecord,
   cashMovementSchema,
   closureSchema,
   ensureRegister,
@@ -48,6 +49,22 @@ export async function createRegisterDb(): Promise<RegisterDb> {
 }
 
 export const actor = { id: '7', name: 'Pat' };
+
+export async function seedHeldCash(db: RegisterDb, id: string, cash: number) {
+  const now = '2026-12-21T11:00:00Z';
+  const applied = applyOrderPayRecord({
+    id, saleId: id, currency: 'EUR', createdAt: now, updatedAt: now, lines: [], payments: [], customer: null,
+    pricesIncludeTax: true, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false },
+    subtotalMinor: cash, discountMinor: 0, taxMinor: 0, totalMinor: cash,
+    commandId: id, syncStatus: 'pending', serverRefs: { orderId: id, totalMinor: cash },
+  }, {
+    attemptId: id, saleId: id, storeOrderId: id, currency: 'EUR', paidAt: now,
+    readTotalMinor: cash, storeTotalMinor: cash, paidMinor: cash, drawerMinor: cash,
+    payments: [{ id, method: 'cod', amountMinor: cash, drawer: true }],
+  }, { registerId: 'register' });
+  if (applied.kind !== 'applied') throw new Error(applied.kind);
+  await db.pos_orders.insert(applied.order);
+}
 
 export function registerOptions(db: RegisterDb, overrides: Partial<UseRegisterSessionOptions> = {}): UseRegisterSessionOptions {
   return {

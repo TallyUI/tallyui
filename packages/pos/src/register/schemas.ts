@@ -35,6 +35,9 @@ export interface RegisterSession {
   opened_by?: string | null;
   expected_float_minor?: number | null;
   counted_float_minor: number;
+  opening_counted_minor?: number | null;
+  opening_held_minor?: number | null;
+  opening_held_order_ids?: readonly string[] | null;
   opening_variance_minor?: number | null;
   counting_started_at_gmt?: string | null;
   closed_at_gmt?: string | null;
@@ -110,7 +113,7 @@ const nullableMinor: JsonSchema = { type: ['integer', 'null'] };
 const tenders: JsonSchema = { type: 'object', additionalProperties: minor };
 
 export const registerSessionSchema: RxJsonSchema<RegisterSession> = {
-  title: 'Register sessions', version: 2, primaryKey: 'id', type: 'object', additionalProperties: false,
+  title: 'Register sessions', version: 3, primaryKey: 'id', type: 'object', additionalProperties: false,
   properties: {
     id, register_id: id, store_key: nullableText,
     status: { type: 'string', maxLength: 20 },
@@ -118,6 +121,8 @@ export const registerSessionSchema: RxJsonSchema<RegisterSession> = {
     business_day: { type: 'string', maxLength: 10 },
     opened_at_gmt: text, opened_by: nullableText,
     expected_float_minor: nullableMinor, counted_float_minor: minor, opening_variance_minor: nullableMinor,
+    opening_counted_minor: { ...nullableMinor, default: null }, opening_held_minor: { ...nullableMinor, default: null },
+    opening_held_order_ids: { type: ['array', 'null'], items: text, default: null },
     counting_started_at_gmt: nullableText, closed_at_gmt: nullableText, closed_by: nullableText,
     approval_required: { type: 'boolean', default: false }, approved_by: nullableText,
     counted: { type: ['object', 'null'], additionalProperties: minor },
@@ -149,6 +154,11 @@ export function registerSessionCreator(): RxCollectionCreator<RegisterSession> {
   }, 2: (doc) => {
     // Every migrated row gets the count note, null as on a session closed without one.
     doc.count_note ??= null;
+    return doc;
+  }, 3: (doc) => {
+    doc.opening_counted_minor = null;
+    doc.opening_held_minor = null;
+    doc.opening_held_order_ids = null;
     return doc;
   } } };
 }

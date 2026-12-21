@@ -1,4 +1,4 @@
-import { drawerCountedPayments } from '../pos-order/till-payments';
+import { drawerCountedPayments, zCountedPayments } from '../pos-order/till-payments';
 import type { PosOrder, PosOrderPayment } from '../pos-order/types';
 import { stampSession, type RegisterSessionCollection } from '../register/session-store';
 import type { OrderPayLink, OrderPayRecord } from './types';
@@ -10,9 +10,9 @@ export type ApplyOrderPayOutcome =
   | { kind: 'refused'; reason: 'mismatch' | 'session' | 'has_payments' | 'unreadable' | 'unclear' };
 
 /** Applies the page's payments once per attempt when the sale's session matches the open one.
- * Page legs carry no session and count in the order's. With neither session set, page cash is held. */
+ * Page legs carry no session and count in the order's. Page cash waits for a session only on a register using sessions. */
 export function applyOrderPayRecord(
-  order: PosOrder, record: OrderPayRecord, ctx: { openSessionId?: string; link?: Pick<OrderPayLink, 'recordId' | 'storeOrderId'> },
+  order: PosOrder, record: OrderPayRecord, ctx: { registerId?: string; openSessionId?: string; link?: Pick<OrderPayLink, 'recordId' | 'storeOrderId'> },
 ): ApplyOrderPayOutcome {
   if (order.saleId !== record.saleId) return { kind: 'refused', reason: 'mismatch' };
   const storeOrderId = order.serverRefs?.orderId ?? (ctx.link?.recordId === order.id ? ctx.link.storeOrderId : undefined);
@@ -29,25 +29,31 @@ export function applyOrderPayRecord(
     id: `${record.attemptId.replaceAll('-', '').slice(0, 32)}-${index}`, storePaymentId: payment.id,
     method: payment.drawer ? 'cash' : 'external', methodId: payment.method.slice(0, 64),
     amountMinor: payment.amountMinor, takenAt: record.paidAt, orderPayAttemptId: record.attemptId,
+    ...(ctx.registerId !== undefined && { orderPayRegisterId: ctx.registerId }),
     ...(payment.title !== undefined && { reference: payment.title }),
   }));
   return { kind: 'applied', order: { ...order, payments } };
 }
 
-/** Page cash is held while its order has no session. */
-export function heldOrderPayCash(order: PosOrder): PosOrderPayment[] {
-  if (order.sessionId !== undefined) return [];
-  return drawerCountedPayments(order).filter((leg) => leg.orderPayAttemptId !== undefined && leg.method === 'cash');
+export function isHeldOrderPay(order: PosOrder, registerId: string): boolean {
+  return order.sessionId === undefined && order.countedInClosureOf === undefined && order.payments.length > 0
+    && order.payments.every((leg) => leg.orderPayAttemptId !== undefined && leg.orderPayRegisterId === registerId)
+    && zCountedPayments(order).length > 0;
+}
+
+export function heldOrderPayCash(order: PosOrder, registerId: string): PosOrderPayment[] {
+  return isHeldOrderPay(order, registerId) ? drawerCountedPayments(order) : [];
 }
 
 /** The amount to show as held: cash the page took that is in no session's count. */
-export function heldOrderPayCashMinor(orders: readonly PosOrder[]): number {
-  return orders.flatMap(heldOrderPayCash).reduce((sum, leg) => sum + leg.amountMinor, 0);
+export function heldOrderPayCashMinor(orders: readonly PosOrder[], registerId: string, currency?: string): number {
+  return orders.filter((order) => currency === undefined || order.currency.toUpperCase() === currency.toUpperCase())
+    .flatMap((order) => heldOrderPayCash(order, registerId)).reduce((sum, leg) => sum + leg.amountMinor, 0);
 }
 
-/** Books the whole sale with its held page cash. The caller stores the stamped order. */
-export async function bookHeldOrderPay(order: PosOrder, sessionId: string, sessions: RegisterSessionCollection): Promise<PosOrder> {
-  if (order.countedInClosureOf !== undefined || !heldOrderPayCash(order).length) return order;
+/** Books the whole page sale, including a card-only sale. The caller stores the stamped order. */
+export async function bookHeldOrderPay(order: PosOrder, sessionId: string, sessions: RegisterSessionCollection, registerId: string): Promise<PosOrder> {
+  if (!isHeldOrderPay(order, registerId)) return order;
   const { lateSessionId: _late, ...sale } = order;
   return stampSession(sale, sessionId, sessions);
 }
