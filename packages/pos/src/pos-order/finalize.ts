@@ -27,6 +27,10 @@ export interface FinalizeOptions {
   now?: Date;
   /** Tests only: replaces uuidv7. Every id it returns must be at most 255 characters with no NUL (order.create's bound). */
   newId?: () => string;
+  /** The record id a pushed sale's store order is keyed by (WOO-ORDER-PAY 3d); absent, `newId` mints it. Must be a uuid. */
+  recordId?: string;
+  /** Builds the zero-payment form 3d's push sends; never recorded or sent through the outbox. */
+  forPush?: true;
   /** The store's `order.create` capability (ADR-062); `undefined` is treated as 1. */
   capabilities?: ServerCapabilities;
   /** The address the sale's tax context matched (#722, `saleTaxContexts`). A customer's billing or shipping address stores
@@ -311,6 +315,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   if (hasDiscount && (options.capabilities?.orderCreate ?? 1) < 2) {
     throw new Error('finalize: discounts are not supported by the server yet (order.create v2)');
   }
+  if (options.forPush === true && order.payments.length > 0) throw new Error('finalize: the push form takes no payments');
   for (const payment of order.payments) {
     if (payment.method !== 'cash' && payment.method !== 'external') {
       throw new Error(`finalize: unsupported payment method ${payment.method}`);
@@ -343,7 +348,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     throw new Error('finalize: the store already holds the new total; remove the payments taken here');
   }
   const refundDue = heldByStore ? lockedMinor - order.totalMinor : 0;
-  if (order.paidMinor < order.totalMinor) throw new Error('finalize: underpaid');
+  if (options.forPush !== true && order.paidMinor < order.totalMinor) throw new Error('finalize: underpaid');
   let cuts: PayBackCut[] = [];
   if (payBack) {
     const legs = order.payments.filter(countsTowardPaid);
@@ -371,7 +376,8 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     if (message) throw new Error(`finalize: ${message}`);
   }
   const newId = options.newId ?? uuidv7;
-  const id = newId();
+  if (options.recordId !== undefined && !isUuid(options.recordId)) throw new Error('finalize: recordId must be a uuid');
+  const id = options.recordId ?? newId();
   const twin = order.taxExempt === true ? order.exemptedFrom : undefined;
   const lines: PosOrder['lines'] = order.lineItems.map((line, index) => ({
     id: newId(), ...(line.storeLineId !== undefined ? { storeLineId: line.storeLineId } : {}), productId: line.productId,
@@ -438,7 +444,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     change -= payment.changeMinor;
   }
   // A reopened sale's refund due is the locked legs beyond the new total (desk Q4); a till sale's is 0.
-  if (payments.reduce((sum, p) => sum + p.amountMinor, 0) - refundDue !== order.totalMinor) {
+  if (options.forPush !== true && payments.reduce((sum, p) => sum + p.amountMinor, 0) - refundDue !== order.totalMinor) {
     throw new Error('finalize: payments do not reconcile');
   }
   const refundDueMinor = cuts.reduce((sum, cut) => sum + cut.minor, 0);
