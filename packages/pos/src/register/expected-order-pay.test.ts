@@ -3,7 +3,7 @@ import { applyOrderPayRecord } from '../order-pay/apply-record';
 import type { OrderPayRecord } from '../order-pay/types';
 import { countedTillPayments, drawerCountedPayments, tillPayments, zCountedPayments } from '../pos-order/till-payments';
 import type { PosOrder } from '../pos-order/types';
-import { deriveDrawerTerms, paymentLedgerRows, takingsByMethod } from './expected';
+import { deriveDrawerTerms, pagePaymentRows, paymentLedgerRows, takingsByMethod } from './expected';
 
 const now = '2026-12-21T11:00:00Z';
 const order: PosOrder = {
@@ -21,6 +21,30 @@ const record: OrderPayRecord = {
   ],
 };
 const session = { id: 's1', countedFloatMinor: 0 };
+
+it('keeps only captured non-cash page rows in the order session with unescaped keys', () => {
+  const result = applyOrderPayRecord(order, { ...record, payments: [
+    record.payments[0], { ...record.payments[1], method: 'my.gate%way', title: 'Card' },
+  ] }, { openSessionId: 's1' });
+  assert(result.kind === 'applied');
+  const card = result.order.payments[1];
+  const pageRows = pagePaymentRows([result.order, { ...order, payments: [
+    { id: 'terminal', method: 'external', amountMinor: 500 },
+    { ...card, amountMinor: 0, paidBackMinor: 400 },
+  ] }]);
+  expect(pageRows).toStrictEqual([{
+    session_id: 's1', kind: 'other', method_id: 'external:my.gate%way', status: 'captured', amountMinor: 400, name: 'Card',
+  }]);
+  const input = { session: { ...session, countedFloatMinor: 10000 }, movements: [], ledgerRowsBySession: [] };
+  expect(deriveDrawerTerms({ ...input, pageRows }).pageTenders).toStrictEqual({ 'external:my.gate%way': { amountMinor: 400, count: 1 } });
+  const skipped = [{ ...pageRows[0], session_id: 's0' }, { ...pageRows[0], status: 'failed' }];
+  expect(deriveDrawerTerms({ ...input, pageRows: skipped })).toStrictEqual(deriveDrawerTerms(input));
+  const proto = { ...pageRows[0], method_id: '__proto__' };
+  const terms = deriveDrawerTerms({ ...input, pageRows: [proto, ...skipped, proto] });
+  expect(terms.pageTenders).toStrictEqual({ ['__proto__']: { amountMinor: 800, count: 2 } });
+  expect(terms.sessionSalesMinor).toBe(800);
+  expect(terms.expected).toStrictEqual({ cash: 10000 });
+});
 
 it("counts a page cod payment in its session's cash", () => {
   const result = applyOrderPayRecord(order, record, { openSessionId: 's1' });

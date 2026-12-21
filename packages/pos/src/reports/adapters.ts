@@ -1,6 +1,6 @@
 import { legMethodId, type StoreOrder } from '@tallyui/core';
 import { sentPayments } from '../pos-order/pay-back';
-import { captureWarnedPayments, tillPayments } from '../pos-order/till-payments';
+import { captureWarnedPayments, salePayments } from '../pos-order/till-payments';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
@@ -26,7 +26,7 @@ function joinedLine(line: { productId?: string; variantId?: string; quantity: nu
 export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, methodTitle?: (methodId: string) => string | undefined): ReportOrder {
   const taxedLines = taxedLinesFor(order.lines, storedCharges([...(order.fees ?? []), ...(order.shipping ?? [])]), order.pricesIncludeTax, order.taxRounding);
   const taxes = recordedTaxByRate(order) ?? taxLinesByRate(taxedLines, order.taxMinor, undefined, order.taxRounding);
-  const till = tillPayments(order.payments);
+  const till = salePayments(order.payments);
   const { failed, uncertain } = captureWarnedPayments(order);
   const excluded = till.some(({ id }) => failed.has(id) || uncertain.has(id));
   const amountOf = (payments: readonly { amountMinor: number }[]) => payments.reduce((total, payment) => total + payment.amountMinor, 0);
