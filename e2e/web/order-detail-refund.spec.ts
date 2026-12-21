@@ -75,16 +75,29 @@ async function openWideReady(page: Page) {
   await page.getByTestId('refund-reason').fill('Wrong size');
 }
 
-test("(E1) at 1280x800 Confirm takes Process Refund's place", async ({ page }) => {
-  await openWideReady(page);
-  const submit = page.getByTestId('refund-submit');
-  const a = (await submit.boundingBox())!;
-  await submit.click();
-  const confirm = page.getByTestId('refund-confirm');
-  await expect(confirm).toBeVisible();
-  const b = (await confirm.boundingBox())!;
-  expect(Math.abs((a.y + a.height / 2) - (b.y + b.height / 2))).toBeLessThanOrEqual(1);
-  expect(Math.abs((a.x + a.width) - (b.x + b.width))).toBeLessThanOrEqual(1);
+test('(E1) at 1280x800 and at 390x844 the confirmation covers the form', async ({ page }) => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/pos/order-detail');
+    await openRefund(page);
+    await chooseWatch(page);
+    await page.getByTestId('refund-reason').fill('Wrong size');
+    const stepper = page.getByTestId('refund-qty-901');
+    const plus = stepper.getByText('+', { exact: true });
+    await plus.scrollIntoViewIfNeeded();
+    await page.getByTestId('refund-submit').click();
+    await expect(page.getByTestId('refund-confirm-dialog')).toBeVisible();
+    const covered = await plus.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+      return hit !== null && !hit.closest('[data-testid="refund-form"]');
+    });
+    expect(covered).toBe(true);
+    await page.getByTestId('refund-confirm-cancel').click();
+    await expect(page.getByTestId('refund-confirm')).toHaveCount(0);
+    await expect(stepper.getByText('1', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('refund-reason')).toHaveValue('Wrong size');
+  }
 });
 
 test('(E2) a double click on Process Refund does not refund', async ({ page }) => {

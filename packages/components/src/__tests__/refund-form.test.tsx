@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider, formatMoney, MoneyFormatProvider, type TallyConnector } from '@tallyui/core';
 import { priceRefund, refundPayloadErrors } from '@tallyui/core/server';
 import { refundTaxOf } from '@tallyui/pos';
@@ -22,6 +22,7 @@ const fixture = {
 const eur = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
 const plus = (id: string) => fireEvent.click(within(screen.getByTestId(`refund-qty-${id}`)).getByText('+'));
 
+beforeEach(() => { render(<PortalHost />); });
 afterEach(() => cleanup());
 
 function renderForm(overrides: Partial<RefundFormProps> = {}) {
@@ -146,7 +147,52 @@ it('TOGGLE-ARIA-PRESSED: refund destination switches from the original method to
   expect(cash.getAttribute('aria-selected')).toBeNull();
 });
 
-it('hands back the payload priced by priceRefund', async () => {
+it('Row 2 Cancel keeps every edited field', () => {
+  const { onConfirm, onCancel } = renderForm({
+    refundableShippingMinor: 500, originalMethod: { title: 'Card', available: true },
+  });
+  plus('line-a');
+  plus('line-a');
+  plus('line-b');
+  fireEvent.click(screen.getByTestId('refund-restock-line-a'));
+  fireEvent.click(screen.getByTestId('refund-restock-line-b'));
+  fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '1.50' } });
+  fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '-2.00' } });
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  fireEvent.click(screen.getByTestId('refund-destination-cash'));
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  fireEvent.click(within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm-cancel'));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(within(screen.getByTestId('refund-qty-line-a')).getByText('2')).toBeTruthy();
+  expect(within(screen.getByTestId('refund-qty-line-b')).getByText('1')).toBeTruthy();
+  expect(screen.getByTestId('refund-restock-line-a').getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByTestId('refund-restock-line-b').getAttribute('aria-checked')).toBe('false');
+  expect((screen.getByTestId('refund-shipping') as HTMLInputElement).value).toBe('1.50');
+  expect((screen.getByTestId('refund-adjustment') as HTMLInputElement).value).toBe('-2.00');
+  expect((screen.getByTestId('refund-reason') as HTMLInputElement).value).toBe('Damaged');
+  expect(screen.getByTestId('refund-destination-cash').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByTestId('refund-destination-original_method').getAttribute('aria-pressed')).toBe('false');
+  expect(onConfirm).not.toHaveBeenCalled();
+  expect(onCancel).not.toHaveBeenCalled();
+});
+
+it('Row 3 Escape closes only the confirmation in RefundModal', () => {
+  const onOpenChange = vi.fn();
+  const onConfirm = vi.fn();
+  render(<RefundModal {...fixture} open onOpenChange={onOpenChange} onConfirm={onConfirm} />);
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  fireEvent.keyDown(screen.getByTestId('refund-confirm-dialog'), { key: 'Escape' });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(within(screen.getByTestId('refund-modal')).getByTestId('refund-submit')).toBeTruthy();
+  expect(within(screen.getByTestId('refund-qty-line-b')).getByText('1')).toBeTruthy();
+  expect((screen.getByTestId('refund-reason') as HTMLInputElement).value).toBe('Damaged');
+  expect(onOpenChange).not.toHaveBeenCalled();
+  expect(onConfirm).not.toHaveBeenCalled();
+});
+
+it('Row 4 Confirm sends the displayed local total with shipping and adjustment', async () => {
   const { onConfirm } = renderForm({
     refundableShippingMinor: 500, originalMethod: { title: 'Card', available: true },
   });
@@ -281,7 +327,59 @@ it('offline disables confirming and says why', () => {
   expect(screen.getByTestId('refund-offline-reason').textContent).toBe('Refunds need a connection');
 });
 
-it('calls onConfirm once for a double tap and shows a thrown refusal', async () => {
+it('Row 10 pending confirmation stays open and rejects a second press', async () => {
+  const onConfirm = vi.fn(() => new Promise<void>(() => {}));
+  renderForm({ onConfirm });
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+  const button = within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm') as HTMLButtonElement;
+  expect(button.textContent).toBe('Refunding…');
+  expect(button.disabled).toBe(true);
+  fireEvent.click(button);
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it('Rows 10a and 10c Cancel is disabled and the confirmation stays open until the refund resolves', async () => {
+  let resolve!: () => void;
+  const onConfirm = vi.fn(() => new Promise<void>((done) => { resolve = done; }));
+  renderForm({ onConfirm });
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  fireEvent.click(screen.getByTestId('refund-confirm'));
+  const cancel = screen.getByTestId('refund-confirm-cancel') as HTMLButtonElement;
+  expect(cancel.disabled).toBe(true);
+  fireEvent.click(cancel);
+  expect(screen.getByRole('alertdialog')).toBeTruthy();
+  await act(async () => { resolve(); });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it('Rows 10b and 10c Escape keeps both dialogs open in RefundModal and rejection allows retry', async () => {
+  let reject!: (error: Error) => void;
+  const onConfirm = vi.fn(() => new Promise<void>((_, fail) => { reject = fail; }));
+  const onOpenChange = vi.fn();
+  render(<RefundModal {...fixture} open onOpenChange={onOpenChange} onConfirm={onConfirm} />);
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  fireEvent.click(screen.getByTestId('refund-confirm'));
+  fireEvent.keyDown(screen.getByTestId('refund-confirm-dialog'), { key: 'Escape' });
+  expect(screen.getByRole('alertdialog')).toBeTruthy();
+  expect(screen.getByTestId('refund-modal')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await act(async () => { reject(new Error('no_open_session')); });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.getByTestId('refund-error').textContent).toContain('no_open_session');
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  expect((screen.getByTestId('refund-confirm-cancel') as HTMLButtonElement).disabled).toBe(false);
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it('Row 11 rejection closes the dialog and keeps the form for retry', async () => {
   const onConfirm = vi.fn(() => Promise.reject(new Error('no_open_session')));
   renderForm({ onConfirm });
   plus('line-b');
@@ -293,6 +391,26 @@ it('calls onConfirm once for a double tap and shows a thrown refusal', async () 
   });
   expect(onConfirm).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(screen.getByTestId('refund-error').textContent).toContain('no_open_session'));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(within(screen.getByTestId('refund-qty-line-b')).getByText('1')).toBeTruthy();
+  expect((screen.getByTestId('refund-reason') as HTMLInputElement).value).toBe('Damaged');
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  expect(within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm-text').textContent).toBe(`Refund ${eur(600)} for Order #1042?`);
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it('Row 13 opening the confirmation blurs the adjustment field without changing its value', () => {
+  renderForm();
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  const adjustment = screen.getByTestId('refund-adjustment') as HTMLInputElement;
+  act(() => { adjustment.focus(); });
+  fireEvent.change(adjustment, { target: { value: '-1.00' } });
+  expect(document.activeElement).toBe(adjustment);
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  expect(screen.getByRole('alertdialog')).toBeTruthy();
+  expect(document.activeElement).not.toBe(adjustment);
+  expect(adjustment.value).toBe('-1.00');
 });
 
 it('shows a thrown error by its message alone, without its class name', async () => {
@@ -309,10 +427,7 @@ it('shows a thrown error by its message alone, without its class name', async ()
 
 it('RefundModal titles the order and closes from Cancel', () => {
   const onOpenChange = vi.fn();
-  render(<>
-    <RefundModal {...fixture} open onOpenChange={onOpenChange} onConfirm={vi.fn()} />
-    <PortalHost />
-  </>);
+  render(<RefundModal {...fixture} open onOpenChange={onOpenChange} onConfirm={vi.fn()} />);
   expect(screen.getByText('Refund Order #1042')).toBeTruthy();
   fireEvent.click(screen.getByTestId('refund-cancel'));
   expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -543,7 +658,7 @@ describe('versioned cash rounding', () => {
       plus('a');
       expect(screen.queryByTestId('refund-remainder')).toBeNull();
       const payload = await confirmed(zero);
-      cleanup();
+      zero.unmount();
       const absent = renderForm(props);
       plus('a');
       plus('a');
@@ -857,7 +972,7 @@ describe('the refund tax (ADR-097)', () => {
   it('F2: a shipping refund records its tax with shippingLines and no tax without', async () => {
     const shippingLines = [{ totalMinor: 1000, taxMinor: 100, taxLines: [{ code: 'VAT', ratePpm: 100_000, amountMinor: 100 }] }];
     for (const withRows of [true, false]) {
-      const { onConfirm } = renderForm({ refundableShippingMinor: 1100, ...(withRows ? { shippingLines } : {}) });
+      const { onConfirm, unmount } = renderForm({ refundableShippingMinor: 1100, ...(withRows ? { shippingLines } : {}) });
       fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '11.00' } });
       fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
       fireEvent.click(screen.getByTestId('refund-submit'));
@@ -866,13 +981,13 @@ describe('the refund tax (ADR-097)', () => {
       expect(onConfirm.mock.calls[0][1]).toStrictEqual(withRows
         ? { tax: { taxMinor: 100, rates: [{ code: 'VAT', ratePpm: 100_000, netMinor: 1000, taxMinor: 100 }] } }
         : {});
-      cleanup();
+      unmount();
     }
   });
 
   it('F3: with a single-rate orderTaxLines a line with no rows takes that rate; without it the tax is unassigned', async () => {
     for (const withRows of [true, false]) {
-      const { onConfirm } = renderForm(withRows ? { orderTaxLines: [{ code: 'VAT', ratePpm: 200_000 }] } : {});
+      const { onConfirm, unmount } = renderForm(withRows ? { orderTaxLines: [{ code: 'VAT', ratePpm: 200_000 }] } : {});
       plus('line-b');
       fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
       fireEvent.click(screen.getByTestId('refund-submit'));
@@ -883,7 +998,7 @@ describe('the refund tax (ADR-097)', () => {
         expect(extra.tax.rates).toMatchObject([{ code: 'VAT', ratePpm: 200_000, taxMinor: 100 }]);
         expect(extra.tax.taxMinor).toBe(100);
       } else expect(extra).toStrictEqual({ tax: { taxMinor: 100 } });
-      cleanup();
+      unmount();
     }
   });
 });
@@ -953,10 +1068,7 @@ describe('own-payment-only destination', () => {
   });
 
   it('RefundModal passes own-payment-only through', () => {
-    render(<>
-      <RefundModal {...fixture} originalMethod={only} open onOpenChange={vi.fn()} onConfirm={vi.fn()} />
-      <PortalHost />
-    </>);
+    render(<RefundModal {...fixture} originalMethod={only} open onOpenChange={vi.fn()} onConfirm={vi.fn()} />);
     expect(screen.getByTestId('refund-destination-only').textContent).toBe('Refund to Card');
     expect(screen.queryByTestId('refund-destination-cash')).toBeNull();
   });
@@ -1050,10 +1162,7 @@ describe('head, total and footer ink (REFUND-HEAD-CAPTION)', () => {
   });
 
   it('RH4: RefundModal runs the footer rule to the panel edges', () => {
-    render(<>
-      <RefundModal {...fixture} open onOpenChange={vi.fn()} onConfirm={vi.fn()} />
-      <PortalHost />
-    </>);
+    render(<RefundModal {...fixture} open onOpenChange={vi.fn()} onConfirm={vi.fn()} />);
     const row = screen.getByTestId('refund-cancel').parentElement!;
     expect(renderedClasses(row)).toEqual(expect.arrayContaining([
       '-mx-6', 'px-6', 'border-t', 'border-border', 'pt-4', 'justify-end',
