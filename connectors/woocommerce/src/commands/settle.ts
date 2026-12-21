@@ -92,9 +92,9 @@ const OPEN = new Set(['pending', 'pos-open', 'pos-partial']);
 type PayAssessment = SettlePayResult | { send: SettlePayment[]; revision: string; recorded: string[] };
 
 /**
- * Fails closed: the till's unsent legs are sent only when the order still waits and its due (`total` less every captured
- * row) is exactly their sum. `recorded` lists the request's captured ids. Full payment by others takes precedence over
- * a refused till payment or a gateway attempt. Unsent legs wait for the gateway. Other unsettled rows mean `changed`.
+ * Send unsent legs only on an open order when their sum equals the total less all captures. `recorded` lists
+ * the request's captured ids. Proof of double payment takes precedence over a refusal or gateway attempt.
+ * Unsent legs on pushed sales wait for the gateway. Other unsettled rows mean `changed`.
  * With nothing left to send, only `completed` is done.
  */
 function assessPay(body: Row, request: SettlePayRequest): PayAssessment {
@@ -111,14 +111,14 @@ function assessPay(body: Row, request: SettlePayRequest): PayAssessment {
   const mine = rows.filter((row) => request.payments.some((payment) => payment.id === row.id));
   const recorded = request.payments.filter((payment) => mine.some((row) => row.id === payment.id && row.status === 'captured')).map(({ id }) => id);
   const othersMinor = capturedMinor - mine.reduce((sum, row) => row.status === 'captured' ? sum + minor(row.amount, currency) : sum, 0);
-  const paidDate = [current.date_paid, current.date_paid_gmt].some(date => typeof date === 'string' && !blankPaidDate(date));
-  if (totalMinor > 0 && ((othersMinor >= totalMinor && status !== 'refunded')
-    || (recorded.length === 0 && paidDate && !OPEN.has(status) && !['cancelled', 'refunded', 'failed', 'trash'].includes(status)))) {
+  if (totalMinor > 0 && request.payments.length > 0 && othersMinor >= totalMinor
+    && !['cancelled', 'refunded', 'failed', 'trash'].includes(status)
+    && !(Array.isArray(current.refunds) && current.refunds.length > 0)) {
     return { outcome: { kind: 'changed', status, capturedMinor, paid: true }, recorded };
   }
   if (mine.some((row) => row.status !== 'captured')) return { outcome: refused('payment_refused', 'The store refused a payment from this till.'), recorded };
   const unsent = request.payments.filter((payment) => !recorded.includes(payment.id));
-  if (unsent.length > 0) {
+  if (request.waitForGateway && unsent.length > 0) {
     const ledgerIds = new Set<string>();
     for (const row of rows) {
       if (typeof row.id === 'string') ledgerIds.add(row.id.toLowerCase());

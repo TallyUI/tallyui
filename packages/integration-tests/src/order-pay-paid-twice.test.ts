@@ -26,12 +26,15 @@ function shop(recordId: string, payOnRecord: boolean) {
   };
   const order = create(recordId);
   const pageId = uuidv7();
-  const pagePays = () => {
+  const pagePays = (status: 'completed' | 'processing') => {
     order.payments.push({ id: pageId, method_id: 'stripe', currency: 'EUR', status: 'captured', amount: '30.00' });
-    order.status = 'completed';
+    order.status = status;
     order.date_paid = '2026-12-21T10:00:00';
+    if (order.attempts[pageId]) {
+      order.attempts[pageId].fate = 'paid';
+      order.revision++;
+    }
     order.revision++;
-    if (order.attempts[pageId]) order.attempts[pageId].fate = 'paid';
   };
   const document = ({ payments, attempts, revision: _revision, ...fields }: StoreOrder) => ({
     ...fields, date_paid_gmt: fields.date_paid, meta_data: [
@@ -58,15 +61,22 @@ function shop(recordId: string, payOnRecord: boolean) {
       if (target) {
         if (payOnRecord) {
           payOnRecord = false;
-          pagePays();
+          pagePays('completed');
+        }
+        if (body.revision !== String(target.revision)) {
+          return Response.json({ code: 'wcpos_revision_stale', data: { currentRevision: String(target.revision) } }, { status: 409 });
         }
         const due = target.payments.reduce((balance, row) => row.status === 'captured' ? balance - Number(row.amount) : balance, Number(target.total));
         const amount = Number(body.payment.amount);
-        const payment = { ...body.payment, status: amount > due ? 'failed' : 'captured' };
+        const payment = { ...body.payment, status: due === 0 || amount > due ? 'failed' : 'captured' };
         target.payments.push(payment);
         target.revision++;
+        if (due === 0) return Response.json({ code: 'wcpos_order_already_paid' }, { status: 409 });
         if (amount > due) return Response.json({ code: 'wcpos_amount_exceeds_balance' }, { status: 400 });
-        if (amount === due) target.status = 'completed';
+        if (amount === due) {
+          target.status = 'completed';
+          target.date_paid = '2026-12-21T10:00:00';
+        }
         return Response.json({ payment, revision: String(target.revision) }, { status: 201 });
       }
     }
@@ -81,10 +91,13 @@ function shop(recordId: string, payOnRecord: boolean) {
 }
 
 it.each([
-  ['T1 a page payment between the check and the settle leaves one order and says it was paid twice', 'before'],
+  ['T1 a page payment between the check and the settle leaves one order and says it was paid twice (completed)', 'completed'],
+  ['T1 a page payment between the check and the settle leaves one order and says it was paid twice (processing)', 'processing'],
   ["T2 a page payment between the settle's read and its record", 'during'],
   ['T3 a gateway payment under way holds the sale until it is known (paid)', 'paid'],
   ['T3 a gateway payment under way holds the sale until it is known (cancelled)', 'cancelled'],
+  ['T4 a tender waits while a gateway payment is under way', 'sent'],
+  ['T5 an order completed by hand is not called paid twice', 'manual'],
 ])('%s', async (_title, timing) => {
   const db = await createRxDatabase({ name: `twice${uuidv7().replaceAll('-', '')}`, multiInstance: false,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
@@ -107,34 +120,62 @@ it.each([
     const till = createOrderPayPush({ ...deps, orderPay: wooConnector.orderPay!, outboxRoute: orderPay, deviceId: 'till', now: () => new Date().toISOString() });
     const outbox = createOrderOutbox({ collection, orderPay, transport: { send }, deviceId: 'till', random: () => 0.5 });
     try {
-      expect(await till.checkTender({ sale, online: true })).toEqual({ kind: 'clear' });
+      if (timing === 'sent') {
+        order.attempts[pageId] = { fate: 'sent' };
+        order.revision++;
+      }
+      const check = await till.checkTender({ sale, online: true });
       expect(fetch.mock.calls.map(([url]) => url)).toEqual([`${baseUrl}/site`, `${baseUrl}/push/orders`]);
-      if (timing === 'before') pagePays();
-      if (timing === 'paid' || timing === 'cancelled') order.attempts[pageId] = { fate: 'sent' };
+      if (timing === 'sent') {
+        expect(check.kind).toBe('refused');
+        expect(posts()).toHaveLength(0);
+        expect([...orders.values()].map(item => item.id)).toEqual([203]);
+        expect(send).not.toHaveBeenCalled();
+        return;
+      }
+      expect(check).toEqual({ kind: 'clear' });
+      if (timing === 'completed' || timing === 'processing') pagePays(timing);
+      if (timing === 'paid' || timing === 'cancelled') {
+        order.attempts[pageId] = { fate: 'sent' };
+        order.revision++;
+      }
+      if (timing === 'manual') {
+        order.status = 'completed';
+        order.date_paid = '2026-12-21T10:00:00';
+        order.revision++;
+      }
       cart.addPayment({ method: 'cash', amountMinor: 3000 });
       const finalized = finalizeOrder(cart.getSnapshot(), { recordId });
       await collection.insert(finalized);
       const read = async () => (await collection.findOne(recordId).exec())?.toJSON();
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
       await outbox.flush();
-      if (timing !== 'before') {
+      if (timing === 'during' || timing === 'paid' || timing === 'cancelled') {
         expect((await read())?.syncStatus).toBe('pending');
-        expect(posts()).toHaveLength(timing === 'during' ? 1 : 0);
-        if (timing === 'paid') pagePays();
-        if (timing === 'cancelled') order.attempts[pageId].fate = 'cancelled';
+        expect(posts()).toHaveLength(timing === 'during' ? 2 : 0);
+        if (timing === 'during') expect(posts().map(([, init]) => JSON.parse(String(init?.body)).revision)).toEqual(['1', '2']);
+        if (timing === 'paid') pagePays('completed');
+        if (timing === 'cancelled') {
+          order.attempts[pageId].fate = 'cancelled';
+          order.revision++;
+        }
         await vi.advanceTimersByTimeAsync(1000);
       }
       const ours = { id: finalized.payments[0].id, amount: '30.00', method_id: 'pos_cash' };
       if (timing === 'cancelled') {
         expect((await read())?.syncStatus).toBe('applied');
         expect(order.payments).toMatchObject([{ ...ours, status: 'captured' }]);
+      } else if (timing === 'manual') {
+        expect(await read()).toMatchObject({ syncStatus: 'rejected',
+          error: { code: 'store_order_changed', message: expect.not.stringContaining('paid twice') } });
+        expect(order.payments).toEqual([]);
       } else {
         expect(await read()).toMatchObject({ syncStatus: 'rejected',
           error: { code: 'store_order_paid', message: expect.stringContaining('The customer has paid twice') } });
         const page = { id: pageId, amount: '30.00', status: 'captured' };
         expect(order.payments).toMatchObject(timing === 'during' ? [page, { ...ours, status: 'failed' }] : [page]);
       }
-      expect(posts()).toHaveLength(timing === 'during' || timing === 'cancelled' ? 1 : 0);
+      expect(posts()).toHaveLength(timing === 'during' ? 2 : timing === 'cancelled' ? 1 : 0);
       expect(await journal.links.get(sale.id)).toBeUndefined();
       expect([...orders.values()].map(item => item.id)).toEqual([203]);
       expect(send).not.toHaveBeenCalled();
