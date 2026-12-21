@@ -1,4 +1,5 @@
 import { ConnectorUnauthorizedError, type RefusedOrderSettlement, type SettleCancelRequest, type SettleOutcome, type SettlePayment, type SettlePayRequest, type SettlePayResult, type SettleReverseLeg, type SettleReverseRequest, type SettleReverseResult, type SyncContext } from '@tallyui/core';
+import { attemptsInMotion } from '../order-pay';
 import { blankPaidDate, LEDGER_NO_MONEY_STATUSES, minor, paymentLedger } from '../orders';
 import { createWooCall, type Answer } from './http';
 import { paymentRecordBody, wooRecordMethods, type WooRecordMethods } from './money-body';
@@ -55,7 +56,14 @@ export function readPushed(body: Row): { storeOrderId: string; displayId: string
   const { current, status, currency, rows } = read;
   const totalMinor = wooMinorFromDecimal(String(current.total), currency);
   if (current.id == null || totalMinor === undefined) return unreadable();
-  const unpaid = rows.every((row) => LEDGER_NO_MONEY_STATUSES.has(row.status as string)) && blankPaidDate(current.date_paid) && blankPaidDate(current.date_paid_gmt);
+  const ledgerIds = new Set<string>();
+  for (const row of rows) {
+    if (typeof row.id === 'string') ledgerIds.add(row.id.toLowerCase());
+  }
+  const attempt = attemptsInMotion(current, ledgerIds);
+  if (attempt === 'unreadable') return unreadable();
+  const unpaid = attempt !== 'in_motion' && rows.every((row) => LEDGER_NO_MONEY_STATUSES.has(row.status as string))
+    && blankPaidDate(current.date_paid) && blankPaidDate(current.date_paid_gmt);
   return { storeOrderId: String(current.id), displayId: String(current.number ?? current.id), totalMinor, currency, status, unpaid };
 }
 
@@ -64,6 +72,13 @@ function assess(body: Row, storeOrderId: string): Assessment {
   const read = readLedger(body, storeOrderId);
   if (!('rows' in read)) return read;
   const { current, status, revision, rows, capturedMinor } = read;
+  const ledgerIds = new Set<string>();
+  for (const row of rows) {
+    if (typeof row.id === 'string') ledgerIds.add(row.id.toLowerCase());
+  }
+  const attempt = attemptsInMotion(current, ledgerIds);
+  if (attempt === 'unreadable') return unreadable();
+  if (attempt === 'in_motion') return retry('payment_in_motion');
   const unpaid = rows.every((row) => LEDGER_NO_MONEY_STATUSES.has(row.status as string)) && blankPaidDate(current.date_paid) && blankPaidDate(current.date_paid_gmt);
   if (unpaid && status === 'cancelled') return { kind: 'done', status: 'cancelled' };
   if (unpaid && (status === 'pending' || status === 'pos-open')) return { kind: 'cancellable', revision };
@@ -167,10 +182,11 @@ export function otherAnswer(answer: Answer, push: 'read' | 'cancel'): SettleOutc
   const body = isRow(answer.body) ? answer.body : {};
   const code = text(body.code);
   if (status === 401) throw new ConnectorUnauthorizedError(`WooCommerce order settle: HTTP ${status}`, 401);
-  if (status === 0) return retry(answer.aborted ? 'timeout' : 'network');
+  if (status === 0 || answer.aborted) return retry(answer.aborted ? 'timeout' : 'network');
   // Only the uuid resolver's 404 says the order is gone; a route 404 says nothing about it.
   if (status === 404) return code === 'woo_rxdb_sync_record_not_found' ? { kind: 'gone' } : retry(code ?? 'status_404');
-  if ([408, 425, 429].includes(status) || status >= 500 || (status === 409 && code === 'woo_rxdb_sync_record_locked')) {
+  if ([408, 425, 429].includes(status) || status >= 500
+    || (status === 409 && (code === 'woo_rxdb_sync_record_locked' || code === 'woo_rxdb_sync_in_progress'))) {
     return retry(code ?? `status_${status}`);
   }
   if (push === 'read' && (status === 200 || status === 201)) {

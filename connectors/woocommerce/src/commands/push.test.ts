@@ -45,6 +45,19 @@ describe('wooOrderPay.push', () => {
     expect(calls).toStrictEqual([getSite, read]);
   });
 
+  it.each([
+    [{ fate: 'sent' }, { kind: 'refused', code: 'store_order_changed' }],
+    [{ fate: 'paid' }, { kind: 'refused', code: 'store_order_changed' }],
+    [{ fate: 'cancelled', awaiting: 'x' }, { kind: 'refused', code: 'store_order_changed' }],
+    [{ fate: 'cancelled' }, { ...pushed, adopted: true }],
+    [{ fate: 'bogus' }, { kind: 'refused', code: 'ledger_unreadable' }],
+  ] as const)('checks the gateway attempt before adopting a pending order (%j)', async (attempt, expected) => {
+    const meta_data = [{ key: '_wcpos_gateway_attempts', value: { attempts: { [uuid(6)]: attempt } } }];
+    const { push, calls } = shop(site(), found({ meta_data }));
+    expect(await push()).toMatchObject(expected);
+    expect(calls).toStrictEqual([getSite, read]);
+  });
+
   it('re-reads a lost create answer before any resend', async () => {
     const { push, calls } = shop(site(), missing(), new TypeError('Failed to fetch'), site(), found());
     expect(await push()).toMatchObject({ kind: 'retry' });
@@ -58,6 +71,20 @@ describe('wooOrderPay.push', () => {
     expect(await push()).toStrictEqual(pushed);
     expect(calls[2].body).toMatchObject({ operation: 'create', mutationId: pushId, recordId });
     expect(calls).toStrictEqual([getSite, read, calls[2], getSite, read, calls[2]]);
+  });
+
+  it.each([200, 409])('retries when the timeout cuts off the %i response body before create', async (status) => {
+    vi.useFakeTimers();
+    try {
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+      const answer = new Response(readable, { status });
+      const { push, calls } = status === 200 ? shop(answer) : shop(site(), answer);
+      const result = push();
+      await vi.runAllTimersAsync();
+      await writable.abort();
+      expect(await result).toEqual({ kind: 'retry', reason: 'timeout' });
+      expect(calls).toStrictEqual(status === 200 ? [getSite] : [getSite, read]);
+    } finally { vi.useRealTimers(); }
   });
 
   it('retries an aborted 2xx create even if its body arrives', async () => {
@@ -99,6 +126,7 @@ describe('wooOrderPay.push', () => {
     [found({ total: 'unknown' }), { kind: 'refused', code: 'ledger_unreadable' }],
     [found({ meta_data: [...ledger('failed'), ...ledger('captured')] }), { kind: 'refused', code: 'ledger_unreadable' }],
     [found({ currency: '' }), { kind: 'retry', reason: 'bad_body' }],
+    [json(409, { code: 'woo_rxdb_sync_in_progress' }), { kind: 'retry', reason: 'woo_rxdb_sync_in_progress' }],
     [json(200, {}), { kind: 'refused', code: 'read_accepted' }],
     [json(403, { code: 'rest_forbidden', message: 'Forbidden' }), { kind: 'refused', code: 'rest_forbidden', message: 'Forbidden' }],
   ] as const)('returns the read outcome without creating (%#)', async (answer, expected) => {
@@ -129,6 +157,7 @@ describe('wooOrderPay.push', () => {
     [created(), pushed], [json(200, { document: { id: 16, total: '3.25' } }), { ...pushed, displayId: '16' }],
     [json(201, { document: { total: '3.25' } }), { kind: 'retry' }], [json(200, { document: { id: 16 } }), { kind: 'retry' }],
     [json(200, { document: { id: 16, total: 'unreadable' } }), { kind: 'retry' }],
+    [json(200, { document: { id: 16, total: '3.25', status: 'processing' } }), { kind: 'retry', reason: 'store_state' }],
     [found(), { kind: 'retry', reason: 'exists' }],
   ] as const)('maps the create answer (%#)', async (answer, expected) => {
     const { push, calls } = shop(site(), missing(), answer);
@@ -139,6 +168,9 @@ describe('wooOrderPay.push', () => {
   it.each([
     [400, 'wcpos_insufficient_stock', 'insufficient_stock'], [400, 'woocommerce_rest_invalid_coupon', 'coupon_invalid'],
     [400, 'wcpos_invalid_product', 'wcpos_invalid_product'], [422, 'wcpos_status_not_pushable', 'wcpos_status_not_pushable'],
+    [400, 'woo_rxdb_sync_bad_envelope', 'woo_rxdb_sync_bad_envelope'], [422, undefined, 'status_422'],
+    [403, 'rest_forbidden', 'rest_forbidden'], [413, undefined, 'status_413'], [415, undefined, 'status_415'],
+    [426, 'wcpos_update_required', 'wcpos_update_required'], [426, undefined, null],
     [500, 'wcpos_insufficient_stock', null], [408, 'wcpos_timeout', null], [429, 'wcpos_busy', null], [0, '', null],
   ] as const)('maps a refused create (%i %s)', async (status, code, refusal) => {
     const message = 'Store refusal';
@@ -151,6 +183,12 @@ describe('wooOrderPay.push', () => {
     const { push, calls } = shop(...[site(), missing()].slice(0, step), json(401, {}));
     await expect(push()).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
     expect(calls).toHaveLength(step + 1);
+  });
+
+  it('retries a non-JSON site answer', async () => {
+    const { push, calls } = shop(new Response('not JSON', { status: 200 }));
+    expect(await push()).toEqual({ kind: 'retry', reason: 'bad_body' });
+    expect(calls).toStrictEqual([getSite]);
   });
 
   it('refuses a store without order pay', async () => {
@@ -181,6 +219,7 @@ describe('wooOrderPay.push', () => {
     for (const input of [{ pushId, recordId }, { ...request, pushId: 'bad' }, { ...request, recordId: uuid(7) },
       { ...request, recordId: 'bad', envelope: { ...envelope, payload: { ...envelope.payload, clientOrderId: 'bad' } } },
       { ...request, pushId: recordId }, { ...request, pushId: envelope.id }, { ...request, envelope: paid },
+      { ...request, envelope: { ...envelope, id: read.body.mutationId } },
       { ...request, pushId: '019965af-0000-8000-8000-000000000001' },
       { pushId: '019965af-0000-8000-8000-000000000001', recordId, adoptOnly: true as const },
       { pushId, recordId: 'bad', adoptOnly: true as const }]) {

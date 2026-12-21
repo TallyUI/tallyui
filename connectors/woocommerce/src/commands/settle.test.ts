@@ -169,6 +169,29 @@ describe('wooSettleRefusedOrder.reverse', () => {
 });
 
 describe('wooSettleRefusedOrder.cancel', () => {
+  it('waits for a sent gateway attempt and cancels once the attempt is cancelled', async () => {
+    const sent = { key: '_wcpos_gateway_attempts', value: { attempts: { [attemptId]: { fate: 'sent' } } } };
+    const stopped = { key: '_wcpos_gateway_attempts', value: { attempts: { [attemptId]: { fate: 'cancelled' } } } };
+    const { calls, cancel } = store([conflict(order({}, [sent])), conflict(order({}, [stopped])), cancelled()]);
+    expect(await cancel()).toStrictEqual({ kind: 'retry', reason: 'payment_in_motion' });
+    expect(calls).toStrictEqual([push(readId, 'none', {})]);
+    expect(await cancel()).toStrictEqual({ kind: 'done', status: 'cancelled' });
+    expect(calls).toStrictEqual([push(readId, 'none', {}), push(readId, 'none', {}), push(attemptId, rev(1), { status: 'cancelled' })]);
+  });
+
+  it('retries without cancelling when the timeout cuts off the 409 read body', async () => {
+    vi.useFakeTimers();
+    try {
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+      const { calls, cancel } = store([new Response(readable, { status: 409 })]);
+      const result = cancel();
+      await vi.runAllTimersAsync();
+      await writable.abort();
+      expect(await result).toStrictEqual({ kind: 'retry', reason: 'timeout' });
+      expect(calls).toStrictEqual([push(readId, 'none', {})]);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('1: reads with an empty payload, then cancels a pending unpaid order with the revision the read returned', async () => {
     const { calls, cancel } = store([conflict(order()), cancelled()]);
     await expect(cancel()).resolves.toStrictEqual({ kind: 'done', status: 'cancelled' });
