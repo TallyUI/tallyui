@@ -70,6 +70,9 @@ export interface PosOrderPayment {
   id: string;
   /** The store's id of a payment already on the order (ADR-090): a captured leg, never re-taken. Sent as `order.update`'s `paymentId`. */
   storePaymentId?: string;
+  /** Set on a leg the store's order-pay page took (WOO-ORDER-PAY): the attempt that recorded it. A cash leg without
+   * `sessionId` is held: counted in no session until `bookHeldOrderPayCash` books it. No schema bump: payment items accept undeclared properties. */
+  orderPayAttemptId?: string;
   method: PaymentMethodKind;
   /** The payment method's own id on the platform, kept for labels and takings (`legMethodId`); `method` decides cash. */
   methodId?: string;

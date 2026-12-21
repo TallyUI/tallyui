@@ -13,7 +13,7 @@ import { type CommandError, legMethodId } from '@tallyui/core';
 import { parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
 import { sentPayments } from '../pos-order/pay-back';
-import { countedTillPayments, paymentsToCheck } from '../pos-order/till-payments';
+import { drawerCountedPayments, paymentsToCheck, zCountedPayments } from '../pos-order/till-payments';
 import type { PosOrder, PosOrderStoreSettlement } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
 
@@ -94,7 +94,7 @@ export function paymentLedgerRows<P extends { id?: string; method: string; amoun
   orders: readonly { sessionId?: string; payments: readonly P[]; storeSettlement?: TillOrder['storeSettlement']; syncStatus?: string; error?: CommandError; warnings?: unknown }[],
 ): LedgerRow[] {
   // uvp, ruling Q6: a leg paid back to zero stays on the order but is not a ledger row.
-  return orders.flatMap((order) => sentPayments(countedTillPayments(order)).map((payment) => ({
+  return orders.flatMap((order) => sentPayments(drawerCountedPayments(order)).map((payment) => ({
     session_id: payment.sessionId ?? order.sessionId, kind: payment.method === 'cash' ? 'cash' : 'other', method_id: payment.method,
     status: 'captured', amountMinor: payment.amountMinor,
   })));
@@ -283,13 +283,15 @@ type TillOrder = { sessionId?: string; payments: readonly TillLeg[]; storeSettle
  * not `LedgerRow`s, because a row keeps no `methodId` to key by. Refunds and movements are not here: they are keyed
  * by the wire method. The map has no prototype, so a platform id such as `__proto__` or `toString` is a key like any other.
  * A leg paid back to 0 (uvp, ruling Q6) is not taken, as in deriveDrawerTerms.
+ * A page leg that is not drawer cash (ruling E, 21 Dec 2026) is counted here but not in `deriveDrawerTerms`,
+ * so for such orders the figures exceed cash sales plus other tenders by those legs.
  */
 export function takingsByMethod(
   orders: readonly TillOrder[], sessionId: string, extra: readonly TillLeg[] = [],
 ): Record<string, DrawerTerm> {
   const takings: Record<string, DrawerTerm> = Object.create(null);
   for (const order of [...orders, { payments: extra }] as readonly TillOrder[]) {
-    for (const payment of sentPayments(countedTillPayments(order))) {
+    for (const payment of sentPayments(zCountedPayments(order))) {
       if ((payment.sessionId ?? order.sessionId) !== sessionId) continue;
       const term = (takings[legMethodId(payment)] ??= { amountMinor: 0, count: 0 });
       term.amountMinor += payment.amountMinor;

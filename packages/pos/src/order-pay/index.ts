@@ -11,3 +11,5 @@ export type { OrderPayLegDeps, OrderPayOpenInput, OrderPayLeg } from './order-pa
 export { createOrderPayPush, orderPayCartLocked, orderPayTenderRefusal, ORDER_PAY_PUSH_SETTLE_MS } from './order-pay-push';
 export type { OrderPayPushDeps, OrderPayPushInput, OrderPayPush } from './order-pay-push';
 export { createPushedSettler, type OrderPayOutboxRoute } from './settle-pushed';
+export { applyOrderPayRecord, heldOrderPayCash, heldOrderPayCashMinor, bookHeldOrderPayCash, type ApplyOrderPayOutcome } from './apply-record';
+export { markStoreTotalDiffers, clearStoreTotalDiffers, orderPayBlocksCompletion } from './store-total';

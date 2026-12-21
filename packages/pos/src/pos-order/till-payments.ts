@@ -36,6 +36,21 @@ export function countedTillPayments<P extends { id?: string; storePaymentId?: st
   return settlement?.kind === 'reverse' ? payments.filter((payment) => !settlement.legs?.some((leg) => leg.done && leg.paymentId === payment.id)) : payments;
 }
 
+type CountedLeg = Parameters<typeof countedTillPayments>[0]['payments'][number] & {
+  orderPayAttemptId?: string; method: string; sessionId?: string;
+};
+
+/** `countedTillPayments` plus the store page's legs once a session has them (ruling E): the Z's per-method totals. */
+export function zCountedPayments<P extends CountedLeg>(order: Parameters<typeof countedTillPayments<P>>[0]): P[] {
+  if (settledAwayOnStore(order) || adminRejected(order) || discardedWithPayBack(order)) return [];
+  return countedTillPayments(order).concat(order.payments.filter((leg) => leg.orderPayAttemptId !== undefined && leg.sessionId !== undefined));
+}
+
+/** The same without the page's card and gateway legs: what expected cash and the ledger rows count. */
+export function drawerCountedPayments<P extends CountedLeg>(order: Parameters<typeof countedTillPayments<P>>[0]): P[] {
+  return zCountedPayments(order).filter((leg) => leg.orderPayAttemptId === undefined || leg.method === 'cash');
+}
+
 /** #1741 ruling 2: this till's legs whose capture still needs checking. */
 export function paymentsToCheck<P extends { id?: string; storePaymentId?: string; amountMinor?: number; paidBackMinor?: number }>(order: Parameters<typeof countedTillPayments<P>>[0]): P[] {
   if (settledAwayOnStore(order) || adminRejected(order) || discardedWithPayBack(order)) return [];
