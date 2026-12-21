@@ -109,6 +109,8 @@ it.each(['table', 'stacked'] as const)('caps + at the remaining quantity in %s',
   plus();
   plus();
   expect(within(screen.getByTestId('refund-qty-a')).getByText('2')).toBeTruthy();
+  // The form clamps too; the stepper's own cap is what shows + as disabled at the remaining quantity.
+  expect(within(screen.getByTestId('refund-qty-a')).getByText('+').closest('[aria-disabled]')?.getAttribute('aria-disabled')).toBe('true');
 });
 
 it('keeps the selection and reason when the window shrinks to phone size', () => {
