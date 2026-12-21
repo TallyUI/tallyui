@@ -37,6 +37,7 @@ export interface RegisterSession {
   counted_float_minor: number;
   opening_counted_minor?: number | null;
   opening_held_minor?: number | null;
+  opening_held_order_ids?: readonly string[] | null;
   opening_variance_minor?: number | null;
   counting_started_at_gmt?: string | null;
   closed_at_gmt?: string | null;
@@ -121,6 +122,7 @@ export const registerSessionSchema: RxJsonSchema<RegisterSession> = {
     opened_at_gmt: text, opened_by: nullableText,
     expected_float_minor: nullableMinor, counted_float_minor: minor, opening_variance_minor: nullableMinor,
     opening_counted_minor: { ...nullableMinor, default: null }, opening_held_minor: { ...nullableMinor, default: null },
+    opening_held_order_ids: { type: ['array', 'null'], items: text, default: null },
     counting_started_at_gmt: nullableText, closed_at_gmt: nullableText, closed_by: nullableText,
     approval_required: { type: 'boolean', default: false }, approved_by: nullableText,
     counted: { type: ['object', 'null'], additionalProperties: minor },
@@ -156,6 +158,7 @@ export function registerSessionCreator(): RxCollectionCreator<RegisterSession> {
   }, 3: (doc) => {
     doc.opening_counted_minor = null;
     doc.opening_held_minor = null;
+    doc.opening_held_order_ids = null;
     return doc;
   } } };
 }

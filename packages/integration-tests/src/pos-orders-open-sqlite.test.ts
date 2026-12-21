@@ -900,7 +900,7 @@ function storedCollections(raw: DatabaseSync) {
       expect((await firstValueFrom(watchFresh(orders, query))).map((row) => row.id)).toStrictEqual(ids);
       const opening = { ...input, countedFloatMinor: 10600, heldCashMinor: 600 };
       const interrupted = scenario === '11 interrupted opening';
-      if (interrupted) await openSession(sessions, opening);
+      if (interrupted) await openSession(sessions, { ...input, countedFloatMinor: 10600, held: { cashMinor: 600, orderIds: [sale.id] } });
       const mount = () => renderHook(() => useRegisterSession({
         sessions, movements, closures, orders, register: sessions, storeKey: 'store', registerId: 'r1', enabled: true,
         actor: { id: '7', name: 'Pat' }, timezone: 'UTC', softwareVersion: '1', tenderInProgress: false, drafts: null, liveSale: null,
@@ -912,7 +912,7 @@ function storedCollections(raw: DatabaseSync) {
       }
       await waitFor(() => expect(hook.result.current.expected.cash).toBe(10600));
       const session = hook.result.current.session!;
-      expect(session).toMatchObject({ counted_float_minor: 10000, opening_variance_minor: 0, opening_counted_minor: 10600, opening_held_minor: 600 });
+      expect(session).toMatchObject({ counted_float_minor: 10000, opening_variance_minor: 0, opening_counted_minor: 10600, opening_held_minor: 600, opening_held_order_ids: [sale.id] });
       hook.unmount();
       expect(await readFresh(orders, query)).toStrictEqual([]);
       const booked = (await orders.findOne(sale.id).exec(true)).toMutableJSON(true);

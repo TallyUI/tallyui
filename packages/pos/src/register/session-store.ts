@@ -270,7 +270,7 @@ export function openSession(
     registerId: string;
     expectedFloatMinor: number | null;
     countedFloatMinor: number;
-    heldCashMinor?: number;
+    held?: { cashMinor: number; orderIds: readonly string[] };
     openedBy: string;
     /** The store's day, not the device's UTC day. */
     businessDay: { year: number; month: number; day: number };
@@ -294,7 +294,8 @@ export function openSession(
         'Pass storeKey; it becomes required at the next major.');
     }
   }
-  const { heldCashMinor = 0, countedFloatMinor } = input;
+  const { held, countedFloatMinor } = input;
+  const heldCashMinor = held ? held.cashMinor : 0;
   if (!Number.isSafeInteger(heldCashMinor) || heldCashMinor < 0 || countedFloatMinor < heldCashMinor) {
     return Promise.reject(new RegisterOpeningCountBelowHeldError());
   }
@@ -312,6 +313,7 @@ export function openSession(
     counted_float_minor: float,
     opening_counted_minor: heldCashMinor > 0 ? countedFloatMinor : null,
     opening_held_minor: heldCashMinor > 0 ? heldCashMinor : null,
+    opening_held_order_ids: held && heldCashMinor > 0 ? [...held.orderIds] : null,
     opening_variance_minor:
       input.expectedFloatMinor === null ? null : countVariance(float, input.expectedFloatMinor),
   });

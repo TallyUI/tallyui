@@ -39,7 +39,7 @@ export { minorToDecimal, formatDecimalMoney } from './money';
 export { formatClosureDate, buildClosureDocument, buildXReportDocument, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, createClosureContext } from './closure-document';
 export type { ClosureContext, CreateClosureContextOptions } from './closure-document';
 export { registerFactsLogger, recordRegisterFact, type Actor, type RegisterFact } from './facts';
-export { useRegisterSession, RegisterTenderInProgressError, RegisterSaleSavingError, RegisterSessionAlreadyOpenError, RegisterCloseIncompleteError, RegisterHeldCashChangedError, RegisterApprovalRequiredError } from './use-register-session';
+export { useRegisterSession, RegisterTenderInProgressError, RegisterSaleSavingError, RegisterSessionAlreadyOpenError, RegisterCloseIncompleteError, RegisterHeldCashChangedError, RegisterPageSaleNotBookedError, RegisterApprovalRequiredError } from './use-register-session';
 export type { ApprovalNeeded, UseRegisterSessionOptions } from './use-register-session';
 export { registerCommandSchema, registerCommandCollection, registerCommandsLogger, sessionOpenCommand, sessionTransitionCommand, movementCommand, closureCommand, reconcileRegisterCommands } from './register-commands';
 export {
