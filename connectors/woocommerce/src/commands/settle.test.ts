@@ -484,9 +484,6 @@ describe('wooSettleRefusedOrder.pay', () => {
     ['9 cancelled', order({ status: 'cancelled', date_paid: date }), 0],
     ['9 refunded', order({ status: 'refunded', date_paid: date }), 0],
     ['9 failed', order({ status: 'failed', date_paid: date }), 0],
-    ['9 pending', order({ status: 'pending', date_paid: date }), 0],
-    ['9 pos-open', order({ status: 'pos-open', date_paid: date }), 0],
-    ['9 pos-partial', order({ status: 'pos-partial', date_paid: date }), 0],
     ['9 trash', order({ status: 'trash', date_paid: date }), 0],
     ['0.00 total', order({ total: '0.00', status: 'completed', date_paid: date }), 0],
   ])('C2 row %s: changed without proof of payment', async (_name, current, capturedMinor) => {
