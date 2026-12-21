@@ -23,7 +23,9 @@ export function splitPageRefunds(refunds: readonly PosRefund[], orders: readonly
       .some((id) => typeof id === 'string' && ids.includes(id))).flatMap((order) => order.payments);
     const page = payments.filter((leg) => leg.orderPayAttemptId !== undefined);
     if (!page.length) return refund;
-    const otherCard = payments.some((leg) => leg.method !== 'cash' && leg.orderPayAttemptId === undefined);
+    // A reopened order carries the same page payment as earlier store money.
+    const otherCard = payments.some((leg) => leg.method !== 'cash' && leg.orderPayAttemptId === undefined
+      && (leg.storePaymentId === undefined || !page.some((p) => p.storePaymentId === leg.storePaymentId)));
     const card = otherCard ? undefined : page.find((leg) => leg.method !== 'cash');
     const amounts = new Map<PosOrderPayment, number>();
     const kept = new Map<string, number>();

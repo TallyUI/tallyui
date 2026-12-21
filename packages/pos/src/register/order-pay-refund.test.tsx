@@ -321,3 +321,34 @@ it('18 refund keyed external closes at threshold zero without approval', async (
   expect(z.breakdowns.approved_by).toBeNull();
   expect(z.breakdowns.payment_methods).toEqual({ external: till, 'external:stripe': stripe });
 });
+
+it('19 refund keyed external follows the page payment carried over on a reopened order', async () => {
+  const reopened = sale('reopened', [
+    { id: 'store', method: 'external', storePaymentId: 'p2', amountMinor: 1000 },
+    { id: 'cash', method: 'cash', amountMinor: 200 },
+  ], 1200);
+  const result = await live(refund({ external: 300 }), [page(), { ...reopened, storeOrderId: 'store-page' }, terminal()]);
+  expect(result.current.terms?.pageTenders?.['external:stripe'].amountMinor).toBe(700);
+  await act(async () => {
+    await result.current.actions.closeSession({ counted: { cash: 10200, external: 500 } });
+  });
+  const z = (await db.closures.findOne(sessionId).exec(true)).toMutableJSON();
+  expect(z.breakdowns.payment_methods).toEqual({
+    external: till, cash: { sales_minor: 200, refunds_minor: 0 }, 'external:stripe': stripe,
+  });
+  expect(z.expected.external).toBe(500);
+  expect(z.variance).toEqual({ cash: 0, external: 0 });
+});
+
+it.each([[20, 'p2', 'external'], [21, 'p3', 'cash']] as const)(
+  '%i refund stays on external with store payment %s and till method %s', (_, storePaymentId, method) => {
+    const reopened = sale('reopened', [
+      { id: 'store', method: 'external', storePaymentId, amountMinor: 1000 },
+      { id: 'additional', method, amountMinor: 200 },
+    ], 1200);
+    const row = refund({ external: 300 });
+    const split = splitPageRefunds([row], [page(), { ...reopened, storeOrderId: 'store-page' }, terminal()]);
+    expect(split.refunds[0].result?.byMethod).toEqual({ external: 300 });
+    expect(split.pageRefundRows).toEqual([]);
+  },
+);
