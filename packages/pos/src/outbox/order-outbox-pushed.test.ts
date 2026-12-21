@@ -33,7 +33,11 @@ const stored = async (order: PosOrder) => (await collection.storageInstance.find
 
 function setup(pushed: string[] = [a.id], overrides: Partial<OrderOutboxOptions> = {}) {
   const send = vi.fn<Send>(accepted);
-  const pushedRecordIds = vi.fn<Route['pushedRecordIds']>().mockResolvedValue(pushed);
+  const pushedRecordIds = vi.fn<Route['pushedRecordIds']>();
+  pushedRecordIds.mockImplementation(async () => {
+    if (pushedRecordIds.mock.calls.length > 200) throw new Error('pushedRecordIds read too often');
+    return pushed;
+  });
   const settlePushed = vi.fn<Route['settlePushed']>().mockResolvedValue(retry);
   const pushedSettled = vi.fn<Route['pushedSettled']>().mockResolvedValue(undefined);
   const orderPay = { pushedRecordIds, settlePushed, pushedSettled, attach: () => () => {} };

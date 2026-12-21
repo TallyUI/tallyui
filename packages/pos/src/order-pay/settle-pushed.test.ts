@@ -62,10 +62,19 @@ it.each([
   expect(pay).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  'status_403', 'rest_forbidden', 'wcpos_amount_exceeds_balance', 'ledger_unreadable', 'order_mismatch', 'read_accepted', 'status_410',
+])('only a store read rejects a pushed row: %s waits', async code => {
+  const { route, pay } = setup();
+  pay.mockResolvedValueOnce({ outcome: { kind: 'refused', code, message: 'No' }, recorded: [] });
+  expect(await route.settlePushed(order)).toEqual({ status: 'retry', reason: code });
+});
+
 it.each<[SettleOutcome, string, string]>([
   [changed, 'store_order_changed', 'The store order #804 changed at the store (processing). Check it before you settle this sale.'],
   [{ ...changed, paid: true }, 'store_order_paid', paidMessage],
-  [{ kind: 'refused', code: 'denied', message: 'Payment refused' }, 'store_refused', 'Payment refused'],
+  [{ kind: 'refused', code: 'payment_refused', message: 'Payment refused' }, 'store_refused', 'Payment refused'],
+  [{ kind: 'refused', code: 'currency_mismatch', message: 'Another currency' }, 'store_refused', 'Another currency'],
   [{ kind: 'gone' }, 'store_order_gone', 'The store order #804 is not on the store any more.'],
 ])('a store order that changed rejects the row', async (outcome, code, message) => {
   const { route, pay } = setup();
@@ -161,6 +170,37 @@ it("a store payment after the till's tender leaves one order and says it was pai
       expect(await journal.links.get(saleId)).toBeUndefined();
     } finally { subscription.unsubscribe(); outbox.stop(); }
   } finally { await db.remove(); }
+});
+
+it('a refusal that is not about the order keeps the sale and its link', async () => {
+  const db = await createRxDatabase({ name: `retry${uuidv7().replaceAll('-', '')}`, multiInstance: false,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+  try {
+    const collection = await addPosOrderCollection(db);
+    const journal = createOrderPayStore(await addOrderPayJournalCollection(db));
+    await journal.linkWriter.put(saleId, { ...link, state: 'pushing' });
+    await journal.linkWriter.put(saleId, link);
+    await collection.insert(order);
+    const pay = vi.fn<NonNullable<RefusedOrderSettlement['pay']>>()
+      .mockResolvedValueOnce({ outcome: { kind: 'refused', code: 'status_403', message: 'No' }, recorded: [] })
+      .mockResolvedValueOnce({ outcome: done, recorded: [order.payments[0].id] });
+    const send = vi.fn<OrderOutboxOptions['transport']['send']>();
+    const orderPay = createPushedSettler({ ...journal, context, settle: { pay } });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const outbox = createOrderOutbox({ collection, orderPay, transport: { send }, deviceId: 'till', random: () => 0.5 });
+    try {
+      await outbox.flush();
+      expect((await collection.findOne(order.id).exec())?.syncStatus).toBe('pending');
+      expect(await journal.links.get(saleId)).toMatchObject({ state: 'pushed', recordId: order.id });
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await collection.findOne(order.id).exec())?.syncStatus).toBe('applied');
+      expect(await journal.links.get(saleId)).toBeUndefined();
+      expect(pay).toHaveBeenCalledTimes(2);
+      expect(pay.mock.calls[1]).toStrictEqual(pay.mock.calls[0]);
+      expect(send).not.toHaveBeenCalled();
+    } finally { outbox.stop(); }
+  } finally { vi.useRealTimers(); await db.remove(); }
 });
 
 it('says whether an outbox carries the route', async () => {

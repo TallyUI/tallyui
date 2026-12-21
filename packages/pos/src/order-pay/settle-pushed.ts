@@ -3,6 +3,10 @@ import type { OrderOutboxOptions } from '../outbox/order-outbox';
 import { sentPayments } from '../pos-order/pay-back';
 import type { OrderPayJournal, OrderPayLinkReader, OrderPayLinkWriter } from './types';
 
+// These are the refusals pay reads off the store's own order.
+// Any other refusal says nothing about the order, so the sale waits.
+const READ_REFUSALS = new Set(['payment_refused', 'currency_mismatch']);
+
 export type OrderPayOutboxRoute = NonNullable<OrderOutboxOptions['orderPay']> & { attached(): boolean };
 
 export function createPushedSettler(deps: {
@@ -46,6 +50,7 @@ export function createPushedSettler(deps: {
       }
       const { outcome } = answer;
       if (outcome.kind === 'retry') return { status: 'retry', reason: outcome.reason };
+      if (outcome.kind === 'refused' && !READ_REFUSALS.has(outcome.code)) return { status: 'retry', reason: outcome.code };
       if (outcome.kind === 'done') return { status: 'applied', serverRefs: { orderId: storeOrderId, displayId, totalMinor } };
       let recorded = 0;
       for (const payment of payments) {
