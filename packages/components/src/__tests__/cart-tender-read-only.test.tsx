@@ -12,7 +12,7 @@ vi.mock('react-native', async (importOriginal) => ({
 afterEach(cleanup);
 
 const columns = { quantity: { split: true } };
-const controls = ['Decrease Shirt', 'Increase Shirt', 'Remove Shirt', 'Order discount', 'Add charge', 'Edit total of Bag'];
+const controls = ['Decrease Shirt', 'Increase Shirt', 'Remove Shirt', 'Order discount', 'Add charge', /^Bag, .+, actions$/];
 
 function setup(props: Pick<ComponentProps<typeof Cart>, 'tenderLedger' | 'checkoutTitle' | 'lineEditor' | 'lineCommit' | 'canEditPrice'>) {
   render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} columns={columns} {...props} />}</SaleHarness>);

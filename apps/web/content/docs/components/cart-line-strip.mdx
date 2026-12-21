@@ -16,6 +16,7 @@ import { CartLineStrip } from '@tallyui/components';
 ```tsx
 <CartLineStrip
   name={line.name}
+  amount={formatMoney(line.lineTotal) ?? undefined}
   onEdit={() => openLineEditor(line.id)}
   onRemove={() => removeLine(line.id)}
 >
@@ -46,13 +47,13 @@ The row can also be dragged sideways; the strip follows the drag. On release it 
 Hovering a closed Total with a pointer peeks the strip 16 px in over the Total with a small bounce, and moving the pointer away springs it back.
 
 In the [Cart](/docs/components/cart), only one row shows its strip at a time, as in WCPOS v2: opening a product, fee or shipping row's strip closes any other that is open. To get the same in a cart of your own, put its strips in a [CartLineStripGroup](/docs/components/cart-line-strip-group); strips with no group above them open on their own.
-Scrolling the Cart's lines closes the open strip, as in WCPOS v2. On web, a press anywhere outside the strip's buttons closes it too, the row's own name or quantity included, and that press still does its own job; a drag that starts on the row is still a drag.
+Scrolling the Cart's lines closes the open strip, as in WCPOS v2; on web it stays open while Edit or Remove has the keyboard focus. On web, a press anywhere outside the strip's buttons closes it too, the row's own name or quantity included, and that press still does its own job; a drag that starts on the row is still a drag.
 
 If `onRemove` returns a string, the strip closes and the row stays.
 
 With reduced motion on, or not yet known, the strip jumps to open or closed without the slide, Remove calls `onRemove` at once, and the Total does not peek.
 
-The Total is a button named "Edit total of" the line's name, with `aria-expanded` showing whether the strip is open. While the strip is closed its buttons are hidden from assistive technology, ignore pointer presses and are left out of the Tab order.
+The Total is a button named `{name}, {amount}, actions` (for example, "Bag, €0.10, actions") or `{name}, actions` if `amount` is missing or empty. Its `aria-expanded` state shows whether the strip is open. While the strip is closed its buttons are hidden from assistive technology, ignore pointer presses and are left out of the Tab order.
 
 On the web, as in WCPOS v2, Enter on a closed Total opens the strip with focus on Edit, or on Remove when there is no Edit; pressing the Total with a mouse or a finger opens it without moving focus. Enter on an open Total closes it. When Edit or Close, or Escape pressed while focus is on one of the strip's buttons, closes the strip, focus goes back to the Total; an editor that `onEdit` opens can then take focus itself.
 
@@ -61,6 +62,7 @@ On the web, as in WCPOS v2, Enter on a closed Total opens the strip with focus o
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `name` | `string` | required | The line's name, read in the Total, Edit and Remove buttons' accessible labels |
+| `amount` | `string` | --- | The line's total as the row shows it, read in the Total button's accessible label after the name |
 | `onEdit` | `() => void` | --- | Shows Edit beside Remove; pressing it closes the strip and calls this |
 | `onRemove` | `() => string \| null \| void` | required | Called on pressing Remove or releasing a drag past the remove point, before the sweep. If it returns a string, the strip closes and the row stays |
 | `children` | `(wrapTotal: (content: ReactNode) => ReactNode) => ReactNode` | required | Renders the row; wrap the Total cell's content with `wrapTotal` to make it the strip's press target |

@@ -9,7 +9,7 @@ test('opening the strip keeps the name in place and in view', async ({ page }) =
   const row = page.getByTestId('cart-line-row').filter({ hasText: 'Shirt' });
   const name = row.getByText('Shirt', { exact: true });
   const before = (await name.boundingBox())!;
-  const total = row.getByRole('button', { name: 'Edit total of Shirt', exact: true });
+  const total = row.getByRole('button', { name: /^Shirt, .+, actions$/ });
   await total.click();
   await expect(total).toHaveAttribute('aria-expanded', 'true');
   const actions = row.getByTestId('cart-line-strip-actions');
@@ -33,7 +33,7 @@ test('opening the strip keeps the name in place and in view', async ({ page }) =
 });
 test('Remove from the open strip takes the line out', async ({ page }) => {
   const row = page.getByTestId('cart-line-row').filter({ hasText: 'Shirt' });
-  await row.getByRole('button', { name: 'Edit total of Shirt', exact: true }).click();
+  await row.getByRole('button', { name: /^Shirt, .+, actions$/ }).click();
   await row.getByRole('button', { name: 'Remove Shirt', exact: true }).click();
   await expect(row).toHaveCount(0);
 });
