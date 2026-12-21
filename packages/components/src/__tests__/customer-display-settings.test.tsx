@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import * as React from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { PairingError, PairingPhase, TillDisplayEntry } from '@tallyui/pos';
@@ -6,10 +7,22 @@ import { I18nProvider } from '../i18n';
 import { CustomerDisplaySettings, type CustomerDisplaySettingsProps } from '../settings';
 import { Text } from '../ui/text';
 
-afterEach(cleanup);
+// Preserve the row and dot classes before react-native-web hashes them.
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, View: withClass(rn.View), Pressable: withClass(rn.Pressable) };
+});
 
-const entry = (displayId: string, name: string, link: TillDisplayEntry['link'], connected: boolean): TillDisplayEntry => ({
-  display: { displayId, name, cashierId: 'c1', lastSeenAt: null, connected }, link,
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const now = Date.parse('2026-11-11T10:00:00Z');
+const entry = (displayId: string, name: string, link: TillDisplayEntry['link'], connected: boolean, lastSeenAt: string | null = null): TillDisplayEntry => ({
+  display: { displayId, name, cashierId: 'c1', lastSeenAt, connected }, link,
 });
 const claim = (claimId: string, displayName: string, checkCode: string) => ({ claimId, displayName, checkCode, expiresAt: '2026-11-11T10:05:00Z' });
 const codePhase = (claims: ReturnType<typeof claim>[] = []): PairingPhase => ({ phase: 'code', code: '482913', expiresAt: '2026-11-11T10:05:00Z', claims });
@@ -34,6 +47,7 @@ const show = (overrides: Overrides = {}) => {
   return { ...handlers, rerender: (next: Overrides) => view.rerender(element(next, handlers)) };
 };
 const text = (id: string) => screen.getByTestId(id).textContent;
+const classes = (el: Element | null) => el?.getAttribute('data-class')?.split(' ') ?? [];
 const disabled = (id: string) => screen.getByTestId(id).getAttribute('aria-disabled');
 const type = (id: string, value: string) => fireEvent.change(screen.getByTestId(id), { target: { value } });
 const value = (id: string) => (screen.getByTestId(id) as HTMLInputElement).value;
@@ -62,9 +76,15 @@ describe('CustomerDisplaySettings', () => {
     expect(text('display-state-d2')).toBe('Connecting…');
     expect(text('display-state-d3')).toBe('Waiting for the display');
     expect(text('display-state-d4')).toBe('Offline');
-    for (const id of ['d1', 'd2', 'd3', 'd4']) expect(text(`forget-${id}`)).toBe('Forget');
+    for (const id of ['d1', 'd2', 'd3', 'd4']) {
+      expect(screen.queryByTestId(`forget-${id}`)).toBeNull();
+      fireEvent.click(screen.getByTestId(`display-menu-${id}`));
+      expect(text(`forget-${id}`)).toBe('Forget');
+      fireEvent.click(screen.getByTestId(`display-menu-${id}`));
+    }
     expect(screen.queryByText('No displays paired yet.')).toBeNull();
 
+    fireEvent.click(screen.getByTestId('display-menu-d2'));
     fireEvent.click(screen.getByTestId('forget-d2'));
     expect(onForget).not.toHaveBeenCalled();
     expect(screen.getByText('Forget Window?')).toBeTruthy();
@@ -73,11 +93,113 @@ describe('CustomerDisplaySettings', () => {
     expect(onForget).not.toHaveBeenCalled();
     expect(screen.queryByText('Forget Window?')).toBeNull();
 
+    fireEvent.click(screen.getByTestId('display-menu-d2'));
     fireEvent.click(screen.getByTestId('forget-d2'));
     fireEvent.click(screen.getByTestId('forget-confirm-d2'));
     expect(onForget).toHaveBeenCalledTimes(1);
     expect(onForget).toHaveBeenCalledWith('d2');
     expect(screen.queryByText('Forget Window?')).toBeNull();
+  });
+
+  it.each([
+    [null, 'Not seen yet'],
+    ['not a date', 'Not seen yet'],
+    [59, 'Last seen just now'],
+    [60, 'Last seen 1 minute ago'],
+    [59 * 60 + 59, 'Last seen 59 minutes ago'],
+    [60 * 60, 'Last seen 1 hour ago'],
+    [23 * 3600 + 59 * 60, 'Last seen 23 hours ago'],
+    [24 * 3600, 'Last seen 1 day ago'],
+    [49 * 3600, 'Last seen 2 days ago'],
+    [-10, 'Last seen just now'],
+  ] as const)('last seen at age %s seconds reads "%s"', (age, sentence) => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    const lastSeenAt = typeof age === 'number' ? new Date(now - age * 1000).toISOString() : age;
+    show({ displays: { status: 'online', displays: [entry('d2', 'Window', 'closed', false, lastSeenAt)] } });
+    expect(text('display-last-seen-d2')).toBe(sentence);
+  });
+
+  it('places the state below the name and last seen in the same column, with the menu outside', () => {
+    show({ displays: { status: 'online', displays: [entry('d2', 'Window', 'closed', false, '2026-11-11T09:00:00Z')] } });
+    const name = screen.getByTestId('display-name-d2');
+    const lastSeen = screen.getByTestId('display-last-seen-d2');
+    const state = screen.getByTestId('display-state-d2');
+    expect(lastSeen.parentElement).toBe(name.parentElement);
+    expect(state.parentElement).toBe(name.parentElement);
+    expect(classes(name.parentElement)).toContain('flex-1');
+    expect(classes(name.parentElement)).not.toContain('flex-row');
+    expect(name.nextElementSibling).toBe(lastSeen);
+    expect(lastSeen.nextElementSibling).toBe(state);
+    expect(name.parentElement?.contains(screen.getByTestId('display-menu-d2'))).toBe(false);
+  });
+
+  it('hides an old last-seen time until the live link closes', () => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    const seen = new Date(now - 2 * 3_600_000).toISOString();
+    const { rerender } = show({ displays: { status: 'online', displays: [entry('d2', 'Window', 'open', true, seen)] } });
+    expect(screen.queryByTestId('display-last-seen-d2')).toBeNull();
+    rerender({ displays: { status: 'online', displays: [entry('d2', 'Window', 'closed', true, seen)] } });
+    expect(text('display-last-seen-d2')).toBe('Last seen 2 hours ago');
+  });
+
+  it.each([
+    ['open', 'bg-success'], ['connecting', 'bg-muted-foreground'], ['closed', 'bg-muted-foreground'],
+  ] as const)('uses a %s link to choose the %s status dot', (link, dot) => {
+    show({ displays: { status: 'online', displays: [entry('d2', 'Window', link, true)] } });
+    expect(classes(screen.getByTestId('display-state-d2').firstElementChild)).toContain(dot);
+  });
+
+  it('names the menu button for its display', () => {
+    show({ displays: { status: 'online', displays: [entry('d2', 'Window', 'closed', false)] } });
+    expect(screen.getByRole('button', { name: 'Actions for Window' })).toBe(screen.getByTestId('display-menu-d2'));
+  });
+
+  it('gives the display menu a 44 by 44 px touch target', () => {
+    show({ displays: { status: 'online', displays: [entry('d2', 'Window', 'closed', false)] } });
+    const menu = classes(screen.getByTestId('display-menu-d2'));
+    expect(menu).toContain('h-11');
+    expect(menu).toContain('w-11');
+    expect(menu).not.toContain('h-8');
+    expect(menu).not.toContain('w-8');
+  });
+
+  it('updates the open Forget dialog when its display is renamed', () => {
+    const counter = entry('d1', 'Counter', 'open', true);
+    const { rerender, onForget } = show({ displays: { status: 'online', displays: [counter, entry('d2', 'Window', 'closed', false)] } });
+    fireEvent.click(screen.getByTestId('display-menu-d2'));
+    fireEvent.click(screen.getByTestId('forget-d2'));
+    expect(screen.getByText('Forget Window?')).toBeTruthy();
+    rerender({ displays: { status: 'online', displays: [counter, entry('d2', 'Front window', 'closed', false)] } });
+    expect(screen.getByText('Forget Front window?')).toBeTruthy();
+    expect(screen.queryByText('Forget Window?')).toBeNull();
+    fireEvent.click(screen.getByTestId('forget-confirm-d2'));
+    expect(onForget).toHaveBeenCalledExactlyOnceWith('d2');
+  });
+
+  it('closes the dialog without forgetting when its display leaves the list', () => {
+    const counter = entry('d1', 'Counter', 'open', true);
+    const { rerender, onForget } = show({ displays: { status: 'online', displays: [counter, entry('d2', 'Window', 'closed', false)] } });
+    fireEvent.click(screen.getByTestId('display-menu-d2'));
+    fireEvent.click(screen.getByTestId('forget-d2'));
+    expect(screen.getByTestId('forget-dialog-d2')).toBeTruthy();
+    rerender({ displays: { status: 'online', displays: [counter] } });
+    expect(screen.queryByTestId('forget-dialog-d2')).toBeNull();
+    expect(screen.queryByText('Forget Window?')).toBeNull();
+    expect(onForget).not.toHaveBeenCalled();
+  });
+
+  it('draws a hairline only between display rows', () => {
+    show({ displays: { status: 'online', displays: [entry('d1', 'Counter', 'open', true), entry('d2', 'Window', 'closed', false)] } });
+    expect(classes(screen.getByTestId('display-d1'))).not.toContain('border-t');
+    expect(classes(screen.getByTestId('display-d2'))).toContain('border-t');
+  });
+
+  it('updates last seen on the minute tick without new props', () => {
+    vi.useFakeTimers({ now, toFake: ['Date', 'setInterval', 'clearInterval'] });
+    show({ displays: { status: 'online', displays: [entry('d2', 'Window', 'closed', false, new Date(now).toISOString())] } });
+    expect(text('display-last-seen-d2')).toBe('Last seen just now');
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(text('display-last-seen-d2')).toBe('Last seen 1 minute ago');
   });
 
   it('shows the empty line with no displays', () => {
@@ -289,6 +411,7 @@ describe('CustomerDisplaySettings', () => {
   it('forgetError shows its message under the list', () => {
     show({ forgetError: 'not_found', displays: { status: 'online', displays: [entry('d1', 'Counter', 'open', true)] } });
     expect(text('forget-error')).toBe('That display is no longer waiting. Ask it to enter the code again.');
+    expect(screen.getByTestId('display-d1').compareDocumentPosition(screen.getByTestId('forget-error')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each([
