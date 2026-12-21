@@ -93,7 +93,7 @@ type PayAssessment = SettlePayResult | { send: SettlePayment[]; revision: string
 
 /**
  * Send unsent legs only on an open order when their sum equals the total less all captures. `recorded` lists
- * the request's captured ids. Proof of double payment takes precedence over a refusal or gateway attempt.
+ * the request's captured ids. If others cover a positive total, any requested payment means `changed`.
  * Unsent legs on pushed sales wait for the gateway. Other unsettled rows mean `changed`.
  * With nothing left to send, only `completed` is done.
  */
@@ -111,9 +111,10 @@ function assessPay(body: Row, request: SettlePayRequest): PayAssessment {
   const mine = rows.filter((row) => request.payments.some((payment) => payment.id === row.id));
   const recorded = request.payments.filter((payment) => mine.some((row) => row.id === payment.id && row.status === 'captured')).map(({ id }) => id);
   const othersMinor = capturedMinor - mine.reduce((sum, row) => row.status === 'captured' ? sum + minor(row.amount, currency) : sum, 0);
-  if (totalMinor > 0 && request.payments.length > 0 && othersMinor >= totalMinor
-    && !['cancelled', 'refunded', 'failed', 'trash'].includes(status)
-    && !(Array.isArray(current.refunds) && current.refunds.length > 0)) {
+  const changed = { outcome: { kind: 'changed' as const, status, capturedMinor }, recorded };
+  if (totalMinor > 0 && request.payments.length > 0 && othersMinor >= totalMinor) {
+    if (['cancelled', 'refunded', 'failed', 'trash'].includes(status)
+      || (Array.isArray(current.refunds) && current.refunds.length > 0)) return changed;
     return { outcome: { kind: 'changed', status, capturedMinor, paid: true }, recorded };
   }
   if (mine.some((row) => row.status !== 'captured')) return { outcome: refused('payment_refused', 'The store refused a payment from this till.'), recorded };
@@ -127,7 +128,6 @@ function assessPay(body: Row, request: SettlePayRequest): PayAssessment {
     if (attempt === 'unreadable') return { outcome: unreadable(), recorded };
     if (attempt === 'in_motion') return { outcome: retry('payment_in_motion'), recorded };
   }
-  const changed = { outcome: { kind: 'changed' as const, status, capturedMinor }, recorded };
   if (rows.some((row) => !SETTLED_ROW.has(row.status as string))) return changed;
   if (unsent.length === 0) {
     return status === 'completed' ? { outcome: { kind: 'done', status }, recorded }

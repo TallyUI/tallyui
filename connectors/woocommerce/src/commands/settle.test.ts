@@ -497,6 +497,16 @@ describe('wooSettleRefusedOrder.pay', () => {
 
   const key = '_wcpos_gateway_attempts';
   const sent = { key, value: { attempts: { [attemptId]: { fate: 'sent' } } } };
+  it.each<[string, Row, number, string[], { waitForGateway?: true }]>([
+    ['4b both captured with a refund', { ...paid([page, ours]), refunds: [{ id: 1, reason: 'return', total: '-5.00' }] }, 5000, [newA], {}],
+    ['6e cancelled with our payment failed', partial([page, { ...ours, status: 'failed' }], { status: 'cancelled' }), 3000, [], {}],
+    ['6f cancelled with a sent attempt', order({ status: 'cancelled', total: '30.00' }, [ledger([page]), sent]), 3000, [], { waitForGateway: true }],
+  ])('C2b row %s: others cover the total', async (_name, current, capturedMinor, recorded, options) => {
+    const { calls, pay } = shop([conflict(current)]);
+    await expect(pay(options)).resolves.toStrictEqual({ outcome: { kind: 'changed', status: current.status, capturedMinor }, recorded });
+    expect(calls).toStrictEqual([readCall]);
+  });
+
   const bogus = { key, value: { attempts: { [attemptId]: { fate: 'bogus' } } } };
   const waiting = { kind: 'retry', reason: 'payment_in_motion' };
   const unreadable = { kind: 'refused', code: 'ledger_unreadable', message: "The store's payment record for this order could not be read." };
