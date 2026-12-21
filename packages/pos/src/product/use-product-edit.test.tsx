@@ -175,6 +175,34 @@ describe('useProductEdit', () => {
     expect(edit.update).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the message and reason on a refused write notice', async () => {
+    const edit = setup();
+    await edit.opened();
+    edit.commit('basePrice', 2000);
+    await act(async () => edit.saving.resolve({
+      status: 'refused', code: 'invalid', message: 'Sale price too high.', reason: 'sale_not_below_regular',
+    }));
+    expect(edit.state().notice).toStrictEqual({
+      kind: 'refused', field: 'basePrice', code: 'invalid', message: 'Sale price too high.', reason: 'sale_not_below_regular',
+    });
+  });
+
+  it('keeps a refusal message without adding a reason key', async () => {
+    const edit = setup();
+    await edit.opened();
+    edit.commit('basePrice', 2000);
+    await act(async () => edit.saving.resolve({ status: 'refused', code: 'invalid', message: 'Too many decimal places.' }));
+    expect(edit.state().notice).toStrictEqual({ kind: 'refused', field: 'basePrice', code: 'invalid', message: 'Too many decimal places.' });
+  });
+
+  it('omits both message and reason when the refused write supplies neither', async () => {
+    const edit = setup();
+    await edit.opened();
+    edit.commit('basePrice', 2000);
+    await act(async () => edit.saving.resolve({ status: 'refused', code: 'invalid' }));
+    expect(edit.state().notice).toStrictEqual({ kind: 'refused', field: 'basePrice', code: 'invalid' });
+  });
+
   it('P13 drops the snapshot and keeps the original prices-changed error on an unconfirmed write', async () => {
     const edit = setup();
     const error = new ProductEditPricesChangedError(['p1']);

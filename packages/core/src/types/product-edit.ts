@@ -64,7 +64,8 @@ export type ProductEditResult =
   | { status: 'already'; snapshot: ProductEditSnapshot }
   /** Nothing was written; `snapshot` is the store's fresh value. */
   | { status: 'conflict'; snapshot: ProductEditSnapshot }
-  | { status: 'refused'; code: 'invalid' | 'forbidden' | 'not_found'; message?: string };
+  /** `reason` names a rule the till has its own words for. `message` is the connector's own text for any other refusal. */
+  | { status: 'refused'; code: 'invalid' | 'forbidden' | 'not_found'; message?: string; reason?: 'sale_not_below_regular' };
 
 /** `update` wrote, and the store's answer shows prices other than those sent; nothing is repaired. Show the message and keep it on screen. */
 export class ProductEditPricesChangedError extends CustomerServiceError {

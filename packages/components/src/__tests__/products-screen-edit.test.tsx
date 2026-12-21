@@ -275,6 +275,16 @@ describe('Products screen inline editing', () => {
     expect(sale.getByTestId('product-edit-notice').textContent).toContain('The store no longer offers this field. Nothing was saved.');
   });
 
+  it('shows the sale price refusal in the regular price cell', () => {
+    const { setCell } = renderEditable();
+    setCell({
+      phase: 'open', snapshot: { basePrice },
+      notice: { kind: 'refused', field: 'basePrice', code: 'invalid', reason: 'sale_not_below_regular' },
+    });
+    expect(cellOf(input('Regular price')).getByTestId('product-edit-notice').textContent)
+      .toContain('The sale price must be lower than the regular price. Nothing was saved.');
+  });
+
   it('E11 distinguishes each store outcome without claiming an unconfirmed write failed', () => {
     const field = 'basePrice';
     const snapshot = { basePrice };
@@ -287,11 +297,31 @@ describe('Products screen inline editing', () => {
     expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'forbidden', field }, describe)).toBe('This store does not let you edit products.');
     expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'not_found', field }, describe)).toBe('This product is no longer in the store.');
     expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field }, describe)).toBe('The store refused this value. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field, reason: 'sale_not_below_regular' }, describe))
+      .toBe('The sale price must be lower than the regular price. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field, reason: 'sale_not_below_regular', message: 'Sale price too high.' }, describe))
+      .toBe('The sale price must be lower than the regular price. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field, message: 'Too many decimal places.' }, describe))
+      .toBe('Too many decimal places.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field, message: '' }, describe))
+      .toBe('The store refused this value. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'forbidden', field, message: 'Access denied.' }, describe))
+      .toBe('This store does not let you edit products.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'not_found', field, message: 'Missing product.' }, describe))
+      .toBe('This product is no longer in the store.');
     expect(productEditNoticeText(englishT(), { kind: 'read_failed', field, error: new Error() }, describe)).toBe('Could not read this product from the store.');
     const error = new ProductEditPricesChangedError(['regular']);
     expect(productEditNoticeText(englishT(), { kind: 'unconfirmed', field, error }, describe)).toBe(error.message);
     expect(productEditNoticeText(englishT(), { kind: 'unconfirmed', field, error: new Error() }, describe))
       .toBe('The store did not confirm the change. Check it in the store before trying again.');
+  });
+
+  it('shows the generic refusal for a missing or blank message', () => {
+    const notice = { kind: 'refused', field: 'basePrice', code: 'invalid' } as const;
+    const describe = () => undefined;
+    expect(productEditNoticeText(englishT(), { ...notice, message: '   ' }, describe))
+      .toBe(productEditNoticeText(englishT(), notice, describe));
+    expect(productEditNoticeText(englishT(), { ...notice, message: 'Kept as written.' }, describe)).toBe('Kept as written.');
   });
 
   it('E12 keeps the typed regular price and ignores changes while saving', () => {

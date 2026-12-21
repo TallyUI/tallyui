@@ -143,8 +143,8 @@ export const medusaProductEdit: ProductEdit = {
       ({ id, currency_code, min_quantity, max_quantity, ...(id === bound.candidate.id ? { amount: major } : {}) }));
     const response = await request(context, bound.path, { prices });
     if (response.status === 400) {
-      const message = (await response.json().catch(() => null))?.message;
-      return { status: 'refused', code: 'invalid', ...(typeof message === 'string' ? { message } : {}) };
+      // The 400 text comes from the framework's validator and is not written for the cashier.
+      return { status: 'refused', code: 'invalid' };
     }
     if (response.status === 403) return { status: 'refused', code: 'forbidden' };
     if (response.status === 404) return { status: 'refused', code: 'not_found' };

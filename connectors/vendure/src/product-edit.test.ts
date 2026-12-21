@@ -127,6 +127,11 @@ describe('Vendure product edit', () => {
     expect(await edit.update(context, target, change)).toStrictEqual(result);
   });
 
+  it('cuts the plugin\'s refusal message to 200 characters', async () => {
+    const { context } = fixture(Response.json({ status: 'refused', code: 'invalid', message: 'x'.repeat(300) }));
+    expect(await edit.update(context, target, change)).toStrictEqual({ status: 'refused', code: 'invalid', message: 'x'.repeat(200) });
+  });
+
   it.each([
     { name: 'saved without a snapshot', body: { status: 'saved' } },
     { name: 'an unknown refusal code', body: { status: 'refused', code: 'nope' } },
@@ -140,12 +145,14 @@ describe('Vendure product edit', () => {
     const message = 'Another sale or edit holds this record; try again';
     const { context } = fixture(Response.json({ code: 'busy', message }, { status: 503 }),
       Response.json({ statusCode: 400, message: 'Unexpected token' }, { status: 400 }),
+      Response.json({ statusCode: 400, message: 'x'.repeat(300) }, { status: 400 }),
       Response.json({ code: 'variant_not_found', message: 'No variant' }, { status: 404 }),
       text('Cannot POST', 404));
     const busy = await edit.update(context, target, change).catch((caught: unknown) => caught);
     expect(busy).toBeInstanceOf(CustomerServiceError);
     expect(busy).toMatchObject({ code: 'server', status: 503, message });
-    expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'invalid', message: 'Unexpected token' });
+    expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'invalid' });
+    expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'invalid' });
     expect(await edit.update(context, target, change)).toEqual({ status: 'refused', code: 'not_found' });
     await expect(edit.update(context, target, change)).rejects.toMatchObject({ code: 'server', status: 404 });
   });
