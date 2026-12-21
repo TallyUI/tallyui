@@ -1,8 +1,8 @@
 /**
  * The register's local collections (ADR-032): sessions, cash movements and closures. Port
  * provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c`, where they are at versions 1, 0
- * and 1; sessions are at version 2 here (ADR-078, plus the count note, desk ruling 18 Nov), movements and
- * closures at version 0.
+ * and 1; sessions are at version 3 here (ADR-078, plus the count note, desk ruling 18 Nov, and the
+ * opening count with held cash, ADR-106), movements and closures at version 0.
  *
  * All three are local only, like `pos_orders`: the app creates them and never replicates them
  * (a replicated collection must never take local writes, #53). WCPOS's outbox fields

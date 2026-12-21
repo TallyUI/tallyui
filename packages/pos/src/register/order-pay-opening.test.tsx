@@ -455,8 +455,8 @@ it('retries a failed opening booking after 30 seconds without a remount', async 
   }
 });
 
-it('books a failed opening sale on immediate close', async () => {
-  await db.pos_orders.insert(page());
+it('books a failed opening sale, cash and gateway, on immediate close', async () => {
+  await db.pos_orders.insert(page(600, 400));
   let attempts = 0;
   db.pos_orders.preSave(() => {
     if (++attempts === 1) throw new Error('booking failed');
@@ -466,9 +466,13 @@ it('books a failed opening sale on immediate close', async () => {
   expect(attempts).toBe(1);
   await act(async () => {
     const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
-    expect(z.till_expected.cash).toBe(10600);
-    expect(z.variance.cash).toBe(0);
+    expect(z.till_expected).toEqual({ cash: 10600 });
+    expect(z.variance).toEqual({ cash: 0 });
     expect(z.order_ids).toStrictEqual([order.id]);
+    expect(z.period_sales_total_minor).toBe(1000);
+    expect(z.toJSON().breakdowns.payment_methods).toMatchObject({
+      cash: { sales_minor: 600 }, 'external:stripe': { sales_minor: 400, refunds_minor: 0 },
+    });
   });
   expect(attempts).toBe(2);
 });
