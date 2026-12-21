@@ -7,7 +7,7 @@ import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogTitle } from '../ui/dialog';
 import { Text } from '../ui/text';
 import { tenderText, varianceWord } from './register-count';
 
@@ -373,9 +373,11 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
       <DialogContent testID="closure-sheet">
         {check}
         <DialogTitle testID="closure-title">{t('closure_sheet.title')}</DialogTitle>
-        {/* The number stays visible, blind or not: the Z report references it (the Front desk, 2026-09-28). */}
-        <Text testID="closure-number" className="text-muted-foreground min-h-11">{t('closure_panel.title', { number: closure.number })}</Text>
-        {body}
+        <DialogBody testID="closure-body">
+          {/* The number stays visible, blind or not: the Z report references it (the Front desk, 2026-09-28). */}
+          <Text testID="closure-number" className="text-muted-foreground min-h-11">{t('closure_panel.title', { number: closure.number })}</Text>
+          {body}
+        </DialogBody>
         {printError}
         {!blind && !!onPrint && (
           <Button testID="closure-print" size="lg" disabled={busy} onPress={print}>

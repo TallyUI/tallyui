@@ -11,7 +11,7 @@ import { useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { useIsPhone } from '../lib/use-is-phone';
 import { RecordTabs } from '../record/record-tabs';
-import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogTitle } from '../ui/dialog';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { PrinterIcon } from '../ui/icon/printer-icon';
 import { Textarea } from '../ui/textarea';
@@ -56,8 +56,7 @@ export interface OrderNoteSheetProps {
   /** v2's Order details Print: the footer draws Print beside Close; pressing it closes the sheet, then calls `onPrint`,
    * where the host opens or prints this sale's receipt. Absent: Close only, as before. */
   onPrint?: () => void;
-  /** Which edge the sheet opens from. Default `'left'`, as v2 opens Order details away from the cart.
-   * An edge only: the body has no height cap for a centred dialog. */
+  /** Which edge the sheet opens from. Default `'left'`, as v2 opens Order details away from the cart. */
   side?: 'left' | 'right';
   /** The host's own footer buttons (v2's Void), drawn at the footer's left before Close and Print. The host owns
    * their press, including closing the sheet. Absent, or a value that draws nothing (an empty array or fragment, a boolean, `''`, `0`): the footer is as before. */
@@ -88,7 +87,8 @@ function NoteSheetFrame({ phone, json, onClose, onPrint, side, actions, children
   return (
     <DialogContent side={side} testID="order-note-sheet" className="max-w-160 p-4" showClose closeLabel={t('common.close')}>
       <DialogTitle>{t('pos_cart.order_details')}</DialogTitle>
-      {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} inset={false} tabs={[{ value: 'form', label: t('common.form'),
+      {json === undefined ? <DialogBody testID="order-note-body" keyboardShouldPersistTaps="handled">{children}</DialogBody>
+      : <RecordTabs testID="order-note-tabs" json={json} inset={false} tabs={[{ value: 'form', label: t('common.form'),
         content: <ScrollView className="flex-1" contentContainerClassName="gap-4 pt-4">{children}</ScrollView> }]} />}
       {onPrint || hasActions ? phone ?
         // v2's DialogFooter phone branch (MIT, WCPOS): full-width Print above Close, Void last, set apart by 28 px and a rule.

@@ -11,7 +11,7 @@ import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
 import { readMoneyText } from '../lib/money-input';
 import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Notice } from '../ui/notice';
@@ -172,7 +172,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
       setBusy(false);
     }
   };
-  const body = (
+  const fields = (
     <>
         {type !== 'no_sale' && (
           <>
@@ -199,7 +199,6 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
               />
             </Input>
             {keypad && (
-              // The dialog has no height cap, so tile keys would push the confirm button off a short window.
               <Keypad testID="movement-keypad" fit="shrink" rows={decimalRows(t, digits, separator)}
                 onPress={(key) => editAmount((a) => typeDecimal(a, key, digits, separator, format))} />
             )}
@@ -239,6 +238,11 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
             accessibilityLabelledBy={REASON_LABEL_ID}
           />
         </Input>
+    </>
+  );
+  // A second press records the withdrawal, so keep its warning in view outside the scrolling body.
+  const notices = (
+    <>
         {!!error && <Text className="text-destructive">{error}</Text>}
         {!!invalid && (
           <Text testID="movement-invalid" className="text-muted-foreground">
@@ -251,10 +255,12 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
             {armed ? <Text testID="movement-overdraw-armed">{t('register.overdraw_armed')}</Text> : null}
           </Notice>
         )}
-        <Button testID="movement-confirm" size="lg" disabled={!!invalid || busy} onPress={confirm}>
-          <Text>{busy ? t('movement_sheet.recording') : verb}</Text>
-        </Button>
     </>
+  );
+  const confirmButton = (
+    <Button testID="movement-confirm" size="lg" disabled={!!invalid || busy} onPress={confirm}>
+      <Text>{busy ? t('movement_sheet.recording') : verb}</Text>
+    </Button>
   );
   if (inline) return (
     <View testID="movement-sheet" className="grow gap-3">
@@ -265,7 +271,9 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
         <Text testID="movement-title" role="heading" aria-level={3} className="text-lg font-semibold text-foreground">{t(LABEL_KEYS[type])}</Text>
       </View>
       {!!drawerLine.length && <Text testID="movement-drawer-line" className="text-sm text-muted-foreground">{drawerLine}</Text>}
-      {body}
+      {fields}
+      {notices}
+      {confirmButton}
     </View>
   );
   return (
@@ -273,7 +281,9 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
       <DialogContent testID="movement-sheet" onEscapeKeyDown={(event) => { if (busyRef.current) event.preventDefault(); }}>
         <DialogTitle>{t(LABEL_KEYS[type])}</DialogTitle>
         {!!drawerLine.length && <DialogDescription testID="movement-drawer-line">{drawerLine}</DialogDescription>}
-        {body}
+        <DialogBody testID="movement-body" keyboardShouldPersistTaps="handled">{fields}</DialogBody>
+        {notices}
+        {confirmButton}
       </DialogContent>
     </Dialog>
   );
