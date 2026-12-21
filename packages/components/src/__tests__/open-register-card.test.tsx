@@ -75,7 +75,7 @@ describe('cash taken before opening', () => {
       <RegisterHarness db={db} overrides={{ blind }}>
         {(register) => (
           <OpenRegisterCard register={shown === undefined ? register : { ...register, heldCashMinor: shown }}
-            currency="EUR" configuredFloatMinor={10000} onOpened={onOpened} />
+            currency="EUR" configuredFloatMinor={10000} keypad onOpened={onOpened} />
         )}
       </RegisterHarness>,
     );
@@ -148,6 +148,11 @@ describe('cash taken before opening', () => {
     await screen.findByText(recount);
     expect(await db.register_sessions.count().exec()).toBe(0);
     expect(onOpened).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('open-register-keypad-key-0'));
+    expect(screen.queryByText(recount)).toBeNull();
+    type('5');
+    fireEvent.click(button());
+    await screen.findByText(recount);
     type('106');
     expect(screen.queryByText(recount)).toBeNull();
     fireEvent.click(button());
