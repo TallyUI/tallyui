@@ -105,9 +105,9 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   useEffect(() => {
     if (inline && autoFocus) (amountRef.current ?? backRef.current)?.focus();
   }, [inline, autoFocus]);
-  // A Dialog hears Escape first. This handler is for hosts that show the inline form without a Dialog (#2375).
+  // Escape can still reach the field when the host Dialog prevents default. The ref guards the gap before busy renders.
   const escape = inline ? { onKeyPress: (e: NativeSyntheticEvent<TextInputKeyPressEventData>) => {
-    if (e.nativeEvent.key === 'Escape' && !busy) onOpenChange(false);
+    if (e.nativeEvent.key === 'Escape' && !busyRef.current) onOpenChange(false);
   } } : {};
   const chips = reasons
     ? reasons.map((label) => ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label }))

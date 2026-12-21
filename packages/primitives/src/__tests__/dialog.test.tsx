@@ -94,6 +94,27 @@ describe('Dialog', () => {
     expect(screen.queryByTestId('content')).toBeNull();
   });
 
+  it('Escape that closes the dialog does not reach a field inside it', () => {
+    const onKeyPress = vi.fn();
+    render(
+      <div>
+        <PortalHost />
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Content testID="content">
+              <TextInput testID="field" onKeyPress={onKeyPress} />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByTestId('field'), { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+    expect(onKeyPress).not.toHaveBeenCalledWith(
+      expect.objectContaining({ nativeEvent: expect.objectContaining({ key: 'Escape' }) }),
+    );
+  });
+
   it('Escape typed in a focused TextInput of the inner dialog closes only the inner one', () => {
     render(
       <div>

@@ -1380,3 +1380,40 @@ it('K7: with movementInline, Escape outside a field while recording keeps the st
   expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy();
   expect(onOpenChange).not.toHaveBeenCalledWith(false);
 });
+
+it('K8: with movementInline, a first recording that fails after the panel was reopened leaves a second recording guarded', async () => {
+  const rejects: ((error: Error) => void)[] = [];
+  const recordMovement = () => new Promise<never>((_, reject) => { rejects.push(reject); });
+  const ui = (open: boolean) => (
+    <RegisterHarness db={db}>
+      {(register) => (
+        <RegisterPanel
+          register={{ ...register, actions: { ...register.actions, recordMovement } }}
+          currency="EUR" registerName="Front" open={open} onOpenChange={vi.fn()} movementInline
+        />
+      )}
+    </RegisterHarness>
+  );
+  const { rerender } = render(ui(true));
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '5' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Float top-up' } });
+  fireEvent.click(confirmButton());
+  expect(rejects).toHaveLength(1);
+
+  rerender(ui(false));
+  rerender(ui(true));
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '10' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Float top-up' } });
+  fireEvent.click(confirmButton());
+  expect(rejects).toHaveLength(2);
+
+  await act(async () => rejects[0](new Error('offline')));
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+
+  await act(async () => rejects[1](new Error('offline')));
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.queryByTestId('movement-sheet')).toBeNull();
+});
