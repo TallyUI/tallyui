@@ -64,7 +64,11 @@ export interface OrderPayLegDeps {
   /** The cashier's access token, read only when the page is about to be shown. */
   token: () => string | null | Promise<string | null>;
   newAttemptId: () => string;
-  /** ISO 8601 now, for openedAt/updatedAt. */
+  /**
+   * ISO 8601 now, for openedAt/updatedAt. Must be pure: it reads the clock and calls nothing back. Settle reads it
+   * between its guard and the journal write, so a clock that disposed this leg would let a replacement leg read the
+   * journal before the terminal write.
+   */
   now: () => string;
 }
 export interface OrderPayOpenInput extends Omit<OrderPayGateInput, 'journalEntry'> { saleId: string; storeOrderId: string }
