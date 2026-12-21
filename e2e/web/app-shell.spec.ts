@@ -99,6 +99,15 @@ test.describe('AppShell at 360x640', () => {
 test.describe('AppShell drawer under a dialog at 390x844', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  test('returns focus to the menu button after a backdrop press', async ({ page }) => {
+    await page.goto('/pos/app-shell');
+    await page.getByTestId('register-bar-menu').click();
+    await expect(page.getByTestId('nav-drawer-panel')).toBeVisible();
+    await page.getByTestId('nav-drawer-backdrop').click({ position: { x: 350, y: 400 } });
+    await expect(page.getByTestId('nav-drawer')).toHaveCount(0);
+    await expect(page.getByTestId('register-bar-menu')).toBeFocused();
+  });
+
   test('keeps Tab in the dialog and closes one layer per Escape', async ({ page }) => {
     await page.goto('/pos/app-shell?overlay=1');
     await page.getByTestId('register-bar-menu').click();

@@ -56,10 +56,13 @@ export function NavDrawer({ open, onOpenChange, items, activeId, onNavigate, hea
   const panelId = React.useId();
   const layerId = useEscapeDismiss(open && mounted, close);
   useFocusTrap(open && mounted, panelId, layerId);
-  React.useEffect(() => {
-    if (!open || !mounted || Platform.OS !== 'web') return;
+  function focusPanel() {
+    if (Platform.OS !== 'web') return;
     const root = panel.current as unknown as HTMLElement | null;
     root?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+  }
+  React.useEffect(() => {
+    if (open && mounted) focusPanel();
   }, [open, mounted]);
   // Desk ruling on #1553: any overlay that takes focus blocks chords; released as the exit slide starts (#1545 ruling b).
   useShortcutBlock(open);
@@ -88,7 +91,11 @@ export function NavDrawer({ open, onOpenChange, items, activeId, onNavigate, hea
           testID={`${testID}-backdrop`}
           accessibilityLabel={t('shell_nav.close_menu')}
           className="flex-1 bg-scrim"
-          onPress={close}
+          onPress={() => {
+            // Move focus off the backdrop and into the panel so the trap restores the opener.
+            focusPanel();
+            close();
+          }}
         />
       </Animated.View>
       <Animated.View

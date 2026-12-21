@@ -1,7 +1,7 @@
 import { PortalHost } from '@tallyui/primitives';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { BackHandler, Platform, Pressable, Text } from 'react-native';
+import { Animated, BackHandler, Platform, Pressable, Text } from 'react-native';
 import { afterEach, expect, it, vi } from 'vitest';
 import { NavDrawer } from '../shell/nav-drawer';
 import type { ShellNavItem } from '../shell/nav-item';
@@ -55,6 +55,7 @@ function renderDrawer(initialOpen = true) {
     onDialogChange.mockImplementation(setDialogOpen);
     return (
       <>
+        <Pressable testID="open-drawer" accessibilityLabel="Open drawer" onPress={() => setDrawerOpen(true)} />
         <NavDrawer
           open={drawerOpen}
           onOpenChange={onDrawerChange}
@@ -83,9 +84,21 @@ it('consumes Android back and closes the open drawer', async () => {
   const press = installFakeBackHandler();
   const { onDrawerChange } = renderDrawer();
   expect(screen.getByTestId('nav-drawer')).toBeTruthy();
+  // React Native Web finishes test animations synchronously. Hold the exit slide for the second back.
+  let finish: ((result: { finished: boolean }) => void) | undefined;
+  vi.spyOn(Animated, 'timing').mockReturnValueOnce({
+    start(callback) { finish = callback; },
+    stop() {},
+    reset() {},
+  });
   act(press);
   expect(onDrawerChange).toHaveBeenCalledExactlyOnceWith(false);
   expect(BackHandler.exitApp).not.toHaveBeenCalled();
+  expect(screen.getByTestId('nav-drawer')).toBeTruthy();
+  act(press);
+  expect(BackHandler.exitApp).toHaveBeenCalledTimes(1);
+  expect(onDrawerChange).toHaveBeenCalledTimes(1);
+  act(() => finish!({ finished: true }));
   await waitFor(() => expect(screen.queryByTestId('nav-drawer')).toBeNull());
 });
 
@@ -113,6 +126,21 @@ it('closes the dialog on Android back and the drawer on the next back', { timeou
   expect(onDrawerChange).toHaveBeenCalledExactlyOnceWith(false);
   expect(BackHandler.exitApp).not.toHaveBeenCalled();
   await waitFor(() => expect(screen.queryByTestId('nav-drawer')).toBeNull());
+});
+
+it('hands focus back to the opener after a backdrop press', async () => {
+  renderDrawer(false);
+  const opener = screen.getByTestId('open-drawer');
+  act(() => opener.focus());
+  fireEvent.click(opener);
+  expect(screen.getByTestId('nav-drawer-panel').contains(document.activeElement)).toBe(true);
+
+  const backdrop = screen.getByTestId('nav-drawer-backdrop');
+  act(() => backdrop.focus());
+  expect(document.activeElement).toBe(backdrop);
+  fireEvent.click(backdrop);
+  await waitFor(() => expect(screen.queryByTestId('nav-drawer')).toBeNull());
+  expect(document.activeElement).toBe(opener);
 });
 
 it('closes only the dialog on web Escape inside it', { timeout: 20_000 }, async () => {
