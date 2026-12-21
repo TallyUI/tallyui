@@ -1,7 +1,8 @@
 import { ConnectorUnauthorizedError, type RefusedOrderSettlement, type SettleCancelRequest, type SettleOutcome, type SettlePayment, type SettlePayRequest, type SettlePayResult, type SettleReverseLeg, type SettleReverseRequest, type SettleReverseResult, type SyncContext } from '@tallyui/core';
 import { blankPaidDate, LEDGER_NO_MONEY_STATUSES, minor, paymentLedger } from '../orders';
 import { createWooCall, type Answer } from './http';
-import { paymentRecordBody } from './money-body';
+import { paymentRecordBody, wooRecordMethods, type WooRecordMethods } from './money-body';
+import { wooMinorFromDecimal } from './transport';
 
 type Row = Record<string, unknown>;
 type Assessment = SettleOutcome | { kind: 'cancellable'; revision: string };
@@ -14,12 +15,12 @@ const unreadable = () => refused('ledger_unreadable', "The store's payment recor
 
 /** At most this many cancel pushes per call: the first, and one resend after a conflict that still reads as cancellable. */
 const MAX_CANCELS = 2;
-const isConflict = (answer: Answer) => answer.status === 409 && isRow(answer.body) && answer.body.code === 'woo_rxdb_sync_conflict';
+export const isConflict = (answer: Answer) => answer.status === 409 && isRow(answer.body) && answer.body.code === 'woo_rxdb_sync_conflict';
 
 type Ledger = { current: Row; status: string; currency: string; revision: string; rows: Row[]; capturedMinor: number };
 
 /** The store's current record and ledger rows, from a 409 conflict body, or why it cannot be trusted. */
-function readLedger(body: Row, storeOrderId: string): Ledger | SettleOutcome {
+function readLedger(body: Row, storeOrderId: string | undefined): Ledger | SettleOutcome {
   const current = body.current;
   const revision = text(body.currentRevision);
   if (!isRow(current) || !revision || !text(current.status) || !text(current.currency) || !Array.isArray(current.meta_data)) {
@@ -27,7 +28,7 @@ function readLedger(body: Row, storeOrderId: string): Ledger | SettleOutcome {
   }
   const status = current.status as string;
   const currency = current.currency as string;
-  if (String(current.id) !== storeOrderId) return refused('order_mismatch', 'The store answered with a different order.');
+  if (storeOrderId !== undefined && String(current.id) !== storeOrderId) return refused('order_mismatch', 'The store answered with a different order.');
   // paymentLedger reads the first entry only; a second one could hold money the first does not show.
   if (current.meta_data.filter((meta) => isRow(meta) && meta.key === '_wcpos_payments').length > 1) return unreadable();
   const ledger = paymentLedger(current.meta_data);
@@ -46,6 +47,16 @@ function readLedger(body: Row, storeOrderId: string): Ledger | SettleOutcome {
     }
   }
   return { current, status, currency, revision, rows, capturedMinor };
+}
+
+export function readPushed(body: Row): { storeOrderId: string; displayId: string; totalMinor: number; currency: string; status: string; unpaid: boolean } | SettleOutcome {
+  const read = readLedger(body, undefined);
+  if (!('rows' in read)) return read;
+  const { current, status, currency, rows } = read;
+  const totalMinor = wooMinorFromDecimal(String(current.total), currency);
+  if (current.id == null || totalMinor === undefined) return unreadable();
+  const unpaid = rows.every((row) => LEDGER_NO_MONEY_STATUSES.has(row.status as string)) && blankPaidDate(current.date_paid) && blankPaidDate(current.date_paid_gmt);
+  return { storeOrderId: String(current.id), displayId: String(current.number ?? current.id), totalMinor, currency, status, unpaid };
 }
 
 /** The store's current record, from a 409 conflict body: cancellable only when it shows nothing paid and is still waiting. */
@@ -143,7 +154,7 @@ function recordAnswer(answer: Answer): SettleOutcome {
 /** The settle pushes, and the read's mutation id: the attempt id at version nibble 8, as transport.ts derives the close
  * command id, never equal to the attempt id. A read is always refused, and a refused mutationId is not stored, so every
  * read of an attempt may carry it. */
-function settleCalls(context: SyncContext, clientOrderId: string) {
+export function settleCalls(context: SyncContext, clientOrderId: string) {
   const { call } = createWooCall({ baseUrl: context.baseUrl, getHeaders: () => context.headers, fetch: context.fetch });
   const push = (mutationId: string, baseRevision: string, payload: Row) => call('push/orders', { method: 'POST',
     body: { mutationId, operation: 'update', collection: 'orders', recordId: clientOrderId, baseRevision, payload } });
@@ -151,7 +162,7 @@ function settleCalls(context: SyncContext, clientOrderId: string) {
 }
 
 /** Any answer other than a sync conflict (and other than a 200/201 cancel), to either push. */
-function otherAnswer(answer: Answer, push: 'read' | 'cancel'): SettleOutcome {
+export function otherAnswer(answer: Answer, push: 'read' | 'cancel'): SettleOutcome {
   const { status } = answer;
   const body = isRow(answer.body) ? answer.body : {};
   const code = text(body.code);
@@ -238,10 +249,17 @@ export const wooSettleRefusedOrder: RefusedOrderSettlement = {
     const verdict = await assessRead([]);
     if (!('send' in verdict)) return verdict;
     const recorded = [...verdict.recorded];
+    let methods: WooRecordMethods | undefined;
+    if (verdict.send.some(({ methodId }) => methodId !== undefined && methodId !== 'pos_cash' && methodId !== 'pos_card')) {
+      const answer = await call('payment-methods', { method: 'GET' });
+      if (answer.status >= 200 && answer.status < 300 && !answer.aborted && Array.isArray(answer.body?.methods)) methods = wooRecordMethods(answer.body);
+      else if (answer.status === 404) methods = new Map();
+      else return { outcome: retry('payment_methods_unknown'), recorded };
+    }
     const path = `orders/${request.storeOrderId}/payments`;
     let revision = verdict.revision;
     for (const payment of verdict.send) {
-      const body = paymentRecordBody(payment, request.currency);
+      const body = paymentRecordBody(payment, request.currency, undefined, methods);
       let answer = await call(path, { method: 'POST', body: { ...body, revision } });
       // A stale revision is resent once, same body, with the store's, as transport.ts does.
       for (let resent = 0; answer.status === 409 && isRow(answer.body) && answer.body.code === 'wcpos_revision_stale'; resent += 1) {

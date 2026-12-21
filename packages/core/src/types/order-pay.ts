@@ -1,3 +1,4 @@
+import type { OrderCreateEnvelope } from './commands';
 import type { SyncContext } from './connector';
 import type { PaymentMethodDescriptor } from './payment-methods';
 
@@ -47,12 +48,37 @@ export type OrderPayReading =
   }
   | { status: 'refused'; orderId: string; reason: OrderPayRefusal; orderStatus?: string };
 
+/** One push of a sale as a pending, unpaid store order before its order-pay page (WOO-ORDER-PAY 3d). */
+export interface OrderPushRequest {
+  /** The push's mutation id: the same on every resend of this push, never the envelope id. */
+  pushId: string;
+  /** The record uuid the store order is keyed by. */
+  recordId: string;
+  /** The sale's zero-payment create envelope, its `payload.clientOrderId` equal to `recordId`. Required unless `adoptOnly`. */
+  envelope?: OrderCreateEnvelope;
+  /** The connector's own local form of the order (the till's frozen order), as the order transport's `context.local`; a connector that needs none ignores it. */
+  local?: unknown;
+  /** Read only: find the order a lost push answer may have left, never create one. Its absence answers `absent`. */
+  adoptOnly?: true;
+}
+
+/** `adopted`: the store already held this sale's order (a lost answer), and nothing was created.
+ * `absent`: only for `adoptOnly`; the store's uuid resolver says it holds no order for this record uuid. */
+export type OrderPushResult =
+  | { kind: 'pushed'; storeOrderId: string; displayId: string; totalMinor: number; currency: string; status: string; adopted: boolean }
+  | { kind: 'absent' }
+  | { kind: 'refused'; code: string; message: string }
+  | { kind: 'retry'; reason: string };
+
 /**
- * The store's own page that takes one order's whole payment through a web gateway (WOO-ORDER-PAY). Online only, read-only.
+ * The store's own page that takes one order's whole payment through a web gateway (WOO-ORDER-PAY). Online only.
  * `read` rejects with `ConnectorUnauthorizedError` for credentials, a `code: 'network'` error when the store is unreachable,
  * and a plain Error for an unreadable answer. No rejection message carries the pay link.
  */
 export interface OrderPay {
   /** Reads the order fresh to decide whether the page can take its whole payment. */
   read(context: SyncContext, orderId: string): Promise<OrderPayReading>;
+  /** Reads the store by the record uuid first and adopts the pending, unpaid order it finds; creates only when the store has
+   * no such record; never creates a second order for one record uuid. Rejects `ConnectorUnauthorizedError` for credentials. */
+  push?(context: SyncContext, request: OrderPushRequest): Promise<OrderPushResult>;
 }

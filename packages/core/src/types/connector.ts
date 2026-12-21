@@ -347,7 +347,11 @@ export type SettleOutcome =
 export interface SettleCancelRequest { storeOrderId: string; clientOrderId: string; attemptId: string }
 
 /** One till leg to record on the store order (#1101 slice 3): a new payment id, the till leg's method, amount and cash tendered. */
-export interface SettlePayment { id: string; method: PaymentMethodKind; amountMinor: number; tenderedMinor?: number }
+export interface SettlePayment {
+  id: string; method: PaymentMethodKind; amountMinor: number; tenderedMinor?: number;
+  /** The till's own method id; recorded under it only when the store lists it, else as `pos_cash`/`pos_card`. */
+  methodId?: string;
+}
 /** Record the till's unrecorded legs on the store order a refused sale left part paid. */
 export interface SettlePayRequest extends SettleCancelRequest { currency: string; payments: readonly SettlePayment[] }
 /** `recorded`: the ids in `payments` the store holds as captured when the call ends, in request order. */

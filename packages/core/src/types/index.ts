@@ -24,6 +24,8 @@ export type { ProductTraits, TraitContext, VariantSummary, VariantOptionGroup, P
 
 export type { Money, ProductPrice, ResolvedPrice } from './money';
 
+export type { OrderPay, OrderPushRequest, OrderPushResult } from './order-pay';
+
 export type { StockLevel, StockStatus } from './stock';
 
 export type { CustomerTraits } from './traits/customer';

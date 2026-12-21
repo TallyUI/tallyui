@@ -40,7 +40,7 @@ describe('TallyConnector settleRefusedOrder types', () => {
     type Pay = (context: SyncContext, request: SettlePayRequest) => Promise<SettlePayResult>;
     expectTypeOf<RefusedOrderSettlement['pay']>().toEqualTypeOf<Pay | undefined>();
     expectTypeOf<{ cancel: undefined; pay: Pay }>().toExtend<RefusedOrderSettlement>();
-    expectTypeOf<SettlePayment>().toEqualTypeOf<{ id: string; method: PaymentMethodKind; amountMinor: number; tenderedMinor?: number }>();
+    expectTypeOf<SettlePayment>().toEqualTypeOf<{ id: string; method: PaymentMethodKind; amountMinor: number; tenderedMinor?: number; methodId?: string }>();
     expectTypeOf<SettlePayRequest>().toExtend<SettleCancelRequest>();
     expectTypeOf<SettlePayRequest['currency']>().toEqualTypeOf<string>();
     expectTypeOf<SettlePayRequest['payments']>().toEqualTypeOf<readonly SettlePayment[]>();
