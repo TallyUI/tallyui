@@ -95,3 +95,38 @@ test.describe('AppShell at 360x640', () => {
     await expect(page.getByTestId('nav-drawer-footer').getByTestId('app-version')).toHaveText(/^v \d+\.\d+\.\d+$/);
   });
 });
+
+test.describe('AppShell drawer under a dialog at 390x844', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('returns focus to the menu button after a backdrop press', async ({ page }) => {
+    await page.goto('/pos/app-shell');
+    await page.getByTestId('register-bar-menu').click();
+    await expect(page.getByTestId('nav-drawer-panel')).toBeVisible();
+    await page.getByTestId('nav-drawer-backdrop').click({ position: { x: 350, y: 400 } });
+    await expect(page.getByTestId('nav-drawer')).toHaveCount(0);
+    await expect(page.getByTestId('register-bar-menu')).toBeFocused();
+  });
+
+  test('keeps Tab in the dialog and closes one layer per Escape', async ({ page }) => {
+    await page.goto('/pos/app-shell?overlay=1');
+    await page.getByTestId('register-bar-menu').click();
+    const panel = page.getByTestId('nav-drawer-panel');
+    await expect(panel).toBeVisible();
+    await page.getByTestId('app-shell-about').click();
+    const dialog = page.getByTestId('app-shell-about-dialog');
+    await expect(dialog).toBeVisible();
+
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('Tab');
+      await expect(dialog.locator(':focus')).toHaveCount(1);
+      await expect(panel.locator(':focus')).toHaveCount(0);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('nav-drawer')).toHaveCount(0);
+  });
+});
