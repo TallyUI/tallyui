@@ -45,6 +45,22 @@ Each field's label sits in a 128 px column to its left, as in WCPOS v2; on a pho
 | `onPrint` | `() => void` | --- | WCPOS v2's Order details Print: the footer draws Close, then Print, right-aligned. Print draws v2's printer glyph before its word. Print calls `onOpenChange(false)` and then `onPrint`, where the host opens or prints this sale's receipt. Omit it for Close alone. On a phone (under 768 wide or 480 tall) the footer stacks full width: Print, then Close, then `actions`. |
 | `side` | `'left' \| 'right'` | `'left'` | The edge the sheet opens from; an edge sheet only, as its body has no height cap for a centred dialog. WCPOS v2 opens Order details on the left, away from the cart; a host whose cart sits on the left can pass `'right'` |
 | `actions` | `ReactNode` | --- | The host's own footer buttons, such as WCPOS v2's Void, drawn at the footer's left (testID `order-note-actions`) before Close and Print. On a phone they come last, under a rule. The host handles their press, including closing the sheet. With `actions` and no `onPrint`, the footer is the actions, then Close. In the footer row Close is outlined, as beside Print. A value that draws nothing (`undefined`, `null`, a boolean, `''`, `0`, an empty array or an empty fragment) counts as no actions |
+| `handOver` | `{ status?: string; cashier?: string; store?: string; register?: string }` | --- | WCPOS v2's Hand over band under the note shows read-only rows for Status, Cashier, Store and Register in that order. The host passes the text it has already resolved. Only non-empty values appear. With none, the band stays hidden. Nothing in the band edits or sends the order. |
+
+## Hand over
+
+Pass the text your app has already resolved to show WCPOS v2's Hand over band under the note.
+The sheet lists Status, Cashier, Store and Register in that order, skipping empty values and hiding the band when all four are empty or omitted.
+The rows are read-only and cannot edit or send the order.
+
+```tsx
+<OrderNoteSheet
+  value={note}
+  onChangeText={setNote}
+  onOpenChange={setOpen}
+  handOver={{ status: 'POS - Open', cashier: 'Brenda Walsh', store: 'US Store', register: 'Front Counter' }}
+/>
+```
 
 ## Exemption reason
 

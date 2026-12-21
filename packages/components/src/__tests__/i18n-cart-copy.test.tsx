@@ -143,6 +143,7 @@ const PATTERNS = [...quoted(WORDS), ...LITERALS];
 // Slice 5c: checked against the Order details sheet only, so these words never scan the cart files above.
 const NOTE_FILE = 'sale/order-note-sheet.tsx';
 const NOTE_PATTERNS = [
+  ...quoted(['Hand over', 'Status', 'Cashier', 'Store', 'Register']), '>These decide where',
   ...quoted(['Order details', 'Close', 'Tax exempt', 'Custom field', 'Custom fields', 'Remove', 'Hidden fields', 'Hide', 'Show', 'Key', 'Value',
     'Cancel', 'Add', 'Add custom field']),
   ...quoted(['Customer note']), '>Hidden fields ', '`Add ${', '`Remove ${', "'Exemption reason", '>Certificate number', '"Certificate number', '>Removes all tax',
@@ -433,6 +434,8 @@ describe('CartBar English is unchanged without a provider', () => {
 // Slice 5c: the Order details sheet, each site in French, then the same sites in English byte for byte.
 const noteFr = { fr: {
   'pos_cart.order_details': 'Détails de la commande', 'common.close': 'Fermer', 'common.customer_note': 'Note client',
+  'pos_cart.hand_over': 'Transfert', 'pos_cart.hand_over_hint': 'Ces champs décident où la commande attend.',
+  'common.status': 'Statut', 'common.cashier': 'Caissier', 'common.store': 'Magasin', 'register.register': 'Caisse',
   'pos_cart.add_customer_note': 'Ajouter une note client', 'pos_cart.add_label': 'Ajouter : {label}',
   'common.tax_exempt': 'Exonération de taxe', 'pos_cart.tax_exempt_hint': 'Retire toutes les taxes de la commande.',
   'pos_cart.exemption_reason_required': 'Motif (obligatoire)', 'pos_cart.exemption_reason': 'Motif',
@@ -447,6 +450,8 @@ const noteFr = { fr: {
   'common.add': 'Ajouter', 'pos_cart.custom_field_exists': 'Ce champ « {key} » existe déjà.',
 } };
 const FR = { title: 'Détails de la commande', close: 'Fermer', note: 'Note client', addNote: 'Ajouter une note client',
+  handOver: 'Transfert', handOverHint: 'Ces champs décident où la commande attend.',
+  status: 'Statut', cashier: 'Caissier', store: 'Magasin', register: 'Caisse',
   addGift: 'Ajouter : gift message', exempt: 'Exonération de taxe', hint: 'Retire toutes les taxes de la commande.',
   reasonRequired: 'Motif (obligatoire)', reason: 'Motif', certificate: 'N° de certificat (facultatif)', notSent: 'Reste sur cette caisse.',
   customFields: 'Champs personnalisés', remove: 'Supprimer', removeGift: 'Supprimer le champ Gift', hidden: 'Champs masqués',
@@ -455,6 +460,8 @@ const FR = { title: 'Détails de la commande', close: 'Fermer', note: 'Note clie
   newKey: 'Clé du nouveau champ', newValue: 'Valeur du nouveau champ', key: 'Clé', value: 'Valeur', cancel: 'Annuler', add: 'Ajouter',
   exists: 'Ce champ « Gift » existe déjà.' };
 const EN: typeof FR = { title: 'Order details', close: 'Close', note: 'Customer note', addNote: 'Add customer note',
+  handOver: 'Hand over', handOverHint: 'These decide where the order waits.',
+  status: 'Status', cashier: 'Cashier', store: 'Store', register: 'Register',
   addGift: 'Add gift message', exempt: 'Tax exempt', hint: 'Removes all tax from this order, including fees and shipping.',
   reasonRequired: 'Exemption reason (required)', reason: 'Exemption reason', certificate: 'Certificate number (optional)',
   notSent: 'This store cannot receive the reason yet. It stays on this till only.', customFields: 'Custom fields', remove: 'Remove',
@@ -473,6 +480,15 @@ describe.each(LOCALES)('OrderNoteSheet %s', (_, wrap, c) => {
   const sheet = (props: Partial<OrderNoteSheetProps>) =>
     wrap(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} {...props} /><PortalHost /></>);
   const taxExempt = { checked: true, onCheckedChange: vi.fn() };
+
+  it('the Hand over band', { timeout: 20_000 }, () => {
+    render(sheet({ handOver: { status: 'S', cashier: 'C', store: 'M', register: 'R' } }));
+    expect(screen.getByTestId('order-hand-over-title').textContent).toBe(c.handOver);
+    expect(screen.getByTestId('order-hand-over-hint').textContent).toBe(c.handOverHint);
+    for (const field of ['status', 'cashier', 'store', 'register'] as const) {
+      expect(screen.getByTestId(`order-hand-over-${field}-label`).textContent).toBe(c[field]);
+    }
+  });
 
   it('the title, Close, the note, Tax exempt and the reason fields', { timeout: 20_000 }, () => {
     const { rerender } = render(sheet({ taxExempt, taxExemptReason: reason(true) }));
