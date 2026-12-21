@@ -21,6 +21,7 @@ export type ClosureFigures = {
   refundCount?: number;
   cardsToCheck?: { count: number; amountMinor: number };
   terminalRefundsOwed?: { count: number; amountMinor: number };
+  heldCashNotInSales?: { amountMinor: number; orderIds: string[] };
   discardedParkedSales: { draftId: string; parkedAt?: string; customer?: string; totalMinor?: number; byMethod: Record<string, number>;
     approvedBy?: string; approvedByName?: string; discardedAt?: string; reason?: string; unreadable: boolean; currency?: string }[];
   cashiers: { id: string; name: string }[];
@@ -55,6 +56,8 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
   const amountMinor = integer(cards?.amount_minor);
   const owed = record(b.terminal_refunds_owed);
   const [owedCount, owedMinor] = [integer(owed?.count), integer(owed?.amount_minor)];
+  const held = record(b.held_cash_not_in_sales);
+  const heldMinor = integer(held?.amount_minor);
   const paymentMethods = entries(b.payment_methods).flatMap(([id, entry]) => {
     const salesMinor = integer(entry.sales_minor);
     const refundsMinor = integer(entry.refunds_minor);
@@ -105,6 +108,9 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
     }),
     ...(count !== undefined && count > 0 && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor } } : {}),
     ...(owedCount !== undefined && owedCount > 0 && owedMinor !== undefined ? { terminalRefundsOwed: { count: owedCount, amountMinor: owedMinor } } : {}),
+    ...(heldMinor !== undefined && heldMinor > 0 ? { heldCashNotInSales: {
+      amountMinor: heldMinor, orderIds: list(held?.order_ids).filter((id) => typeof id === 'string'),
+    } } : {}),
     ...known({ transactionCount: integer(b.transaction_count), refundCount: integer(b.refund_count) }),
     ...known({ itemsSold: integer(b.items_sold) }),
     ...(discountMinor !== undefined && discountCount !== undefined ? { discountMinor, discountCount } : {}),

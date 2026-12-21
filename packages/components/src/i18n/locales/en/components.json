@@ -168,6 +168,7 @@
 	"closure_sheet.session": "Session",
 	"closure_sheet.title_written": "Closure #{number} written",
 	"closure_sheet.drawer": "Drawer",
+	"closure_sheet.held_cash_not_in_sales": "Held at opening, not in these sales",
 	"closure_sheet.discarded_parked_sale": "Discarded parked sale {id}",
 	"closure_sheet.discarded_unreadable": "Recorded at park, payments unreadable",
 	"recount_sheet.title": "Recount",

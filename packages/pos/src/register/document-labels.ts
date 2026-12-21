@@ -49,6 +49,7 @@ export const labelKeys = {
   refund_tax_unassigned: 'reports.document.refund_tax_unassigned',
   cards_to_check: 'reports.document.cards_to_check',
   terminal_refunds_owed: 'reports.document.terminal_refunds_owed',
+  held_cash_not_in_sales: 'reports.document.held_cash_not_in_sales',
   discarded_parked_sale: 'reports.document.discarded_parked_sale',
   discarded_unreadable: 'reports.document.discarded_unreadable',
 };
@@ -80,6 +81,7 @@ export const ENGLISH_CLOSURE_LABELS: Record<keyof typeof labelKeys, string> = {
   refund_tax_unassigned: 'Refund tax, no recorded rate',
   cards_to_check: 'Card payments to check',
   terminal_refunds_owed: 'Refunds owed',
+  held_cash_not_in_sales: 'Held at opening, not in these sales',
   discarded_parked_sale: 'Discarded parked sale',
   discarded_unreadable: 'Recorded at park, payments unreadable',
 };

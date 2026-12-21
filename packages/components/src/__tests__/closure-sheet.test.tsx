@@ -152,6 +152,20 @@ it('omits the card payments to check row without a frozen summary', async () => 
   expect(screen.queryByTestId('closure-terminal-refunds-owed')).toBeNull();
 });
 
+it.each([
+  { blind: false, recorded: true },
+  { blind: true, recorded: true },
+  { blind: false, recorded: false },
+])('11 unbooked shows held cash only when recorded and visible (blind $blind, recorded $recorded)', async ({ blind, recorded }) => {
+  const closure = await closeWithCount(10600);
+  if (recorded) await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+    held_cash_not_in_sales: { amount_minor: 600, order_ids: ['local'] },
+  } });
+  await renderClosure({ blind });
+  if (blind || !recorded) expect(screen.queryByTestId('closure-held-not-in-sales')).toBeNull();
+  else expect(screen.getByTestId('closure-held-not-in-sales').textContent).toBe('Held at opening, not in these sales€6.00');
+});
+
 it('VR2: prints frozen refunds owed below the cards to check', async () => {
   const closure = await closeWithCount(10000);
   await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, cards_to_check: { count: 1, amount_minor: 700 }, terminal_refunds_owed: { count: 2, amount_minor: 450 } } });

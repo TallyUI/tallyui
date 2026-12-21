@@ -229,6 +229,23 @@ it('carries the count and formatted amount of card payments to check on the Z', 
   expect(closure.cards_to_check).toEqual({ name: 'Card payments to check', count: 1, amount: '7.00', amount_display: '$7.00' });
 });
 
+it('10 unbooked names and formats held cash only when the closure records it', () => {
+  const english = createClosureContext({ currency: 'EUR', locale: 'en-US', store: context.store });
+  const sale = { ...row, till_expected: { cash: 10000 }, expected: { cash: 10000 }, counted: { cash: 10600 },
+    variance: { cash: 600 }, period_sales_total_minor: 0, period_refunds_total_minor: 0,
+    breakdowns: { opening_float: { counted_minor: 10000, drawer_count_minor: 10600, held_minor: 600 } } };
+  const { closure } = buildClosureDocument({ ...sale, breakdowns: { ...sale.breakdowns,
+    held_cash_not_in_sales: { amount_minor: 600, order_ids: ['local'] },
+  } }, english);
+  expect(closure.has_held_cash_not_in_sales).toBe(true);
+  expect(closure.held_cash_not_in_sales).toEqual({
+    name: 'Held at opening, not in these sales', amount: '6.00', amount_display: '€6.00', order_ids: ['local'],
+  });
+  const plain = buildClosureDocument(sale, english).closure;
+  expect(plain).not.toHaveProperty('has_held_cash_not_in_sales');
+  expect(plain).not.toHaveProperty('held_cash_not_in_sales');
+});
+
 it('G3: the Z names the owed amount and count without prompting a payout', () => {
   const english = createClosureContext({ currency: context.currency, locale: context.locale, store: context.store });
   const { closure } = buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, terminal_refunds_owed: { count: 1, amount_minor: 300 } } }, english);

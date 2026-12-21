@@ -77,7 +77,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const [error, setError] = useState('');
   if (!closure) return null;
   const drawerMethods = new Set([...Object.keys(closure.counted), ...Object.keys(closure.expected)]);
-  const { cardsToCheck, terminalRefundsOwed, discardedParkedSales, cashiers, transactionCount, movements,
+  const { cardsToCheck, terminalRefundsOwed, heldCashNotInSales, discardedParkedSales, cashiers, transactionCount, movements,
     itemsSold, discountMinor, discountCount, paymentMethods } = closureFigures(closure);
   const methods = [...drawerMethods];
   for (const { id, salesMinor, refundsMinor } of paymentMethods) {
@@ -250,6 +250,9 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
             {terminalRefundsOwed && terminalRefundsOwed.count > 0 && <View testID="closure-terminal-refunds-owed" className="flex-row justify-between">
               <Text>{t('register.label_count', { label: t('register_panel.refunds_owed'), number: terminalRefundsOwed.count })}</Text>
               <Text>{formatMoney({ amount: terminalRefundsOwed.amountMinor, currency })}</Text></View>}
+            {heldCashNotInSales && <View testID="closure-held-not-in-sales" className="flex-row justify-between">
+              <Text>{t('closure_sheet.held_cash_not_in_sales')}</Text>
+              <Text>{formatMoney({ amount: heldCashNotInSales.amountMinor, currency })}</Text></View>}
             {/* U6: information only; these amounts are already in the tenders above. */}
             {discardedParkedSales.map((entry) => {
               const amount = entry.unreadable ? entry.totalMinor : Object.keys(entry.byMethod).length === 0 ? undefined : Object.values(entry.byMethod).reduce((sum, minor) => sum + minor, 0);

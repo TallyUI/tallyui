@@ -78,6 +78,12 @@ it('F1: reads discarded sale details, dropping missing ids and non-integer metho
   expect(closureFigures({ breakdowns: {} }).discardedParkedSales).toEqual([]);
 });
 
+it.each([{}, { amount_minor: null }, { amount_minor: 1.5 }, { amount_minor: 0 }, { amount_minor: -1 }])(
+  '12 unbooked omits held cash without a positive whole amount %j', (summary) => {
+    expect(closureFigures(withBreakdowns({ held_cash_not_in_sales: summary }))).not.toHaveProperty('heldCashNotInSales');
+  },
+);
+
 it('G3: reads the frozen count and amount of refunds owed', () => {
   expect(closureFigures(withBreakdowns({ terminal_refunds_owed: { count: 1, amount_minor: 300 } })).terminalRefundsOwed)
     .toEqual({ count: 1, amountMinor: 300 });

@@ -17,7 +17,7 @@ import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import type { PosOrder } from '../pos-order/types';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { countedTillPayments, countsAsZTransaction, salePayments } from '../pos-order/till-payments';
+import { countedTillPayments, countsAsZTransaction, drawerCountedPayments, salePayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
@@ -731,6 +731,15 @@ export async function writeClosure({
       ...(!exact || !tax || envelope.payload.adjustmentMinor !== 0 || unassigned !== 0 ? { tax_partial: true } : {}),
     };
   });
+  // Explain held cash missing from sales without adding it to expected cash.
+  let heldNotInSales = session.opening_held_minor ?? 0;
+  const missingCashIds: string[] = [];
+  for (const id of session.opening_held_order_ids ?? []) {
+    const sale = orders.find((order) => order.id === id && order.sessionId === session.id);
+    const cash = sale ? sum(drawerCountedPayments(sale).filter((leg) => leg.method === 'cash').map((leg) => leg.amountMinor)) : 0;
+    heldNotInSales -= cash;
+    if (!cash) missingCashIds.push(id);
+  }
   const draft: Closure = {
     id: session.id,
     session_id: session.id,
@@ -763,6 +772,7 @@ export async function writeClosure({
       // v2's key; the Z shows it when it is not blank.
       ...(session.count_note?.trim() ? { variance_note: session.count_note } : {}),
       payment_methods,
+      ...(heldNotInSales > 0 ? { held_cash_not_in_sales: { amount_minor: heldNotInSales, order_ids: missingCashIds } } : {}),
       ...(other_currency_parked.length ? { other_currency_parked } : {}),
       // U6 (desk ruling 16 Dec): each discarded parked sale this Z holds money of, and each this session discarded, named; information only, its legs are already in the tenders.
       ...(discarded_parked_sales.length ? { discarded_parked_sales } : {}),

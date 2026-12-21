@@ -74,8 +74,12 @@ export class RegisterHeldCashChangedError extends Error {
 
 /** A held page sale is missing from the count. Its message can be shown to a cashier as it is. */
 export class RegisterPageSaleNotBookedError extends Error {
-  constructor() {
-    super("A sale paid on the store's page could not be added to this session. Wait a moment, then close again.");
+  constructor(orderIds?: string[]) {
+    const plural = orderIds && orderIds.length > 1;
+    super(orderIds?.length
+      ? `Store order${plural ? 's' : ''} ${orderIds.join(', ')} ${plural ? 'were' : 'was'} paid on the store's page but still cannot be added to this session. ` +
+        `Cancel ${plural ? 'them' : 'it'} in the store, or close this register there, then close again.`
+      : "A sale paid on the store's page could not be added to this session. Wait a moment, then close again.");
     this.name = 'RegisterPageSaleNotBookedError';
   }
 }
@@ -169,6 +173,9 @@ const unstamped = { selector: { sessionId: { $exists: false } } } as const;
 
 // Retry missing opening sales every 30 seconds so the live count catches up without a remount.
 const PAGE_SALE_RETRY_MS = 30_000;
+// After repeated failures, tell the cashier how to resolve the hold in the store.
+const PAGE_SALE_FAILURE_LIMIT = 5;
+const pageSaleFailures = new Map<string, number>();
 
 async function bookPageSales(
   orders: RxCollection<PosOrder>, sessions: RegisterSessionCollection, registerId: string, sessionId: string, currency?: string,
@@ -196,10 +203,19 @@ async function bookPageSales(
     }
   }
   const after = listed.length ? await orders.storageInstance.findDocumentsById([...listed], false) : [];
-  return { stored, stillHeld: after.some((order) => isHeldOrderPay(order, registerId)) };
+  const held = after.filter((order) => isHeldOrderPay(order, registerId));
+  if (!held.length) {
+    pageSaleFailures.delete(sessionId);
+    return { stored, stillHeld: false };
+  }
+  const failures = (pageSaleFailures.get(sessionId) ?? 0) + 1;
+  pageSaleFailures.set(sessionId, failures);
+  const orderIds = failures >= PAGE_SALE_FAILURE_LIMIT ? held.map((sale) => sale.serverRefs?.orderId ?? sale.id) : undefined;
+  return { stored, stillHeld: true, orderIds };
 }
 
 type Snapshot = {
+  retryId?: string;
   heldCashMinor: number;
   rejectedIds: string[];
   rows: RegisterSession[]; closureRows: Closure[]; reservation: Reservation;
@@ -327,6 +343,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], parked: [], rejectedIds: [], commandRows,
         heldCashMinor: heldOrderPayCashMinor(waiting, registerId, options.currency),
       })));
+      const listed = current.status === 'open' || current.status === 'counting' ? current.opening_held_order_ids : undefined;
       return combineLatest([
         watchFresh(movements, { selector: { session_id: current.id } }),
         watchFresh(orders, { selector: { sessionId: current.id } }),
@@ -335,7 +352,11 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         refunds ? watchFresh(refunds, { selector: { $or: [{ sessionId: current.id }, { appliedSessionId: current.id }] } }) : of([]),
         drafts ? watchFresh(drafts, { selector: {} }) : of([]),
         watchFresh(orders, { selector: { syncStatus: 'rejected' } }).pipe(map((rows) => [...adminRejectedOrderIds(rows)])),
-      ]).pipe(map(([entries, sales, carried, refundRows, parked, rejectedIds]) => ({ rows, closureRows, reservation, entries, sales, carried, refundRows, parked, rejectedIds, commandRows, heldCashMinor: 0 })));
+        listed?.length ? watchFresh(orders, unstamped) : of([]),
+      ]).pipe(map(([entries, sales, carried, refundRows, parked, rejectedIds, waiting]) => ({
+        rows, closureRows, reservation, entries, sales, carried, refundRows, parked, rejectedIds, commandRows, heldCashMinor: 0,
+        retryId: listed && waiting.some((sale) => listed.includes(sale.id) && isHeldOrderPay(sale, registerId)) ? current.id : undefined,
+      })));
     }));
   }, [enabled, sessions, movements, closures, orders, register, storeKey, registerId, commandTarget, refunds, drafts, options.currency]);
   // A latest-value ref: an `actions` object from an earlier render still sees the current flag.
@@ -432,8 +453,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const sales = data?.sales ?? [];
   const replaced = replacedOrderIds(sales);
   const salesIds = new Set(sales.map((order) => order.id));
-  const retryId = (session?.status === 'open' || session?.status === 'counting')
-    && session.opening_held_order_ids?.some((id) => !salesIds.has(id)) ? session.id : undefined;
+  const retryId = data?.retryId;
   useEffect(() => {
     if (!retryId || !orders || !sessions || !registerId) return;
     const timer = setInterval(() => {
@@ -660,9 +680,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         const open = current();
         // The gate reads the stored session and the Z's own inputs past the query cache, not this
         // render's snapshot, which can lag a sale or a close that already landed (#168 review).
-        const { stored, stillHeld } = await bookPageSales(orders, sessions, registerId, open.id, options.currency);
+        const { stored, stillHeld, orderIds } = await bookPageSales(orders, sessions, registerId, open.id, options.currency);
         if (!stored) throw new RegisterSessionRequiredError();
-        if (stillHeld) throw new RegisterPageSaleNotBookedError();
+        if (stillHeld) throw new RegisterPageSaleNotBookedError(orderIds);
         // ADR-082 d5: at contract 3 with the store's threshold, a close without the store's proof may still need one.
         const proofChecked = (options.capabilities?.register ?? 0) >= 3 && options.capabilities?.registerApproval != null && !input.approval;
         if (stored.status !== 'closed' && (!input.approvedBy || input.approvedVariance || proofChecked)) {
@@ -728,9 +748,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       /** ADR-082 d3: the variance this count would close with, read as the gate reads it; the app sends it to its approval route and back as `approvedVariance`. */
       closureVariance: async (counted: Record<string, number>) => {
         const { orders, sessions, registerId } = live();
-        const { stored, stillHeld } = await bookPageSales(orders, sessions, registerId, current().id, options.currency);
+        const { stored, stillHeld, orderIds } = await bookPageSales(orders, sessions, registerId, current().id, options.currency);
         if (!stored) throw new RegisterSessionRequiredError();
-        if (stillHeld) throw new RegisterPageSaleNotBookedError();
+        if (stillHeld) throw new RegisterPageSaleNotBookedError(orderIds);
         return closureVariance(closedCount(counted), await freshExpected(stored));
       },
       recordMovement: async (input: { type: 'paid_in' | 'paid_out' | 'no_sale'; amountMinor: number; reason: string }) => {

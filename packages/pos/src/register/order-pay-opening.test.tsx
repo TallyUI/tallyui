@@ -195,6 +195,228 @@ it.each([0, 600])('10 held cash changed from %i', async (shown) => {
 const held = { cashMinor: 600, orderIds: [order.id] };
 const cancelled = { storeSettlement: { kind: 'cancel', state: 'done', attemptId: 'a', at: now } } as const;
 
+const waitMessage = "A sale paid on the store's page could not be added to this session. Wait a moment, then close again.";
+const cancelMessage = "Store order 42 was paid on the store's page but still cannot be added to this session. Cancel it in the store, or close this register there, then close again.";
+
+it('1 unbooked names the order from the fifth failed booking onward', async () => {
+  await db.pos_orders.insert(page());
+  db.pos_orders.preSave(() => { throw new Error('booking failed'); }, false);
+  const { result, open } = await start();
+  const row = await open(10600, 600);
+  for (let attempt = 2; attempt <= 6; attempt++) {
+    await act(async () => {
+      await expect(result.current.actions.closeSession({ counted: { cash: 10600 } })).rejects.toMatchObject({
+        name: 'RegisterPageSaleNotBookedError', message: attempt < 5 ? waitMessage : cancelMessage,
+      });
+    });
+  }
+  await expect(result.current.actions.closureVariance({ cash: 10600 })).rejects.toMatchObject({ message: cancelMessage });
+  expect(await db.closures.count().exec()).toBe(0);
+  expect((await db.register_sessions.findOne(row.id).exec(true)).status).toEqual('open');
+});
+
+it('1 unbooked remembers failures across remounts and names all held orders, falling back to the local id', async () => {
+  await db.pos_orders.insert(page());
+  const { serverRefs: _refs, ...other } = page(300);
+  await db.pos_orders.insert({ ...other, id: 'other', saleId: 'other' });
+  db.pos_orders.preSave(() => { throw new Error('booking failed'); }, false);
+  const first = await start();
+  await first.open(10900, 900);
+  for (let attempt = 2; attempt <= 4; attempt++) {
+    await act(async () => {
+      await expect(first.result.current.actions.closeSession({ counted: { cash: 10900 } })).rejects.toMatchObject({ message: waitMessage });
+    });
+  }
+  first.unmount();
+  const { result } = await start();
+  await act(async () => {
+    await expect(result.current.actions.closeSession({ counted: { cash: 10900 } })).rejects.toMatchObject({
+      message: "Store orders 42, other were paid on the store's page but still cannot be added to this session. Cancel them in the store, or close this register there, then close again.",
+    });
+  });
+});
+
+it('2 unbooked counts the 30 second retries before the first close', async () => {
+  await db.pos_orders.insert(page());
+  let attempts = 0;
+  db.pos_orders.preSave(() => {
+    attempts++;
+    throw new Error('booking failed');
+  }, false);
+  const { result, unmount } = await start();
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    await act(async () => {
+      await result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor: 10600, heldCashMinor: 600 });
+    });
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+    for (let attempt = 2; attempt <= 5; attempt++) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      await vi.waitFor(() => expect(attempts).toBe(attempt));
+    }
+    await act(async () => {
+      await expect(result.current.actions.closeSession({ counted: { cash: 10600 } })).rejects.toMatchObject({ message: cancelMessage });
+    });
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
+});
+
+it('3 unbooked closes after recovery and starts the next session with a fresh count', async () => {
+  await db.pos_orders.insert(page());
+  let failing = true;
+  db.pos_orders.preSave(() => {
+    if (failing) throw new Error('booking failed');
+  }, false);
+  const first = await start();
+  await first.open(10600, 600);
+  await act(async () => {
+    for (let i = 0; i < 2; i++) {
+      await expect(first.result.current.actions.closeSession({ counted: { cash: 10600 } })).rejects.toMatchObject({ message: waitMessage });
+    }
+    failing = false;
+    const z = await first.result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.order_ids).toEqual(['local']);
+    expect(z.expected.cash).toEqual(10600);
+  });
+  first.unmount();
+  await db.pos_orders.insert({ ...page(), id: 'other', saleId: 'other' });
+  failing = true;
+  const next = await start();
+  await next.open(10600, 600);
+  await act(async () => {
+    await expect(next.result.current.actions.closeSession({ counted: { cash: 10600 } })).rejects.toMatchObject({ message: waitMessage });
+  });
+});
+
+it.each([
+  { name: '4 unbooked cancelled before booking', booked: false, gateway: 0 },
+  { name: '5 unbooked cancelled after booking', booked: true, gateway: 0 },
+  { name: '9 unbooked excludes the cancelled gateway leg', booked: false, gateway: 400 },
+])('$name', async ({ booked, gateway }) => {
+  const sale = await db.pos_orders.insert(page(600, gateway));
+  db.pos_orders.preSave((order) => {
+    if (!booked && order.sessionId) throw new Error('booking failed');
+  }, false);
+  const { result, open } = await start();
+  const row = await open(10600, 600);
+  expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toEqual(booked ? row.id : undefined);
+  await act(async () => { await sale.incrementalPatch(cancelled); });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.expected.cash).toEqual(10000);
+    expect(z.variance.cash).toEqual(600);
+    expect(z.breakdowns.held_cash_not_in_sales).toEqual({ amount_minor: 600, order_ids: ['local'] });
+  });
+});
+
+it('6 unbooked names only the cancelled sale and its cash', async () => {
+  await db.pos_orders.insert(page());
+  const other = await db.pos_orders.insert({ ...page(300), id: 'other', saleId: 'other' });
+  const { result, open } = await start();
+  await open(10900, 900);
+  await act(async () => { await other.incrementalPatch(cancelled); });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10900 } });
+    expect(z.expected.cash).toEqual(10600);
+    expect(z.variance.cash).toEqual(300);
+    expect(z.breakdowns.held_cash_not_in_sales).toEqual({ amount_minor: 300, order_ids: ['other'] });
+  });
+});
+
+it('7 unbooked omits the key when the listed sale books', async () => {
+  await db.pos_orders.insert(page());
+  const { result, open } = await start();
+  await open(10600, 600);
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.expected.cash).toEqual(10600);
+    expect(z.toJSON().breakdowns).not.toHaveProperty('held_cash_not_in_sales');
+  });
+});
+
+it('8 unbooked omits the key for an ordinary cancelled till sale', async () => {
+  const { result, open } = await start();
+  const row = await open(10000);
+  await act(async () => {
+    const sale = await db.pos_orders.insert({ ...order, sessionId: row.id, subtotalMinor: 600, totalMinor: 600,
+      payments: [{ id: 'till', method: 'cash', amountMinor: 600 }] });
+    await sale.incrementalPatch(cancelled);
+  });
+  await act(async () => {
+    const z = await result.current.actions.closeSession({ counted: { cash: 10600 } });
+    expect(z.expected.cash).toEqual(10000);
+    expect(z.toJSON().breakdowns).not.toHaveProperty('held_cash_not_in_sales');
+  });
+});
+
+it.each([
+  { name: '13 unbooked stops the timer when the listed sale is cancelled', missing: false },
+  { name: '14 unbooked restarts the timer when a missing listed sale arrives held', missing: true },
+])('$name', async ({ missing }) => {
+  const sale = await db.pos_orders.insert(page());
+  db.pos_orders.preSave((order) => {
+    if (order.id === 'local' && order.sessionId) throw new Error('booking failed');
+  }, false);
+  const { result, unmount } = await start();
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    await act(async () => {
+      if (missing) {
+        await openSession(db.register_sessions, { ...input, countedFloatMinor: 10900, held: { cashMinor: 900, orderIds: ['local', 'other'] } });
+      } else {
+        await result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor: 10600, heldCashMinor: 600 });
+      }
+    });
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+    await act(async () => { await db.pos_orders.insert({ ...page(), id: 'unlisted', saleId: 'unlisted' }); });
+    await act(async () => { await sale.incrementalPatch(cancelled); });
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0));
+    if (missing) {
+      await act(async () => { await db.pos_orders.insert({ ...page(300), id: 'other', saleId: 'other' }); });
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      await vi.waitFor(() => expect(result.current.expected.cash).toBe(10300));
+      expect((await db.pos_orders.findOne('other').exec(true)).sessionId).toEqual(result.current.session!.id);
+      expect(vi.getTimerCount()).toBe(0);
+    }
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  { name: '15 unbooked leaves a booked sale in the abandoned session', status: 'abandoned', booked: true },
+  { name: '16 unbooked leaves a booked sale in the superseded session', status: 'superseded', booked: true },
+  { name: '17 unbooked carries a failed booking into the next session after abandonment', status: 'abandoned', booked: false },
+] as const)('$name', async ({ status, booked }) => {
+  await db.pos_orders.insert(page());
+  let failing = !booked;
+  db.pos_orders.preSave(() => {
+    if (failing) throw new Error('booking failed');
+  }, false);
+  const first = await start();
+  const row = await first.open(10600, 600);
+  expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toEqual(booked ? row.id : undefined);
+  await act(async () => { await (await db.register_sessions.findOne(row.id).exec(true)).incrementalPatch({ status }); });
+  first.unmount();
+  failing = false;
+  const next = await start();
+  const cash = booked ? 0 : 600;
+  expect(next.firstHeld).toBe(cash);
+  const session = await next.open(10000 + cash, cash);
+  expect(session.opening_held_order_ids).toEqual(booked ? null : ['local']);
+  expect((await db.pos_orders.findOne('local').exec(true)).sessionId).toEqual(booked ? row.id : session.id);
+  await act(async () => {
+    const z = await next.result.current.actions.closeSession({ counted: { cash: 10000 + cash } });
+    expect(z.order_ids).toEqual(booked ? [] : ['local']);
+    expect(z.expected.cash).toEqual(10000 + cash);
+  });
+  expect(await db.closures.count().exec()).toBe(1);
+});
+
 it.each([
   { name: '1 short by €1', count: 500, variance: -100, extra: 0 },
   { name: '2 short by the full amount', count: 0, variance: -600, extra: 0 },
