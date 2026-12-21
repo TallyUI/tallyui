@@ -8,6 +8,9 @@ import { RefundForm, type RefundFormProps, type RefundFormValue } from '../order
 import { RefundModal } from '../order/refund-modal';
 import { renderedClasses } from './fiber';
 
+// The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
+vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
+
 const fixture = {
   lines: [
     { id: 'line-a', name: 'Shirt', quantity: 3, totalMinor: 1000, taxMinor: 200 },

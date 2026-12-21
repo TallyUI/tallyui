@@ -7,6 +7,9 @@ import { RefundForm, type RefundFormProps } from '../order/refund-form';
 import { Text } from '../ui/text';
 import { findFiber } from './fiber';
 
+// The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
+vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
+
 const soap = {
   lines: [{ id: 'l', name: 'Soap', quantity: 10, totalMinor: 990, taxMinor: 188, taxLines: [{ code: 'VAT', ratePpm: 190000, amountMinor: 188 }] }],
   refunds: [{ lines: [{ orderLineId: 'l', quantity: 4 }] }],

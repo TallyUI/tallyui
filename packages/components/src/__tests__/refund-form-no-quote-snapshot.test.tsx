@@ -5,6 +5,9 @@ import { RefundForm } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
 import { fiberPath, type Fiber } from './fiber';
 
+// The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
+vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
+
 // #2736: the snapshots in __snapshots__ were written from main 13028cc34, before RefundForm took a quote.
 // Without quote, onSelectionChange and onRetry the form must render and send exactly what it did then. Never update them with -u.
 const fixture = {

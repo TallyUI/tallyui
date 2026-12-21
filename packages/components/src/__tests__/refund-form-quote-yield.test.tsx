@@ -4,6 +4,9 @@ import { ConnectorProvider, formatMoney, type TallyConnector } from '@tallyui/co
 import type { RefundQuote, RefundSelection } from '@tallyui/pos';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
 
+// The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
+vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
+
 afterEach(() => cleanup());
 
 const eur = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
