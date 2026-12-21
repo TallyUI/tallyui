@@ -179,6 +179,13 @@ describe('wooSettleRefusedOrder.cancel', () => {
     expect(calls).toStrictEqual([push(readId, 'none', {}), push(readId, 'none', {}), push(attemptId, rev(1), { status: 'cancelled' })]);
   });
 
+  it('refuses without cancelling when the gateway attempts cannot be read', async () => {
+    const bogus = { key: '_wcpos_gateway_attempts', value: { attempts: { [attemptId]: { fate: 'bogus' } } } };
+    const { calls, cancel } = store([conflict(order({}, [bogus]))]);
+    expect(await cancel()).toMatchObject({ kind: 'refused', code: 'ledger_unreadable' });
+    expect(calls).toStrictEqual([push(readId, 'none', {})]);
+  });
+
   it('retries without cancelling when the timeout cuts off the 409 read body', async () => {
     vi.useFakeTimers();
     try {
