@@ -289,6 +289,15 @@ it("passes the picked colour as the Any variant's anyPicks", () => {
   expect(onAdd).toHaveBeenCalledExactlyOnceWith(lAny, { Colour: 'Blue' });
 });
 
+it("(VS8) an auto-picked value reaches the Any variant's anyPicks without a press", () => {
+  const onAdd = mount({
+    groups: [{ name: 'Size', values: ['L'] }, { name: 'Colour', values: ['Blue'] }],
+    variants: [lAny],
+  });
+  fireEvent.click(addButton());
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith(lAny, { Colour: 'Blue' });
+});
+
 it('disables Add while the onAdd promise is pending', async () => {
   let settle: () => void = () => undefined;
   const onAdd = mount({ onAdd: () => new Promise<void>((resolve) => { settle = resolve; }) });
