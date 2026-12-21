@@ -8,6 +8,17 @@ import type {
 /** v2's poll (payment-webview.tsx:768-773): every 3 s for at most 2 min from when the page is shown. */
 export const ORDER_PAY_POLL_MS = 3_000;
 export const ORDER_PAY_POLL_WINDOW_MS = 120_000;
+/** A store read that has not answered in 15 s counts as offline: the till cannot tell a hung read from a lost network. */
+export const ORDER_PAY_READ_TIMEOUT_MS = 15_000;
+const readTimeout = Symbol('readTimeout');
+
+function withReadTimeout<T>(work: Promise<T>) {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<typeof readTimeout>(resolve => {
+    timer = setTimeout(() => resolve(readTimeout), ORDER_PAY_READ_TIMEOUT_MS);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
 
 export function orderPayGate(input: OrderPayGateInput): { open: true } | { open: false; reason: OrderPayGateRefusal } {
   if (!input.supported) return { open: false, reason: 'unsupported' };
@@ -16,7 +27,6 @@ export function orderPayGate(input: OrderPayGateInput): { open: true } | { open:
   if (prior === 'open' || prior === 'check_order') return { open: false, reason: 'attempt_open' };
   if (prior === 'paid') return { open: false, reason: 'paid' };
   if (!input.online) return { open: false, reason: 'offline' };
-  if (input.drawerMethodIds.size > 0 && !input.session) return { open: false, reason: 'register_closed' };
   return { open: true };
 }
 
@@ -141,7 +151,8 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
 
   async function read(attempt: OrderPayJournalEntry): Promise<OrderPayReadResult | { kind: 'check'; reason: 'offline' }> {
     try {
-      const orders = await deps.getOrders(deps.context, [attempt.storeOrderId]);
+      const orders = await withReadTimeout(deps.getOrders(deps.context, [attempt.storeOrderId]));
+      if (orders === readTimeout) return { kind: 'check', reason: 'offline' };
       return readOrderPayResult(orders.find(order => order.id === attempt.storeOrderId), attempt);
     } catch (error) {
       return { kind: 'check', reason: neutralFailureClass(error) === 'offline' ? 'offline' : 'unreadable' };
@@ -207,7 +218,7 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       setState({ status: 'reading', attemptId });
       let reading;
       try {
-        reading = await deps.orderPay.read(deps.context, storeOrderId);
+        reading = await withReadTimeout(deps.orderPay.read(deps.context, storeOrderId));
       } catch (error) {
         if (disposed) return;
         const reason = error instanceof ConnectorUnauthorizedError ? 'unauthorized'
@@ -215,10 +226,27 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
         return setState({ status: 'refused', reason });
       }
       if (disposed) return;
+      if (reading === readTimeout) return setState({ status: 'refused', reason: 'offline' });
       if (reading.status === 'refused') {
         const { reason, orderStatus } = reading;
+        if (journalEntry?.state === 'not_paid' && (reason === 'paid' || reason === 'payment_in_motion')) {
+          entry = journalEntry;
+          const { attemptId } = journalEntry;
+          setState({ status: 'confirming', attemptId });
+          if (disposed) return;
+          if (reason === 'payment_in_motion') {
+            await settle({ status: 'check_order', attemptId, reason: 'awaiting' });
+          } else {
+            const result = await read(journalEntry);
+            if (result.kind === 'paid') await settle({ status: 'paid', attemptId, record: result.record });
+            else await settle({ status: 'check_order', attemptId, reason: result.kind === 'unpaid' ? 'unclear' : result.reason });
+          }
+          return;
+        }
         return setState({ status: 'refused', reason, ...(orderStatus !== undefined && { orderStatus }) });
       }
+      const drawerMethodIds = input.sessionsOn ? reading.drawerMethodIds : [];
+      if (drawerMethodIds.length > 0 && !session) return setState({ status: 'refused', reason: 'register_closed' });
       if (cancelled) return setState({ status: 'cancelled' });
       let token;
       try {
@@ -232,10 +260,10 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       if (!token) return setState({ status: 'refused', reason: 'no_token' });
       entry = {
         attemptId, saleId, storeOrderId,
-        ...(session && { sessionId: session.id }),
-        ...(session?.registerId !== undefined && { registerId: session.registerId }),
+        ...(input.sessionsOn && session && { sessionId: session.id }),
+        ...(input.sessionsOn && session?.registerId !== undefined && { registerId: session.registerId }),
         currency: reading.currency, readTotalMinor: reading.totalMinor,
-        drawerMethodIds: [...input.drawerMethodIds], state: 'open', openedAt: deps.now(), updatedAt: deps.now(),
+        drawerMethodIds: [...drawerMethodIds], state: 'open', openedAt: deps.now(), updatedAt: deps.now(),
       };
       try {
         await deps.journal.put(entry);

@@ -8328,6 +8328,16 @@ interface OrderCreatePayload {
     one sentence saying to open the register); pos_card and the Pro server or device gateways are recorded as the
     store names them, with no till-side charge. Never rewrite an old order. PR 3 carries the combination table for
     these cases and comes as READY."
+  - PR 3 ruling, Front desk, 21 Dec 2026, verbatim:
+    "(a) COD counts as cash: its amount goes to the drawer's expected figure, and the read must give the cod row kind cash
+    (orders.ts:55 maps only pos_cash and pos_card today; fix it in PR 3 with a test).
+    (b) The gate is narrower than the literal O2. drawerMethodIds = the cash-kind methods the pay page can actually take for this order.
+    The page drops pos_cash, so pos_cash is never in the set; on a default store that is {cod} when COD is enabled, else empty. Empty set: no gate, no drawer tag.
+    (c) A host that runs without register sessions (useSale's session unset) always gets the page: no gate, no drawer tag.
+    The gate applies only where register sessions are in use and the set is non-empty. The pay page must not disappear from stores that never open a register.
+    PR 3's combination table carries these three as rows, each with a test. O2's wording in the plan is corrected to match, in the same PR."
+    The desk agreed on 21 Dec that a host without register sessions is one whose useRegisterSession `enabled` is false
+    (the leg's `sessionsOn` input), not one whose sale has no session.
   - O3: "the URL with the token is never logged, never put in an error report and never kept in webview history
     after the step closes."
   - O4: "the host app injects the webview; the shared packages take no dependency. Web hosts get the same step
@@ -8342,15 +8352,16 @@ interface OrderCreatePayload {
 - **Decision.**
   1. The page is offered only as the sale's single, full payment (O1).
   2. The till does not filter the page's gateways and adds nothing to WCPOS for it (O2). After the page, the till
-     reads the order and records the method the store names; only `pos_cash` goes to the open register's drawer,
-     and every other method gets no till-side charge.
+     reads the order and records the method the store names; a method goes to the open register's drawer only when
+     it is a cash-kind method the page offers for this order (the store's reading names them; the page drops `pos_cash`,
+     so on a default store this is COD when enabled). The page needs an open register only where the host keeps register
+     sessions and that set is non-empty; a host without sessions always gets the page and tags no drawer. Every other method gets no till-side charge.
   3. The pay link holds the order key, and the link the till opens also carries the cashier's token: it is never
      logged, put in an error report or kept in webview history (O3).
   4. Hosts own the webview; the shared packages take no dependency on one (O4).
   5. Old orders are never rewritten.
 - **Consequences.**
-  - Because the page drops `pos_cash` on a POS order, the drawer branch of O2 is reached only when a store's own
-    filter puts it back. Whether "an order that can be paid by cash" also covers another kind-cash method such as
-    COD is left to PR 3's vet.
+  - Because the page drops `pos_cash`, the drawer methods are the other enabled cash-kind methods, COD on a default
+    store, which the WooCommerce read gives kind cash (PR 3 ruling (a)).
   - A coupon on the page can change the total after the till's read, so PR 2 records what the store says was paid,
     not the read total.

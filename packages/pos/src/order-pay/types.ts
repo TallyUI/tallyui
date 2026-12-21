@@ -1,6 +1,6 @@
 import type { OrderPayRefusal, PaymentMethodKind } from '@tallyui/core';
 
-/** One store payment the page took, as the store names it; `drawer` when its method is in the caller's drawer set. */
+/** One store payment the page took, as the store names it; `drawer` when its method is in the attempt's drawer set. */
 export interface OrderPayRecordPayment {
   id?: string;
   method: string;
@@ -36,7 +36,7 @@ export interface OrderPayJournalEntry {
   attemptId: string; saleId: string; storeOrderId: string;
   sessionId?: string; registerId?: string;
   currency: string; readTotalMinor: number;
-  /** The caller's drawer set when the page opened, as an array. */
+  /** The reading's drawer methods when the page opened; empty when sessions are off. */
   drawerMethodIds: string[];
   state: 'open' | 'check_order' | 'paid' | 'not_paid';
   checkReason?: OrderPayCheckReason;
@@ -73,8 +73,8 @@ export interface OrderPayGateInput {
   /** Every payment the sale holds, sent or not (O1: any till payment keeps the page closed). */
   tillPayments: readonly unknown[];
   online: boolean;
-  /** Method ids whose money goes to the drawer; a non-empty set means the page needs an open session. Built by the caller (PR 3). */
-  drawerMethodIds: ReadonlySet<string>;
+  /** Whether this host keeps register sessions (useRegisterSession's `enabled`). Off: the page needs no register and none of its money is tagged to a drawer (desk ruling 21 Dec (c)). */
+  sessionsOn: boolean;
   session: { id: string; registerId?: string } | null;
   journalEntry: OrderPayJournalEntry | undefined;
 }
