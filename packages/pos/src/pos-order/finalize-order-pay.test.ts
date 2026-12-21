@@ -26,7 +26,9 @@ it('carries the pushed record uuid through park, restore and finalize', async ()
     const { links, linkWriter } = createOrderPayStore(await addOrderPayJournalCollection(db));
     const snapshot = sale().getSnapshot();
     const saleId = snapshot.id, recordId = uuidv7();
-    await linkWriter.put(saleId, { recordId, pushId: uuidv7(), state: 'pushed', currency: 'EUR', storeOrderId: '203', at: new Date().toISOString() });
+    const pushing = { recordId, pushId: uuidv7(), state: 'pushing' as const, currency: 'EUR', at: new Date().toISOString() };
+    await linkWriter.put(saleId, pushing);
+    await linkWriter.put(saleId, { ...pushing, state: 'pushed', storeOrderId: '203' });
     await writeOrderDraft(order_drafts, snapshot);
     const [draft] = await order_drafts.storageInstance.findDocumentsById([saleId], false);
     const restored = restoreOrderDraft(JSON.parse(draft.data), options);

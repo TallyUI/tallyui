@@ -4,7 +4,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { uuidv7 } from '../pos-order/uuidv7';
 import {
   addOrderPayJournalCollection, createOrderPayStore, ORDER_PAY_JOURNAL_COLLECTION, OrderPayJournalNotReadyError,
-  type OrderPayJournalDoc, type OrderPayStore,
+  OrderPayLinkConflictError, type OrderPayJournalDoc, type OrderPayStore,
 } from './journal-collection';
 import type { OrderPayJournalEntry, OrderPayLink } from './types';
 
@@ -18,11 +18,12 @@ const link: OrderPayLink = {
   recordId: uuidv7(), pushId: uuidv7(), state: 'pushed', currency: 'EUR', storeOrderId: '203',
   displayId: '#203', totalMinor: 1250, at,
 };
+const pushing: OrderPayLink = { ...link, state: 'pushing' };
 
 function calls({ journal, links, linkWriter }: OrderPayStore) {
   return [
     journal.get(saleId), journal.put(entry), links.get(saleId), links.all(), links.pushedRecordIds(),
-    linkWriter.put(saleId, link), linkWriter.clear(saleId, link.recordId),
+    linkWriter.put(saleId, pushing), linkWriter.clear(saleId, link.recordId),
   ];
 }
 
@@ -60,6 +61,7 @@ export function addOrderPayJournalCollectionTests(makeStorage: (previous?: RxDat
     resolve(collection);
     await opening;
     expect(await waiting.links.get(saleId)).toBeUndefined();
+    await waiting.linkWriter.put(saleId, pushing);
     await waiting.linkWriter.put(saleId, link);
     expect(await waiting.links.get(saleId)).toEqual(link);
 
@@ -78,6 +80,7 @@ export function addOrderPayJournalCollectionTests(makeStorage: (previous?: RxDat
   it('keeps a link across a reopen', async () => {
     const name = db.name;
     await store.journal.put(entry);
+    await store.linkWriter.put(saleId, pushing);
     await store.linkWriter.put(saleId, link);
     await db.close();
     storage = makeStorage(storage);
@@ -92,12 +95,13 @@ export function addOrderPayJournalCollectionTests(makeStorage: (previous?: RxDat
     const failed = expect(journal.get(saleId)).rejects.toThrow('order pay journal: unreadable entry');
     const first = journal.put(entry);
     const read = journal.get(saleId);
+    const start = linkWriter.put(saleId, pushing);
     const push = linkWriter.put(saleId, link);
     const readLink = links.get(saleId);
     const next = { ...entry, state: 'check_order' as const, checkReason: 'timeout' as const };
     const last = journal.put(next);
     const readLast = journal.get(saleId);
-    await Promise.all([failed, first, push, last]);
+    await Promise.all([failed, first, start, push, last]);
     expect(await read).toEqual(entry);
     expect(await readLink).toEqual(link);
     expect(await readLast).toEqual(next);
@@ -106,9 +110,59 @@ export function addOrderPayJournalCollectionTests(makeStorage: (previous?: RxDat
     expect(stored.attempt).toBe(JSON.stringify(next));
   });
 
+  it('two stores over one collection keep one call order', async () => {
+    const other = createOrderPayStore(collection);
+    await store.linkWriter.put(saleId, pushing);
+    const put = store.journal.put(entry);
+    const clear = other.linkWriter.clear(saleId, pushing.recordId);
+    await Promise.all([put, clear]);
+    expect(await store.links.get(saleId)).toBeUndefined();
+    expect(await other.links.get(saleId)).toBeUndefined();
+    expect(await store.journal.get(saleId)).toEqual(entry);
+  });
+
+  it('a link is born pushing', async () => {
+    const { links, linkWriter } = store;
+    for (const state of ['pushed', 'cancelling', 'voiding'] as const) {
+      await expect(linkWriter.put(saleId, { ...link, state })).rejects.toBeInstanceOf(OrderPayLinkConflictError);
+      expect(await links.get(saleId)).toBeUndefined();
+    }
+    await expect(linkWriter.put(saleId, pushing)).resolves.toBeUndefined();
+  });
+
+  it('a stored link is never replaced by another record id', async () => {
+    const { links, linkWriter } = store;
+    await linkWriter.put(saleId, pushing);
+    const recordId = uuidv7();
+    await expect(linkWriter.put(saleId, { ...pushing, recordId })).rejects.toBeInstanceOf(OrderPayLinkConflictError);
+    await expect(linkWriter.put(saleId, { ...link, recordId })).rejects.toBeInstanceOf(OrderPayLinkConflictError);
+    expect(await links.get(saleId)).toStrictEqual(pushing);
+    await expect(linkWriter.put(saleId, link)).resolves.toBeUndefined();
+  });
+
+  it('a put after a clear that keeps the attempt', async () => {
+    const { journal, links, linkWriter } = store;
+    await journal.put(entry);
+    await linkWriter.put(saleId, pushing);
+    await linkWriter.clear(saleId, pushing.recordId);
+    const next = { ...pushing, recordId: uuidv7(), pushId: uuidv7() };
+    await linkWriter.put(saleId, next);
+    expect(await links.get(saleId)).toStrictEqual(next);
+    expect(await journal.get(saleId)).toStrictEqual(entry);
+  });
+
+  it('a put after a clear refuses the old state', async () => {
+    const { links, linkWriter } = store;
+    await linkWriter.put(saleId, pushing);
+    await linkWriter.clear(saleId, pushing.recordId);
+    await expect(linkWriter.put(saleId, link)).rejects.toBeInstanceOf(OrderPayLinkConflictError);
+    expect(await links.get(saleId)).toBeUndefined();
+  });
+
   it('clears only the link it names', async () => {
     const { journal, links, linkWriter } = store;
     expect(await linkWriter.clear(saleId, link.recordId)).toBe(false);
+    await linkWriter.put(saleId, pushing);
     await linkWriter.put(saleId, link);
     expect(await journal.get(saleId)).toBeUndefined();
     expect(await linkWriter.clear(saleId, uuidv7())).toBe(false);
@@ -116,6 +170,7 @@ export function addOrderPayJournalCollectionTests(makeStorage: (previous?: RxDat
     expect(await linkWriter.clear(saleId, link.recordId)).toBe(true);
     expect(await collection.storageInstance.findDocumentsById([saleId], false)).toEqual([]);
     await journal.put(entry);
+    await linkWriter.put(saleId, pushing);
     await linkWriter.put(saleId, link);
     expect(await linkWriter.clear(saleId, link.recordId)).toBe(true);
     expect(await links.get(saleId)).toBeUndefined();
@@ -127,12 +182,22 @@ export function addOrderPayJournalCollectionTests(makeStorage: (previous?: RxDat
     const { journal, links, linkWriter } = store;
     await journal.put({ ...entry, saleId: 'attempt-only' });
     const other: OrderPayLink = { recordId: uuidv7(), pushId: uuidv7(), state: 'pushing', currency: 'EUR', at };
+    const cancelling: OrderPayLink = { ...link, recordId: uuidv7(), pushId: uuidv7(), state: 'cancelling' };
+    const voiding: OrderPayLink = { ...link, recordId: uuidv7(), pushId: uuidv7(), state: 'voiding' };
+    await linkWriter.put(saleId, pushing);
+    await linkWriter.put('sale-c', { ...cancelling, state: 'pushing' });
+    await linkWriter.put('sale-d', { ...voiding, state: 'pushing' });
     const put = linkWriter.put(saleId, link);
     const putOther = linkWriter.put('sale-a', other);
+    const cancel = linkWriter.put('sale-c', cancelling);
+    const voidSale = linkWriter.put('sale-d', voiding);
     const all = links.all();
     const ids = links.pushedRecordIds();
-    await Promise.all([put, putOther]);
-    expect(await all).toStrictEqual([{ saleId: 'sale-a', link: other }, { saleId, link }]);
-    expect((await ids).sort()).toEqual([link.recordId, other.recordId].sort());
+    await Promise.all([put, putOther, cancel, voidSale]);
+    expect(await all).toStrictEqual([
+      { saleId: 'sale-a', link: other }, { saleId, link },
+      { saleId: 'sale-c', link: cancelling }, { saleId: 'sale-d', link: voiding },
+    ]);
+    expect(await ids).toEqual([other.recordId, link.recordId, cancelling.recordId, voiding.recordId]);
   });
 }

@@ -51,6 +51,10 @@ export class OrderPayJournalNotReadyError extends Error {
   constructor() { super('order pay journal: not ready'); }
 }
 
+export class OrderPayLinkConflictError extends Error {
+  constructor() { super('order pay journal: link conflict'); }
+}
+
 export interface OrderPayStore {
   journal: OrderPayJournal;
   links: OrderPayLinkReader;
@@ -62,6 +66,9 @@ async function read(collection: OrderPayJournalCollection, saleId: string) {
   return doc && !doc._deleted ? doc : undefined;
 }
 
+// One tab, one database (single-instance storage), so one collection object holds every store's calls.
+const tailsByCollection = new WeakMap<OrderPayJournalCollection, Map<string | undefined, Promise<void>>>();
+
 export function createOrderPayStore(collection: OrderPayJournalCollection | Promise<OrderPayJournalCollection>): OrderPayStore {
   let opened: OrderPayJournalCollection | undefined;
   let openingError: unknown = new OrderPayJournalNotReadyError();
@@ -70,10 +77,14 @@ export function createOrderPayStore(collection: OrderPayJournalCollection | Prom
   } else opened = collection;
 
   // Each tail settles successfully even if the caller got a rejection. Listings wait for all current tails.
-  const tails = new Map<string | undefined, Promise<void>>();
   function run<T>(saleId: string | undefined, work: (ready: OrderPayJournalCollection) => Promise<T>): Promise<T> {
     const ready = opened;
     if (!ready) return Promise.reject(openingError);
+    let tails = tailsByCollection.get(ready);
+    if (!tails) {
+      tails = new Map();
+      tailsByCollection.set(ready, tails);
+    }
     const before = saleId === undefined ? Promise.all(tails.values()) : tails.get(saleId);
     const result = Promise.resolve(before).then(() => work(ready));
     const done = () => { if (tails.get(saleId) === tail) tails.delete(saleId); };
@@ -111,7 +122,11 @@ export function createOrderPayStore(collection: OrderPayJournalCollection | Prom
     },
     linkWriter: {
       put: (saleId, link) => run(saleId, async ready => {
-        const attempt = (await read(ready, saleId))?.attempt;
+        const previous = await read(ready, saleId);
+        if (previous?.link ? previous.link.recordId !== link.recordId : link.state !== 'pushing') {
+          throw new OrderPayLinkConflictError();
+        }
+        const attempt = previous?.attempt;
         await ready.upsert({ saleId, link, ...(attempt !== undefined ? { attempt } : {}), updatedAt: new Date().toISOString() });
       }),
       clear: (saleId, recordId) => run(saleId, async ready => {
