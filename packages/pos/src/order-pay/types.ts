@@ -109,7 +109,7 @@ export interface OrderPayLinkWriter {
   clear(saleId: string, recordId: string): Promise<boolean>;
 }
 
-export type OrderPayPushRefusal = 'unsupported' | 'offline' | 'unauthorized' | 'retry' | 'journal_failed' | 'reopened'
+export type OrderPayPushRefusal = 'unsupported' | 'outbox_not_wired' | 'offline' | 'unauthorized' | 'retry' | 'journal_failed' | 'reopened'
   | 'store_refused' | 'store_order_changed' | 'store_total_differs' | 'closing' | 'attempt_open' | 'paid' | 'push_unanswered';
 export type OrderPayPushOutcome =
   | { kind: 'pushed'; link: OrderPayLink }

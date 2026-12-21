@@ -23,6 +23,12 @@ function line() {
 const label = () => document.querySelector('[aria-label]')?.getAttribute('aria-label');
 
 describe('SyncStatus', () => {
+  it('a held order-pay lookup reads as retrying', () => {
+    vi.useFakeTimers();
+    render(<SyncStatus state={{ pending: 2, sending: false, lastRetryReason: 'order_pay_links', nextAttemptAt: Date.now() + 5000 }} />);
+    expect(line()).toBe('2 sales waiting to sync\nRetrying in 5 s.');
+  });
+
   it.each([1, 2])('counts %i parked sales before the stuck or backend-missing sentence', (n) => {
     const orders = Array.from({ length: n }, (_, i) => ({ commandId: `c${i}`, since: 1, reason: 'needs_admin:session_closed' }));
     render(<SyncStatus state={{ pending: n, sending: false, backendMissing: { since: 1 },

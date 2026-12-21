@@ -52,6 +52,7 @@ beforeEach(async () => {
   time = start;
   deps = {
     ...createOrderPayStore(await addOrderPayJournalCollection(db)),
+    outboxRoute: { attached: () => true },
     context: { connectorId: 'shop', baseUrl: 'https://shop.test', headers: {} },
     orderPay: { push: port.mockReset().mockResolvedValue(pushed) },
     settle: { cancel: cancel.mockReset().mockResolvedValue(done) },
@@ -60,6 +61,25 @@ beforeEach(async () => {
   till = createOrderPayPush(deps);
 });
 afterEach(async () => { await db.close(); });
+
+it('no push until an outbox carries the route', async () => {
+  const newId = vi.fn(() => uuidv7());
+  const unwired = createOrderPayPush({ ...deps, newId, outboxRoute: { attached: () => false } });
+  expect(await unwired.push(input)).toEqual({ kind: 'refused', reason: 'outbox_not_wired' });
+  expect(await read()).toBeUndefined();
+  expect(newId).not.toHaveBeenCalled();
+  expect(port).not.toHaveBeenCalled();
+  expect((await till.push(input)).kind).toBe('pushed');
+  expect(await unwired.backToCart(back)).toEqual({ kind: 'cleared' });
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(await read()).toBeUndefined();
+});
+
+it('the push needs the outbox route', () => {
+  const { outboxRoute: _route, ...missing } = deps;
+  // @ts-expect-error A host must supply the route its outbox carries.
+  createOrderPayPush(missing);
+});
 
 it('stores the link before the push leaves', async () => {
   let stored: OrderPayLink | undefined;

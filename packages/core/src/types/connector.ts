@@ -335,7 +335,9 @@ export type SettleOutcome =
   /** The order is cancelled. */
   | { kind: 'done'; status: string }
   /** It is not a waiting unpaid order any more; nothing was cancelled. `capturedMinor` is what the store holds as captured. */
-  | { kind: 'changed'; status: string; capturedMinor: number }
+  | { kind: 'changed'; status: string; capturedMinor: number;
+      /** Set only by `pay`, when the store's record shows the order paid in full by money that is not in the request. */
+      paid?: true }
   /** The store or this check said no. */
   | { kind: 'refused'; code: string; message: string }
   /** The store no longer has it. */
