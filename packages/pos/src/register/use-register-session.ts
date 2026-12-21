@@ -712,8 +712,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           const fresh = await freshExpected(stored);
           const over = closeNeedsApproval(input.counted.cash ?? 0, fresh.cash ?? 0, varianceThreshold);
           if (over && !input.approvedBy) throw new RegisterApprovalRequiredError();
-          // Live at the store, the route can be used, so `approvedBy` alone is not enough. Offline, or before the store
-          // applies the open, it closes with `approvedBy` and the store's refusal is recovered later (decision 7).
+          // Once the store has applied the open, a close over the threshold needs the store's answer and is refused
+          // while the store is unreachable: `isLiveAtStore` reads the open's command, not the connection. Only before
+          // the store applies the open does it close with `approvedBy`, the refusal recovered later (decision 7).
           if (over && proofChecked && commandTarget && isLiveAtStore(stored,
             (await readFresh(commandTarget.commands, { selector: { key: `session.open:${stored.id}` } }))[0])) throw new RegisterApprovalRequiredError();
           // ADR-082 d5: a sale or a movement since the approval moved the variance the proof is bound to; ask again.

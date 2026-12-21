@@ -6224,10 +6224,14 @@ interface OrderCreatePayload {
        `RegisterApprovalRequiredError`, and the cashier asks again. This catches a sale or a movement that landed between
        the approval and the close. A change that lands after the check still reaches the store, which refuses it
        `variance_mismatch`. Decision 7 recovers that.
-     - **When the session is not live** (offline, or its open is not answered yet), the route can't be used. The close
+     - **When the session is not live** (the store has not applied its open), the route can't be used. The close
        then goes with `approvedBy` only, as at contract 2. The till queues a version 3 closure with no `approval`. The
-       store refuses it `register_approval_required`, and decision 7 asks again once the till is live. An offline till
-       can always close.
+       store refuses it `register_approval_required`, and decision 7 asks again once the till is live.
+     - **Correction, 21 Dec 2026 (review of #3052).** This decision said a till that is offline can close with
+       `approvedBy` only, whenever it opened. As built it cannot. `isLiveAtStore` reads whether the store applied the
+       open, not whether the store can be reached now. So a register that opened online and then lost the store is
+       refused a close over the threshold until the store answers. The Front desk does not accept that as the final
+       state: the offline path is the next slice of the order pay work (3c6).
      - **Under the threshold,** an `approval` the app passes is still sent. The store verifies and records it (ADR 0023,
        line 112).
      - **A resumed close** (the stored session is already closed) is not gated again, as today.
@@ -8453,8 +8457,9 @@ interface OrderCreatePayload {
     path may skip a held sale". As built: `closeSession({ leaveOut })` takes the sales and amounts the cashier saw, and
     refuses when they are not exactly the ones still held. With a `varianceThreshold` set, an approver is required
     whatever the count, and `RegisterCount` asks the host's `approve` whenever there is one. Within the threshold the
-    hook takes the approver's id on trust and does not ask for the store's proof: a till that opened online and then lost
-    the store must still be able to close. Over the threshold ADR-082 d5 applies unchanged. The session keeps
+    hook takes the approver's id on trust and does not ask for the store's proof, so this close works while the store is
+    unreachable. Over the threshold ADR-082 d5 applies unchanged: once the store has applied the open, the close needs
+    the store's answer and is refused while the store is unreachable (see the correction there). The session keeps
     `closed_without` and the closure `breakdowns.held_out_sales`: the sale, the store order, the amount and its cash, who
     confirmed and when. Expected cash is unchanged: float 100.00 with 6.00 held gives expected 100.00, counted 106.00,
     +6.00 over, and the Z names the 6.00 and the sale. Cash held out this way is not also in `held_cash_not_in_sales`.
