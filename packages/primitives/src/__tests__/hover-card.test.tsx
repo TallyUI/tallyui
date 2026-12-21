@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
+import * as Dialog from '../dialog';
 import * as HoverCard from '../hover-card';
 import { PortalHost } from '../portal';
 
@@ -22,6 +23,40 @@ describe('HoverCard', () => {
     renderHoverCard();
     fireEvent.click(screen.getByTestId('trigger'));
     expect(screen.getByTestId('content')).toBeTruthy();
+  });
+
+  it('HE1: Escape closes an open hover card', () => {
+    renderHoverCard({ defaultOpen: true });
+    expect(screen.getByTestId('content')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
+  it('HE2: Escape over a hover card in an open Dialog closes the hover card first, then the Dialog', () => {
+    render(
+      <>
+        <PortalHost />
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Content testID="dialog-content">
+              <HoverCard.Root>
+                <HoverCard.Trigger testID="trigger">Open</HoverCard.Trigger>
+                <HoverCard.Portal>
+                  <HoverCard.Content testID="content">Card content</HoverCard.Content>
+                </HoverCard.Portal>
+              </HoverCard.Root>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </>
+    );
+    fireEvent.click(screen.getByTestId('trigger'));
+    expect(screen.getByTestId('content')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('content')).toBeNull();
+    expect(screen.getByTestId('dialog-content')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('dialog-content')).toBeNull();
   });
 
   it('content rendered when open', () => {

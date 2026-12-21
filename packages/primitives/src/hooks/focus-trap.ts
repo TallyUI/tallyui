@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
-import { isTopLayer } from '../layer-stack';
+import { isTopPressLayer } from '../layer-stack';
 
 // Effects run child first. If nested dialogs mount open in the same commit, the
 // child is pushed first and the enclosing dialog counts as top. This case is unhandled.
@@ -32,7 +32,7 @@ export function useFocusTrap(active: boolean, panelId: string, layerId: string):
       if (!panel) return;
       const inside = panel.contains(document.activeElement);
       // A child overlay portalled outside the panel handles its own keys.
-      if (!inside && !isTopLayer(layerId)) return;
+      if (!inside && !isTopPressLayer(layerId)) return;
 
       const items = Array.from(
         panel.querySelectorAll<HTMLElement>(

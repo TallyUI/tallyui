@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
+import { isTopLayer, isTopPressLayer, pushLayer, removeLayer } from '../layer-stack';
 
 // The stack is module-level and shared, so every test removes what it pushed.
 describe('layer-stack (#2081)', () => {
@@ -45,5 +45,23 @@ describe('layer-stack (#2081)', () => {
     expect(isTopLayer('l4-b')).toBe(true);
     removeLayer('l4-b');
     removeLayer('l4-a');
+  });
+
+  it('L-T1: a transient layer is top for Escape but skipped for presses', () => {
+    pushLayer('a');
+    pushLayer('t', undefined, true);
+    expect(isTopLayer('t')).toBe(true);
+    expect(isTopPressLayer('a')).toBe(true);
+    expect(isTopPressLayer('t')).toBe(false);
+    removeLayer('t');
+    removeLayer('a');
+  });
+
+  it('L-T2: removing a transient layer clears its flag', () => {
+    pushLayer('t', undefined, true);
+    removeLayer('t');
+    pushLayer('t');
+    expect(isTopPressLayer('t')).toBe(true);
+    removeLayer('t');
   });
 });

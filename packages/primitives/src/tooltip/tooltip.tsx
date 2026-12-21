@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useAugmentedRef, useControllableState, useRelativePosition, type LayoutPosition } from '../hooks';
 import { measureTrigger } from '../hooks/measure-trigger';
+import { useEscapeDismiss } from '../hooks/use-escape-dismiss';
 import { Portal as RNPortal } from '../portal';
 import { Slot } from '../slot';
 import type {
@@ -360,8 +361,17 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
   },
   ref
 ) {
-  const { open, triggerPosition, contentLayout, setContentLayout } = useRootContext();
+  const { open, onOpenChange, triggerPosition, setTriggerPosition, contentLayout, setContentLayout } =
+    useRootContext();
   const { nativeID } = useInternalContext();
+
+  // In v2, Radix closes the tooltip on Escape before the dialog beneath it.
+  const close = () => {
+    setTriggerPosition(null);
+    setContentLayout(null);
+    onOpenChange(false);
+  };
+  useEscapeDismiss(open, close, undefined, undefined, true);
 
   const positionStyle = useRelativePosition({
     align,

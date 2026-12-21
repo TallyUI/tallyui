@@ -11,7 +11,7 @@ import { useAugmentedRef, useControllableState, useRelativePosition, type Layout
 import { listenBackDismiss } from '../hooks/back-dismiss';
 import { measureTrigger } from '../hooks/measure-trigger';
 import { listenOutsidePress } from '../hooks/outside-press';
-import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
+import { isTopLayer, isTopPressLayer, pushLayer, removeLayer } from '../layer-stack';
 import { Portal as RNPortal } from '../portal';
 import { Slot, composeRefs } from '../slot';
 import type {
@@ -276,13 +276,16 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     }
     if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
     pushLayer(nativeID);
+    // Capture Escape before a focused react-native-web TextInput stops keydown.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !isTopLayer(nativeID)) return;
       onEscapeKeyDownRef.current?.(event);
-      if (!event.defaultPrevented) closeRef.current();
+      if (event.defaultPrevented) return;
+      closeRef.current();
+      event.stopPropagation();
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (!isTopLayer(nativeID) || overlayCount.current !== 0) return;
+      if (!isTopPressLayer(nativeID) || overlayCount.current !== 0) return;
       const target = event.target;
       const contentNode = contentRef.current as unknown as Node | null;
       const triggerNode = triggerRef.current as unknown as Node | null;
@@ -297,10 +300,10 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
       onInteractOutsideRef.current?.(outside);
       if (!outside.defaultPrevented) closeRef.current();
     };
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keydown', onKeyDown, true);
     const stopOutside = listenOutsidePress(onPointerDown);
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keydown', onKeyDown, true);
       stopOutside();
       removeLayer(nativeID);
     };
