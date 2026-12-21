@@ -6,6 +6,7 @@ import { XIcon } from '../ui/icon/x-icon';
 import { ARM, EASE_EXIT, PANEL_SLIDE_OUT, PEEK, PEEK_SPRING } from '../lib/motion';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { usePointer } from '../scale/use-pointer';
+import { RowExit } from './cart-row-motion';
 import { releaseOutcome } from './line-strip-geometry';
 import { useT } from '../i18n';
 // A release this long after the last move is not a flick: PanResponder's vx is the last move's speed and survives a pause (react-native-web PanResponder index.js:234-235).
@@ -26,7 +27,7 @@ export type CartLineStripProps = {
   name: string;
   /** Shows Edit beside Remove; pressing it closes the strip and calls this. */
   onEdit?: () => void;
-  /** Called when the row is removed. A returned string is a refusal, and the row comes back. */
+  /** Called on Remove press or drag release, before the sweep. A returned string closes the strip and keeps the row. */
   onRemove: () => string | null | void;
   /** Renders the row; wrap the Total cell's content with `wrapTotal` to make it the strip's press target. */
   children: (wrapTotal: (content: ReactNode) => ReactNode) => ReactNode;
@@ -35,12 +36,13 @@ export type CartLineStripProps = {
 /** A cart row with v2's hidden strip: pressing the row's Total slides a solid Remove in from the right over the price and total (the quantity and name stay in view), with Edit beside it when `onEdit` is given and, on web with a mouse, Close (on web, Escape and a press outside the buttons close it too). */
 export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
   const group = useContext(OpenStrip);
+  const exit = useContext(RowExit);
   const t = useT();
   // v2 line-items.mdx:130, Close "shows with a mouse"; usePointer is v2's device check.
   const mouse = usePointer() === 'fine';
   const reduced = useReducedMotion() !== false;
   const offset = useRef(new Animated.Value(0)).current;
-  // The strip is sweeping across the row or removal is committing: nothing else may move the strip.
+  // The press or drag release calls onRemove. The sweep only shows the removal and never decides it.
   const leaving = useRef(false);
   const [open, setOpen] = useState(false);
   const row = useRef<View>(null);
@@ -66,21 +68,31 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
     if (reduced) offset.setValue(target);
     else Animated.spring(offset, { toValue: target, overshootClamping: true, useNativeDriver: Platform.OS !== 'web' }).start();
   };
-  const commit = () => { if (typeof onRemove() === 'string') { leaving.current = false; settle(false); } };
   const leave = () => {
     if (leaving.current) return;
     leaving.current = true;
-    if (reduced || !rowWidth) return commit();
-    Animated.timing(offset, { toValue: -rowWidth, duration: PANEL_SLIDE_OUT, delay: ARM, easing: EASE_EXIT,
-      useNativeDriver: Platform.OS !== 'web' }).start(({ finished }) => {
-      if (finished) return commit();
+    const sweeps = !reduced && !!rowWidth;
+    if (exit) exit.sweep.current = sweeps ? ARM + PANEL_SLIDE_OUT : 0;
+    if (typeof onRemove() === 'string') {
+      if (exit) exit.sweep.current = 0;
       leaving.current = false;
       settle(false);
-    });
+      return;
+    }
+    if (sweeps) Animated.timing(offset, { toValue: -rowWidth, duration: PANEL_SLIDE_OUT, delay: ARM, easing: EASE_EXIT,
+      useNativeDriver: Platform.OS !== 'web' }).start();
   };
   // The pan handlers are created once: they read the widths, the drag's base and the latest settle and leave through this ref.
   const drag = useRef({ row: 0, strip: 0, base: 0, claimed: 0, settle, leave });
   Object.assign(drag.current, { row: rowWidth ?? 0, strip: stripWidth, settle, leave });
+  const wasLeaving = useRef(exit?.leaving);
+  useEffect(() => {
+    if (wasLeaving.current && exit?.leaving === false && leaving.current) {
+      leaving.current = false;
+      drag.current.settle(false);
+    }
+    wasLeaving.current = exit?.leaving;
+  }, [exit?.leaving]);
   const closeSelf = useRef((reason?: 'scroll') => { if (reason === 'scroll' && Platform.OS === 'web' && typeof document !== 'undefined' && (actions.current as unknown as HTMLElement | null)?.contains(document.activeElement)) return; drag.current.settle(false); }).current;
   useEffect(() => () => { if (group?.current === closeSelf) group.current = null; }, [group, closeSelf]);
   useEffect(() => {

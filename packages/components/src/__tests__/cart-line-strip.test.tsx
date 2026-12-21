@@ -466,7 +466,7 @@ describe('CartLineStrip', () => {
     expect(Animated.timing).not.toHaveBeenCalled();
   });
 
-  it('the row flies, then removes', async () => {
+  it('Remove calls onRemove at the press, then the row flies', async () => {
     const { onRemove } = await strip(undefined, undefined, 300);
     start = (cb) => { if (cb) held.push(cb); };
     click('Edit total of Bag');
@@ -475,8 +475,8 @@ describe('CartLineStrip', () => {
     expect(Animated.timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       toValue: -300, duration: PANEL_SLIDE_OUT, delay: ARM, easing: EASE_EXIT,
     }));
-    expect(onRemove).not.toHaveBeenCalled();
-    act(() => held.shift()!({ finished: true }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    act(() => held.forEach((done) => done({ finished: true })));
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
@@ -487,7 +487,7 @@ describe('CartLineStrip', () => {
     click('Remove Bag');
     click('Remove Bag');
     expect(Animated.timing).toHaveBeenCalledTimes(1);
-    act(() => held.shift()!({ finished: true }));
+    act(() => held.forEach((done) => done({ finished: true })));
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
@@ -500,30 +500,28 @@ describe('CartLineStrip', () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
-  it('an interrupted flight brings the row home and does not remove', async () => {
+  it('a flight cut short does not remove twice', async () => {
     const { onRemove } = await strip(undefined, undefined, 300);
     start = (cb) => { if (cb) held.push(cb); };
     click('Edit total of Bag');
     click('Remove Bag');
-    act(() => held.shift()!({ finished: false }));
-    expect(onRemove).not.toHaveBeenCalled();
-    springs({ toValue: 0 });
-    click('Edit total of Bag');
-    click('Remove Bag');
-    expect(Animated.timing).toHaveBeenCalledTimes(2);
+    cleanup();
+    expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
-  it('a refused removal brings the row home', async () => {
+  it('a refused removal closes the strip and never flies', async () => {
     const { onRemove } = await strip(undefined, vi.fn(() => 'Held'), 300);
     start = (cb) => { if (cb) held.push(cb); };
     click('Edit total of Bag');
     click('Remove Bag');
-    act(() => held.shift()!({ finished: true }));
+    expect(Animated.timing).not.toHaveBeenCalled();
     expect(onRemove).toHaveBeenCalledTimes(1);
     springs({ toValue: 0 });
+    expect(expanded('Bag')).toBe('false');
     click('Edit total of Bag');
     click('Remove Bag');
-    expect(Animated.timing).toHaveBeenCalledTimes(2);
+    expect(onRemove).toHaveBeenCalledTimes(2);
+    expect(Animated.timing).not.toHaveBeenCalled();
   });
 
   it('during the flight, the Total and Edit do nothing', async () => {
@@ -623,14 +621,12 @@ describe('CartLineStrip', () => {
     expect(onRemove).not.toHaveBeenCalled();
   });
 
-  it('D3: a drag past the remove point flies the row off, then removes', async () => {
+  it('D3: a drag past the remove point calls onRemove at release, then the row flies', async () => {
     capturePan();
     const { onRemove } = await strip(undefined, undefined, 400);
     start = (cb) => { if (cb) held.push(cb); };
     drag(-250);
     expect(Animated.timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: -400 }));
-    expect(onRemove).not.toHaveBeenCalled();
-    act(() => held.shift()!({ finished: true }));
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 

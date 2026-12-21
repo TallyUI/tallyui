@@ -1,7 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Animated, Platform } from 'react-native';
 import { EASE, EASE_EXIT, PANEL_SLIDE_OUT } from '../lib/motion';
 import { useReducedMotion } from '../lib/use-reduced-motion';
+
+/** How a row's strip and its exit meet: the strip writes how long its own sweep takes, and the exit waits that long. */
+export const RowExit = createContext<{ sweep: { current: number }; leaving: boolean } | null>(null);
 
 /**
  * A cart row's add and remove feedback: a tint laid over the row, of which only the opacity animates.
@@ -23,6 +26,8 @@ export function CartRowMotion({ beat, leaving, onLeft, still, testID, children }
   const removed = useRef(new Animated.Value(0)).current;
   const height = useRef(new Animated.Value(0)).current;
   const measured = useRef(0);
+  const sweep = useRef(0);
+  const exit = useMemo(() => ({ sweep, leaving }), [leaving]);
   const [closing, setClosing] = useState(false);
   const left = useRef(onLeft);
   left.current = onLeft;
@@ -36,7 +41,7 @@ export function CartRowMotion({ beat, leaving, onLeft, still, testID, children }
   }, [beat, still, added, useNativeDriver]);
   useEffect(() => {
     if (!leaving) return;
-    Animated.timing(removed, { toValue: 0.3, duration: PANEL_SLIDE_OUT, easing: EASE_EXIT, useNativeDriver }).start(({ finished }) => {
+    Animated.timing(removed, { toValue: 0.3, duration: PANEL_SLIDE_OUT, delay: sweep.current, easing: EASE_EXIT, useNativeDriver }).start(({ finished }) => {
       if (!finished) return;
       if (measured.current <= 0) return left.current();
       height.setValue(measured.current);
@@ -46,6 +51,7 @@ export function CartRowMotion({ beat, leaving, onLeft, still, testID, children }
     });
     // A row that came back before it left gets its own height and no red.
     return () => {
+      sweep.current = 0;
       removed.stopAnimation();
       height.stopAnimation();
       removed.setValue(0);
@@ -56,7 +62,7 @@ export function CartRowMotion({ beat, leaving, onLeft, still, testID, children }
     <Animated.View testID={testID} style={closing ? { height, overflow: 'hidden' } : undefined}
       pointerEvents={leaving ? 'none' : undefined} aria-hidden={leaving || undefined}
       onLayout={(event) => { if (!leaving) measured.current = event.nativeEvent.layout.height; }}>
-      {children}
+      <RowExit.Provider value={exit}>{children}</RowExit.Provider>
       <Animated.View pointerEvents="none" aria-hidden testID={testID && `${testID}-added`}
         className="absolute inset-0 bg-success" style={{ opacity: added }} />
       <Animated.View pointerEvents="none" aria-hidden testID={testID && `${testID}-removed`}
