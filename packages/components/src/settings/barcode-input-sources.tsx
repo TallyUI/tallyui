@@ -141,8 +141,8 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
         <SettingsRow label={t('barcode_sources.direct_connection')} className="flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3"
           labelColumnClassName={`flex-none sm:flex-1 ${BARCODE_LABEL_COLUMN}`}
           labelClassName={BARCODE_LABEL} actionClassName="lg:flex-1" action={(
-          <View className="flex-row items-center gap-3">
-            {empty && <View testID="scanner-direct-none" className="hidden lg:flex">
+          <View className="flex-row flex-wrap items-center gap-3">
+            {empty && <View testID="scanner-direct-none">
               <Text className="text-sm text-muted-foreground">{t('barcode_sources.direct_none')}</Text>
             </View>}
             <DialogTrigger asChild>

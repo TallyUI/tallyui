@@ -12,12 +12,13 @@
  * to the decimal strings its envelope carries.
  */
 import type { RxCollection } from 'rxdb';
+import { minorUnitDigits } from '@tallyui/core';
 import { DEFAULT_TAX_ROUNDING, taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import type { PosOrder } from '../pos-order/types';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { countedTillPayments, countsAsZTransaction, salePayments } from '../pos-order/till-payments';
+import { countedTillPayments, countsAsZTransaction, drawerCountedPayments, salePayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
@@ -27,13 +28,32 @@ import { recordRegisterFact } from './facts';
 import { splitPageRefunds } from './page-refunds';
 import { isOwnPaymentOnly, refundOwnPaymentMinor, tillShareOfRefundTax } from './refund-till-share';
 import { MAX_REASON_LENGTH } from './movement-input';
+import { minorToDecimal } from './money';
 import { countVariance } from './register-count.helpers';
 import { advancePerpetual, markClosuresSwept, mintClosureNumber, mintUuid as uuid, readRegister, type RegisterHost } from './register-document';
-import type { CashMovement, Closure, RegisterSession } from './schemas';
+import type { CashMovement, ClosedWithoutSale, Closure, RegisterSession } from './schemas';
 
 export type RegisterSessionCollection = RxCollection<RegisterSession>;
 export type CashMovementCollection = RxCollection<CashMovement>;
 export type ClosureCollection = RxCollection<Closure>;
+
+export interface UnbookedPageSale {
+  saleId: string; storeOrderId?: string; amountMinor: number; cashMinor: number; currency: string;
+}
+
+/** A held page sale is missing from the count. Its message can be shown to a cashier as it is. */
+export class RegisterPageSaleNotBookedError extends Error {
+  constructor(readonly sales?: UnbookedPageSale[]) {
+    const amounts = sales?.map(({ currency, amountMinor, storeOrderId }) =>
+      `${currency} ${minorToDecimal(amountMinor, minorUnitDigits(currency))}` + (storeOrderId ? ` (store order ${storeOrderId})` : ''));
+    super(!amounts?.length
+      ? "A sale paid on the store's page could not be added to this session. Wait a moment, then close again."
+      : amounts.length === 1
+        ? `A sale of ${amounts[0]}, paid on the store's page, cannot be added to this session. You can close the register without it.`
+        : `${amounts.length} sales paid on the store's page cannot be added to this session: ${amounts.join(', ')}. You can close the register without them.`);
+    this.name = 'RegisterPageSaleNotBookedError';
+  }
+}
 
 export class RegisterSessionRequiredError extends Error {
   constructor() {
@@ -340,6 +360,7 @@ async function transition(
     if (!isKnownSessionStatus(doc.status)) throw new RegisterNeedsUpgradeError();
     if (doc.status === 'closed' && status === 'closed') return doc;
     if (doc.status === 'closed') throw new RegisterSessionClosedError();
+    if (status === 'closed' && doc.opening_held_order_ids?.length && extra.closed_without === undefined) throw new RegisterPageSaleNotBookedError();
     if (!TRANSITIONS[doc.status].includes(status)) throw new Error(`invalid_session_transition:${doc.status}->${status}`);
     return {
       ...doc, ...extra,
@@ -366,7 +387,7 @@ export const backToSelling = (sessions: RegisterSessionCollection, id: string) =
 export async function closeSession(
   sessions: RegisterSessionCollection,
   id: string,
-  input: { counted: Record<string, number>; closedBy?: string; approvedBy?: string; approval?: string; timezone?: string; note?: string },
+  input: { counted: Record<string, number>; closedBy?: string; approvedBy?: string; approval?: string; timezone?: string; note?: string; closedWithout?: readonly ClosedWithoutSale[] },
 ) {
   const session = await sessions.findOne(id).exec();
   if (!session) throw new RegisterSessionRequiredError();
@@ -374,6 +395,7 @@ export async function closeSession(
     business_day: session.business_day || businessDayOf(session.opened_at_gmt, input.timezone ?? 'device'),
     counted: input.counted,
     closed_by: input.closedBy ?? null,
+    ...(input.closedWithout && { closed_without: input.closedWithout.length ? input.closedWithout : null }),
     count_note: input.note?.trim() || null,
     ...(input.approvedBy ? { approved_by: input.approvedBy } : {}),
     ...(input.approval ? { approver_token: input.approval } : {}),
@@ -749,6 +771,25 @@ export async function writeClosure({
       ...(!exact || !tax || envelope.payload.adjustmentMinor !== 0 || unassigned !== 0 ? { tax_partial: true } : {}),
     };
   });
+  // A retry may have booked the sale between confirmation and the close.
+  const held_out_sales = (session.closed_without ?? [])
+    .filter(({ sale_id }) => !orders.some((order) => order.id === sale_id && order.sessionId === session.id))
+    .map((sale) => ({
+      ...sale, reason: 'not_booked', confirmed_by: session.approved_by ?? session.closed_by,
+      confirmed_by_name: (session.approved_by ? labels?.approved_by_name : labels?.closed_by_name) ?? '',
+      confirmed_at: session.closed_at_gmt,
+    }));
+  // Explain held cash missing from sales without adding it to expected cash.
+  const held = session.opening_held_minor ?? 0;
+  let heldNotInSales = Math.min(held, session.opening_counted_minor ?? held) - sum(held_out_sales.map((sale) => sale.cash_minor));
+  const missingCashIds: string[] = [];
+  for (const id of session.opening_held_order_ids ?? []) {
+    if (held_out_sales.some((sale) => sale.sale_id === id)) continue;
+    const sale = orders.find((order) => order.id === id && order.sessionId === session.id);
+    const cash = sale ? sum(drawerCountedPayments(sale).filter((leg) => leg.method === 'cash').map((leg) => leg.amountMinor)) : 0;
+    heldNotInSales -= cash;
+    if (!cash) missingCashIds.push(id);
+  }
   const draft: Closure = {
     id: session.id,
     session_id: session.id,
@@ -781,6 +822,8 @@ export async function writeClosure({
       // v2's key; the Z shows it when it is not blank.
       ...(session.count_note?.trim() ? { variance_note: session.count_note } : {}),
       payment_methods,
+      ...(held_out_sales.length ? { held_out_sales } : {}),
+      ...(heldNotInSales > 0 ? { held_cash_not_in_sales: { amount_minor: heldNotInSales, order_ids: missingCashIds } } : {}),
       ...(other_currency_parked.length ? { other_currency_parked } : {}),
       // U6 (desk ruling 16 Dec): each discarded parked sale this Z holds money of, and each this session discarded, named; information only, its legs are already in the tenders.
       ...(discarded_parked_sales.length ? { discarded_parked_sales } : {}),

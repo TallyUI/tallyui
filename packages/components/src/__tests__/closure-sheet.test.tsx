@@ -152,6 +152,70 @@ it('omits the card payments to check row without a frozen summary', async () => 
   expect(screen.queryByTestId('closure-terminal-refunds-owed')).toBeNull();
 });
 
+it.each([
+  { blind: false, recorded: true },
+  { blind: true, recorded: true },
+  { blind: false, recorded: false },
+])('11 unbooked shows held cash only when recorded and visible (blind $blind, recorded $recorded)', async ({ blind, recorded }) => {
+  const closure = await closeWithCount(10600);
+  if (recorded) await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+    held_cash_not_in_sales: { amount_minor: 600, order_ids: ['local'] },
+  } });
+  await renderClosure({ blind });
+  if (blind || !recorded) expect(screen.queryByTestId('closure-held-not-in-sales')).toBeNull();
+  else expect(screen.getByTestId('closure-held-not-in-sales').textContent).toBe('Held at opening, not in these sales€6.00');
+});
+
+describe('sales left for the next session', () => {
+  const entry = {
+    sale_id: 'local', store_order_id: '42', amount_minor: 1000, cash_minor: 600, currency: 'EUR',
+    confirmed_by: '7', confirmed_by_name: 'Sam', confirmed_at: '2026-12-21T11:00:00Z',
+  };
+  const heading = 'Sale held out of this close: €10.00 (store order 42)';
+  const reason = 'It could not be added to this session. It is added to the next one.';
+  const cash = '€6.00 of it was paid in cash and is not in the expected amount.';
+
+  it('14 held out shows the sale, reason, confirmer and time', async () => {
+    const closure = await closeWithCount(10600);
+    await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, held_out_sales: [entry] } });
+    await renderClosure({ blind: false });
+    const time = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.confirmed_at));
+    expect(screen.getByTestId('closure-held-out-local').textContent).toBe(heading + reason + cash + 'Confirmed by Sam' + time);
+  });
+
+  it.each([600, 0])('15 held out explains only cash in the drawer (%i minor units)', async (cashMinor) => {
+    const closure = await closeWithCount(10000 + cashMinor);
+    await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, held_out_sales: [{ ...entry, cash_minor: cashMinor }] } });
+    await renderClosure({ blind: false });
+    const block = screen.getByTestId('closure-held-out-local');
+    if (cashMinor) expect(block.textContent).toContain(cash);
+    else expect(block.textContent).not.toContain('of it was paid in cash');
+  });
+
+  it('16 held out remains visible on a blind closure', async () => {
+    const closure = await closeWithCount(10600);
+    await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, held_out_sales: [entry] } });
+    await renderClosure({ blind: true });
+    const block = screen.getByTestId('closure-held-out-local');
+    expect(block.textContent).toContain(heading + reason + cash + 'Confirmed by Sam');
+    expect(screen.queryByTestId('closure-expected-cash')).toBeNull();
+  });
+
+  it.each([true, false])('17 held out uses the id without a name or order and needs a recorded sale (recorded %s)', async (recorded) => {
+    const closure = await closeWithCount(10600);
+    if (recorded) await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, held_out_sales: [{
+      sale_id: 'local', amount_minor: 1000, cash_minor: 600, currency: 'EUR', confirmed_by: '7', confirmed_at: entry.confirmed_at,
+    }] } });
+    await renderClosure({ blind: false });
+    if (!recorded) expect(screen.queryByTestId(/^closure-held-out-/)).toBeNull();
+    else {
+      const block = screen.getByTestId('closure-held-out-local');
+      expect(within(block).getByText('Sale held out of this close: €10.00')).toBeTruthy();
+      expect(block.textContent).toContain('Confirmed by 7');
+    }
+  });
+});
+
 it('VR2: prints frozen refunds owed below the cards to check', async () => {
   const closure = await closeWithCount(10000);
   await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, cards_to_check: { count: 1, amount_minor: 700 }, terminal_refunds_owed: { count: 2, amount_minor: 450 } } });

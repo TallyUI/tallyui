@@ -6224,10 +6224,14 @@ interface OrderCreatePayload {
        `RegisterApprovalRequiredError`, and the cashier asks again. This catches a sale or a movement that landed between
        the approval and the close. A change that lands after the check still reaches the store, which refuses it
        `variance_mismatch`. Decision 7 recovers that.
-     - **When the session is not live** (offline, or its open is not answered yet), the route can't be used. The close
+     - **When the session is not live** (the store has not applied its open), the route can't be used. The close
        then goes with `approvedBy` only, as at contract 2. The till queues a version 3 closure with no `approval`. The
-       store refuses it `register_approval_required`, and decision 7 asks again once the till is live. An offline till
-       can always close.
+       store refuses it `register_approval_required`, and decision 7 asks again once the till is live.
+     - **Correction, 21 Dec 2026 (review of #3052).** This decision said a till that is offline can close with
+       `approvedBy` only, whenever it opened. As built it cannot. `isLiveAtStore` reads whether the store applied the
+       open, not whether the store can be reached now. So a register that opened online and then lost the store is
+       refused a close over the threshold until the store answers. The Front desk does not accept that as the final
+       state: the offline path is the next slice of the order pay work (3c6).
      - **Under the threshold,** an `approval` the app passes is still sent. The store verifies and records it (ADR 0023,
        line 112).
      - **A resumed close** (the stored session is already closed) is not gated again, as today.
@@ -8433,9 +8437,36 @@ interface OrderCreatePayload {
     without cash may still book to the open session.
   - A listed order that is not booked yet is tried again while the session is open and before the closing figures are
     read. If it still cannot be booked, the close is refused (`RegisterPageSaleNotBookedError`): no closure, no
-    closure number and no change to the session. Other waiting sales may have been booked by the same step.
+    closure number and no change to the session. Other waiting sales may have been booked by the same step. The seventh
+    ruling below gives the one way to close without it.
     A listed order the store has cancelled does not block the close. A close done on the server cannot be refused by the
     till: the sale then stays held and is listed at the next opening.
+  - Three additions the Front desk asked for with its approval of #3047 (21 Dec 2026). (1) After five failed tries in a
+    row the refusal names the sale and the way out. A failed try is one booking pass that leaves a listed sale
+    unbooked: at the opening, on the 30 second retry, at a close or when the closing variance is read. The count is kept
+    per session while the app runs. (2) A listed sale that is not in the session's sales, for
+    example one the store cancelled, leaves its cash in the drawer as variance; the closure names that amount and the
+    orders in `breakdowns.held_cash_not_in_sales`. It is information only and enters no other figure. (3) The 30 second
+    retry runs only while a listed sale is still held.
+  - Closing without a sale that will not book (Front desk, 21 Dec 2026, seventh ruling on PR 3, on #3052): "a register
+    nobody can close is never the answer. After 5 failed tries the refusal names the sale and its amount, and a second,
+    separate confirm closes without it." Its conditions: "(1) the confirm shows the sale and the amount before it acts,
+    and if the host has a manager or closure right it is required for this step, the existing one, no new right; (2) the
+    Z says in plain words that one sale of X was held out of this close and why, and records who confirmed and when;
+    (3) the sale stays held, is listed at the next opening and books there, so it is in exactly one Z; (4) no other close
+    path may skip a held sale". As built: `closeSession({ leaveOut })` takes the sales and amounts the cashier saw, and
+    refuses when they are not exactly the ones still held. With a `varianceThreshold` set, an approver is required
+    whatever the count, and `RegisterCount` asks the host's `approve` whenever there is one. Within the threshold the
+    hook takes the approver's id on trust and does not ask for the store's proof, so this close works while the store is
+    unreachable. Over the threshold ADR-082 d5 applies unchanged: once the store has applied the open, the close needs
+    the store's answer and is refused while the store is unreachable (see the correction there). The session keeps
+    `closed_without` and the closure `breakdowns.held_out_sales`: the sale, the store order, the amount and its cash, who
+    confirmed and when. Expected cash is unchanged: float 100.00 with 6.00 held gives expected 100.00, counted 106.00,
+    +6.00 over, and the Z names the 6.00 and the sale. Cash held out this way is not also in `held_cash_not_in_sales`.
+  - A page sale booked at the opening into a session that then ends without a close (`abandoned`, or `superseded` by
+    the store) reaches no Z on the till: the sale keeps that session's id, that session gets no closure, and the next
+    session does not take the sale. The same is true of every till sale in such a session. A sale whose booking had
+    failed is still held, and the next opening lists it.
   - Currency: a session counts one currency. When the host passes `currency`, the held amount and the list take only
     orders in it, and a page sale in another currency stays held, with or without cash, until a session opens in its
     currency. Nothing is converted or added across currencies. Without `currency` every order counts, so a host that
