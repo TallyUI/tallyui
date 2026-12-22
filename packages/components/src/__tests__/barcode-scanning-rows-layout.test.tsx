@@ -192,6 +192,18 @@ describe('BarcodeScanningSettings row layout', () => {
     }
   });
 
+  it('(W1, W2) caps each sound theme row at 336 px only at lg and wider', () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} sound={{
+      values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
+      onChange: vi.fn(), onTest: vi.fn(),
+    }} />);
+    for (const theme of ['classic', 'checkout', 'soft']) {
+      const row = screen.getByTestId(`barcode-sound-theme-${theme}-row`);
+      const tokens = row.getAttribute('data-class')?.split(' ');
+      expect(tokens?.filter((token) => token.includes('max-w-'))).toEqual(['lg:max-w-[336px]']);
+    }
+  });
+
   it('(BR8) Scanning, Sound and Scanner rows use the flat spacing and Scanning uses the section size', () => {
     render(<BarcodeScanningSettings values={values} onChange={vi.fn()}
       sound={{
