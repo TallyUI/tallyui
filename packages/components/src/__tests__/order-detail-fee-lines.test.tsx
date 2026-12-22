@@ -68,6 +68,13 @@ describe('OrderDetail fee lines and optional tax', () => {
     });
   });
 
+  it('(N8) shows the column heads and a single fee without an empty message when there are no products', () => {
+    render(<OrderDetail {...base} lineItems={[]} feeLines={[feeLines[0]]} />);
+    expect(screen.getByTestId('order-detail-items-head')).toBeDefined();
+    expect(screen.getByTestId('order-detail-fee-line-0')).toBeDefined();
+    expect(screen.queryByTestId('order-detail-no-lines')).toBeNull();
+  });
+
   it('(F4) draws fees directly after the column heads without products', () => {
     render(<OrderDetail {...base} lineItems={[]} feeLines={feeLines} />);
     const head = screen.getByTestId('order-detail-items-head');

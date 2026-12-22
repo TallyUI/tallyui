@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import type { SwitchKind, SwitchWarnings } from '@tallyui/pos';
 
 import { useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { Button } from '../ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { Text } from '../ui/text';
@@ -27,6 +29,10 @@ export interface SwitchConfirmProps {
   onCloseRegister?: () => void;
   /** Cashier switch: renders "Print hand-over slip", which calls this. */
   onPrintHandover?: () => void;
+  /** Why the cashier's hand-over slip did not print. Clear before the next print. */
+  handoverPrintError?: string;
+  /** What the switch leaves behind, shown above the warnings for every kind. */
+  summary?: ReactNode;
   /** `'stack'` (default): full-width buttons. `'footer'`: WCPOS v2's `AlertDialogFooter`, a column on a phone
    * (primary, alternative, Cancel) and from `sm` up a row aligned to the end (Cancel, alternative, primary).
    * The footer layout caps the dialog at 420 px wide with 16 px padding and 44 px high buttons. */
@@ -42,7 +48,7 @@ export interface SwitchConfirmProps {
  */
 export function SwitchConfirm({
   kind, warnings, targetName = '', registerName, amount, onConfirm, onCancel, onCloseRegister, onPrintHandover,
-  layout = 'stack',
+  handoverPrintError, summary, layout = 'stack',
 }: SwitchConfirmProps) {
   const t = useT();
   const anyway = warnings.unsentSales > 0;
@@ -73,6 +79,12 @@ export function SwitchConfirm({
     w.code === 'openSession' ? [] : [{ code: w.code, text: w.code === 'partlyPaidSale'
       ? t('switch_confirm.partly_paid') : t(WARNING_KEYS[w.code], { count: 'count' in w ? w.count : 0 }) }],
   );
+  const hasSummary = draws(summary);
+  const printError = kind === 'cashier' && !!handoverPrintError && (
+    <Text testID="switch-confirm-handover-error" role="alert" className="text-destructive">
+      {handoverPrintError}
+    </Text>
+  );
   const closeFirst = kind === 'signOut' && warnings.sessionOpen && !!onCloseRegister;
   const buttonClass = layout === 'footer' ? 'h-11' : 'min-h-14';
   const confirmButton = (
@@ -99,9 +111,10 @@ export function SwitchConfirm({
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
       <DialogContent testID="switch-confirm" className={layout === 'footer' ? 'max-w-[420px] p-4' : undefined}>
         <DialogTitle testID="switch-confirm-title">{title}</DialogTitle>
-        {(layout === 'stack' || !!description || lines.length > 0) && (
+        {(layout === 'stack' || !!description || hasSummary || lines.length > 0) && (
           <DialogBody testID="switch-confirm-body">
             {!!description && <DialogDescription testID="switch-confirm-description">{description}</DialogDescription>}
+            {hasSummary && <View testID="switch-confirm-summary">{summary}</View>}
             {lines.length > 0 && (
               <View testID="switch-confirm-warnings" className="gap-1">
                 {lines.map((line) => (
@@ -109,9 +122,10 @@ export function SwitchConfirm({
                 ))}
               </View>
             )}
-            {layout === 'stack' && <>{confirmButton}{closeButton}{handoverButton}{cancelButton}</>}
+            {layout === 'stack' && <>{printError}{confirmButton}{closeButton}{handoverButton}{cancelButton}</>}
           </DialogBody>
         )}
+        {layout === 'footer' && printError}
         {layout === 'footer' && (
           <View testID="switch-confirm-footer" className="flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
             {cancelButton}{closeFirst ? confirmButton : handoverButton}{closeFirst ? closeButton : confirmButton}

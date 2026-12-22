@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState, type ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrderFilterField } from '@tallyui/core';
@@ -6,7 +6,7 @@ import type { OrderFilterValue } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderFilterBar, type OrderFilterBarProps, type OrderFilterPill } from '../order/order-filter-bar';
 import { rangeLabel } from '../reports/date-range-menu';
-import { renderedClasses, renderedClassName } from './fiber';
+import { renderedClasses, renderedClassName, renderedProp } from './fiber';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 let dimensions = tablet;
@@ -61,13 +61,18 @@ describe('OrderFilterBar', () => {
     }
   });
 
-  it('DP4: picks yesterday from the phone date preset row', () => {
+  it('DP4: drafts yesterday from the phone date preset row and applies it on Done', () => {
     dimensions = { ...tablet, width: 360, height: 640 };
     const onChange = setup({ fields: ['dateRange'] });
     press('order-filter-date');
     const body = within(screen.getByTestId('order-filter-date-body'));
     const row = within(body.getByTestId('order-filter-date-presets'));
     fireEvent.click(row.getByTestId('order-filter-date-yesterday'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId('order-filter-date-popover')).toBeTruthy();
+    expect(row.getByTestId('order-filter-date-yesterday').getAttribute('aria-pressed')).toBe('true');
+    expect(body.getByTestId('order-filter-date-calendar-day-2026-11-10').getAttribute('aria-selected')).toBe('true');
+    press('order-filter-date-done');
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from: '2026-11-10', to: '2026-11-10' } });
     expect(screen.queryByTestId('order-filter-date-popover')).toBeNull();
   });
@@ -223,6 +228,176 @@ describe('OrderFilterBar', () => {
     expect(screen.getByText('No payment methods found')).toBeTruthy();
   });
 
+  const ana = { value: '12', label: 'Ana', secondaryLabel: 'ana@example.com' };
+  const otherAna = { value: '13', label: 'Ana', secondaryLabel: 'other@example.com' };
+
+  it('O1: shows the email under the customer name', () => {
+    setup({ options: { customer: [ana] } });
+    press('order-filter-customer');
+    const row = screen.getByTestId('order-filter-customer-12');
+    const name = within(row).getByText(ana.label);
+    const email = within(row).getByText(ana.secondaryLabel);
+    expect(name.nextElementSibling).toBe(email);
+    expect(renderedClasses(email)).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
+    expect(renderedClasses(email.parentElement!)).toContain('min-w-0');
+    expect(renderedClasses(row)).toContain('min-h-11');
+  });
+
+  it('O2: shows only the picked customer name on the chip', () => {
+    setup({ options: { customer: [ana] }, value: { customerId: ana.value } });
+    expect(screen.getByTestId('order-filter-customer').textContent).toBe(ana.label);
+  });
+
+  it('O3: omits the second line for a missing or empty email', () => {
+    setup({ options: { customer: [{ value: '0', label: 'Guest' }, { ...ana, secondaryLabel: '' }] } });
+    press('order-filter-customer');
+    for (const name of ['Guest', 'Ana']) {
+      const row = screen.getByRole('option', { name });
+      expect(row.textContent).toBe(name);
+      expect(row.querySelector(':empty')).toBeNull();
+    }
+  });
+
+  it('O4: distinguishes customers with the same name by email for screen readers', () => {
+    setup({ options: { customer: [ana, otherAna] } });
+    press('order-filter-customer');
+    for (const { value, secondaryLabel } of [ana, otherAna]) {
+      expect(screen.getByRole('option', { name: `Ana, ${secondaryLabel}` })).toBe(screen.getByTestId(`order-filter-customer-${value}`));
+    }
+  });
+
+  it('O5: matches the email alone in local customer search', () => {
+    setup({ options: { customer: [ana, otherAna] } });
+    press('order-filter-customer');
+    fireEvent.change(screen.getByTestId('order-filter-customer-search'), { target: { value: 'OTHER@' } });
+    expect(screen.getByTestId('order-filter-customer-13')).toBeTruthy();
+    expect(screen.queryByTestId('order-filter-customer-12')).toBeNull();
+  });
+
+  it.each([
+    ['E1', 890, 1], ['E2', 889, 0],
+  ])('%s: notifies the host only within a tenth of the visible height of the end', (_, top, calls) => {
+    const onCustomerEndReached = vi.fn();
+    setup({ onCustomerEndReached });
+    press('order-filter-customer');
+    const list = screen.getByTestId('order-filter-customer-list');
+    Object.defineProperties(list, { scrollHeight: { value: 1000 }, offsetHeight: { value: 100 }, scrollTop: { value: top } });
+    fireEvent.scroll(list);
+    expect(onCustomerEndReached).toHaveBeenCalledTimes(calls);
+  });
+
+  it.each([
+    ['E3', true, 1], ['E4', false, 0],
+  ])('%s: requests another page once for a short list with rows only', (_, rows, calls) => {
+    const onCustomerEndReached = vi.fn();
+    setup({ options: { customer: rows ? [ana] : [] }, onCustomerSearch: vi.fn(), onCustomerEndReached });
+    press('order-filter-customer');
+    const list = screen.getByTestId('order-filter-customer-list');
+    const layout = renderedProp(list, 'onLayout');
+    const resize = renderedProp(list, 'onContentSizeChange');
+    if (typeof layout !== 'function' || typeof resize !== 'function') throw new Error('Missing list size handlers');
+    act(() => {
+      layout({ nativeEvent: { layout: { height: 600 } } });
+      resize(300, 570);
+      resize(300, 570);
+    });
+    if (!rows) fireEvent.scroll(list);
+    expect(onCustomerEndReached).toHaveBeenCalledTimes(calls);
+  });
+
+  it('E5: scrolling to the end without a callback is safe', () => {
+    setup();
+    press('order-filter-customer');
+    expect(() => fireEvent.scroll(screen.getByTestId('order-filter-customer-list'))).not.toThrow();
+  });
+
+  it('P1: requests another page again when the same short list reopens', () => {
+    const onCustomerEndReached = vi.fn();
+    setup({ options: { customer: [ana] }, onCustomerEndReached });
+    for (const calls of [1, 2]) {
+      press('order-filter-customer');
+      const list = screen.getByTestId('order-filter-customer-list');
+      const layout = renderedProp(list, 'onLayout');
+      const resize = renderedProp(list, 'onContentSizeChange');
+      if (typeof layout !== 'function' || typeof resize !== 'function') throw new Error('Missing list size handlers');
+      act(() => {
+        layout({ nativeEvent: { layout: { height: 600 } } });
+        resize(300, 570);
+      });
+      expect(onCustomerEndReached).toHaveBeenCalledTimes(calls);
+      press('order-filter-customer');
+      expect(screen.queryByTestId('order-filter-customer-list')).toBeNull();
+    }
+  });
+
+  it.each([
+    ['P2', false], ['P3', true],
+  ])('%s: ignores the empty list measurements when rows arrive (closed: %s)', (_, closed) => {
+    const onCustomerEndReached = vi.fn();
+    const props: OrderFilterBarProps = {
+      value: {}, onChange: vi.fn(), fields: ['customerId'], timezone: 'Australia/Sydney',
+      onCustomerSearch: vi.fn(), onCustomerEndReached,
+    };
+    const { rerender } = render(<><OrderFilterBar {...props} options={{ customer: [] }} /><PortalHost /></>);
+    press('order-filter-customer');
+    const list = screen.getByTestId('order-filter-customer-list');
+    const layout = renderedProp(list, 'onLayout');
+    const resize = renderedProp(list, 'onContentSizeChange');
+    if (typeof layout !== 'function' || typeof resize !== 'function') throw new Error('Missing list size handlers');
+    act(() => {
+      layout({ nativeEvent: { layout: { height: 100 } } });
+      resize(300, 40);
+    });
+    if (closed) {
+      press('order-filter-customer');
+      expect(screen.queryByTestId('order-filter-customer-list')).toBeNull();
+    }
+    rerender(<><OrderFilterBar {...props} options={{ customer: [ana, otherAna] }} /><PortalHost /></>);
+    expect(onCustomerEndReached).not.toHaveBeenCalled();
+    if (closed) return;
+    const rows = screen.getByTestId('order-filter-customer-list');
+    const rowsLayout = renderedProp(rows, 'onLayout');
+    const rowsResize = renderedProp(rows, 'onContentSizeChange');
+    if (typeof rowsLayout !== 'function' || typeof rowsResize !== 'function') throw new Error('Missing list size handlers');
+    act(() => {
+      rowsLayout({ nativeEvent: { layout: { height: 100 } } });
+      rowsResize(300, 120);
+    });
+    expect(onCustomerEndReached).not.toHaveBeenCalled();
+  });
+
+  it('P4: ignores an end scroll with zero visible height', () => {
+    const onCustomerEndReached = vi.fn();
+    setup({ onCustomerEndReached });
+    press('order-filter-customer');
+    const list = screen.getByTestId('order-filter-customer-list');
+    Object.defineProperties(list, { scrollHeight: { value: 1000 }, offsetHeight: { value: 0 }, scrollTop: { value: 1000 } });
+    fireEvent.scroll(list);
+    expect(onCustomerEndReached).not.toHaveBeenCalled();
+  });
+
+  it('P5: skips paging when rows overflow by more than a tenth of the visible height', () => {
+    const onCustomerEndReached = vi.fn();
+    setup({ onCustomerEndReached });
+    press('order-filter-customer');
+    const list = screen.getByTestId('order-filter-customer-list');
+    const layout = renderedProp(list, 'onLayout');
+    const resize = renderedProp(list, 'onContentSizeChange');
+    if (typeof layout !== 'function' || typeof resize !== 'function') throw new Error('Missing list size handlers');
+    act(() => {
+      layout({ nativeEvent: { layout: { height: 100 } } });
+      resize(300, 111);
+    });
+    expect(onCustomerEndReached).not.toHaveBeenCalled();
+  });
+
+  it('T3: picks the customer ID of the pressed row with an email', () => {
+    const onChange = setup({ options: { customer: [ana, otherAna] } });
+    press('order-filter-customer');
+    press('order-filter-customer-13');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ customerId: otherAna.value });
+  });
+
   it('no checkbox on customer rows', () => {
     setup();
     press('order-filter-customer');
@@ -293,6 +468,27 @@ describe('OrderFilterBar', () => {
 
   const presetKeys = ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth'];
 
+  it('T1: drafts the new day when opened after midnight without a rerender', () => {
+    let at = new Date('2026-11-11T23:59:00+11:00');
+    const onChange = setup({ fields: ['dateRange'], now: () => at });
+    at = new Date('2026-11-12T00:01:00+11:00');
+    press('order-filter-date');
+    expect(screen.getByTestId('order-filter-date-calendar-day-2026-11-12').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('order-filter-date-today').getAttribute('aria-pressed')).toBe('true');
+    press('order-filter-date-done');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from: '2026-11-12', to: '2026-11-12' } });
+  });
+
+  it('T2: applies Today once on Done after switching from Yesterday', () => {
+    const onChange = setup({ fields: ['dateRange'] });
+    press('order-filter-date');
+    press('order-filter-date-yesterday');
+    press('order-filter-date-today');
+    expect(onChange).not.toHaveBeenCalled();
+    press('order-filter-date-done');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from: '2026-11-11', to: '2026-11-11' } });
+  });
+
   it('shows the six date preset buttons in order', () => {
     setup();
     press('order-filter-date');
@@ -303,16 +499,65 @@ describe('OrderFilterBar', () => {
     expect(buttons.map((button) => button.textContent)).toEqual(['Today', 'Yesterday', 'This Week', 'Last Week', 'This Month', 'Last Month']);
   });
 
+  it('D1: marks the draft preset and shows its range without applying or closing', () => {
+    const onChange = setup();
+    press('order-filter-date');
+    press('order-filter-date-lastMonth');
+    expect(onChange).not.toHaveBeenCalled();
+    const popover = within(screen.getByTestId('order-filter-date-popover'));
+    expect(popover.getByTestId('order-filter-date-lastMonth').getAttribute('aria-pressed')).toBe('true');
+    expect(popover.getByTestId('order-filter-date-today').getAttribute('aria-pressed')).toBe('false');
+    for (const day of ['01', '15', '31']) {
+      expect(popover.getByTestId(`order-filter-date-calendar-day-2026-10-${day}`).getAttribute('aria-selected')).toBe('true');
+    }
+  });
+
   it.each([
     ['lastWeek', '2026-11-02', '2026-11-08'],
     ['thisMonth', '2026-11-01', '2026-11-11'],
     ['today', '2026-11-11', '2026-11-11'],
-  ])('immediately applies %s and closes the date popover', (key, from, to) => {
+  ])('D2: Done applies %s once and closes the date popover', (key, from, to) => {
     const onChange = setup();
     press('order-filter-date');
     press(`order-filter-date-${key}`);
+    expect(onChange).not.toHaveBeenCalled();
+    press('order-filter-date-done');
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from, to } });
     expect(screen.queryByTestId('order-filter-date-popover')).toBeNull();
+  });
+
+  it('D3: closing without Done discards the preset and reopens on the value', () => {
+    const onChange = setup({ value: { dateRange: { from: '2026-11-10', to: '2026-11-10' } } });
+    press('order-filter-date');
+    press('order-filter-date-lastWeek');
+    press('order-filter-date');
+    expect(screen.queryByTestId('order-filter-date-popover')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    press('order-filter-date');
+    expect(screen.getByTestId('order-filter-date-yesterday').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('order-filter-date-calendar-day-2026-11-10').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it.each([['2026-11-04', ''], ['2026-11-10', 'yesterday']])('D4: picking %s replaces the preset', (day, selected) => {
+    const onChange = setup();
+    press('order-filter-date');
+    press('order-filter-date-lastWeek');
+    press(`order-filter-date-calendar-day-${day}`);
+    for (const key of presetKeys) {
+      expect(screen.getByTestId(`order-filter-date-${key}`).getAttribute('aria-pressed')).toBe(String(key === selected));
+    }
+    press('order-filter-date-done');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from: day, to: day } });
+  });
+
+  it('D5: starts on Today with no date set and applies it on Done', () => {
+    const onChange = setup();
+    press('order-filter-date');
+    expect(screen.getByTestId('order-filter-date-today').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('order-filter-date-calendar-day-2026-11-11').getAttribute('aria-selected')).toBe('true');
+    expect(onChange).not.toHaveBeenCalled();
+    press('order-filter-date-done');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from: '2026-11-11', to: '2026-11-11' } });
   });
 
   it.each([
