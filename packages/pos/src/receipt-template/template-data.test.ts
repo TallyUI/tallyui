@@ -34,6 +34,13 @@ const withPayments = (payments: ReceiptData['payments']) => ({ ...sale(), paymen
 const withTax = (totals: Partial<ReceiptData['totals']>) => { const receipt = sale(); return { ...receipt, totals: { ...receipt.totals, ...totals } }; };
 const rate = (label: string, amountMinor: number) => ({ label, ratePpm: 100000, amountMinor });
 
+it('K6: each template line carries its SKU or an empty string', () => {
+  const receipt = sale();
+  expect(receiptTemplateData(receipt).lines[0]!.sku).toBe('');
+  const item = { ...receipt.lineItems[0]!, sku: 'ESP' };
+  expect(receiptTemplateData({ ...receipt, lineItems: [item] }).lines[0]!.sku).toBe('ESP');
+});
+
 it('formats the date with the requested locale, the device fallback or a custom formatter', () => {
   const receipt = sale();
   const date = new Date(receipt.header.date);
