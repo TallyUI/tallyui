@@ -39,5 +39,9 @@ it.each([
   if (id === 'S1') {
     rerender(<Receipt receipt={buildReceiptDataFromPosOrder(finalizeOrder(order), { storeName: 'Shop' })} actions={false} />);
     expectRows();
+    rerender(<Receipt order={order} store={{ name: 'Shop' }} cashier="Alex" registerId="front" actions={false} itemLayout="columns" />);
+    const regular = screen.getByTestId('receipt-item-0').nextElementSibling;
+    expect(regular?.textContent).toBe(`Regular price: ${money(1000)}`);
+    expect(regular?.nextElementSibling?.textContent).toBe(`Savings: −${money(400)}`);
   }
 });
