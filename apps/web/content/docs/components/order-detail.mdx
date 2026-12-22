@@ -31,6 +31,8 @@ Rows follow WCPOS v2's order view: Subtotal, Discount, Shipping, Fees, Tax and i
 
 Renders a scrollable detail view for a single order, including a status badge, itemised line items, and totals breakdown. Use the slot props to inject customer info, payment details, or action buttons.
 
+When both `lineItems` and `feeLines` have no entries, the Items section shows “No line items.” in place of the column headings, even if a `fees` total is present.
+
 The actions row is pinned below the scroll and is drawn only when at least one of `onSync`, `onReceipt`, `onReopen`, `onRefund`, `onDelete`, `onClose` or `actions` is passed. As in WCPOS v2, Delete and Refund come first on the left, then Sync, with Close, Receipt and Re-open on the right. A host button of its own, such as an Invoice, goes in `actions`: it is drawn after Receipt and before Re-open, so Re-open stays last. Give host buttons `variant="outline"` so Re-open stays the one primary button; they are placed straight into the group with no wrapper, so they share its spacing and wrap one by one, and an array of them needs keys.
 
 ## View and JSON tabs

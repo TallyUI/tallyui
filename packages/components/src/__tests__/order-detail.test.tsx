@@ -18,8 +18,8 @@ const dimensions = vi.hoisted(() => ({ width: 1280, height: 800, scale: 1, fontS
 
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
-  const withClass = (Base: ElementType) => forwardRef((props: { className?: string }, ref) =>
-    <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  const withClass = (Base: ElementType) => forwardRef((props: { className?: string; numberOfLines?: number }, ref) =>
+    <Base ref={ref} {...props} dataSet={{ class: props.className, lines: props.numberOfLines }} />);
   return { ...rn, Text: withClass(rn.Text), View: withClass(rn.View), useWindowDimensions: () => dimensions };
 });
 
@@ -113,6 +113,35 @@ describe('OrderDetail', () => {
     { label: 'US 10%', amount: '$9.20' },
     { label: 'US AL 2%', amount: '$2.02' },
   ];
+
+  it.each([
+    { scenario: '(N1) without products or fee lines', props: {} },
+    { scenario: '(N2) with only a fees total', props: { feeLines: [], fees: '$1.50' } },
+  ])('shows the empty Items message $scenario', ({ props }) => {
+    render(<OrderDetail {...base} lineItems={[]} {...props} />);
+    const items = within(screen.getByTestId('order-detail-items'));
+    expect(items.getByText('Items')).toBeDefined();
+    expect(items.getByTestId('order-detail-no-lines').textContent).toBe('No line items.');
+    expect(screen.queryByTestId('order-detail-items-head')).toBeNull();
+  });
+
+  it('(N3) shows the column heads and no empty message for one product', () => {
+    render(<OrderDetail {...base} />);
+    expect(screen.getByTestId('order-detail-items-head')).toBeDefined();
+    expect(screen.queryByTestId('order-detail-no-lines')).toBeNull();
+  });
+
+  it('(N4) limits the product name to two lines', () => {
+    render(<OrderDetail {...base} />);
+    expect(screen.getByText('Widget').dataset.lines).toBe('2');
+  });
+
+  it('(N7) uses the catalogue for the empty Items message', () => {
+    render(<I18nProvider locale="en" resources={{ en: { 'order_detail.no_line_items': 'Nothing here.' } }}>
+      <OrderDetail {...base} lineItems={[]} />
+    </I18nProvider>);
+    expect(screen.getByTestId('order-detail-no-lines').textContent).toBe('Nothing here.');
+  });
 
   it('(IT1) heads the items with Qty, Item and Total, and no Price head when no line has a unit price', () => {
     render(<OrderDetail {...base} />);
@@ -366,13 +395,15 @@ describe('OrderDetail', () => {
     const meta = screen.getByTestId('order-detail-meta');
     expect(meta.textContent).toBe(storeMetaText);
     const metaClasses = meta.dataset.class?.split(' ');
-    expect(metaClasses).toContain('text-xs');
+    expect(metaClasses).toContain('text-sm');
+    expect(metaClasses).not.toContain('text-xs');
     expect(metaClasses).toContain('text-muted-foreground');
     const emphasis = screen.getByTestId('order-detail-meta-emphasis');
     expect(emphasis.textContent).toBe('AL 12345 Store');
     const emphasisClasses = emphasis.dataset.class?.split(' ');
     expect(emphasisClasses).toContain('text-foreground');
     expect(emphasisClasses).toContain('text-base');
+    expect(emphasisClasses).toContain('font-medium');
     expect(emphasisClasses).not.toContain('text-xs');
     expect(emphasisClasses).not.toContain('text-sm');
   });
@@ -387,6 +418,12 @@ describe('OrderDetail', () => {
     </I18nProvider>);
     expect(screen.getByTestId('order-detail-meta').textContent).toBe('A / B / C');
     expect(screen.getByTestId('order-detail-meta-emphasis').textContent).toBe('B');
+  });
+  it('(N6) lets the accessory wrap without adding a gap after the separator', () => {
+    render(<OrderDetail {...base} meta={storeMeta} metaAccessory={badge} />);
+    const classes = screen.getByTestId('order-detail-meta-row').dataset.class?.split(' ');
+    expect(classes).toContain('flex-wrap');
+    expect(classes?.some(name => name.startsWith('gap-'))).toBe(false);
   });
   it('places the accessory in the row and ends the meta text with a separator before it, as v2', () => {
     render(<OrderDetail {...base} meta={storeMeta} metaAccessory={badge} />);

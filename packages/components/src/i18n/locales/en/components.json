@@ -482,6 +482,7 @@
 	"order_detail.exemption_reason": "Exemption reason",
 	"order_detail.fees": "Fees",
 	"order_detail.items": "Items",
+	"order_detail.no_line_items": "No line items.",
 	"order_detail.not_sent": "Kept on this till; not sent to the store.",
 	"order_detail.taxable": "Taxable",
 	"order_detail.totals": "Totals",
