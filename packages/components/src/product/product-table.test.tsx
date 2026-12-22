@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { Text } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import { ConnectorProvider } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ProductTable, type ProductTableProps } from './product-table';
@@ -204,13 +205,6 @@ describe('ProductTable', () => {
     expect(rowIds()).toEqual(['product-row-1', 'product-row-2']);
   });
 
-  it('renders the empty state without the table or headers', () => {
-    render(table({ items: [], emptyState: <Text>No products</Text> }));
-    expect(screen.getByText('No products')).toBeDefined();
-    expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
-  });
-
   it('FP1: places the filters before the first column header by default', () => {
     render(table({ filterSlot: <Text testID="filters">Filters</Text> }));
     const filters = screen.getByTestId('filters');
@@ -253,8 +247,9 @@ describe('ProductTable', () => {
     render(table({ items: [], emptyState: <Text testID="empty">No products</Text>, filterPlacement: 'belowHeader',
       filterSlot: <Text testID="filters">Filters</Text> }));
     expect(screen.getByTestId('filters')).toBeTruthy();
-    expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
+    const headers = screen.getAllByRole('columnheader');
     const filters = screen.getByTestId('filters');
+    expect(headers[headers.length - 1].compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(filters.compareDocumentPosition(screen.getByTestId('empty')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -273,6 +268,91 @@ describe('ProductTable', () => {
       columns={[{ id: 'id', header: 'ID', render: (doc) => <Text>{doc.id}</Text> }]} />);
     expect(screen.queryAllByTestId(/^product-row-/).length).toBeLessThan(200);
     expect(screen.getByTestId('product-row-p0')).toBeDefined();
+  });
+});
+
+describe('ProductTable empty state', () => {
+  const emptyState = <Text>No products</Text>;
+
+  it('T1: draws the empty state inside the table after the last column header', () => {
+    render(table({ items: [], emptyState }));
+    const grid = within(screen.getByRole('table'));
+    const headers = grid.getAllByRole('columnheader');
+    expect(headers).toHaveLength(6);
+    const body = grid.getByTestId('product-table-empty');
+    expect(body.getAttribute('role')).toBe('rowgroup');
+    const row = within(body).getByRole('row');
+    const cell = within(row).getByRole('cell');
+    const message = within(cell).getByText('No products');
+    expect(headers[headers.length - 1].compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const view of [body, row, cell]) expect(renderedClassName(view)?.split(' ')).toContain('flex-1');
+    expect(renderedClassName(row)?.split(' ')).toContain('flex-row');
+  });
+
+  it('T2: keeps the sorted header, arrow and sort action with no rows', () => {
+    const onSortChange = vi.fn();
+    render(table({ items: [], emptyState, sort: { field: 'name', dir: 'asc' }, onSortChange }));
+    const head = screen.getByTestId('product-table-head-name');
+    expect(head.getAttribute('aria-sort')).toBe('ascending');
+    const arrow = within(head).getByTestId('product-table-sort-name-asc');
+    expect(arrow.querySelector('svg')?.innerHTML).toBe(glyph(ChevronUpIcon));
+    fireEvent.click(within(head).getByRole('button'));
+    expect(onSortChange).toHaveBeenCalledWith({ field: 'name', dir: 'desc' });
+  });
+
+  it('T3: keeps the headers above the empty state when all products are hidden as unsellable', () => {
+    render(table({ items: [{ ...items[0], status: 'draft' }], emptyState }));
+    const grid = within(screen.getByRole('table'));
+    const headers = grid.getAllByRole('columnheader');
+    expect(headers).toHaveLength(6);
+    const message = within(grid.getByTestId('product-table-empty')).getByText('No products');
+    expect(headers[headers.length - 1].compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId('product-row-1')).toBeNull();
+  });
+
+  it.each([undefined, false, ''])('T4: keeps only the headers for emptyState %j', (value) => {
+    render(table({ items: [], emptyState: value }));
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6);
+    expect(screen.queryByTestId('product-table-empty')).toBeNull();
+    expect(screen.getAllByRole('rowgroup')).toHaveLength(1);
+  });
+
+  it('T5: keeps the belowHeader filter in place with its state as rows disappear and return', () => {
+    function Filter() {
+      const [active, setActive] = useState(false);
+      return <Pressable onPress={() => setActive(true)}><Text>{active ? 'Active' : 'Filters'}</Text></Pressable>;
+    }
+    const props = { emptyState, filterPlacement: 'belowHeader' as const, filterSlot: <Filter /> };
+    const { rerender } = render(table(props));
+    fireEvent.click(screen.getByText('Filters'));
+    rerender(table({ ...props, items: [] }));
+    const grid = within(screen.getByRole('table'));
+    const headers = grid.getAllByRole('columnheader');
+    const filter = grid.getByText('Active');
+    expect(headers[headers.length - 1].compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(filter.compareDocumentPosition(grid.getByText('No products')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    rerender(table(props));
+    expect(screen.getByText('Active')).toBeDefined();
+    expect(screen.getByTestId('product-row-1')).toBeDefined();
+  });
+
+  it('T6: draws top filters before the headers and empty state', () => {
+    render(table({ items: [], emptyState, filterPlacement: 'top', filterSlot: <Text>Filters</Text> }));
+    const headers = screen.getAllByRole('columnheader');
+    expect(screen.getByText('Filters').compareDocumentPosition(headers[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(headers[headers.length - 1].compareDocumentPosition(screen.getByText('No products')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each(['list', 'auto'] as const)('T7: %s keeps belowHeader filters above the empty state without headers on a phone', (layout) => {
+    render(table({ testID: 'products', items: [], layout, emptyState, filterPlacement: 'belowHeader', filterSlot: <Text>Filters</Text> }));
+    if (layout === 'auto') {
+      const root = screen.getByTestId('products') as HTMLElement & { __reactLayoutHandler: (event: unknown) => void };
+      act(() => root.__reactLayoutHandler({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } } }));
+    }
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('columnheader')).toBeNull();
+    expect(screen.queryByTestId('product-table-list')).toBeNull();
+    expect(screen.getByText('Filters').compareDocumentPosition(screen.getByText('No products')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

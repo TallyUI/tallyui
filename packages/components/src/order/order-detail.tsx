@@ -17,6 +17,8 @@ export interface OrderDetailLineItem {
   total: string;
   /** The line's SKU, in a chip under the name. */
   sku?: string;
+  /** The chosen option values, e.g. a variation's 'Large' and 'Red', after the SKU chip in the line's sub-line. */
+  options?: readonly string[];
   /** Formatted unit price, drawn muted in the Price column; on a phone (window under 768 x 480) in the line's sub-line instead. */
   unitPrice?: string;
   /** Formatted original unit price before the line's discount, drawn struck through and muted beside `unitPrice`: above it in the
@@ -25,6 +27,12 @@ export interface OrderDetailLineItem {
   originalUnitPrice?: string;
   /** The product image, in a 28 px muted thumbnail box beside the name. */
   imageUrl?: string;
+}
+
+export interface OrderDetailFeeLine {
+  name: string;
+  amount: string;
+  taxable?: boolean;
 }
 
 /** One tax rate's share, drawn indented under the Tax row (v2: "US 10%  $9.20"). */
@@ -43,8 +51,10 @@ export interface OrderDetailProps extends Omit<ViewProps, 'children'>, Omit<Orde
   showOrderNumber?: boolean;
   status: OrderStatus;
   lineItems: OrderDetailLineItem[];
+  feeLines?: OrderDetailFeeLine[];
   subtotal: string;
-  tax: string;
+  /** Formatted tax amount. Omit to hide the row for an order that carries no tax. */
+  tax?: string;
   total: string;
   /** The line under the header, v2's "when · store · cashier"; empty parts are dropped; an { emphasis: true } part draws in the foreground colour. */
   meta?: ReadonlyArray<OrderDetailMetaPart>;
@@ -76,6 +86,7 @@ export function OrderDetail({
   showOrderNumber = true,
   status,
   lineItems,
+  feeLines,
   subtotal,
   tax,
   total,
@@ -109,11 +120,11 @@ export function OrderDetail({
   const phone = useIsPhone();
   const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
   const separator = t('common.detail_separator');
-  // As in WCPOS v2, the emphasized store name is 14 px (text-base) and in the foreground. It stays nested to share the meta line's baseline.
+  // As in WCPOS v2, the 14 px medium store name shares the 13 px meta line's baseline. The badge can wrap after the separator.
   const metaLine = parts?.length ? (
-    <Text testID="order-detail-meta" className="text-xs text-muted-foreground">
+    <Text testID="order-detail-meta" className="min-w-0 text-sm text-muted-foreground">
       {parts.map((part, index) => [index ? separator : '', typeof part === 'string' ? part : part.emphasis
-        ? <Text key={index} testID="order-detail-meta-emphasis" className="text-base text-foreground">{part.text}</Text> : part.text])}
+        ? <Text key={index} testID="order-detail-meta-emphasis" className="text-base font-medium text-foreground">{part.text}</Text> : part.text])}
       {/* v2 view.tsx:63: a trailing separator leads into the accessory. */}
       {draws(metaAccessory) ? separator : null}
     </Text>
@@ -127,37 +138,44 @@ export function OrderDetail({
           <OrderStatusBadge testID="order-detail-status" status={status} />
         </View>
         {draws(metaAccessory) ? (
-          <View testID="order-detail-meta-row" className="flex-row items-center gap-2">{metaLine}{metaAccessory}</View>
+          <View testID="order-detail-meta-row" className="flex-row flex-wrap items-center">{metaLine}{metaAccessory}</View>
         ) : metaLine}
 
         {draws(customerSlot) ? <View>{customerSlot}</View> : null}
 
         <View testID="order-detail-items" className="-mx-4 border-t border-border px-4 pt-3">
           <Text className="text-base font-semibold text-foreground">{t('order_detail.items')}</Text>
-          <View testID="order-detail-items-head" role="row" className="-mx-4 mt-2 flex-row border-b border-border px-4 pb-2">
-            <View role="columnheader" className="w-10">
-              <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_qty')}</Text>
+          {lineItems.length === 0 && !feeLines?.length ? (
+            <View testID="order-detail-no-lines" className="flex-row flex-wrap items-center gap-2 py-2">
+              <Text className="text-base text-muted-foreground">{t('order_detail.no_line_items')}</Text>
             </View>
-            <View role="columnheader" className="min-w-0 flex-1 px-2">
-              <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_item')}</Text>
-            </View>
-            {showPrice && !phone ? (
-              <View role="columnheader" className="w-20 items-end">
-                <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_price')}</Text>
+          ) : (
+            <View testID="order-detail-items-head" role="row" className="-mx-4 mt-2 flex-row border-b border-border px-4 pb-2">
+              <View role="columnheader" className="w-10">
+                <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_qty')}</Text>
               </View>
-            ) : null}
-            <View role="columnheader" className="w-20 items-end">
-              <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_total')}</Text>
+              <View role="columnheader" className="min-w-0 flex-1 px-2">
+                <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_item')}</Text>
+              </View>
+              {showPrice && !phone ? (
+                <View role="columnheader" className="w-20 items-end">
+                  <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_price')}</Text>
+                </View>
+              ) : null}
+              <View role="columnheader" className="w-20 items-end">
+                <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground" numberOfLines={1}>{t('order_detail.col_total')}</Text>
+              </View>
             </View>
-          </View>
+          )}
           {lineItems.map((item, i) => {
+            const options = item.options?.filter(value => value !== '');
             const original = item.unitPrice && item.originalUnitPrice && item.originalUnitPrice !== item.unitPrice ? item.originalUnitPrice : undefined;
             const struck = original ? (
               <Text testID={`order-detail-line-original-price-${i}`} className="text-xs tabular-nums text-muted-foreground/70 line-through">{original}</Text>
             ) : null;
             return (
             <View key={i} testID={`order-detail-line-${i}`}
-              className={cn('flex-row items-center py-2.5', i < lineItems.length - 1 && 'border-b border-border/60')}>
+              className={cn('flex-row items-center py-2.5', (i < lineItems.length - 1 || feeLines?.length) && 'border-b border-border/60')}>
               <View className="w-10">
                 <Text className="text-sm text-foreground">{item.quantity}</Text>
               </View>
@@ -169,14 +187,17 @@ export function OrderDetail({
                   ) : null}
                 </View>
                 <View className="min-w-0 flex-1 items-start gap-1">
-                  <Text className="text-base font-medium text-foreground">{item.name}</Text>
-                  {item.sku || (phone && item.unitPrice) ? (
+                  <Text className="text-base font-medium text-foreground" numberOfLines={2}>{item.name}</Text>
+                  {item.sku || options?.length || (phone && item.unitPrice) ? (
                     <View testID={`order-detail-line-sub-${i}`} className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
                       {item.sku ? (
                         <View testID={`order-detail-line-sku-${i}`} className="rounded bg-primary/10 px-1.5 py-0.5">
                           <Text className="text-xs font-medium text-primary">{item.sku}</Text>
                         </View>
                       ) : null}
+                      {options?.map((value, n) => (
+                        <Text key={n} testID={`order-detail-line-option-${i}-${n}`} className="text-xs font-medium text-foreground/80">{value}</Text>
+                      ))}
                       {phone && item.unitPrice ? (
                         <Text testID={`order-detail-line-price-${i}`} className="text-xs tabular-nums text-muted-foreground">
                           {item.unitPrice}{struck ? ' · ' : null}{struck}
@@ -200,6 +221,27 @@ export function OrderDetail({
             </View>
             );
           })}
+          {feeLines?.map((fee, i) => (
+            <View key={i} testID={`order-detail-fee-line-${i}`}
+              className={cn('flex-row items-center py-2.5', i < feeLines.length - 1 && 'border-b border-border/60')}>
+              <View className="w-10" />
+              <View className="min-w-0 flex-1 flex-row items-center gap-2 px-2">
+                <View aria-hidden className="h-7 w-7 items-center justify-center rounded bg-primary/10">
+                  <Text className="text-base font-semibold text-primary">+</Text>
+                </View>
+                <View className="min-w-0 flex-1 items-start gap-1">
+                  <Text className="text-base font-medium text-foreground">{fee.name || t('order_detail.fees')}</Text>
+                  <Text className="text-xs text-muted-foreground">
+                    {t('order_detail.fees')}{fee.taxable ? separator + t('order_detail.taxable') : null}
+                  </Text>
+                </View>
+              </View>
+              {showPrice && !phone ? <View className="w-20 items-end" /> : null}
+              <View className="w-20 items-end">
+                <Text className="text-base font-bold text-foreground">{fee.amount}</Text>
+              </View>
+            </View>
+          ))}
         </View>
 
         <View testID="order-detail-totals" className="-mx-4 gap-2 border-t border-border px-4 pt-3">
@@ -237,10 +279,12 @@ export function OrderDetail({
               <Text className="text-base tabular-nums text-foreground">{fees}</Text>
             </View>
           ) : null}
-          <View className="flex-row items-center justify-between">
-            <Text className="text-base text-muted-foreground">{t('common.tax')}</Text>
-            <Text className="text-base tabular-nums text-foreground">{tax}</Text>
-          </View>
+          {tax !== undefined ? (
+            <View testID="order-detail-tax" className="flex-row items-center justify-between">
+              <Text className="text-base text-muted-foreground">{t('common.tax')}</Text>
+              <Text className="text-base tabular-nums text-foreground">{tax}</Text>
+            </View>
+          ) : null}
           {taxLines?.map((line, i) => (
             <View key={i} testID={`order-detail-tax-line-${i}`} className="flex-row items-center justify-between pl-3">
               <Text className="text-xs text-muted-foreground">{line.label}</Text>

@@ -26,6 +26,7 @@ Renders a horizontal row with a text label and optional description on the left,
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `label` | `string` | required | Primary text label |
+| `labelMark` | `ReactNode` | --- | A short, non-interactive mark hung under the label, such as "Saved". It takes up no height, so use it on a row without a `description`, which it would cover. A value that draws nothing leaves no box |
 | `description` | `string` | --- | Secondary description text below the label |
 | `action` | `ReactNode` | --- | Widget rendered on the right side (switch, button, etc.); a value that draws nothing (an empty array or fragment, a boolean, `''`, `0`) leaves no box |
 | `className` | `string` | --- | Override container styles |
