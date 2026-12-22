@@ -363,6 +363,8 @@ describe('PrinterForm autosave', () => {
     update({}, 'visible');
     expect(screen.getByTestId('printer-form-close').getAttribute('aria-disabled')).not.toBe('true');
     if (result !== null) expect(error()).toBe('Busy');
+    await act(async () => { press('close'); });
+    expect(onCancel).toHaveBeenCalledOnce();
   });
 
   it('L3: shows results and enables Find Printers after a search settles while hidden', async () => {

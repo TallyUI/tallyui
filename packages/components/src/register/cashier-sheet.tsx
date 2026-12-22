@@ -3,6 +3,7 @@ import { useFormatMoney } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 
 import { useT } from '../i18n';
+import { useIsPhone } from '../lib/use-is-phone';
 import { PressVeil } from '../product/press-veil';
 import { AGE_TICK_MS, useNowMs } from '../sale/open-sale-text';
 import { Avatar, avatarInitials } from '../ui/avatar';
@@ -156,16 +157,19 @@ export function CashierSheet({ cashier, description, signedInAt, salesToday, onS
 /** v2's `PropertyRow` key · value · verb line (property-row/index.tsx) for the Store and Register rows (user-sheet.tsx:436-475, :724-753). */
 function PlaceRow({ id, label, place, paying }: { id: 'store' | 'register'; label: string; place: CashierSheetPlace; paying: boolean }) {
   const t = useT();
+  const phone = useIsPhone();
+  const held = !!place.heldReason && !paying && <Text testID={`cashier-sheet-${id}-held`} className="text-sm text-muted-foreground">{place.heldReason}</Text>;
   return (
     <View testID={`cashier-sheet-${id}`} className="py-2">
-      <View className="min-h-11 flex-row items-center gap-3">
-        <Text className="w-32 shrink-0 text-sm text-muted-foreground">{label}</Text>
-        <Text className="min-w-0 flex-1" numberOfLines={1}>{place.name}</Text>
-        {place.onSwitch && <Button variant="link" size="sm" testID={`cashier-sheet-${id}-switch`} disabled={!!place.disabled || paying || !!place.heldReason} onPress={place.onSwitch}>
+      <View className={phone ? 'flex-col gap-1' : 'min-h-11 flex-row items-center gap-3'}>
+        <Text className={cn(!phone && 'w-32 shrink-0', 'text-sm text-muted-foreground')}>{label}</Text>
+        {phone && place.onSwitch && held}
+        <Text className={phone ? undefined : 'min-w-0 flex-1'} numberOfLines={phone ? undefined : 1}>{place.name}</Text>
+        {place.onSwitch && <Button variant="link" size="sm" className={phone ? 'self-start px-0' : undefined} testID={`cashier-sheet-${id}-switch`} disabled={!!place.disabled || paying || !!place.heldReason} onPress={place.onSwitch}>
           <Text>{t('cashier_sheet.switch')}</Text>
         </Button>}
       </View>
-      {!!place.heldReason && !paying && <Text testID={`cashier-sheet-${id}-held`} className="text-sm text-muted-foreground">{place.heldReason}</Text>}
+      {!phone && held}
     </View>
   );
 }

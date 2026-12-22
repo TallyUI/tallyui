@@ -27,19 +27,20 @@ export interface EncodeEscPosOptions extends ReceiptTemplateOptions {
   language?: PrinterLanguage;
 }
 
-/** Breaks at spaces; a word wider than `width` is split. Always at least one line. */
+/** Breaks at spaces; a word wider than `width` is split. Always at least one line. A width below 1 counts as 1. */
 export function wrapText(text: string, width: number): string[] {
+  const room = Math.max(1, width);
   const lines: string[] = [];
   let line = '';
   for (let word of text.split(' ').filter(Boolean)) {
-    while (word.length > width) {
+    while (word.length > room) {
       if (line) lines.push(line);
       line = '';
-      lines.push(word.slice(0, width));
-      word = word.slice(width);
+      lines.push(word.slice(0, room));
+      word = word.slice(room);
     }
     if (!line) line = word;
-    else if (line.length + 1 + word.length <= width) line += ` ${word}`;
+    else if (line.length + 1 + word.length <= room) line += ` ${word}`;
     else {
       lines.push(line);
       line = word;
@@ -99,6 +100,7 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   for (const line of data.lines) {
     print(block(line.name));
     for (const option of line.options) print(block(option.text, '  '));
+    if (line.sku) print(block(`SKU: ${line.sku}`, '  '));
     pair(line.detail, line.amount, '  ');
     for (const discount of line.discounts) pair(discount.label, discount.amount, '  ');
   }

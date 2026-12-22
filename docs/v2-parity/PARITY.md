@@ -92,21 +92,21 @@ Motion clips are GIFs of a Playwright video:
 
 ## Scoreboard
 
-There are 32 screen sections and 5 motion rows. The counts are per app.
+There are 33 screen sections and 5 motion rows. The counts are per app.
 
 | App | match | done | disputed | close | gap | missing | not reachable |
 |---|---|---|---|---|---|---|---|
-| Tally Woo | 0 | 0 | 0 | 3 | 27 | 2 | 5 |
-| medusapos | 1 | 29 | 5 | 1 | 0 | 1 | 0 |
-| vendurepos | 1 | 0 | 0 | 19 | 14 | 3 | 0 |
+| Tally Woo | 0 | 0 | 0 | 3 | 28 | 2 | 5 |
+| medusapos | 1 | 29 | 5 | 1 | 1 | 1 | 0 |
+| vendurepos | 1 | 0 | 0 | 19 | 15 | 3 | 0 |
 
 Open rows (neither `match` nor `done`), by kind:
 
 | App | feature | visual | motion | open in all |
 |---|---|---|---|---|
-| Tally Woo | 27 | 5 | 5 | 37 |
-| medusapos | 6 | 1 | 0 | 7 |
-| vendurepos | 19 | 12 | 5 | 36 |
+| Tally Woo | 27 | 6 | 5 | 38 |
+| medusapos | 6 | 2 | 0 | 8 |
+| vendurepos | 19 | 13 | 5 | 37 |
 
 Recounted from the rows on 2026-12-20 (1780d1f50): the tables above had
 left out the Partial terminal capture section, one `missing` feature row
@@ -121,19 +121,22 @@ same day, since v2 does not apply the price as you type. The check read the code
 not show how the motion rows look. The screenshots and clips below, and the
 text under each table, are from before it.
 
-Open rows by owner, recounted on 2026-12-20:
+On 2026-12-22 the section [Menus and pickers on a phone](#menus-and-pickers-on-a-phone)
+was added: one open shared row per app. The counts above and below include it.
+
+Open rows by owner, recounted on 2026-12-20, with that section added:
 
 | App | host | shared | open in all |
 |---|---|---|---|
-| Tally Woo | 28 | 9 | 37 |
-| medusapos | 5 | 2 | 7 |
-| vendurepos | 33 | 3 | 36 |
-| All | 66 | 14 | 80 |
+| Tally Woo | 28 | 10 | 38 |
+| medusapos | 5 | 3 | 8 |
+| vendurepos | 33 | 4 | 37 |
+| All | 66 | 17 | 83 |
 
-Of the 14 shared rows, 7 are held since 2026-12-20: the decimal quantity
+Of the 17 shared rows, 7 are held since 2026-12-20: the decimal quantity
 keypad, picking a customer offline, the store's own open orders, the three
 partial terminal capture rows, and writing a cancelled payment back to the
-Woo store. The other 7 can be built.
+Woo store. The other 10 can be built.
 
 Re-checked against main on 2026-12-19 (856fc9ea1), from the code, not the row
 text: 44 open rows whose shared part is now done on main name the app as
@@ -338,6 +341,25 @@ re-read from `sale-phone.jpg`, 19 Dec 2026).
 
 **Closes it:** PLAN unit 4 (Scale) is merged. One bottom-tab layout in the
 shared shell is done (#961; `POSLayout tabBar="bottom"`, demo `apps/demo/app/pos/phone-sale.tsx`).
+
+## Menus and pickers on a phone
+
+**v2:** on a phone, every menu, select, combobox and popover on a trigger opens as a
+bottom sheet: full width, rounded top corners, the screen dimmed behind it. A press
+outside, Escape, Android's back button or a pick closes it. On a wider screen it stays
+anchored to its trigger. Read from `packages/components/src/lib/overlay/index.tsx`
+(`AnchoredOverlay`) and v2's own gallery snapshots (`select--sheet`,
+`dropdown-menu--sheet`, `combobox--sheet`, `popover--sheet`), monorepo 8d1161be2.
+
+| App | Status | Kind | Fix in | What differs | Owner |
+|---|---|---|---|---|---|
+| Tally Woo | gap | visual | `@tallyui/components` | On a phone the shared menus, selects, comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). | shared |
+| medusapos | gap | visual | `@tallyui/components` | On a phone the shared menus, selects, comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). | shared |
+| vendurepos | gap | visual | `@tallyui/components` | On a phone the shared menus, selects, comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). | shared |
+
+**Closes it:** new. A bottom-sheet form of the shared `Select`, `DropdownMenu`,
+`Popover` and `Combobox` on a phone, then the cart line's keypad. Tooltips and the
+right-click menu stay as they are, as in v2.
 
 ## Product search and scan
 
@@ -791,7 +813,7 @@ switch, variations and prices, edited in place.
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | gap | feature | Tally Woo | A read-only products table with search, scan and count, but no inline price, sale price or stock edit and no edit dialog, with fewer columns, sorts and filter chips (rows 160, 161, 162 missing) (code read 23 Nov, rows 159, 160, 161, 162, 163, 164, 165, 166). connector-woocommerce has a `productEdit` for the regular and sale price since #2995 (20 Dec 2026): it refuses a sale price at or above the regular price and writes nothing. No host turns it on until a live proof on a local wp-env store with WCPOS 2.0.4 or later has run (regular and sale edit on a simple product and a variation, the sale-not-below-regular refusal, a stale-revision retry, a store with fewer price decimals than the currency); the result goes here. Stock and manage-stock edits are still to come. | shared |
+| Tally Woo | gap | feature | Tally Woo | A read-only products table with search, scan and count, but no inline price, sale price or stock edit and no edit dialog, with fewer columns, sorts and filter chips (rows 160, 161, 162 missing) (code read 23 Nov, rows 159, 160, 161, 162, 163, 164, 165, 166). connector-woocommerce has a `productEdit` for the regular and sale price since #2995 (20 Dec 2026): it refuses a sale price at or above the regular price and writes nothing. No host turns it on until a live proof on a local wp-env store with WCPOS 2.0.4 or later has run (regular and sale edit on a simple product and a variation, the sale-not-below-regular refusal, a stale-revision retry, a store with fewer price decimals than the currency); the result goes here. Since #3103 (22 Dec 2026) it also edits the stock count and the manage-stock switch, and the same live proof has to cover both (a count, a switch each way, a variation that follows its parent, a store with stock management off). | shared |
 | medusapos | done | feature | | `ProductTable` with the edit sheet; writes go through `connector-medusa`. | - |
 | vendurepos | gap | feature | vendurepos | The same read-only table view. The shared screen is the same. | host |
 

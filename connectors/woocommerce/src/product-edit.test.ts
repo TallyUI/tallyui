@@ -16,6 +16,10 @@ const product = {
 const variation = {
   ...product, id: 47, type: 'variation', parent_id: 23, meta_data: [{ key: '_woocommerce_pos_uuid', value: variantUuid }],
 };
+const tracked = { ...product, manage_stock: true, stock_quantity: 5 };
+const trackedVariation = { ...variation, manage_stock: true, stock_quantity: 5 };
+const inherited = { ...variation, manage_stock: 'parent', stock_quantity: 9 };
+const untracked = { ...product, manage_stock: false, stock_quantity: null };
 const settings = { currency: 'usd', prices_include_tax: 'yes', price_num_decimals: 2 };
 const basis = { currency: 'USD', taxInclusive: true };
 const regular = (to: number): ProductEditChange => ({ field: 'basePrice', from: 1000, to, basis });
@@ -178,9 +182,9 @@ describe('WooCommerce product prices', () => {
     expect(wrongParent.posts).toEqual([]);
   });
 
-  it('offers no price on a variable parent', async () => {
-    for (const type of ['variable', 'grouped']) {
-      const store = shop({ row: { ...product, type } });
+  it('offers nothing on grouped or external products', async () => {
+    for (const type of ['grouped', 'external']) {
+      const store = shop({ version: '2.0.8', row: { ...tracked, type } });
       expect(await store.read()).toEqual({});
       expect(await store.update(regular(1250))).toEqual({ status: 'conflict', snapshot: {} });
       expect(await store.update(sale(900))).toEqual({ status: 'conflict', snapshot: {} });
@@ -329,8 +333,8 @@ describe('WooCommerce product prices', () => {
   });
 
   it('offers nothing without a uuid or revision', async () => {
-    for (const row of [{ ...product, meta_data: [] }, { ...product, _rxdb_revision: undefined }]) {
-      const store = shop({ row });
+    for (const row of [{ ...tracked, meta_data: [] }, { ...tracked, _rxdb_revision: undefined }]) {
+      const store = shop({ version: '2.0.8', row });
       expect(await store.read()).toEqual({});
       expect(await store.update(regular(1250))).toEqual({ status: 'conflict', snapshot: {} });
       expect(store.posts).toEqual([]);
@@ -338,7 +342,7 @@ describe('WooCommerce product prices', () => {
   });
 
   it('offers nothing below WCPOS 2.0.4', async () => {
-    const store = shop({ version: '2.0.3' });
+    const store = shop({ version: '2.0.3', row: tracked });
     expect(await store.read()).toEqual({});
     expect(await store.update(sale(900))).toEqual({ status: 'conflict', snapshot: {} });
     expect(store.posts).toEqual([]);
@@ -347,5 +351,213 @@ describe('WooCommerce product prices', () => {
   it('wires productEdit on the connector', () => {
     expect(createWooCommerceConnector().productEdit).toBe(wooProductEdit);
     expect(woocommerceConnector.productEdit).toBe(wooProductEdit);
+  });
+});
+
+describe('WooCommerce product stock', () => {
+  const version = '2.0.8';
+  const prices = snapshot(1000, 800);
+  const on = { value: 'on' };
+  const off = { value: 'off' };
+  const inherit = { value: 'inherit' };
+  const count = (quantity: number | null) => ({ ...prices, manageStock: on, stockOnHand: { quantity } });
+  const change: ProductEditChange = { field: 'stockOnHand', from: 5, to: 7, locationId: null };
+  const turnOn: ProductEditChange = { field: 'manageStock', from: 'off', to: 'on' };
+  const turnOff: ProductEditChange = { field: 'manageStock', from: 'on', to: 'off' };
+
+  it('reads stock and manage stock', async () => {
+    expect(await shop({ version, row: tracked }).read()).toStrictEqual(count(5));
+    expect(await shop({ version, row: trackedVariation }).read(variant)).toStrictEqual(count(5));
+    expect(await shop({ version, row: { ...tracked, stock_quantity: -1 } }).read()).toStrictEqual(count(-1));
+  });
+
+  it('offers stock but no price on a variable parent', async () => {
+    const store = shop({ version, row: { ...tracked, type: 'variable' } });
+    const stock = { manageStock: on, stockOnHand: { quantity: 5 } };
+    expect(await store.read()).toStrictEqual(stock);
+    expect(await store.update(regular(1250))).toEqual({ status: 'conflict', snapshot: stock });
+    expect(await store.update(sale(900))).toEqual({ status: 'conflict', snapshot: stock });
+    expect(store.posts).toHaveLength(0);
+  });
+
+  it('offers no count while stock is not managed', async () => {
+    expect(await shop({ version, row: { ...tracked, manage_stock: false } }).read()).toStrictEqual({ ...prices, manageStock: off });
+  });
+
+  it("offers no count on a variation that uses its parent's stock", async () => {
+    expect(await shop({ version, row: inherited }).read(variant)).toStrictEqual({ ...prices, manageStock: inherit });
+  });
+
+  it('reads an unset count as null', async () => {
+    expect(await shop({ version, row: { ...tracked, stock_quantity: null } }).read()).toStrictEqual(count(null));
+  });
+
+  it('offers no count it cannot read as a whole number', async () => {
+    for (const stock_quantity of [2.5, '5', undefined, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(await shop({ version, row: { ...tracked, stock_quantity } }).read()).toStrictEqual({ ...prices, manageStock: on });
+    }
+  });
+
+  it('offers nothing for a manage stock value it cannot read', async () => {
+    for (const manage_stock of [undefined, 'parent', 'true', 1, null]) {
+      expect(await shop({ version, row: { ...tracked, manage_stock } }).read()).toStrictEqual(prices);
+    }
+  });
+
+  it('offers no count below WCPOS 2.0.8', async () => {
+    for (const older of ['2.0.4', '2.0.5', '2.0.6', '2.0.7']) {
+      expect(await shop({ version: older, row: tracked }).read()).toStrictEqual({ ...prices, manageStock: on });
+    }
+  });
+
+  it('writes a count as a number', async () => {
+    for (const from of [5, null]) {
+      const store = shop({ version, row: { ...tracked, stock_quantity: from }, pushes: [saved({ ...tracked, stock_quantity: 7 })] });
+      expect(await store.update({ ...change, from })).toEqual({ status: 'saved', snapshot: count(7) });
+      expect(store.posts).toHaveLength(1);
+      expect(store.posts[0].url).toBe(`${baseUrl}/push/products`);
+      expect(store.posts[0].body).toStrictEqual({
+        mutationId: 'mutation-1', operation: 'update', collection: 'products', recordId: uuid,
+        baseRevision: 'rev1', payload: { stock_quantity: 7 },
+      });
+    }
+  });
+
+  it("writes a variation's count through push/variations", async () => {
+    const store = shop({ version, row: trackedVariation, pushes: [saved({ ...trackedVariation, stock_quantity: 7 })] });
+    expect(await store.update(change, variant)).toEqual({ status: 'saved', snapshot: count(7) });
+    expect(store.posts).toHaveLength(1);
+    expect(store.posts[0].url).toBe(`${baseUrl}/push/variations`);
+    expect(store.posts[0].body).toStrictEqual({
+      mutationId: 'mutation-1', operation: 'update', collection: 'variations', recordId: variantUuid,
+      baseRevision: 'rev1', payload: { stock_quantity: 7 },
+    });
+  });
+
+  it("reports the store's count when a sale landed during the write", async () => {
+    const store = shop({ version, row: tracked, pushes: [saved({ ...tracked, stock_quantity: 6, regular_price: '12.50' })] });
+    expect(await store.update(change)).toEqual({ status: 'saved', snapshot: { ...count(6), ...snapshot(1250, 800) } });
+    expect(store.posts).toHaveLength(1);
+  });
+
+  it('throws when the answer shows no count', async () => {
+    for (const document of [untracked, { ...tracked, stock_quantity: '7' }]) {
+      const store = shop({ version, row: tracked, pushes: [saved(document)] });
+      await expect(store.update(change)).rejects.toBeInstanceOf(CustomerServiceError);
+      expect(store.posts).toHaveLength(1);
+    }
+  });
+
+  it('throws and does not resend when the stock write failed', async () => {
+    const code = 'woo_rxdb_sync_stock_write_failed';
+    const store = shop({ version, row: tracked, pushes: [json(500, { code })] });
+    const result = store.update(change);
+    await expect(result).rejects.toBeInstanceOf(CustomerServiceError);
+    await expect(result).rejects.toThrow(code);
+    expect(store.posts).toHaveLength(1);
+  });
+
+  it('resends a count once when another field changed', async () => {
+    const current = { ...tracked, regular_price: '12.50' };
+    const store = shop({ version, row: tracked, pushes: [stale(current), saved({ ...current, stock_quantity: 7 })] });
+    expect(await store.update(change)).toEqual({ status: 'saved', snapshot: { ...count(7), ...snapshot(1250, 800) } });
+    expect(store.posts).toHaveLength(2);
+    expect(store.posts[0].body.baseRevision).toBe('rev1');
+    expect(store.posts[1].body).toEqual({ ...store.posts[0].body, mutationId: 'mutation-2', baseRevision: 'rev2' });
+  });
+
+  it('does not resend a count the store changed', async () => {
+    const moved = shop({ version, row: tracked, pushes: [stale({ ...tracked, stock_quantity: 4 })] });
+    expect(await moved.update(change)).toEqual({ status: 'conflict', snapshot: count(4) });
+    expect(moved.posts).toHaveLength(1);
+    const stopped = shop({ version, row: tracked, pushes: [stale(untracked)] });
+    expect(await stopped.update(change)).toEqual({ status: 'conflict', snapshot: { ...prices, manageStock: off } });
+    expect(stopped.posts).toHaveLength(1);
+  });
+
+  it('does not write a count the store already holds', async () => {
+    const store = shop({ version, row: { ...tracked, stock_quantity: 7 } });
+    expect(await store.update(change)).toEqual({ status: 'already', snapshot: count(7) });
+    expect(store.posts).toHaveLength(0);
+  });
+
+  it('refuses a count for a location', async () => {
+    const store = shop({ version, row: tracked });
+    expect(await store.update({ ...change, locationId: 'x' })).toEqual({ status: 'conflict', snapshot: count(5) });
+    expect(store.posts).toHaveLength(0);
+  });
+
+  it('turns stock management on and off', async () => {
+    const enabled = { ...tracked, stock_quantity: null };
+    const start = shop({ version, row: untracked, pushes: [saved(enabled)] });
+    expect(await start.update(turnOn)).toStrictEqual({ status: 'saved', snapshot: count(null) });
+    expect(start.posts).toHaveLength(1);
+    expect(start.posts[0].body).toStrictEqual({
+      mutationId: 'mutation-1', operation: 'update', collection: 'products', recordId: uuid,
+      baseRevision: 'rev1', payload: { manage_stock: true },
+    });
+    const stop = shop({ version, row: tracked, pushes: [saved(untracked)] });
+    expect(await stop.update(turnOff)).toStrictEqual({ status: 'saved', snapshot: { ...prices, manageStock: off } });
+    expect(stop.posts).toHaveLength(1);
+    expect(stop.posts[0].body).toStrictEqual({
+      mutationId: 'mutation-1', operation: 'update', collection: 'products', recordId: uuid,
+      baseRevision: 'rev1', payload: { manage_stock: false },
+    });
+  });
+
+  it('moves a variation on and off its own stock', async () => {
+    const start = shop({ version, row: inherited, pushes: [saved(trackedVariation)] });
+    expect(await start.update({ ...turnOn, from: 'inherit' }, variant)).toEqual({ status: 'saved', snapshot: count(5) });
+    expect(start.posts).toHaveLength(1);
+    expect(start.posts[0].url).toBe(`${baseUrl}/push/variations`);
+    expect(start.posts[0].body).toMatchObject({ collection: 'variations', recordId: variantUuid });
+    expect(start.posts[0].body.payload).toStrictEqual({ manage_stock: true });
+    const stop = shop({ version, row: trackedVariation, pushes: [saved(inherited)] });
+    expect(await stop.update(turnOff, variant)).toStrictEqual({ status: 'saved', snapshot: { ...prices, manageStock: inherit } });
+    expect(stop.posts).toHaveLength(1);
+    expect(stop.posts[0].url).toBe(`${baseUrl}/push/variations`);
+    expect(stop.posts[0].body).toMatchObject({ collection: 'variations', recordId: variantUuid });
+    expect(stop.posts[0].body.payload).toStrictEqual({ manage_stock: false });
+  });
+
+  it("refuses to turn off a variation that uses its parent's stock", async () => {
+    const store = shop({ version, row: inherited });
+    expect(await store.update({ ...turnOff, from: 'inherit' }, variant)).toEqual({
+      status: 'refused', code: 'invalid', message: "This variation uses its parent product's stock. Change it on the parent product.",
+    });
+    expect(store.posts).toHaveLength(0);
+  });
+
+  it('says so when the store did not turn stock management on', async () => {
+    for (const { row, document, id } of [
+      { row: untracked, document: untracked, id: target },
+      { row: { ...variation, manage_stock: false }, document: { ...variation, manage_stock: false }, id: variant },
+      { row: { ...variation, manage_stock: false }, document: inherited, id: variant },
+    ]) {
+      const store = shop({ version, row, pushes: [saved(document)] });
+      expect(await store.update(turnOn, id)).toEqual({
+        status: 'refused', code: 'invalid',
+        message: 'The store did not turn on stock management for this product. It may be turned off for the whole store in WooCommerce.',
+      });
+      expect(store.posts).toHaveLength(1);
+    }
+  });
+
+  it('throws when the answer still shows stock management on', async () => {
+    for (const { row, edit, document } of [
+      { row: tracked, edit: turnOff, document: tracked },
+      { row: tracked, edit: turnOff, document: product },
+      { row: untracked, edit: turnOn, document: product },
+    ]) {
+      const store = shop({ version, row, pushes: [saved(document)] });
+      await expect(store.update(edit)).rejects.toBeInstanceOf(CustomerServiceError);
+      expect(store.posts).toHaveLength(1);
+    }
+  });
+
+  it('does not resend a stock setting the store changed', async () => {
+    const store = shop({ version, row: trackedVariation, pushes: [stale(inherited)] });
+    expect(await store.update(turnOff, variant)).toEqual({ status: 'conflict', snapshot: { ...prices, manageStock: inherit } });
+    expect(store.posts).toHaveLength(1);
   });
 });
