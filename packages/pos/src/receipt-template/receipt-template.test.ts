@@ -75,6 +75,14 @@ describe('receipt templates', () => {
     expect(html).not.toMatch(/<span style="[^"]*white-space: pre;[^"]*">A{64}<\/span>/);
   });
 
+  it('K5: the standard HTML receipt leaves out item SKUs', () => {
+    const html = renderReceiptTemplate(DEFAULT_RECEIPT_HTML_TEMPLATE, receiptTemplateData(fixture, options));
+    expect(html).toContain('Espresso');
+    expect(html).not.toContain('SKU:');
+    expect(html).not.toContain('ESP');
+    expect(html).not.toContain('MUF');
+  });
+
   it('renders the key lines of an 80 mm receipt', () => {
     const html = renderReceiptHtml(fixture, options);
     for (const text of ['width: 48ch', 'Corner Cafe', 'Receipt', 'Espresso', 'Size: Large', 'Muffin', 'Thank you']) {

@@ -80,6 +80,23 @@ describe('Products screen inline name editing', () => {
     expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Renamed');
   });
 
+  it('R6 restores the store name on the button after refusal', () => {
+    const snapshot = { name: { value: 'Mug' } };
+    const { edit, setCell } = renderEditable(snapshot);
+    const name = input();
+    change(name, 'Cup');
+    fireEvent.blur(name);
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'name', 'Cup');
+    setCell({ phase: 'open', snapshot, notice: { kind: 'refused', field: 'name', code: 'invalid' } });
+    const button = row().getByTestId('product-edit-name');
+    expect(button.textContent).toBe('Mug');
+    expect(cellOf(button).getByTestId('product-edit-notice')).toBeTruthy();
+    const reopened = input();
+    expect(reopened.value).toBe('Mug');
+    fireEvent.blur(reopened);
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+  });
+
   it('N4 shows an error without committing a blank name', () => {
     const { edit } = renderEditable(fresh);
     const name = input();

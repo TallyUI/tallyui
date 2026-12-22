@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorUnauthorizedError, StoreSettingsError, formatMoney, type SyncContext } from '@tallyui/core';
 import { wooStoreSettings, readWooCapabilities, wooPluginSupportsCoupons, wooOnOrderLinesLine, wooOnOrderLines20Line, WOO_ORDER_CREATE_VERSION, WOO_NOTE_ORDER_CREATE_VERSION,
-  WOO_TAX_ADDRESS_ORDER_CREATE_VERSION, wooLedgerVersion } from './store-settings';
+  WOO_TAX_ADDRESS_ORDER_CREATE_VERSION, wooLedgerVersion, wooPluginSupportsStockDelta } from './store-settings';
 import { createWooCommerceConnector } from './index';
 import stores from './__tests__/fixtures/taxes-1.10.20/stores.json';
 import taxes from './__tests__/fixtures/taxes-1.10.20/taxes.json';
@@ -957,5 +957,13 @@ describe('wooPluginSupportsCoupons', () => {
     ['10.0.0', true], [undefined, false], [190, false],
   ])('%s gives %s', (version, supported) => {
     expect(wooPluginSupportsCoupons(version)).toBe(supported);
+  });
+});
+
+describe('wooPluginSupportsStockDelta', () => {
+  it.each([
+    ['2.0.7', false], ['2.0.8-beta.1', false], ['2.0.8', true], ['2.0.11', true], [undefined, false],
+  ])('%s gives %s', (version, supported) => {
+    expect(wooPluginSupportsStockDelta(version)).toBe(supported);
   });
 });

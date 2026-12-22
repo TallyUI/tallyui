@@ -15,7 +15,7 @@ The app opens the dialog from `PrintingSettings`, assigns or keeps the printer i
 
 ```tsx
 import { useState } from 'react';
-import { ScrollView, useWindowDimensions } from 'react-native';
+import { useWindowDimensions } from 'react-native';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, PrinterForm, PrintingSettings } from '@tallyui/components';
 import type { PrinterProfile } from '@tallyui/pos';
 
@@ -28,21 +28,21 @@ const [editing, setEditing] = useState<PrinterProfile | 'new' | null>(null);
   <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
     <DialogContent className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>
       <DialogHeader><DialogTitle>{editing === 'new' ? 'Add printer' : 'Edit printer'}</DialogTitle></DialogHeader>
-      <ScrollView className="flex-1">{editing !== null && (
-        <PrinterForm key={editing === 'new' ? 'new' : editing.id}
+      {editing !== null && (
+        <PrinterForm layout="dialog" key={editing === 'new' ? 'new' : editing.id}
           printer={editing === 'new' ? undefined : editing} onCancel={() => setEditing(null)}
           onSave={async (draft) => {
             const refusal = await savePrinter(editing === 'new' ? undefined : editing.id, draft);
             if (refusal === null) setEditing(null);
             return refusal;
           }} />
-      )}</ScrollView>
+      )}
     </DialogContent>
   </Dialog>
 </>
 ```
 
-The form has no scroll of its own: inside a dialog, wrap it in a `ScrollView` and cap the dialog's height, as above.
+With `layout="dialog"`, cap the dialog's height as above and do not wrap the form in a `ScrollView`. Only the fields scroll. Validation messages stay visible above the action buttons, which wrap on narrow screens.
 
 Each field is a row with its label in a 128 px column on the left and the control filling the rest, the same geometry as WCPOS v2's Edit Printer property rows (the label keeps the form's own text style). Connection and Vendor are one joined control each, with equal cells across the value column, as WCPOS v2's segmented controls; below the `sm` breakpoint their label sits above the control. The other choice groups wrap onto a second line when the dialog is narrow, and their label stays level with the first line, as does Address's. The switches (Auto Cut, Open Cash Drawer, Set as Default) keep the switch at the row's end.
 
@@ -59,6 +59,7 @@ Each field is a row with its label in a 128 px column on the left and the contro
 | `onOpenDrawer` | `(draft: PrinterFormDraft) => void` | Optional; shows Open drawer before Test Print and receives the validated current draft, so the host can open the cash drawer once without printing. Shown whether or not Open Cash Drawer is on, and hidden for Print Dialog, which cannot fire a drawer (as `canOpenDrawer` in `@tallyui/pos`). |
 | `connections` | `readonly PrinterConnection[]` | Optional connections to offer, drawn as Network, Print Dialog, Bluetooth, USB; default `['network', 'system']`. An edited printer's own connection is always offered. |
 | `onDiscover` | `(connection: Exclude<PrinterConnection, 'system'>) => Promise<readonly DiscoveredPrinter[]>` | Optional; shows Find Printers under Address and lists what it resolves. |
+| `layout` | `'inline' \| 'dialog'` | Defaults to `'inline'`. Use `'dialog'` to keep the actions in a bordered footer while the fields scroll. |
 | `className` | `string` | Additional root styles. |
 
 Paper Width is a preset for Characters per Line (58 mm sets it to 32 and 80 mm sets it to 42); 32 shows as 58 mm, 42 or 48 as 80 mm, and any other value shows no preset. No separate paper width is stored.
