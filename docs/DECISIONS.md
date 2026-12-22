@@ -5946,7 +5946,7 @@ interface OrderCreatePayload {
     Page cash lowers drawer cash and other page refunds appear on the gateway's own Z line.
   - A server must remove page methods from `byMethod` before calling `deriveSessionFigures` because that helper
     treats every key as a till tender.
-  - No connector sends this field yet. TallyUI#3058 stays open until the WooCommerce refund write sends it.
+  - The WooCommerce refund transport sends this field (TallyUI#3058). No other connector does yet.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
