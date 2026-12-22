@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, type TextInput } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { ProductEditPricesChangedError, resolvePrice, useFormatMoney, useMoneyFormat,
-  type Money, type ProductEditField, type ProductEditSnapshot, type ProductTraits, type TraitContext } from '@tallyui/core';
+  type Money, type ProductEditField, type ProductEditSnapshot, type ProductEditTarget, type ProductTraits, type TraitContext } from '@tallyui/core';
 import type { ProductEditCell, ProductEditController, ProductEditNotice } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { moneyInputText } from '../lib/money-input';
@@ -51,10 +51,60 @@ function ProductEditNoticeToast({ notice, describe, dismiss }: {
 
 interface CellProps { doc: unknown; edit: ProductEditController; traits: ProductTraits }
 
-export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?: ProductEditController; traits: ProductTraits }) {
+function targetKey(target: ProductEditTarget | null) {
+  return JSON.stringify([target?.productId, target?.variantId]);
+}
+
+function useCellTyping(cell: ProductEditCell | null, typedDuringRead: boolean, unchanged: (old: ProductEditSnapshot) => boolean,
+  applySnapshot: (keep: boolean) => void, field?: ProductEditField, format?: ReturnType<typeof useMoneyFormat>) {
+  const phase = cell?.phase, snapshot = cell?.snapshot;
+  const state = useRef({ focused: false, unsent: false, sent: false, closed: false });
+  const previous = useRef({ snapshot, field, format });
+  const previousPhase = useRef(phase);
+  const latest = useRef({ typedDuringRead, unchanged, applySnapshot });
+  useEffect(() => { latest.current = { typedDuringRead, unchanged, applySnapshot }; });
+  useEffect(() => {
+    if (phase !== 'saving') state.current.sent = false;
+    if (phase === 'idle') state.current.unsent = false;
+  }, [phase]);
+  useEffect(() => {
+    const old = previous.current, draft = state.current;
+    previous.current = { snapshot, field, format };
+    const focusedDraft = draft.focused && draft.unsent;
+    const keep = field === old.field && format === old.format && (latest.current.typedDuringRead ||
+      (focusedDraft && !!snapshot && !!old.snapshot && latest.current.unchanged(old.snapshot)));
+    if (!keep) {
+      draft.unsent = false;
+      if (focusedDraft && snapshot && snapshot !== old.snapshot && previousPhase.current === 'saving') draft.closed = true;
+    }
+    latest.current.applySnapshot(keep);
+  }, [snapshot, field, format]);
+  useEffect(() => { previousPhase.current = phase; }, [phase]);
+  return {
+    setFocus(focused: boolean) {
+      state.current.focused = focused;
+      state.current.closed = false;
+      if (!focused) state.current.unsent = false;
+    },
+    sent() { state.current.sent = true; state.current.unsent = false; },
+    type() {
+      const draft = state.current;
+      const allowed = phase === 'open' || phase === 'reading' || (phase === 'saving' && draft.focused && !draft.sent);
+      if (allowed && !draft.closed) draft.unsent = true;
+      return allowed && !draft.closed;
+    },
+  };
+}
+
+interface BarcodeCellProps { doc: unknown; edit?: ProductEditController; traits: ProductTraits }
+export function EditableBarcodeCell(props: BarcodeCellProps) {
+  const target = !props.edit || props.traits.getVariantCount(props.doc) > 1 ? null : props.edit.targetOf(props.doc);
+  return <BarcodeCell key={targetKey(target)} {...props} target={target} />;
+}
+
+function BarcodeCell({ doc, edit, traits, target }: BarcodeCellProps & { target: ProductEditTarget | null }) {
   const t = useT();
   const display = traits.getBarcode(doc);
-  const target = !edit || traits.getVariantCount(doc) > 1 ? null : edit.targetOf(doc);
   const cell = edit && target ? edit.stateOf(target) : null;
   const notice = noticeFor(cell, 'barcode');
   const snapshot = cell?.snapshot;
@@ -65,10 +115,10 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ keepTyped, commit, snapshot });
   useEffect(() => { latest.current = { keepTyped, commit, snapshot }; });
-  useEffect(() => {
+  const typing = useCellTyping(cell, keepTyped, old => !typedDuringRead && old.barcode?.value === snapshot?.barcode?.value, keep => {
     setReadDisplay(null);
-    if (!latest.current.keepTyped) setText(snapshot?.barcode?.value ?? '');
-  }, [snapshot]);
+    if (!keep) setText(snapshot?.barcode?.value ?? '');
+  });
   useEffect(() => {
     if (notice?.kind === 'refused') {
       setText(latest.current.snapshot?.barcode?.value ?? '');
@@ -93,7 +143,7 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
     if (text === (snapshot.barcode.value ?? '')) return;
     const next = text.trim() === '' ? null : text.trim();
     setText(next ?? '');
-    if (next !== snapshot.barcode.value) edit.commit(target, 'barcode', next);
+    if (next !== snapshot.barcode.value) { typing.sent(); edit.commit(target, 'barcode', next); }
   }
   const describe: Describe = (field, fresh) => field === 'barcode' && fresh.barcode ? fresh.barcode.value ?? t('product_edit.no_barcode') : undefined;
   return <VStack space="none" className="gap-1 self-stretch">
@@ -104,9 +154,9 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
       className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-foreground"
       autoCapitalize="none" autoCorrect={false}
       value={cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : display ?? ''}
-      onFocus={() => edit.open(target, 'barcode')} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
+      onFocus={() => { typing.setFocus(true); edit.open(target, 'barcode'); }} onBlur={() => { typing.setFocus(false); blurOrSubmit(); }} onSubmitEditing={blurOrSubmit}
       onChangeText={(next) => {
-        if (cell.phase !== 'open' && cell.phase !== 'reading') return;
+        if (!typing.type()) return;
         setText(next);
         if (cell.phase === 'reading' && !typedDuringRead) setReadDisplay(display ?? '');
       }} />}
@@ -130,9 +180,14 @@ function useRestoreOnRefusal(notice: ProductEditNotice | null | undefined, field
   return restored;
 }
 
-export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps & { numberOfLines?: number }) {
+type NameCellProps = CellProps & { numberOfLines?: number };
+export function EditableNameCell(props: NameCellProps) {
+  const target = props.edit.targetOf(props.doc);
+  return <NameCell key={targetKey(target)} {...props} target={target} />;
+}
+
+function NameCell({ doc, edit, traits, numberOfLines, target }: NameCellProps & { target: ProductEditTarget | null }) {
   const t = useT();
-  const target = edit.targetOf(doc);
   const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
   const notice = noticeFor(cell, 'name');
@@ -146,11 +201,12 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
-  useEffect(() => {
+  const typing = useCellTyping(cell, typedDuringRead, old => old.name?.value === name?.value, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
-    else setText(snapshot?.name?.value ?? '');
+    if (keep) return;
+    setText(name?.value ?? '');
     setError(undefined);
-  }, [snapshot]);
+  });
   useRestoreOnRefusal(notice, 'name', snapshot, () => setText(name?.value ?? ''));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); if (latest.current.commit()) setEditing(false); }
@@ -176,7 +232,7 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
     if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !name) return true;
     const next = text.trim();
     if (!next) { setError(t('product_edit.name_required')); return false; }
-    if (next !== name.value.trim()) edit.commit(target, 'name', next);
+    if (next !== name.value.trim()) { typing.sent(); edit.commit(target, 'name', next); }
     return true;
   }
   const describe: Describe = (field, fresh) => field === 'name' && fresh.name ? '“' + fresh.name.value + '”' : undefined;
@@ -188,20 +244,21 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
     // At rest v2's EditableField is an outline Button with h-ctl (44) and rounded-control (8 px).
     // TallyUI's Button defaults to 40 px and rounded-md, hence h-11 rounded-lg.
     <Button variant="outline" testID="product-edit-name" className="h-11 max-w-full self-stretch justify-start rounded-lg border-border web:hover:bg-accent"
-      onPress={() => { setEditing(true); edit.open(target, 'name'); }}>
+      onPress={() => { typing.setFocus(true); setEditing(true); edit.open(target, 'name'); }}>
       <Text className="min-w-0 shrink font-bold" numberOfLines={1}>{shown}</Text>
     </Button> :
     // v2's Textarea grows from one control's height (min-h-ctl, py-3).
     <Textarea testID="product-edit-name" accessibilityLabel={t('common.name')} autoFocus blurOnSubmit
+      onFocus={() => typing.setFocus(true)}
       className="min-h-11 self-stretch rounded-lg border-border bg-background px-3 py-3 text-base text-foreground"
       ref={textareaRef}
       {...(Platform.OS !== 'web' && {
         style: { height: Math.max(44, height) },
         onContentSizeChange: (event) => setHeight(event.nativeEvent.contentSize.height),
       })}
-      value={shown} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
+      value={shown} onBlur={() => { typing.setFocus(false); blurOrSubmit(); }} onSubmitEditing={blurOrSubmit}
       onChangeText={(next) => {
-        if (cell.phase !== 'open' && cell.phase !== 'reading') return;
+        if (!typing.type()) return;
         const normalised = next.replace(/\s*[\r\n]+\s*/g, ' ');
         if (Platform.OS === 'web' && normalised !== next) {
           const node = textareaRef.current as unknown as HTMLTextAreaElement | null;
@@ -234,9 +291,15 @@ function basisHint(t: ReturnType<typeof useT>, price: { currency: string; taxInc
   return taxDiffers ? t(price.taxInclusive ? 'product_edit.basis_inclusive' : 'product_edit.basis_exclusive') : undefined;
 }
 
-export function EditablePriceCell({ doc, field, edit, traits, context, currencySymbol = '$' }: CellProps & {
+type PriceCellProps = CellProps & {
   field: 'basePrice' | 'salePrice'; context?: TraitContext; currencySymbol?: string;
-}) {
+};
+export function EditablePriceCell(props: PriceCellProps) {
+  const target = props.edit.targetOf(props.doc);
+  return <PriceCell key={targetKey(target)} {...props} target={target} />;
+}
+
+function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', target }: PriceCellProps & { target: ProductEditTarget | null }) {
   const t = useT();
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
@@ -244,7 +307,6 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   const resolved = resolvePrice(traits.getPrices(doc, context), context?.currency);
   const pulled = field === 'basePrice' ? resolved?.was ?? resolved?.current : resolved?.was && resolved.current;
   const shown = pulled ?? resolved?.current;
-  const target = edit.targetOf(doc);
   const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
   const notice = noticeFor(cell, field);
@@ -256,11 +318,13 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
-  useEffect(() => {
+  const typing = useCellTyping(cell, typedDuringRead, old => old[field]?.amount === price?.amount &&
+    old[field]?.currency === price?.currency && old[field]?.taxInclusive === price?.taxInclusive, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
-    else setText(undefined);
+    if (keep) return;
+    setText(undefined);
     setError(undefined);
-  }, [snapshot, field, format]);
+  }, field, format);
   const restored = useRestoreOnRefusal(notice, field, snapshot, () => setText(undefined));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
@@ -278,7 +342,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     if (restored.current && draft === undefined) return;
     const amount = field === 'salePrice' && !text.trim() ? null : parsePrice(text, price.currency, format);
     if (typeof amount === 'string') setError(amount);
-    else edit.commit(target, field, amount);
+    else { if (amount !== price.amount) typing.sent(); edit.commit(target, field, amount); }
   }
   const describe: Describe = (changed, fresh) => {
     if (changed !== field) return undefined;
@@ -293,9 +357,9 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     </> : <><FontTextInput testID={`product-edit-${field}`} accessibilityLabel={t(field === 'basePrice' ? 'products_screen.regular_price' : 'products_screen.sale_price')}
       inputMode="decimal" className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
       value={cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : ''}
-      onFocus={() => edit.open(target, field)} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
+      onFocus={() => { typing.setFocus(true); edit.open(target, field); }} onBlur={() => { typing.setFocus(false); blurOrSubmit(); }} onSubmitEditing={blurOrSubmit}
       onChangeText={(next) => {
-        if (cell.phase !== 'open' && cell.phase !== 'reading') return;
+        if (!typing.type()) return;
         setText(next); setError(undefined);
         if (cell.phase === 'reading') setTypedDuringRead(true);
       }} />
@@ -307,10 +371,14 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   </VStack>;
 }
 
-export function EditableStockCell({ doc, edit, traits }: CellProps) {
+export function EditableStockCell(props: CellProps) {
+  const target = props.edit.targetOf(props.doc);
+  return <StockCell key={targetKey(target)} {...props} target={target} />;
+}
+
+function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductEditTarget | null }) {
   const t = useT();
   const quantity = traits.getStock(doc).quantity;
-  const target = edit.targetOf(doc);
   const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
   const notice = noticeFor(cell, 'stockOnHand');
@@ -323,11 +391,13 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
-  useEffect(() => {
+  const typing = useCellTyping(cell, typedDuringRead, old => old.stockOnHand?.quantity === stock?.quantity &&
+    old.stockOnHand?.location?.id === stock?.location?.id, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
-    else setText(String(snapshot?.stockOnHand?.quantity ?? ''));
+    if (keep) return;
+    setText(String(stock?.quantity ?? ''));
     setError(undefined);
-  }, [snapshot]);
+  });
   const restored = useRestoreOnRefusal(notice, 'stockOnHand', snapshot, () => setText(String(stock?.quantity ?? '')));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
@@ -343,7 +413,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
     if (restored.current && text === String(stock.quantity ?? '')) return;
     if (text.trim() === '' && stock.quantity === null) return;
     if (!/^-?\d+$/.test(text.trim())) setError(t('product_edit.whole_number'));
-    else edit.commit(target, 'stockOnHand', Number(text.trim()));
+    else { const count = Number(text.trim()); if (count !== stock.quantity) typing.sent(); edit.commit(target, 'stockOnHand', count); }
   }
   const describe: Describe = (field, fresh) => {
     if (field === 'stockOnHand' && fresh.stockOnHand) return String(fresh.stockOnHand.quantity ?? t('product_edit.no_count'));
@@ -363,10 +433,10 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
       // The Manage switch's coarse-pointer band overlaps the input's bottom edge, so the input must win those taps.
       : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={t('products_screen.stock_on_hand')} inputMode="numeric"
         className="relative z-10 min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-center text-foreground"
-        value={showSnapshot || (cell?.phase === 'reading' && typedDuringRead) ? text : String(quantity ?? '')} onFocus={() => edit.open(target, 'stockOnHand')}
-        onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
+        value={showSnapshot || (cell?.phase === 'reading' && typedDuringRead) ? text : String(quantity ?? '')} onFocus={() => { typing.setFocus(true); edit.open(target, 'stockOnHand'); }}
+        onBlur={() => { typing.setFocus(false); blurOrSubmit(); }} onSubmitEditing={blurOrSubmit}
         onChangeText={(next) => {
-          if (cell?.phase !== 'open' && cell?.phase !== 'reading') return;
+          if (!cell || !typing.type()) return;
           setText(next); setError(undefined);
           if (cell.phase === 'reading') setTypedDuringRead(true);
         }} />}
