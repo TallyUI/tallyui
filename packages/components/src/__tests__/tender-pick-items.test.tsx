@@ -44,12 +44,13 @@ const [returned] = catalogueEntries(
   traits,
 );
 function start({ withList = true, withReturn = false, discount, ...extra }: { withList?: boolean; withReturn?: boolean; discount?: 'line' | 'order' } & Extra = {}) {
-  render(<SaleHarness>{() => <SharedTender withList={withList} {...extra} />}</SaleHarness>);
+  // A sale refuses discounts below orderCreate 2.
+  render(<SaleHarness capabilities={discount ? { orderCreate: 5 } : undefined}>{() => <SharedTender withList={withList} {...extra} />}</SaleHarness>);
   act(() => { sale.add(blue, traits); });
   const id = sale.order.lineItems[0].id;
   act(() => sale.setQuantity(id, 2));
   if (withReturn) act(() => { sale.add(returned, traits); });
-  if (discount) act(() => { sale.applyDiscount(discount === 'line' ? id : null, { type: 'fixed', value: 50 }); });
+  if (discount) act(() => { expect(sale.applyDiscount(discount === 'line' ? id : null, { type: 'fixed', value: 50 })).toBeNull(); });
   act(() => sale.startTender('cash'));
   return id;
 }
@@ -197,7 +198,7 @@ it('N4: a picked unit without a discount shows no note', () => {
 });
 
 it('N6: a host-supplied plan with raw picks hides the discount note', () => {
-  render(<SaleHarness>{(current) => {
+  render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(current) => {
     if (current.stage.kind !== 'tender') return null;
     const state = initTenderState({ methodId: 'cash', balanceMinor: current.order.balanceDueMinor });
     return <TenderPane sale={current} dispatch={vi.fn()} state={{ ...state, plan: { kind: 'even', ways: 2, from: 0 },
