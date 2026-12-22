@@ -161,7 +161,7 @@ function PlaceRow({ id, label, place, paying }: { id: 'store' | 'register'; labe
   const held = !!place.heldReason && !paying && <Text testID={`cashier-sheet-${id}-held`} className="text-sm text-muted-foreground">{place.heldReason}</Text>;
   return (
     <View testID={`cashier-sheet-${id}`} className="py-2">
-      <View className={phone ? 'flex-col gap-3' : 'min-h-11 flex-row items-center gap-3'}>
+      <View className={phone ? 'flex-col gap-1' : 'min-h-11 flex-row items-center gap-3'}>
         <Text className={cn(!phone && 'w-32 shrink-0', 'text-sm text-muted-foreground')}>{label}</Text>
         {phone && place.onSwitch && held}
         <Text className={phone ? undefined : 'min-w-0 flex-1'} numberOfLines={phone ? undefined : 1}>{place.name}</Text>

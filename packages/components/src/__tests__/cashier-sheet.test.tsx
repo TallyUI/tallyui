@@ -638,6 +638,7 @@ describe('CashierSheet', () => {
       const label = within(row).getByText('Store');
       const stack = label.parentElement!;
       expect(renderedClasses(stack)).toContain('flex-col');
+      expect(renderedClasses(stack)).toContain('gap-1');
       expect(Array.from(stack.children, child => child.textContent)).toEqual(['Store', heldReason, name, 'Switch']);
       expect(renderedClasses(label)).not.toContain('w-32');
       const value = within(row).getByText(name);
