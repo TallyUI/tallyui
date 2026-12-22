@@ -55,8 +55,10 @@ export function createPushedSettler(deps: {
         return { ...local, reason: 'order_pay_pushed' };
       }
       const { outcome } = answer;
-      if (outcome.kind === 'retry') return { status: 'retry', reason: outcome.reason, displayId };
-      if (outcome.kind === 'refused' && !READ_REFUSALS.has(outcome.code)) return { status: 'retry', reason: outcome.code, displayId };
+      const forbidden = (outcome.kind === 'retry' || outcome.kind === 'refused') && outcome.forbidden ? { forbidden: true as const } : {};
+      if (outcome.kind === 'retry') return { status: 'retry', reason: outcome.reason, displayId, ...forbidden };
+      if (outcome.kind === 'refused' && outcome.signIn) return { status: 'retry', reason: 'unauthorized', displayId };
+      if (outcome.kind === 'refused' && !READ_REFUSALS.has(outcome.code)) return { status: 'retry', reason: outcome.code, displayId, ...forbidden };
       if (outcome.kind === 'done') return { status: 'applied', serverRefs: { orderId: storeOrderId, displayId, totalMinor } };
       let recorded = 0;
       for (const payment of payments) {
@@ -65,7 +67,7 @@ export function createPushedSettler(deps: {
       }
       const data = { orderId: storeOrderId, displayId, recorded };
       const name = `The store order #${displayId.replace(/^#/, '')}`;
-      if (outcome.kind === 'refused') return { status: 'rejected', error: { code: 'store_refused', message: outcome.message, data } };
+      if (outcome.kind === 'refused') return { status: 'rejected', error: { code: 'store_refused', message: outcome.message, data }, ...forbidden };
       if (outcome.kind === 'gone') return { status: 'rejected', error: {
         code: 'store_order_gone', message: `${name} is not on the store any more.`, data } };
       return { status: 'rejected', error: outcome.paid
