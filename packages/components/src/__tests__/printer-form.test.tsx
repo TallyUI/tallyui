@@ -633,7 +633,7 @@ describe('PrinterForm layout', () => {
     for (const id of ['name', 'connection', 'vendor', 'address', 'language', 'code-page', 'paper', 'columns', 'drawer-connector']) {
       expect(within(body).getByTestId(`printer-form-row-${id}`)).toBeTruthy();
     }
-    for (const id of ['auto-cut', 'open-drawer', 'default']) {
+    for (const id of ['port', 'auto-cut', 'open-drawer', 'default']) {
       expect(within(body).getByTestId(`printer-form-${id}`)).toBeTruthy();
     }
     for (const id of ['cancel', 'drawer-kick', 'test', 'save']) {
@@ -820,18 +820,25 @@ describe('PrinterForm as v2', () => {
     const row = screen.getByTestId('printer-form-row-address');
     const line = within(row).getByTestId('printer-form-network-line');
     expect(within(line).getByTestId('printer-form-address')).toBeTruthy();
+    expect(line.getAttribute('data-class')?.split(/\s+/)).toContain('flex-row');
     const port = within(line).getByTestId('printer-form-port-field');
+    expect(port.lastElementChild?.getAttribute('data-class')?.split(/\s+/)).toContain('w-20');
     expect(within(port).getByTestId('printer-form-port')).toBeTruthy();
     expect(within(row).getByTestId('printer-form-discover')).toBeTruthy();
     expect(within(line).queryByTestId('printer-form-discover')).toBeNull();
     expect(screen.queryByTestId('printer-form-row-port')).toBeNull();
   });
 
-  it('V5: switching to Bluetooth keeps the address input and removes Port', () => {
-    setup({ connections: ['network', 'bluetooth'] });
+  it('V5: Bluetooth, USB and back to Network keep the address input; only Network has Port', () => {
+    setup({ connections: ['network', 'bluetooth', 'usb'] });
     const address = screen.getByTestId('printer-form-address');
-    press('connection-bluetooth');
-    expect(screen.queryByTestId('printer-form-port')).toBeNull();
+    for (const kind of ['bluetooth', 'usb']) {
+      press(`connection-${kind}`);
+      expect(screen.queryByTestId('printer-form-port')).toBeNull();
+      expect(screen.getByTestId('printer-form-address')).toBe(address);
+    }
+    press('connection-network');
+    expect(screen.getByTestId('printer-form-port')).toBeTruthy();
     expect(screen.getByTestId('printer-form-address')).toBe(address);
   });
 
@@ -865,6 +872,7 @@ describe('PrinterForm as v2', () => {
 
   it('V9: saves a mismatched printer without changing its values', () => {
     const { onSave } = setup({ printer });
+    expect(screen.getByTestId('printer-form-drawer-warning')).toBeTruthy();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, vendor: 'star' });
   });
