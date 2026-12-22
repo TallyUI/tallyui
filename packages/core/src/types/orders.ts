@@ -171,7 +171,7 @@ export interface ListOrdersQuery {
   search?: string;
   /** The platform's own status word, as StoreOrder.status carries it. */
   status?: string;
-  /** Store ids, as strings like every id in TallyUI. `'0'` is WooCommerce's guest. */
+  /** Store ids, as strings like every id in TallyUI. `'0'` is WooCommerce's guest and `'guest'` is Medusa's (MedusaPOS plugin contract 34). */
   customerId?: string;
   cashierId?: string;
   registerId?: string;

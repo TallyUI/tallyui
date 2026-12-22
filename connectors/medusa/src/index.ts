@@ -213,7 +213,7 @@ export { medusaOrderEdit } from './order-edit';
 export { searchMedusaCustomers, searchMedusaCustomersPage, createMedusaCustomer, getMedusaCustomer, updateMedusaCustomer, toCustomer } from './customers';
 export {
   createMedusaOrders, toMedusaStoreOrder, MEDUSA_ORDER_FILTERS, medusaOrderFilters, MEDUSA_DISPLAY_NUMBER_MAX_DIGITS, MEDUSA_ORDERS_PLUGIN_CONTRACT,
-  MEDUSA_ALL_CHANNELS_PLUGIN_CONTRACT,
+  MEDUSA_ALL_CHANNELS_PLUGIN_CONTRACT, MEDUSA_GUEST_CUSTOMER_ID, MEDUSA_GUEST_FILTER_PLUGIN_CONTRACT,
 } from './orders';
 export { withCalculatedPrices } from './pricing/calculated';
 export { medusaDisplaySignalling } from './display-signalling';
