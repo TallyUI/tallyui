@@ -29,9 +29,10 @@ export function createPushedSettler(deps: {
       let link;
       try {
         link = await links.get(order.saleId);
-        const number = link?.displayId ?? link?.storeOrderId;
+        if (link?.recordId !== order.id) return { ...local, reason: 'order_pay_link' };
+        const number = link.displayId ?? link.storeOrderId;
         if (number !== undefined) local.displayId = number;
-        if (link?.state !== 'pushed' || link.recordId !== order.id || link.storeOrderId === undefined || link.totalMinor === undefined) {
+        if (link.state !== 'pushed' || link.storeOrderId === undefined || link.totalMinor === undefined) {
           return { ...local, reason: 'order_pay_link' };
         }
         if ((await journal.get(order.saleId))?.storeOrderId === link.storeOrderId) {
