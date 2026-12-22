@@ -96,10 +96,32 @@ describe('ProductEditSheet', () => {
     vi.stubGlobal('innerHeight', height);
     renderSheet({ name: { value: 'Mug' } });
     const row = byId('row-name');
-    const label = within(row).getByText('Name');
+    const label = within(row).getByText('Name').parentElement!;
+    const input = byId('input-name');
+    const value = input.parentElement!;
     expect(renderedClasses(row)).toEqual(['gap-2', 'border-b', 'border-border', 'py-3']);
     expect(row.firstElementChild).toBe(label);
-    expect(label.nextElementSibling).toBe(byId('input-name'));
+    expect(label.nextElementSibling).toBe(value);
+    expect(renderedClasses(value)).toEqual(['gap-2']);
+    expect(value.firstElementChild).toBe(input);
+  });
+
+  it('L5 keeps the same price input and typed text when resizing to a phone and back', () => {
+    Object.assign(dimensions, { width: 1280, height: 800 });
+    vi.stubGlobal('innerHeight', dimensions.height);
+    const { edit, states } = fakeController();
+    const snapshot = { basePrice: { amount: 2000, currency: 'EUR', taxInclusive: false } };
+    states.set(product.productId, { phase: 'open', snapshot, notice: null });
+    const { rerender } = render(sheet(edit));
+    const input = within(byId('row-basePrice')).getByTestId<HTMLInputElement>('product-edit-basePrice');
+    fireEvent.change(input, { target: { value: '23.45' } });
+    for (const [width, height] of [[375, 667], [1280, 800]] as const) {
+      Object.assign(dimensions, { width, height });
+      vi.stubGlobal('innerHeight', height);
+      rerender(sheet(edit));
+      expect(within(byId('row-basePrice')).getByTestId('product-edit-basePrice')).toBe(input);
+      expect(input.value).toBe('23.45');
+    }
   });
 
   it('ES1 opens once per opening and target, never on a re-render', () => {

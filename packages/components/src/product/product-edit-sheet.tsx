@@ -169,8 +169,8 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
     const label = <Text className={phone ? 'text-sm font-medium text-muted-foreground' : 'wrap-anywhere text-sm font-medium text-muted-foreground'}>{title}</Text>;
     rows.push(<View key={key} testID={id(`row-${key}`)} role="group" accessibilityLabel={title}
       className={phone ? 'gap-2 border-b border-border py-3' : 'flex-row items-start gap-3 border-b border-border py-3'}>
-      {phone ? label : <View className={input ? 'w-32 shrink-0 pt-2.5' : 'w-32 shrink-0'}>{label}</View>}
-      {phone ? children : <View className="flex-1 min-w-0 gap-2">{children}</View>}
+      <View className={phone ? '' : input ? 'w-32 shrink-0 pt-2.5' : 'w-32 shrink-0'}>{label}</View>
+      <View className={phone ? 'gap-2' : 'flex-1 min-w-0 gap-2'}>{children}</View>
     </View>);
   }
 
