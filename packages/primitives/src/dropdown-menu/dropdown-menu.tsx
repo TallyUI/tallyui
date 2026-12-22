@@ -106,6 +106,7 @@ function Root({ open: openProp, defaultOpen, onOpenChange: onOpenChangeProp, chi
     defaultProp: defaultOpen,
     onChange: onOpenChangeProp,
   });
+  const [triggerId, setTriggerId] = React.useState<string>();
   const [triggerPosition, setTriggerPosition] = React.useState<LayoutPosition | null>(null);
   const [contentLayout, setContentLayout] = React.useState<LayoutRectangle | null>(null);
 
@@ -114,6 +115,8 @@ function Root({ open: openProp, defaultOpen, onOpenChange: onOpenChangeProp, chi
       value={{
         open,
         onOpenChange,
+        triggerId,
+        setTriggerId,
         triggerPosition,
         setTriggerPosition,
         contentLayout,
@@ -136,7 +139,15 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
   { asChild, onPress: onPressProp, disabled, ...props },
   ref
 ) {
-  const { open, onOpenChange, setTriggerPosition } = useRootContext();
+  const { open, onOpenChange, nativeID, setTriggerId, setTriggerPosition } = useRootContext();
+  const child =
+    asChild && React.isValidElement<TriggerProps>(props.children) ? props.children.props : undefined;
+  const triggerId = child?.id ?? child?.nativeID ?? props.id ?? props.nativeID ?? nativeID;
+
+  React.useEffect(() => {
+    setTriggerId(triggerId);
+    return () => setTriggerId(undefined);
+  }, [setTriggerId, triggerId]);
 
   const augmentedRef = useAugmentedRef<View>({
     ref,
@@ -175,6 +186,7 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
       onPress={onPress}
       disabled={disabled || undefined}
       {...props}
+      id={triggerId}
     />
   );
 });
@@ -256,8 +268,15 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
   },
   ref
 ) {
-  const { open, onOpenChange, triggerPosition, contentLayout, setTriggerPosition, setContentLayout } =
-    useRootContext();
+  const {
+    open,
+    onOpenChange,
+    triggerId,
+    triggerPosition,
+    contentLayout,
+    setTriggerPosition,
+    setContentLayout,
+  } = useRootContext();
 
   const layer = useEscapeDismiss(
     open,
@@ -294,12 +313,22 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
   }
 
   const Component = asChild ? Slot : View;
+  const labels =
+    asChild && React.isValidElement<ContentProps>(props.children)
+      ? { ...props, ...props.children.props }
+      : props;
+  const hasLabel =
+    labels['aria-label'] != null ||
+    labels.accessibilityLabel != null ||
+    labels['aria-labelledby'] != null ||
+    labels.accessibilityLabelledBy != null;
 
   return (
     <LayerParentContext.Provider value={layer}>
       <Component
         ref={ref}
         role="menu"
+        aria-labelledby={hasLabel ? undefined : triggerId}
         aria-modal={true}
         style={[positionStyle, style]}
         onLayout={onLayout}

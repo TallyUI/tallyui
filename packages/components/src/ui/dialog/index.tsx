@@ -36,10 +36,10 @@ const SIDE_CLASS = {
   right: 'fixed right-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-l border-border bg-card p-6 shadow-lg',
 } as const;
 
-/** The X sits 8 px above the panel's top padding so it stays level with the title, as v2's receipt.jpg; the last bare p/py/pt token is the one tailwind-merge kept. */
-function closeTop(panelClass: string): 'top-2' | 'top-4' {
+/** The 44 px button starts 12 px above the title to keep the X level with it. The last bare p/py/pt token is the one tailwind-merge kept. */
+function closeTop(panelClass: string): 'top-1' | 'top-3' {
   const top = panelClass.split(/\s+/).filter((token) => /^(p|py|pt)-\d+(\.\d+)?$/.test(token)).pop();
-  return top?.split('-')[1] === '4' ? 'top-2' : 'top-4';
+  return top?.split('-')[1] === '4' ? 'top-1' : 'top-3';
 }
 
 const DialogContent = React.forwardRef<
@@ -58,10 +58,10 @@ const DialogContent = React.forwardRef<
   const [width, setWidth] = React.useState(() => Dimensions.get('window').width);
   const panelClass = cn(SIDE_CLASS[side], className);
   const close = showClose ? (
-    // v2's X is level with the title: a 16 px top padding lifts the title 8 px, so the X sits 8 px higher too (top-2).
-    <View className={`absolute right-4 ${closeTop(panelClass)}`}>
+    // v2 puts the button 4 px from the right edge. MinTargetBand keeps the larger Spacious target.
+    <View className={`absolute right-1 ${closeTop(panelClass)}`}>
       <DialogClose asChild>
-        <IconButton variant="ghost" size="sm" testID={props.testID ? `${props.testID}-close` : 'dialog-close'} accessibilityLabel={closeLabel}><XIcon size={18} /><MinTargetBand square /></IconButton>
+        <IconButton variant="ghost" size="sm" className="h-11 w-11" testID={props.testID ? `${props.testID}-close` : 'dialog-close'} accessibilityLabel={closeLabel}><XIcon size={18} /><MinTargetBand square /></IconButton>
       </DialogClose>
     </View>
   ) : null;
