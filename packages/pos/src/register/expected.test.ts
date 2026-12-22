@@ -5,7 +5,7 @@ import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { finalizeOrder } from '../pos-order/finalize';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
-import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, takingsByMethod, terminalRefundsOwedRows, toCheckLedgerRows, type RefundRow } from './expected';
+import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, refundOwedRows, refundsOfStandingSales, takingsByMethod, terminalRefundsOwedRows, toCheckLedgerRows, type RefundRow } from './expected';
 
 describe('countEachSaleOnce (U3 a)', () => {
   const sessionId = 'session';
@@ -222,6 +222,24 @@ const refundFixture = {
 const refundRow = (byMethod: Record<string, number>, overrides: Partial<RefundRow> = {}): RefundRow => ({
   id: 'refund', sessionId: 'session', status: 'applied',
   result: { byMethod, totalMinor: 0, refunds: [] }, ...overrides,
+});
+
+it('makes one owed row per applied refund leg in the counting session', () => {
+  const result = { byMethod: { card: 500 }, totalMinor: 500, refunds: [], owed: [
+    { paymentId: 'B', methodId: 'card', totalMinor: 300 }, { paymentId: 'C', methodId: 'stripe', totalMinor: 200 },
+  ] };
+  const late = refundRow({}, { result, appliedSessionId: 'later' });
+  expect(refundOwedRows([late, ...(['pending', 'rejected', 'unsent'] as const).map(status => ({ ...late, status }))])).toStrictEqual([
+    { session_id: 'later', kind: 'other', method_id: 'card', status: 'refund_owed', amountMinor: 300 },
+    { session_id: 'later', kind: 'other', method_id: 'stripe', status: 'refund_owed', amountMinor: 200 },
+  ]);
+});
+
+it('ignores malformed stored results, owed lists and amounts', () => {
+  const owed = [null, ...[0, -1, 0.1, '1', Number.MAX_SAFE_INTEGER + 1].map(totalMinor => ({ methodId: 'card', totalMinor }))];
+  const rows = [undefined, null, 1, { owed: {} }, { owed: null }, { owed }]
+    .map(result => refundRow({}, { result: result as RefundRow['result'] }));
+  expect(refundOwedRows(rows)).toStrictEqual([]);
 });
 
 it('E1: an own-payment-only refund leaves expected tenders and drawer terms unchanged', () => {
