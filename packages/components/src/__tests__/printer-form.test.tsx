@@ -930,6 +930,9 @@ describe('PrinterForm as v2', () => {
     const warning = screen.getByTestId('printer-form-drawer-warning');
     const autoCut = screen.getByTestId('printer-form-auto-cut');
     expect(paper.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    choose('paper', 'custom');
+    const columns = screen.getByTestId('printer-form-columns');
+    expect(columns.compareDocumentPosition(screen.getByTestId('printer-form-drawer-warning')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(warning.compareDocumentPosition(autoCut) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(warning.textContent).toBe('Cash drawer kicks depend on printer language/emulation. If the drawer does not open, match this language to the printer emulation mode.');
   });
