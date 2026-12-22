@@ -321,7 +321,7 @@ describe('BarcodeScanningSettings flat sections', () => {
 
   it('(BF1) draws no section cards', () => {
     const { container } = renderSections();
-    expect(container.querySelector('[data-class~="rounded-lg"][data-class~="bg-card"]')).toBeNull();
+    expect(container.querySelector('[data-class~="rounded-lg"][data-class~="bg-card"]:not([data-testid^="barcode-test-history-"])')).toBeNull();
   });
 
   it('(BF2) draws a divider above every section after Scanning', () => {
@@ -434,6 +434,37 @@ describe('BarcodeScanningSettings flat sections', () => {
       const tokens = screen.getByTestId('barcode-test-headline').getAttribute('data-class')?.split(' ');
       expect(tokens).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
       cleanup();
+    }
+  });
+
+  const history = [{ ...scan, tooShort: false }, scan, { ...scan, detectedAsScan: false, tooShort: false }];
+
+  it('(RA1) spaces recent attempts 4 px apart and gives each card 12 px of padding', () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} test={{ analysis: scan, history }} />);
+    const list = screen.getByTestId('barcode-test-history').getAttribute('data-class')?.split(' ');
+    expect(list).toContain('gap-1');
+    expect(list).not.toContain('gap-2');
+    for (const index of history.keys()) {
+      const row = screen.getByTestId(`barcode-test-history-${index}`).getAttribute('data-class')?.split(' ');
+      expect(row).toEqual(expect.arrayContaining(['rounded-lg', 'bg-card', 'p-3']));
+      expect(row).not.toContain('rounded-md');
+      expect(row).not.toContain('py-2');
+    }
+  });
+
+  it('(RA2) shows scan, too short and typing results in 20 px pills with tinted or muted backgrounds', () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} test={{ analysis: scan, history }} />);
+    for (const [index, ground, text] of [
+      [0, 'bg-success/15', 'text-foreground'],
+      [1, 'bg-warning/15', 'text-foreground'],
+      [2, 'bg-muted', 'text-muted-foreground'],
+    ] as const) {
+      const pill = screen.getByTestId(`barcode-test-history-${index}-result`);
+      const tokens = pill.getAttribute('data-class')?.split(' ');
+      expect(tokens).toEqual(expect.arrayContaining([ground, 'h-5']));
+      expect(tokens).not.toContain('bg-success');
+      expect(tokens).not.toContain('bg-warning');
+      expect(pill.firstElementChild?.getAttribute('data-class')?.split(' ')).toContain(text);
     }
   });
 });
