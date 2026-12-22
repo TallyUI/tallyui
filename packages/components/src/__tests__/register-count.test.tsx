@@ -25,14 +25,18 @@ import { MoneyFormatProvider } from '@tallyui/core';
 import type { PosOrderPayment, UnbookedPageSale } from '@tallyui/pos';
 import { APPROVAL_REQUIRED_TEXT, RegisterCount, type RegisterCountProps } from '../register/register-count';
 import { Text } from '../ui/text';
+import { renderedClasses } from './fiber';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
+
+const dimensions = { width: 360, height: 800, scale: 1, fontScale: 1 };
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute (the result band's tone and word colour).
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
-    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+    React.forwardRef((props: { className?: string; numberOfLines?: number }, ref) =>
+      <Base ref={ref} {...props} dataSet={{ class: props.className, lines: props.numberOfLines }} />);
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), useWindowDimensions: () => dimensions };
 });
 
 let db: RegisterDb;
@@ -132,6 +136,63 @@ it('titles the count "Close {registerName}" with the description under it, as v2
   await renderCounting(undefined, undefined, { registerName: 'Front Counter', description: 'US Store · open since 03:38' });
   expect(screen.getByTestId('count-title').textContent).toBe('Close Front Counter');
   expect(screen.getByTestId('count-description').textContent).toBe('US Store · open since 03:38');
+});
+
+it('lets the description wrap and keeps the title on one line', async () => {
+  await renderCounting(undefined, undefined, { description: 'US Store · open since 03:38' });
+  expect(screen.getByTestId('count-description').getAttribute('data-lines')).toBeNull();
+  expect(screen.getByTestId('count-title').getAttribute('data-lines')).toBe('1');
+});
+
+describe('count footer', () => {
+  beforeEach(() => {
+    vi.stubGlobal('innerHeight', dimensions.height);
+  });
+  afterEach(() => {
+    dimensions.width = 360;
+    vi.unstubAllGlobals();
+  });
+
+  it('stacks full-width Close above Cancel on a phone', async () => {
+    await renderCounting(undefined, undefined, { onCancel: vi.fn(), onPrint: vi.fn() });
+    const footer = screen.getByTestId('count-footer');
+    const cancel = screen.getByTestId('count-cancel');
+    expect(footer.getAttribute('data-class')?.split(' ')).toContain('flex-col');
+    expect(footer.children[0]).toBe(closeButton());
+    expect(footer.children[1]).toBe(cancel);
+    expect(renderedClasses(closeButton())).toContain('w-full');
+    expect(renderedClasses(cancel)).toContain('w-full');
+  });
+
+  it('right-aligns Cancel then Close in a row at 1280x800', async () => {
+    dimensions.width = 1280;
+    await renderCounting(undefined, undefined, { onCancel: vi.fn() });
+    const footer = screen.getByTestId('count-footer');
+    const cancel = screen.getByTestId('count-cancel');
+    expect(footer.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['flex-row', 'justify-end']));
+    expect(footer.children[0]).toBe(cancel);
+    expect(footer.children[1]).toBe(closeButton());
+    expect(renderedClasses(cancel)).not.toContain('w-full');
+    expect(renderedClasses(closeButton())).not.toContain('w-full');
+  });
+
+  it('shows only Close on a phone without onCancel', async () => {
+    await renderCounting();
+    const footer = screen.getByTestId('count-footer');
+    expect(footer.children).toHaveLength(1);
+    expect(footer.children[0]).toBe(closeButton());
+  });
+
+  it('keeps the Close node when crossing the phone breakpoint', async () => {
+    await renderCounting(undefined, undefined, { onCancel: vi.fn() });
+    const footer = screen.getByTestId('count-footer');
+    const close = closeButton();
+    expect(footer.children[0]).toBe(close);
+    dimensions.width = 1280;
+    enter('1');
+    expect(footer.children[1]).toBe(close);
+    expect(closeButton()).toBe(close);
+  });
 });
 
 describe('COUNT-HEADER-TONE-DISC', () => {
