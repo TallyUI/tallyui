@@ -139,6 +139,12 @@ it('copies page methods and keeps only the declared fields', () => {
   expect(parsed.pageMethods?.cash).not.toBe(cash)
 })
 
+it('uses the method id for an empty page method name', () => {
+  const pageMethods = { external: { ...pageCard, name: '' } }
+  const parsed = parseCommandResult({ ...applied, refund: { ...refund, pageMethods } }).refund!
+  expect(parsed.pageMethods?.external).toStrictEqual({ ...pageCard, name: 'stripe' })
+})
+
 it('leaves pageMethods absent when the store sends none', () => {
   expect(parseCommandResult({ ...applied, refund }).refund).not.toHaveProperty('pageMethods')
 })
@@ -228,7 +234,6 @@ it.each([
   ['refund.pageMethods.external', { ...refund, pageMethods: { external: { ...pageCard, methodId: ['stripe'] } } }],
   ['refund.pageMethods.external', { ...refund, pageMethods: { external: { ...pageCard, methodId: '' } } }],
   ['refund.pageMethods.external', { ...refund, pageMethods: { external: { ...pageCard, name: ['Card'] } } }],
-  ['refund.pageMethods.external', { ...refund, pageMethods: { external: { ...pageCard, name: '' } } }],
   ['refund.pageMethods.external', { ...refund, pageMethods: { external: { ...pageCard, cash: 'false' } } }],
   ['refund.pageMethods.external', { ...refund, pageMethods: { external: { methodId: 'stripe', name: 'Card' } } }],
   ['refund.refunds', { ...refund, refunds: [] }],

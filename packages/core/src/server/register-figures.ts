@@ -5,6 +5,7 @@
  * passes each order's recorded POS payments; this function only sums. Refunds made in the session (by the refund's
  * own sessionId, ADR-080) lower expected per method.
  * A refund's ownPaymentMinor (#1914) never left a drawer: it lowers no expected figure and is not in refundsTotalMinor.
+ * Servers must remove page methods from byMethod before calling deriveSessionFigures because it treats every key as a till tender.
  */
 export function deriveSessionFigures(input: {
   countedFloatMinor: number

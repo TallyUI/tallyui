@@ -5939,9 +5939,13 @@ interface OrderCreatePayload {
     store takes payments on its own page must send `OrderRefundResult.pageMethods` for every page payment it refunds.
     Each entry uses the corresponding `byMethod` key and gives the gateway's `methodId`, its display `name` and
     a boolean `cash` that is true when the money went into the till's drawer. Amounts stay in `byMethod`.
-  - Local page legs decide first. Only when no matching order has a page leg does the till use `pageMethods`.
-    Page cash lowers drawer cash and other page refunds appear on the gateway's own Z line. The `cash` key always
-    means drawer cash. Without a page entry the till reads the key as a till tender as before.
+    An empty `name` falls back to `methodId`.
+  - The `cash` key always means drawer cash. For each other key the till first looks for an exact local page leg
+    match, except for `external` when the order also has another card. Next it uses a valid `pageMethods` entry.
+    Otherwise it uses the first local page card if there is no other card outside the page, or keeps the key.
+    Page cash lowers drawer cash and other page refunds appear on the gateway's own Z line.
+  - A server must remove page methods from `byMethod` before calling `deriveSessionFigures` because that helper
+    treats every key as a till tender.
   - No connector sends this field yet. TallyUI#3058 stays open until the WooCommerce refund write sends it.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)

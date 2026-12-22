@@ -80,10 +80,10 @@ export function parseCommandResult(value: unknown, orderCreateVersion?: number):
       result.refund.pageMethods = Object.fromEntries(Object.entries(refund.pageMethods as Record<string, unknown>).map(([key, value]) => {
         if (!Object.hasOwn(byMethod, key) || !object(value)) throw new CommandResultError(`Invalid refund.pageMethods.${key}`)
         const { methodId, name, cash } = value as Record<string, unknown>
-        if (typeof methodId !== 'string' || !methodId.length || typeof name !== 'string' || !name.length || typeof cash !== 'boolean') {
+        if (typeof methodId !== 'string' || !methodId.length || typeof name !== 'string' || typeof cash !== 'boolean') {
           throw new CommandResultError(`Invalid refund.pageMethods.${key}`)
         }
-        return [key, { methodId, name, cash }]
+        return [key, { methodId, name: name || methodId, cash }]
       }))
     }
   }
