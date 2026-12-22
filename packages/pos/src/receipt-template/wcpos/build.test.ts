@@ -117,6 +117,23 @@ describe('wcposReceiptData', () => {
     expect(build(sale({ lines: [line({ quantity: 0 })] })).lines[0].unit_price).toBe(0);
   });
 
+  it('R12 uses the rounded unit price for the selling total when no price was recorded', () => {
+    const data = build(sale({
+      lines: [line({ quantity: 3, subtotalMinor: 1000, subtotalTaxMinor: 0, totalMinor: 1000, totalTaxMinor: 0 })],
+      totalMinor: 1000, totalTaxMinor: 0, discountTotalMinor: 0, discountTaxMinor: 0,
+    }), exclStore);
+    expect(data.lines[0]).toMatchObject({ unit_price: 3.33, selling_price: 3.33, line_selling_total: 9.99 });
+  });
+
+  it('R13 gives a free return a positive zero unit price', () => {
+    const data = build(sale({
+      lines: [line({ quantity: -1, subtotalMinor: 0, subtotalTaxMinor: 0, totalMinor: 0, totalTaxMinor: 0 })],
+      totalMinor: 0, totalTaxMinor: 0, discountTotalMinor: 0, discountTaxMinor: 0,
+    }));
+    expect(data.lines[0].unit_price).toBe(0);
+    expect(Object.is(data.lines[0].unit_price, -0)).toBe(false);
+  });
+
   it('§3.2 keeps a negative fee negative on both bases', () => {
     const data = build(sale({ fees: [{ name: 'Adjustment', totalMinor: -500, totalTaxMinor: -100 }] }));
     expect(data.fees).toEqual([{ label: 'Adjustment', total: -6, total_incl: -6, total_excl: -5 }]);

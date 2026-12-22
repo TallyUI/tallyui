@@ -134,8 +134,11 @@ export function wcposReceiptData(
     const qty = item.quantity;
     const sub = { incl: item.subtotalMinor + item.subtotalTaxMinor, excl: item.subtotalMinor };
     const total = { incl: item.totalMinor + item.totalTaxMinor, excl: item.totalMinor };
-    // The pre-discount unit price uses the signed quantity, including on returns.
-    const unit = { incl: qty === 0 ? 0 : sub.incl / qty, excl: qty === 0 ? 0 : sub.excl / qty };
+    // As in v2, round the unit price first. Adding zero turns -0 on returns into 0.
+    const unit = {
+      incl: qty === 0 ? 0 : Math.round(sub.incl / qty) + 0,
+      excl: qty === 0 ? 0 : Math.round(sub.excl / qty) + 0,
+    };
     const recorded = item.recordedPrice && Number.isFinite(item.recordedPrice.priceMinor)
       && Number.isFinite(item.recordedPrice.regularPriceMinor) ? item.recordedPrice : undefined;
     // The sale's own basis wins over the store setting: a reprint uses the basis the sale was rung up on.
