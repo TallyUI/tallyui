@@ -120,7 +120,7 @@ export function OrderDetail({
   const separator = t('common.detail_separator');
   // As in WCPOS v2, the 14 px medium store name shares the 13 px meta line's baseline. The badge can wrap after the separator.
   const metaLine = parts?.length ? (
-    <Text testID="order-detail-meta" className="text-sm text-muted-foreground">
+    <Text testID="order-detail-meta" className="min-w-0 text-sm text-muted-foreground">
       {parts.map((part, index) => [index ? separator : '', typeof part === 'string' ? part : part.emphasis
         ? <Text key={index} testID="order-detail-meta-emphasis" className="text-base font-medium text-foreground">{part.text}</Text> : part.text])}
       {/* v2 view.tsx:63: a trailing separator leads into the accessory. */}

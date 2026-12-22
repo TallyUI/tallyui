@@ -395,6 +395,7 @@ describe('OrderDetail', () => {
     const meta = screen.getByTestId('order-detail-meta');
     expect(meta.textContent).toBe(storeMetaText);
     const metaClasses = meta.dataset.class?.split(' ');
+    expect(metaClasses).toContain('min-w-0');
     expect(metaClasses).toContain('text-sm');
     expect(metaClasses).not.toContain('text-xs');
     expect(metaClasses).toContain('text-muted-foreground');
