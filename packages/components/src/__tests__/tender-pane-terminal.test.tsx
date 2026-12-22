@@ -388,6 +388,49 @@ it('Try again refuses a picked mug whose price changed', { timeout: 20_000 }, as
   expect(screen.queryByTestId('terminal-leg')).toBeNull();
 });
 
+it('Try again refuses a picked mug and a free item once the free item is gone, though the money is the same', { timeout: 20_000 }, async () => {
+  const beforeTake = vi.fn(async () => true);
+  const { driver } = await startOn('sim-decline', { beforeTake }, false, 2, mug, 952);
+  const collect = vi.spyOn(driver, 'collect');
+  act(() => { sale.add(blue, traits); });
+  const [paid, free] = sale.order.lineItems.map((line) => line.id);
+  act(() => { sale.setUnitPrice(free, 0); });
+  act(() => { for (const lineId of [paid, free]) host.dispatch({ type: 'set-split-units', lineId, units: 1, unpaidUnits: 1 }); });
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  expect(sale.order.payments[0].units).toEqual({ [paid]: 1, [free]: 1 });
+  act(() => { sale.remove(free); });
+  expect(sale.order.balanceDueMinor).toBe(1904);
+  await act(async () => { press('terminal-leg-retry'); });
+  // The sale would refuse the stale units itself, but only after the host was asked.
+  expect(beforeTake).toHaveBeenCalledTimes(1);
+  expect(collect.mock.calls.map(([input]) => input.amountMinor)).toEqual([952]);
+  expect(sale.order.payments).toHaveLength(1);
+  expect(screen.getByText(NOT_TAKEN)).not.toBeNull();
+  expect(screen.queryByTestId('terminal-leg')).toBeNull();
+});
+
+it('Try again refuses a picked mug once the sale has a return line', { timeout: 20_000 }, async () => {
+  const [returned] = catalogueEntries([
+    { id: 'return', title: 'Return', status: 'published', variants: [{ id: 'return-1', title: 'Return', sku: 'RET',
+      calculated_price: { currency_code: 'eur', original_amount: 0, calculated_amount: -1, calculated_price: { price_list_type: 'sale' } } }] },
+  ], traits);
+  const { driver } = await startOn('sim-decline', {}, false, 2, mug, 952);
+  const collect = vi.spyOn(driver, 'collect');
+  pickUnits(1);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  act(() => { sale.add(returned, traits); });
+  expect(sale.order.lineItems[1].unitPriceMinor).toBe(-100);
+  // The mug's own figure still fits, so only the return line refuses the retry.
+  expect(sale.order.balanceDueMinor).toBe(1904);
+  await act(async () => { press('terminal-leg-retry'); });
+  expect(collect.mock.calls.map(([input]) => input.amountMinor)).toEqual([952]);
+  expect(sale.order.payments).toHaveLength(1);
+  expect(screen.getByText(NOT_TAKEN)).not.toBeNull();
+  expect(screen.queryByTestId('terminal-leg')).toBeNull();
+});
+
 it('Try again sends the same mug after cancellation with no edits', { timeout: 20_000 }, async () => {
   const { driver } = await startOn('sim-cancel', {}, false, 2, mug, 952);
   const collect = vi.spyOn(driver, 'collect');
