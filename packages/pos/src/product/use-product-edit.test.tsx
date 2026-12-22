@@ -542,6 +542,15 @@ describe('useProductEdit commits during a save', () => {
     expect(edit.state().notice).toEqual({ kind: 'conflict', field: 'name', snapshot: changed });
   });
 
+  it('T1 sends the waiting count from the open snapshot even if the price answer brings another count', async () => {
+    const edit = await start(['basePrice', 2000], ['stockOnHand', 5]);
+    const changed = { ...priced, stockOnHand: { quantity: 2 } };
+    await edit.answer(0, { status: 'saved', snapshot: changed });
+    edit.calls(price, { field: 'stockOnHand', from: 3, to: 5, locationId: null });
+    await edit.answer(1, { status: 'conflict', snapshot: changed });
+    expect(edit.state().notice).toEqual({ kind: 'conflict', field: 'stockOnHand', snapshot: changed });
+  });
+
   it('Q3 keeps a refused price notice when the name saves', async () => {
     const edit = await both();
     const snapshot = { ...catalogue, name: renamed.name };
@@ -906,6 +915,23 @@ describe('useProductEdit commits during a save', () => {
     edit.calls(price);
     expect(edit.state()).toEqual({ ...idle, phase: 'reading' });
     await act(async () => next.resolve(renamed));
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: renamed, notice: null });
+  });
+
+  it('T2 still sends the waiting name of the new session after the old price answers', async () => {
+    const edit = await start(['basePrice', 2000]);
+    edit.read.mockResolvedValueOnce(catalogue);
+    edit.rerender({ context: otherStore });
+    await act(async () => edit.result.current!.open(target, 'basePrice'));
+    edit.commit('basePrice', 2000);
+    edit.commit('name', 'Cup');
+    await edit.answer(0, savedPrice);
+    expect(edit.state().phase).toBe('saving');
+    expect(edit.update.mock.calls).toStrictEqual([[context, target, price], [otherStore, target, price]]);
+    await edit.answer(1, savedPrice);
+    expect(edit.update).toHaveBeenCalledTimes(3);
+    expect(edit.update).toHaveBeenLastCalledWith(otherStore, target, name);
+    await edit.answer(2, savedName);
     expect(edit.state()).toEqual({ phase: 'open', snapshot: renamed, notice: null });
   });
 

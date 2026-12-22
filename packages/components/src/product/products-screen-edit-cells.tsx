@@ -58,7 +58,7 @@ function targetKey(target: ProductEditTarget | null) {
 function useCellTyping(cell: ProductEditCell | null, typedDuringRead: boolean, unchanged: (old: ProductEditSnapshot) => boolean,
   applySnapshot: (keep: boolean) => void, field?: ProductEditField, format?: ReturnType<typeof useMoneyFormat>) {
   const phase = cell?.phase, snapshot = cell?.snapshot;
-  const state = useRef({ focused: false, unsent: false, sent: false, closed: false });
+  const state = useRef({ focused: false, unsent: false, sent: false, closed: false, dropped: false });
   const previous = useRef({ snapshot, field, format });
   const previousPhase = useRef(phase);
   const latest = useRef({ typedDuringRead, unchanged, applySnapshot });
@@ -80,8 +80,18 @@ function useCellTyping(cell: ProductEditCell | null, typedDuringRead: boolean, u
     latest.current.applySnapshot(keep);
   }, [snapshot, field, format]);
   useEffect(() => { previousPhase.current = phase; }, [phase]);
+  // React keeps a hidden cell's state, so drop what was typed during the read as the cell hides.
+  // The hiding itself can blur the cell afterwards; `dropped` stops that blur from queueing the text again.
+  useLayoutEffect(() => () => {
+    if (previousPhase.current !== 'reading') return;
+    state.current.unsent = false;
+    state.current.dropped = true;
+    latest.current.applySnapshot(false);
+  }, []);
   return {
+    dropped: () => state.current.dropped,
     setFocus(focused: boolean) {
+      if (focused) state.current.dropped = false;
       state.current.focused = focused;
       state.current.closed = false;
       if (!focused) state.current.unsent = false;
@@ -90,7 +100,7 @@ function useCellTyping(cell: ProductEditCell | null, typedDuringRead: boolean, u
     type() {
       const draft = state.current;
       const allowed = phase === 'open' || phase === 'reading' || (phase === 'saving' && draft.focused && !draft.sent);
-      if (allowed && !draft.closed) draft.unsent = true;
+      if (allowed && !draft.closed) { draft.unsent = true; draft.dropped = false; }
       return allowed && !draft.closed;
     },
   };
@@ -117,7 +127,9 @@ function BarcodeCell({ doc, edit, traits, target }: BarcodeCellProps & { target:
   useEffect(() => { latest.current = { keepTyped, commit, snapshot }; });
   const typing = useCellTyping(cell, keepTyped, old => !typedDuringRead && old.barcode?.value === snapshot?.barcode?.value, keep => {
     setReadDisplay(null);
-    if (!keep) setText(snapshot?.barcode?.value ?? '');
+    if (keep) return;
+    setCommitQueued(false);
+    setText(snapshot?.barcode?.value ?? '');
   });
   useEffect(() => {
     if (notice?.kind === 'refused') {
@@ -135,7 +147,7 @@ function BarcodeCell({ doc, edit, traits, target }: BarcodeCellProps & { target:
   const plain = <Text testID="product-barcode" numberOfLines={1}>{display || '—'}</Text>;
   if (!edit || !target || !cell) return plain;
   function blurOrSubmit() {
-    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(true);
+    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(!typing.dropped());
     else commit();
   }
   function commit() {
@@ -204,6 +216,7 @@ function NameCell({ doc, edit, traits, numberOfLines, target }: NameCellProps & 
   const typing = useCellTyping(cell, typedDuringRead, old => old.name?.value === name?.value, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
     if (keep) return;
+    setCommitQueued(false);
     setText(name?.value ?? '');
     setError(undefined);
   });
@@ -225,7 +238,7 @@ function NameCell({ doc, edit, traits, numberOfLines, target }: NameCellProps & 
   if (!target || !cell) return <ProductTitle doc={doc} numberOfLines={numberOfLines} />;
   const shown = cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : traits.getName(doc);
   function blurOrSubmit() {
-    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(true);
+    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(!typing.dropped());
     else if (commit()) setEditing(false);
   }
   function commit() {
@@ -322,6 +335,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', ta
     old[field]?.currency === price?.currency && old[field]?.taxInclusive === price?.taxInclusive, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
     if (keep) return;
+    setCommitQueued(false);
     setText(undefined);
     setError(undefined);
   }, field, format);
@@ -334,7 +348,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', ta
   if (!target || !cell) return <Text>{pulled ? display(pulled) : '—'}</Text>;
   const hint = (cell.phase === 'open' || cell.phase === 'saving') && price && shown ? basisHint(t, price, shown) : undefined;
   function blurOrSubmit() {
-    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(true);
+    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(!typing.dropped());
     else commit();
   }
   function commit() {
@@ -395,6 +409,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
     old.stockOnHand?.location?.id === stock?.location?.id, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
     if (keep) return;
+    setCommitQueued(false);
     setText(String(stock?.quantity ?? ''));
     setError(undefined);
   });
@@ -405,7 +420,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   }, [cell?.phase, commitQueued]);
 
   function blurOrSubmit() {
-    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(true);
+    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(!typing.dropped());
     else commit();
   }
   function commit() {
