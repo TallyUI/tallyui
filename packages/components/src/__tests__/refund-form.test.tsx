@@ -6,7 +6,7 @@ import { refundTaxOf } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps, type RefundFormValue } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
-import { ownClassName, renderedClasses } from './fiber';
+import { renderedClasses } from './fiber';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
@@ -353,7 +353,7 @@ it('D6: adjustment and shipping placeholders use the currency places and store s
 it('D7: adjustment and shipping inputs align their text to the right', () => {
   renderForm({ refundableShippingMinor: 500 });
   for (const id of ['refund-adjustment', 'refund-shipping']) {
-    expect(ownClassName(screen.getByTestId(id)).split(/\s+/)).toContain('text-right');
+    expect(renderedClasses(screen.getByTestId(id))).toContain('text-right');
   }
 });
 
