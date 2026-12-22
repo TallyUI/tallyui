@@ -97,7 +97,7 @@ export interface OrderOutboxOptions {
     settlePushed(order: PosOrder): Promise<
       | { status: 'applied'; serverRefs: CommandServerRefs }
       | { status: 'rejected'; error: CommandError }
-      | { status: 'retry'; reason: string }>;
+      | { status: 'retry'; reason: string; local?: true; displayId?: string }>;
     /** Called once a pushed row has left pending, so the leg can clear its link. */
     pushedSettled(order: PosOrder): Promise<void>;
     /** Called while this outbox carries the route; the returned function lets go. */
@@ -171,21 +171,33 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
   // under their commandId.
   const isolated = new Map<string, { backoff: number; nextAt: number; reason: string }>();
   // Each order's stuck clock counts only answered time. It starts at the order's first server-answered failure (in
-  // a batch, as a probe or alone; `timeout` counts, like a 503); an offline (`network`) failure pauses every running
-  // clock (`pausedAt`), and the next response the store answers, of any kind and for any order, resumes them all,
+  // a batch, as a probe or alone; `timeout` counts, like a 503). An offline (`network`) failure pauses clocks except
+  // those answered or failed locally this run. The next store answer, of any kind and for any order, resumes them all,
   // moving `since` on by the offline gap: a pause is about the connection. So `since` is when the clock would have
   // started had there been no offline gaps: now minus its answered time (while paused, as of the pause). Progress,
   // or the order leaving pending, clears it. `firstFailedAt` is the wall-clock time of the clock's first answered
   // failure; a pause never moves it, and a clock restored from stored `serverFailures` has none (it is memory only).
-  const clocks = new Map<string, { since: number; firstFailedAt?: number; pausedAt?: number; seq: number; reason: string }>();
+  // A local pushed failure starts or resumes only that sale's clock. It says nothing about the connection.
+  const clocks = new Map<string, { since: number; firstFailedAt?: number; pausedAt?: number; seq: number; reason: string;
+    pushed?: { displayId?: string } }>();
   let failureSeq = 0; // numbers failures, so `stuck` can name the latest reason
   // Timer runs alternate between the batch turn (the batch, or the walk's probe) and the isolated turn (one due
   // isolated order); a turn with nothing to send gives way to the other, so neither side can starve the other.
   let turn: 'batch' | 'isolated' = 'batch';
-  let isolatedWait = false;
+  let canSendInserts = false;
   let runProgressed = false;
   let timerFiredDuringRun = false;
   let restored = false;
+
+  // Leave out the offline gap. A device clock set back during it makes the gap negative, which keeps
+  // the answered time exact, since `now` moved back too.
+  function resumeClocks(only?: string) {
+    const at = now();
+    for (const [id, clock] of clocks) if ((only === undefined || id === only) && clock.pausedAt !== undefined) {
+      clock.since += at - clock.pausedAt;
+      clock.pausedAt = undefined;
+    }
+  }
 
   function stuckState(): OutboxState['stuck'] {
     const stuck = [...clocks].filter(([, clock]) => (clock.pausedAt ?? now()) - clock.since >= stuckAfter);
@@ -194,7 +206,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       ...(stuck.every(([, clock]) => clock.firstFailedAt !== undefined)
         ? { firstFailedAt: Math.min(...stuck.map(([, clock]) => clock.firstFailedAt!)) } : {}),
       reason: stuck.reduce((latest, entry) => (entry[1].seq > latest[1].seq ? entry : latest))[1].reason,
-      orders: stuck.map(([commandId, { since, firstFailedAt, reason }]) => ({ commandId, since, reason,
+      orders: stuck.map(([commandId, { since, firstFailedAt, reason, pushed }]) => ({ commandId, since, reason,
+        ...(pushed === undefined ? {} : { pushed }),
         ...(firstFailedAt === undefined ? {} : { firstFailedAt }) })) };
   }
 
@@ -270,7 +283,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
   function serverFailed(orders: PosOrder[], alone: 'probe' | 'isolated' | undefined, reason: string, retryAfterMs?: number, needsAdminId?: string) {
     const at = now();
     for (const { commandId } of orders) clocks.set(commandId, { ...(clocks.get(commandId) ?? { since: at, firstFailedAt: at }), seq: ++failureSeq,
-      reason: needsAdminId === undefined || commandId === needsAdminId ? reason : 'status_409' });
+      pushed: undefined, reason: needsAdminId === undefined || commandId === needsAdminId ? reason : 'status_409' });
     const id = orders[0].commandId;
     if (alone === 'isolated') {
       isolate(id, reason, retryAfterMs);
@@ -294,7 +307,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     if (stopped) { stoppedDuringRun = true; return; }
     const delay = wait ?? retryDelay(backoff, retryAfterMs, maxBackoff, random);
     if (wait === undefined) backoff = Math.min(backoff * 2, maxBackoff);
-    isolatedWait = wait !== undefined;
+    canSendInserts = wait !== undefined;
     // A timer firing while a run is still finishing finds it busy: the run's end flushes again.
     timer = setTimeout(() => { timer = undefined; if (running) timerFiredDuringRun = true; flush().catch(() => {}); }, delay);
     state$.next({ ...state$.value, sending: false, nextAttemptAt: now() + delay });
@@ -311,6 +324,10 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     const sentAlone = new Set<string>();
     const handed = new Set<string>();
     const notified = new Set<string>();
+    const answeredOrLocal = new Set<string>();
+    function pauseClocks() {
+      for (const [id, clock] of clocks) if (!answeredOrLocal.has(id)) clock.pausedAt ??= now();
+    }
     let pushedRetry: string | undefined;
     while (!stopped) try {
       let pushed: readonly string[] = [];
@@ -341,10 +358,26 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           if (stopped) break;
           if (handed.has(order.id)) continue;
           handed.add(order.id);
-          let result;
+          let result: Awaited<ReturnType<typeof orderPay.settlePushed>>;
           try { result = await orderPay.settlePushed(order); }
-          catch { pushedRetry = 'order_pay_pushed'; continue; }
-          if (result.status === 'retry') { pushedRetry = result.reason; continue; }
+          catch { result = { status: 'retry', reason: 'order_pay_pushed', local: true }; }
+          if (result.status === 'retry') {
+            const { reason, local, displayId } = result;
+            pushedRetry = reason;
+            const clock = clocks.get(order.commandId);
+            const storeOrder = displayId === undefined ? {} : { displayId };
+            if (reason === 'network') {
+              if (clock) clock.pushed = storeOrder;
+              pauseClocks();
+              continue;
+            }
+            answeredOrLocal.add(order.commandId);
+            resumeClocks(local ? order.commandId : undefined);
+            const at = now();
+            clocks.set(order.commandId, { ...(clock ?? { since: at, firstFailedAt: at }), seq: ++failureSeq, reason, pushed: storeOrder });
+            continue;
+          }
+          resumeClocks();
           const updatedAt = new Date(now()).toISOString();
           let changed = false;
           await (await collection.findOne(order.id).exec())?.incrementalModify((data) => {
@@ -382,9 +415,14 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       }
       // An order no longer pending under its commandId leaves the isolated set and loses its stuck clock.
       const tracked = [...new Set([...isolated.keys(), ...clocks.keys()])];
-      const held = tracked.length ? await readFresh(collection, { selector: { syncStatus: 'pending', ...ordinary, ...hold, commandId: { $in: tracked } },
+      const held = tracked.length ? await readFresh(collection, { selector: { syncStatus: 'pending', commandId: { $in: tracked },
+        ...(pushed.length && hold.$or ? { $or: [...hold.$or, { id: { $in: [...pushed] } }] } : hold) },
         sort: [{ createdAt: 'asc' }] }) : [];
-      for (const id of tracked) if (!held.some((order) => order.commandId === id)) { isolated.delete(id); clocks.delete(id); }
+      for (const id of tracked) {
+        const order = held.find(row => row.commandId === id);
+        if (!order || pushed.includes(order.id)) isolated.delete(id);
+        if (!order) clocks.delete(id);
+      }
       // During a walk, the oldest pending order neither probed nor isolated, alone. A sale rung up during
       // a walk triggers its next probe: still one request per sale. None left: the store is down.
       let probe: PosOrder | undefined;
@@ -416,7 +454,9 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       if (!orders.length || stopped) {
         if (!stopped && !isolated.size && pushedRetry !== undefined) {
           if (insertedDuringRun) continue;
-          return scheduleRetry(pushedRetry);
+          scheduleRetry(pushedRetry);
+          canSendInserts = true;
+          return;
         }
         if (stopped || !isolated.size) { stoppedDuringRun = stopped; return; }
         if (insertedDuringRun) continue;
@@ -491,23 +531,18 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       // A 404 answers the whole batch (the route is missing); any other answer resets the count. Offline changes nothing.
       backendNotFound.record(outcome, now());
       if (outcome.kind !== 'retry' || outcome.reason !== 'network') {
-        // The store answered: every paused clock resumes, leaving out the offline gap. A device clock set back
-        // during it makes the gap negative, which keeps the answered time exact, since `now` moved back too.
-        const at = now();
-        for (const clock of clocks.values()) if (clock.pausedAt !== undefined) {
-          clock.since += at - clock.pausedAt;
-          clock.pausedAt = undefined;
-        }
+        for (const order of orders) answeredOrLocal.add(order.commandId);
+        resumeClocks();
       }
       let batchMax: number | undefined;
       let capabilitiesRefreshed = false;
       if (outcome.kind === 'retry') {
         let floor = outcome.retryAfterMs;
         if (outcome.reason === 'network') {
-          // Offline never counts: it pauses every stuck clock and ends a walk, isolating nothing. The
+          // Offline ends a walk, isolating nothing. The
           // failure count stands, so the next failure the store answers walks again. A `timeout` (sent, but
           // no answer in time) is not offline: it counts like a 503 and never pauses a clock.
-          for (const clock of clocks.values()) clock.pausedAt ??= now();
+          pauseClocks();
           walk = undefined;
         } else if ((floor = serverFailed(orders, alone, outcome.reason, outcome.retryAfterMs, outcome.needsAdmin?.id)) === undefined) continue;
         return scheduleRetry(outcome.reason, floor);
@@ -539,6 +574,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
         unauthorizedSinceAccepted = 0;
         state$.next({ ...state$.value, refused: { status: outcome.status, reason: outcome.reason },
           authRequired: false, lastRetryReason: 'refused', sending: false, nextAttemptAt: undefined });
+        if (pushedRetry !== undefined) return scheduleRetry('refused');
         return;
       }
       unauthorizedSinceAccepted = 0;
@@ -667,8 +703,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       running = undefined;
       const missed = timerFiredDuringRun;
       timerFiredDuringRun = false;
-      // A timer that fired during the run is not lost; a sale inserted while only isolated orders wait goes now.
-      if (!stopped && (missed || (insertedDuringRun || stoppedDuringRun) && (timer === undefined || insertedDuringRun && isolatedWait))) {
+      // A timer that fired during the run is not lost. An insert goes now when only isolated or pushed orders wait.
+      if (!stopped && (missed || (insertedDuringRun || stoppedDuringRun) && (timer === undefined || insertedDuringRun && canSendInserts))) {
         flush().catch(() => {});
       }
     });

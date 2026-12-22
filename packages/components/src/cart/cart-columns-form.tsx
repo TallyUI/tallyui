@@ -23,6 +23,7 @@ const DISPLAY: Partial<Record<CartColumnId, { field: 'split' | 'sku' | 'onSale';
   quantity: { field: 'split', label: 'pos_cart.split_qty', on: false },
   name: { field: 'sku', label: 'common.sku', on: false },
   price: { field: 'onSale', label: 'common.on_sale', on: true },
+  total: { field: 'onSale', label: 'common.on_sale', on: true },
 };
 
 export interface CartColumnsFormProps extends Omit<ViewProps, 'children'> {

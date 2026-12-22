@@ -49,25 +49,37 @@ it("records the till's legs on the pushed store order", async () => {
   expect(pay.mock.calls[1]).toStrictEqual([context, request]);
 });
 
+const numbers = [['#804', '#804'], [undefined, '203']] as const;
+
 it.each([
   [undefined, 'payment_in_motion'],
-  [{ code: 'network' }, 'order_pay_pushed'],
+  [undefined, 'wcpos_payment_locked'],
+  [undefined, 'timeout'],
+  [{ code: 'network' }, 'network'],
+  [{ cause: { code: 'ENOTFOUND' } }, 'network'],
   [new Error('boom'), 'order_pay_pushed'],
   [new ConnectorUnauthorizedError('HTTP 401', 401), 'unauthorized'],
 ] as const)('only a store read rejects a pushed row', async (error, reason) => {
-  const { route, pay } = setup();
-  if (error) pay.mockRejectedValueOnce(error);
-  else pay.mockResolvedValueOnce({ outcome: { kind: 'retry', reason }, recorded: [] });
-  expect(await route.settlePushed(order)).toEqual({ status: 'retry', reason });
-  expect(pay).toHaveBeenCalledTimes(1);
+  for (const [displayId, expected] of numbers) {
+    const { route, pay, deps } = setup();
+    deps.links.get.mockResolvedValueOnce({ ...link, displayId });
+    if (error) pay.mockRejectedValueOnce(error);
+    else pay.mockResolvedValueOnce({ outcome: { kind: 'retry', reason }, recorded: [] });
+    expect(await route.settlePushed(order)).toStrictEqual({ status: 'retry', reason, displayId: expected,
+      ...(reason === 'order_pay_pushed' ? { local: true } : {}) });
+    expect(pay).toHaveBeenCalledTimes(1);
+  }
 });
 
 it.each([
   'status_403', 'rest_forbidden', 'wcpos_amount_exceeds_balance', 'ledger_unreadable', 'order_mismatch', 'read_accepted', 'status_410',
 ])('only a store read rejects a pushed row: %s waits', async code => {
-  const { route, pay } = setup();
-  pay.mockResolvedValueOnce({ outcome: { kind: 'refused', code, message: 'No' }, recorded: [] });
-  expect(await route.settlePushed(order)).toEqual({ status: 'retry', reason: code });
+  for (const [displayId, expected] of numbers) {
+    const { route, pay, deps } = setup();
+    deps.links.get.mockResolvedValueOnce({ ...link, displayId });
+    pay.mockResolvedValueOnce({ outcome: { kind: 'refused', code, message: 'No' }, recorded: [] });
+    expect(await route.settlePushed(order)).toStrictEqual({ status: 'retry', reason: code, displayId: expected });
+  }
 });
 
 it.each<[SettleOutcome, string, string]>([
@@ -94,13 +106,17 @@ it.each<[string, OrderPayLink | undefined]>([
   ['absent', undefined], ['pushing', { ...link, state: 'pushing' }], ['cancelling', { ...link, state: 'cancelling' }],
   ['voiding', { ...link, state: 'voiding' }], ['another record', { ...link, recordId: uuidv7() }],
   ['no order id', { ...link, storeOrderId: undefined }], ['no total', { ...link, totalMinor: undefined }],
+  ['only order id', { ...link, displayId: undefined, totalMinor: undefined }],
+  ['neither number', { ...link, displayId: undefined, storeOrderId: undefined }],
   ['no sale id', link], ['read failed', undefined],
 ])("pays only onto the sale's own pushed order", async (which, found) => {
   const { deps, route, pay } = setup();
   if (which === 'read failed') deps.links.get.mockRejectedValueOnce(new Error('disk'));
   else deps.links.get.mockResolvedValueOnce(found);
+  const displayId = which === 'no sale id' || which === 'another record' ? undefined : found?.displayId ?? found?.storeOrderId;
   expect(await route.settlePushed(which === 'no sale id' ? { ...order, saleId: undefined } : order))
-    .toEqual({ status: 'retry', reason: which === 'read failed' ? 'order_pay_links' : 'order_pay_link' });
+    .toStrictEqual({ status: 'retry', reason: which === 'read failed' ? 'order_pay_links' : 'order_pay_link',
+      local: true, ...(displayId === undefined ? {} : { displayId }) });
   expect(deps.journal.get).not.toHaveBeenCalled();
   expect(pay).not.toHaveBeenCalled();
 });
@@ -108,19 +124,24 @@ it.each<[string, OrderPayLink | undefined]>([
 it.each(['open', 'check_order', 'paid', 'not_paid', 'released', 'failed'] as const)(
   'never pays an order whose page was opened', async state => {
     const { deps, route, pay } = setup();
-    if (state === 'failed') deps.journal.get.mockRejectedValueOnce(new Error('disk'));
-    else deps.journal.get.mockResolvedValueOnce({ ...entry, state });
-    expect(await route.settlePushed(order)).toEqual({ status: 'retry', reason: state === 'failed' ? 'order_pay_links' : 'order_pay_attempt' });
+    for (const [displayId, expected] of numbers) {
+      deps.links.get.mockResolvedValueOnce({ ...link, displayId });
+      if (state === 'failed') deps.journal.get.mockRejectedValueOnce(new Error('disk'));
+      else deps.journal.get.mockResolvedValueOnce({ ...entry, state });
+      expect(await route.settlePushed(order)).toStrictEqual({ status: 'retry', local: true, displayId: expected,
+        reason: state === 'failed' ? 'order_pay_links' : 'order_pay_attempt' });
+    }
     expect(pay).not.toHaveBeenCalled();
     deps.journal.get.mockResolvedValueOnce({ ...entry, storeOrderId: '204' });
     expect(await route.settlePushed(order)).toMatchObject({ status: 'applied' });
     expect(pay).toHaveBeenCalledTimes(1);
   });
 
-it('waits when the connector cannot pay', async () => {
+it.each(numbers)('waits when the connector cannot pay', async (displayId, expected) => {
   const { deps } = setup();
+  deps.links.get.mockResolvedValueOnce({ ...link, displayId });
   const route = createPushedSettler({ ...deps, settle: {} });
-  expect(await route.settlePushed(order)).toEqual({ status: 'retry', reason: 'unsupported' });
+  expect(await route.settlePushed(order)).toStrictEqual({ status: 'retry', reason: 'unsupported', local: true, displayId: expected });
 });
 
 it('clears the link it settled', async () => {

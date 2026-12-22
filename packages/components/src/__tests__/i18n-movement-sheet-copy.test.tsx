@@ -12,6 +12,8 @@ const fr = { fr: {
   'movement_sheet.other': 'Autre…',
   'movement_sheet.record': 'Enregistrer',
   'movement_sheet.recording': 'Enregistrement…',
+  'movement_sheet.open_drawer': 'Ouvrir le tiroir',
+  'movement_sheet.drawer_failed': 'L’opération sans vente est enregistrée, mais le tiroir ne s’est pas ouvert.',
   'movement_sheet.invalid_amount': 'Saisissez un montant valide.',
   'movement_sheet.invalid_reason': 'Saisissez un motif.',
   'movement_sheet.invalid_whole': 'Saisissez un montant entier.',

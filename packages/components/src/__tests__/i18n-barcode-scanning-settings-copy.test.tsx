@@ -26,6 +26,8 @@ const fr = { fr: {
   'barcode_scanning.trailing_enter': 'Touche Entrée finale détectée et ignorée : aucun suffixe nécessaire',
   'barcode_scanning.troubleshooting': 'Guide de dépannage',
   'common.apply': 'Appliquer',
+  'settings.not_saved': 'Non enregistré',
+  'settings.saved': 'Enregistré',
 } };
 
 function analysis(over: Partial<TraceAnalysis>): TraceAnalysis {
@@ -47,6 +49,16 @@ function show(test?: BarcodeScanningSettingsProps['test']) {
 afterEach(cleanup);
 
 describe('barcode scanning settings copy', () => {
+  it('(M6) translates both field marks', () => {
+    for (const [outcome, copy] of [['saved', 'Enregistré'], ['failed', 'Non enregistré']] as const) {
+      render(<I18nProvider locale="fr" resources={fr}>
+        <BarcodeScanningSettings values={VALUES} onChange={vi.fn()} fieldMark={{ field: 'prefix', outcome }} />
+      </I18nProvider>);
+      expect(screen.getByTestId(`settings-barcode-prefix-${outcome}`).textContent).toBe(copy);
+      cleanup();
+    }
+  });
+
   it('translates the scanning title, row labels and accessible field names', () => {
     show();
     expect(screen.getByText('Lecture')).toBeTruthy();

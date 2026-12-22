@@ -122,27 +122,76 @@ describe('ChargeForm layout="dialog"', () => {
   });
 
   // v2 fee.jpg: beside the $ / % toggle the Amount box shows right-aligned digits and a muted zero, no symbol.
-  it.each([['EUR', '0.00'], ['JPY', '0']] as const)('A1: with the unit toggle the %s amount box has no symbol, a %s placeholder and right-aligned digits',
-    (currency, zero) => {
+  it.each([['EUR', '0.00', '€'], ['JPY', '0', '¥']] as const)('M3/A1: with the unit toggle the %s amount box has no symbol, a %s placeholder and right-aligned digits',
+    (currency, zero, symbol) => {
       render(<ChargeForm currency={currency} kind="fee" layout="dialog" allowPercent onApply={vi.fn()} onClose={vi.fn()} />);
       const amount = () => screen.getByRole('textbox', { name: 'Amount' });
+      expect(screen.getByText('Amount')).toBeTruthy();
+      expect(amount().getAttribute('aria-label')).toBe('Amount');
+      expect(screen.getByTestId('charge-form-unit-amount').textContent).toBe(symbol);
       expect(screen.queryByTestId('charge-form-currency')).toBeNull();
       expect(amount().getAttribute('placeholder')).toBe(zero);
       expect(renderedClasses(amount())).toContain('text-right');
       fireEvent.click(screen.getByTestId('charge-form-unit-percent'));
       expect(amount().getAttribute('placeholder')).toBe(zero);
+      expect(renderedClasses(amount())).toContain('text-right');
       expect(screen.queryByTestId('charge-form-currency')).toBeNull();
     });
 
   it.each([
-    ['fee without allowPercent', { kind: 'fee' }],
-    ['shipping with allowPercent', { kind: 'shipping', allowPercent: true }],
-  ] as const)('A2: a dialog %s keeps the symbol in the box, no placeholder, left-aligned', (_, props) => {
-    render(<ChargeForm currency="EUR" layout="dialog" {...props} onApply={vi.fn()} onClose={vi.fn()} />);
+    ['M1', { kind: 'custom' }, 'Price'],
+    ['M2/A2', { kind: 'shipping', allowPercent: true }, 'Amount'],
+    ['M4/A2', { kind: 'fee' }, 'Amount'],
+  ] as const)('%s: dialog without a unit toggle shows a right-aligned zero without a symbol', (_, props, label) => {
+    for (const [currency, zero] of [['EUR', '0.00'], ['JPY', '0']] as const) {
+      render(<ChargeForm currency={currency} layout="dialog" {...props} onApply={vi.fn()} onClose={vi.fn()} />);
+      expect(screen.getByText(label)).toBeTruthy();
+      const amount = screen.getByRole('textbox', { name: label });
+      expect(amount.getAttribute('aria-label')).toBe(label);
+      expect(screen.queryByTestId('charge-form-currency')).toBeNull();
+      expect(amount.getAttribute('placeholder')).toBe(zero);
+      expect(renderedClasses(amount)).toContain('text-right');
+      cleanup();
+    }
+  });
+
+  it.each([['M5', 'fee'], ['M5', 'shipping'], ['M6', 'custom']] as const)('%s: inline %s keeps the symbol and left-aligned Amount without a placeholder', (_, kind) => {
+    render(<ChargeForm currency="EUR" kind={kind} layout="inline" onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText('Amount')).toBeTruthy();
     expect(screen.getByTestId('charge-form-currency').textContent).toBe('€');
     const amount = screen.getByRole('textbox', { name: 'Amount' });
+    expect(amount.getAttribute('aria-label')).toBe('Amount');
     expect(amount.hasAttribute('placeholder')).toBe(false);
     expect(renderedClasses(amount)).not.toContain('text-right');
+  });
+
+  it('M7: switching from Custom item to Fee changes Price back to Amount in the dialog', () => {
+    render(<ChargeForm currency="EUR" layout="dialog" onApply={vi.fn()} onClose={vi.fn()} />);
+    for (const [kind, label] of [['Custom item', 'Price'], ['Fee', 'Amount']] as const) {
+      click(kind);
+      expect(screen.getByText(label)).toBeTruthy();
+      const amount = screen.getByRole('textbox', { name: label });
+      expect(amount.getAttribute('aria-label')).toBe(label);
+      expect(screen.queryByTestId('charge-form-currency')).toBeNull();
+      expect(amount.getAttribute('placeholder')).toBe('0.00');
+      expect(renderedClasses(amount)).toContain('text-right');
+    }
+  });
+
+  it.each([['custom', 'Price', '2,50'], ['shipping', 'Amount', '2.50']] as const)('the %s dialog applies %s as EUR minor units', (kind, label, text) => {
+    const onApply = vi.fn().mockReturnValue(null);
+    render(<ChargeForm currency="EUR" kind={kind} layout="dialog" onApply={onApply} onClose={vi.fn()} />);
+    input(label, text);
+    click('Add to Cart');
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind, amountMinor: 250 }));
+  });
+
+  it('a blank custom item Price in the dialog still asks for a price', () => {
+    const onApply = vi.fn();
+    render(<ChargeForm currency="EUR" kind="custom" layout="dialog" onApply={onApply} onClose={vi.fn()} />);
+    click('Add to Cart');
+    expect(onApply).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toBe('Enter a price.');
   });
 
   it('L5: defaults to the inline heading, stacked fields and submit before Cancel', () => {
@@ -177,7 +226,7 @@ describe('ChargeForm layout="dialog"', () => {
     expect(screen.getByTestId('charge-form-includes-tax').getAttribute('aria-checked')).toBe('true');
     if (kind === 'shipping') {
       expect(screen.queryByTestId('charge-form-unit')).toBeNull();
-      expect(within(screen.getByTestId('charge-form-row-amount')).getByTestId('charge-form-currency')).toBeTruthy();
+      expect(within(screen.getByTestId('charge-form-row-amount')).queryByTestId('charge-form-currency')).toBeNull();
     }
   });
 
@@ -320,12 +369,12 @@ describe('ChargeForm layout="dialog"', () => {
   });
 
   // v2 fee.jpg: the dialog's inputs are min-h-11, level with the 44 px unit buttons.
-  it('H11: the dialog Name, SKU and Amount boxes are min-h-11; the inline form keeps its classes', () => {
+  it('H11: the dialog Name, SKU and Price boxes are min-h-11; the inline form keeps its classes', () => {
     render(<ChargeForm currency="EUR" kind="custom" layout="dialog" sku onApply={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByTestId('charge-form-add-sku'));
     expect(renderedClasses(screen.getByRole('textbox', { name: 'Name' }))).toContain('min-h-11');
     expect(renderedClasses(screen.getByTestId('charge-form-sku-input'))).toContain('min-h-11');
-    expect(renderedClasses(screen.getByRole('textbox', { name: 'Amount' }).parentElement!)).toContain('min-h-11');
+    expect(renderedClasses(screen.getByRole('textbox', { name: 'Price' }).parentElement!)).toContain('min-h-11');
     cleanup();
     render(<ChargeForm currency="EUR" kind="custom" sku onApply={vi.fn()} onClose={vi.fn()} />);
     const inline = renderedClasses(screen.getByRole('textbox', { name: 'Name' }));

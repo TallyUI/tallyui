@@ -13,6 +13,18 @@ vi.mock('react-native', async (importOriginal) => {
 });
 
 describe('SettingsRow', () => {
+  it('(M7) an omitted or empty labelMark adds no box and leaves the markup unchanged', () => {
+    const { container, rerender } = render(<SettingsRow label="Language" description="Select language" />);
+    const label = screen.getByText('Language');
+    expect(label.parentElement?.children).toHaveLength(2);
+    expect(label.nextElementSibling).toBe(screen.getByText('Select language'));
+    const original = container.innerHTML;
+    for (const labelMark of [null, false, '']) {
+      rerender(<SettingsRow label="Language" description="Select language" labelMark={labelMark} />);
+      expect(container.innerHTML).toBe(original);
+    }
+  });
+
   it('renders label', () => {
     render(<SettingsRow label="Language" />);
     expect(screen.getByText('Language')).toBeDefined();

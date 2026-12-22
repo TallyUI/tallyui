@@ -36,6 +36,35 @@ afterEach(() => { cleanup(); dimensions = tablet; });
 afterEach(() => setInnerHeight(innerHeight));
 
 describe('Cart', () => {
+  it('C1: a 10% line discount strikes the original above Total and names the strip button with the total alone', () => {
+    render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    act(() => { expect(sale.applyDiscount(sale.order.lineItems[0].id, { type: 'percentage', value: 10 })).toBeNull(); });
+    const button = screen.getByTestId('cart-line-total');
+    const original = within(button).getByTestId('cart-line-original-total');
+    expect(original.textContent).toBe(money(1250));
+    expect(original.style.textDecoration).toContain('line-through');
+    expect(button.textContent).toBe(money(1250) + money(1125));
+    expect(screen.getByRole('button', { name: `Shirt, ${money(1125)}, actions` })).toBe(button);
+  });
+
+  it('C2: the second line has no struck total when only the first is discounted', () => {
+    render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
+    act(() => { sale.add(blue, traits); sale.addCustomLine({ name: 'Alteration', priceMinor: 500 }); });
+    act(() => { expect(sale.applyDiscount(sale.order.lineItems[0].id, { type: 'percentage', value: 10 })).toBeNull(); });
+    const second = within(row('Alteration'));
+    expect(second.queryByTestId('cart-line-original-total')).toBeNull();
+    expect(second.getByTestId('cart-line-total').textContent).toBe(money(500));
+  });
+
+  it('C3: the saved Total On Sale setting hides the original on a discounted line', () => {
+    render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} columns={{ total: { onSale: false } }} />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    act(() => { expect(sale.applyDiscount(sale.order.lineItems[0].id, { type: 'percentage', value: 10 })).toBeNull(); });
+    expect(screen.queryByTestId('cart-line-original-total')).toBeNull();
+    expect(screen.getByTestId('cart-line-total').textContent).toBe(money(1125));
+  });
+
   it('every Total is named with the amount its cell shows', async () => {
     render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => { sale.add(blue, traits); sale.add(blue, traits); });
@@ -49,7 +78,7 @@ describe('Cart', () => {
     expect(buttons).toHaveLength(4);
     ['Shirt', 'Service', 'Service', 'Delivery'].forEach((name, index) => {
       const button = buttons[index]!;
-      expect(button.getAttribute('aria-label')).toBe(`${name}, ${button.textContent}, actions`);
+      expect(button.getAttribute('aria-label')).toBe(`${name}, ${index === 0 ? money(2450) : button.textContent}, actions`);
     });
     expect(buttons[1]!.getAttribute('aria-label')).not.toBe(buttons[2]!.getAttribute('aria-label'));
   });
@@ -539,7 +568,7 @@ describe('Cart', () => {
     discount('Order discount', 'Amount', '0.50');
     const cells = within(screen.getByTestId(`cart-row-${sale.order.lineItems[0].id}`));
     const subtotal = cells.getByTestId('cart-line-subtotal').textContent;
-    const total = cells.getByTestId('cart-line-total').textContent;
+    const total = cells.getByTestId('cart-line-total').lastElementChild!.textContent;
     expect(total).toBe(money(sale.order.display.subtotalMinor - sale.order.display.discountMinor));
     expect(subtotal).toBe(money(2500));
     expect(total).not.toBe(subtotal);
@@ -561,7 +590,7 @@ describe('Cart', () => {
     expect(screen.getByText('Shirt')).toBeTruthy();
     expect(within(row('Shirt')).getByText(money(1250))).toBeTruthy();
     expect(screen.queryByLabelText(/^Regular price/)).toBeNull();
-    expect(within(row('Shirt')).getByTestId('cart-line-total').textContent).toBe(money(2200));
+    expect(within(row('Shirt')).getByTestId('cart-line-total').textContent).toBe(money(2500) + money(2200));
     expect(within(screen.getByTestId('cart-footer')).getByText(money(2500))).toBeTruthy();
     // The line's own 10% discount, shown by its own display amount (10% of €25.00).
     expect(screen.getByText(`10% −${money(250)}`)).toBeTruthy();
