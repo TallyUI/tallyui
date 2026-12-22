@@ -139,10 +139,12 @@ function changeFrom(snapshot: ProductEditSnapshot, field: ProductEditField, to: 
 export function useProductEdit({ productEdit, context, cashier, targetOf }: UseProductEditOptions): ProductEditController | null {
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const latest = useRef(entries);
+  const saves = useRef(new Map<string, ProductEditChange[]>());
   const mounted = useRef(true);
   useEffect(() => {
+    const queues = saves.current;
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => { mounted.current = false; queues.clear(); };
   }, []);
 
   return useMemo<ProductEditController | null>(() => {
@@ -153,7 +155,8 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
       setEntries(latest.current);
     }
 
-    async function settle(key: string, pending: Entry, failure: 'read_failed' | 'unconfirmed', run: () => Promise<ProductEditCell>) {
+    async function settle(key: string, pending: Entry, failure: 'read_failed' | 'unconfirmed', run: () => Promise<ProductEditCell>,
+      save?: (change: ProductEditChange, previous: ProductEditCell) => void) {
       put(key, pending);
       let cell: ProductEditCell;
       try {
@@ -162,7 +165,12 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         const tag = pending.key === undefined ? {} : { key: pending.key };
         cell = { phase: 'idle', snapshot: null, notice: { kind: failure, field: pending.field, ...tag, error } };
       }
-      if (mounted.current) put(key, { ...pending, ...cell });
+      if (!mounted.current) return;
+      const queue = saves.current.get(key);
+      queue?.shift();
+      if (cell.phase === 'open' && queue?.length && save) return save(queue[0], cell);
+      saves.current.delete(key);
+      put(key, { ...pending, ...cell });
     }
 
     return {
@@ -189,24 +197,34 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
       commit(target, field, to) {
         const key = keyOf(target);
         const entry = latest.current[key];
-        if (entry?.phase !== 'open' || !entry.snapshot) return;
+        if ((entry?.phase !== 'open' && entry?.phase !== 'saving') || !entry.snapshot) return;
         const change = changeFrom(entry.snapshot, field, to);
         if (!change) return;
 
-        // Only a meta commit carries its key, so a key never outlives its own commit's notices.
-        const tag = change.field === 'meta' ? { key: change.key } : {};
-        void settle(key, { phase: 'saving', snapshot: entry.snapshot, notice: null, field, ...tag }, 'unconfirmed', async () => {
-          const result = await productEdit.update(context, target, change);
-          if (result.status === 'refused') {
-            return { phase: 'open', snapshot: entry.snapshot, notice: {
-              kind: 'refused', field, ...tag, code: result.code,
-              ...(result.message !== undefined ? { message: result.message } : {}),
-              ...(result.reason !== undefined ? { reason: result.reason } : {}),
-            } };
-          }
-          const { status, snapshot } = result;
-          return { phase: 'open', snapshot, notice: status === 'saved' ? null : { kind: status, field, ...tag, snapshot } };
-        });
+        // The first change is running. Keep only the first commit for each field or meta key.
+        const queue = saves.current.get(key) ?? [];
+        if (queue.some((other) => other.field === field && (change.field !== 'meta' ||
+          (other.field === 'meta' && other.key === change.key)))) return;
+        queue.push(change);
+        if (queue.length > 1) return;
+        saves.current.set(key, queue);
+        const save = (change: ProductEditChange, previous: ProductEditCell) => {
+          const { field } = change;
+          const tag = change.field === 'meta' ? { key: change.key } : {};
+          void settle(key, { phase: 'saving', snapshot: entry.snapshot, notice: null, field, ...tag }, 'unconfirmed', async () => {
+            const result = await productEdit.update(context, target, change);
+            if (result.status === 'refused') {
+              return { phase: 'open', snapshot: previous.snapshot, notice: {
+                kind: 'refused', field, ...tag, code: result.code,
+                ...(result.message !== undefined ? { message: result.message } : {}),
+                ...(result.reason !== undefined ? { reason: result.reason } : {}),
+              } };
+            }
+            const { status, snapshot } = result;
+            return { phase: 'open', snapshot, notice: status === 'saved' ? previous.notice : { kind: status, field, ...tag, snapshot } };
+          }, save);
+        };
+        save(change, { ...entry, notice: null });
       },
       dismiss(target) {
         const key = keyOf(target);
