@@ -37,6 +37,12 @@ export interface ProductEditSheetProps {
   /** v2's foot (its Sync): drawn at the start of a ruled bar under the tabs, with the sheet's own Close at the end.
    * Absent, or null, a boolean, '' or 0: no foot, and the sheet renders as before. */
   footer?: ReactNode;
+  /** The document is a variant. Read only when `edit.targetOf(doc)` is `null`; a target says it itself.
+   * Draws no Name, Categories or Variations row. */
+  readOnlyVariant?: boolean;
+  /** The product's status in the store's own words, for a Status row shown while the snapshot offers none to edit.
+   * Absent or empty: the row is drawn only from the snapshot. */
+  readOnlyStatus?: string;
   /** Default 'product-edit-sheet'. */
   testID?: string;
 }
@@ -81,7 +87,8 @@ function Verb({ id, label, disabled, busy, onPress }: { id: string; label: strin
   </Button>;
 }
 
-export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, taxClasses, footer, testID = 'product-edit-sheet' }: ProductEditSheetProps): JSX.Element {
+export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, taxClasses, footer,
+  readOnlyVariant, readOnlyStatus, testID = 'product-edit-sheet' }: ProductEditSheetProps): JSX.Element {
   const t = useT();
   const phone = useIsPhone();
   const target = edit.targetOf(doc);
@@ -174,7 +181,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
     </View>);
   }
 
-  const variant = target?.variantId !== undefined;
+  const variant = target ? target.variantId !== undefined : readOnlyVariant === true;
   if (!variant) {
     const [state] = nameRow;
     row('name', t('common.name'), <>
@@ -243,7 +250,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
     </>);
   }
   const status = snapshot?.status;
-  if ((status && writable('status')) || snapshot?.readOnly?.status) {
+  if ((status && writable('status')) || snapshot?.readOnly?.status || readOnlyStatus) {
     const [state] = statusRow;
     const leaves = (value: string) => !!status?.options.find((option) => option.value === value)?.leavesTill;
     row('status', t('product_edit.status'), <>
@@ -268,15 +275,18 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
           title={t('product_edit.status_confirm_title')} cancelLabel={t('common.cancel')} confirmLabel={t('product_edit.status_confirm')}
           description={t('product_edit.status_confirm_description', { label: statusLabel(state.draft), name })}
           onConfirm={() => commit('status', state.draft)} />
-      </> : readOnly('status')}
+      </> : readOnly('status', readOnlyStatus || undefined)}
       {rowNotice('status')}
     </>);
   }
   if (!variant && traits.hasVariants(doc)) {
     row('variations', t('product_edit.variations'),
-      <Text testID={id('readonly-variations')} className="text-sm text-foreground">
-        {t('product_edit.variations_count', { count: traits.getVariantCount(doc) })}
-      </Text>
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+        <Text testID={id('readonly-variations')} className="text-sm text-foreground">
+          {t('product_edit.variations_count', { count: traits.getVariantCount(doc) })}
+        </Text>
+        <Text testID={id('variations-where')} className="text-sm text-muted-foreground">{t('product_edit.variations_where')}</Text>
+      </View>
     );
   }
   const meta = snapshot?.meta;

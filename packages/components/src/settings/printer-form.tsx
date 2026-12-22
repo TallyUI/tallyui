@@ -37,8 +37,12 @@ export interface PrinterFormProps {
   onCancel: () => void;
   /** Given, a Test Print button passes the current draft. */
   onTest?: (draft: PrinterFormDraft) => void;
+  /** The host's test print is running: Test Print is disabled and shows a loader. */
+  testLoading?: boolean;
   /** Given, an Open drawer button passes the current draft, for a drawer kick without printing (v2's Open drawer). */
   onOpenDrawer?: (draft: PrinterFormDraft) => void;
+  /** The host is opening the drawer: Open drawer is disabled and shows a loader. */
+  drawerLoading?: boolean;
   /** Connections offered, drawn as Network, Print Dialog, Bluetooth, USB; an edited printer's own kind is always offered. Default network and system. */
   connections?: readonly PrinterConnection[];
   /** Given, Find Printers searches the chosen connection; called synchronously in the press so Web Bluetooth and WebUSB see the gesture. */
@@ -49,7 +53,8 @@ export interface PrinterFormProps {
 }
 
 export function PrinterForm({
-  printer, onSave, onCancel, onTest, onOpenDrawer, connections = DEFAULT_CONNECTIONS, onDiscover, layout = 'inline', className,
+  printer, onSave, onCancel, onTest, testLoading = false, onOpenDrawer, drawerLoading = false,
+  connections = DEFAULT_CONNECTIONS, onDiscover, layout = 'inline', className,
 }: PrinterFormProps): JSX.Element {
   const t = useT();
   const offered = CONNECTION_LABELS.filter(([kind]) => connections.includes(kind) || printer?.connectionType === kind);
@@ -154,7 +159,18 @@ export function PrinterForm({
       {connectionType !== 'system' && <View testID="printer-form-row-address" className="gap-1 sm:flex-row sm:items-start sm:gap-2">
         <Text className="shrink-0 text-base text-foreground sm:w-32 sm:pt-2">{t('printer_form.address')}</Text>
         <View className="min-w-0 gap-1 sm:flex-1">
-          <Input><Input.Field testID="printer-form-address" accessibilityLabel={t('printer_form.address')} value={address} onChangeText={setAddress} /></Input>
+          <View testID="printer-form-network-line" className="flex-row items-center gap-3">
+            <View className="min-w-0 flex-1">
+              <Input><Input.Field testID="printer-form-address" accessibilityLabel={t('printer_form.address')} value={address} onChangeText={setAddress} /></Input>
+            </View>
+            {connectionType === 'network' && (
+              <View testID="printer-form-port-field" className="flex-row items-center gap-2">
+                <Text className="text-xs text-muted-foreground">{t('printer_form.port')}</Text>
+                <View className="w-20"><Input><Input.Field testID="printer-form-port" accessibilityLabel={t('printer_form.port')} keyboardType="number-pad"
+                  value={port} onChangeText={(text) => setPort(text.replace(/\D/g, ''))} /></Input></View>
+              </View>
+            )}
+          </View>
           {onDiscover && (
             <Button variant="outline" size="sm" testID="printer-form-discover" className="self-start" onPress={discover}
               disabled={searchingKind === connectionType} aria-busy={searchingKind === connectionType}>
@@ -178,12 +194,6 @@ export function PrinterForm({
           )}
         </View>
       </View>}
-      {connectionType === 'network' && (
-        <View testID="printer-form-row-port" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.port')}</Text>
-          <View className="min-w-0 gap-1 sm:flex-1"><Input><Input.Field testID="printer-form-port" accessibilityLabel={t('printer_form.port')} keyboardType="number-pad"
-            value={port} onChangeText={(text) => setPort(text.replace(/\D/g, ''))} /></Input></View>
-        </View>
-      )}
       <View testID="printer-form-row-language" className="gap-1 sm:flex-row sm:items-start sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32 sm:pt-2">{t('printer_form.printer_language')}</Text>
         <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" variant="outline" value={language} aria-label={t('printer_form.printer_language')} className="flex-wrap justify-start"
           onValueChange={(value) => { if (value) setLanguage(value as typeof language); }}>
@@ -216,6 +226,9 @@ export function PrinterForm({
         <View className="min-w-0 gap-1 sm:flex-1"><Input><Input.Field testID="printer-form-columns" accessibilityLabel={t('printer_form.characters_per_line')} keyboardType="number-pad"
           value={columns} onChangeText={(text) => setColumns(text.replace(/\D/g, ''))} /></Input></View>
       </View>
+      {connectionType !== 'system' && (vendor === 'star' ? language === 'esc-pos' : language !== 'esc-pos') && (
+        <Text testID="printer-form-drawer-warning" className="text-xs text-warning-text">{t('printer_form.drawer_warning')}</Text>
+      )}
       <View className="flex-row items-center justify-between">
         <Text>{t('printer_form.auto_cut')}</Text>
         <Switch testID="printer-form-auto-cut" accessibilityLabel={t('printer_form.auto_cut')} checked={autoCut} onCheckedChange={setAutoCut} />
@@ -228,8 +241,8 @@ export function PrinterForm({
         <View testID="printer-form-row-drawer-connector" className="gap-1 sm:flex-row sm:items-start sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32 sm:pt-2">{t('printer_form.drawer_connector')}</Text>
           <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" variant="outline" value={drawerConnector} aria-label={t('printer_form.drawer_connector')} className="flex-wrap justify-start"
             onValueChange={(value) => { if (value) setDrawerConnector(value as typeof drawerConnector); }}>
-            <ToggleGroupItem value="pin2" testID="printer-form-drawer-pin2"><Text>{t('printer_form.drawer_pin', { pin: 2 })}</Text></ToggleGroupItem>
-            <ToggleGroupItem value="pin5" testID="printer-form-drawer-pin5"><Text>{t('printer_form.drawer_pin', { pin: 5 })}</Text></ToggleGroupItem>
+            <ToggleGroupItem value="pin2" testID="printer-form-drawer-pin2"><Text>{t('printer_form.drawer_pin2')}</Text></ToggleGroupItem>
+            <ToggleGroupItem value="pin5" testID="printer-form-drawer-pin5"><Text>{t('printer_form.drawer_pin5')}</Text></ToggleGroupItem>
           </ToggleGroup></View>
         </View>
       )}
@@ -244,12 +257,16 @@ export function PrinterForm({
         <Button variant="outline" testID="printer-form-cancel" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
         {/* As @tallyui/pos canOpenDrawer: the system print dialog cannot fire a drawer. */}
         {onOpenDrawer && connectionType !== 'system' && (
-          <Button variant="outline" testID="printer-form-drawer-kick" onPress={() => { const value = draft(); if (value) onOpenDrawer(value); }}>
+          <Button variant="outline" testID="printer-form-drawer-kick" onPress={() => { const value = draft(); if (value) onOpenDrawer(value); }}
+            disabled={drawerLoading} aria-busy={drawerLoading}>
+            {drawerLoading && <Loader size="sm" />}
             <Text>{t('printer_form.open_drawer_now')}</Text>
           </Button>
         )}
         {onTest && (
-          <Button variant="outline" testID="printer-form-test" onPress={() => { const value = draft(); if (value) onTest(value); }}>
+          <Button variant="outline" testID="printer-form-test" onPress={() => { const value = draft(); if (value) onTest(value); }}
+            disabled={testLoading} aria-busy={testLoading}>
+            {testLoading && <Loader size="sm" />}
             <Text>{t('printer_form.test_print')}</Text>
           </Button>
         )}

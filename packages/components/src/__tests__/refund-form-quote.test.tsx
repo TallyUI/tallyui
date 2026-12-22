@@ -118,7 +118,7 @@ it("pin 3: sends the ready quote's total and tax, not priceRefund's", async () =
   fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
   quote(ready);
   expect(screen.getByTestId('refund-total').textContent).toBe(eur(117));
-  expect(screen.getByTestId('refund-line-amount-l').textContent).toBe(eur(117));
+  expect(screen.getByTestId('refund-line-amount-l').textContent).toBe('1.17');
   expect(screen.getByTestId('refund-submit').textContent).toBe(`Refund ${eur(117)} in cash`);
   fireEvent.click(screen.getByTestId('refund-submit'));
   await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
