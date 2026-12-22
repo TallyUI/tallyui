@@ -86,7 +86,12 @@ export interface PrinterFormProps {
   className?: string;
 }
 
-export function PrinterForm({
+export function PrinterForm(props: PrinterFormProps): JSX.Element {
+  // One printer's edits must never be saved under another.
+  return <PrinterFormFields key={props.printer ? `printer:${props.printer.id}` : 'new'} {...props} />;
+}
+
+function PrinterFormFields({
   printer, onSave, onAutosave, onCancel, onTest, testLoading = false, onOpenDrawer, drawerLoading = false,
   connections = DEFAULT_CONNECTIONS, onDiscover, layout = 'inline', className,
 }: PrinterFormProps): JSX.Element {
@@ -125,7 +130,7 @@ export function PrinterForm({
       : connectionType === 'network' && (!Number.isInteger(Number(port)) || Number(port) < 1 || Number(port) > 65535)
         ? 'printer_form.port_range'
         : !Number.isInteger(Number(columns)) || Number(columns) < 1 ? 'printer_form.columns_min' : null;
-    if (mounted.current) setError(key ? { key } : null);
+    setError(key ? { key } : null);
     if (key) return null;
     return {
       name: name.trim(), connectionType, vendor, language, columns: Number(columns),
@@ -177,7 +182,7 @@ export function PrinterForm({
           const text = await autosave(value);
           failure = text === null ? null : { text };
         } catch { failure = { key: 'printer_form.not_saved' }; }
-        if (mounted.current) setRefusal(failure);
+        setRefusal(failure);
         return failure === null;
       };
       const tail = writes.current ? writes.current.then(write) : write();
@@ -203,13 +208,10 @@ export function PrinterForm({
     while (writes.current) {
       setSaving(true);
       saved = await writes.current;
-      if (!mounted.current) return;
       pending.current?.run();
     }
-    if (mounted.current) {
-      setSaving(false);
-      if (saved) onCancel();
-    }
+    setSaving(false);
+    if (saved && mounted.current) onCancel();
   };
 
   const changeConnection = (kind: PrinterConnection) => {
@@ -225,9 +227,9 @@ export function PrinterForm({
     setError((current) => (current && 'key' in current && current.key === DISCOVER_FAILED ? null : current));
     // The executor runs now, inside the press, and turns a synchronous throw into a rejection.
     new Promise<readonly DiscoveredPrinter[]>((resolve) => { resolve(onDiscover(kind)); })
-      .then((results) => { if (mounted.current && shownKind.current === kind) setFound(results); },
-        () => { if (mounted.current && shownKind.current === kind) setError({ key: DISCOVER_FAILED }); })
-      .finally(() => { if (mounted.current) setSearchingKind((current) => (current === kind ? null : current)); });
+      .then((results) => { if (shownKind.current === kind) setFound(results); },
+        () => { if (shownKind.current === kind) setError({ key: DISCOVER_FAILED }); })
+      .finally(() => setSearchingKind((current) => (current === kind ? null : current)));
   };
   const choose = (result: DiscoveredPrinter) => {
     setAddress(result.address);

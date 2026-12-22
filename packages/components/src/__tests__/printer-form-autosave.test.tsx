@@ -20,25 +20,33 @@ const draft = {
   name: 'Bar', connectionType: 'network', vendor: 'generic', address: '10.0.0.5', port: 9100,
   language: 'esc-pos', columns: 42, autoCut: true, autoOpenDrawer: false, drawerConnector: 'pin2', isDefault: false,
 };
+const secondDraft = {
+  name: 'Kitchen', connectionType: 'network', vendor: 'epson', address: '10.0.0.9', port: 9101,
+  language: 'esc-pos', codePage: 'cp866', columns: 37, autoCut: false, autoOpenDrawer: true, drawerConnector: 'pin5', isDefault: true,
+} as const;
+const secondPrinter = { id: 'p2', ...secondDraft };
 const setup = (props: Partial<PrinterFormProps> = {}) => {
   const onAutosave = vi.fn<NonNullable<PrinterFormProps['onAutosave']>>(() => null);
   const onSave = vi.fn(() => null);
   const onCancel = vi.fn();
-  const form = (next: Partial<PrinterFormProps>) => (
-    <><PrinterForm printer={printer} onAutosave={onAutosave} onSave={onSave} onCancel={onCancel} {...props} {...next} /><PortalHost /></>
+  const form = (next: Partial<PrinterFormProps>, mode: 'visible' | 'hidden' = 'visible') => (
+    <React.Activity mode={mode}>
+      <PrinterForm printer={printer} onAutosave={onAutosave} onSave={onSave} onCancel={onCancel} {...props} {...next} />
+      <PortalHost />
+    </React.Activity>
   );
   const { rerender, unmount } = render(form({}));
-  return { onAutosave, onSave, onCancel, unmount, update: (next: Partial<PrinterFormProps>) => rerender(form(next)) };
+  return { onAutosave, onSave, onCancel, unmount, update: (next: Partial<PrinterFormProps>, mode?: 'visible' | 'hidden') => rerender(form(next, mode)) };
 };
 const type = (field: string, value: string) => fireEvent.change(screen.getByTestId(`printer-form-${field}`), { target: { value } });
 const press = (button: string) => fireEvent.click(screen.getByTestId(`printer-form-${button}`));
 const choose = (id: string, value: string) => { press(id); press(`${id}-${value}`); };
 const error = () => screen.getByTestId('printer-form-error').textContent;
 const tick = async (ms = 0) => { await act(async () => { vi.advanceTimersByTime(ms); }); };
-const deferred = () => {
-  let resolve!: (value: string | null) => void;
+const deferred = <T = string | null,>() => {
+  let resolve!: (value: T) => void;
   let reject!: (reason: Error) => void;
-  const promise = new Promise<string | null>((done, fail) => { resolve = done; reject = fail; });
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
   return { promise, resolve, reject };
 };
 
@@ -91,12 +99,21 @@ describe('PrinterForm autosave', () => {
     await tick(300);
     expect(onAutosave).not.toHaveBeenCalled();
     type('address', '10.0.0.7');
-    type('port', '9101');
-    type('columns', '37');
     await tick(299);
     expect(onAutosave).not.toHaveBeenCalled();
     await tick(1);
-    expect(onAutosave).toHaveBeenCalledExactlyOnceWith({ ...draft, address: '10.0.0.7', port: 9101, columns: 37 });
+    expect(onAutosave).toHaveBeenCalledExactlyOnceWith({ ...draft, address: '10.0.0.7' });
+    type('port', '9101');
+    await tick(299);
+    expect(onAutosave).toHaveBeenCalledOnce();
+    await tick(1);
+    expect(onAutosave).toHaveBeenNthCalledWith(2, { ...draft, address: '10.0.0.7', port: 9101 });
+    type('columns', '37');
+    await tick(299);
+    expect(onAutosave).toHaveBeenCalledTimes(2);
+    await tick(1);
+    expect(onAutosave).toHaveBeenCalledTimes(3);
+    expect(onAutosave).toHaveBeenNthCalledWith(3, { ...draft, address: '10.0.0.7', port: 9101, columns: 37 });
   });
 
   it('A5: includes pending text in a switch write and cancels the timer', async () => {
@@ -167,8 +184,13 @@ describe('PrinterForm autosave', () => {
     expect(error()).toBe('Name taken');
     press('test');
     expect(error()).toBe('Name taken');
+    const second = deferred();
+    onAutosave.mockReturnValueOnce(second.promise);
     press('auto-cut');
     await tick();
+    expect(onAutosave).toHaveBeenCalledTimes(2);
+    expect(error()).toBe('Name taken');
+    await act(async () => { second.resolve(null); });
     expect(screen.queryByTestId('printer-form-error')).toBeNull();
   });
 
@@ -245,7 +267,9 @@ describe('PrinterForm autosave', () => {
     type('name', '');
     press('close');
     expect(onCancel).toHaveBeenCalledOnce();
+    expect(error()).toBe('Name is required');
     await tick(300);
+    expect(error()).toBe('Name is required');
     expect(onAutosave).not.toHaveBeenCalled();
   });
 
@@ -269,6 +293,7 @@ describe('PrinterForm autosave', () => {
     await tick();
     expect(onAutosave).toHaveBeenCalledOnce();
     press('close');
+    expect(screen.getByTestId('printer-form-close').getAttribute('aria-disabled')).toBe('true');
     unmount();
     await act(async () => { write.resolve(null); });
     expect(onCancel).not.toHaveBeenCalled();
@@ -293,6 +318,7 @@ describe('PrinterForm autosave', () => {
       type('address', '10.0.0.5');
       await tick(300);
       expect(screen.queryByTestId('printer-form-close')).toBeNull();
+      expect(onSave).not.toHaveBeenCalled();
       press('save');
       press('cancel');
       expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...draft, name: 'Front' });
@@ -321,5 +347,77 @@ describe('PrinterForm autosave', () => {
     expect(onAutosave).toHaveBeenCalledExactlyOnceWith({ ...draft, name: 'Front' });
     await tick(300);
     expect(onAutosave).toHaveBeenCalledOnce();
+  });
+
+  it.each([['L1', null], ['L2', 'Busy']] as const)('%s: Close recovers when the write settles while hidden', async (_, result) => {
+    const { onAutosave, onCancel, update } = setup();
+    const write = deferred();
+    onAutosave.mockReturnValueOnce(write.promise);
+    press('default');
+    expect(onAutosave).toHaveBeenCalledOnce();
+    press('close');
+    expect(screen.getByTestId('printer-form-close').getAttribute('aria-disabled')).toBe('true');
+    update({}, 'hidden');
+    await act(async () => { write.resolve(result); });
+    expect(onCancel).not.toHaveBeenCalled();
+    update({}, 'visible');
+    expect(screen.getByTestId('printer-form-close').getAttribute('aria-disabled')).not.toBe('true');
+    if (result !== null) expect(error()).toBe('Busy');
+  });
+
+  it('L3: shows results and enables Find Printers after a search settles while hidden', async () => {
+    const found = [{ name: 'Kitchen', address: '10.0.0.9' }];
+    const search = deferred<typeof found>();
+    const { update } = setup({ onDiscover: () => search.promise });
+    press('discover');
+    expect(screen.getByTestId('printer-form-discover').getAttribute('aria-disabled')).toBe('true');
+    update({}, 'hidden');
+    await act(async () => { search.resolve(found); });
+    update({}, 'visible');
+    expect(screen.getByTestId('printer-form-discover').getAttribute('aria-disabled')).not.toBe('true');
+    expect(screen.getByTestId('printer-form-found-0').getAttribute('aria-label')).toBe('Kitchen, 10.0.0.9');
+  });
+
+  it('L4: displays every field of a printer with a different id', () => {
+    const { update } = setup({ printer: { ...printer, connectionType: 'system', language: 'star-prnt' } });
+    update({ printer: secondPrinter });
+    expect((screen.getByTestId('printer-form-name') as HTMLInputElement).value).toBe('Kitchen');
+    expect(screen.getByTestId('printer-form-connection-network').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('printer-form-vendor-epson').getAttribute('aria-pressed')).toBe('true');
+    expect((screen.getByTestId('printer-form-address') as HTMLInputElement).value).toBe('10.0.0.9');
+    expect((screen.getByTestId('printer-form-port') as HTMLInputElement).value).toBe('9101');
+    expect(screen.getByTestId('printer-form-language').textContent).toBe('ESC/POS');
+    expect(screen.getByTestId('printer-form-code-page').textContent).toBe('Cyrillic');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('Custom');
+    expect((screen.getByTestId('printer-form-columns') as HTMLInputElement).value).toBe('37');
+    expect(screen.getByTestId('printer-form-auto-cut').getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByTestId('printer-form-open-drawer').getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('printer-form-drawer-connector').textContent).toBe('Pin 5 / Drawer 2');
+    expect(screen.getByTestId('printer-form-default').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('L5: flushes an edit only to the original callback when the printer changes', async () => {
+    const { onAutosave, update } = setup();
+    const saveSecond = vi.fn(() => null);
+    type('name', 'Front');
+    await tick(100);
+    expect(onAutosave).not.toHaveBeenCalled();
+    update({ printer: secondPrinter, onAutosave: saveSecond });
+    expect(onAutosave).toHaveBeenCalledExactlyOnceWith({ ...draft, name: 'Front' });
+    await tick(300);
+    expect(onAutosave).toHaveBeenCalledOnce();
+    expect(saveSecond).not.toHaveBeenCalled();
+  });
+
+  it('L6: sends a switch change with the new printer’s fields to its callback', async () => {
+    const { onAutosave, update } = setup();
+    const saveSecond = vi.fn(() => null);
+    type('name', 'Front');
+    await tick(100);
+    update({ printer: secondPrinter, onAutosave: saveSecond });
+    press('auto-cut');
+    await tick();
+    expect(onAutosave).toHaveBeenCalledExactlyOnceWith({ ...draft, name: 'Front' });
+    expect(saveSecond).toHaveBeenCalledExactlyOnceWith({ ...secondDraft, autoCut: true });
   });
 });

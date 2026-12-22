@@ -73,6 +73,8 @@ Receipt Language shows for ESC/POS printers only and sets the profile's `codePag
 
 Pass both `printer` and `onAutosave` to replace Cancel and Save with Close. A new printer keeps Save. Keep passing `onSave` even though the form only calls `onAutosave` in autosave mode.
 
+When you pass a printer with a different `id`, the form sends any pending edit for the previous printer and starts fresh with the new printer’s values.
+
 The form waits 300 ms after the last keystroke. Switches, selects and toggles save immediately, including any pending text edits. The whole form must be valid. The app receives one draft at a time. As with `onSave`, when a draft has `isDefault: true`, the app clears the default flag on the other printers.
 
 Close saves pending edits immediately and waits for the last write before calling `onCancel`. An invalid edit is discarded. If the write returns a message or fails, the form stays open and shows the message or “Not saved”. Press Close again without editing to leave. Dismissing the dialog with the X also starts any pending save.
