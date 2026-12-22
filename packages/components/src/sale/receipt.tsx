@@ -99,8 +99,8 @@ export function Receipt(props: ReceiptProps) {
       const amount = money(line.displayAmountMinor);
       return <View key={index}>
       {columns ? <View testID={`receipt-item-${index}`} className="flex-row">
-        <Text className="flex-1 text-foreground">{line.name}</Text>
-        <View className="flex-row" accessibilityLabel={t('receipt.label_value', { label: quantityPrice, value: amount })}>
+        <Text className="flex-1 min-w-0 text-foreground">{line.name}</Text>
+        <View className="flex-row shrink-0" accessibilityLabel={t('receipt.label_value', { label: quantityPrice, value: amount })}>
           <Text className="w-10 text-right tabular-nums text-foreground">{line.quantity}</Text>
           <Text className="w-28 text-right tabular-nums text-foreground">{amount}</Text>
         </View>

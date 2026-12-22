@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { buildReceiptData, createOrderBuilder } from '@tallyui/pos';
 import { Receipt } from '../sale/receipt';
+import { renderedClasses } from './fiber';
 
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' })!;
 const props = { store: { name: 'Shop' }, cashier: 'Alex', registerId: 'register-1', actions: false } as const;
@@ -99,5 +100,16 @@ describe('Receipt item layout', () => {
     expect(screen.getByTestId('receipt-item-0').textContent).toBe(`Shirt2${money(1000)}`);
     expect(screen.getByLabelText(`Staff off: −${money(100)}`)).toBeTruthy();
     expect(screen.queryByText(quantityPrice)).toBeNull();
+  });
+
+  it('R9: lets a long unbroken name shrink while keeping the quantity and total columns fixed', () => {
+    const name = 'Shirt'.repeat(20);
+    builder.addLine({ ...shirt, name });
+    render(<Receipt {...props} order={builder.getSnapshot()} itemLayout="columns" />);
+    const item = within(screen.getByTestId('receipt-item-0'));
+    const nameClasses = renderedClasses(item.getByText(name));
+    expect(nameClasses).toContain('flex-1');
+    expect(nameClasses).toContain('min-w-0');
+    expect(renderedClasses(item.getByLabelText(amountLabel))).toContain('shrink-0');
   });
 });
