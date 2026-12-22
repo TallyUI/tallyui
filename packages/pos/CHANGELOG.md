@@ -1,5 +1,43 @@
 # @tallyui/pos
 
+## 6.52.0
+
+### Minor Changes
+
+- dd590f8: A till can close over the variance threshold while the store is unreachable, for an ordinary close and for one that leaves a held page sale out. When the close's own approval request fails because the store cannot be reached, the host's `approve` returns the approver with that error as `storeUnreachable`. `RegisterCount` passes it to `closeSession`, which then closes without the store's proof, but only when core's `neutralFailureClass` calls the error offline. The store refuses the closure later, and the existing reapproval (ADR-082 decision 7) asks again once the till is live. Nothing new is stored.
+- eab0355: Record what the store's order-pay page took on its sale (WOO-ORDER-PAY). `applyOrderPayRecord` adds one payment per store payment, once per attempt, and never to an order that already holds a payment. The page's payments carry no session: they count in their order's, so the caller stamps the order with `stampSession` first, and a session that is not the open one is refused. With no session open, the sale waits for the next session at its register, whichever method paid it. The page's card and gateway payments stay out of expected cash; `takingsByMethod` counts them when the sale has a session. When the store's total differs from the sale's, nothing is recorded, and `orderPayBlocksCompletion` stays true until a store read clears the mark and the sale's total equals the store's.
+- fc2b96b: A register can open when the cash the store's order-pay page took is not all in the drawer (WOO-ORDER-PAY). The first count below the held cash is still refused. `OpenRegisterCard` then names the count, the held cash and the shortfall, and its button reads "Open €1.00 short"; a second press with the same count opens the session with no float, and the shortfall shows as the session's variance at the close. A host with its own opening screen passes `acceptBelowHeld: true` to `actions.openSession` once the cashier has accepted the shortfall. The session keeps the counted and the held amount.
+- 76788d4: Count the cash the store's order-pay page took before a session opened (WOO-ORDER-PAY). `useRegisterSession` returns `heldCashMinor`, and `actions.openSession` takes it: the opening float is the count less the held cash, and the waiting sales book to the new session. A count below the held cash is refused with `RegisterOpeningCountBelowHeldError` unless the cashier has accepted the shortfall (`acceptBelowHeld`), and an amount that changed while the cashier counted with `RegisterHeldCashChangedError`. `OpenRegisterCard` states the held cash, asks for a full count, and passes the amount on. A host with its own opening screen must do the same, or opening is refused while cash is held. The session row moves to schema version 3 and keeps both figures and the ids of the held orders, and the X and Z documents show the figures. Only the listed orders book their cash into the session. One that fails to book is tried again while the session is open and at the close; if it still cannot be booked, `closeSession` and `closureVariance` reject with `RegisterPageSaleNotBookedError`, whose message can be shown to a cashier. Pass `currency` so that held cash in another currency is left out.
+- e6c1941: A till payment for an order the customer has already paid on its pay page is no longer recorded or retried. The WooCommerce settle answers `changed` with `paid: true` when payments the till did not take cover the order's total. The Orders list then tells the cashier that the customer has paid twice. When such a covered order is cancelled, refunded, failed or in the trash, or carries a refund, the answer is a plain `changed`: the cashier checks the order.
+
+  `SettlePayRequest` gains `waitForGateway`, which the pushed-sale settler sets. While a gateway payment on the order is still under way, the settle then records nothing and answers `retry` with `payment_in_motion`. If the store's gateway attempts cannot be read, it refuses. A settle without it does not wait, as before. An order that other payments cover answers `changed` with or without it, where it could answer refused or `done` before.
+
+  `checkTender` refuses the tender on a pushed sale while no order outbox carries the `orderPay` option. Pass that option to the outbox wherever a sale can be pushed.
+
+  The Orders list has its own sentences for `store_order_paid`, `store_order_changed`, `store_order_gone` and `store_refused`. Hosts that translate the catalogue have four new `orders.refusal_*` keys to add.
+
+- a8b07ce: List the card and gateway payments of the store's order-pay page in the stored Z (WOO-ORDER-PAY). `payment_methods` holds each under its gateway's own key, such as `external:stripe`, with the gateway's title, and `period_sales_total_minor` includes it. Expected, counted and variance figures leave it out, because no one counts it at the till. While the session is open, `deriveDrawerTerms` returns these payments as `pageTenders`, and `sessionSalesMinor` includes them. Unsynced totals and the sales report count them too, and a page payment no longer sets `tax_includes_store_paid`.
+
+  A refund of a page payment comes off that payment's own line, as `refunds_minor` under the same key, and counts once in `period_refunds_total_minor`. It leaves the expected, counted and variance figures of every counted tender alone. A refund made in a later session is listed there. Cash handed out for a page payment, and any refund of page cash, still lowers the drawer.
+
+  The sales report and `takingsByMethod` name page cash `cash` and every other page payment `method:gateway`. The stored Z keeps a till tender under its method alone, such as `external`, so there a page payment always has its own line. The sales report and `takingsByMethod` key a till tender by its gateway too, so a till payment and a page payment taken with the same gateway, both `external:stripe`, are added up on one line.
+
+  `ClosureSheet` lists each of these methods by its gateway title with its sales and refunds, without counted, expected or variance lines. `RegisterSideLedger` adds them to Other tenders. A blind cashier sees neither.
+
+- 55f85af: A register can be closed when a sale paid on the store's order-pay page cannot be added to the session that listed it at opening, and the Z says what is missing (WOO-ORDER-PAY).
+
+  - After five failed tries, `RegisterPageSaleNotBookedError` carries `sales` and its message names each sale's amount and store order. `closeSession` then takes `leaveOut`, the sales and amounts the cashier saw, and closes without them. It refuses if they are not exactly the ones still held. With `varianceThreshold` set, `approvedBy` is required for this step whatever the count. Within the threshold the store's `approval` is not asked for, so a till that has lost the store can still close. `closureVariance` takes the same `leaveOut`.
+  - `RegisterCount` names the sale and its amount, and offers "Close without this sale" behind a second confirm. It asks `approve` for every such close, with `leaveOut` in its input: pass it on to `closureVariance`. The confirm needs a `PortalHost` in the tree.
+  - The closure keeps each such sale in `breakdowns.held_out_sales`, with who confirmed and when. `closureFigures` returns `heldOutSales`. `ClosureSheet`, also in a blind count, and the closure document say that the sale was held out and why. The sale stays held, and the next opening lists it. Expected cash does not include it.
+  - A sale listed at opening that is not in the session's sales at the close, for example because the store cancelled it, leaves its cash and order ids in `breakdowns.held_cash_not_in_sales`. `closureFigures` returns `heldCashNotInSales`, and `ClosureSheet` and the closure document show "Held at opening, not in these sales". Expected cash and the variance are unchanged.
+  - The closure document's variance note is now filled: the cashier's count note, and a sentence for each sale held out. A template that prints that note will show it.
+  - The 30 second booking retry stops once no listed sale is waiting.
+
+### Patch Changes
+
+- Updated dependencies [e6c1941]
+  - @tallyui/core@6.52.0
+
 ## 6.51.0
 
 ### Minor Changes
