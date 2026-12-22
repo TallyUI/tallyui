@@ -5,10 +5,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forwardRef, type ElementType } from 'react';
+import { Pressable } from 'react-native';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { I18nProvider } from '../i18n';
 import { MovementSheet } from '../register/movement-sheet';
-import { renderedClasses } from './fiber';
+import { findFiber, renderedClasses } from './fiber';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
 const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
@@ -268,6 +269,107 @@ it("typing a chip's label turns it on; Other… clears and focuses the field", (
   fireEvent.click(screen.getByTestId('movement-reason-other'));
   expect(reasonInput().value).toBe('');
   expect(document.activeElement).toBe(reasonInput());
+});
+
+it("M1: the host's Other fills the reason and only that tile is pressed", () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <MovementSheet register={register} type="paid_out" currency="EUR" onOpenChange={vi.fn()} reasons={['Other', 'Milk run']} />
+      )}
+    </RegisterHarness>,
+  );
+  fireEvent.click(screen.getByTestId('movement-reason-host-other'));
+  expect(reasonInput().value).toBe('Other');
+  expect(pressed('movement-reason-host-other')).toBe('true');
+  expect(pressed('movement-reason-other')).toBeNull();
+});
+
+it("M2: tapping the host's Other again clears the reason", () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <MovementSheet register={register} type="paid_out" currency="EUR" onOpenChange={vi.fn()} reasons={['Other', 'Milk run']} />
+      )}
+    </RegisterHarness>,
+  );
+  fireEvent.click(screen.getByTestId('movement-reason-host-other'));
+  expect(reasonInput().value).toBe('Other');
+  fireEvent.click(screen.getByTestId('movement-reason-host-other'));
+  expect(reasonInput().value).toBe('');
+});
+
+it("M3: confirming records the host's Other as the movement reason", async () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <MovementSheet register={register} type="paid_out" currency="EUR" onOpenChange={vi.fn()} reasons={['Other', 'Milk run']} />
+      )}
+    </RegisterHarness>,
+  );
+  typeAmount('5');
+  fireEvent.click(screen.getByTestId('movement-reason-host-other'));
+  fireEvent.click(confirmButton());
+  await waitFor(async () => {
+    const [row] = await db.cash_movements.find().exec();
+    expect(row?.toJSON()).toMatchObject({ type: 'paid_out', reason: 'Other' });
+  });
+});
+
+it("M4: the built-in Other… clears the host's Other and focuses the field", () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <MovementSheet register={register} type="paid_out" currency="EUR" onOpenChange={vi.fn()} reasons={['Other', 'Milk run']} />
+      )}
+    </RegisterHarness>,
+  );
+  fireEvent.click(screen.getByTestId('movement-reason-host-other'));
+  expect(reasonInput().value).toBe('Other');
+  fireEvent.click(screen.getByTestId('movement-reason-other'));
+  expect(reasonInput().value).toBe('');
+  expect(document.activeElement).toBe(reasonInput());
+});
+
+it('M5: reasons with the same reduced name have distinct keys and select independently', () => {
+  const error = vi.spyOn(console, 'error');
+  try {
+    render(
+      <RegisterHarness db={db}>
+        {(register) => (
+          <MovementSheet register={register} type="paid_out" currency="EUR" onOpenChange={vi.fn()} reasons={['Другое', '其他']} />
+        )}
+      </RegisterHarness>,
+    );
+    const tiles = screen.getAllByTestId('movement-reason--');
+    expect(tiles.map((tile) => tile.textContent)).toEqual(['Другое', '其他']);
+    // Each Pressable has its own cell, so React can miss duplicate keys across cells.
+    const keys = tiles.map((tile) => {
+      const fiber = findFiber(tile, (f) => f.type === Pressable);
+      return fiber && 'key' in fiber ? fiber.key : null;
+    });
+    expect(keys[0]).not.toBe(keys[1]);
+    fireEvent.click(tiles[1]!);
+    expect(reasonInput().value).toBe('其他');
+    expect(tiles.map((tile) => tile.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/i);
+  } finally {
+    error.mockRestore();
+  }
+});
+
+it('M6: host, built-in and default reason test ids stay the same', () => {
+  const { unmount } = render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <MovementSheet register={register} type="paid_out" currency="EUR" onOpenChange={vi.fn()} reasons={['Milk run']} />
+      )}
+    </RegisterHarness>,
+  );
+  expect(chipIds()).toEqual(['movement-reason-milk-run', 'movement-reason-other']);
+  unmount();
+  renderSheet('paid_out', 'EUR');
+  expect(chipIds()).toContain('movement-reason-petty-cash');
 });
 
 it('no sale offers its own reasons, and `reasons` replaces the defaults', () => {

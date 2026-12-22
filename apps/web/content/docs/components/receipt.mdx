@@ -30,6 +30,7 @@ Renders store and cashier details, the customer and their tax IDs, line items, d
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `order` | `SentOrder` | required | Sale data used to build the receipt's lines, totals, payments, and change |
+| `itemLayout` | `'stacked' \| 'columns'` | `'stacked'` | The default shows quantity × unit price below each name. Use `columns` for Item, Qty, and Total headings on sales and reprints. Each total is before line discounts, which appear below the item. |
 | `store` | `{ name: string; address?: string }` | required | Store name and optional address printed at the top |
 | `cashier` | `string` | required | Cashier text printed in the receipt header |
 | `registerId` | `string` | required | Register ID passed to the receipt data builder; the ID is not printed |

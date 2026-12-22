@@ -41,6 +41,9 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
   {{#options}}
   <text>  {{text}}</text>
   {{/options}}
+  {{#sku}}
+  <text>  SKU: {{sku}}</text>
+  {{/sku}}
   <row><col width="*">  {{detail}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
   {{#discounts}}
   <row><col width="*">  {{label}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
@@ -94,8 +97,8 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
 }
 
 /** The built-in Standard receipt: logicless HTML over `receiptTemplateData` (a ReceiptTemplate with engine 'html',
- * dataModel 'tallyui'), for a print dialog. The same rows and labels as DEFAULT_RECEIPT_TEMPLATES' thermal bodies;
- * no QR, since renderLogiclessTemplate resolves no <qrcode> (as the Standard Receipt component prints none).
+ * dataModel 'tallyui'), for a print dialog. It leaves out the SKU, as v2's standard receipt does.
+ * No QR, since renderLogiclessTemplate resolves no <qrcode> (as the Standard Receipt component prints none).
  * Paper, not UI: named colours; black rules print as rules. */
 export const DEFAULT_RECEIPT_HTML_TEMPLATE: string = `<article style="font-family: sans-serif; font-size: 14px; color: black; background: white; max-width: 28rem; margin: 0 auto; padding: 16px; print-color-adjust: exact; -webkit-print-color-adjust: exact;">
   <header style="text-align: center;">

@@ -162,6 +162,50 @@ describe('OrderDetail', () => {
     { name: 'Cup', quantity: 2, unitPrice: '$7.00', total: '$14.00' },
   ];
 
+  it('O1 omits the sub-line for missing or empty options', () => {
+    render(<OrderDetail {...base} lineItems={[lineItems[0], { ...phoneLines[1], options: [] }]} />);
+    expect(screen.getByText('Widget')).toBeDefined();
+    expect(screen.getByText('Cup')).toBeDefined();
+    expect(screen.queryByTestId('order-detail-line-sub-0')).toBeNull();
+    expect(screen.queryByTestId('order-detail-line-sub-1')).toBeNull();
+  });
+
+  it('O2 draws each chosen value under the name without a SKU on a wide window', () => {
+    render(<OrderDetail {...base} lineItems={[{ ...lineItems[0], options: ['Large', 'Red'] }]} />);
+    const sub = within(screen.getByTestId('order-detail-line-sub-0'));
+    const large = sub.getByTestId('order-detail-line-option-0-0');
+    expect(large.textContent).toBe('Large');
+    expect(large.dataset.class?.split(' ')).toEqual(expect.arrayContaining(['text-xs', 'font-medium', 'text-foreground/80']));
+    expect(sub.getByTestId('order-detail-line-option-0-1').textContent).toBe('Red');
+  });
+
+  it('O3 draws the SKU, options and price in order on a phone', () => {
+    Object.assign(dimensions, { width: 360, height: 740 });
+    render(<OrderDetail {...base} lineItems={[{ ...phoneLines[0], options: ['Large', 'Red'] }]} />);
+    const sub = screen.getByTestId('order-detail-line-sub-0');
+    expect(Array.from(sub.children, child => child.textContent)).toEqual(['24-MG02', 'Large', 'Red', '$92.00']);
+  });
+
+  it('O4 draws options after the SKU and keeps the price in its column on a wide window', () => {
+    render(<OrderDetail {...base} lineItems={[{ ...phoneLines[0], options: ['Large', 'Red'] }]} />);
+    const sub = screen.getByTestId('order-detail-line-sub-0');
+    expect(Array.from(sub.children, child => child.textContent)).toEqual(['24-MG02', 'Large', 'Red']);
+    expect(screen.getByText('Price')).toBeDefined();
+    expect(screen.getByTestId('order-detail-line-price-0').textContent).toBe('$92.00');
+  });
+
+  it('O5 skips empty strings when drawing and numbering options', () => {
+    render(<OrderDetail {...base} lineItems={[
+      { ...lineItems[0], options: ['', ''] },
+      { ...phoneLines[1], options: ['Large', '', 'Red'] },
+    ]} />);
+    expect(screen.queryByTestId('order-detail-line-sub-0')).toBeNull();
+    const sub = screen.getByTestId('order-detail-line-sub-1');
+    expect(sub.children).toHaveLength(2);
+    expect(within(sub).getByTestId('order-detail-line-option-1-0').textContent).toBe('Large');
+    expect(within(sub).getByTestId('order-detail-line-option-1-1').textContent).toBe('Red');
+  });
+
   it('(PP1) on a phone drops the Price column and draws the unit price muted in the sub-line, beside the SKU chip', () => {
     Object.assign(dimensions, { width: 360, height: 740 });
     render(<OrderDetail {...base} lineItems={phoneLines} />);

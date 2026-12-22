@@ -15,6 +15,8 @@ import type {
 interface RootContext {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  triggerId: string | undefined;
+  setTriggerId: (id: string | undefined) => void;
   triggerPosition: LayoutPosition | null;
   setTriggerPosition: (pos: LayoutPosition | null) => void;
   contentLayout: LayoutRectangle | null;
