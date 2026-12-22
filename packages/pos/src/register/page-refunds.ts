@@ -57,6 +57,7 @@ export function splitPageRefunds(refunds: readonly PosRefund[], orders: readonly
         amounts.set(leg, (amounts.get(leg) ?? 0) + amount);
       } else {
         if (leg) movedCash = true;
+        if (leg && amount === 0) continue;
         const method = leg ? 'cash' : key;
         kept.set(method, (kept.get(method) ?? 0) + amount);
       }
@@ -64,6 +65,7 @@ export function splitPageRefunds(refunds: readonly PosRefund[], orders: readonly
     if (!movedCash && !amounts.size) return refund;
     const session_id = refundCountingSession(refund);
     for (const [leg, amountMinor] of amounts) {
+      if (amountMinor === 0) continue;
       pageRefundRows.push({ refund_id: refund.id, session_id, late: session_id !== refund.sessionId,
         method_id: takingsKey(leg), name: pageTenderName(leg), amountMinor });
     }

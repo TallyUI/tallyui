@@ -51,6 +51,13 @@ describe.skipIf(!MEDUSA_DEV_URL || !MEDUSA_DEV_EMAIL || !MEDUSA_DEV_PASSWORD)('l
       expect(first).toMatchObject({ pages: Math.ceil(count / 1000), truncated: false });
       expect(first.written).toBeGreaterThan(0);
       expect(await reconcile.reconcileStock()).toMatchObject({ written: 0, removed: 0, truncated: false });
+      const product = documents.find((doc) => doc.variants?.some(
+        (variant: { inventory_items?: unknown[] }) => variant.inventory_items?.length,
+      ));
+      expect(product).toBeDefined();
+      const refresh = await reconcile.refreshStock([product.id]);
+      expect(refresh.read).toBeGreaterThan(0);
+      expect(refresh.written).toBe(0);
       // Freshly fetched products already carry current stock, so the overlay agrees with them.
       const overlay = new Map((await db[STOCK_LEVELS_COLLECTION].find().exec()).map((row) => [row.primary, row.get('value')]));
       for (const { _deleted, ...doc } of documents) {

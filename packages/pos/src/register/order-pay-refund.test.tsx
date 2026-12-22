@@ -587,6 +587,75 @@ it('counts a late page refund without its sale in the session that received the 
   expect(z.period_refunds_total_minor).toBe(0);
 });
 
+it('P1 adds the till and page amounts under the same late refund key', async () => {
+  const row = refund({ 'external:stripe': 100, stripe: 260 }, 'earlier-store', 0, pageMethods);
+  row.envelope.payload.sessionId = 'earlier';
+  const result = await live({ ...row, tax, sessionId: 'earlier', appliedSessionId: sessionId }, [terminal()]);
+  const expected = { ...counted, 'external:stripe': -100 };
+  const z = await close(result, expected);
+  expect(z.breakdowns.late_refunds).toEqual([expect.objectContaining({
+    by_method: { 'external:stripe': 360 }, amount_minor: 360, tax_minor: 60,
+  })]);
+});
+
+it('P2 keeps a single late page refund under its gateway key', async () => {
+  const row = late();
+  row.result!.pageMethods = pageMethods;
+  const z = await close(await live(row, [terminal()]));
+  expect(z.breakdowns.late_refunds).toEqual([expect.objectContaining({
+    by_method: { 'external:stripe': 300 }, amount_minor: 300,
+  })]);
+});
+
+it('P3 omits the zero gateway line beside an own payment refund', async () => {
+  const result = await live(refund({ stripe: 0 }, 'remote', 360, pageMethods), [terminal()]);
+  expect(result.current.terms?.pageTenders).toBeUndefined();
+  const z = await close(result);
+  expect(z.breakdowns.payment_methods).toEqual({ external: till });
+});
+
+it('P4 omits the zero gateway line beside a late own payment refund', async () => {
+  const row = refund({ stripe: 0 }, 'earlier-store', 360, pageMethods);
+  row.envelope.payload.sessionId = 'earlier';
+  const result = await live({ ...row, sessionId: 'earlier', appliedSessionId: sessionId }, [terminal()]);
+  expect(result.current.terms?.pageTenders).toBeUndefined();
+  const z = await close(result);
+  expect(z.breakdowns.late_refunds).toBeUndefined();
+});
+
+it('P5 counts the cash refund without a zero gateway line', async () => {
+  const result = await live(refund({ stripe: 0, cash: 200 }, 'remote', 0, pageMethods), [terminal()]);
+  expect(result.current.terms?.pageTenders).toBeUndefined();
+  expect(result.current.terms?.cashRefunds).toEqual({ amountMinor: 200, count: 1 });
+  const z = await close(result, { cash: 9800, external: 500 });
+  expect(z.breakdowns.payment_methods).toEqual({ external: till, cash: { sales_minor: 0, refunds_minor: 200 } });
+  expect(z.period_refunds_total_minor).toBe(200);
+});
+
+it('P6 keeps the gateway sale when its refund is zero', async () => {
+  const result = await live(refund({ stripe: 0 }), [page(), terminal()]);
+  expect(result.current.terms?.pageTenders).toEqual({ 'external:stripe': { amountMinor: 1000, count: 1, name } });
+  const z = await close(result);
+  expect(z.breakdowns.payment_methods).toEqual({ external: till, 'external:stripe': unrefunded });
+});
+
+it('P7 keeps one page refund when the first key for the gateway has a zero amount', async () => {
+  const row = refund({ stripe: 0, external: 100 }, 'remote', 0, { ...pageMethods, external: pageCard });
+  const result = await live(row, [terminal()]);
+  expect(result.current.terms?.pageTenders).toEqual({ 'external:stripe': { amountMinor: -100, count: 1, name } });
+  const z = await close(result);
+  expect(z.breakdowns.payment_methods).toEqual({ external: till, 'external:stripe': { ...refundOnly, refunds_minor: 100 } });
+});
+
+it('P8 leaves drawer cash unchanged and adds no line for a zero page cash refund', async () => {
+  const result = await live(refund({ cod: 0 }, 'remote', 0, { cod: pageCash }), [terminal()]);
+  expect(result.current.terms?.cashRefunds.amountMinor).toBe(0);
+  expect(result.current.terms?.pageTenders).toBeUndefined();
+  const z = await close(result);
+  expect(z.breakdowns.payment_methods).toEqual({ external: till });
+  expect(z.breakdowns.refund_count).toBe(1);
+});
+
 it('combines keys for one stored page method and keeps the remaining tender and own payment', () => {
   const methodId = 'x'.repeat(64);
   const card = { ...pageCard, methodId };
