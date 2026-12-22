@@ -175,6 +175,7 @@ export default function OrderDetailScreen() {
                   { name: 'Dash Digital Watch', quantity: 1, sku: '24-MG02', unitPrice: '$82.80', originalUnitPrice: '$92.00', total: '$82.80', imageUrl: watchThumb },
                   { name: 'Affirm Water Bottle', quantity: 2, sku: '24-UG06', unitPrice: '$6.30', originalUnitPrice: '$7.00', total: '$12.60', imageUrl: bottleThumb },
                 ]}
+                feeLines={[{ name: 'Service fee', amount: '$2.00' }]}
                 subtotal="$106.00"
                 discount="-$10.60"
                 couponCodes="SAVE10"
