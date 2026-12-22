@@ -688,6 +688,32 @@ describe('refunds panel', () => {
     expect(rightAligned('detail-panel-row-0')).toEqual([false, true, true, true]);
   });
 
+  it.each([
+    ['payments', false],
+    ['refunds', true],
+  ] as const)('S12: refund parts stay hidden on the %s card with refundsLoading %s', (card, refundsLoading) => {
+    const period = salesFigures({ orders: refundOrders, refunds: [{ id: 'r1', orderId: 'o1', at, amountMinor: 600 }], range: day, timezone: 'UTC' });
+    const refund: PosRefund = {
+      id: 'r', commandId: 'cmd', sessionId: 'session', registerId: 'till', envelope: {} as PosRefund['envelope'],
+      createdAt: at, updatedAt: at, orderId: 'o1', status: 'applied', result: {
+        totalMinor: 600, byMethod: { card: 600 },
+        refunds: [{ id: 'r', paymentId: 'p', state: 'pending', totalMinor: 600 }],
+        owed: [{ paymentId: 'p', methodId: 'card', totalMinor: 400 }],
+      },
+    };
+    const panel = (shown: 'payments' | 'refunds', loading: boolean) => render(<MoneyFormatProvider locale="en-US">
+      <SalesCardPanel card={shown} figures={period} currency="USD" orders={refundOrders} refunds={[refund]} refundsLoading={loading} onClose={vi.fn()} />
+      <PortalHost />
+    </MoneyFormatProvider>);
+    panel('refunds', false);
+    expect(screen.getByTestId('refunds-panel-owed')).toBeTruthy();
+    expect(screen.getByTestId('refunds-panel-unconfirmed')).toBeTruthy();
+    cleanup();
+    panel(card, refundsLoading);
+    expect(screen.queryByTestId('refunds-panel-owed')).toBeNull();
+    expect(screen.queryByTestId('refunds-panel-unconfirmed')).toBeNull();
+  });
+
   it('C4: figures a host built with no rows key render no rows and do not throw', () => {
     const { count, amountMinor, orders } = figures.refunds;
     setup('refunds', { ...figures, refunds: { count, amountMinor, orders } });
