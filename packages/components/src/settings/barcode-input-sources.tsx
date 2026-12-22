@@ -6,7 +6,7 @@ import { useT } from '../i18n';
 import en from '../i18n/locales/en/components.json';
 import { usePointer } from '../scale/use-pointer';
 import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../ui/dialog';
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { ExternalLinkIcon } from '../ui/icon/external-link-icon';
 import { createSvgIcon } from '../ui/icon/svg-icon';
@@ -153,40 +153,49 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
         <DialogContent side="right" showClose closeLabel={t('common.close')} testID="scanner-advanced-content">
           <DialogTitle>{trigger}</DialogTitle>
           <DialogDescription>{t('barcode_sources.direct_description')}</DialogDescription>
-          <View className="flex-row flex-wrap gap-2">
-          {hid.available && <Button testID="hid-connect-button" variant="outline" size="sm"
-            onPress={() => { void (hid.connected ? hid.disconnect() : hid.connect()); }}>
-            <Text>{t(hid.connected ? 'barcode_sources.disconnect_usb' : 'barcode_sources.connect_usb')}</Text>
-          </Button>}
-          {serial.available && <Button testID="serial-connect-button" variant="outline" size="sm"
-            onPress={() => { void (serial.connected ? serial.disconnect() : serial.connect()); }}>
-            <Text>{t(serial.connected ? 'barcode_sources.disconnect_serial' : 'barcode_sources.connect_serial')}</Text>
-          </Button>}
-          </View>
-          <Text testID="scanner-keyboard-wall-note" className="text-sm text-muted-foreground">
-            {t('barcode_sources.keyboard_restriction')}
-          </Text>
-          {onAddProfile && serial.available && (
-            <View testID="bluetooth-service-class-id-control" className="gap-2">
-              <Text className="text-base font-medium text-foreground">{t('barcode_sources.unlisted_scanner')}</Text>
-              <View className="flex-row gap-2">
-                <Input className="flex-1">
-                  <Input.Field testID="bluetooth-service-class-id-input" accessibilityLabel={t('barcode_sources.uuid_label')}
-                    placeholder={t('barcode_sources.uuid_label')} autoCapitalize="none" className="font-mono" value={draft}
-                    onChangeText={(value) => { setDraft(value); setError(''); setStatus(''); }} />
-                </Input>
-                <Button testID="bluetooth-service-class-id-add" variant="outline" size="sm" onPress={handleAddServiceUuid}><Text>{t('barcode_sources.add_uuid')}</Text></Button>
-              </View>
-              {error !== '' && <Text testID="bluetooth-service-class-id-error" className="text-sm text-destructive">{t(error)}</Text>}
-              {status !== '' && <Text testID="bluetooth-service-class-id-status" className="text-sm text-muted-foreground">{t(status)}</Text>}
-              {onOpenGuide && (
-                <Button testID="bluetooth-service-class-id-docs-link" variant="link" size="sm" role="link" className="self-start gap-1 px-0" onPress={onOpenGuide}>
-                  <Text>{t('barcode_sources.uuid_guide')}</Text>
-                  <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
-                </Button>
-              )}
+          <DialogBody keyboardShouldPersistTaps="handled">
+            <View className="flex-row flex-wrap gap-2">
+              {hid.available && <Button testID="hid-connect-button" variant="outline" size="sm"
+                onPress={() => { void (hid.connected ? hid.disconnect() : hid.connect()); }}>
+                <Text>{t(hid.connected ? 'barcode_sources.disconnect_usb' : 'barcode_sources.connect_usb')}</Text>
+              </Button>}
+              {serial.available && <Button testID="serial-connect-button" variant="outline" size="sm"
+                onPress={() => { void (serial.connected ? serial.disconnect() : serial.connect()); }}>
+                <Text>{t(serial.connected ? 'barcode_sources.disconnect_serial' : 'barcode_sources.connect_serial')}</Text>
+              </Button>}
             </View>
-          )}
+            <Text testID="scanner-keyboard-wall-note" className="text-sm text-muted-foreground">
+              {t('barcode_sources.keyboard_restriction')}
+            </Text>
+            {onAddProfile && serial.available && (
+              <View testID="bluetooth-service-class-id-control" className="gap-2">
+                <Text className="text-base font-medium text-foreground">{t('barcode_sources.unlisted_scanner')}</Text>
+                <View className="flex-row gap-2">
+                  <Input className="flex-1">
+                    <Input.Field testID="bluetooth-service-class-id-input" accessibilityLabel={t('barcode_sources.uuid_label')}
+                      placeholder={t('barcode_sources.uuid_label')} autoCapitalize="none" className="font-mono" value={draft}
+                      onChangeText={(value) => { setDraft(value); setError(''); setStatus(''); }} />
+                  </Input>
+                  <Button testID="bluetooth-service-class-id-add" variant="outline" size="sm" onPress={handleAddServiceUuid}><Text>{t('barcode_sources.add_uuid')}</Text></Button>
+                </View>
+                {error !== '' && <Text testID="bluetooth-service-class-id-error" className="text-sm text-destructive">{t(error)}</Text>}
+                {status !== '' && <Text testID="bluetooth-service-class-id-status" className="text-sm text-muted-foreground">{t(status)}</Text>}
+                {onOpenGuide && (
+                  <Button testID="bluetooth-service-class-id-docs-link" variant="link" size="sm" role="link" className="self-start gap-1 px-0" onPress={onOpenGuide}>
+                    <Text>{t('barcode_sources.uuid_guide')}</Text>
+                    <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
+                  </Button>
+                )}
+              </View>
+            )}
+          </DialogBody>
+          <DialogFooter bordered className="-mx-6 mt-auto px-6">
+            <DialogClose asChild>
+              <Button testID="scanner-advanced-content-footer-close" variant="outline" className="h-11">
+                <Text>{t('common.close')}</Text>
+              </Button>
+            </DialogClose>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       </View>
