@@ -1,6 +1,6 @@
 // TallyUI's three printable orders as a WcposReceiptSource. The field-by-field mapping is the #698 part B mapping;
 // every figure stays in integer minor units, and nothing the order does not carry is invented.
-import { type CustomerTaxId, paymentMethodOf, type StoreOrder } from '@tallyui/core';
+import { type CustomerTaxId, lineGrossMinor, paymentMethodOf, type StoreOrder } from '@tallyui/core';
 import type { ChargeLine, SentOrder } from '../../order/types';
 import type { PosOrder } from '../../pos-order/types';
 import { buildReceiptData, handedOverLegs } from '../../receipt/build-receipt-data';
@@ -53,7 +53,7 @@ function tillLine(line: TillLine, key: RateKey): WcposLineSource {
   // its own mode even under WooCommerce, so that mode converts it. A converted line takes TallyUI's display amount, in
   // the order's mode, so the subtotals add up to its receipt's rather than a cent off by the residue.
   const display = line.converted && line.displayAmountMinor !== undefined;
-  const gross = display ? line.displayAmountMinor! : line.unitPriceMinor * line.quantity;
+  const gross = display ? line.displayAmountMinor! : lineGrossMinor(line.unitPriceMinor, line.quantity);
   const grossInclusive = display ? !line.inclusive : line.inclusive;
   const ratePpm = line.taxLines.reduce((total, rate) => total + rate.ratePpm, 0);
   const subtotalTaxMinor = roundMicrosToMinor(taxMicros(gross, ratePpm, grossInclusive));
