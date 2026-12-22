@@ -137,13 +137,22 @@ it('keeps only the declared fields of each owed part outside the returned total'
   expect(parsed.refund).toStrictEqual({ ...refund, ownPaymentMinor: 0, owed: [owed, second] })
 })
 
+it('reads an undefined refund.owed as absent', () => {
+  expect(parseCommandResult({ ...applied, refund: { ...refund, owed: undefined } }).refund).toStrictEqual(refund)
+})
+
+it('reads an undefined message of an owed part as absent', () => {
+  const parsed = parseCommandResult({ ...applied, refund: { ...refund, owed: [{ ...owed, message: undefined }] } })
+  expect(parsed.refund).toStrictEqual({ ...refund, owed: [owed] })
+})
+
 it.each([
   { owed: null }, { owed }, { owed: [] }, { owed: [null] }, { owed: [[]] },
   { owed: [Object.assign(Object.create({}), owed)] },
   { owed: [{ ...owed, paymentId: '' }] }, { owed: [{ ...owed, paymentId: 1 }] },
   { owed: [{ ...owed, methodId: '' }] }, { owed: [{ ...owed, methodId: 1 }] },
   ...[0, -1, 0.5, '400', Number.MAX_SAFE_INTEGER + 1].map(totalMinor => ({ owed: [{ ...owed, totalMinor }] })),
-  { owed: [{ ...owed, message: null }] }, { owed: [{ ...owed, message: undefined }] },
+  { owed: [{ ...owed, message: null }] },
   { owed: [owed], byMethod: { cash: 700 }, ownPaymentMinor: 500 },
   { owed: [owed], totalMinor: 0, byMethod: {}, refunds: [] },
   { owed: [{ ...owed, totalMinor: Number.MAX_SAFE_INTEGER - refund.totalMinor }, owed] },
