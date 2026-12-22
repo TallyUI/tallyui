@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { act, render, renderHook } from '@testing-library/react';
 import { ProductEditPricesChangedError, type Cashier, type ProductEdit, type ProductEditChange, type ProductEditField, type ProductEditResult, type ProductEditSnapshot, type SyncContext } from '@tallyui/core';
-import { useProductEdit, type ProductEditValue, type UseProductEditOptions } from './use-product-edit';
+import { useProductEdit, type ProductEditCell, type ProductEditValue, type UseProductEditOptions } from './use-product-edit';
 
 const context: SyncContext = { connectorId: 'fake', baseUrl: 'https://store.test', headers: {} };
 const cashier: Cashier = { id: '1', name: 'Ana', permissions: ['editProducts'] };
@@ -548,6 +549,7 @@ describe('useProductEdit commits during a save', () => {
     await edit.answer(1, { status: 'saved', snapshot });
     edit.calls(price, name);
     expect(edit.state()).toEqual({ phase: 'open', snapshot, notice: { kind: 'refused', field: 'basePrice', code: 'forbidden' } });
+    expect(edit.state()).not.toHaveProperty('earlierNotices');
   });
 
   it.each<'conflict' | 'already'>(['conflict', 'already'])('Q4 keeps a price %s notice when the name saves', async (status) => {
@@ -556,6 +558,7 @@ describe('useProductEdit commits during a save', () => {
     await edit.answer(1, savedName);
     edit.calls(price, name);
     expect(edit.state()).toEqual({ phase: 'open', snapshot: renamed, notice: { kind: status, field: 'basePrice', snapshot: priced } });
+    expect(edit.state()).not.toHaveProperty('earlierNotices');
   });
 
   it('Q5 keeps the saved price snapshot when the name is refused', async () => {
@@ -782,12 +785,15 @@ describe('useProductEdit commits during a save', () => {
     edit.calls(price, name, price);
   });
 
+  const otherStore = { ...context, baseUrl: 'https://other.test' };
+  const otherConnector = { ...context, connectorId: 'other' };
+
   it.each(['context', 'productEdit', 'sign out', 'cashier id', 'permission'])('H13 drops the waiting name on a change of %s', async (change) => {
     const edit = await both();
     const replacement = { read: vi.fn<ProductEdit['read']>(), update: vi.fn<ProductEdit['update']>() };
     switch (change) {
-      case 'context': edit.rerender({ context: { ...context } }); break;
-      case 'productEdit': edit.rerender({ productEdit: replacement }); break;
+      case 'context': edit.rerender({ context: otherStore }); break;
+      case 'productEdit': edit.rerender({ context: otherConnector, productEdit: replacement }); break;
       case 'sign out': edit.rerender({ cashier: null }); break;
       case 'cashier id': edit.rerender({ cashier: { ...cashier, id: '2' } }); break;
       case 'permission': edit.rerender({ cashier: { ...cashier, permissions: [] } }); break;
@@ -796,12 +802,12 @@ describe('useProductEdit commits during a save', () => {
     edit.calls(price);
     expect(replacement.update).not.toHaveBeenCalled();
     if (!edit.result.current) edit.rerender({});
-    expect(edit.state()).toEqual({ phase: 'open', snapshot: priced, notice: null });
+    expect(edit.state()).toEqual(idle);
   });
 
   it('H14 ignores a sku committed in the new context while the old price runs', async () => {
     const edit = await both();
-    edit.rerender({ context: { ...context } });
+    edit.rerender({ context: otherStore });
     edit.commit('sku', 'CUP-1');
     edit.calls(price);
     await edit.answer(0, savedPrice);
@@ -814,5 +820,186 @@ describe('useProductEdit commits during a save', () => {
     await edit.answer(0, savedPrice);
     await edit.answer(1, savedName);
     edit.calls(price, name);
+  });
+
+  it('I1 keeps the waiting name across an equal context in a new object', async () => {
+    const edit = await both();
+    edit.rerender({ context: { ...context } });
+    edit.calls(price);
+    await edit.answer(0, savedPrice);
+    edit.calls(price, name);
+    await edit.answer(1, savedName);
+  });
+
+  it('I2 sends only the waiting name through the renewed connector and context', async () => {
+    const edit = await both();
+    const renewed = { ...context, headers: { Authorization: 'renewed' } };
+    const update = vi.fn<ProductEdit['update']>().mockResolvedValue(savedName);
+    edit.rerender({ context: renewed, productEdit: { read: edit.read, update } });
+    expect(update).not.toHaveBeenCalled();
+    await edit.answer(0, savedPrice);
+    edit.calls(price);
+    expect(update).toHaveBeenCalledExactlyOnceWith(renewed, target, name);
+    expect(update.mock.calls[0][0]).toBe(renewed);
+  });
+
+  it.each(['connectorId', 'baseUrl', 'pricingContext', 'cashier id', 'permission'])('I3 ignores a read after a change of %s', async (part) => {
+    const edit = setup();
+    if (part === 'pricingContext') edit.rerender({ context: { ...context, pricingContext: { region: 'a' } } });
+    edit.open();
+    switch (part) {
+      case 'connectorId': edit.rerender({ context: otherConnector }); break;
+      case 'baseUrl': edit.rerender({ context: otherStore }); break;
+      case 'pricingContext': edit.rerender({ context: { ...context, pricingContext: { region: 'b' } } }); break;
+      case 'cashier id': edit.rerender({ cashier: { ...cashier, id: '2' } }); break;
+      case 'permission':
+        edit.rerender({ cashier: { ...cashier, permissions: [] } });
+        expect(edit.result.current).toBeNull();
+        edit.rerender({});
+    }
+    await act(async () => edit.reading.resolve(catalogue));
+    expect(edit.state()).toEqual(idle);
+    edit.commit('basePrice', 2000);
+    expect(edit.update).not.toHaveBeenCalled();
+  });
+
+  it('I4 returns idle on the first render of a new session and requires another read', async () => {
+    const cells: ProductEditCell[] = [];
+    const read = vi.fn<ProductEdit['read']>().mockResolvedValue(catalogue);
+    const update = vi.fn<ProductEdit['update']>().mockResolvedValueOnce(refused).mockResolvedValueOnce(savedPrice);
+    const productEdit = { read, update };
+    const { result, rerender } = renderHook((ctx: SyncContext) => {
+      const edit = useProductEdit({ productEdit, context: ctx, cashier, targetOf })!;
+      cells.push(edit.stateOf(target));
+      return edit;
+    }, { initialProps: context });
+    await act(async () => result.current.open(target, 'basePrice'));
+    await act(async () => result.current.commit(target, 'basePrice', 2000));
+    expect(result.current.stateOf(target).notice).toEqual(priceRefusal);
+    const first = cells.length;
+    rerender(otherStore);
+    expect(cells[first]).toEqual(idle);
+    act(() => result.current.commit(target, 'basePrice', 2000));
+    expect(update).toHaveBeenCalledTimes(1);
+    await act(async () => result.current.open(target, 'basePrice'));
+    await act(async () => result.current.commit(target, 'basePrice', 2000));
+    expect(update.mock.calls).toStrictEqual([[context, target, price], [otherStore, target, price]]);
+  });
+
+  it.each(['saved', 'refused', 'rejected'])('I5 ignores a %s price and drops the waiting name after a switch', async (outcome) => {
+    const edit = await both();
+    edit.rerender({ context: otherStore });
+    if (outcome === 'rejected') await act(async () => edit.answers[0].reject(new Error('offline')));
+    else await edit.answer(0, outcome === 'saved' ? savedPrice : refused);
+    edit.calls(price);
+    expect(edit.state()).toEqual(idle);
+  });
+
+  it('I6 leaves the new session reading the same target when the old price answers', async () => {
+    const edit = await both();
+    const next = deferred<ProductEditSnapshot>();
+    edit.read.mockReturnValueOnce(next.promise);
+    edit.rerender({ context: otherStore });
+    edit.open();
+    expect(edit.read).toHaveBeenLastCalledWith(otherStore, target);
+    await edit.answer(0, savedPrice);
+    edit.calls(price);
+    expect(edit.state()).toEqual({ ...idle, phase: 'reading' });
+    await act(async () => next.resolve(renamed));
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: renamed, notice: null });
+  });
+
+  it.each(['read', 'save'])('I7 ignores a late %s after switching away and back', async (operation) => {
+    if (operation === 'read') {
+      const edit = setup();
+      edit.open();
+      edit.rerender({ context: otherStore });
+      edit.rerender({});
+      await act(async () => edit.reading.resolve(catalogue));
+      expect(edit.state()).toEqual(idle);
+      edit.commit('basePrice', 2000);
+      expect(edit.update).not.toHaveBeenCalled();
+    } else {
+      const edit = await both();
+      edit.rerender({ context: otherStore });
+      edit.rerender({});
+      await edit.answer(0, savedPrice);
+      edit.calls(price);
+      expect(edit.state()).toEqual(idle);
+    }
+  });
+
+  it.each(['I8 session change', 'I9 unmount'])('%s drops the waiting name before passive cleanup', async (change) => {
+    const saving = deferred<ProductEditResult>();
+    const passive = deferred<boolean>();
+    const read = vi.fn<ProductEdit['read']>().mockResolvedValue(catalogue);
+    const update = vi.fn<ProductEdit['update']>().mockReturnValue(saving.promise);
+    const productEdit = { read, update };
+    let edit!: NonNullable<ReturnType<typeof useProductEdit>>;
+    let leave!: () => void;
+    let answered = false;
+    function Till({ ctx }: { ctx: SyncContext }) {
+      edit = useProductEdit({ productEdit, context: ctx, cashier, targetOf })!;
+      useLayoutEffect(() => () => saving.resolve(savedPrice), [ctx]);
+      useEffect(() => () => passive.resolve(answered), [ctx]);
+      return null;
+    }
+    function Screen() {
+      const [left, setLeft] = useState(false);
+      leave = () => setLeft(true);
+      if (left && change === 'I9 unmount') return null;
+      return <Till ctx={left ? otherStore : context} />;
+    }
+    render(<Screen />);
+    await act(async () => edit.open(target, 'basePrice'));
+    act(() => {
+      edit.commit(target, 'basePrice', 2000);
+      edit.commit(target, 'name', 'Cup');
+    });
+    void saving.promise.then(() => { answered = true; });
+    // Outside act, React's scheduler lets the answer's microtasks run between layout and passive cleanup.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const previous = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      leave();
+      expect(await passive.promise).toBe(true);
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = previous;
+    }
+    expect(update).toHaveBeenCalledExactlyOnceWith(context, target, price);
+  });
+
+  it('I10 ignores a price committed from the render before a conflict changed it', async () => {
+    const edit = await start(['basePrice', 2000]);
+    const before = edit.result.current!;
+    const snapshot = { ...catalogue, basePrice: { ...catalogue.basePrice, amount: 1900 } };
+    await edit.answer(0, { status: 'conflict', snapshot });
+    act(() => before.commit(target, 'basePrice', 2000));
+    edit.calls(price);
+  });
+
+  it('I11 accepts a name committed from the render before the price saved', async () => {
+    const edit = await start(['basePrice', 2000]);
+    const before = edit.result.current!;
+    await edit.answer(0, { status: 'saved', snapshot: { ...priced, name: { value: 'Mug' } } });
+    act(() => before.commit(target, 'name', 'Cup'));
+    edit.calls(price, name);
+    await edit.answer(1, savedName);
+  });
+
+  it('I12 reads and writes once with an equal context on every render', async () => {
+    const read = vi.fn<ProductEdit['read']>().mockResolvedValue(catalogue);
+    const update = vi.fn<ProductEdit['update']>().mockResolvedValue(savedPrice);
+    const productEdit = { read, update };
+    const { result } = renderHook(() => {
+      const pricingContext = read.mock.calls.length ? { region: 'a', channel: 'b' } : { channel: 'b', region: 'a' };
+      return useProductEdit({ productEdit, context: { ...context, pricingContext }, cashier, targetOf })!;
+    }, { reactStrictMode: true });
+    await act(async () => result.current.open(target, 'basePrice'));
+    await act(async () => result.current.commit(target, 'basePrice', 2000));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(result.current.stateOf(target)).toEqual({ phase: 'open', snapshot: priced, notice: null });
   });
 });
