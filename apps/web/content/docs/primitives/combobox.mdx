@@ -87,7 +87,7 @@ Renders no element of its own. `Option` is `{ value: string; label: string }`. T
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `value` | `Option \| undefined` | — | Controlled selected option |
+| `value` | `Option \| undefined` | — | Passing `undefined` without a `defaultValue` means nothing is picked, and leaving out `value` lets the combobox keep its own selection. |
 | `defaultValue` | `Option \| undefined` | — | Initial option (uncontrolled) |
 | `onValueChange` | `(option: Option \| undefined) => void` | — | Called when selection changes |
 | `open` | `boolean` | — | Controlled open state |

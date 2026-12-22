@@ -1,4 +1,5 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { Dimensions, Pressable, View } from 'react-native';
 import { describe, it, expect, vi } from 'vitest';
 import * as Combobox from '../combobox';
@@ -172,6 +173,94 @@ describe('Combobox', () => {
 
     expect(screen.getByTestId('item-apple').getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('false');
+  });
+
+  describe('clearing the selection', () => {
+    const [apple, banana] = FRUITS;
+
+    function Host({ open, onValueChange }: Combobox.RootProps) {
+      const [value, setValue] = useState<Combobox.Option>();
+      return (
+        <div>
+          <PortalHost />
+          <button onClick={() => setValue(undefined)}>Clear</button>
+          <Combobox.Root value={value} defaultOpen open={open} onValueChange={(next) => {
+            setValue(next);
+            onValueChange?.(next);
+          }}>
+            <Combobox.Trigger testID="trigger" />
+            <Combobox.Portal>
+              <Combobox.Content>
+                <Combobox.Item {...apple} testID="item-apple"><Combobox.ItemText /></Combobox.Item>
+                <Combobox.Item {...banana} testID="item-banana"><Combobox.ItemText /></Combobox.Item>
+              </Combobox.Content>
+            </Combobox.Portal>
+          </Combobox.Root>
+        </div>
+      );
+    }
+
+    it('C1: clears Banana while the menu stays open', () => {
+      render(<Host open />);
+      fireEvent.click(screen.getByTestId('item-banana'));
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('true');
+      fireEvent.click(screen.getByText('Clear'));
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('false');
+      expect(screen.queryByRole('option', { selected: true })).toBeNull();
+    });
+
+    it('C2: reopens empty after the host clears the pick', () => {
+      const onValueChange = vi.fn();
+      render(<Host onValueChange={onValueChange} />);
+      fireEvent.click(screen.getByTestId('item-banana'));
+      fireEvent.click(screen.getByText('Clear'));
+      fireEvent.click(screen.getByTestId('trigger'));
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('false');
+      expect(screen.queryByRole('option', { selected: true })).toBeNull();
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith(banana);
+    });
+
+    it('C3: picks Banana again after clearing', () => {
+      const onValueChange = vi.fn();
+      render(<Host onValueChange={onValueChange} />);
+      fireEvent.click(screen.getByTestId('item-banana'));
+      fireEvent.click(screen.getByText('Clear'));
+      fireEvent.click(screen.getByTestId('trigger'));
+      fireEvent.click(screen.getByTestId('item-banana'));
+      fireEvent.click(screen.getByTestId('trigger'));
+      expect(onValueChange.mock.calls).toEqual([[banana], [banana]]);
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('C4: stays empty when the host does not store the pick', () => {
+      const onValueChange = vi.fn();
+      renderCombobox({ value: undefined, defaultOpen: true, onValueChange });
+      fireEvent.click(screen.getByTestId('item-banana'));
+      fireEvent.click(screen.getByTestId('trigger'));
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('false');
+      expect(screen.queryByRole('option', { selected: true })).toBeNull();
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith(banana);
+    });
+
+    it('C5: keeps the pick without a value prop, with or without a default', () => {
+      for (const props of [{}, { defaultValue: apple }]) {
+        const onValueChange = vi.fn();
+        const { unmount } = renderCombobox({ ...props, defaultOpen: true, onValueChange });
+        fireEvent.click(screen.getByTestId('item-banana'));
+        fireEvent.click(screen.getByTestId('trigger'));
+        expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('true');
+        expect(onValueChange).toHaveBeenCalledExactlyOnceWith(banana);
+        unmount();
+      }
+    });
+
+    it('C6: starts with the default and keeps the pick when value is undefined', () => {
+      renderCombobox({ value: undefined, defaultValue: apple, defaultOpen: true });
+      expect(screen.getByTestId('item-apple').getAttribute('aria-selected')).toBe('true');
+      fireEvent.click(screen.getByTestId('item-banana'));
+      fireEvent.click(screen.getByTestId('trigger'));
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('true');
+    });
   });
 
   // -------------------------------------------------------------------------

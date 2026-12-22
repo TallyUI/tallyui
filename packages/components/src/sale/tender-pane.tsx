@@ -39,6 +39,7 @@ import { BackspaceIcon } from '../ui/icon/backspace-icon';
 import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { CreditCardIcon } from '../ui/icon/credit-card-icon';
+import { XIcon } from '../ui/icon/x-icon';
 
 type Sale = ReturnType<typeof useSale>;
 type Leg = Sale['order']['payments'][number];
@@ -91,6 +92,8 @@ export interface TenderPaneProps {
   pickList?: ReactNode;
   /** On the web, a physical keyboard works the keypad while focus is inside the pane (default true). Pass false when the host takes keys itself, e.g. a barcode scanner whose first digit would otherwise reach the entry. */
   physicalKeys?: boolean;
+  /** Keeps Take or Complete sale below the scrolling content. The host gives the pane a bounded height and does not wrap it in a ScrollView. Default false. */
+  pinnedAction?: boolean;
 }
 
 /** order.create's bound on `payments[].reference`, in UTF-16 units. */
@@ -178,7 +181,7 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
     .map((leg) => ({ title: leg.method, amountMinor: leg.amountMinor }));
 };
 
-export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList, physicalKeys = true }: TenderPaneProps): JSX.Element | null {
+export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList, physicalKeys = true, pinnedAction = false }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const phone = useIsPhone();
   const [gridWidth, setGridWidth] = useState<number | undefined>();
@@ -594,7 +597,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     })();
   }
 
-  if (terminal) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
+  const alternate = terminal ?
     <TerminalLegView amountMinor={terminal.amountMinor} currency={order.currency} phase={terminal.phase} outcome={terminal.outcome} failureReason={terminal.failureReason}
       method={terminal.method} driver={terminal.driver} onChooseAnother={() => setTerminal(null)}
       onCancel={() => {
@@ -602,19 +605,39 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         // The collect's own cancelled result ends it; collectTerminalLeg voids the leg.
         void terminal.driver.cancel?.().catch(() => { /* the reader's own result still settles the collect */ });
       }}
-      onRetry={() => { setTerminal(null); void collect(terminal.method, terminal); }} />
-  </View>;
-
-  if (cancelling) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
+      onRetry={() => { setTerminal(null); void collect(terminal.method, terminal); }} /> : cancelling ?
     <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} onRefused={() => {
       const current = latest.current.sale;
       refuseCancel(current.stage, current.order.id);
       setCancelling(false);
-    }} />
-  </View>;
+    }} /> : null;
 
-  if (physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
-  return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="grow gap-4 bg-card p-4">
+  if (!alternate && physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
+  const takeBlock = !alternate && balance > 0 && (method || refusal || unrecorded || (held && !ledger)) ? <>
+    {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
+    {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
+    {/* When the pane renders its own ledger, the ledger's line says it, so the pane says nothing more. */}
+    {held && !ledger ? <Text accessibilityRole="alert" testID="tender-terminal-held" className="text-destructive">{t('pos_checkout.server_leg_unknown')}</Text> : null}
+    {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding || sendBlocked}
+      onPress={take} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
+      <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(tenderOf(method).method === 'cash' ? figures.appliedMinor : externalMinor(method)), method: method.title })}</Text>
+    </Pressable> : null}
+  </> : null;
+  const completion = alternate ? null : <>
+    <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={() => trackComplete(sale.complete)}
+      className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
+      <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
+    </Pressable>
+    {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+    {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
+    {sale.canContinue ? <>
+      <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
+      <Pressable accessibilityRole="button" onPress={() => sale.continueSale()} className="rounded-md bg-primary px-4 py-3">
+        <Text className="text-center font-semibold text-primary-foreground">{t('tender.continue')}</Text>
+      </Pressable>
+    </> : null}
+  </>;
+  const content = alternate ?? <>
     <View testID="tender-headline" className="items-center gap-1">
       <View className="flex-row flex-wrap items-center justify-center gap-2">
         <Text testID="tender-caption" className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -757,7 +780,20 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </> : null}
       {pickView ? <>{readerLine}<View testID="tender-pick-list">{pickList}</View></> : <>
       {/* v2's quick chips carry no on-state (v2 tender-pane.tsx:937-964). */}
-      {chips.length || balanceChip !== null || cashNotPayable ? <View testID="tender-quick" className="flex-row flex-wrap justify-center gap-2">
+      {chips.length || balanceChip !== null || cashNotPayable || pick !== null ? <View testID="tender-quick" className="flex-row flex-wrap justify-center gap-2">
+        {pick !== null ? order.lineItems.map((line) => {
+          const lineId = line.id;
+          if (!Object.hasOwn(pick.picks, lineId)) return null;
+          const units = pick.picks[lineId];
+          return <View key={lineId} testID={`tender-picked-${lineId}`} className={cn(chip(false), 'min-h-[46px] max-w-full gap-2 pr-0')}>
+            <Text className={cn(chipText(false), 'min-w-0 shrink')} numberOfLines={1}>{t('pos_checkout.units_of_name', { units, name: line.name })}</Text>
+            <Pressable testID={`tender-picked-${lineId}-remove`} accessibilityRole="button" accessibilityLabel={t('common.remove')} disabled={pending}
+              onPress={() => send({ type: 'set-split-units', lineId, units: 0, unpaidUnits: 0 })}
+              className="min-h-11 min-w-11 items-center justify-center border-l border-border">
+              <XIcon size={16} className="text-foreground" />
+            </Pressable>
+          </View>;
+        }) : null}
         {cashNotPayable ? [cashNotPayable.belowMinor, cashNotPayable.aboveMinor].filter((minor) => minor !== 0).map((minor) => <Pressable key={minor}
           testID={minor === cashNotPayable.belowMinor ? 'tender-payable-below' : 'tender-payable-above'} accessibilityRole="button" onPress={() => {
             if (percent) send({ type: 'set-entry-mode', mode: 'money' });
@@ -781,14 +817,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         <Keypad testID="tender-keypad" fit="shrink" rows={keypadRows(t)} onPress={(name) => send({ type: 'key', key: name as TenderKey })} />
       </View>
       </>}
-      {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
-      {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
-      {/* When the pane renders its own ledger, the ledger's line says it, so the pane says nothing more. */}
-      {held && !ledger ? <Text accessibilityRole="alert" testID="tender-terminal-held" className="text-destructive">{t('pos_checkout.server_leg_unknown')}</Text> : null}
-      {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding || sendBlocked}
-        onPress={take} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
-        <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(tenderOf(method).method === 'cash' ? figures.appliedMinor : externalMinor(method)), method: method.title })}</Text>
-      </Pressable> : null}
+      {!pinnedAction ? takeBlock : null}
     </View> : null}
 
     {saleChanged ? <Text accessibilityRole="alert" testID="tender-sale-changed" className="text-destructive">{t('tender.sale_changed')}</Text> : null}
@@ -803,18 +832,18 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     </> : null}
     {goneLine ? <Text testID="tender-line-unavailable" className="text-destructive">{t({ remove: 'pos_checkout.line_unavailable', discard: 'pos_checkout.line_unavailable_discard', cancel_payment: 'pos_checkout.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'])}</Text> : null}
     <DiscardPayBack sale={sale} testID="tender-discard-pay-back" />
-    <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={() => trackComplete(sale.complete)}
-      className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
-      <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
-    </Pressable>
-    {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
-    {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
-    {sale.canContinue ? <>
-      <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
-      <Pressable accessibilityRole="button" onPress={() => sale.continueSale()} className="rounded-md bg-primary px-4 py-3">
-        <Text className="text-center font-semibold text-primary-foreground">{t('tender.continue')}</Text>
-      </Pressable>
-    </> : null}
+    {!pinnedAction || balance > 0 ? completion : null}
     {back ? <Pressable accessibilityRole="button" disabled={pending} onPress={pressBack} className={button}><Text className="text-center text-foreground">{t('common.back')}</Text></Pressable> : null}
+  </>;
+
+  if (!pinnedAction) return <View ref={alternate ? undefined : paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane"
+    className={alternate ? 'gap-4 bg-card p-4' : 'grow gap-4 bg-card p-4'}>{content}</View>;
+
+  const pinned = balance > 0 ? takeBlock : completion;
+  return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="flex-1 min-h-0 bg-card">
+    <ScrollView testID="tender-scroll" className="flex-1" contentContainerClassName="grow gap-4 p-4" keyboardShouldPersistTaps="handled">
+      {content}
+    </ScrollView>
+    {pinned ? <View testID="tender-pinned" className="gap-3 px-4 pb-4 pt-2">{pinned}</View> : null}
   </View>;
 }
