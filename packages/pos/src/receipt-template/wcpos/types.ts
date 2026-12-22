@@ -140,7 +140,7 @@ export interface WcposItemTax { code: string; rate: number | null; label?: strin
 
 /**
  * A sale line, in major units. `unit_price*` is the unit before discount.
- * Recorded-price and savings fields are null when unknown, never 0.
+ * Selling prices default to the unit price. Returns keep unit prices but have null savings and regular and selling totals.
  */
 export interface WcposReceiptLine extends
   Amounts<'unit_price'>, Amounts<'line_subtotal'>, Amounts<'discounts'>, Amounts<'line_total'>,
@@ -151,7 +151,7 @@ export interface WcposReceiptLine extends
   name: string;
   sku: string;
   qty: number;
-  /** True when the line's discount already contains the sale saving. */
+  /** True when the subtotal is closer to the regular total and the discount covers the positive saving on the sale's tax basis. */
   savings_in_discounts: boolean;
   meta: Array<{ key: string; value: string }>;
   taxes: WcposItemTax[];

@@ -36,6 +36,7 @@ const itemTaxes = (rates: MicrosRate[], key: RateKey): WcposItemTaxSource[] =>
 /** A till line, its tax mode and WooCommerce gross already resolved by the order's adapter. */
 interface TillLine {
   name: string; sku: string; quantity: number; unitPriceMinor: number; regularUnitPriceMinor?: number;
+  custom?: unknown;
   taxStatus?: 'taxable' | 'none'; attributes?: Record<string, string>; netMinor: number; taxLines: MicrosRate[];
   /** The price's own tax mode, and whether it differs from the order's. */
   inclusive: boolean; converted: boolean;
@@ -68,14 +69,15 @@ function tillLine(line: TillLine, key: RateKey): WcposLineSource {
     totalTaxMinor = share ?? sumTax(line.taxLines);
     totalMinor = line.inclusive ? line.netMinor - totalTaxMinor : line.netMinor;
   }
+  const regularPriceMinor = line.regularUnitPriceMinor ?? (line.custom ? line.unitPriceMinor : undefined);
   return {
     name: line.name, sku: line.sku, quantity: line.quantity,
     subtotalMinor: grossInclusive ? gross - subtotalTaxMinor : gross, subtotalTaxMinor, totalMinor, totalTaxMinor,
     meta: Object.entries(line.attributes ?? {}).map(([name, value]) => ({ key: name, value })),
     // The recorded prices are in the line's own mode, which build.ts reads as the sale's: kept only when they agree.
-    ...(!line.converted && line.regularUnitPriceMinor !== undefined ? {
+    ...(!line.converted && regularPriceMinor !== undefined ? {
       recordedPrice: {
-        priceMinor: line.unitPriceMinor, regularPriceMinor: line.regularUnitPriceMinor,
+        priceMinor: line.unitPriceMinor, regularPriceMinor,
         ...(line.taxStatus ? { taxStatus: line.taxStatus } : {}),
       },
     } : {}),

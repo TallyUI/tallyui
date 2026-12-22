@@ -97,6 +97,18 @@ function convertedSale(pricesIncludeTax: boolean) {
 }
 
 describe('WCPOS receipt sources match TallyUI\'s receipt', () => {
+  it.each(['R9', 'R10'])('%s uses the typed custom price as regular alongside a catalogue saving', (row) => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: '1', name: 'Tea', unitPrice: { amount: 1200, currency: 'USD' }, regularUnitPriceMinor: 1500 });
+    builder.addLine({ productId: 'custom:wrap', custom: true, name: 'Gift wrap', unitPrice: { amount: 500, currency: 'USD' } });
+    builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+    const order = builder.getSnapshot();
+    const view = wcpos(row === 'R9' ? wcposSourceFromSentOrder(order, plain) : wcposSourceFromPosOrder(finalize(order), plain));
+    expect(view.lines[0].line_savings).toBe(3);
+    expect(view.lines[1]).toMatchObject({ unit_price: 5, regular_price: 5, line_savings: 0 });
+    expect(view.totals).toMatchObject({ total_saved_complete: true, total_saved: 3 });
+  });
+
   it('a live reopened sale\'s locked surplus is not printed as change', () => {
     const baseOrder = twoRateSale(false);
     const order: Order = {
