@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import type { PaymentMethodDescriptor } from '@tallyui/core';
-import { buildReceiptData, isCarriedCouponLabel, noteDelivery, type ReceiptData, type SentOrder } from '@tallyui/pos';
+import { buildReceiptData, changeLeftMinor, isCarriedCouponLabel, noteDelivery, type ReceiptData, type SentOrder } from '@tallyui/pos';
 import type { PosOrder } from '@tallyui/pos';
 import { injectPrintStyle } from './print-style';
 import { discountLabel } from './discount-form';
@@ -71,6 +71,7 @@ export function Receipt(props: ReceiptProps) {
     <Text className={`text-right text-foreground ${bold ? 'font-semibold' : ''}`}>{amount}</Text>
   </View>;
   const { totals } = receipt;
+  const change = changeLeftMinor(receipt);
   const columns = props.itemLayout === 'columns';
   const lineDiscountMinor = totals.discountMinor - receipt.orderDiscountMinor;
   const taxRows = totals.taxExempt === true && totals.taxMinor === 0 ? row(t('common.tax_exempt'), money(0)) : totals.taxLines.map((line, index) =>
@@ -124,10 +125,21 @@ export function Receipt(props: ReceiptProps) {
     {receipt.rounding ? row(receipt.rounding.name, money(receipt.rounding.amountMinor)) : null}
     {taxRows}
     {row(t('common.total'), money(totals.totalMinor), true)}
-    {receipt.payments.map((payment, index) => row(payment.method === 'cash' ? t('receipt.cash_tendered')
-      : order || payment.method === 'external' ? t('pos_cart.card_terminal') : payment.method,
-      payment.reference ? t('receipt.amount_reference', { amount: money(payment.amountMinor), reference: payment.reference }) : money(payment.amountMinor), false, index))}
-    {(order && !receipt.paidBack) || receipt.changeDueMinor > 0 ? row(t('pos_checkout.change'), money(receipt.changeDueMinor)) : null}
+    {receipt.payments.map((payment, index) => {
+      const { tender, reference } = payment;
+      const amount = money(tender?.paidMinor ?? payment.amountMinor);
+      const value = reference ? t('receipt.amount_reference', { amount, reference }) : amount;
+      if (!tender) return row(payment.method === 'cash' ? t('receipt.cash_tendered')
+        : order || payment.method === 'external' ? t('pos_cart.card_terminal') : payment.method, value, false, index);
+      return <View key={index} className="gap-1">
+        {row(t('common.cash'), value)}
+        <View className="pl-4">
+          {row(t('pos_checkout.tendered'), money(tender.tenderedMinor))}
+          {tender.changeMinor > 0 ? row(t('pos_checkout.change'), money(tender.changeMinor)) : null}
+        </View>
+      </View>;
+    })}
+    {change > 0 || (order && !receipt.paidBack && !receipt.payments.some((p) => p.tender)) ? row(t('pos_checkout.change'), money(change)) : null}
     {receipt.paidBack ? receipt.paidBack.map((entry, index) => row(entry.kind === 'cash_returned' ? t('customer_display.cash_returned')
       : t('customer_display.refund_owed', { method: entry.methodTitle ?? t('customer_display.refund_owed_method_fallback') }),
       money(entry.amountMinor), false, index, `receipt-paid-back-${index}`)) : receipt.refundDueMinor ? row(t('customer_display.refund_due'), money(receipt.refundDueMinor)) : null}

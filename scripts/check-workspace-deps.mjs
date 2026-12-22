@@ -26,7 +26,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'driverForMethod',
   // the scanner UUID field (#1619): v2's pure UUID check and device key BarcodeInputSources builds a stub profile with, never a hook or the store.
   'normalizeUuid', 'isCanonicalUuid', 'scannerDeviceKey',
-  'buildReceiptData', 'searchProducts', 'catalogueEntries', 'findEntryByCode', 'variantPriceLabel', 'needsAttention', 'storeOrderLeft',
+  'buildReceiptData', 'changeLeftMinor', 'searchProducts', 'catalogueEntries', 'findEntryByCode', 'variantPriceLabel', 'needsAttention', 'storeOrderLeft',
   // the cart line Total before and after discounts (ADR-063 amendment, 2026-12-11)
   'displayLineOriginalMinor', 'displayLineTotalMinor',
   // register screens (ADR-032 amendment 1, register-screens-a): the pure movement/amount grammar

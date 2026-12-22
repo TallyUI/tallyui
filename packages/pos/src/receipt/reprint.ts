@@ -6,6 +6,7 @@ import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import { receiptMethodTitle, receiptPayBack, receiptRounding } from './build-receipt-data';
 import { carriedRows } from './carried-rows';
+import { cashTenders } from './cash-tender';
 import { receiptCustomerTaxIds } from './customer-tax-ids';
 import { type ReceiptAddresses, receiptCustomerName } from './receipt-customer';
 import type { ReceiptConfig, ReceiptData, ReceiptLineItem } from './types';
@@ -45,6 +46,7 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
   const { display, taxRounding: rounding } = order;
   const exempt = order.taxExempt === true && (display ? display.taxMinor : order.taxMinor) === 0;
   const payBack = receiptPayBack(order, config);
+  const tenders = payBack ? [] : cashTenders(order.payments);
   const refundDueMinor = payBack?.refundDueMinor ?? refundDueOf(order);
   const lineTaxMicros = (line: PosOrder['lines'][number]) => line.taxLines.reduce((total, row) => total + BigInt(row.taxMicros), 0n);
   let taxSoFar = order.pricesIncludeTax ? 0n : order.lines.reduce((total, line) => line.taxInclusive === undefined ? total + lineTaxMicros(line) : total, 0n);
@@ -108,9 +110,10 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
         discountMinor: sum(order.lines.map((line) => line.discountMinor)),
         taxLines, taxMinor: order.taxMinor, totalMinor: order.totalMinor,
       },
-    payments: (payBack?.payments ?? order.payments).map((p) => {
+    payments: (payBack?.payments ?? order.payments).map((p, i) => {
       const title = receiptMethodTitle(config.paymentMethods, p);
-      return { method: p.method, amountMinor: p.tenderedMinor ?? p.amountMinor, reference: p.reference, ...(title ? { methodTitle: title } : {}) };
+      return { method: p.method, amountMinor: p.tenderedMinor ?? p.amountMinor, reference: p.reference,
+        ...(tenders[i] && { tender: tenders[i] }), ...(title ? { methodTitle: title } : {}) };
     }),
     changeDueMinor: payBack?.changeDueMinor ?? sum(order.payments.map((p) => p.changeMinor ?? 0)),
     ...(payBack && { paidBack: payBack.paidBack }),
