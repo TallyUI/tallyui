@@ -43,7 +43,7 @@ type Sale = ReturnType<typeof useSale>;
 type Leg = Sale['order']['payments'][number];
 type Approval = { orderId: string; frozen: string; input: Parameters<Sale['addTender']>[0]; units: TenderState['pickedUnits'] };
 /** A terminal leg the pane is showing: while the reader collects, then a failed or voided ending until the cashier moves on. */
-type Terminal = { phase: TerminalLegPhase; amountMinor: number; outcome: 'failed' | 'voided' | null; failureReason: string | null; method: PaymentMethodDescriptor; driver: PaymentDriver };
+type Terminal = { phase: TerminalLegPhase; amountMinor: number; units?: TenderState['pickedUnits']; outcome: 'failed' | 'voided' | null; failureReason: string | null; method: PaymentMethodDescriptor; driver: PaymentDriver };
 /** collectTerminalLeg's `unrecorded` reasons that leave a partial leg, which TenderLedger's partial line shows: an under-charge and an over-charge. */
 const PARTIAL_REASONS: readonly (string | null)[] = ['under_charge', 'over_charge'];
 /** #1241: how long a completion this pane started may run before the pane says the store isn't answering (the Tally Woo checkout memo's 4 s). */
@@ -514,14 +514,24 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   if (method && (beforeTake || pending)) latest.current.input = takeInput(method);
 
   /** Send: one pending leg through sale.collectTerminalLeg, which owns every write to it; the take claim holds until the collect settles, even past an unmount. */
-  async function collect(deviceMethod: PaymentMethodDescriptor) {
+  async function collect(deviceMethod: PaymentMethodDescriptor, retry?: Terminal) {
+    if (retry) {
+      const { amountMinor, units } = retry;
+      if (amountMinor > dueNow) { setRefusal(true); return; }
+      if (units) {
+        const current = hasReturn ? null : pickFigure(order, units);
+        if (!current || Object.entries(units).some(([id, n]) => current.picks[id] !== n) || Math.min(current.minor, dueNow) !== amountMinor) {
+          setRefusal(true);
+          return;
+        }
+      }
+    }
     const reader = driverStatus.reader;
     if (!driver || !ready || !reader || pending || voiding) return;
     const orderId = order.id;
-    const { amountMinor } = takeInput(deviceMethod);
-    const sent = pick === null ? undefined : pick.picks;
+    const { amountMinor, units: sent } = retry ?? takeInput(deviceMethod);
     // The view shows the recorded, capped amount.
-    const shownMinor = externalMinor(deviceMethod);
+    const shownMinor = retry?.amountMinor ?? externalMinor(deviceMethod);
     const frozen = beforeTake ? snapshot() : '';
     if (!claimTake(orderId)) return;
     autoComplete.current = null;
@@ -534,7 +544,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         if (answer !== true || !mounted.current) return;
         if (snapshot() !== frozen) { setSaleChanged(true); return; }
       }
-      setTerminal({ phase: 'collecting', amountMinor: shownMinor, outcome: null, failureReason: null, method: deviceMethod, driver });
+      setTerminal({ phase: 'collecting', amountMinor: shownMinor, ...(sent ? { units: sent } : {}), outcome: null, failureReason: null, method: deviceMethod, driver });
       let result: Awaited<ReturnType<Sale['collectTerminalLeg']>>;
       try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport, ...(sent ? { units: sent } : {}) }); }
       catch {
@@ -549,7 +559,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       if (result.outcome === 'captured' || result.outcome === 'authorized') { setTerminal(null); takenNow.current(result.legId, sent ?? {}); }
       else if (result.outcome === 'failed' || result.outcome === 'voided') {
         const outcome = result.outcome;
-        // A declined or cancelled leg frees its units: put the cashier's pick back, so Try again and Choose another way send it again (#1702). The use-tender effect re-clamps it to what is unpaid.
+        // Put the pick back for Choose another way (#1702). Try again uses the original units even if the pick changes.
         if (sent) for (const [lineId, units] of Object.entries(sent)) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
         setTerminal((current) => current && { ...current, phase: 'final', outcome, failureReason: result.failureReason });
       } else if (result.outcome === 'refused') { setTerminal(null); setRefusal(true); }
@@ -585,7 +595,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         // The collect's own cancelled result ends it; collectTerminalLeg voids the leg.
         void terminal.driver.cancel?.().catch(() => { /* the reader's own result still settles the collect */ });
       }}
-      onRetry={() => { setTerminal(null); void collect(terminal.method); }} />
+      onRetry={() => { setTerminal(null); void collect(terminal.method, terminal); }} />
   </View>;
 
   if (cancelling) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
