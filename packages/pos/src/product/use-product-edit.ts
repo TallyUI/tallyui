@@ -148,6 +148,7 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
   const [state, setState] = useState<{ session: typeof session; entries: Record<string, Entry> }>({ session, entries: {} });
   const latest = useRef(state.entries);
   const saves = useRef(new Map<string, { changes: ProductEditChange[]; next: number }>());
+  const owner = useRef(session);
   const active = useRef<typeof session | null>(null);
   const source = useRef<{ productEdit: ProductEdit; context: SyncContext } | null>(null);
   useLayoutEffect(() => {
@@ -155,16 +156,25 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
   });
   useLayoutEffect(() => {
     const queues = saves.current;
+    if (owner.current !== session) {
+      owner.current = session;
+      latest.current = {};
+      queues.clear();
+    }
     active.current = session;
-    return () => { active.current = null; latest.current = {}; queues.clear(); };
+    return () => {
+      active.current = null;
+      // A hidden editor can return to the same session. Keep only changes already sent.
+      for (const queue of queues.values()) queue.changes.length = queue.next;
+    };
   }, [session]);
 
   return useMemo<ProductEditController | null>(() => {
     if (!productEdit || !context || !mayEdit) return null;
     const entries = state.session === session ? state.entries : {};
 
-    function put(key: string, entry: Entry) {
-      if (active.current !== session) return;
+    function put(key: string, entry: Entry, current = active.current) {
+      if (current !== session) return;
       latest.current = { ...latest.current, [key]: entry };
       setState({ session, entries: latest.current });
     }
@@ -179,15 +189,17 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         const tag = pending.key === undefined ? {} : { key: pending.key };
         cell = { phase: 'idle', snapshot: null, notice: { kind: failure, field: pending.field, ...tag, error } };
       }
-      if (active.current !== session) return;
+      if (owner.current !== session) return;
       if (previous?.notice) {
         if (cell.notice) cell.earlierNotices = [...(previous.earlierNotices ?? []), previous.notice];
         else cell = { ...previous, snapshot: cell.snapshot };
       }
       const queue = saves.current.get(key);
-      if (cell.phase === 'open' && queue && queue.next < queue.changes.length && save && source.current) return save(queue.changes[queue.next++], cell);
+      if (active.current === session && cell.phase === 'open' && queue && queue.next < queue.changes.length && save && source.current) {
+        return save(queue.changes[queue.next++], cell);
+      }
       saves.current.delete(key);
-      put(key, { field: pending.field, ...cell });
+      put(key, { field: pending.field, ...cell }, owner.current);
     }
 
     return {
@@ -226,7 +238,14 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
           if (change.field === 'categories') {
             // Reuse the set comparison against the newest ids.
             if (!shown.categories || changeFrom(shown, field, change.from)) return;
-          } else if (changeFrom(shown, field, to)?.from !== change.from) return;
+          } else {
+            const rendered = changeFrom(shown, field, to);
+            if (!rendered || rendered.field !== change.field || rendered.from !== change.from || rendered.to !== change.to) return;
+            if ('basis' in change && (!('basis' in rendered) || rendered.basis.currency !== change.basis.currency ||
+              rendered.basis.taxInclusive !== change.basis.taxInclusive)) return;
+            if ('locationId' in change && (!('locationId' in rendered) || rendered.locationId !== change.locationId)) return;
+            if ('key' in change && (!('key' in rendered) || rendered.key !== change.key)) return;
+          }
         }
 
         // Keep finished changes too, so each field or meta key is sent only once per run.

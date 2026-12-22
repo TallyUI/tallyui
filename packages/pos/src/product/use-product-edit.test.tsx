@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import { act, render, renderHook } from '@testing-library/react';
 import { ProductEditPricesChangedError, type Cashier, type ProductEdit, type ProductEditChange, type ProductEditField, type ProductEditResult, type ProductEditSnapshot, type SyncContext } from '@tallyui/core';
 import { useProductEdit, type ProductEditCell, type ProductEditValue, type UseProductEditOptions } from './use-product-edit';
@@ -1001,5 +1001,193 @@ describe('useProductEdit commits during a save', () => {
     expect(read).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledTimes(1);
     expect(result.current.stateOf(target)).toEqual({ phase: 'open', snapshot: priced, notice: null });
+  });
+
+  function suspendableEditor() {
+    const gate = deferred<void>();
+    const reading = deferred<ProductEditSnapshot>();
+    const saving = deferred<ProductEditResult>();
+    const read = vi.fn<ProductEdit['read']>().mockReturnValue(reading.promise);
+    const update = vi.fn<ProductEdit['update']>().mockReturnValue(saving.promise);
+    const productEdit = { read, update };
+    let edit!: NonNullable<ReturnType<typeof useProductEdit>>;
+    let visible = false;
+    function Till({ ctx }: { ctx: SyncContext }) {
+      const controller = useProductEdit({ productEdit, context: ctx, cashier, targetOf })!;
+      useLayoutEffect(() => { edit = controller; });
+      useLayoutEffect(() => {
+        visible = true;
+        return () => { visible = false; };
+      }, []);
+      return null;
+    }
+    function Gate({ hidden }: { hidden: boolean }) {
+      if (hidden) throw gate.promise;
+      return null;
+    }
+    const screen = (hidden: boolean, ctx = context) => (
+      <Suspense fallback={null}>
+        <Till ctx={ctx} />
+        <Gate hidden={hidden} />
+      </Suspense>
+    );
+    const { rerender } = render(screen(false));
+    const hide = async () => {
+      expect(visible).toBe(true);
+      await act(async () => rerender(screen(true)));
+      expect(visible).toBe(false);
+    };
+    const show = async (ctx = context) => {
+      await act(async () => rerender(screen(false, ctx)));
+      expect(visible).toBe(true);
+    };
+    const state = () => edit.stateOf(target);
+    const open = () => act(() => edit.open(target, 'basePrice'));
+    const commit = (field: ProductEditField, to: ProductEditValue) => act(() => edit.commit(target, field, to));
+    async function opened() {
+      open();
+      await act(async () => reading.resolve(catalogue));
+    }
+    async function savePrice() {
+      await opened();
+      commit('basePrice', 2000);
+      expect(update).toHaveBeenCalledExactlyOnceWith(context, target, price);
+    }
+    return { read, update, reading, saving, hide, show, state, open, opened, commit, savePrice };
+  }
+
+  it('J1 commits from the open snapshot after a hide and show without another read', async () => {
+    const edit = suspendableEditor();
+    await edit.opened();
+    await edit.hide();
+    await edit.show();
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: catalogue, notice: null });
+    edit.commit('basePrice', 2000);
+    expect(edit.read).toHaveBeenCalledTimes(1);
+    expect(edit.update).toHaveBeenCalledExactlyOnceWith(context, target, price);
+    await act(async () => edit.saving.resolve(savedPrice));
+  });
+
+  it('J2 opens with the snapshot read while hidden', async () => {
+    const edit = suspendableEditor();
+    edit.open();
+    expect(edit.state().phase).toBe('reading');
+    await edit.hide();
+    await act(async () => edit.reading.resolve(priced));
+    await edit.show();
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: priced, notice: null });
+  });
+
+  it.each(['saved', 'refused', 'rejected'])('J3 shows a price %s while hidden', async (outcome) => {
+    const edit = suspendableEditor();
+    await edit.savePrice();
+    await edit.hide();
+    const error = new Error('offline');
+    await act(async () => {
+      if (outcome === 'rejected') edit.saving.reject(error);
+      else edit.saving.resolve(outcome === 'saved' ? savedPrice : refused);
+    });
+    await edit.show();
+    if (outcome === 'rejected') {
+      expect(edit.state()).toEqual({ ...idle, notice: { kind: 'unconfirmed', field: 'basePrice', error } });
+    } else if (outcome === 'refused') {
+      expect(edit.state()).toEqual({ phase: 'open', snapshot: catalogue, notice: priceRefusal });
+    } else {
+      expect(edit.state()).toEqual({ phase: 'open', snapshot: priced, notice: null });
+    }
+  });
+
+  it('J4 drops the waiting name when the price answers while hidden', async () => {
+    const edit = suspendableEditor();
+    await edit.savePrice();
+    edit.commit('name', 'Cup');
+    await edit.hide();
+    await act(async () => edit.saving.resolve(savedPrice));
+    await edit.show();
+    expect(edit.update).toHaveBeenCalledExactlyOnceWith(context, target, price);
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: priced, notice: null });
+  });
+
+  it('J5 drops the waiting name and sends the new sku only after the price answers', async () => {
+    const edit = suspendableEditor();
+    await edit.savePrice();
+    edit.commit('name', 'Cup');
+    await edit.hide();
+    await edit.show();
+    edit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...priced, sku: { value: 'CUP-1' } } });
+    edit.commit('sku', 'CUP-1');
+    expect(edit.update).toHaveBeenCalledExactlyOnceWith(context, target, price);
+    await act(async () => edit.saving.resolve(savedPrice));
+    expect(edit.update.mock.calls).toStrictEqual([
+      [context, target, price],
+      [context, target, { field: 'sku', from: 'MUG-1', to: 'CUP-1' }],
+    ]);
+  });
+
+  it('J6 ignores open after a hide and show while the save still runs', async () => {
+    const edit = suspendableEditor();
+    await edit.savePrice();
+    await edit.hide();
+    await edit.show();
+    edit.open();
+    expect(edit.read).toHaveBeenCalledTimes(1);
+    await act(async () => edit.saving.resolve(savedPrice));
+  });
+
+  it('J7 reads once when a child opens in its mount effect in strict mode', async () => {
+    const reading = deferred<ProductEditSnapshot>();
+    const read = vi.fn<ProductEdit['read']>().mockReturnValue(reading.promise);
+    const productEdit = { read, update: vi.fn() };
+    let edit!: NonNullable<ReturnType<typeof useProductEdit>>;
+    function Child() {
+      useEffect(() => edit.open(target, 'basePrice'), []);
+      return null;
+    }
+    function Till() {
+      edit = useProductEdit({ productEdit, context, cashier, targetOf })!;
+      return <Child />;
+    }
+    render(<Till />, { reactStrictMode: true });
+    expect(read).toHaveBeenCalledExactlyOnceWith(context, target);
+    await act(async () => reading.resolve(catalogue));
+    expect(edit.stateOf(target)).toEqual({ phase: 'open', snapshot: catalogue, notice: null });
+  });
+
+  it.each(['before', 'after'])('J8 starts idle when the old price answers %s showing another session', async (when) => {
+    const edit = suspendableEditor();
+    await edit.savePrice();
+    edit.commit('name', 'Cup');
+    await edit.hide();
+    if (when === 'before') await act(async () => edit.saving.resolve(savedPrice));
+    await edit.show(otherStore);
+    expect(edit.state()).toEqual(idle);
+    if (when === 'after') await act(async () => edit.saving.resolve(savedPrice));
+    expect(edit.state()).toEqual(idle);
+    edit.commit('sku', 'CUP-1');
+    expect(edit.update).toHaveBeenCalledExactlyOnceWith(context, target, price);
+  });
+
+  it.each([{ taxInclusive: true }, { currency: 'USD' }])('J9 ignores a price from before a basis change to %o', async (basis) => {
+    const edit = setup();
+    await edit.opened();
+    const before = edit.result.current!;
+    const snapshot = { basePrice: { ...original.basePrice, ...basis } };
+    edit.read.mockResolvedValueOnce(snapshot);
+    await act(async () => before.open(target, 'basePrice'));
+    expect(edit.state()).toEqual({ phase: 'open', snapshot, notice: null });
+    act(() => before.commit(target, 'basePrice', 2000));
+    expect(edit.update).not.toHaveBeenCalled();
+  });
+
+  it('J10 ignores a count from before a stock location change at the same quantity', async () => {
+    const edit = setup();
+    await edit.opened({ stockOnHand: { quantity: 3, location: { id: 'loc-1', name: 'Shop' } } }, 'stockOnHand');
+    const before = edit.result.current!;
+    const snapshot = { stockOnHand: { quantity: 3, location: { id: 'loc-2', name: 'Shop' } } };
+    edit.read.mockResolvedValueOnce(snapshot);
+    await act(async () => before.open(target, 'stockOnHand'));
+    expect(edit.state()).toEqual({ phase: 'open', snapshot, notice: null });
+    act(() => before.commit(target, 'stockOnHand', 5));
+    expect(edit.update).not.toHaveBeenCalled();
   });
 });
