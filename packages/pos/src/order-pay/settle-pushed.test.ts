@@ -113,7 +113,7 @@ it.each<[string, OrderPayLink | undefined]>([
   const { deps, route, pay } = setup();
   if (which === 'read failed') deps.links.get.mockRejectedValueOnce(new Error('disk'));
   else deps.links.get.mockResolvedValueOnce(found);
-  const displayId = which === 'no sale id' ? undefined : found?.displayId ?? found?.storeOrderId;
+  const displayId = which === 'no sale id' || which === 'another record' ? undefined : found?.displayId ?? found?.storeOrderId;
   expect(await route.settlePushed(which === 'no sale id' ? { ...order, saleId: undefined } : order))
     .toStrictEqual({ status: 'retry', reason: which === 'read failed' ? 'order_pay_links' : 'order_pay_link',
       local: true, ...(displayId === undefined ? {} : { displayId }) });
