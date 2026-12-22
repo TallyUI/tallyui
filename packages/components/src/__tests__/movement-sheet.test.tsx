@@ -1194,3 +1194,57 @@ it('D9: a finished synchronous drawer request allows a new no sale on the same s
   expect(onOpenDrawer).toHaveBeenCalledTimes(2);
   expect(await db.cash_movements.find().exec()).toHaveLength(2);
 });
+
+it('D10: switching to Pay in after a drawer failure records the pay in separately', async () => {
+  const onOpenChange = vi.fn();
+  const onOpenDrawer = vi.fn().mockRejectedValue(new Error('Printer offline'));
+  const sheet = (type: 'no_sale' | 'paid_in') => (
+    <RegisterHarness db={db}>
+      {(register) => <MovementSheet register={register} type={type} currency="EUR"
+        onOpenChange={onOpenChange} onOpenDrawer={onOpenDrawer} />}
+    </RegisterHarness>
+  );
+  const { rerender } = render(sheet('no_sale'));
+  fireEvent.click(screen.getByTestId('movement-reason-change'));
+  fireEvent.click(confirmButton());
+  await screen.findByTestId('movement-drawer-error');
+
+  rerender(sheet('paid_in'));
+  expect(screen.queryByTestId('movement-drawer-error')).toBeNull();
+  expect(screen.queryByText('Printer offline')).toBeNull();
+  expect(reasonInput().readOnly).toBe(false);
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '20' } });
+  fireEvent.click(screen.getByTestId('movement-reason-bank'));
+  expect(reasonInput().value).toBe('Bank');
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  expect(onOpenChange).toHaveBeenCalledTimes(1);
+  expect(onOpenDrawer).toHaveBeenCalledTimes(1);
+  const rows = await db.cash_movements.find().exec();
+  expect(rows).toHaveLength(2);
+  expect(rows.filter((row) => row.type === 'no_sale')).toHaveLength(1);
+  expect(rows.find((row) => row.type === 'paid_in')?.amountMinor).toBe(2000);
+});
+
+it('D11: returning to No sale after switching to Pay in records a new no sale', async () => {
+  const onOpenChange = vi.fn();
+  const onOpenDrawer = vi.fn().mockRejectedValueOnce(new Error('Printer offline')).mockResolvedValueOnce(undefined);
+  const sheet = (type: 'no_sale' | 'paid_in') => (
+    <RegisterHarness db={db}>
+      {(register) => <MovementSheet register={register} type={type} currency="EUR"
+        onOpenChange={onOpenChange} onOpenDrawer={onOpenDrawer} />}
+    </RegisterHarness>
+  );
+  const { rerender } = render(sheet('no_sale'));
+  fireEvent.click(screen.getByTestId('movement-reason-change'));
+  fireEvent.click(confirmButton());
+  await screen.findByTestId('movement-drawer-error');
+
+  rerender(sheet('paid_in'));
+  rerender(sheet('no_sale'));
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  expect(onOpenDrawer).toHaveBeenCalledTimes(2);
+  const rows = await db.cash_movements.find().exec();
+  expect(rows.map((row) => row.type)).toEqual(['no_sale', 'no_sale']);
+});

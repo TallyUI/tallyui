@@ -1499,8 +1499,7 @@ it('PD1: the movement dialog stays open on drawer failure and closes after retry
   expect(screen.getByTestId('movement-sheet')).toBeTruthy();
   fireEvent.click(confirmButton());
   await waitFor(() => expect(onOpenDrawer).toHaveBeenCalledTimes(2));
-  await act(async () => {});
-  expect(screen.queryByTestId('movement-sheet')).toBeNull();
+  await waitFor(() => expect(screen.queryByTestId('movement-sheet')).toBeNull());
   const rows = await db.cash_movements.find().exec();
   expect(rows.filter((row) => row.type === 'no_sale')).toHaveLength(1);
 });
@@ -1519,8 +1518,7 @@ it('PD2: the inline step stays open on drawer failure and restores the panel but
   expect(screen.getByTestId('movement-sheet')).toBeTruthy();
   fireEvent.click(confirmButton());
   await waitFor(() => expect(onOpenDrawer).toHaveBeenCalledTimes(2));
-  await act(async () => {});
-  expect(screen.queryByTestId('movement-sheet')).toBeNull();
+  await waitFor(() => expect(screen.queryByTestId('movement-sheet')).toBeNull());
   for (const id of ['register-panel-paid-in', 'register-panel-paid-out', 'register-panel-no-sale']) {
     expect(screen.getByTestId(id)).toBeTruthy();
   }

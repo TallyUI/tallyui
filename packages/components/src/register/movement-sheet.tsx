@@ -107,6 +107,11 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
     return () => { mounted.current = false; };
   }, []);
   const [error, setError] = useState('');
+  useEffect(() => {
+    noSaleRecordedRef.current = false;
+    setNoSaleRecorded(false);
+    setError('');
+  }, [type]);
   const reasonRef = useRef<TextInput>(null);
   const amountRef = useRef<TextInput>(null);
   const backRef = useRef<View>(null);
@@ -170,7 +175,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
     setError('');
     const trimmedReason = reason.trim();
     try {
-      if (!noSaleRecordedRef.current) {
+      if (type !== 'no_sale' || !noSaleRecordedRef.current) {
         const row = await register.actions.recordMovement({ type, amountMinor, reason: trimmedReason });
         if (type === 'no_sale') {
           noSaleRecordedRef.current = true;
