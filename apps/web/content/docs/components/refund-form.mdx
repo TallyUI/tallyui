@@ -82,6 +82,7 @@ import { RefundForm } from '@tallyui/components';
 | `refundVersion` | `1 \| 2` | `1` | The order.refund version the caller sends; 2 only when the server advertises it (`ServerCapabilities.orderRefund` of 2 or more) |
 | `originalMethod` | `{ title: string; available: boolean; only?: boolean }` | --- | Original payment method; omit for a cash sale; `only` refunds to it alone |
 | `defaultRestock` | `boolean` | `true` | Starting restock choice for each line |
+| `priceTax` | `'incl' \| 'excl'` | `'incl'` | Pass the store's cart display setting to show unit prices in the Price column with or without tax. Refund amounts always include tax. |
 | `online` | `boolean` | `true` | Whether confirmation is enabled, subject to validation and busy state |
 | `layout` | `'inline' \| 'dialog'` | `'inline'` | In `'dialog'` the footer rule runs the full width of a host panel padded 24 px; inline it stays inside the form |
 | `lineLayout` | `'auto' \| 'table' \| 'stacked'` | `'auto'` | `'auto'` stacks lines when the window is under 768 px wide or under 480 px tall, as on a phone in landscape. `'table'` needs a pane about 600 px wide. Use `'stacked'` for a narrow pane on a wide screen. |

@@ -58,6 +58,12 @@ describe('resolvePrinter', () => {
     expect(resolvePrinter({ template: thermal58, profiles: [net42, net48, usb48, net32] })).toBe(net32);
   });
 
+  it('R14 matches a 64-column network printer for 80mm and skips it for 58mm', () => {
+    const net64 = profile('net64', { columns: 64 });
+    expect(resolvePrinter({ template: thermal80, profiles: [net64] })).toBe(net64);
+    expect(resolvePrinter({ template: thermal58, profiles: [net64] })).toBeNull();
+  });
+
   it('R7 treats a thermal template with no paper as 80mm', () => {
     const template: ResolvePrinterOptions['template'] = { id: 'tx', engine: 'thermal' };
     expect(resolvePrinter({ template, profiles: [net32, net42] })).toBe(net42);
@@ -95,9 +101,9 @@ describe('resolvePrinter', () => {
 });
 
 describe('templateColumns', () => {
-  it('R12 maps 58mm to [32], and 80mm or unset to [42, 48]', () => {
+  it('R12 maps 58mm to [32], and 80mm or unset to [42, 48, 64]', () => {
     expect(templateColumns('58mm')).toEqual([32]);
-    expect(templateColumns('80mm')).toEqual([42, 48]);
-    expect(templateColumns(undefined)).toEqual([42, 48]);
+    expect(templateColumns('80mm')).toEqual([42, 48, 64]);
+    expect(templateColumns(undefined)).toEqual([42, 48, 64]);
   });
 });

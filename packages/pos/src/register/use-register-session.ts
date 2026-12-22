@@ -30,7 +30,7 @@ import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
 import { closureFigures } from './closure-figures';
-import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
+import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
 import { refundedOrderSelector, splitPageRefunds } from './page-refunds';
 import { closeNeedsApproval, closureVariance } from './register-count.helpers';
@@ -505,7 +505,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     currency: options.currency,
     liveLegs: sale?.saving ? [] : sale?.takenLegs ?? [], liveRoundings: sale?.saving ? [] : sale?.cashRoundings ?? [] });
   const terms = session && countedSale
-    ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows([...sales, ...carried].filter((order) => !replaced.has(order.id))),
+    ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows([...sales, ...carried].filter((order) => !replaced.has(order.id)))
+      .concat(refundOwedRows(standing)),
       pageRows: pagePaymentRows(sales.filter((order) => !replaced.has(order.id))),
       toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)], replaced),
       ...splitPageRefunds(standing, refundedOrders) })
