@@ -303,7 +303,7 @@ export function wcposReceiptData(
       total_saved_complete: (side === 'incl' ? totalSaved.incl : totalSaved.excl) !== null,
       tax_total: major(source.totalTaxMinor),
       ...tri('total', totalIncl, major(source.totalMinor - source.totalTaxMinor)),
-      // Gap §5.4: the tendered sum and the change TallyUI recorded, where v2 defaults to the total and 0.
+      // Gap §5.4: the sum of payment amounts and the change TallyUI recorded, where v2 defaults to the total and 0.
       paid_total: payments.length > 0 ? major(sum(source.payments.map((payment) => payment.amountMinor))) : totalIncl,
       change_total: major(source.changeMinor ?? 0),
       ...(source.refundDueMinor && source.refundDueMinor > 0 ? { refund_due_total: major(source.refundDueMinor) } : {}),

@@ -217,13 +217,13 @@ describe('cash tender for picked units', () => {
     const saleA = await completeSale(1, 2000);
     const live = wcposSourceFromSentOrder(saleB.order, config);
     const stored = wcposSourceFromPosOrder(saleB.posOrder, config);
-    expect(live.payments.map((p) => p.amountMinor)).toEqual([2000, 600]);
+    expect(live.payments.map((p) => p.amountMinor)).toEqual([500, 500]);
     expect(live.changeMinor).toBe(1600);
     expect(live.payments[0]).toMatchObject({ tenderedMinor: 2000, changeMinor: 1500 });
-    expect(stored.payments.map((p) => p.amountMinor)).toEqual([2000, 600]);
+    expect(stored.payments.map((p) => p.amountMinor)).toEqual([500, 500]);
     expect(stored.changeMinor).toBe(1600);
     const plain = wcposSourceFromSentOrder(saleA.order, config);
-    expect(plain.payments.map((p) => p.amountMinor)).toEqual([2000]);
+    expect(plain.payments.map((p) => p.amountMinor)).toEqual([500]);
     expect(plain.changeMinor).toBe(1500);
   });
 

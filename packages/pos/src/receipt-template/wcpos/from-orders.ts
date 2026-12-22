@@ -149,6 +149,20 @@ function tillSource(order: TillOrder, receipt: ReceiptData, lines: TillLine[], a
 
 const methodTitle = (method: string) => (method === 'cash' || method === 'external' ? paymentMethodOf(method).title : method);
 
+/** Cash shows the amount applied alongside the tender and change. Pay-back legs keep the amounts handed over. */
+function tillPayments(payments: SentOrder['payments'] | PosOrder['payments'], receipt: ReceiptData) {
+  return payments.map((p, i) => {
+    const tender = receipt.paidBack?.length ? undefined : receipt.payments[i].tender;
+    const { tenderedMinor, changeMinor } = tender ?? p;
+    return {
+      methodId: p.method, methodTitle: methodTitle(p.method), amountMinor: tender?.paidMinor ?? p.tenderedMinor ?? p.amountMinor,
+      ...(p.reference !== undefined ? { transactionId: p.reference } : {}),
+      ...(tenderedMinor !== undefined ? { tenderedMinor } : {}),
+      ...(changeMinor !== undefined ? { changeMinor } : {}),
+    };
+  });
+}
+
 function payBackTender(stored: Pick<PosOrder, 'payments'>, receipt: ReceiptData) {
   if (!receipt.paidBack?.length) return;
   return {
@@ -173,13 +187,7 @@ export function wcposSourceFromSentOrder(order: SentOrder, config: ReceiptConfig
   return {
     id: order.id, number: order.id, createdAt: order.createdAt, customerNote: order.note,
     ...tillSource(order, receipt, lines, order.addresses ?? order.customer),
-    // Cash records the full tender; the change is the order's.
-    payments: (payBack?.payments ?? order.payments).map((p) => ({
-      methodId: p.method, methodTitle: methodTitle(p.method), amountMinor: p.tenderedMinor ?? p.amountMinor,
-      ...(p.reference !== undefined ? { transactionId: p.reference } : {}),
-      ...(p.tenderedMinor !== undefined ? { tenderedMinor: p.tenderedMinor } : {}),
-      ...(p.changeMinor !== undefined ? { changeMinor: p.changeMinor } : {}),
-    })),
+    payments: tillPayments(payBack?.payments ?? order.payments, receipt),
     changeMinor: payBack?.changeMinor ?? receipt.changeDueMinor,
     ...(receipt.refundDueMinor ? { refundDueMinor: receipt.refundDueMinor } : {}),
   };
@@ -200,13 +208,7 @@ export function wcposSourceFromPosOrder(order: PosOrder, config: ReceiptConfig):
   return {
     id: order.id, number: order.serverRefs?.displayId || order.id, createdAt: order.createdAt, customerNote: order.note ?? '',
     ...tillSource(order, receipt, lines, order.customer),
-    // A stored cash leg is net of change: the tender is what was handed over.
-    payments: (payBack?.payments ?? order.payments).map((p) => ({
-      methodId: p.method, methodTitle: methodTitle(p.method), amountMinor: p.tenderedMinor ?? p.amountMinor,
-      ...(p.reference !== undefined ? { transactionId: p.reference } : {}),
-      ...(p.tenderedMinor !== undefined ? { tenderedMinor: p.tenderedMinor } : {}),
-      ...(p.changeMinor !== undefined ? { changeMinor: p.changeMinor } : {}),
-    })),
+    payments: tillPayments(payBack?.payments ?? order.payments, receipt),
     changeMinor: payBack?.changeMinor ?? order.payments.reduce((total, p) => total + (p.changeMinor ?? 0), 0),
     ...(receipt.refundDueMinor ? { refundDueMinor: receipt.refundDueMinor } : {}),
     ...(order.registerId !== undefined ? { registerId: order.registerId } : {}),
