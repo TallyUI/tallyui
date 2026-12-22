@@ -5,6 +5,7 @@ import { createOrderBuilder } from '../order/order-builder';
 import { extrasNotSent } from '../pos-order/extras-delivery';
 import { finalizeOrder, withSentForm } from '../pos-order/finalize';
 import { encodeEscPos } from '../print/escpos/encode';
+import type { PosRefund } from '../refund/pos-refund';
 import { buildReceiptData } from './build-receipt-data';
 import { buildReceiptDataFromPosOrder, buildReceiptDataFromStoreOrder } from './reprint';
 import type { ReceiptConfig, ReceiptData } from './types';
@@ -390,6 +391,53 @@ const order136: StoreOrder = {
   payments: [{ method: 'pos_cash', title: 'Cash', kind: 'cash', amountMinor: 3291 }],
   refunds: [],
 };
+
+describe('refund parts on reprints', () => {
+  const refund = (state: string): PosRefund => ({
+    id: 'r', commandId: 'cmd', sessionId: 'session', registerId: 'till', envelope: {} as PosRefund['envelope'],
+    createdAt: order136.placedAt, updatedAt: order136.placedAt, status: 'applied', orderId: order136.id,
+    result: {
+      totalMinor: 600, byMethod: { card: 600 }, refunds: [{ id: 'r', paymentId: 'p', totalMinor: 600, state }],
+      owed: [{ paymentId: 'p', methodId: 'card', totalMinor: 400 }],
+    },
+  });
+  const named = { ...config, paymentMethods: [{ ...paymentMethodOf('external'), id: 'card', title: ' Card ' }] };
+  const refundsOwed = [{ method: 'card', amountMinor: 400, methodTitle: 'Card' }];
+
+  it('1, 11: omits both fields for no refunds, another store order or no store id', () => {
+    const { posOrder } = finalizedSale(false);
+    const till = { ...posOrder, serverRefs: { orderId: order136.id, totalMinor: posOrder.totalMinor } };
+    for (const receipt of [buildReceiptDataFromPosOrder(till, config), buildReceiptDataFromStoreOrder(order136, config)]) {
+      expect(receipt).not.toHaveProperty('refundsOwed');
+      expect(receipt).not.toHaveProperty('refundsUnconfirmedMinor');
+    }
+    for (const refunds of [[], [{ ...refund('pending'), orderId: posOrder.id }]]) {
+      expect(buildReceiptDataFromPosOrder(till, { ...config, refunds })).toStrictEqual(buildReceiptDataFromPosOrder(till, config));
+      expect(buildReceiptDataFromPosOrder(posOrder, { ...config, refunds })).toStrictEqual(buildReceiptDataFromPosOrder(posOrder, config));
+      expect(buildReceiptDataFromStoreOrder(order136, { ...config, refunds })).toStrictEqual(buildReceiptDataFromStoreOrder(order136, config));
+    }
+  });
+
+  it.each([2, 9, 13])('row %i adds only the refund information to a till reprint', (row) => {
+    const { posOrder } = finalizedSale(false);
+    const till = { ...posOrder, serverRefs: { orderId: order136.id, totalMinor: posOrder.totalMinor } };
+    if (row === 13) till.payments = [{ id: 'reader', method: 'external', amountMinor: till.totalMinor,
+      paidBackKind: 'terminal_refund_owed', paidBackMinor: 150 }];
+    const original = buildReceiptDataFromPosOrder(till, named);
+    if (row === 13) expect(original.paidBack).toMatchObject([{ kind: 'terminal_refund_owed', amountMinor: 150 }]);
+    const receipt = buildReceiptDataFromPosOrder(till, { ...named, refunds: [refund(row === 9 ? 'pending' : 'succeeded')] });
+    expect(receipt).toStrictEqual({ ...original, refundsOwed, ...(row === 9 ? { refundsUnconfirmedMinor: 600 } : {}) });
+  });
+
+  it('2: adds only the owed part to a store reprint, omitting a blank title', () => {
+    const refunds = [refund('succeeded')];
+    const original = buildReceiptDataFromStoreOrder(order136, named);
+    expect(buildReceiptDataFromStoreOrder(order136, { ...named, refunds })).toStrictEqual({ ...original, refundsOwed });
+    const paymentMethods = [{ ...named.paymentMethods[0]!, title: '  ' }];
+    expect(buildReceiptDataFromStoreOrder(order136, { ...config, refunds, paymentMethods }).refundsOwed)
+      .toStrictEqual([{ method: 'card', amountMinor: 400 }]);
+  });
+});
 
 describe('reprint receipt data from a StoreOrder', () => {
   it('prints the store billing name or the shipping name for a guest without billing', () => {

@@ -30,6 +30,18 @@ function sale() {
   return buildReceiptData(builder.getSnapshot(), { storeName: 'Shop' });
 }
 const eur = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
+
+it('omits empty refund parts and formats owed methods before unconfirmed money', () => {
+  expect(receiptTemplateData(sale())).not.toHaveProperty('refundParts');
+  const refundsOwed = [{ method: 'card', amountMinor: 400, methodTitle: 'Card' }];
+  const card = { label: 'Refund owed to Card', amount: eur(400) };
+  expect(receiptTemplateData({ ...sale(), refundsOwed }).refundParts).toStrictEqual([card]);
+  expect(receiptTemplateData({ ...sale(), refundsOwed, refundsUnconfirmedMinor: 600 }).refundParts)
+    .toStrictEqual([card, { label: 'Refund not confirmed', amount: eur(600) }]);
+  expect(receiptTemplateData({ ...sale(), refundsOwed: [{ method: 'gift', amountMinor: 200 }] }).refundParts)
+    .toStrictEqual([{ label: 'Refund owed to this payment method', amount: eur(200) }]);
+});
+
 const withPayments = (payments: ReceiptData['payments']) => ({ ...sale(), payments });
 const withTax = (totals: Partial<ReceiptData['totals']>) => { const receipt = sale(); return { ...receipt, totals: { ...receipt.totals, ...totals } }; };
 const rate = (label: string, amountMinor: number) => ({ label, ratePpm: 100000, amountMinor });

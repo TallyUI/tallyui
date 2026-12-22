@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { terminalRefundOwedMinor } from '@tallyui/pos';
+import { type PosRefund, refundPartsOf, terminalRefundOwedMinor } from '@tallyui/pos';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type SettleOutcome } from '@tallyui/core';
 import { adminRejected, canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
 import { orderReference } from './order-reference';
@@ -253,8 +253,9 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
  * the store (`canPayRestOnStore`, #1101 slice 3), asked in a confirm dialog naming each leg to record (no money is taken):
  * the app wires `useOrderOutbox`'s `payRestOnStore`. A pay still `sending` is finished with no dialog. With it, a row
  * with money recorded on the store offers no Retry. */
-export function OrdersList({ orders, onRetry, formatDate: formatDateProp, footer, stuck, history, historyLoading = false, onOpen, onReopen, onResume, onCancelOnStore, onPayRestOnStore, onReverseOnStore, openSessionId }: {
+export function OrdersList({ orders, refunds, onRetry, formatDate: formatDateProp, footer, stuck, history, historyLoading = false, onOpen, onReopen, onResume, onCancelOnStore, onPayRestOnStore, onReverseOnStore, openSessionId }: {
   orders: PosOrder[]; onRetry(orderIds: string[]): Promise<number>; formatDate?: (iso: string) => string; footer?: ReactNode;
+  refunds?: readonly PosRefund[];
   stuck?: OutboxState['stuck'];
   history?: OrderHistoryRow[];
   /** The app is still fetching the store's order history; while Recent is empty it draws skeleton rows instead of the empty line. */
@@ -408,6 +409,8 @@ export function OrdersList({ orders, onRetry, formatDate: formatDateProp, footer
           const refundDueMinor = paidBack ? terminalRefundOwedMinor(order) : refundDueOf(order);
           const key = `${section.id}:${order.id}`;
           const isExpanded = expanded.has(key);
+          const parts = isExpanded && refunds && order.serverRefs?.orderId ? refundPartsOf(refunds, order.serverRefs.orderId) : undefined;
+          const owedMinor = parts?.owed.reduce((sum, part) => sum + part.amountMinor, 0) ?? 0;
           const attention = section.id === 'attention';
           const reopenable = attention && !!onReopen && order.syncStatus === 'rejected' && REOPENABLE_CODES.includes(order.error?.code ?? '')
             && order.storeOrderId === undefined && order.reopenedAt === undefined;
@@ -458,6 +461,10 @@ export function OrdersList({ orders, onRetry, formatDate: formatDateProp, footer
               })}
               {refundDueMinor > 0 ? <Text testID={`order-refund-${paidBack ? 'owed' : 'due'}-${order.id}`} className="text-foreground">
                 {t(paidBack ? 'orders.refund_owed_amount' : 'orders.refund_due_amount', { amount: formatMoney({ amount: refundDueMinor, currency: order.currency }) })}</Text> : null}
+              {owedMinor > 0 ? <Text testID={`order-refund-parts-owed-${order.id}`} className="text-foreground">
+                {t('orders.refund_owed_amount', { amount: formatMoney({ amount: owedMinor, currency: order.currency }) })}</Text> : null}
+              {parts?.unconfirmedMinor ? <Text testID={`order-refund-parts-unconfirmed-${order.id}`} className="text-foreground">
+                {t('orders.refund_not_confirmed_amount', { amount: formatMoney({ amount: parts.unconfirmedMinor, currency: order.currency }) })}</Text> : null}
               {order.note ? <Text testID={`order-note-${order.id}`} className="text-foreground">{t('orders.customer_note_line', { note: order.note })}</Text> : null}
             </View> : null}
             <OrderSyncNotices order={order} stuck={stuck} retryLabel={!retryDrawn ? null : retryKind === 'retry' ? undefined : t('orders.try_payment_again')}>

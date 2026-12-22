@@ -1,5 +1,6 @@
 import type { PaymentMethodDescriptor } from '@tallyui/core';
 import type { PayBackKind } from '../pos-order';
+import type { PosRefund } from '../refund/pos-refund';
 
 /** WCPOS receipt data schema version these blocks follow (wiki: fiscal groundwork, receipt identity and QR §2). */
 export const RECEIPT_SCHEMA_VERSION = '1.4.0';
@@ -75,6 +76,10 @@ export interface ReceiptData {
   payments: { method: string; amountMinor: number; changeMinor?: number; reference?: string;
     /** The method's name (`PaymentMethodDescriptor.title`, trimmed) from `ReceiptConfig.paymentMethods`, matched by descriptor id === (methodId ?? method); set only for a method other than 'cash' and 'external', only when non-empty. */
     methodTitle?: string }[];
+  /** Owed parts, information only. Never part of paidBack, refundDueMinor or changeDueMinor. */
+  refundsOwed?: { method: string; amountMinor: number; methodTitle?: string }[];
+  /** Provider confirmation outstanding, information only. Never part of paidBack, refundDueMinor or changeDueMinor. */
+  refundsUnconfirmedMinor?: number;
   changeDueMinor: number;
   /** What the store owes back on a reopened sale (ADR-090); present only when above 0. Never part of changeDueMinor. */
   refundDueMinor?: number;
@@ -110,4 +115,6 @@ export interface ReceiptConfig {
   orderNumber?: string;
   /** uvp: the till's payment methods, to name the method a refund is owed to (`paidBack[].methodTitle`). Optional; without it the receipt says "this payment method". */
   paymentMethods?: readonly PaymentMethodDescriptor[];
+  /** The till's refund records, used only for reprints by store order id. */
+  refunds?: readonly PosRefund[];
 }

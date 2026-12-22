@@ -63,6 +63,7 @@ A host that does not want the JSON tab keeps `OrderDetail` alone.
 | `subtotal` | `string` | required | Formatted subtotal |
 | `tax` | `string` | required | Formatted tax amount |
 | `total` | `string` | required | Formatted order total |
+| `refundParts` | `{ label: string; amount: string }[]` | — | Formatted information rows below Total. Omit or pass an empty array to hide them. |
 | `meta` | `OrderDetailMetaPart[]` | — | Line under the header ("when · store · cashier"); empty parts are dropped; a `{ text, emphasis: true }` part draws in the foreground colour |
 | `metaAccessory` | `ReactNode` | — | Drawn at the end of the meta line (e.g. `PosIcon`, as WCPOS v2). When it draws and the line has text, the line ends with one more separator before it |
 | `discount` | `string` | — | Formatted discount, shown as given (e.g. `-$2.00`); omit to hide the row |
@@ -110,6 +111,38 @@ A line whose `originalUnitPrice` differs from its `unitPrice` draws the original
 interface OrderDetailTaxLine {
   label: string;
   amount: string;
+}
+```
+
+## Refunds
+
+Use the store order id to find applied refunds. For a till order, use `serverRefs.orderId` and omit the rows until that id is available. The host supplies the labels and formats each amount in the order's currency.
+
+```tsx
+import { OrderDetail, useT, type OrderDetailProps } from '@tallyui/components';
+import { useFormatMoney, type PaymentMethodDescriptor, type StoreOrder } from '@tallyui/core';
+import { refundPartsOf, type PosRefund } from '@tallyui/pos';
+
+function StoreOrderDetail({ order, refunds, methods, detail }: {
+  order: StoreOrder;
+  refunds: readonly PosRefund[];
+  methods: readonly PaymentMethodDescriptor[];
+  detail: OrderDetailProps;
+}) {
+  const t = useT();
+  const formatMoney = useFormatMoney();
+  const money = (amount: number) => formatMoney({ amount, currency: order.currency }) ?? '';
+  const { owed, unconfirmedMinor } = refundPartsOf(refunds, order.id);
+  const refundParts = owed.map(({ methodId, amountMinor }) => ({
+    label: t('customer_display.refund_owed', {
+      method: methods.find((m) => m.id === methodId)?.title?.trim() || t('customer_display.refund_owed_method_fallback'),
+    }),
+    amount: money(amountMinor),
+  }));
+  if (unconfirmedMinor > 0) {
+    refundParts.push({ label: t('receipt.refund_not_confirmed'), amount: money(unconfirmedMinor) });
+  }
+  return <OrderDetail {...detail} refundParts={refundParts} />;
 }
 ```
 

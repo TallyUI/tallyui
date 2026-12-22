@@ -65,6 +65,7 @@ Without `history`, the list renders exactly as before, with `orders` in the give
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `orders` | `PosOrder[]` | required | Orders shown in Recent and filtered into Needs attention |
+| `refunds` | `readonly PosRefund[]` | --- | The till's refund records. An expanded till order with a matching `serverRefs.orderId` shows the total still owed and the amount awaiting provider confirmation alongside any reopened-sale refund. These lines add no action. |
 | `onRetry` | `(orderIds: string[]) => Promise<number>` | required | Requeues rejected orders; a result of zero re-enables Retry immediately |
 | `formatDate` | `(iso: string) => string` | `defaultFormatDate` | Formats order times; the default uses a medium date and short time, leaving unparseable values unchanged |
 | `footer` | `ReactNode` | --- | App content rendered after the order sections |

@@ -109,6 +109,24 @@ describe('OrderDetail', () => {
     shippingMethod: 'Flat rate',
     fees: '$1.50',
   };
+  it('draws only the formatted refund parts below Total, without adding actions', () => {
+    const { rerender } = render(<OrderDetail {...base} />);
+    expect(screen.queryByTestId('order-detail-refund-parts')).toBeNull();
+    rerender(<OrderDetail {...base} refundParts={[]} />);
+    expect(screen.queryByTestId('order-detail-refund-parts')).toBeNull();
+    const card = { label: 'Refund owed to Card', amount: '$4.00' };
+    const pending = { label: 'Refund not confirmed', amount: '$6.00' };
+    const terminal = { label: 'Refund owed to Reader', amount: '$1.50' };
+    for (const refundParts of [[card], [card, pending], [terminal, card]]) {
+      rerender(<OrderDetail {...base} refundParts={refundParts} />);
+      const totals = within(screen.getByTestId('order-detail-totals'));
+      const parts = totals.getByTestId('order-detail-refund-parts');
+      expect(totals.getByTestId('order-detail-total').nextElementSibling).toBe(parts);
+      expect(parts.textContent).toBe(refundParts.map(({ label, amount }) => label + amount).join(''));
+      expect(screen.queryByRole('button')).toBeNull();
+    }
+  });
+
   const taxLines = [
     { label: 'US 10%', amount: '$9.20' },
     { label: 'US AL 2%', amount: '$2.02' },

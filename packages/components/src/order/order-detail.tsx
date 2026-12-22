@@ -60,6 +60,8 @@ export interface OrderDetailProps extends Omit<ViewProps, 'children'>, Omit<Orde
   shippingMethod?: string;
   /** Formatted fees total. Omit to hide the row. */
   fees?: string;
+  /** Formatted rows from refundPartsOf, shown below Total. */
+  refundParts?: { label: string; amount: string }[];
   /** Per-rate tax breakdown, indented under the Tax row. */
   taxLines?: OrderDetailTaxLine[];
   /** Staff-only tax exemption reason, drawn under the Tax row. Never pass it to a customer-facing view.
@@ -86,6 +88,7 @@ export function OrderDetail({
   shipping,
   shippingMethod,
   fees,
+  refundParts,
   taxLines,
   taxExemptReason,
   customerSlot,
@@ -262,6 +265,12 @@ export function OrderDetail({
             <Text className="text-base font-semibold text-foreground">{t('common.total')}</Text>
             <Text className="text-base font-semibold tabular-nums text-foreground">{total}</Text>
           </View>
+          {refundParts?.length ? <View testID="order-detail-refund-parts" className="gap-2">
+            {refundParts.map((part, index) => <View key={index} className="flex-row items-center justify-between">
+              <Text className="text-base text-muted-foreground">{part.label}</Text>
+              <Text className="text-base tabular-nums text-foreground">{part.amount}</Text>
+            </View>)}
+          </View> : null}
         </View>
 
         {draws(paymentSlot) ? <View className="-mx-4 border-t border-border px-4 pt-3">{paymentSlot}</View> : null}
