@@ -1774,6 +1774,8 @@
 	"session_card.since": "since {time} · {cashier}",
 	"session_card.since_sales": "{since} · {sales}",
 	"session_card.status_register": "{status} · {register}",
+	"settings.not_saved": "Not saved",
+	"settings.saved": "Saved",
 	"shortcut_help.title": "Keyboard shortcuts",
 	"shortcut_help.key_alt": "Alt",
 	"shortcut_help.key_ctrl": "Ctrl",
