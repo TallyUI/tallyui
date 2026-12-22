@@ -186,6 +186,11 @@ describe('renderEscpos: the every-node fixture (design Q8)', () => {
 describe('renderEscpos: awaitingStore', () => {
   const xml = '<receipt><text>Hi</text></receipt>';
 
+  it('encodes a one-column template with the awaiting-store notice', () => {
+    const bytes = encodeThermalTemplate(xml, {}, { columns: 1, awaitingStore: true });
+    expect(bytes.length).toBeGreaterThan(0);
+  });
+
   it.each([32, 48])('prepends the notice and a rule at %i columns', (columns) => {
     const bytes = render(xml, { columns, awaitingStore: true });
     const notice = columns === 32 ? 'Awaiting store · not yet\nconfirmed\n' : 'Awaiting store · not yet confirmed\n';

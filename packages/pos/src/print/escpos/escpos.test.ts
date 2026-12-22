@@ -9,6 +9,7 @@ import {
 } from '../index';
 import { escpos as entryEscpos, type EscPosBarcodeOptions, type EscPosQrOptions } from '../../index';
 import { foldText } from './code-page';
+import { wrapText } from './encode';
 
 const ESC = 0x1b;
 const GS = 0x1d;
@@ -48,7 +49,23 @@ const format = {
 const bytes = (data: ReceiptData, columns: number, extra = {}) => Array.from(encodeEscPos(data, { columns, ...format, ...extra }));
 const textLines = (encoded: number[]) => String.fromCharCode(...encoded).split(LF);
 
+describe('wrapText', () => {
+  it.each([
+    ['ab', 0, ['a', 'b']],
+    ['ab c', -1, ['a', 'b', 'c']],
+    ['', 0, ['']],
+    ['ab', 1, ['a', 'b']],
+    ['Tea and milk', 7, ['Tea and', 'milk']],
+  ] as const)('wraps "%s" at width %i', (text, width, expected) => {
+    expect(wrapText(text, width)).toEqual(expected);
+  });
+});
+
 describe('encodeEscPos', () => {
+  it.each([1, 2])('finishes a small receipt with a partial cut at %i columns', (columns) => {
+    expect(bytes(receipt(), columns).slice(-4)).toEqual(seq(GS, 'V', 0x42, 0));
+  });
+
   it.each([32, 48])('prints the awaiting-store line and a rule before the store name at %i columns', (columns) => {
     const lines = columns === 32 ? ['Awaiting store · not yet' + LF, 'confirmed' + LF] : ['Awaiting store · not yet confirmed' + LF];
     const prefix = seq(ESC, '@', ESC, 'M', 0, ESC, 't', 0, ESC, 'a', 0, ...lines, '-'.repeat(columns) + LF,
