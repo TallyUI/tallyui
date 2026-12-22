@@ -19,6 +19,8 @@ export interface CartLineProps extends Omit<HStackProps, 'children'> {
    * `columns.price.onSale` is not false), and in the Regular Price column. */
   regularUnitPrice?: Money;
   lineTotal: Money;
+  /** The total before discounts and coupons, struck through above a lower lineTotal unless `columns.total.onSale` is false. */
+  lineOriginalTotal?: Money;
   /** The Subtotal column's figure: quantity × unit price before discounts (Cart passes the line's display amount).
    * Without it the Subtotal cell shows "—". */
   lineSubtotal?: Money;
@@ -55,7 +57,7 @@ export interface CartLineProps extends Omit<HStackProps, 'children'> {
  * <CartLine name="Coffee" quantity={2} unitPrice={unitPrice} lineTotal={lineTotal} />
  * ```
  */
-export function CartLine({ name, attributes, quantity, unitPrice, pickedUnitPrice, regularUnitPrice, lineTotal, lineSubtotal, showPrice = true, quantitySlot, priceSlot,
+export function CartLine({ name, attributes, quantity, unitPrice, pickedUnitPrice, regularUnitPrice, lineTotal, lineOriginalTotal, lineSubtotal, showPrice = true, quantitySlot, priceSlot,
   columns, sku, imageUrl, onSplit, picking = false, locale, className, wrapTotal, ...props }: CartLineProps) {
   const formatMoney = useFormatMoney();
   const t = useT();
@@ -64,6 +66,8 @@ export function CartLine({ name, attributes, quantity, unitPrice, pickedUnitPric
   const sameCurrency = regularUnitPrice?.currency === unitPrice.currency;
   const regular = (columns?.price?.onSale ?? true) && regularUnitPrice && sameCurrency && regularUnitPrice.amount > unitPrice.amount
     ? formatMoney(regularUnitPrice, locale) ?? '—' : null;
+  const original = (columns?.total?.onSale ?? true) && lineOriginalTotal && lineOriginalTotal.currency === lineTotal.currency
+    && lineOriginalTotal.amount > lineTotal.amount ? formatMoney(lineOriginalTotal, locale) : null;
   const slots = cartColumnSlots(columns, { showPrice });
   const target = slots.includes('total') ? 'total' : slots.filter((id) => id !== 'quantity' && !(id === 'price' && priceSlot)).pop();
   const cells: Record<(typeof slots)[number], ReactElement<{ children?: ReactNode }>> = {
@@ -101,6 +105,9 @@ export function CartLine({ name, attributes, quantity, unitPrice, pickedUnitPric
       <Text testID="cart-line-subtotal" numberOfLines={1} className="text-right text-base tabular-nums">{(lineSubtotal && formatMoney(lineSubtotal, locale)) ?? '—'}</Text>
     </View>,
     total: <View key="total" className={CART_COLUMNS.total.cell}>
+      {original ? <Text testID="cart-line-original-total" accessibilityLabel={t('pos_cart.original_total_amount', { amount: original })}
+        style={{ textDecorationLine: 'line-through' }} numberOfLines={1}
+        className="text-right text-base leading-tight tabular-nums text-muted-foreground line-through">{original}</Text> : null}
       <Text className="text-right text-base font-semibold tabular-nums">{formatMoney(lineTotal, locale) ?? '—'}</Text>
     </View>,
   };

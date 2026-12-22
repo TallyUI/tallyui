@@ -58,8 +58,8 @@ async function connect(driver: PaymentDriver, id: string) {
   });
 }
 
-function start(props: Props = {}, wrapper = false, quantity = 1, item = blue, unitPrice = 1000) {
-  const tree = (extra: Props) => <SaleHarness settings={{ ...pricing, taxRatesPpm: { default: 0 } }} capabilities={{ orderCreate: 12, cashRounding: true }}>
+function start(props: Props = {}, wrapper = false, quantity = 1, item = blue, unitPrice = 1000, pricesIncludeTax = pricing.pricesIncludeTax) {
+  const tree = (extra: Props) => <SaleHarness settings={{ ...pricing, pricesIncludeTax, taxRatesPpm: { default: 0 } }} capabilities={{ orderCreate: 12, cashRounding: true }}>
     {(current) => wrapper ? <Tender sale={current} {...props} {...extra} /> : <Pane {...props} {...extra} />}
   </SaleHarness>;
   const root = render(tree({}));
@@ -71,9 +71,9 @@ function start(props: Props = {}, wrapper = false, quantity = 1, item = blue, un
 }
 
 /** Renders the pane with the simulated driver connected to `id` and the reader tile picked. */
-async function startOn(id: string, props: Props = {}, wrapper = false, quantity = 1, item = blue, unitPrice = 1000) {
+async function startOn(id: string, props: Props = {}, wrapper = false, quantity = 1, item = blue, unitPrice = 1000, pricesIncludeTax = pricing.pricesIncludeTax) {
   const driver = driverOf();
-  const rerender = start({ methods, drivers: registryOf(driver), ...props }, wrapper, quantity, item, unitPrice);
+  const rerender = start({ methods, drivers: registryOf(driver), ...props }, wrapper, quantity, item, unitPrice, pricesIncludeTax);
   await connect(driver, id);
   press('tender-method-reader');
   return { driver, rerender };
@@ -444,6 +444,192 @@ it('Try again sends the same mug after cancellation with no edits', { timeout: 2
   expect(collect.mock.calls.map(([input]) => input.amountMinor)).toEqual([952, 952]);
   await waitFor(() => expect(sale.order.payments[1]?.status).toBe('captured'));
   expect(sale.order.payments[1].units).toEqual({ [id]: 1 });
+});
+
+it('K1: after a second decline Choose another way offers just the tea', { timeout: 20_000 }, async () => {
+  const { driver } = await startOn('sim-decline', {}, false, 2, mug, 952, true);
+  const collect = vi.spyOn(driver, 'collect');
+  act(() => { sale.add(blue, traits); });
+  const tea = sale.order.lineItems[1].id;
+  act(() => { sale.setUnitPrice(tea, 500); });
+  pickUnits(1);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  act(() => host.picker!.onPick(tea, 1));
+  pickUnits(0);
+  await act(async () => { press('terminal-leg-retry'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-another')).not.toBeNull());
+  press('terminal-leg-another');
+  expect(collect.mock.calls.map(([input]) => input.amountMinor)).toEqual([952, 952]);
+  expect(host.state.pickedUnits).toEqual({ [tea]: 1 });
+  expect(screen.getByTestId('tender-take').textContent).toMatch(/^Send \D*5[.,]00 to Simulated card reader$/);
+});
+
+it('K2: a second decline keeps an untouched mug pick', { timeout: 20_000 }, async () => {
+  await startOn('sim-decline', {}, false, 2, mug, 952, true);
+  act(() => { sale.add(blue, traits); });
+  const [id, tea] = sale.order.lineItems.map((line) => line.id);
+  act(() => { sale.setUnitPrice(tea, 500); });
+  pickUnits(1);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  await act(async () => { press('terminal-leg-retry'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  expect(host.state.pickedUnits).toEqual({ [id]: 1 });
+});
+
+it('K3: a second decline restores both mugs and keeps the added tea', { timeout: 20_000 }, async () => {
+  await startOn('sim-decline', {}, false, 2, mug, 952, true);
+  act(() => { sale.add(blue, traits); });
+  const [id, tea] = sale.order.lineItems.map((line) => line.id);
+  act(() => { sale.setUnitPrice(tea, 500); });
+  pickUnits(2);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  act(() => host.picker!.onPick(tea, 1));
+  await act(async () => { press('terminal-leg-retry'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  expect(host.state.pickedUnits).toEqual({ [id]: 2, [tea]: 1 });
+});
+
+it('K4: a second decline restores the pick reduced to one mug', { timeout: 20_000 }, async () => {
+  await startOn('sim-decline', {}, false, 2, mug, 952, true);
+  act(() => { sale.add(blue, traits); });
+  const [id, tea] = sale.order.lineItems.map((line) => line.id);
+  act(() => { sale.setUnitPrice(tea, 500); });
+  pickUnits(2);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  pickUnits(1);
+  await act(async () => { press('terminal-leg-retry'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  expect(host.state.pickedUnits).toEqual({ [id]: 1 });
+});
+
+it('K5: a second decline leaves a cleared pick empty', { timeout: 20_000 }, async () => {
+  await startOn('sim-decline', {}, false, 2, mug, 952, true);
+  act(() => { sale.add(blue, traits); });
+  act(() => { sale.setUnitPrice(sale.order.lineItems[1].id, 500); });
+  pickUnits(1);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  pickUnits(0);
+  await act(async () => { press('terminal-leg-retry'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  expect(host.state.pickedUnits).toEqual({});
+});
+
+it('K6: after the retry throws on a decline Choose another way offers just the tea', { timeout: 20_000 }, async () => {
+  let first = true;
+  saleWith = { collectTerminalLeg: async (input) => {
+    const result = await sale.collectTerminalLeg(input);
+    if (!first) throw new Error('wrapped sale');
+    first = false;
+    return result;
+  } };
+  const { driver } = await startOn('sim-decline', {}, false, 2, mug, 952, true);
+  const collect = vi.spyOn(driver, 'collect');
+  act(() => { sale.add(blue, traits); });
+  const tea = sale.order.lineItems[1].id;
+  act(() => { sale.setUnitPrice(tea, 500); });
+  pickUnits(1);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  act(() => host.picker!.onPick(tea, 1));
+  pickUnits(0);
+  await act(async () => { press('terminal-leg-retry'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-another')).not.toBeNull());
+  press('terminal-leg-another');
+  expect(collect.mock.calls.map(([input]) => input.amountMinor)).toEqual([952, 952]);
+  expect(host.state.pickedUnits).toEqual({ [tea]: 1 });
+  expect(screen.getByTestId('tender-take').textContent).toMatch(/^Send \D*5[.,]00 to Simulated card reader$/);
+});
+
+it('K7: cancellation on the reader during Try again keeps just the tea', { timeout: 20_000 }, async () => {
+  const { driver } = await startOn('sim-decline', {}, false, 2, mug, 952, true);
+  act(() => { sale.add(blue, traits); });
+  const tea = sale.order.lineItems[1].id;
+  act(() => { sale.setUnitPrice(tea, 500); });
+  pickUnits(1);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  act(() => host.picker!.onPick(tea, 1));
+  pickUnits(0);
+  await act(async () => { await driver.disconnect!(); });
+  await connect(driver, 'sim-cancel');
+  await act(async () => { press('terminal-leg-retry'); });
+  await act(async () => { await driver.cancel!(); });
+  await waitFor(() => expect(sale.order.payments[1]?.status).toBe('voided'));
+  expect(host.state.pickedUnits).toEqual({ [tea]: 1 });
+});
+
+it('K8: Try again refuses a repriced mug after beforeTake even when the balance stays the same', { timeout: 20_000 }, async () => {
+  let answer!: (value: boolean) => void;
+  const beforeTake = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; })).mockResolvedValueOnce(true);
+  const { driver } = await startOn('sim-decline', { beforeTake }, false, 2, mug, 952, true);
+  const collect = vi.spyOn(driver, 'collect');
+  act(() => { sale.add(blue, traits); });
+  const [id, tea] = sale.order.lineItems.map((line) => line.id);
+  act(() => { sale.setUnitPrice(tea, 500); });
+  pickUnits(1);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  pickUnits(0);
+  expect(sale.order.balanceDueMinor).toBe(2404);
+  await act(async () => { press('terminal-leg-retry'); });
+  expect(beforeTake).toHaveBeenCalledTimes(2);
+  act(() => { sale.setUnitPrice(id, 852); });
+  act(() => { sale.setUnitPrice(tea, 700); });
+  expect(sale.order.balanceDueMinor).toBe(2404);
+  await act(async () => { answer(true); });
+  expect(collect.mock.calls.map(([input]) => input.amountMinor)).toEqual([952]);
+  expect(sale.order.payments).toHaveLength(1);
+  expect(screen.getByText(NOT_TAKEN)).not.toBeNull();
+});
+
+it('K9: Try again sends the declined mug after beforeTake when prices are unchanged', { timeout: 20_000 }, async () => {
+  let answer!: (value: boolean) => void;
+  const beforeTake = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; })).mockResolvedValueOnce(true);
+  const { driver } = await startOn('sim-decline', { beforeTake }, false, 2, mug, 952, true);
+  const collect = vi.spyOn(driver, 'collect');
+  act(() => { sale.add(blue, traits); });
+  const [id, tea] = sale.order.lineItems.map((line) => line.id);
+  act(() => { sale.setUnitPrice(tea, 500); });
+  pickUnits(1);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  pickUnits(0);
+  await act(async () => { await driver.disconnect!(); });
+  await connect(driver, 'sim-approve');
+  await act(async () => { press('terminal-leg-retry'); });
+  expect(beforeTake).toHaveBeenCalledTimes(2);
+  expect(collect).toHaveBeenCalledTimes(1);
+  await act(async () => { answer(true); });
+  expect(collect.mock.calls.map(([input]) => input.amountMinor)).toEqual([952, 952]);
+  await waitFor(() => expect(sale.order.payments[1]?.status).toBe('captured'));
+  expect(sale.order.payments[1].units).toEqual({ [id]: 1 });
+});
+
+it('K10: after cash Try again keeps both mugs and caps the reader amount at the balance', { timeout: 20_000 }, async () => {
+  const { driver } = await startOn('sim-decline', {}, false, 2, mug, 952, true);
+  const collect = vi.spyOn(driver, 'collect');
+  const id = sale.order.lineItems[0].id;
+  press('tender-method-cash');
+  enter(1000);
+  act(() => { press('tender-take'); });
+  expect(sale.order.payments[0]).toMatchObject({ method: 'cash', amountMinor: 1000 });
+  expect(sale.order.balanceDueMinor).toBe(904);
+  press('tender-method-reader');
+  pickUnits(2);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  await act(async () => { await driver.disconnect!(); });
+  await connect(driver, 'sim-approve');
+  await act(async () => { press('terminal-leg-retry'); });
+  expect(collect.mock.calls.map(([input]) => input.amountMinor)).toEqual([904, 904]);
+  await waitFor(() => expect(sale.order.payments[2]?.status).toBe('captured'));
+  expect(sale.order.payments[2].amountMinor).toBe(904);
+  expect(sale.order.payments[2].units).toEqual({ [id]: 2 });
 });
 
 it('T-pick-retry: Try again after a decline sends the same pick', { timeout: 20_000 }, async () => {
