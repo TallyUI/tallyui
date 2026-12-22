@@ -326,6 +326,8 @@ describe('Medusa order history through the plugin orders route (#1114)', () => {
   const ctx3: SyncContext = { ...context, capabilities: { orderCreate: 1, pluginContract: 3 } };
   const ctx4: SyncContext = { ...context, capabilities: { orderCreate: 1, pluginContract: 4 } };
   const ctx26: SyncContext = { ...context, capabilities: { orderCreate: 1, pluginContract: 26 } };
+  const ctx33: SyncContext = { ...context, capabilities: { orderCreate: 1, pluginContract: 33 } };
+  const ctx34: SyncContext = { ...context, capabilities: { orderCreate: 1, pluginContract: 34 } };
   const X = L[0];
   const Y = L[2];
   const pluginOf = (ids: string[], extra: Record<string, unknown> = { hasMore: false }) =>
@@ -333,6 +335,79 @@ describe('Medusa order history through the plugin orders route (#1114)', () => {
   const call = (spy: { mock: { calls: unknown[][] } }, index: number) => new URL(String(spy.mock.calls[index]?.[0]));
   const path = (url: URL) => `${url.origin}${url.pathname}`;
   const entries = (url: URL) => [...url.searchParams.entries()];
+
+  it('G1 asks only the plugin for guest orders across all channels at contract 34', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(pluginOf([]));
+    await listOrders(ctx34, { customerId: 'guest' });
+    expect(spy.mock.calls.map((_, i) => path(call(spy, i)))).toStrictEqual([`${baseUrl}/tally/v1/orders`]);
+    expect(entries(call(spy, 0)).sort()).toStrictEqual([
+      ['allChannels', 'true'], ['customerId', 'guest'], ['page', '1'], ['perPage', '25'],
+    ]);
+  });
+
+  it('G2 sends status, date range and pagination with the guest filter', async () => {
+    const after = '2026-11-01T00:00:00.000Z';
+    const before = '2026-11-02T00:00:00.000Z';
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(pluginOf([]));
+    await listOrders(ctx34, { customerId: 'guest', status: 'completed', dateRange: { after, before }, page: 2, perPage: 10 });
+    expect(spy.mock.calls.map((_, i) => path(call(spy, i)))).toStrictEqual([`${baseUrl}/tally/v1/orders`]);
+    expect(entries(call(spy, 0)).sort()).toStrictEqual([
+      ['after', after], ['allChannels', 'true'], ['before', before], ['customerId', 'guest'],
+      ['page', '2'], ['perPage', '10'], ['status', 'completed'],
+    ]);
+  });
+
+  it('G3 keeps an EAN-13 search for guest orders on the plugin route alone', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(pluginOf([]));
+    await listOrders(ctx34, { customerId: 'guest', search: '4006381333931' });
+    expect(spy.mock.calls.map((_, i) => path(call(spy, i)))).toStrictEqual([`${baseUrl}/tally/v1/orders`]);
+    expect(entries(call(spy, 0)).sort()).toStrictEqual([
+      ['allChannels', 'true'], ['customerId', 'guest'], ['page', '1'], ['perPage', '25'], ['search', '4006381333931'],
+    ]);
+  });
+
+  it('G4 preserves the plugin’s guest order sequence and page totals', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pluginOf([X.id, Y.id], { hasMore: true, total: 7 }))
+      .mockResolvedValueOnce(listOf([Y, X]));
+    const page = await listOrders(ctx34, { customerId: 'guest' });
+    expect(page).toStrictEqual({ orders: [toMedusaStoreOrder(X), toMedusaStoreOrder(Y)], hasMore: true, total: 7 });
+    const lookup = call(spy, 1);
+    expect(path(lookup)).toBe(`${baseUrl}/admin/orders`);
+    expect(lookup.searchParams.getAll('id[]')).toStrictEqual([X.id, Y.id]);
+    expect(lookup.searchParams.has('customer_id')).toBe(false);
+  });
+
+  it.each([ctx33, ctx26, ctx3, context])('G5 refuses guest orders without contract 34 (case %#)', async (ctx) => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected'));
+    const refusal = listOrders(ctx, { customerId: 'guest' });
+    await expect(refusal).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
+    await expect(refusal).rejects.toMatchObject({ fields: ['customerId'] });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('G6 refuses only the guest filter alongside a supported register at contract 33', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected'));
+    const refusal = listOrders(ctx33, { customerId: 'guest', registerId: 'reg-1' });
+    await expect(refusal).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
+    await expect(refusal).rejects.toMatchObject({ fields: ['customerId'] });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('G7 keeps a customer id on the admin list at contract 34', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(listOf([]));
+    await listOrders(ctx34, { customerId: 'cus_1' });
+    expect(spy.mock.calls.map((_, i) => path(call(spy, i)))).toStrictEqual([`${baseUrl}/admin/orders`]);
+    expect(call(spy, 0).searchParams.get('customer_id')).toBe('cus_1');
+  });
+
+  it('G8 refuses the guest filter before returning an empty page for empty status at contract 33', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected'));
+    const refusal = listOrders(ctx33, { customerId: 'guest', status: '' });
+    await expect(refusal).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
+    await expect(refusal).rejects.toMatchObject({ fields: ['customerId'] });
+    expect(spy).not.toHaveBeenCalled();
+  });
 
   it('C1 (#1125) searches display numbers across all channels at contract 4', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(pluginOf([]));

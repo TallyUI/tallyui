@@ -5,7 +5,7 @@ import { defaultPaymentMethods, formatMoney, paymentMethodOf, type PaymentMethod
 import { catalogueEntries, createPaymentDriverRegistry, createSimulatedDriver, initTenderState, SIMULATED_PROVIDER, tenderReducer, type PaymentDriverRegistry, type TenderAction, type TenderState } from '@tallyui/pos';
 import { Cart } from '../sale/cart';
 import { Tender } from '../sale/tender';
-import { TenderPane } from '../sale/tender-pane';
+import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
 import { pickFigure, useTender } from '../sale/use-tender';
 import { blue, SaleHarness, sale, traits } from './sale-harness';
 
@@ -23,12 +23,12 @@ afterEach(() => cleanup());
 let tender: ReturnType<typeof useTender>;
 // As the demo's stacked layout: the list is passed whenever `withList`, even with no picker (a return line), so the toggle shows greyed.
 // `list` overrides it (PI8's `false`); `withBill` draws a tablet bill beside the pane (PI9).
-type Extra = { list?: ReactNode; withBill?: boolean; methods?: PaymentMethodDescriptor[]; drivers?: PaymentDriverRegistry };
-function SharedTender({ withList, list, withBill = false, methods, drivers }: { withList: boolean } & Extra) {
+type Extra = { list?: ReactNode; withBill?: boolean; methods?: PaymentMethodDescriptor[]; drivers?: PaymentDriverRegistry; beforeTake?: TenderPaneProps['beforeTake'] };
+function SharedTender({ withList, list, withBill = false, methods, drivers, beforeTake }: { withList: boolean } & Extra) {
   tender = useTender(sale, methods);
   return <>
     {withBill ? <Cart sale={sale} picker={tender.picker} /> : null}
-    <Tender sale={sale} tender={tender} methods={methods} drivers={drivers}
+    <Tender sale={sale} tender={tender} methods={methods} drivers={drivers} beforeTake={beforeTake}
       pickList={list !== undefined ? list : withList ? <Cart sale={sale} showTotal={false} picker={tender.picker} /> : undefined} />
   </>;
 }
@@ -43,12 +43,14 @@ const [returned] = catalogueEntries(
     calculated_price: { currency_code: 'eur', original_amount: 0, calculated_amount: -3, calculated_price: { price_list_type: 'sale' } } }] }],
   traits,
 );
-function start({ withList = true, withReturn = false, ...extra }: { withList?: boolean; withReturn?: boolean } & Extra = {}) {
-  render(<SaleHarness>{() => <SharedTender withList={withList} {...extra} />}</SaleHarness>);
+function start({ withList = true, withReturn = false, discount, ...extra }: { withList?: boolean; withReturn?: boolean; discount?: 'line' | 'order' } & Extra = {}) {
+  // A sale refuses discounts below orderCreate 2.
+  render(<SaleHarness capabilities={discount ? { orderCreate: 5 } : undefined}>{() => <SharedTender withList={withList} {...extra} />}</SaleHarness>);
   act(() => { sale.add(blue, traits); });
   const id = sale.order.lineItems[0].id;
   act(() => sale.setQuantity(id, 2));
   if (withReturn) act(() => { sale.add(returned, traits); });
+  if (discount) act(() => { expect(sale.applyDiscount(discount === 'line' ? id : null, { type: 'fixed', value: 50 })).toBeNull(); });
   act(() => sale.startTender('cash'));
   return id;
 }
@@ -98,6 +100,116 @@ it('PI3: a pick in the pane\'s list sets the same leg as a tablet bill pick', ()
   press('tender-take');
   expect(sale.order.payments).toHaveLength(1);
   expect(sale.order.payments[0]).toMatchObject({ amountMinor: figure, units: { [id]: 1 } });
+});
+
+it('C5, C8, C1, C3: the keypad shows the pick before the amounts and removing it restores the entry', () => {
+  const id = start();
+  press('tender-split-chip');
+  const before = screen.getByTestId('tender-entry-amount').textContent;
+  expect(screen.queryAllByTestId(/^tender-picked-/)).toHaveLength(0);
+  expect(Array.from(screen.getByTestId('tender-quick').children, (child) => child.getAttribute('data-testid')))
+    .toEqual(['tender-quick-3500', 'tender-quick-4000', 'tender-quick-5000', 'tender-quick-exact']);
+  press('tender-pick-items');
+  press(`cart-line-${id}-pick-plus`);
+  expect(tender.state.pickedUnits).toEqual({ [id]: 1 });
+  expect(screen.queryAllByTestId(/^tender-picked-/)).toHaveLength(0);
+  press('tender-pick-items');
+  const row = screen.getByTestId('tender-quick');
+  const chip = within(row).getByTestId(`tender-picked-${id}`);
+  expect(chip.textContent).toBe('1 Shirt');
+  expect(row.firstElementChild).toBe(chip);
+  expect(within(row).getByTestId('tender-quick-exact')).toBeTruthy();
+  expect(screen.getByTestId('tender-entry-amount').textContent).not.toBe(before);
+  fireEvent.click(within(chip).getByText('1 Shirt'));
+  expect(tender.state.pickedUnits).toEqual({ [id]: 1 });
+  press(`tender-picked-${id}-remove`);
+  expect(tender.state.pickedUnits).toEqual({});
+  expect(screen.queryAllByTestId(/^tender-picked-/)).toHaveLength(0);
+  expect(screen.getByTestId('tender-entry-amount').textContent).toBe(before);
+});
+
+it('C2, C4: picks follow sale order and removing one leaves the other pick and its amount', () => {
+  start({ withBill: true });
+  act(() => { sale.addCustomLine({ name: 'Alteration', priceMinor: 360 }); });
+  const [first, second] = sale.order.lineItems;
+  press('tender-split-chip');
+  press(`cart-line-${second.id}-pick-plus`);
+  press(`cart-line-${first.id}-pick-plus`);
+  const row = screen.getByTestId('tender-quick');
+  expect(Array.from(row.children).slice(0, 2).map((child) => child.getAttribute('data-testid')))
+    .toEqual([`tender-picked-${first.id}`, `tender-picked-${second.id}`]);
+  press(`tender-picked-${first.id}-remove`);
+  expect(query(`tender-picked-${first.id}`)).toBeNull();
+  expect(screen.getByTestId(`tender-picked-${second.id}`).textContent).toBe(`1 ${second.name}`);
+  expect(tender.state.pickedUnits).toEqual({ [second.id]: 1 });
+  expect(screen.getByTestId('tender-entry-amount').textContent).toBe(money(pickFigure(sale.order, { [second.id]: 1 })!.minor));
+});
+
+it('C7: the pick stays visible and cannot be removed while Take is pending', async () => {
+  let settle!: (approved: boolean) => void;
+  const pending = new Promise<boolean>((resolve) => { settle = resolve; });
+  const id = start({ withBill: true, beforeTake: () => pending });
+  press('tender-split-chip');
+  press(`cart-line-${id}-pick-plus`);
+  press('tender-take');
+  const chip = screen.getByTestId(`tender-picked-${id}`);
+  expect(within(chip).getByRole('button', { name: 'Remove' }).getAttribute('aria-disabled')).toBe('true');
+  press(`tender-picked-${id}-remove`);
+  expect(tender.state.pickedUnits).toEqual({ [id]: 1 });
+  expect(screen.getByTestId(`tender-picked-${id}`).textContent).toBe('1 Shirt');
+  await act(async () => { settle(false); });
+});
+
+it('C9: an external method shows the pick followed by the balance chip', () => {
+  const id = start({ withBill: true });
+  press('tender-method-external');
+  press('tender-split-chip');
+  press(`cart-line-${id}-pick-plus`);
+  expect(Array.from(screen.getByTestId('tender-quick').children, (child) => child.getAttribute('data-testid')))
+    .toEqual([`tender-picked-${id}`, 'tender-quick-balance']);
+});
+
+it('N1, N2, N5: a line discount shows the note only between picking a unit and removing it', () => {
+  const id = start({ withBill: true, discount: 'line' });
+  press('tender-split-chip');
+  expect(query('tender-discount-note')).toBeNull();
+  press(`cart-line-${id}-pick-plus`);
+  expect(screen.getByTestId('tender-discount-note').textContent).toBe('Prices include the discount');
+  const row = screen.getByTestId('tender-quick');
+  expect(Array.from(row.children, (child) => child.getAttribute('data-testid')).slice(0, 3))
+    .toEqual([`tender-picked-${id}`, 'tender-discount-note', expect.stringMatching(/^tender-quick-/)]);
+  press(`tender-picked-${id}-remove`);
+  expect(query('tender-discount-note')).toBeNull();
+});
+
+it('N3: an order discount alone shows the note for a picked unit', () => {
+  const id = start({ withBill: true, discount: 'order' });
+  press('tender-split-chip');
+  press(`cart-line-${id}-pick-plus`);
+  expect(query('tender-discount-note')).not.toBeNull();
+});
+
+it('N4: a picked unit without a discount shows no note', () => {
+  const id = start({ withBill: true });
+  press('tender-split-chip');
+  press(`cart-line-${id}-pick-plus`);
+  expect(query(`tender-picked-${id}`)).not.toBeNull();
+  expect(query('tender-discount-note')).toBeNull();
+});
+
+it('N6: a host-supplied plan with raw picks hides the discount note', () => {
+  render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(current) => {
+    if (current.stage.kind !== 'tender') return null;
+    const state = initTenderState({ methodId: 'cash', balanceMinor: current.order.balanceDueMinor });
+    return <TenderPane sale={current} dispatch={vi.fn()} state={{ ...state, plan: { kind: 'even', ways: 2, from: 0 },
+      pickedUnits: { [current.order.lineItems[0].id]: 1 } }} />;
+  }}</SaleHarness>);
+  act(() => { sale.add(blue, traits); });
+  act(() => { sale.applyDiscount(sale.order.lineItems[0].id, { type: 'fixed', value: 50 }); });
+  act(() => sale.startTender('cash'));
+  expect(sale.order.display.discountMinor).toBeGreaterThan(0);
+  expect(query('tender-quick')).not.toBeNull();
+  expect(query('tender-discount-note')).toBeNull();
 });
 
 it('PI4: greys out Pick items while the sale has a return line', () => {
@@ -315,7 +427,32 @@ function DirectPane() {
   return <TenderPane sale={sale} state={state} dispatch={dispatch} />;
 }
 
-it('PI15: a pane on its own reducer never charges picks on a return sale', { timeout: 20_000 }, () => {
+it('C6: a host-supplied plan hides raw picks', () => {
+  render(<SaleHarness>{(current) => {
+    if (current.stage.kind !== 'tender') return null;
+    const state = initTenderState({ methodId: 'cash', balanceMinor: current.order.balanceDueMinor });
+    return <TenderPane sale={current} dispatch={vi.fn()} state={{ ...state, plan: { kind: 'even', ways: 2, from: 0 },
+      pickedUnits: { [current.order.lineItems[0].id]: 1 } }} />;
+  }}</SaleHarness>);
+  act(() => { sale.add(blue, traits); });
+  act(() => sale.startTender('cash'));
+  expect(query('tender-quick')).not.toBeNull();
+  expect(screen.queryAllByTestId(/^tender-picked-/)).toHaveLength(0);
+});
+
+it('C10: the chip caps a raw pick at the unpaid quantity', () => {
+  render(<SaleHarness>{() => <DirectPane />}</SaleHarness>);
+  act(() => { sale.add(blue, traits); });
+  const lineId = sale.order.lineItems[0].id;
+  act(() => sale.setQuantity(lineId, 2));
+  act(() => sale.startTender('cash'));
+  act(() => direct.dispatch({ type: 'open-split' }));
+  act(() => direct.dispatch({ type: 'set-split-units', lineId, units: 3, unpaidUnits: 3 }));
+  expect(direct.state.pickedUnits).toEqual({ [lineId]: 3 });
+  expect(screen.getByTestId(`tender-picked-${lineId}`).textContent).toBe('2 Shirt');
+});
+
+it('PI15, C6: a pane on its own reducer never shows or charges picks on a return sale', { timeout: 20_000 }, () => {
   render(<SaleHarness>{() => <DirectPane />}</SaleHarness>);
   act(() => { sale.add(blue, traits); });
   const id = sale.order.lineItems[0].id;
@@ -325,6 +462,7 @@ it('PI15: a pane on its own reducer never charges picks on a return sale', { tim
   act(() => direct.dispatch({ type: 'open-split' }));
   act(() => direct.dispatch({ type: 'set-split-units', lineId: id, units: 1, unpaidUnits: 2 }));
   expect(direct.state.pickedUnits).toEqual({ [id]: 1 });
+  expect(screen.queryAllByTestId(/^tender-picked-/)).toHaveLength(0);
   const balance = sale.order.balanceDueMinor;
   expect(pickFigure(sale.order, { [id]: 1 })!.minor).toBeLessThan(balance);
   expect(screen.getByTestId('tender-entry-amount').textContent).toBe(money(balance));

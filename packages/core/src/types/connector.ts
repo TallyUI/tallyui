@@ -341,11 +341,15 @@ export type SettleOutcome =
   /** The store or this check said no. */
   | { kind: 'refused'; code: string; message: string;
       /** Set only by `pay` when the store refused the login, not the order. */
-      signIn?: true }
+      signIn?: true;
+      /** Set only by `pay` when the store answered HTTP 403: says nothing about whether the login works. */
+      forbidden?: true }
   /** The store no longer has it. */
   | { kind: 'gone' }
   /** No definite answer: try again later with the same `attemptId`. */
-  | { kind: 'retry'; reason: string };
+  | { kind: 'retry'; reason: string;
+      /** As on `refused`. */
+      forbidden?: true };
 
 /** Which order to settle: the store's id, the till's own order uuid, and the id of this attempt. */
 export interface SettleCancelRequest { storeOrderId: string; clientOrderId: string; attemptId: string }

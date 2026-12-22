@@ -291,6 +291,12 @@ test('(E12) the close X is level with the title', async ({ page }) => {
   const title = (await dialog.getByText('Add Discount', { exact: true }).boundingBox())!;
   const close = (await dialog.getByTestId('add-discount-dialog-close').boundingBox())!;
   expect(Math.abs((close.y + close.height / 2) - (title.y + title.height / 2))).toBeLessThanOrEqual(2);
+  expect(Math.abs(close.width - 44)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(close.height - 44)).toBeLessThanOrEqual(0.5);
+  const panel = (await dialog.boundingBox())!;
+  const inset = panel.x + panel.width - (close.x + close.width);
+  expect(inset).toBeGreaterThanOrEqual(3.5);
+  expect(inset).toBeLessThanOrEqual(5.5);
 });
 
 test('(E13) Apply switches from opaque pale blue to primary after picking a coupon (light)', async ({ page }) => {

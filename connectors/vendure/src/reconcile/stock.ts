@@ -6,13 +6,23 @@ type StockLevel = { stockLocationId: string; stockOnHand: number; stockAllocated
 
 /** Admin API maximum `take`. */
 const PAGE_SIZE = 1000;
+// Each product brings all its variants, so keep this page smaller than the variant list's.
+const PRODUCTS_PER_REQUEST = 100;
+
+const STOCK_LEVELS = 'stockLevels { stockLocationId stockOnHand stockAllocated }';
 
 const VARIANT_STOCK_QUERY = `
   query VariantStock($options: ProductVariantListOptions) {
     productVariants(options: $options) {
-      items { id stockLevels { stockLocationId stockOnHand stockAllocated } }
+      items { id ${STOCK_LEVELS} }
       totalItems
     }
+  }
+`;
+
+const PRODUCT_STOCK_QUERY = `
+  query ProductStock($options: ProductListOptions) {
+    products(options: $options) { items { variants { id ${STOCK_LEVELS} } } }
   }
 `;
 
@@ -33,6 +43,17 @@ export const vendureStockReconcile: StockReconcileAdapter = {
       total = totalItems;
       yield new Map(items.map((v) => [v.id, v.stockLevels]));
     }
+  },
+  async fetchForProducts(productIds, context) {
+    const stock = new Map<string, StockLevel[]>();
+    for (let i = 0; i < productIds.length; i += PRODUCTS_PER_REQUEST) {
+      const ids = productIds.slice(i, i + PRODUCTS_PER_REQUEST);
+      const body = await gql(context, PRODUCT_STOCK_QUERY, { options: { take: ids.length, filter: { id: { in: ids } } } });
+      for (const product of body.data.products.items) {
+        for (const variant of product.variants ?? []) stock.set(variant.id, variant.stockLevels);
+      }
+    }
+    return stock;
   },
   overlay(doc, stock) {
     const variants: any[] = doc.variants ?? [];

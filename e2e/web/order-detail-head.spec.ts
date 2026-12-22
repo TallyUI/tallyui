@@ -40,7 +40,8 @@ test('(h2) the store name is drawn one size larger in the foreground colour, as 
   const metaColor = await meta.evaluate(el => getComputedStyle(el).color);
   expect(storeColor).not.toBe(metaColor);
   expect(await store.evaluate(el => getComputedStyle(el).fontSize)).toBe('14px');
-  expect(await meta.evaluate(el => getComputedStyle(el).fontSize)).toBe('12px');
+  expect(await store.evaluate(el => getComputedStyle(el).fontWeight)).toBe('500');
+  expect(parseFloat(await meta.evaluate(el => getComputedStyle(el).fontSize))).toBeCloseTo(13, 1);
   const storeBox = (await store.boundingBox())!;
   const metaBox = (await meta.boundingBox())!;
   expect(storeBox.y).toBeGreaterThanOrEqual(metaBox.y - 1);

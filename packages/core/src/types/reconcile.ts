@@ -11,6 +11,11 @@ export interface StockReconcileAdapter<Doc = any> {
   /** Current stock, one backend request per page, keyed as the connector chooses (variant, inventory item). */
   fetchPages(context: SyncContext): AsyncIterable<Map<string, unknown>>;
   /**
+   * Optional: current stock of these products only, in the same keys and value shape as `fetchPages`.
+   * A product the backend does not return adds no key.
+   */
+  fetchForProducts?(productIds: string[], context: SyncContext): Promise<Map<string, unknown>>;
+  /**
    * Pure: the fields of `doc` that `stock` changes, or undefined when nothing
    * differs. Keys absent from `stock` are left alone. The result is merged
    * into a read-only view of the document and never written.

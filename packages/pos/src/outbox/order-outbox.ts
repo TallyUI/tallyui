@@ -93,11 +93,12 @@ export interface OrderOutboxOptions {
   orderPay?: {
     /** Every pushed record id, read fresh for each batch. A rejection holds the outbox: nothing is sent. */
     pushedRecordIds(): Promise<readonly string[]>;
-    /** Records one pending pushed row's payments on its store order; never sends an order.create. */
+    /** Records one pending pushed row's payments on its store order; never sends an order.create.
+     * `forbidden`: the store answered 403, which never proves the login, whatever its code. */
     settlePushed(order: PosOrder): Promise<
       | { status: 'applied'; serverRefs: CommandServerRefs }
-      | { status: 'rejected'; error: CommandError }
-      | { status: 'retry'; reason: string; local?: true; displayId?: string }>;
+      | { status: 'rejected'; error: CommandError; forbidden?: true }
+      | { status: 'retry'; reason: string; local?: true; displayId?: string; forbidden?: true }>;
     /** Called once a pushed row has left pending, so the leg can clear its link. */
     pushedSettled(order: PosOrder): Promise<void>;
     /** Called while this outbox carries the route; the returned function lets go. */
@@ -367,8 +368,9 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           let result: Awaited<ReturnType<typeof orderPay.settlePushed>>;
           try { result = await orderPay.settlePushed(order); }
           catch { result = { status: 'retry', reason: 'order_pay_pushed', local: true }; }
-          if (result.status !== 'retry' || (!result.local && !result.reason.startsWith('status_')
-            && !['unauthorized', 'network', 'timeout', 'bad_body', 'payment_methods_unknown'].includes(result.reason))) {
+          const forbidden = result.status !== 'applied' && result.forbidden;
+          if (!forbidden && (result.status !== 'retry' || (!result.local && !result.reason.startsWith('status_')
+            && !['unauthorized', 'network', 'timeout', 'bad_body', 'payment_methods_unknown'].includes(result.reason)))) {
             loginProven = true;
             pushedUnauthorizedSinceAccepted = 0;
             if (state$.value.authRequired && unauthorizedSinceAccepted < AUTH_FAILURES_BEFORE_PROMPT) {
