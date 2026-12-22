@@ -64,6 +64,20 @@ function PickerSearch({ id, placeholder }: { id: string; placeholder: string }) 
   );
 }
 
+function PillList({ testID, onEndReached, hasRows, children }: {
+  testID?: string; onEndReached?: () => void; hasRows: boolean; children: ReactNode;
+}) {
+  const fill = useFillView(onEndReached, hasRows);
+  return (
+    <ComboboxList testID={testID} {...(onEndReached && fill)} scrollEventThrottle={onEndReached ? 16 : undefined}
+      onScroll={onEndReached && hasRows ? (event) => {
+        if (event.nativeEvent.layoutMeasurement.height > 0 && nearListEnd(event)) onEndReached();
+      } : undefined}>
+      {children}
+    </ComboboxList>
+  );
+}
+
 export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon, checks = false, customer, onEndReached,
   onLongPress, onContextMenu, onKeyDown, accessibilityActions, onAccessibilityAction }: {
   icon?: ReactNode;
@@ -86,7 +100,7 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
   const needle = search.trim().toLowerCase();
   const shown = onSearch || !needle ? options : options.filter((o) =>
     o.label.toLowerCase().includes(needle) || (customer && o.secondaryLabel?.toLowerCase().includes(needle)));
-  const fill = useFillView(onEndReached, shown.length > 0);
+  const hasRows = shown.length > 0;
   return (
     <Combobox value={selected} onValueChange={(next) => { if (next) onPick(next.value); }} searchValue={search}
       onSearchValueChange={(text) => { setSearch(text); onSearch?.(text); }}>
@@ -95,9 +109,8 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
           {...{ onContextMenu, onKeyDown, accessibilityActions, onAccessibilityAction }}>{label}</ComboboxTrigger>} />
       <ComboboxContent testID={`${id}-menu`}>
         <PickerSearch id={id} placeholder={placeholder} />
-        <ComboboxList testID={customer ? `${id}-list` : undefined} {...(onEndReached && fill)}
-          scrollEventThrottle={onEndReached ? 16 : undefined}
-          onScroll={onEndReached && shown.length ? (event) => { if (nearListEnd(event)) onEndReached(); } : undefined}>
+        <PillList key={onEndReached ? (hasRows ? 'rows' : 'empty') : undefined}
+          testID={customer ? `${id}-list` : undefined} onEndReached={onEndReached} hasRows={hasRows}>
           {shown.map((option) => {
             const picked = option.value === value;
             const email = customer && option.secondaryLabel;
@@ -120,7 +133,7 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
             </ComboboxItem>;
           })}
           {shown.length === 0 ? <ComboboxEmpty /> : null}
-        </ComboboxList>
+        </PillList>
       </ComboboxContent>
     </Combobox>
   );

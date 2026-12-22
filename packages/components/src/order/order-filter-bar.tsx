@@ -83,14 +83,14 @@ function Item({ id, option, onPress }: { id: string; option: OrderFilterOption; 
   );
 }
 
-function DatePill({ value, onPick, onClear, timezone, now, icon }: {
+function DatePill({ value, onPick, onClear, timezone, now = () => new Date(), icon }: {
   value?: DayRange; onPick: (range: DayRange) => void; onClear: () => void; timezone: string; now?: () => Date; icon?: ReactNode;
 }) {
   const t = useT();
   const locale = useIntlLocale();
   const id = 'order-filter-date';
   const [open, setOpen] = useState(false);
-  const at = (now ?? (() => new Date()))();
+  const at = now();
   const today = presetRange('today', at, timezone);
   const [draft, setDraft] = useState(value ?? today);
   const [calendarKey, setCalendarKey] = useState(0);
@@ -101,7 +101,7 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
     : sameRange(value, today) ? t('order_filter_bar.today')
       : sameRange(value, presetRange('yesterday', at, timezone)) ? t('order_filter_bar.yesterday') : rangeLabel(value, locale);
   const openChange = (next: boolean) => {
-    if (next) setDraft(value ?? today);
+    if (next) setDraft(value ?? presetRange('today', now(), timezone));
     setOpen(next);
   };
   const done = () => {

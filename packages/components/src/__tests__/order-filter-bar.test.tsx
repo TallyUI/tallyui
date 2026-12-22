@@ -294,6 +294,93 @@ describe('OrderFilterBar', () => {
     expect(() => fireEvent.scroll(screen.getByTestId('order-filter-customer-list'))).not.toThrow();
   });
 
+  it('P1: requests another page again when the same short list reopens', () => {
+    const onCustomerEndReached = vi.fn();
+    setup({ options: { customer: [ana] }, onCustomerEndReached });
+    for (const calls of [1, 2]) {
+      press('order-filter-customer');
+      const list = screen.getByTestId('order-filter-customer-list');
+      const layout = renderedProp(list, 'onLayout');
+      const resize = renderedProp(list, 'onContentSizeChange');
+      if (typeof layout !== 'function' || typeof resize !== 'function') throw new Error('Missing list size handlers');
+      act(() => {
+        layout({ nativeEvent: { layout: { height: 600 } } });
+        resize(300, 570);
+      });
+      expect(onCustomerEndReached).toHaveBeenCalledTimes(calls);
+      press('order-filter-customer');
+      expect(screen.queryByTestId('order-filter-customer-list')).toBeNull();
+    }
+  });
+
+  it.each([
+    ['P2', false], ['P3', true],
+  ])('%s: ignores the empty list measurements when rows arrive (closed: %s)', (_, closed) => {
+    const onCustomerEndReached = vi.fn();
+    const props: OrderFilterBarProps = {
+      value: {}, onChange: vi.fn(), fields: ['customerId'], timezone: 'Australia/Sydney',
+      onCustomerSearch: vi.fn(), onCustomerEndReached,
+    };
+    const { rerender } = render(<><OrderFilterBar {...props} options={{ customer: [] }} /><PortalHost /></>);
+    press('order-filter-customer');
+    const list = screen.getByTestId('order-filter-customer-list');
+    const layout = renderedProp(list, 'onLayout');
+    const resize = renderedProp(list, 'onContentSizeChange');
+    if (typeof layout !== 'function' || typeof resize !== 'function') throw new Error('Missing list size handlers');
+    act(() => {
+      layout({ nativeEvent: { layout: { height: 100 } } });
+      resize(300, 40);
+    });
+    if (closed) {
+      press('order-filter-customer');
+      expect(screen.queryByTestId('order-filter-customer-list')).toBeNull();
+    }
+    rerender(<><OrderFilterBar {...props} options={{ customer: [ana, otherAna] }} /><PortalHost /></>);
+    expect(onCustomerEndReached).not.toHaveBeenCalled();
+    if (closed) return;
+    const rows = screen.getByTestId('order-filter-customer-list');
+    const rowsLayout = renderedProp(rows, 'onLayout');
+    const rowsResize = renderedProp(rows, 'onContentSizeChange');
+    if (typeof rowsLayout !== 'function' || typeof rowsResize !== 'function') throw new Error('Missing list size handlers');
+    act(() => {
+      rowsLayout({ nativeEvent: { layout: { height: 100 } } });
+      rowsResize(300, 120);
+    });
+    expect(onCustomerEndReached).not.toHaveBeenCalled();
+  });
+
+  it('P4: ignores an end scroll with zero visible height', () => {
+    const onCustomerEndReached = vi.fn();
+    setup({ onCustomerEndReached });
+    press('order-filter-customer');
+    const list = screen.getByTestId('order-filter-customer-list');
+    Object.defineProperties(list, { scrollHeight: { value: 1000 }, offsetHeight: { value: 0 }, scrollTop: { value: 1000 } });
+    fireEvent.scroll(list);
+    expect(onCustomerEndReached).not.toHaveBeenCalled();
+  });
+
+  it('P5: skips paging when rows overflow by more than a tenth of the visible height', () => {
+    const onCustomerEndReached = vi.fn();
+    setup({ onCustomerEndReached });
+    press('order-filter-customer');
+    const list = screen.getByTestId('order-filter-customer-list');
+    const layout = renderedProp(list, 'onLayout');
+    const resize = renderedProp(list, 'onContentSizeChange');
+    if (typeof layout !== 'function' || typeof resize !== 'function') throw new Error('Missing list size handlers');
+    act(() => {
+      layout({ nativeEvent: { layout: { height: 100 } } });
+      resize(300, 111);
+    });
+    expect(onCustomerEndReached).not.toHaveBeenCalled();
+  });
+
+  it('T3: picks the customer ID of the pressed row with an email', () => {
+    const onChange = setup({ options: { customer: [ana, otherAna] } });
+    press('order-filter-customer');
+    press('order-filter-customer-13');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ customerId: otherAna.value });
+  });
+
   it('no checkbox on customer rows', () => {
     setup();
     press('order-filter-customer');
@@ -363,6 +450,27 @@ describe('OrderFilterBar', () => {
   });
 
   const presetKeys = ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth'];
+
+  it('T1: drafts the new day when opened after midnight without a rerender', () => {
+    let at = new Date('2026-11-11T23:59:00+11:00');
+    const onChange = setup({ fields: ['dateRange'], now: () => at });
+    at = new Date('2026-11-12T00:01:00+11:00');
+    press('order-filter-date');
+    expect(screen.getByTestId('order-filter-date-calendar-day-2026-11-12').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('order-filter-date-today').getAttribute('aria-pressed')).toBe('true');
+    press('order-filter-date-done');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from: '2026-11-12', to: '2026-11-12' } });
+  });
+
+  it('T2: applies Today once on Done after switching from Yesterday', () => {
+    const onChange = setup({ fields: ['dateRange'] });
+    press('order-filter-date');
+    press('order-filter-date-yesterday');
+    press('order-filter-date-today');
+    expect(onChange).not.toHaveBeenCalled();
+    press('order-filter-date-done');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from: '2026-11-11', to: '2026-11-11' } });
+  });
 
   it('shows the six date preset buttons in order', () => {
     setup();
