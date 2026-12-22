@@ -10,6 +10,12 @@ import { Button } from '../ui/button';
 import { Text } from '../ui/text';
 import { findFiber, ownClassName, renderedClasses, renderedProp } from './fiber';
 
+const dimensions = vi.hoisted(() => ({ width: 0, height: 0, scale: 1, fontScale: 1 }));
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => dimensions,
+}));
+
 const ID = 'product-edit-sheet';
 const doc = { id: 'mug', title: 'Mug', status: 'published', categories: [{ id: 'c1', name: 'Cups' }], variants: [{ id: 'grey', title: 'Grey',
   sku: 'GREY', prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
@@ -59,8 +65,43 @@ const expectNoFooter = () => {
 };
 
 afterEach(cleanup);
+afterEach(() => {
+  Object.assign(dimensions, { width: 0, height: 0 });
+  vi.unstubAllGlobals();
+});
 
 describe('ProductEditSheet', () => {
+  it('L1/L4 puts Name beside its input at 1280x800 and keeps the error and Save below the input', async () => {
+    Object.assign(dimensions, { width: 1280, height: 800 });
+    vi.stubGlobal('innerHeight', dimensions.height);
+    renderSheet({ name: { value: 'Mug' } });
+    const row = byId('row-name');
+    const label = within(row).getByText('Name').parentElement!;
+    const input = byId('input-name');
+    const value = input.parentElement!;
+    expect(renderedClasses(row)).toEqual(expect.arrayContaining(['flex-row', 'items-start', 'gap-3']));
+    expect(row.firstElementChild).toBe(label);
+    expect(renderedClasses(label)).toEqual(expect.arrayContaining(['w-32', 'shrink-0']));
+    expect(label.nextElementSibling).toBe(value);
+    expect(renderedClasses(value)).toEqual(expect.arrayContaining(['flex-1', 'min-w-0']));
+    expect(value.firstElementChild).toBe(input);
+    type('input-name', '   ');
+    await press('save-name');
+    expect(input.nextElementSibling).toBe(byId('name-error'));
+    expect(byId('name-error').nextElementSibling).toBe(byId('save-name'));
+  });
+
+  it.each([[375, 667], [1280, 400]])('L2/L3 stacks Name directly above its input at %ix%i', (width, height) => {
+    Object.assign(dimensions, { width, height });
+    vi.stubGlobal('innerHeight', height);
+    renderSheet({ name: { value: 'Mug' } });
+    const row = byId('row-name');
+    const label = within(row).getByText('Name');
+    expect(renderedClasses(row)).toEqual(['gap-2', 'border-b', 'border-border', 'py-3']);
+    expect(row.firstElementChild).toBe(label);
+    expect(label.nextElementSibling).toBe(byId('input-name'));
+  });
+
   it('ES1 opens once per opening and target, never on a re-render', () => {
     const { edit } = fakeController();
     const { rerender } = render(sheet(edit));
