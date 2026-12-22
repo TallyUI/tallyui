@@ -367,6 +367,7 @@
 	"customer_display_settings.forget_title": "Forget {name}?",
 	"customer_display_settings.forget_description": "It will need a new code to pair again.",
 	"customer_display_settings.pair_a_display": "Pair a display",
+	"customer_display_settings.pair_description": "Open the display page on another device, then enter a pairing code.",
 	"customer_display_settings.enter_code": "Enter this code on the display. Expires at {time}.",
 	"customer_display_settings.enter_code_minutes_one": "Enter this code on the display. It expires in {count} minute.",
 	"customer_display_settings.enter_code_minutes_other": "Enter this code on the display. It expires in {count} minutes.",
