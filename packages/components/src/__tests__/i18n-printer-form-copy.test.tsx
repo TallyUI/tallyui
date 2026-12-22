@@ -29,10 +29,12 @@ const fr = { fr: {
   'printer_form.code_page_cp737': 'Grec',
   'printer_form.paper_width': 'Largeur du papier',
   'printer_form.characters_per_line': 'Caractères par ligne',
+  'printer_form.drawer_warning': 'L’ouverture du tiroir-caisse dépend du langage d’émulation de l’imprimante. Si le tiroir ne s’ouvre pas, choisissez le langage correspondant au mode d’émulation de l’imprimante.',
   'printer_form.auto_cut': 'Coupe automatique',
   'printer_form.open_cash_drawer': 'Ouvrir le tiroir-caisse',
   'printer_form.drawer_connector': 'Connecteur du tiroir',
-  'printer_form.drawer_pin': 'Pin {pin} (fr)',
+  'printer_form.drawer_pin2': 'Broche 2 / Tiroir 1',
+  'printer_form.drawer_pin5': 'Broche 5 / Tiroir 2',
   'printer_form.set_as_default': 'Définir par défaut',
   'printer_form.test_print': 'Impression test',
   'printer_form.name_required': 'Le nom est requis',
@@ -72,7 +74,7 @@ describe('PrinterForm catalogue copy', () => {
       'Langage de l’imprimante': ['ESC/POS', 'StarPRNT', 'Star Line'],
       'Langue du reçu': ['Automatique', 'Anglais', 'Europe occidentale', 'Cyrillique', 'Grec'],
       'Largeur du papier': ['58 mm', '80 mm'],
-      'Connecteur du tiroir': ['Pin 2 (fr)', 'Pin 5 (fr)'],
+      'Connecteur du tiroir': ['Broche 2 / Tiroir 1', 'Broche 5 / Tiroir 2'],
     })) {
       expect(screen.getByText(name)).toBeTruthy();
       const group = screen.getByRole('group', { name });
@@ -81,6 +83,12 @@ describe('PrinterForm catalogue copy', () => {
     for (const name of ['Annuler', 'Enregistrer', 'Impression test', 'Rechercher des imprimantes']) {
       expect(screen.getByRole('button', { name }).textContent).toBe(name);
     }
+  });
+
+  it('translates the drawer warning when vendor and language do not match', () => {
+    setup();
+    press('vendor-star');
+    expect(screen.getByTestId('printer-form-drawer-warning').textContent).toBe(fr.fr['printer_form.drawer_warning']);
   });
 
   it('translates each validation error', () => {
