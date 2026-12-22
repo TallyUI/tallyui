@@ -118,6 +118,7 @@ const FILES = [
   'sale/cart-bar.tsx',
   'sale/cart.tsx',
   'sale/line-popover.tsx',
+  'sale/quantity-keypad.tsx',
   'sale/line-record-editor.tsx',
   'cart/cart-line-strip.tsx',
   'cart/cart-note-input.tsx',
