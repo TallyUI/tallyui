@@ -72,7 +72,32 @@ it.each([
 });
 
 it.each([
-  'status_403', 'rest_forbidden', 'wcpos_amount_exceeds_balance', 'ledger_unreadable', 'order_mismatch', 'read_accepted', 'status_410',
+  ['P1', { signIn: true }, 'unauthorized'],
+  ['P2', {}, 'rest_forbidden'],
+] as const)('settlePushed %s retries a refusal with %o as %s', async (_row, flag, reason) => {
+  for (const [displayId, expected] of numbers) {
+    const { route, pay, deps } = setup();
+    deps.links.get.mockResolvedValueOnce({ ...link, displayId });
+    pay.mockResolvedValueOnce({ outcome: { kind: 'refused', code: 'rest_forbidden', message: 'No', ...flag }, recorded: [] });
+    expect(await route.settlePushed(order)).toStrictEqual({ status: 'retry', reason, displayId: expected });
+  }
+});
+
+// A21 to A24 in order-outbox-sign-in.test.ts run the ones that stay forbidden through this settler and the outbox.
+it.each<[SettleOutcome, object]>([
+  [{ kind: 'refused', code: 'jwt_auth_invalid_token', message: 'No', forbidden: true }, { status: 'retry', reason: 'jwt_auth_invalid_token', displayId: '#804', forbidden: true }],
+  [{ kind: 'retry', reason: 'some_waf_block', forbidden: true }, { status: 'retry', reason: 'some_waf_block', displayId: '#804', forbidden: true }],
+  [{ kind: 'refused', code: 'rest_forbidden', message: 'No', signIn: true, forbidden: true }, { status: 'retry', reason: 'unauthorized', displayId: '#804' }],
+  [{ kind: 'refused', code: 'payment_refused', message: 'No', forbidden: true }, { status: 'rejected', forbidden: true,
+    error: { code: 'store_refused', message: 'No', data: { orderId: '203', displayId: '#804', recorded: 0 } } }],
+])('settlePushed says when the store answered 403: %o', async (outcome, expected) => {
+  const { route, pay } = setup();
+  pay.mockResolvedValueOnce({ outcome, recorded: [] });
+  expect(await route.settlePushed(order)).toStrictEqual(expected);
+});
+
+it.each([
+  'status_403', 'wcpos_amount_exceeds_balance', 'ledger_unreadable', 'order_mismatch', 'read_accepted', 'status_410',
 ])('only a store read rejects a pushed row: %s waits', async code => {
   for (const [displayId, expected] of numbers) {
     const { route, pay, deps } = setup();
