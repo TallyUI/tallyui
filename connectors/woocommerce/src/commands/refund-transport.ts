@@ -118,7 +118,7 @@ export function createWooRefundTransport(options: WooRefundTransportOptions): {
   }
 
   return {
-    readRefund: attempt => readWooRefund(attempt, call, storedWire, options.now),
+    readRefund: attempt => readWooRefund(attempt, call, storedWire, readResult, options.now),
     async send(batch) {
       const results: CommandResult[] = [];
       for (const envelope of batch) {
