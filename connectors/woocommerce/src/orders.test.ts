@@ -198,7 +198,7 @@ describe('WooCommerce orders', () => {
     ]);
   });
 
-  it('reads a captured cod ledger row as cash', () => {
+  it('Cod title T1 reads a captured cod ledger row as cash', () => {
     const order = toWooStoreOrder({
       id: 9, status: 'processing', currency: 'USD', date_created_gmt: '2026-10-06T04:54:03',
       discount_total: '0', discount_tax: '0', total_tax: '0', total: '10.00',
@@ -207,7 +207,32 @@ describe('WooCommerce orders', () => {
         { method_id: 'cod', amount: '10.00', currency: 'USD', status: 'captured' },
       ] } }],
     });
-    expect(order.payments).toStrictEqual([{ method: 'cod', title: 'Cash on delivery', kind: 'cash', amountMinor: 1000 }]);
+    expect(order.payments).toStrictEqual([{ method: 'cod', title: 'Cash on delivery', printTitle: true, kind: 'cash', amountMinor: 1000 }]);
+  });
+
+  it.each([
+    ['T2', 'cod', 'Cash on delivery', { method: 'cod', title: 'Cash on delivery', printTitle: true, kind: 'cash' }],
+    ['T3', 'cod', '', { method: 'cod', kind: 'cash' }],
+    ['T4', 'pos_cash', 'Cash', { method: 'pos_cash', title: 'Cash', kind: 'cash' }],
+    ['T5', 'pos_card', 'Card', { method: 'pos_card', title: 'Card', kind: 'external' }],
+    ['T6', 'bacs', 'Direct bank transfer', { method: 'bacs', title: 'Direct bank transfer' }],
+  ])('Cod title %s reads a paid order without a ledger', (_, payment_method, payment_method_title, expected) => {
+    const order = toWooStoreOrder({ ...list[0], payment_method, payment_method_title, meta_data: [] });
+    expect(order.payments).toStrictEqual([{ ...expected, amountMinor: 3291 }]);
+  });
+
+  it('Cod title T7 omits the order title on both legs of a split sale', () => {
+    const order = toWooStoreOrder({
+      ...list[0], payment_method: 'cod', payment_method_title: 'Cash on delivery',
+      meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments: [
+        { method_id: 'cod', amount: '10.00', currency: 'USD', status: 'captured' },
+        { method_id: 'pos_card', amount: '22.91', currency: 'USD', status: 'captured' },
+      ] } }],
+    });
+    expect(order.payments).toStrictEqual([
+      { method: 'cod', kind: 'cash', amountMinor: 1000 },
+      { method: 'pos_card', kind: 'external', amountMinor: 2291 },
+    ]);
   });
 
   it('names a page payment by its gateway title, never by its transaction id', () => {

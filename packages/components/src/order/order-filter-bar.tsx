@@ -157,8 +157,9 @@ export function OrderFilterBar({
   const cashiers = options.cashier ?? [];
 
   return (
-    <View testID={testID} className="flex-row items-center gap-2">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1" contentContainerClassName="flex-row items-center gap-2">
+    <View testID={testID} className="flex-row items-center">
+      <ScrollView testID={`${testID}-scroller`} horizontal showsHorizontalScrollIndicator={false}
+        className="flex-1" contentContainerClassName="flex-row items-center gap-2">
         {has('status') && options.status?.length ? (
           <SelectPill id="order-filter-status" offLabel={t('order_filter_bar.status')} selected={option(options.status, value.status)}
             icon={iconFor('status', value.status !== undefined)} onClear={() => set({ status: undefined })}>
@@ -218,12 +219,12 @@ export function OrderFilterBar({
           <DatePill value={value.dateRange} onPick={(range) => set({ dateRange: range })} onClear={() => set({ dateRange: undefined })}
             timezone={timezone} now={now} icon={iconFor('date', !!value.dateRange)} />
         ) : null}
+        {changed >= 2 ? (
+          <Button variant="link" size="sm" testID="orders-filter-clear-all" onPress={() => onChange({ ...initial })}>
+            <UIText>{t('order_filter_bar.clear_all')}</UIText>
+          </Button>
+        ) : null}
       </ScrollView>
-      {changed >= 2 ? (
-        <Button variant="link" size="sm" testID="orders-filter-clear-all" onPress={() => onChange({ ...initial })}>
-          <UIText>{t('order_filter_bar.clear_all')}</UIText>
-        </Button>
-      ) : null}
     </View>
   );
 }

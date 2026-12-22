@@ -216,6 +216,7 @@ Plus all React Native `ViewProps`.
 
 ## Accessibility
 
+- `DropdownMenu.Content` takes its accessible name from the mounted trigger, including an `asChild` control. To override the name or name a menu without a trigger, set `aria-label`, `accessibilityLabel`, `aria-labelledby`, or `accessibilityLabelledBy` on Content.
 - Role: `menu` on Content, `menuitem` on Item, `menuitemcheckbox` on CheckboxItem, `menuitemradio` on RadioItem
 - ARIA: `aria-expanded` on Trigger, `aria-checked` on CheckboxItem and RadioItem
 - Arrow key navigation, typeahead search, and Escape to close on web

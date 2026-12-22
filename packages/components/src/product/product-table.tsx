@@ -97,7 +97,7 @@ export interface ProductTableProps extends Omit<ViewProps, 'children'> {
   onSelect?: (doc: any) => void;
   searchSlot?: ReactNode;
   filterSlot?: ReactNode;
-  /** Where `filterSlot` goes: `'top'` (default) above the table; `'belowHeader'` between the column headers and the rows. With no table drawn (the empty state), it stays on top. The filter remounts when it moves between the two places, so keep its state controlled. */
+  /** `'top'` (default) places `filterSlot` above the table. `'belowHeader'` keeps it under the column headers even when no rows remain. It moves to the top only in list layout. The filter remounts when it moves between the two places, so keep its state controlled. */
   filterPlacement?: 'top' | 'belowHeader';
   emptyState?: ReactNode;
   showUnsellable?: boolean;
@@ -204,7 +204,8 @@ export function ProductTable({
   const window = useWindowDimensions();
   const list = layout === 'list' || (layout === 'auto' && (width ?? window.width) < TABLE_MIN_WIDTH);
   const showList = list && rows.length > 0;
-  const showTable = !showList && (rows.length || (loading && items.length === 0));
+  const showSkeleton = loading && items.length === 0;
+  const showTable = !list || showSkeleton;
 
   const changeSort = (id: string) => {
     const next: ProductSort | null = activeSort?.field !== id ? { field: id, dir: 'asc' }
@@ -384,7 +385,7 @@ export function ProductTable({
                 </>;
               }}
             />
-          </TableBody> : (
+          </TableBody> : showSkeleton ? (
             // v2's DataTableSkeleton: one placeholder per cell, in the real cells' widths, so the rows that replace them line up.
             <TableBody className="flex-1 overflow-hidden" accessibilityLabel={t('pos_products.table_loading')} aria-busy
               onLayout={(event) => setSkeletonHeight(event.nativeEvent.layout.height)}>
@@ -400,7 +401,13 @@ export function ProductTable({
                 </TableRow>
               ))}
             </TableBody>
-          )}
+          ) : draws(emptyState) ? (
+            <View role="rowgroup" testID="product-table-empty" className="flex-1">
+              <View role="row" className="flex-1 flex-row">
+                <View role="cell" className="flex-1">{emptyState}</View>
+              </View>
+            </View>
+          ) : null}
         </Table>
       ) : (draws(emptyState) ? emptyState : null)}
     </VStack>
