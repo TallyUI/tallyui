@@ -435,15 +435,17 @@ describe('WooCommerce product stock', () => {
   });
 
   it("reports the store's count when a sale landed during the write", async () => {
-    const store = shop({ version, row: tracked, pushes: [saved({ ...tracked, stock_quantity: 6 })] });
-    expect(await store.update(change)).toEqual({ status: 'saved', snapshot: count(6) });
+    const store = shop({ version, row: tracked, pushes: [saved({ ...tracked, stock_quantity: 6, regular_price: '12.50' })] });
+    expect(await store.update(change)).toEqual({ status: 'saved', snapshot: { ...count(6), ...snapshot(1250, 800) } });
     expect(store.posts).toHaveLength(1);
   });
 
   it('throws when the answer shows no count', async () => {
-    const store = shop({ version, row: tracked, pushes: [saved(untracked)] });
-    await expect(store.update(change)).rejects.toBeInstanceOf(CustomerServiceError);
-    expect(store.posts).toHaveLength(1);
+    for (const document of [untracked, { ...tracked, stock_quantity: '7' }]) {
+      const store = shop({ version, row: tracked, pushes: [saved(document)] });
+      await expect(store.update(change)).rejects.toBeInstanceOf(CustomerServiceError);
+      expect(store.posts).toHaveLength(1);
+    }
   });
 
   it('throws and does not resend when the stock write failed', async () => {
@@ -507,10 +509,14 @@ describe('WooCommerce product stock', () => {
     const start = shop({ version, row: inherited, pushes: [saved(trackedVariation)] });
     expect(await start.update({ ...turnOn, from: 'inherit' }, variant)).toEqual({ status: 'saved', snapshot: count(5) });
     expect(start.posts).toHaveLength(1);
+    expect(start.posts[0].url).toBe(`${baseUrl}/push/variations`);
+    expect(start.posts[0].body).toMatchObject({ collection: 'variations', recordId: variantUuid });
     expect(start.posts[0].body.payload).toStrictEqual({ manage_stock: true });
     const stop = shop({ version, row: trackedVariation, pushes: [saved(inherited)] });
     expect(await stop.update(turnOff, variant)).toStrictEqual({ status: 'saved', snapshot: { ...prices, manageStock: inherit } });
     expect(stop.posts).toHaveLength(1);
+    expect(stop.posts[0].url).toBe(`${baseUrl}/push/variations`);
+    expect(stop.posts[0].body).toMatchObject({ collection: 'variations', recordId: variantUuid });
     expect(stop.posts[0].body.payload).toStrictEqual({ manage_stock: false });
   });
 
@@ -523,10 +529,13 @@ describe('WooCommerce product stock', () => {
   });
 
   it('says so when the store did not turn stock management on', async () => {
-    for (const manage_stock of [false, 'parent']) {
-      const row = { ...variation, manage_stock: false };
-      const store = shop({ version, row, pushes: [saved({ ...variation, manage_stock })] });
-      expect(await store.update(turnOn, variant)).toEqual({
+    for (const { row, document, id } of [
+      { row: untracked, document: untracked, id: target },
+      { row: { ...variation, manage_stock: false }, document: { ...variation, manage_stock: false }, id: variant },
+      { row: { ...variation, manage_stock: false }, document: inherited, id: variant },
+    ]) {
+      const store = shop({ version, row, pushes: [saved(document)] });
+      expect(await store.update(turnOn, id)).toEqual({
         status: 'refused', code: 'invalid',
         message: 'The store did not turn on stock management for this product. It may be turned off for the whole store in WooCommerce.',
       });
