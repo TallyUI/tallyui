@@ -5926,10 +5926,10 @@ interface OrderCreatePayload {
     others of its order also read `absent`; the till never settles one refund from another's call. No connector
     is in that position today.
   - The read must settle, so a connector gives it a timeout: every refund of that order waits for it.
-  - **A refund paid back only in part is not recorded yet.** Nothing in `OrderRefundResult` or the record can say
-    that a leg is still owed, so a `found` refund with another total stays `pending` (TallyUI#3003).
-    - The till compares totals only on a `found` reading. It does not know what a leg's `state` means. So a connector
-      never answers `found`, `applied` or `duplicate` while a leg is owed.
+  - **A refund paid back only in part carries `owed`.** The returned and owed parts must add up to what the till
+    asked for, both on a `found` reading and on a send's answer (ADR-105, TallyUI#3003).
+    - A connector never answers `found`, `applied` or `duplicate` without naming every part still owed in `owed`.
+      The till cannot tell what a leg's `state` means.
     - A store that reprices the refund (a store-unit `wire`, as Vendure's) can return a complete refund with another
       total, which `found` would hold for good. Such a connector needs another comparison before it gets a read.
   - No schema change: the statuses are those of amendment 1.

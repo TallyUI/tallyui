@@ -856,6 +856,36 @@ describe('refunds (ADR-080 amendment 1)', () => {
   }
   const cashRefund = { byMethod: { cash: 1000 }, totalMinor: 1000, refunds: [] };
 
+  const partial = { byMethod: { card: 600 }, totalMinor: 600,
+    refunds: [{ id: 'refund-A', paymentId: 'A', totalMinor: 600, state: 'applied' }],
+    owed: [{ paymentId: 'B', methodId: 'card', totalMinor: 400 }] };
+
+  it('shows the returned card amount and the owed part separately in live terms', async () => {
+    const session = await seed();
+    await refund('partial', session.id, 'applied', partial);
+    const result = await settled({ refunds: db.pos_refunds });
+    await waitFor(() => expect(result.current.terms?.otherTenders.card.amountMinor).toBe(-600));
+    expect(result.current.terms?.terminalRefundsOwed).toEqual({ count: 1, amountMinor: 400 });
+  });
+
+  it.each([true, false])('counts both parts only in the live paying session (late payment here: %s)', async (here) => {
+    const session = await seed();
+    const row = await refund('late', here ? 'earlier' : session.id, 'pending');
+    await row.incrementalPatch({ status: 'applied', result: partial, appliedSessionId: here ? session.id : 'later' });
+    const result = await settled({ refunds: db.pos_refunds });
+    await waitFor(() => expect(result.current.terms?.otherTenders).toEqual(here ? { card: { count: 1, amountMinor: -600 } } : {}));
+    expect(result.current.terms?.terminalRefundsOwed).toEqual(here ? { count: 1, amountMinor: 400 } : { count: 0, amountMinor: 0 });
+  });
+
+  it('combines the owed refund with a terminal amount owed on the same sale', async () => {
+    const session = await seed();
+    await sale('order', session.id, [{ method: 'external', amountMinor: 1150, paidBackMinor: 150, paidBackKind: 'terminal_refund_owed' }]);
+    await refund('partial', session.id, 'applied', partial);
+    const result = await settled({ refunds: db.pos_refunds });
+    await waitFor(() => expect(result.current.terms?.terminalRefundsOwed).toEqual({ count: 2, amountMinor: 550 }));
+    expect(result.current.expected.card).toBe(-600);
+  });
+
   it('lowers live expected for applied refunds, including one inserted after render', async () => {
     const session = await seed();
     await sale('order', session.id, [{ method: 'cash', amountMinor: 5000 }]);
