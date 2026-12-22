@@ -339,7 +339,9 @@ export type SettleOutcome =
       /** Set only by `pay`, when the store's record shows the order paid in full by money that is not in the request. */
       paid?: true }
   /** The store or this check said no. */
-  | { kind: 'refused'; code: string; message: string }
+  | { kind: 'refused'; code: string; message: string;
+      /** Set only by `pay` when the store refused the login, not the order. */
+      signIn?: true }
   /** The store no longer has it. */
   | { kind: 'gone' }
   /** No definite answer: try again later with the same `attemptId`. */

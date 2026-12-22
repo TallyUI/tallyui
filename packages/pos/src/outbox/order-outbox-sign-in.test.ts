@@ -32,10 +32,10 @@ let linkReads = 0;
 function setup(pushed = [a.id]) {
   const send = vi.fn<Send>(accepted);
   const settlePushed = vi.fn<Route['settlePushed']>().mockResolvedValue(unauthorized);
-  const pushedRecordIds = async () => {
+  const pushedRecordIds = vi.fn(async () => {
     if (++linkReads > MAX_LINK_READS) throw new Error('pushedRecordIds read too often');
     return pushed;
-  };
+  });
   const orderPay = { pushedRecordIds, settlePushed, pushedSettled: async () => {}, attach: () => () => {} };
   outbox = createOrderOutbox({ collection, transport: { send }, deviceId: 'till', random: () => 0.5, orderPay });
   const batches = () => send.mock.calls.map(([batch]) => batch.map(command => command.id));
@@ -45,16 +45,18 @@ function setup(pushed = [a.id]) {
     expect(at).toBeGreaterThan(Date.now());
     await vi.advanceTimersByTimeAsync(at! - Date.now());
   };
-  const prompt = async () => {
+  const prompt = async (parked = false) => {
     await outbox.flush();
     for (let i = 0; i < 2; i++) {
       expect((await state()).authRequired).not.toBe(true);
       await next();
     }
-    expect(await state()).toMatchObject({ authRequired: true, lastRetryReason: 'unauthorized',
-      sending: false, nextAttemptAt: undefined });
+    const current = await state();
+    expect(current).toMatchObject({ authRequired: true, lastRetryReason: 'unauthorized', sending: false });
+    if (parked) expect(current.nextAttemptAt).toBeUndefined();
+    else expect(current.nextAttemptAt).toBeGreaterThan(Date.now());
   };
-  return { send, batches, state, next, prompt, settlePushed };
+  return { send, batches, state, next, prompt, settlePushed, pushedRecordIds };
 }
 
 beforeEach(async () => {
@@ -74,13 +76,15 @@ afterEach(async () => {
   expect(linkReads, 'the outbox read the links round and round').toBeLessThanOrEqual(MAX_LINK_READS);
 });
 
-it('Pushed sign-in A1 pauses after three unauthorized runs and keeps the original command pending', async () => {
+it('Pushed sign-in A1 keeps retrying the original command after three unauthorized runs', async () => {
   await collection.insert(a);
-  const { prompt, settlePushed, batches } = setup();
+  const { prompt, next, state, settlePushed, batches } = setup();
   await prompt();
   expect(settlePushed).toHaveBeenCalledTimes(3);
-  await vi.advanceTimersByTimeAsync(10 * 60_000);
-  expect(settlePushed).toHaveBeenCalledTimes(3);
+  await next();
+  expect(settlePushed.mock.calls.map(([sale]) => sale.commandId)).toEqual(Array(4).fill(a.commandId));
+  expect((await state()).authRequired).toBe(true);
+  expect((await state()).nextAttemptAt).toBeGreaterThan(Date.now());
   expect(await stored(a)).toMatchObject({ syncStatus: 'pending', commandId: a.commandId });
   expect(batches()).toEqual([]);
 });
@@ -96,10 +100,10 @@ it('Pushed sign-in A2 counts two unauthorized sales once per run', async () => {
 
 it('Pushed sign-in A3 applying a sale clears the prompt and restarts the count', async () => {
   await collection.insert(a);
-  const { prompt, state, settlePushed, batches } = setup([a.id, b.id]);
+  const { prompt, next, state, settlePushed, batches } = setup([a.id, b.id]);
   await prompt();
   settlePushed.mockResolvedValueOnce(applied);
-  await outbox.flush();
+  await next();
   expect((await stored(a)).syncStatus).toBe('applied');
   expect((await state()).authRequired).toBe(false);
   await collection.insert(b);
@@ -122,7 +126,7 @@ it('Pushed sign-in A4 payment_in_motion clears the prompt and schedules a retry'
 
 it.each([
   { reason: 'network' }, { reason: 'timeout' }, { reason: 'status_503' }, { reason: 'bad_body' },
-  { reason: 'order_pay_link', local: true },
+  { reason: 'payment_methods_unknown' }, { reason: 'order_pay_link', local: true },
 ] as const)('Pushed sign-in A5 $reason leaves the prompt and schedules a retry', async answer => {
   await collection.insert(a);
   const { prompt, state, next, settlePushed, batches } = setup();
@@ -131,7 +135,8 @@ it.each([
   await outbox.flush();
   expect((await state()).authRequired).toBe(true);
   await next();
-  expect(await state()).toMatchObject({ authRequired: true, nextAttemptAt: undefined });
+  expect((await state()).authRequired).toBe(true);
+  expect((await state()).nextAttemptAt).toBeGreaterThan(Date.now());
   expect((await stored(a)).syncStatus).toBe('pending');
   expect(batches()).toEqual([]);
 });
@@ -145,7 +150,8 @@ it('Pushed sign-in A6 a network gap preserves two refused runs', async () => {
   await next();
   expect((await state()).authRequired).not.toBe(true);
   await next();
-  expect(await state()).toMatchObject({ authRequired: true, nextAttemptAt: undefined });
+  expect((await state()).authRequired).toBe(true);
+  expect((await state()).nextAttemptAt).toBeGreaterThan(Date.now());
   expect((await stored(a)).syncStatus).toBe('pending');
   expect(batches()).toEqual([]);
 });
@@ -193,7 +199,7 @@ it('Pushed sign-in A9 payment_in_motion leaves the ordinary count and its prompt
   const { prompt, state, send, settlePushed, batches } = setup();
   settlePushed.mockResolvedValue(inMotion);
   send.mockResolvedValue({ kind: 'unauthorized' });
-  await prompt();
+  await prompt(true);
   send.mockResolvedValueOnce({ kind: 'retry', reason: 'network' });
   await outbox.flush();
   expect((await state()).authRequired).toBe(true);
@@ -235,20 +241,92 @@ it('Pushed sign-in A12 the third refused run prompts while an ordinary batch kee
   for (const sale of [a, b]) expect((await stored(sale)).syncStatus).toBe('pending');
 });
 
-it('Pushed sign-in A13 an unauthorized batch prompts and parks without raising the settle count', async () => {
+it('Pushed sign-in A13 only the ordinary unauthorized batch parks the outbox', async () => {
   await collection.bulkInsert([a, b]);
   const pushed = [a.id];
   const { prompt, next, state, send, batches, settlePushed } = setup(pushed);
   send.mockResolvedValue({ kind: 'unauthorized' });
-  await prompt();
+  await prompt(true);
   expect(settlePushed).toHaveBeenCalledTimes(3);
 
-  // With both sales pushed, only the settle count can park the outbox again.
   pushed.push(b.id);
   await outbox.flush();
   await next();
   await next();
-  expect(await state()).toMatchObject({ authRequired: true, nextAttemptAt: undefined });
+  expect((await state()).authRequired).toBe(true);
+  expect((await state()).nextAttemptAt).toBeGreaterThan(Date.now());
   expect(settlePushed).toHaveBeenCalledTimes(9);
   expect(batches()).toEqual(Array(3).fill([b.commandId]));
+});
+
+it('Pushed sign-in A14 the timer retries both the refused sale and the one with a 503', async () => {
+  await collection.bulkInsert([a, b]);
+  const { next, state, settlePushed, batches } = setup([a.id, b.id]);
+  settlePushed.mockImplementation(async sale => sale.id === a.id ? unauthorized : { status: 'retry', reason: 'status_503' });
+  await outbox.flush();
+  for (let run = 1; run <= 4; run++) {
+    if (run > 1) await next();
+    const current = await state();
+    expect(current.authRequired === true).toBe(run >= 3);
+    expect(current.lastRetryReason).toBe('status_503');
+    expect(current.nextAttemptAt).toBeGreaterThan(Date.now());
+  }
+  expect(settlePushed.mock.calls.map(([sale]) => sale.id)).toEqual([a.id, b.id, a.id, b.id, a.id, b.id, a.id, b.id]);
+  expect(batches()).toEqual([]);
+});
+
+it('Pushed sign-in A15 counts refusals when the second link read of each run fails', async () => {
+  await collection.bulkInsert([a, b]);
+  const { next, state, settlePushed, pushedRecordIds, batches } = setup();
+  settlePushed.mockImplementation(async () => {
+    pushedRecordIds.mockRejectedValueOnce(new Error('second link read'));
+    return unauthorized;
+  });
+  await outbox.flush();
+  for (let run = 1; run <= 3; run++) {
+    if (run > 1) await next();
+    expect(pushedRecordIds).toHaveBeenCalledTimes(2 * run);
+    expect(settlePushed).toHaveBeenCalledTimes(run);
+    const current = await state();
+    expect(current.lastRetryReason).toBe('order_pay_links');
+    expect(current.authRequired === true).toBe(run === 3);
+    expect(current.nextAttemptAt).toBeGreaterThan(Date.now());
+  }
+  expect(batches()).toEqual([]);
+});
+
+it('Pushed sign-in A16 three flushes prompt without sending an isolated sale before its deadline', async () => {
+  await collection.insert({ ...b, serverFailures: { since: epoch, reason: 'status_503', isolated: true } });
+  const { state, send, batches, settlePushed } = setup();
+  send.mockResolvedValue({ kind: 'retry', reason: 'status_503' });
+  await outbox.flush();
+  const deadline = (await state()).nextAttemptAt;
+  expect(deadline).toBeGreaterThan(Date.now());
+  await collection.insert(a);
+  for (let run = 1; run <= 3; run++) {
+    await outbox.flush();
+    expect(settlePushed).toHaveBeenCalledTimes(run);
+    expect((await state()).authRequired === true).toBe(run === 3);
+    expect((await state()).nextAttemptAt).toBe(deadline);
+  }
+  expect(batches()).toEqual([[b.commandId]]);
+});
+
+it('Pushed sign-in A17 stop during a refused run leaves the count unchanged', async () => {
+  await collection.insert(a);
+  const { next, state, send, settlePushed } = setup();
+  await outbox.flush();
+  await next();
+  await collection.insert(b);
+  send.mockImplementationOnce(async () => {
+    outbox.stop();
+    return { kind: 'retry', reason: 'network' };
+  });
+  await next();
+  expect(settlePushed).toHaveBeenCalledTimes(3);
+  expect((await state()).authRequired).not.toBe(true);
+  expect((await state()).nextAttemptAt).toBeUndefined();
+  send.mockResolvedValueOnce({ kind: 'retry', reason: 'network' });
+  await outbox.flush();
+  expect((await state()).authRequired).toBe(true);
 });

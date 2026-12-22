@@ -276,10 +276,10 @@ export const wooSettleRefusedOrder: RefusedOrderSettlement = {
     const { call, read } = settleCalls(context, request.clientOrderId);
     const assessRead = async (recorded: string[]): Promise<PayAssessment> => {
       const answer = await read(request.attemptId);
-      if (answer.status === 403 && answer.body?.code === 'rest_forbidden') {
-        throw new ConnectorUnauthorizedError('WooCommerce order settle: HTTP 403', 403);
-      }
-      return isConflict(answer) ? assessPay(answer.body as Row, request) : { outcome: otherAnswer(answer, 'read'), recorded };
+      if (isConflict(answer)) return assessPay(answer.body as Row, request);
+      const outcome = otherAnswer(answer, 'read');
+      if (answer.status === 403 && outcome.kind === 'refused' && outcome.code === 'rest_forbidden') outcome.signIn = true;
+      return { outcome, recorded };
     };
     const verdict = await assessRead([]);
     if (!('send' in verdict)) return verdict;
@@ -287,6 +287,9 @@ export const wooSettleRefusedOrder: RefusedOrderSettlement = {
     let methods: WooRecordMethods | undefined;
     if (verdict.send.some(({ methodId }) => methodId !== undefined && methodId !== 'pos_cash' && methodId !== 'pos_card')) {
       const answer = await call('payment-methods', { method: 'GET' });
+      if (answer.status === 401 || (answer.status === 403 && answer.body?.code === 'rest_forbidden')) {
+        throw new ConnectorUnauthorizedError(`WooCommerce order settle: HTTP ${answer.status}`, 401);
+      }
       if (answer.status >= 200 && answer.status < 300 && !answer.aborted && Array.isArray(answer.body?.methods)) methods = wooRecordMethods(answer.body);
       else if (answer.status === 404) methods = new Map();
       else return { outcome: retry('payment_methods_unknown'), recorded };
@@ -303,10 +306,11 @@ export const wooSettleRefusedOrder: RefusedOrderSettlement = {
         answer = await call(path, { method: 'POST', body: { ...body, revision: stale } });
       }
       const next = answer.status >= 200 && answer.status < 300 && isRow(answer.body) ? text(answer.body.revision) : undefined;
-      if (answer.status === 403 && answer.body?.code === 'rest_forbidden') {
-        throw new ConnectorUnauthorizedError('WooCommerce order settle: HTTP 403', 403);
+      if (!next) {
+        const outcome = recordAnswer(answer);
+        if (answer.status === 403 && outcome.kind === 'refused' && outcome.code === 'rest_forbidden') outcome.signIn = true;
+        return { outcome, recorded };
       }
-      if (!next) return { outcome: recordAnswer(answer), recorded };
       recorded.push(payment.id);
       revision = next;
     }

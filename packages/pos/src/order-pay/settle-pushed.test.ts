@@ -72,7 +72,19 @@ it.each([
 });
 
 it.each([
-  'status_403', 'rest_forbidden', 'wcpos_amount_exceeds_balance', 'ledger_unreadable', 'order_mismatch', 'read_accepted', 'status_410',
+  ['P1', { signIn: true }, 'unauthorized'],
+  ['P2', {}, 'rest_forbidden'],
+] as const)('settlePushed %s retries a refusal with %o as %s', async (_row, flag, reason) => {
+  for (const [displayId, expected] of numbers) {
+    const { route, pay, deps } = setup();
+    deps.links.get.mockResolvedValueOnce({ ...link, displayId });
+    pay.mockResolvedValueOnce({ outcome: { kind: 'refused', code: 'rest_forbidden', message: 'No', ...flag }, recorded: [] });
+    expect(await route.settlePushed(order)).toStrictEqual({ status: 'retry', reason, displayId: expected });
+  }
+});
+
+it.each([
+  'status_403', 'wcpos_amount_exceeds_balance', 'ledger_unreadable', 'order_mismatch', 'read_accepted', 'status_410',
 ])('only a store read rejects a pushed row: %s waits', async code => {
   for (const [displayId, expected] of numbers) {
     const { route, pay, deps } = setup();

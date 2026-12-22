@@ -32,10 +32,11 @@ export interface OutboxState {
   sending: boolean;
   lastRetryReason?: string;
   nextAttemptAt?: number;
-  /** Set after 3 consecutive 401s; the app should ask the cashier to sign in, then call flush().
-   * Pushed sales count sign-in failures once per flush, separately from ordinary sends. */
+  /** After 3 sign-in failures, ask the cashier to sign in, then call flush().
+   * Ordinary sends pause. Pushed sales count failures separately, once per run, and keep retrying. */
   authRequired?: boolean;
-  /** Set when the server refused a whole batch (HTTP 400, 403, 413, 415, 422). No order is changed; sending pauses until the next flush(). */
+  /** Set when the server refused a whole batch (HTTP 400, 403, 413, 415, 422). No order is changed; sending pauses until the next flush(),
+   * or, while a pushed sale waits, until its retry. */
   refused?: { status: number; reason: string };
   /** Set while the store (not offline) has kept failing some orders for 15 minutes, each on its own clock. Those
    * orders stay pending and keep retrying. `orders` has each order's own entry: its `since` is when its clock

@@ -56,6 +56,7 @@ export function createPushedSettler(deps: {
       }
       const { outcome } = answer;
       if (outcome.kind === 'retry') return { status: 'retry', reason: outcome.reason, displayId };
+      if (outcome.kind === 'refused' && outcome.signIn) return { status: 'retry', reason: 'unauthorized', displayId };
       if (outcome.kind === 'refused' && !READ_REFUSALS.has(outcome.code)) return { status: 'retry', reason: outcome.code, displayId };
       if (outcome.kind === 'done') return { status: 'applied', serverRefs: { orderId: storeOrderId, displayId, totalMinor } };
       let recorded = 0;
