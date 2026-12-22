@@ -44,7 +44,7 @@ const [editing, setEditing] = useState<PrinterProfile | 'new' | null>(null);
 
 With `layout="dialog"`, cap the dialog's height as above and do not wrap the form in a `ScrollView`. Only the fields scroll. Validation messages stay visible above the action buttons, which wrap on narrow screens.
 
-Each field is a row with its label in a 128 px column on the left and the control filling the rest, the same geometry as WCPOS v2's Edit Printer property rows (the label keeps the form's own text style). Connection and Vendor are one joined control each, with equal cells across the value column, as WCPOS v2's segmented controls; below the `sm` breakpoint their label sits above the control. The other choice groups wrap onto a second line when the dialog is narrow, and their label stays level with the first line, as does Address's. The switches (Auto Cut, Open Cash Drawer, Set as Default) keep the switch at the row's end.
+Each row has a label in a 128 px column on the left and controls filling the rest, the same geometry as WCPOS v2's Edit Printer property rows (the label keeps the form's own text style). For network printers, Address and Port share a row. Connection and Vendor are one joined control each, with equal cells across the value column, as WCPOS v2's segmented controls; below the `sm` breakpoint their label sits above the control. Printer Language, Receipt Language, Paper Width and Drawer Connector use selects with vertically centered labels from `sm` up. Mount a `PortalHost` in your app so the four selects can open their menus. The switches (Auto Cut, Open Cash Drawer, Set as Default) keep the switch at the row's end.
 
 `savePrinter` above is the app's callback: it returns a refusal string or `null` on success. Save is disabled and shows a loader while a promise is pending. Use a new key when opening a different printer so the form starts from its values.
 
@@ -56,15 +56,17 @@ Each field is a row with its label in a 128 px column on the left and the contro
 | `onSave` | `(draft: PrinterFormDraft) => string \| null \| Promise<string \| null>` | Saves the validated draft; a string is shown inline as a refusal. |
 | `onCancel` | `() => void` | Closes the form without saving. |
 | `onTest` | `(draft: PrinterFormDraft) => void` | Optional; shows Test Print and receives the validated current draft. |
+| `testLoading` | `boolean` | Disables Test Print and shows a loader while the host runs a test print. Defaults to `false`. |
 | `onOpenDrawer` | `(draft: PrinterFormDraft) => void` | Optional; shows Open drawer before Test Print and receives the validated current draft, so the host can open the cash drawer once without printing. Shown whether or not Open Cash Drawer is on, and hidden for Print Dialog, which cannot fire a drawer (as `canOpenDrawer` in `@tallyui/pos`). |
+| `drawerLoading` | `boolean` | Disables Open drawer and shows a loader while the host opens the drawer. Defaults to `false`. |
 | `connections` | `readonly PrinterConnection[]` | Optional connections to offer, drawn as Network, Print Dialog, Bluetooth, USB; default `['network', 'system']`. An edited printer's own connection is always offered. |
 | `onDiscover` | `(connection: Exclude<PrinterConnection, 'system'>) => Promise<readonly DiscoveredPrinter[]>` | Optional; shows Find Printers under Address and lists what it resolves. |
 | `layout` | `'inline' \| 'dialog'` | Defaults to `'inline'`. Use `'dialog'` to keep the actions in a bordered footer while the fields scroll. |
 | `className` | `string` | Additional root styles. |
 
-Paper Width is a preset for Characters per Line (58 mm sets it to 32 and 80 mm sets it to 42); 32 shows as 58 mm, 42 or 48 as 80 mm, and any other value shows no preset. No separate paper width is stored.
+Paper Width sets the number of characters per line. Choose 32 for 58 mm paper or 42, 48 or 64 for 80 mm paper. The default is 42. Custom shows the Characters per Line field with the current count and stays selected even if you type a preset number. Printers saved with any other count start in Custom. The form stores only the count in `columns`.
 
-Receipt Language shows for ESC/POS printers only and sets the profile's `codePage`. Automatic leaves it absent, so the encoder uses `cp437`. English is `cp437`, Western European is `cp858`, Cyrillic is `cp866` and Greek is `cp737`, the pages `ESCPOS_CODE_PAGES` holds. On Cyrillic, І, Ј and Ѕ print as the Latin letters they look like, and Ґ prints as `?`. Greek is ESC/POS table 14, the number Epson- and Sunmi-compatible printers use; other printers may number cp737 differently. A stored page that is not one of these shows no choice pressed and is saved unchanged, as is a stored page while another printer language is chosen.
+Receipt Language shows for ESC/POS printers only and sets the profile's `codePage`. Automatic leaves it absent, so the encoder uses `cp437`. English is `cp437`, Western European is `cp858`, Cyrillic is `cp866` and Greek is `cp737`, the pages `ESCPOS_CODE_PAGES` holds. On Cyrillic, І, Ј and Ѕ print as the Latin letters they look like, and Ґ prints as `?`. Greek is ESC/POS table 14, the number Epson- and Sunmi-compatible printers use; other printers may number cp737 differently. A stored page that is not one of these shows no choice and is saved unchanged, as is a stored page while another printer language is chosen.
 
 ## Connections and discovery
 

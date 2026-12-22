@@ -13,7 +13,7 @@ import { escposMoney, foldText, resolveCodePage } from './code-page';
 import { printerCommands, type PrinterLanguage } from './commands';
 
 export interface EncodeEscPosOptions extends ReceiptTemplateOptions {
-  /** Characters per line: 32 for 58 mm, 42 or 48 for 80 mm. */
+  /** Characters per line: 32 for 58 mm, 42, 48 or 64 for 80 mm. ESC/POS jobs always select Font A. */
   columns: number;
   /** `cp437` (the default, also for an unknown name), `cp858`, `cp866` or `cp737`. */
   codePage?: string;

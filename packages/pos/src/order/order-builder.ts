@@ -97,6 +97,22 @@ export function displayLineTotalMinor(order: Order, lineId: string): number {
   return toDisplayMode(li, li.netMinor, order.pricesIncludeTax);
 }
 
+/** The original display amount for a discounted cart line, excluding differences due only to display rounding. */
+export function displayLineOriginalMinor(order: Order, lineId: string): number | undefined {
+  const index = order.lineItems.findIndex((li) => li.id === lineId);
+  if (index === -1) throw new Error(`No line ${lineId} in the order`);
+  const li = order.lineItems[index];
+  if (li.unitPriceMinor < 0) return undefined;
+  const sold = BigInt(lineGrossMinor(li.unitPriceMinor, li.quantity)) * MICROS_PER_MINOR;
+  const settled = order.taxRounding?.granularity === 'woocommerce'
+    ? BigInt(li.netMicros!) + (li.taxInclusive ? BigInt(li.taxMicros) : 0n)
+    : BigInt(li.netMinor) * MICROS_PER_MINOR;
+  // Half a minor unit exceeds six-decimal tax split noise and is at most the smallest visible discount.
+  if (sold - settled < MICROS_PER_MINOR / 2n) return undefined;
+  const original = order.display.lines[index].amountMinor;
+  return original > displayLineTotalMinor(order, lineId) ? original : undefined;
+}
+
 /**
  * The display residue's guard (ADR-063); throws when the arithmetic is wrong rather than rounded. With no converted
  * line it's exactly 0 (Σ gross = Σ net + Σ discounts). Otherwise each of the n non-zero rounded conversions is off by

@@ -19,6 +19,7 @@ vi.mock('react-native', async (importOriginal) => ({
 const ID = 'product-edit-sheet';
 const doc = { id: 'mug', title: 'Mug', status: 'published', categories: [{ id: 'c1', name: 'Cups' }], variants: [{ id: 'grey', title: 'Grey',
   sku: 'GREY', prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
+const threeVariants = { ...doc, variants: ['grey', 'blue', 'red'].map((id) => ({ ...doc.variants[0], id })) };
 const product: ProductEditTarget = { productId: 'mug' };
 const variant: ProductEditTarget = { productId: 'mug', variantId: 'grey' };
 const idle: ProductEditCell = { phase: 'idle', snapshot: null, notice: null };
@@ -38,7 +39,13 @@ function fakeController(target: ProductEditTarget | null = product) {
   } satisfies ProductEditController;
   return { edit, states };
 }
-type SheetOptions = { footer?: ReactNode; onOpenChange?: (open: boolean) => void };
+type SheetOptions = {
+  footer?: ReactNode;
+  onOpenChange?: (open: boolean) => void;
+  readOnlyVariant?: boolean;
+  readOnlyStatus?: string;
+  doc?: unknown;
+};
 const sheet = (edit: ProductEditController, open = true, options?: SheetOptions) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
   <ProductEditSheet doc={doc} edit={edit} traits={medusaProductTraits} open={open} onOpenChange={vi.fn()} {...options} />
   <PortalHost />
@@ -160,6 +167,88 @@ describe('ProductEditSheet', () => {
     expect(queryId('row-name')).toBeNull();
     expect(queryId('row-categories')).toBeNull();
     expect(valueOf('input-sku')).toBe('GREY');
+  });
+
+  it('A1 starts with Regular Price and omits Name, Categories and Variations for a read-only variant', () => {
+    const { edit } = fakeController(null);
+    render(sheet(edit, true, { readOnlyVariant: true, doc: threeVariants }));
+    expect(queryId('row-name')).toBeNull();
+    expect(queryId('row-categories')).toBeNull();
+    expect(queryId('row-variations')).toBeNull();
+    const price = byId('row-basePrice');
+    expect(price.parentElement!.querySelector(`:scope > [data-testid^="${ID}-row-"]`)).toBe(price);
+  });
+
+  it('A2 keeps Name and Categories by default without a target', () => {
+    const { edit } = fakeController(null);
+    render(sheet(edit));
+    expect(byId('row-name')).toBeTruthy();
+    expect(byId('row-categories')).toBeTruthy();
+  });
+
+  it('A3 keeps Name and Categories for a product target despite readOnlyVariant', () => {
+    renderSheet({}, product, { readOnlyVariant: true });
+    expect(byId('row-name')).toBeTruthy();
+    expect(byId('row-categories')).toBeTruthy();
+  });
+
+  it('A4 omits Name and Categories for a variant target even when readOnlyVariant is false', () => {
+    renderSheet({}, variant, { readOnlyVariant: false });
+    expect(queryId('row-name')).toBeNull();
+    expect(queryId('row-categories')).toBeNull();
+  });
+
+  it('B1 shows the read-only status and reason straight after Categories without a target', () => {
+    const { edit } = fakeController(null);
+    render(sheet(edit, true, { readOnlyStatus: 'Published' }));
+    const row = byId('row-status');
+    expect(row.previousElementSibling).toBe(byId('row-categories'));
+    expect(within(row).getByText('Published')).toBeTruthy();
+    expect(within(row).getByText('Not editable from the till.')).toBeTruthy();
+    expect(queryId('status-select')).toBeNull();
+    expect(queryId('save-status')).toBeNull();
+  });
+
+  it('B2 omits Status without a target when readOnlyStatus is absent or empty', () => {
+    const { edit } = fakeController(null);
+    const { rerender } = render(sheet(edit));
+    expect(queryId('row-status')).toBeNull();
+    rerender(sheet(edit, true, { readOnlyStatus: '' }));
+    expect(queryId('row-status')).toBeNull();
+  });
+
+  it('B3 shows Status straight after Tax for a read-only variant', () => {
+    const { edit } = fakeController(null);
+    render(sheet(edit, true, { readOnlyVariant: true, readOnlyStatus: 'Published' }));
+    expect(byId('row-status').previousElementSibling).toBe(byId('row-tax'));
+    expect(byId('readonly-status').textContent).toContain('Published');
+  });
+
+  it('B4 shows the writable snapshot status instead of readOnlyStatus', () => {
+    renderSheet({ status: { value: 'draft', options: statusOptions } }, product, { readOnlyStatus: 'Published' });
+    expect(byId('status-select').textContent).toContain('Draft');
+    expect(queryId('readonly-status')).toBeNull();
+    expect(byId('row-status').textContent).not.toContain('Published');
+  });
+
+  it('B5 shows the connector reason after the read-only status', () => {
+    const reason = 'Status is managed in the store.';
+    renderSheet({ readOnly: { status: { reason } } }, product, { readOnlyStatus: 'Published' });
+    const status = byId('readonly-status');
+    expect(Array.from(status.children, (line) => line.textContent)).toEqual(['Published', reason]);
+    expect(byId('row-status').textContent).not.toContain('Not editable from the till.');
+  });
+
+  it('B6 shows only the read-only status value while reading', () => {
+    const { setCell } = renderSheet(undefined, product, { readOnlyStatus: 'Published' });
+    setCell({ phase: 'reading', snapshot: null, notice: null });
+    expect(within(byId('row-status')).getByTestId(`${ID}-readonly-status`).textContent).toBe('Published');
+  });
+
+  it('C1 shows the variation count and its hint separately', () => {
+    renderSheet({}, product, { doc: threeVariants });
+    expect(byId('readonly-variations').textContent).toBe('3 variations');
+    expect(byId('variations-where').textContent).toBe('Managed in the product list');
   });
 
   it('text inputs are card-coloured on the white sheet', () => {

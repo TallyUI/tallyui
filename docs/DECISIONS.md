@@ -2765,8 +2765,7 @@ interface OrderCreatePayload {
     of this rule.
 - **Amendment 10. Refresh stock when a cashier opens a product
   (2026-12-22).** The stock runner's `refreshStock(productIds)` calls the
-  adapter's optional `fetchForProducts`. Medusa implements it. Vendure
-  does not yet.
+  adapter's optional `fetchForProducts`. Medusa and Vendure implement it.
   - **For each row, the read that started later wins.** A refresh can
     run alongside a full pass or another refresh. Stamp each page and
     refresh when requested so a slow reply cannot undo a newer count.
