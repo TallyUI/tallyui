@@ -478,7 +478,7 @@ describe('Products screen inline editing', () => {
     expect(edit.commit).toHaveBeenLastCalledWith(target, 'salePrice', 900);
   });
 
-  it('uses the store separator after refusal and keeps new typing across a format change', () => {
+  it('uses the store separator after refusal and clears new typing on a format change without committing on blur', () => {
     const snapshot = { basePrice };
     const { edit, states } = fakeController();
     states.set(target.productId, { phase: 'open', snapshot, notice: null });
@@ -495,8 +495,29 @@ describe('Products screen inline editing', () => {
     fireEvent.blur(regular);
     expect(edit.commit).toHaveBeenCalledTimes(1);
     change(regular, '14');
-    rerender(formatted('.'));
     expect(regular.value).toBe('14');
+    rerender(formatted('.'));
+    expect(regular.value).toBe('17.50');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it('F1 restores the store price on a format change without a refusal and never commits the draft', () => {
+    const snapshot = { basePrice };
+    const { edit, states } = fakeController();
+    states.set(target.productId, { phase: 'open', snapshot, notice: null });
+    const formatted = (decimalSeparator: string) =>
+      <MoneyFormatProvider format={{ decimalSeparator }}>{table(edit)}</MoneyFormatProvider>;
+    const { rerender } = render(formatted(','));
+    const regular = input('Regular price');
+    expect(regular.value).toBe('17,50');
+    change(regular, '14');
+    expect(regular.value).toBe('14');
+    rerender(formatted('.'));
+    expect(regular.value).toBe('17.50');
+    expect(edit.commit).not.toHaveBeenCalled();
+    fireEvent.blur(regular);
+    expect([[], [[target, 'basePrice', 1750]]]).toContainEqual(edit.commit.mock.calls);
   });
 
   it.each([

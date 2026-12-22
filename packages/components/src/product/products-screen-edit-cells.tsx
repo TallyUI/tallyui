@@ -252,7 +252,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
     else setText(undefined);
     setError(undefined);
-  }, [snapshot, field]);
+  }, [snapshot, field, format]);
   const restored = useRestoreOnRefusal(cell?.notice, field, snapshot, () => setText(undefined));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
