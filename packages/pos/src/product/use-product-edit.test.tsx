@@ -13,6 +13,7 @@ const fresh = { basePrice: { ...original.basePrice, amount: 2000 } };
 const idle = { phase: 'idle', snapshot: null, notice: null };
 const catalogue = {
   ...original,
+  stockOnHand: { quantity: 3 },
   name: { value: 'Mug' },
   sku: { value: 'MUG-1' },
   barcode: { value: '4006381333931' },
@@ -34,7 +35,8 @@ function setup() {
   const read = vi.fn<ProductEdit['read']>().mockReturnValue(reading.promise);
   const update = vi.fn<ProductEdit['update']>().mockReturnValue(saving.promise);
   const productEdit = { read, update };
-  const { result, rerender, unmount } = renderHook(() => useProductEdit({ productEdit, context, cashier, targetOf }));
+  const { result, rerender, unmount } = renderHook((overrides: Partial<UseProductEditOptions> = {}) =>
+    useProductEdit({ productEdit, context, cashier, targetOf, ...overrides }));
   const state = () => result.current!.stateOf(target);
   const open = (field: ProductEditField = 'basePrice') => act(() => { result.current!.open(target, field); });
   const commit = (field: ProductEditField, to: ProductEditValue) => act(() => { result.current!.commit(target, field, to); });
@@ -506,7 +508,10 @@ describe('useProductEdit commits during a save', () => {
     const calls = (...changes: ProductEditChange[]) => {
       expect(edit.update.mock.calls).toStrictEqual(changes.map((change) => [context, target, change]));
     };
-    const answer = (index: number, result: ProductEditResult) => act(async () => answers[index].resolve(result));
+    const answer = (index: number, result: ProductEditResult) => act(async () => {
+      expect(answers[index]).toBeDefined();
+      answers[index].resolve(result);
+    });
     await edit.opened(catalogue);
     for (const [field, to] of commits) edit.commit(field, to);
     return { ...edit, answers, calls, answer };
@@ -561,12 +566,20 @@ describe('useProductEdit commits during a save', () => {
     expect(edit.state()).toEqual({ phase: 'open', snapshot: priced, notice: { kind: 'refused', field: 'name', code: 'forbidden' } });
   });
 
-  it('Q6 keeps the open snapshot and the second refusal when both are refused', async () => {
+  const priceRefusal = { kind: 'refused', field: 'basePrice', code: 'forbidden' };
+  const nameRefusal = { kind: 'refused', field: 'name', code: 'invalid' };
+  const twoNotices = { notice: nameRefusal, earlierNotices: [priceRefusal] };
+  async function bothRefused() {
     const edit = await both();
     await edit.answer(0, refused);
     await edit.answer(1, { status: 'refused', code: 'invalid' });
+    return edit;
+  }
+
+  it('Q6 keeps the open snapshot and both refusals with the name first to dismiss', async () => {
+    const edit = await bothRefused();
     edit.calls(price, name);
-    expect(edit.state()).toEqual({ phase: 'open', snapshot: catalogue, notice: { kind: 'refused', field: 'name', code: 'invalid' } });
+    expect(edit.state()).toStrictEqual({ phase: 'open', snapshot: catalogue, ...twoNotices });
   });
 
   it.each(['rejects', 'times out'])('Q7 drops the name when the price %s, even after a late answer or another save', async (failure) => {
@@ -634,6 +647,7 @@ describe('useProductEdit commits during a save', () => {
     await edit.answer(1, refused);
     edit.calls(origin, { field: 'meta', key: 'colour', from: null, to: 'blue' });
     expect(edit.state().notice).toEqual({ kind: 'refused', field: 'meta', key: 'colour', code: 'forbidden' });
+    expect(edit.state().earlierNotices).toEqual([{ kind: 'refused', field: 'meta', key: 'origin', code: 'forbidden' }]);
   });
 
   it('Q13 skips a name equal to the open value', async () => {
@@ -676,5 +690,129 @@ describe('useProductEdit commits during a save', () => {
     await edit.answer(2, savedName);
     expect(edit.update.mock.calls).toStrictEqual([[context, target, price], [context, other, name], [context, target, name]]);
     expect(edit.state()).toEqual({ phase: 'open', snapshot: renamed, notice: null });
+  });
+
+  it('H2 keeps the price conflict behind the stock refusal', async () => {
+    const edit = await start(['basePrice', 2000], ['stockOnHand', 4]);
+    await edit.answer(0, { status: 'conflict', snapshot: priced });
+    await edit.answer(1, refused);
+    edit.calls(price, { field: 'stockOnHand', from: 3, to: 4, locationId: null });
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: priced, notice: { kind: 'refused', field: 'stockOnHand', code: 'forbidden' },
+      earlierNotices: [{ kind: 'conflict', field: 'basePrice', snapshot: priced }] });
+  });
+
+  it('H3 keeps the price refusal when the store already has the name', async () => {
+    const edit = await both();
+    const snapshot = { ...catalogue, name: renamed.name };
+    await edit.answer(0, refused);
+    await edit.answer(1, { status: 'already', snapshot });
+    expect(edit.state()).toEqual({ phase: 'open', snapshot, notice: { kind: 'already', field: 'name', snapshot }, earlierNotices: [priceRefusal] });
+  });
+
+  it('H4 keeps both refusals when the sku saves', async () => {
+    const edit = await both();
+    edit.commit('sku', 'CUP-1');
+    await edit.answer(0, refused);
+    await edit.answer(1, { status: 'refused', code: 'invalid' });
+    const snapshot = { ...catalogue, sku: { value: 'CUP-1' } };
+    await edit.answer(2, { status: 'saved', snapshot });
+    expect(edit.state()).toEqual({ phase: 'open', snapshot, ...twoNotices });
+  });
+
+  it('H5 keeps the price refusal when the name is unconfirmed', async () => {
+    const edit = await both();
+    await edit.answer(0, refused);
+    const error = new Error('offline');
+    await act(async () => edit.answers[1].reject(error));
+    expect(edit.state()).toEqual({ ...idle, notice: { kind: 'unconfirmed', field: 'name', error }, earlierNotices: [priceRefusal] });
+  });
+
+  it.each(['price', 'name', 'both'])('H7 dismisses only the requested notices (%s)', async (which) => {
+    const edit = await bothRefused();
+    const { notice, earlierNotices } = edit.state();
+    const earlier = earlierNotices?.[0];
+    if (!notice || !earlier) throw new Error('Expected both notices');
+    act(() => {
+      if (which === 'both') edit.result.current?.dismiss(target);
+      else edit.result.current?.dismiss(target, which === 'name' ? notice : earlier);
+    });
+    expect(edit.state().notice).toBe(which === 'both' ? null : which === 'name' ? earlier : notice);
+    expect(edit.state()).not.toHaveProperty('earlierNotices');
+  });
+
+  it('H8 clears both notices as soon as a new save starts', async () => {
+    const edit = await bothRefused();
+    edit.commit('basePrice', 2000);
+    expect(edit.state()).toStrictEqual({ phase: 'saving', snapshot: catalogue, notice: null });
+    await edit.answer(2, savedPrice);
+    expect(edit.state()).toStrictEqual({ phase: 'open', snapshot: priced, notice: null });
+  });
+
+  it.each([false, true])('H9 keeps notices across a read unless dismissed during it (dismiss=%s)', async (dismiss) => {
+    const edit = await bothRefused();
+    const next = deferred<ProductEditSnapshot>();
+    edit.read.mockReturnValueOnce(next.promise);
+    edit.open();
+    expect(edit.state()).toEqual({ phase: 'reading', snapshot: catalogue, ...twoNotices });
+    if (dismiss) act(() => edit.result.current?.dismiss(target, edit.state().earlierNotices?.[0]));
+    await act(async () => next.resolve(priced));
+    expect(edit.state()).toStrictEqual({ phase: 'open', snapshot: priced, ...(dismiss ? { notice: nameRefusal } : twoNotices) });
+  });
+
+  it.each([savedPrice, refused])('H10 ignores another price while the name runs after a $status price', async (result) => {
+    const edit = await both();
+    await edit.answer(0, result);
+    edit.commit('basePrice', 2100);
+    await edit.answer(1, savedName);
+    edit.calls(price, name);
+  });
+
+  it('H11 ignores another commit of a finished meta key', async () => {
+    const edit = await start(['meta', { key: 'origin', value: 'Spain' }], ['name', 'Cup']);
+    await edit.answer(0, refused);
+    edit.commit('meta', { key: 'origin', value: 'France' });
+    await edit.answer(1, savedName);
+    edit.calls({ field: 'meta', key: 'origin', from: 'Italy', to: 'Spain' }, name);
+  });
+
+  it('H12 sends the same field again after the run ends', async () => {
+    const edit = await bothRefused();
+    edit.commit('basePrice', 2000);
+    await edit.answer(2, savedPrice);
+    edit.calls(price, name, price);
+  });
+
+  it.each(['context', 'productEdit', 'sign out', 'cashier id', 'permission'])('H13 drops the waiting name on a change of %s', async (change) => {
+    const edit = await both();
+    const replacement = { read: vi.fn<ProductEdit['read']>(), update: vi.fn<ProductEdit['update']>() };
+    switch (change) {
+      case 'context': edit.rerender({ context: { ...context } }); break;
+      case 'productEdit': edit.rerender({ productEdit: replacement }); break;
+      case 'sign out': edit.rerender({ cashier: null }); break;
+      case 'cashier id': edit.rerender({ cashier: { ...cashier, id: '2' } }); break;
+      case 'permission': edit.rerender({ cashier: { ...cashier, permissions: [] } }); break;
+    }
+    await edit.answer(0, savedPrice);
+    edit.calls(price);
+    expect(replacement.update).not.toHaveBeenCalled();
+    if (!edit.result.current) edit.rerender({});
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: priced, notice: null });
+  });
+
+  it('H14 ignores a sku committed in the new context while the old price runs', async () => {
+    const edit = await both();
+    edit.rerender({ context: { ...context } });
+    edit.commit('sku', 'CUP-1');
+    edit.calls(price);
+    await edit.answer(0, savedPrice);
+    edit.calls(price);
+  });
+
+  it('H15 still sends the waiting name for the same cashier in a new object', async () => {
+    const edit = await both();
+    edit.rerender({ cashier: { ...cashier, permissions: ['editProducts'] } });
+    await edit.answer(0, savedPrice);
+    await edit.answer(1, savedName);
+    edit.calls(price, name);
   });
 });

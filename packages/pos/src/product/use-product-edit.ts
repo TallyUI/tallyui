@@ -15,6 +15,7 @@ export interface ProductEditCell {
   phase: ProductEditPhase;
   snapshot: ProductEditSnapshot | null;
   notice: ProductEditNotice | null;
+  earlierNotices?: readonly ProductEditNotice[];
 }
 
 /** The value a commit asks for. Prices: minor units (`null` clears a sale price). Stock: a count. Manage stock: `'on'` or `'off'`. Name and status: a string. Sku and barcode: a string, or `null` to clear it. Categories: the full id list. Meta: one key and its new value (`null` deletes it). */
@@ -25,7 +26,7 @@ export interface ProductEditController {
   stateOf(target: ProductEditTarget): ProductEditCell;
   open(target: ProductEditTarget, field: ProductEditField): void;
   commit(target: ProductEditTarget, field: ProductEditField, to: ProductEditValue): void;
-  dismiss(target: ProductEditTarget): void;
+  dismiss(target: ProductEditTarget, notice?: ProductEditNotice): void;
 }
 
 export interface UseProductEditOptions {
@@ -139,16 +140,17 @@ function changeFrom(snapshot: ProductEditSnapshot, field: ProductEditField, to: 
 export function useProductEdit({ productEdit, context, cashier, targetOf }: UseProductEditOptions): ProductEditController | null {
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const latest = useRef(entries);
-  const saves = useRef(new Map<string, ProductEditChange[]>());
+  const saves = useRef(new Map<string, { changes: ProductEditChange[]; next: number }>());
+  const mayEdit = can(cashier, 'editProducts');
   const mounted = useRef(true);
   useEffect(() => {
     const queues = saves.current;
     mounted.current = true;
     return () => { mounted.current = false; queues.clear(); };
-  }, []);
+  }, [productEdit, context, cashier?.id, mayEdit]);
 
   return useMemo<ProductEditController | null>(() => {
-    if (!productEdit || !context || !can(cashier, 'editProducts')) return null;
+    if (!productEdit || !context || !mayEdit) return null;
 
     function put(key: string, entry: Entry) {
       latest.current = { ...latest.current, [key]: entry };
@@ -156,7 +158,7 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
     }
 
     async function settle(key: string, pending: Entry, failure: 'read_failed' | 'unconfirmed', run: () => Promise<ProductEditCell>,
-      save?: (change: ProductEditChange, previous: ProductEditCell) => void) {
+      save?: (change: ProductEditChange, previous: ProductEditCell) => void, previous?: ProductEditCell) {
       put(key, pending);
       let cell: ProductEditCell;
       try {
@@ -166,11 +168,14 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         cell = { phase: 'idle', snapshot: null, notice: { kind: failure, field: pending.field, ...tag, error } };
       }
       if (!mounted.current) return;
+      if (previous?.notice) {
+        if (cell.notice) cell.earlierNotices = [...(previous.earlierNotices ?? []), previous.notice];
+        else cell = { ...previous, snapshot: cell.snapshot };
+      }
       const queue = saves.current.get(key);
-      queue?.shift();
-      if (cell.phase === 'open' && queue?.length && save) return save(queue[0], cell);
+      if (cell.phase === 'open' && queue && queue.next < queue.changes.length && save) return save(queue.changes[queue.next++], cell);
       saves.current.delete(key);
-      put(key, { ...pending, ...cell });
+      put(key, { field: pending.field, ...cell });
     }
 
     return {
@@ -179,6 +184,7 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         const entry = entries[keyOf(target)];
         if (!entry) return { phase: 'idle', snapshot: null, notice: null };
         const { phase, snapshot, notice } = entry;
+        if (entry.earlierNotices) return { phase, snapshot, notice, earlierNotices: entry.earlierNotices };
         return { phase, snapshot, notice };
       },
       open(target, field) {
@@ -187,9 +193,9 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         if (entry?.phase === 'reading' || entry?.phase === 'saving') return;
 
         const notice = entry?.notice ?? null;
-        void settle(key, { phase: 'reading', snapshot: entry?.snapshot ?? null, notice, field }, 'read_failed', async () => {
+        void settle(key, { ...entry, phase: 'reading', snapshot: entry?.snapshot ?? null, notice, field }, 'read_failed', async () => {
           const snapshot = await productEdit.read(context, target);
-          return snapshot ? { phase: 'open', snapshot, notice: latest.current[key].notice } : {
+          return snapshot ? { ...latest.current[key], phase: 'open', snapshot } : {
             phase: 'idle', snapshot: null, notice: { kind: 'refused', field, code: 'not_found' },
           };
         });
@@ -201,13 +207,15 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         const change = changeFrom(entry.snapshot, field, to);
         if (!change) return;
 
-        // The first change is running. Keep only the first commit for each field or meta key.
-        const queue = saves.current.get(key) ?? [];
+        // Keep finished changes too, so each field or meta key is sent only once per run.
+        const run = saves.current.get(key);
+        if (entry.phase === 'saving' && !run) return;
+        const queue = run?.changes ?? [];
         if (queue.some((other) => other.field === field && (change.field !== 'meta' ||
           (other.field === 'meta' && other.key === change.key)))) return;
         queue.push(change);
         if (queue.length > 1) return;
-        saves.current.set(key, queue);
+        saves.current.set(key, { changes: queue, next: 1 });
         const save = (change: ProductEditChange, previous: ProductEditCell) => {
           const { field } = change;
           const tag = change.field === 'meta' ? { key: change.key } : {};
@@ -221,16 +229,19 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
               } };
             }
             const { status, snapshot } = result;
-            return { phase: 'open', snapshot, notice: status === 'saved' ? previous.notice : { kind: status, field, ...tag, snapshot } };
-          }, save);
+            return { phase: 'open', snapshot, notice: status === 'saved' ? null : { kind: status, field, ...tag, snapshot } };
+          }, save, previous);
         };
         save(change, { ...entry, notice: null });
       },
-      dismiss(target) {
+      dismiss(target, notice) {
         const key = keyOf(target);
         const entry = latest.current[key];
-        if (entry?.notice) put(key, { ...entry, notice: null });
+        if (!entry?.notice) return;
+        const { earlierNotices = [], ...rest } = entry;
+        const kept = notice ? [...earlierNotices, entry.notice].filter((item) => item !== notice) : [];
+        put(key, { ...rest, notice: kept.pop() ?? null, ...(kept.length ? { earlierNotices: kept } : {}) });
       },
     };
-  }, [entries, productEdit, context, cashier, targetOf]);
+  }, [entries, productEdit, context, mayEdit, targetOf]);
 }

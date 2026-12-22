@@ -3,7 +3,7 @@ import { ActivityIndicator, Platform, type TextInput } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { ProductEditPricesChangedError, resolvePrice, useFormatMoney, useMoneyFormat,
   type Money, type ProductEditField, type ProductEditSnapshot, type ProductTraits, type TraitContext } from '@tallyui/core';
-import type { ProductEditController, ProductEditNotice } from '@tallyui/pos';
+import type { ProductEditCell, ProductEditController, ProductEditNotice } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { moneyInputText } from '../lib/money-input';
 import { parsePrice } from '../sale/price-form';
@@ -12,6 +12,11 @@ import { Button, HStack, Switch, Text, Textarea, Toast, ToastClose, ToastDescrip
 import { ProductTitle } from './product-title';
 
 type Describe = (field: ProductEditField, snapshot: ProductEditSnapshot) => string | undefined;
+
+export function noticeFor(cell: ProductEditCell | null, field: ProductEditField, key?: string) {
+  const matches = (item: ProductEditNotice) => item.field === field && item.key === key;
+  return cell?.notice && matches(cell.notice) ? cell.notice : cell?.earlierNotices?.find(matches);
+}
 
 export function productEditNoticeText(t: ReturnType<typeof useT>, notice: ProductEditNotice, describe: Describe): string {
   switch (notice.kind) {
@@ -51,6 +56,7 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
   const display = traits.getBarcode(doc);
   const target = !edit || traits.getVariantCount(doc) > 1 ? null : edit.targetOf(doc);
   const cell = edit && target ? edit.stateOf(target) : null;
+  const notice = noticeFor(cell, 'barcode');
   const snapshot = cell?.snapshot;
   const [text, setText] = useState('');
   const [readDisplay, setReadDisplay] = useState<string | null>(null);
@@ -64,10 +70,10 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
     if (!latest.current.keepTyped) setText(snapshot?.barcode?.value ?? '');
   }, [snapshot]);
   useEffect(() => {
-    if (cell?.notice?.kind === 'refused' && cell.notice.field === 'barcode') {
+    if (notice?.kind === 'refused') {
       setText(latest.current.snapshot?.barcode?.value ?? '');
     }
-  }, [cell?.notice]);
+  }, [notice]);
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') {
       setCommitQueued(false);
@@ -83,7 +89,7 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
     else commit();
   }
   function commit() {
-    if (!edit || !target || cell?.phase !== 'open' || !snapshot?.barcode) return;
+    if (!edit || !target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !snapshot?.barcode) return;
     if (text === (snapshot.barcode.value ?? '')) return;
     const next = text.trim() === '' ? null : text.trim();
     setText(next ?? '');
@@ -105,7 +111,7 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
         if (cell.phase === 'reading' && !typedDuringRead) setReadDisplay(display ?? '');
       }} />}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
-    {cell.notice?.field === 'barcode' ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
+    {notice ? <ProductEditNoticeToast notice={notice} describe={describe} dismiss={() => cell.earlierNotices ? edit.dismiss(target, notice) : edit.dismiss(target)} /> : null}
   </VStack>;
 }
 
@@ -129,6 +135,7 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
   const target = edit.targetOf(doc);
   const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
+  const notice = noticeFor(cell, 'name');
   const name = snapshot?.name;
   const [editing, setEditing] = useState(false);
   const [height, setHeight] = useState(44);
@@ -144,7 +151,7 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
     else setText(snapshot?.name?.value ?? '');
     setError(undefined);
   }, [snapshot]);
-  useRestoreOnRefusal(cell?.notice, 'name', snapshot, () => setText(name?.value ?? ''));
+  useRestoreOnRefusal(notice, 'name', snapshot, () => setText(name?.value ?? ''));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); if (latest.current.commit()) setEditing(false); }
     if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); setEditing(false); }
@@ -166,7 +173,7 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
     else if (commit()) setEditing(false);
   }
   function commit() {
-    if (!target || cell?.phase !== 'open' || !name) return true;
+    if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !name) return true;
     const next = text.trim();
     if (!next) { setError(t('product_edit.name_required')); return false; }
     if (next !== name.value.trim()) edit.commit(target, 'name', next);
@@ -210,7 +217,7 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
       }} />}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {error ? <Text testID="product-edit-error">{error}</Text> : null}
-    {cell.notice?.field === 'name' ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
+    {notice ? <ProductEditNoticeToast notice={notice} describe={describe} dismiss={() => cell.earlierNotices ? edit.dismiss(target, notice) : edit.dismiss(target)} /> : null}
   </VStack>;
 }
 
@@ -240,6 +247,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   const target = edit.targetOf(doc);
   const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
+  const notice = noticeFor(cell, field);
   const price = snapshot?.[field];
   const [draft, setText] = useState<string>();
   const text = draft ?? (price?.amount == null ? '' : moneyInputText(price.amount, price.currency, format));
@@ -253,7 +261,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     else setText(undefined);
     setError(undefined);
   }, [snapshot, field, format]);
-  const restored = useRestoreOnRefusal(cell?.notice, field, snapshot, () => setText(undefined));
+  const restored = useRestoreOnRefusal(notice, field, snapshot, () => setText(undefined));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
     if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
@@ -266,7 +274,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     else commit();
   }
   function commit() {
-    if (!target || cell?.phase !== 'open' || !price) return;
+    if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !price) return;
     if (restored.current && draft === undefined) return;
     const amount = field === 'salePrice' && !text.trim() ? null : parsePrice(text, price.currency, format);
     if (typeof amount === 'string') setError(amount);
@@ -295,7 +303,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     </>}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {error ? <Text testID="product-edit-error">{saleErrorText(t, error)}</Text> : null}
-    {cell.notice?.field === field ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
+    {notice ? <ProductEditNoticeToast notice={notice} describe={describe} dismiss={() => cell.earlierNotices ? edit.dismiss(target, notice) : edit.dismiss(target)} /> : null}
   </VStack>;
 }
 
@@ -305,6 +313,8 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   const target = edit.targetOf(doc);
   const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
+  const notice = noticeFor(cell, 'stockOnHand');
+  const manageNotice = noticeFor(cell, 'manageStock');
   const stock = snapshot?.stockOnHand;
   const manage = snapshot?.manageStock?.value;
   const [text, setText] = useState('');
@@ -318,7 +328,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
     else setText(String(snapshot?.stockOnHand?.quantity ?? ''));
     setError(undefined);
   }, [snapshot]);
-  const restored = useRestoreOnRefusal(cell?.notice, 'stockOnHand', snapshot, () => setText(String(stock?.quantity ?? '')));
+  const restored = useRestoreOnRefusal(notice, 'stockOnHand', snapshot, () => setText(String(stock?.quantity ?? '')));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
     if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
@@ -329,7 +339,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
     else commit();
   }
   function commit() {
-    if (!target || cell?.phase !== 'open' || !stock) return;
+    if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !stock) return;
     if (restored.current && text === String(stock.quantity ?? '')) return;
     if (text.trim() === '' && stock.quantity === null) return;
     if (!/^-?\d+$/.test(text.trim())) setError(t('product_edit.whole_number'));
@@ -373,7 +383,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
         testID="product-manage-stock" accessibilityLabel={t('products_screen.manage')} />
       <Text className="text-sm font-medium text-muted-foreground">{t('products_screen.manage')}</Text>
     </HStack>
-    {target && (cell?.notice?.field === 'stockOnHand' || cell?.notice?.field === 'manageStock')
-      ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
+    {target && [notice, manageNotice].map((item) => item ?
+      <ProductEditNoticeToast key={item.field} notice={item} describe={describe} dismiss={() => cell?.earlierNotices ? edit.dismiss(target, item) : edit.dismiss(target)} /> : null)}
   </VStack>;
 }

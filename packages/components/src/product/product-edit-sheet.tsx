@@ -16,7 +16,7 @@ import { FontTextInput } from '../ui/input/font-text-input';
 import { Notice } from '../ui/notice';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Text } from '../ui/text';
-import { EditablePriceCell, EditableStockCell, productEditNoticeText } from './products-screen-edit-cells';
+import { EditablePriceCell, EditableStockCell, noticeFor, productEditNoticeText } from './products-screen-edit-cells';
 
 export interface ProductEditSheetProps {
   /** The stored product or variant document. The JSON tab shows it, and read-only rows read it through `traits`. */
@@ -129,7 +129,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
 
   const statusLabel = (value: string, fresh: ProductEditSnapshot | null = snapshot) =>
     fresh?.status?.options.find((option) => option.value === value)?.label ?? value;
-  const describe = (field: ProductEditField, fresh: ProductEditSnapshot): string | undefined => {
+  const describe = (key?: string) => (field: ProductEditField, fresh: ProductEditSnapshot): string | undefined => {
     switch (field) {
       case 'name': return fresh.name ? `“${fresh.name.value}”` : undefined;
       case 'sku': return fresh.sku ? fresh.sku.value ?? t('product_edit.no_sku') : undefined;
@@ -140,19 +140,21 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
         return ids.length ? ids.map((each) => options.find((option) => option.id === each)?.name ?? each).join(', ') : t('product_edit.no_categories');
       }
       case 'meta': {
-        if (!fresh.meta || notice?.key === undefined) return undefined;
-        return Object.hasOwn(fresh.meta.values, notice.key) ? fresh.meta.values[notice.key] : t('product_edit.no_value');
+        if (!fresh.meta || key === undefined) return undefined;
+        return Object.hasOwn(fresh.meta.values, key) ? fresh.meta.values[key] : t('product_edit.no_value');
       }
       default: return undefined;
     }
   };
   // An idle notice (read_failed, not_found, unconfirmed) leaves no snapshot to draw its row from, so it shows at the top with Read again.
-  const readNotice = phase === 'idle' && notice && !CELL_FIELDS.includes(notice.field) ? notice : null;
-  const rowNotice = (field: ProductEditField, show = true) => {
-    if (!target || !notice || notice === readNotice || notice.field !== field || !show) return null;
-    const tone = notice.kind === 'already' ? 'info' : notice.kind === 'conflict' ? 'warning' : 'bad';
-    return <Notice tone={tone} testID={id(`notice-${field}`)} title={productEditNoticeText(t, notice, describe)}
-      actions={[{ label: t('product_edit.dismiss'), testID: id(`notice-${field}-dismiss`), onPress: () => edit.dismiss(target) }]} />;
+  const notices = notice ? [...(cell.earlierNotices ?? []), notice] : [];
+  const readNotices = phase === 'idle' ? notices.filter((item) => !CELL_FIELDS.includes(item.field)) : [];
+  const rowNotice = (field: ProductEditField, key?: string) => {
+    const item = noticeFor(cell, field, key);
+    if (!target || !item || phase === 'idle') return null;
+    const tone = item.kind === 'already' ? 'info' : item.kind === 'conflict' ? 'warning' : 'bad';
+    return <Notice key={key} tone={tone} testID={id(`notice-${field}`)} title={productEditNoticeText(t, item, describe(key))}
+      actions={[{ label: t('product_edit.dismiss'), testID: id(`notice-${field}-dismiss`), onPress: () => cell.earlierNotices ? edit.dismiss(target, item) : edit.dismiss(target) }]} />;
   };
   /** A read-only catalogue row: the stored value (when the doc has one), then why it cannot be edited here. */
   const readOnly = (field: 'name' | 'sku' | 'categories' | 'status' | 'meta', value?: string) => {
@@ -276,8 +278,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
   if ((meta && writable('meta')) || snapshot?.readOnly?.meta) {
     const [state] = metaRow;
     const keys = Object.keys(state.base).sort();
-    const noticeKey = notice?.field === 'meta' ? notice.key : undefined;
-    const onLine = noticeKey !== undefined && Object.hasOwn(state.base, noticeKey);
+    const newKeyNotices = notices.filter((item) => item.field === 'meta' && (item.key === undefined || !Object.hasOwn(state.base, item.key)));
     const addField = () => {
       if (!meta) return;
       const key = add.key.trim();
@@ -303,7 +304,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
             </Button>
             {verb(`meta-${key}-save`, !unchangedTrimmed(state.draft[key] ?? '', state.base[key]), () => commit('meta', { key, value: state.draft[key] ?? '' }))}
           </View>
-          {rowNotice('meta', noticeKey === key)}
+          {rowNotice('meta', key)}
         </View>)}
         <View testID={id('meta-new')} className="gap-2">
           <View className="flex-row gap-2">
@@ -315,7 +316,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
           </View>
           {errorLine('meta-add', add.error)}
           <Verb id={id('meta-add')} label={t('product_edit.add_field')} disabled={phase !== 'open'} busy={phase === 'saving'} onPress={addField} />
-          {rowNotice('meta', !onLine)}
+          {newKeyNotices.map((item) => rowNotice('meta', item.key))}
         </View>
         {meta.locked.length ? <>
           <Button testID={id('hidden-toggle')} variant="ghost" size="sm" className="self-start px-0" accessibilityState={{ expanded: hiddenOpen }}
@@ -337,8 +338,8 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
         <DialogTitle className="flex-1">{t('product_edit.title', { name })}</DialogTitle>
         {phase === 'reading' || phase === 'saving' ? <ActivityIndicator size="small" testID={id('busy')} /> : null}
       </DialogHeader>
-      {readNotice && target ? <Notice tone="bad" testID={id('read-notice')} className="mx-4" title={productEditNoticeText(t, readNotice, describe)}
-        actions={[{ label: t('product_edit.read_again'), testID: id('read-again'), primary: true, onPress: () => edit.open(target, 'name') }]} /> : null}
+      {target && readNotices.map((item) => <Notice key={item.field + (item.key ?? '')} tone="bad" testID={id('read-notice')} className="mx-4" title={productEditNoticeText(t, item, describe(item.key))}
+        actions={[{ label: t('product_edit.read_again'), testID: id('read-again'), primary: true, onPress: () => edit.open(target, 'name') }]} />)}
       <RecordTabs testID={id('tabs')} json={doc} tabs={[{
         value: 'edit', label: t('common.edit'),
         content: <ScrollView className="flex-1" contentContainerClassName="px-4 pb-6">{rows}</ScrollView>,
