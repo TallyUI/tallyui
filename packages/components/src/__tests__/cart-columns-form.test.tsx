@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { CartColumnsForm } from '../cart/cart-columns-form';
 import type { CartColumnSettings } from '../cart/cart-columns';
 
@@ -14,6 +14,15 @@ const switches = () => screen.getAllByTestId(/^cart-columns-[a-zA-Z]+-show$/);
 const checked = (id: string) => screen.getByTestId(id).getAttribute('aria-checked');
 
 describe('CartColumnsForm', () => {
+  it('F1: On Sale under Total defaults to on and emits false when pressed', () => {
+    const onChange = show();
+    const toggle = within(screen.getByTestId('cart-columns-total')).getByTestId('cart-columns-total-onSale');
+    expect(toggle.getAttribute('aria-label')).toBe('On Sale');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenLastCalledWith({ total: { onSale: false } });
+  });
+
   it('CF1: lists the columns in the default order, with the default Show and On Sale switches', () => {
     show({});
     expect(screen.getByRole('heading').textContent).toBe('Columns');

@@ -52,6 +52,79 @@ describe('vendureStockReconcile', () => {
     ],
   };
 
+  describe('fetchForProducts', () => {
+    const fetchForProducts = vendureStockReconcile.fetchForProducts!;
+    const products = (...items: unknown[]) => new Response(JSON.stringify({ data: { products: { items } } }));
+
+    it('V1: posts the selected product ids to the admin API with auth', async () => {
+      const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(products());
+      await fetchForProducts(['p1', 'p2'], context);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [url, init] = fetch.mock.calls[0];
+      expect(url).toBe('https://vendure.test/admin-api');
+      expect(init!.method).toBe('POST');
+      expect(init!.headers).toMatchObject({ Authorization: 'Bearer t' });
+      const body = JSON.parse(init!.body as string);
+      expect(body.query).toContain('products(');
+      expect(body.variables.options).toEqual({ take: 2, filter: { id: { in: ['p1', 'p2'] } } });
+    });
+
+    it('V2: returns the same map as a full page of the selected variants', async () => {
+      const variants = doc.variants.map(({ id, stockLevels }) => ({ id, stockLevels }));
+      vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(products({ variants: variants.slice(0, 2) }, { variants: variants.slice(2) }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ data: { productVariants: { items: variants, totalItems: 3 } } })));
+      const stock = await fetchForProducts(['p1', 'p2'], context);
+      const full = await vendureStockReconcile.fetchPages(context)[Symbol.asyncIterator]().next();
+      expect(stock).toEqual(full.value);
+    });
+
+    it('V3: skips products with missing or empty variants and products Vendure omits', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(products({}, { variants: [] }));
+      expect(await fetchForProducts(['p1', 'p2', 'missing'], context)).toEqual(new Map());
+    });
+
+    const ids = Array.from({ length: 101 }, (_, i) => `p${i + 1}`);
+
+    it('V4: splits 101 ids in order and merges both results', async () => {
+      const [first, last] = doc.variants;
+      const fetch = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(products({ variants: [first] }))
+        .mockResolvedValueOnce(products({ variants: [last] }));
+      const stock = await fetchForProducts(ids, context);
+      const options = fetch.mock.calls.map(([, init]) => JSON.parse(init!.body as string).variables.options);
+      expect(options).toEqual([
+        { take: 100, filter: { id: { in: ids.slice(0, 100) } } },
+        { take: 1, filter: { id: { in: ['p101'] } } },
+      ]);
+      expect(stock).toEqual(new Map([[first.id, first.stockLevels], [last.id, last.stockLevels]]));
+    });
+
+    it('V5: returns an empty map without a request for an empty list', async () => {
+      const fetch = vi.spyOn(globalThis, 'fetch');
+      expect(await fetchForProducts([], context)).toEqual(new Map());
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('V6: rejects when the second request returns a GraphQL error', async () => {
+      vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(products({ variants: doc.variants }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ errors: [{ message: 'Forbidden' }] })));
+      await expect(fetchForProducts(ids, context)).rejects.toThrow('Vendure GraphQL error: Forbidden');
+    });
+
+    it('V7: overlays only the variant whose count changed', async () => {
+      const stockLevels = [level(9)];
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(products({ variants: [
+        doc.variants[0], { id: doc.variants[1].id, stockLevels }, doc.variants[2],
+      ] }));
+      const stock = await fetchForProducts([doc.id], context);
+      expect(vendureStockReconcile.overlay(doc, stock)).toEqual({
+        variants: [doc.variants[0], { ...doc.variants[1], stockLevels }, doc.variants[2]],
+      });
+    });
+  });
+
   it('replaces only the changed variant stockLevels', () => {
     const stock = new Map<string, unknown>([['v1', [level(5, 1)]], ['v2', [level(3, 2)]]]);
     const overlay = vendureStockReconcile.overlay(doc, stock);
