@@ -45,7 +45,7 @@ export interface ChargeFormProps {
   virtual?: boolean;
   /** On the custom kind, shows v2's "+ Downloadable" add-row. */
   downloadable?: boolean;
-  /** Shows the amount-unit toggle (currency symbol or %) on the fee kind, as v2's AmountUnitToggle; in `layout="dialog"` the symbol is then on the toggle only. */
+  /** Shows the amount-unit toggle (currency symbol or %) on the fee kind, as v2's AmountUnitToggle. Dialogs show units only on this toggle. */
   allowPercent?: boolean;
   /** The store's tax mode. Given, the fee and shipping kinds show the "Amount Includes Tax" switch (not on a percent fee), which starts at this
    * value (Desk Q4: default = store tax mode, ADR-075). */
@@ -190,16 +190,16 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
         </SelectContent>
       </Select>
     ) : null;
-  const amountLabel = <Label nativeID={AMOUNT_LABEL_ID} className={keyClass}>{t('common.amount')}</Label>;
-  // v2's Add Fee amount box: with the unit toggle beside it, the box has no symbol of its own, right-aligned digits and a zero placeholder.
-  const symbolOnToggle = dialog && showUnit;
+  const amountName = dialog && kind === 'custom' ? t('common.price') : t('common.amount');
+  const amountLabel = <Label nativeID={AMOUNT_LABEL_ID} className={keyClass}>{amountName}</Label>;
+  // All v2 dialogs show right-aligned digits and a zero placeholder without a symbol in the box.
   const amountField = (
     <View className={`flex-row items-center rounded-md border border-border ${dialog ? 'bg-card' : 'bg-background'}${dialog ? ' flex-1 min-w-0 min-h-11' : ''}`}>
-      {symbolOnToggle ? null
+      {dialog ? null
         : <Text testID="charge-form-currency" className="pl-3 text-muted-foreground">{percentMode ? '%' : currencySymbol(currency)}</Text>}
-      <FontTextInput accessibilityLabelledBy={AMOUNT_LABEL_ID} accessibilityLabel={t('common.amount')} value={text} onChangeText={setText} onSubmitEditing={apply}
-        {...(symbolOnToggle ? { placeholder: moneyInputText(0, currency, format), placeholderTextColorClassName: 'accent-muted-foreground' } : {})}
-        inputMode="decimal" className={`min-w-0 flex-1 px-3 py-2 text-foreground${symbolOnToggle ? ' text-right' : ''}`} />
+      <FontTextInput accessibilityLabelledBy={AMOUNT_LABEL_ID} accessibilityLabel={amountName} value={text} onChangeText={setText} onSubmitEditing={apply}
+        {...(dialog ? { placeholder: moneyInputText(0, currency, format), placeholderTextColorClassName: 'accent-muted-foreground' } : {})}
+        inputMode="decimal" className={`min-w-0 flex-1 px-3 py-2 text-foreground${dialog ? ' text-right' : ''}`} />
     </View>
   );
   // v2's AmountUnitToggle (amount-unit-toggle.tsx): the currency symbol or %, on Add Fee only. In the dialog it is v2's
