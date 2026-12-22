@@ -41,7 +41,9 @@ Pass `footer` to give the sheet v2's foot: your actions at the start and Close a
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `doc` | `unknown` | Required | The stored product or variant. Read-only rows read it through `traits`, and the JSON tab shows it. |
+| `doc` | `unknown` | Required | The product or variant document. Read-only rows read it through `traits`. The JSON tab shows it by default. |
+| `json` | `unknown` | `doc` | What the JSON tab shows, such as a variant's own record. If omitted or `undefined`, the tab shows `doc`. |
+| `copyText` | `JsonTreeProps['copyText']` | - | Pass your app's clipboard function to enable copy buttons in the JSON tab. Without it, the tab has no copy buttons. |
 | `edit` | `ProductEditController` | Required | From `useProductEdit`. When `edit.targetOf(doc)` is `null` every row is read-only. |
 | `traits` | `ProductTraits` | Required | The connector's product traits. |
 | `open` | `boolean` | Required | Whether the sheet is shown. |
