@@ -19,6 +19,9 @@ const fr = { fr: {
   'printer_form.find_printers': 'Rechercher des imprimantes',
   'printer_form.no_printers_found': 'Aucune imprimante trouvée',
   'printer_form.found_label': '{name} – {address}',
+  'printer_form.found_label_with_endpoint': '{name} – {address} ({endpoint})',
+  'printer_form.web_endpoint': 'Point de terminaison pour l’impression web',
+  'printer_form.web_endpoint_will_use': 'L’impression web utilisera {url}',
   'printer_form.port': 'Port (fr)',
   'printer_form.printer_language': 'Langage de l’imprimante',
   'printer_form.receipt_language': 'Langue du reçu',
@@ -152,6 +155,20 @@ describe('PrinterForm catalogue copy', () => {
     press('discover');
     const row = await screen.findByTestId('printer-form-found-0');
     expect(row.getAttribute('aria-label')).toBe('Front – 10.0.0.7');
+  });
+
+  it('translates the web endpoint title, found printer line and accessible name', async () => {
+    setup({
+      onDiscover: async () => [{ name: 'Front', address: '10.0.0.7' }],
+      webEndpoint: ({ address }) => ({ url: `https://${address}`, explanation: 'HTTPS requis' }),
+    });
+    validFields();
+    expect(screen.getByText('Point de terminaison pour l’impression web')).toBeTruthy();
+    expect(screen.getByTestId('printer-form-endpoint-explanation').textContent).toBe('HTTPS requis');
+    press('discover');
+    const row = await screen.findByTestId('printer-form-found-0');
+    expect(within(row).getByText('L’impression web utilisera https://10.0.0.7')).toBeTruthy();
+    expect(row.getAttribute('aria-label')).toBe('Front – 10.0.0.7 (L’impression web utilisera https://10.0.0.7)');
   });
 
   it('translates discovery failures and clears them on a new search', async () => {

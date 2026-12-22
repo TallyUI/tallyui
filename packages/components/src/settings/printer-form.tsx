@@ -53,6 +53,7 @@ function FormSelect({ id, label, options, value, placeholder, onChange }: {
 export type PrinterConnection = PrinterProfile['connectionType'];
 /** A printer the host found for a connection; choosing it fills the form. */
 export interface DiscoveredPrinter { name: string; address: string; vendor?: PrinterProfile['vendor']; port?: number }
+export interface PrinterWebEndpoint { url: string; explanation?: string }
 
 /** Connection choices in the order they are drawn, whatever order the app passes; Network and Print Dialog stay first. */
 const CONNECTION_LABELS = [['network', 'printer_form.connection_network'], ['system', 'printer_form.connection_system'], ['bluetooth', 'printer_form.connection_bluetooth'], ['usb', 'printer_form.connection_usb']] as const;
@@ -78,6 +79,10 @@ export interface PrinterFormProps {
   connections?: readonly PrinterConnection[];
   /** Given, Find Printers searches the chosen connection; called synchronously in the press so Web Bluetooth and WebUSB see the gesture. */
   onDiscover?: (connection: Exclude<PrinterConnection, 'system'>) => Promise<readonly DiscoveredPrinter[]>;
+  /** Called while drawing network printers, so it must be quick and have no side effects. The host supplies its own already translated explanation. */
+  webEndpoint?: (printer: {
+    vendor: NonNullable<PrinterProfile['vendor']>; address: string; port?: number;
+  }) => PrinterWebEndpoint | undefined;
   /** Defaults to inline. In dialog mode the host caps the dialog's height and must not wrap the form in its own ScrollView. */
   layout?: 'inline' | 'dialog';
   className?: string;
@@ -85,7 +90,7 @@ export interface PrinterFormProps {
 
 export function PrinterForm({
   printer, onSave, onCancel, onTest, testLoading = false, onOpenDrawer, drawerLoading = false,
-  connections = DEFAULT_CONNECTIONS, onDiscover, layout = 'inline', className,
+  connections = DEFAULT_CONNECTIONS, onDiscover, webEndpoint, layout = 'inline', className,
 }: PrinterFormProps): JSX.Element {
   const t = useT();
   const offered = CONNECTION_LABELS.filter(([kind]) => connections.includes(kind) || printer?.connectionType === kind);
@@ -166,6 +171,11 @@ export function PrinterForm({
     setFound(null);
   };
 
+  const portNumber = Number(port);
+  const endpointPort = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535 ? portNumber : undefined;
+  const endpoint = connectionType === 'network' && address.trim()
+    ? webEndpoint?.({ vendor, address: address.trim(), port: endpointPort }) : undefined;
+
   const fields = (
     <>
       <View testID="printer-form-row-name" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('common.name')}</Text>
@@ -203,6 +213,15 @@ export function PrinterForm({
               </View>
             )}
           </View>
+          {endpoint && (
+            <View testID="printer-form-endpoint" className="min-w-0 bg-muted/50 gap-0.5 rounded-md p-2">
+              <Text className="text-muted-foreground text-xs font-medium">{t('printer_form.web_endpoint')}</Text>
+              <Text className="min-w-0 wrap-anywhere text-xs">{endpoint.url}</Text>
+              {endpoint.explanation && (
+                <Text testID="printer-form-endpoint-explanation" className="text-muted-foreground text-xs">{endpoint.explanation}</Text>
+              )}
+            </View>
+          )}
           {onDiscover && (
             <Button variant="outline" size="sm" testID="printer-form-discover" className="self-start" onPress={discover}
               disabled={searchingKind === connectionType} aria-busy={searchingKind === connectionType}>
@@ -215,13 +234,21 @@ export function PrinterForm({
           )}
           {found !== null && found.length > 0 && (
             <View testID="printer-form-found" className="gap-1">
-              {found.map((result, index) => (
-                <ListRow key={index} size="sm" testID={`printer-form-found-${index}`}
-                  accessibilityLabel={t('printer_form.found_label', { name: result.name, address: result.address })} onPress={() => choose(result)}>
-                  <Text>{result.name}</Text>
-                  <Text className="text-sm text-muted-foreground">{result.address}</Text>
-                </ListRow>
-              ))}
+              {found.map((result, index) => {
+                const foundEndpoint = connectionType === 'network' && result.address.trim()
+                  ? webEndpoint?.({ vendor: result.vendor ?? vendor, address: result.address.trim(), port: result.port ?? endpointPort }) : undefined;
+                const line = foundEndpoint ? t('printer_form.web_endpoint_will_use', { url: foundEndpoint.url }) : undefined;
+                const label = { name: result.name, address: result.address };
+                return (
+                  <ListRow key={index} size="sm" testID={`printer-form-found-${index}`}
+                    accessibilityLabel={line ? t('printer_form.found_label_with_endpoint', { ...label, endpoint: line }) : t('printer_form.found_label', label)}
+                    onPress={() => choose(result)}>
+                    <Text>{result.name}</Text>
+                    <Text className="text-sm text-muted-foreground">{result.address}</Text>
+                    {line && <Text testID={`printer-form-found-${index}-endpoint`} className="min-w-0 wrap-anywhere text-muted-foreground text-xs">{line}</Text>}
+                  </ListRow>
+                );
+              })}
             </View>
           )}
         </View>
