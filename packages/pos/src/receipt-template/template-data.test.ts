@@ -46,6 +46,11 @@ it('formats the date with the requested locale, the device fallback or a custom 
   expect(receiptTemplateData(receipt, { locale: 'fr_FR', formatDate: (iso) => iso }).order.date).toBe(receipt.header.date);
 });
 
+it('Cod title T1 labels the payment exactly as printed', () => {
+  const data = receiptTemplateData(withPayments([{ method: 'Cash on delivery', amountMinor: 1000 }]));
+  expect(data.payments.map((p) => p.method)).toStrictEqual(['Cash on delivery']);
+});
+
 it('TD-G2a: cash and external legs are Cash and Card terminal, even with a methodTitle', () => {
   const data = receiptTemplateData(withPayments([
     { method: 'cash', amountMinor: 1, methodTitle: 'Notes' }, { method: 'external', amountMinor: 1, methodTitle: 'Reader' },

@@ -56,7 +56,9 @@ export interface StoreOrderPayment {
   method: string;
   /** The store's name for it, e.g. "Cash". */
   title?: string;
-  /** Set only when the method is one the till itself takes. */
+  /** Set only with `title` when the receipt uses that title while `kind` tells the till how to count the payment. */
+  printTitle?: true;
+  /** Set when the till counts the method as one of its own kinds. */
   kind?: PaymentMethodKind;
   amountMinor: number;
 }
