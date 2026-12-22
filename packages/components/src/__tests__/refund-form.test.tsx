@@ -6,7 +6,7 @@ import { refundTaxOf } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps, type RefundFormValue } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
-import { renderedClasses } from './fiber';
+import { ownClassName, renderedClasses } from './fiber';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
@@ -115,21 +115,36 @@ describe('refunds when live line totals shrink on return', () => {
   });
 });
 
+// D2: the line amount starts at zero and follows the selected quantity.
 it("shows each line's refundable quantity and clamps the stepper at it", () => {
   const { rerender, props } = renderForm();
   expect(screen.getByTestId('refund-remaining-line-a').textContent).toBe('2');
   expect(screen.getByTestId('refund-remaining-line-b').textContent).toBe('1');
+  expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe('0.00');
   plus('line-a');
+  expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe('4.00');
   plus('line-a');
   plus('line-a');
   const stepped = () => within(screen.getByTestId('refund-qty-line-a')).queryByText(/^\d+$/)?.textContent;
   expect(stepped()).toBe('2');
-  expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe(eur(800));
+  expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe('8.00');
   expect(screen.getByTestId('refund-total').textContent).toBe(eur(800));
   rerender(<RefundForm {...props} refunds={[{ lines: [{ orderLineId: 'line-a', quantity: 2 }] }]} />);
   expect(stepped()).toBe('1');
   expect(screen.getByTestId('refund-remaining-line-a').textContent).toBe('1');
-  expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe(eur(400));
+  expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe('4.00');
+});
+
+it('D3: shows the ready quote line amount as a plain decimal', () => {
+  const onSelectionChange = vi.fn<NonNullable<RefundFormProps['onSelectionChange']>>();
+  const { props, rerender } = renderForm({ onSelectionChange });
+  plus('line-a');
+  const { selectionKey } = onSelectionChange.mock.lastCall![0];
+  rerender(<RefundForm {...props} quote={{
+    selectionKey, status: 'ready', totalMinor: 117,
+    lines: [{ orderLineId: 'line-a', quantity: 1, netMinor: 99, taxMinor: 18, stockOnly: false }],
+  }} />);
+  expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe('1.17');
 });
 
 it('TOGGLE-ARIA-PRESSED: refund destination switches from the original method to cash', () => {
@@ -319,6 +334,30 @@ it('caps shipping at what is refundable and hides it when there is none', () => 
   expect(screen.getByTestId('refund-invalid').textContent).toBe(`Shipping can be at most ${eur(500)}.`);
 });
 
+it('D6: adjustment and shipping placeholders use the currency places and store separator', () => {
+  const { props, rerender } = renderForm({ refundableShippingMinor: 500 });
+  for (const [currency, format, placeholder] of [
+    ['EUR', undefined, '0.00'],
+    ['EUR', { decimalSeparator: ',', thousandSeparator: '.' }, '0,00'],
+    ['JPY', undefined, '0'],
+  ] as const) {
+    rerender(<MoneyFormatProvider format={format}>
+      <RefundForm {...props} currency={currency} />
+    </MoneyFormatProvider>);
+    for (const id of ['refund-adjustment', 'refund-shipping']) {
+      expect(screen.getByTestId(id).getAttribute('placeholder')).toBe(placeholder);
+    }
+  }
+});
+
+it('D7: adjustment and shipping inputs align their text to the right', () => {
+  renderForm({ refundableShippingMinor: 500 });
+  for (const id of ['refund-adjustment', 'refund-shipping']) {
+    expect(ownClassName(screen.getByTestId(id)).split(/\s+/)).toContain('text-right');
+  }
+});
+
+// D8: totals, submit and confirmation retain the currency symbol.
 it('L1 enables a valid online cash refund and names the amount', () => {
   render(<MoneyFormatProvider locale="en-US">
     <RefundForm {...fixture} online onConfirm={vi.fn()} onCancel={vi.fn()} />
@@ -327,7 +366,12 @@ it('L1 enables a valid online cash refund and names the amount', () => {
   fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
   const submit = screen.getByTestId('refund-submit') as HTMLButtonElement;
   expect(submit.disabled).toBe(false);
+  expect(screen.getByTestId('refund-order-total').textContent).toBe('€18.00');
+  expect(screen.getByTestId('refund-previously-refunded').textContent).toBe('-€4.00');
+  expect(screen.getByTestId('refund-total').textContent).toBe('€6.00');
   expect(submit.textContent).toBe('Refund €6.00 in cash');
+  fireEvent.click(submit);
+  expect(screen.getByTestId('refund-confirm-text').textContent).toBe('Refund €6.00 for Order #1042?');
 });
 
 it.each([
@@ -1111,34 +1155,48 @@ describe('Price column', () => {
   const price = (id: string) => screen.getByTestId(`refund-line-price-${id}`).textContent;
   const one = (line: RefundFormProps['lines'][number]) => renderForm({ lines: [line], refunds: [], refundedMinor: 0 });
 
+  // D1: plain EUR unit price.
   it('P1: line-a shows its unit price with tax, (1000 + 200) / 3', () => {
     renderForm();
-    expect(price('line-a')).toBe(eur(400));
+    expect(price('line-a')).toBe('4.00');
+  });
+
+  it('D4: JPY unit prices have no grouping or decimal places', () => {
+    renderForm({ currency: 'JPY', lines: [{ ...fixture.lines[0]!, quantity: 1 }], refunds: [], refundedMinor: 0 });
+    expect(price('line-a')).toBe('1200');
+  });
+
+  it('D5: unit prices use the store decimal separator without grouping', () => {
+    const { props, rerender } = one({ id: 'd5', name: 'Cap', quantity: 1, totalMinor: 123450, taxMinor: 0 });
+    rerender(<MoneyFormatProvider format={{ decimalSeparator: ',', thousandSeparator: '.' }}>
+      <RefundForm {...props} />
+    </MoneyFormatProvider>);
+    expect(price('d5')).toBe('1234,50');
   });
 
   it('P2: line-b shows its unit price with tax, (500 + 100) / 1', () => {
     renderForm();
-    expect(price('line-b')).toBe(eur(600));
+    expect(price('line-b')).toBe('6.00');
   });
 
   it('P3: 1000 / 3 = 333.33 rounds down', () => {
     one({ id: 'p3', name: 'Cap', quantity: 3, totalMinor: 1000, taxMinor: 0 });
-    expect(price('p3')).toBe(eur(333));
+    expect(price('p3')).toBe('3.33');
   });
 
   it('P4: 1001 / 2 = 500.5 rounds half up', () => {
     one({ id: 'p4', name: 'Cap', quantity: 2, totalMinor: 1001, taxMinor: 0 });
-    expect(price('p4')).toBe(eur(501));
+    expect(price('p4')).toBe('5.01');
   });
 
   it('P5: sold figures win when the live total shrank, (1000 + 200) / 3', () => {
     one({ id: 'p5', name: 'Cap', quantity: 3, totalMinor: 400, taxMinor: 80, soldTotalMinor: 1000, soldTaxMinor: 200 });
-    expect(price('p5')).toBe(eur(400));
+    expect(price('p5')).toBe('4.00');
   });
 
   it('P6: a zero-quantity line shows 0 and does not throw', () => {
     one({ id: 'p6', name: 'Cap', quantity: 0, totalMinor: 0, taxMinor: 0 });
-    expect(price('p6')).toBe(eur(0));
+    expect(price('p6')).toBe('0.00');
   });
 
   it('P7: the column changes neither the payload nor the refund total', async () => {
@@ -1224,7 +1282,7 @@ describe('unrounded basis', () => {
   it("without the prop prices the first unit at today's figure", async () => {
     const { onConfirm } = renderForm(order);
     plus('a');
-    expect(screen.getByTestId('refund-line-amount-a').textContent).toBe(eur(118));
+    expect(screen.getByTestId('refund-line-amount-a').textContent).toBe('1.18');
     expect(screen.getByTestId('refund-total').textContent).toBe(eur(118));
     fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
     fireEvent.click(screen.getByTestId('refund-submit'));
@@ -1238,7 +1296,7 @@ describe('unrounded basis', () => {
   it('with the prop prices the first unit under the unrounded floor', async () => {
     const { onConfirm } = renderForm({ ...order, unroundedBasis: basis });
     plus('a');
-    expect(screen.getByTestId('refund-line-amount-a').textContent).toBe(eur(117));
+    expect(screen.getByTestId('refund-line-amount-a').textContent).toBe('1.17');
     expect(screen.getByTestId('refund-total').textContent).toBe(eur(117));
     fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
     fireEvent.click(screen.getByTestId('refund-submit'));
