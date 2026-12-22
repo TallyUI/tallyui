@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within, type RenderOptions } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within, type RenderOptions } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
@@ -373,6 +373,43 @@ describe('input sources', () => {
 
   const U = '0000ffe0-0000-1000-8000-00805f9b34fb';
 
+  it('Scanner close S1', () => {
+    render(settings({ ...sources(), controls: { hid: control(true), serial: control(true) }, onAddProfile: vi.fn(), onOpenGuide: vi.fn() }));
+    click('scanner-advanced-trigger');
+    const sheet = within(screen.getByTestId('scanner-advanced-content'));
+    expect(sheet.getByTestId('scanner-advanced-content-close')).toBeTruthy();
+    const close = sheet.getByTestId('scanner-advanced-content-footer-close');
+    expect(close.getAttribute('role')).toBe('button');
+    expect(close.textContent).toBe('Close');
+    const guide = sheet.getByTestId('bluetooth-service-class-id-docs-link');
+    expect(guide.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('Scanner close S2', async () => {
+    render(settings(sources()));
+    click('scanner-advanced-trigger');
+    click('scanner-advanced-content-footer-close');
+    await waitFor(() => expect(screen.queryByTestId('scanner-advanced-content')).toBeNull());
+  });
+
+  it('Scanner close S3', async () => {
+    render(settings({ ...sources(), controls: { hid: control(false), serial: control(true) }, onAddProfile: vi.fn() }));
+    click('scanner-advanced-trigger');
+    const input = screen.getByTestId('bluetooth-service-class-id-input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: U } });
+    expect(input.value).toBe(U);
+    click('scanner-advanced-content-footer-close');
+    await waitFor(() => expect(screen.queryByTestId('scanner-advanced-content')).toBeNull());
+    click('scanner-advanced-trigger');
+    expect((screen.getByTestId('bluetooth-service-class-id-input') as HTMLInputElement).value).toBe('');
+  });
+
+  it('Scanner close S4', () => {
+    render(<I18nProvider locale="fr" resources={{ fr: { 'common.close': 'Fermer' } }}>{settings(sources())}</I18nProvider>);
+    click('scanner-advanced-trigger');
+    expect(text('scanner-advanced-content-footer-close')).toBe('Fermer');
+  });
+
   it('IS10: hides the UUID field without the add callback or serial availability', () => {
     const view = render(settings({ ...sources(), controls: { hid: control(true), serial: control(true) } }));
     click('scanner-advanced-trigger');
@@ -439,7 +476,7 @@ describe('input sources', () => {
     fireEvent.change(screen.getByTestId('bluetooth-service-class-id-input'), { target: { value: 'abc' } });
     click('bluetooth-service-class-id-add');
     expect(text('bluetooth-service-class-id-error')).toBe('Enter a full 128-bit UUID in 8-4-4-4-12 format.');
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    click('scanner-advanced-content-close');
     click('scanner-advanced-trigger');
     expect(screen.queryByTestId('bluetooth-service-class-id-error')).toBeNull();
     expect((screen.getByTestId('bluetooth-service-class-id-input') as HTMLInputElement).value).toBe('');

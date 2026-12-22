@@ -28,7 +28,8 @@ export interface SwitchConfirmProps {
   /** Cashier switch: renders "Print hand-over slip", which calls this. */
   onPrintHandover?: () => void;
   /** `'stack'` (default): full-width buttons. `'footer'`: WCPOS v2's `AlertDialogFooter`, a column on a phone
-   * (primary, alternative, Cancel) and from `sm` up a row aligned to the end (Cancel, alternative, primary). */
+   * (primary, alternative, Cancel) and from `sm` up a row aligned to the end (Cancel, alternative, primary).
+   * The footer layout caps the dialog at 420 px wide with 16 px padding and 44 px high buttons. */
   layout?: 'stack' | 'footer';
 }
 
@@ -73,29 +74,30 @@ export function SwitchConfirm({
       ? t('switch_confirm.partly_paid') : t(WARNING_KEYS[w.code], { count: 'count' in w ? w.count : 0 }) }],
   );
   const closeFirst = kind === 'signOut' && warnings.sessionOpen && !!onCloseRegister;
+  const buttonClass = layout === 'footer' ? 'h-11' : 'min-h-14';
   const confirmButton = (
-    <Button testID="switch-confirm-confirm" variant={closeFirst ? 'outline' : 'default'} className="min-h-14" onPress={onConfirm}>
+    <Button testID="switch-confirm-confirm" variant={closeFirst ? 'outline' : 'default'} className={buttonClass} onPress={onConfirm}>
       <Text>{confirm}</Text>
     </Button>
   );
   const closeButton = closeFirst && (
-    <Button testID="switch-confirm-close-register" className="min-h-14" onPress={onCloseRegister}>
+    <Button testID="switch-confirm-close-register" className={buttonClass} onPress={onCloseRegister}>
       <Text>{t('common.close_register')}</Text>
     </Button>
   );
   const handoverButton = kind === 'cashier' && !!onPrintHandover && (
-    <Button testID="switch-confirm-handover" variant="outline" className="min-h-14" onPress={onPrintHandover}>
+    <Button testID="switch-confirm-handover" variant="outline" className={buttonClass} onPress={onPrintHandover}>
       <Text>{t('switch_confirm.print_handover')}</Text>
     </Button>
   );
   const cancelButton = (
-    <Button testID="switch-confirm-cancel" variant={layout === 'footer' ? 'outline' : 'ghost'} className="min-h-14" onPress={onCancel}>
+    <Button testID="switch-confirm-cancel" variant={layout === 'footer' ? 'outline' : 'ghost'} className={buttonClass} onPress={onCancel}>
       <Text>{t('common.cancel')}</Text>
     </Button>
   );
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
-      <DialogContent testID="switch-confirm">
+      <DialogContent testID="switch-confirm" className={layout === 'footer' ? 'max-w-[420px] p-4' : undefined}>
         <DialogTitle testID="switch-confirm-title">{title}</DialogTitle>
         {(layout === 'stack' || !!description || lines.length > 0) && (
           <DialogBody testID="switch-confirm-body">

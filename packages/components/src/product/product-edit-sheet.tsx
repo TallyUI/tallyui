@@ -7,6 +7,7 @@ import type { ProductEditField, ProductEditSnapshot, ProductTraits, TraitContext
 import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { draws } from '../lib/draws';
+import { useIsPhone } from '../lib/use-is-phone';
 import { RecordTabs } from '../record/record-tabs';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -73,13 +74,6 @@ function useRowState<T>(value: T, same: (a: T, b: T) => boolean, follow: (draft:
 }
 const followClean = <T,>(unchanged: (draft: T, base: T) => boolean) => (draft: T, base: T, value: T) => (unchanged(draft, base) ? value : draft);
 
-function Row({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return <View testID={id} role="group" accessibilityLabel={title} className="gap-2 border-b border-border py-3">
-    <Text className="text-sm font-medium text-muted-foreground">{title}</Text>
-    {children}
-  </View>;
-}
-
 function Verb({ id, label, disabled, busy, onPress }: { id: string; label: string; disabled: boolean; busy: boolean; onPress: () => void }) {
   return <Button testID={id} variant="outline" size="sm" className="self-end" disabled={disabled}
     accessibilityState={{ disabled, busy }} onPress={onPress}>
@@ -89,6 +83,7 @@ function Verb({ id, label, disabled, busy, onPress }: { id: string; label: strin
 
 export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, taxClasses, footer, testID = 'product-edit-sheet' }: ProductEditSheetProps): JSX.Element {
   const t = useT();
+  const phone = useIsPhone();
   const target = edit.targetOf(doc);
   const cell = target ? edit.stateOf(target) : IDLE;
   const { phase, notice } = cell;
@@ -169,10 +164,22 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
   const writable = (field: 'name' | 'sku' | 'categories' | 'status' | 'meta') => live && !!snapshot?.[field];
 
   const rows: ReactNode[] = [];
+  function row(key: string, title: string, children: ReactNode) {
+    const input = key === 'basePrice' || key === 'salePrice' || key === 'stock'
+      ? target && (phase !== 'open' || snapshot?.[key === 'stock' ? 'stockOnHand' : key])
+      : (key === 'name' || key === 'sku' || key === 'status' || key === 'meta') && writable(key);
+    const label = <Text className={phone ? 'text-sm font-medium text-muted-foreground' : 'wrap-anywhere text-sm font-medium text-muted-foreground'}>{title}</Text>;
+    rows.push(<View key={key} testID={id(`row-${key}`)} role="group" accessibilityLabel={title}
+      className={phone ? 'gap-2 border-b border-border py-3' : 'flex-row items-start gap-3 border-b border-border py-3'}>
+      <View className={phone ? '' : input ? 'w-32 shrink-0 pt-2.5' : 'w-32 shrink-0'}>{label}</View>
+      <View className={phone ? 'gap-2' : 'flex-1 min-w-0 gap-2'}>{children}</View>
+    </View>);
+  }
+
   const variant = target?.variantId !== undefined;
   if (!variant) {
     const [state] = nameRow;
-    rows.push(<Row key="name" id={id('row-name')} title={t('common.name')}>
+    row('name', t('common.name'), <>
       {writable('name') ? <>
         <FontTextInput testID={id('input-name')} accessibilityLabel={t('common.name')} className={INPUT} value={state.draft}
           onChangeText={(text) => setDraft(nameRow, text)} />
@@ -183,31 +190,31 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
         })}
       </> : readOnly('name', name)}
       {rowNotice('name')}
-    </Row>);
+    </>);
   }
-  rows.push(<Row key="basePrice" id={id('row-basePrice')} title={t('common.regular_price')}>
+  row('basePrice', t('common.regular_price'),
     <EditablePriceCell doc={doc} field="basePrice" edit={edit} traits={traits} context={context} currencySymbol={currencySymbol} />
-  </Row>);
+  );
   if (traits.salePrices !== false) {
-    rows.push(<Row key="salePrice" id={id('row-salePrice')} title={t('product_edit.sale_price')}>
+    row('salePrice', t('product_edit.sale_price'),
       <EditablePriceCell doc={doc} field="salePrice" edit={edit} traits={traits} context={context} currencySymbol={currencySymbol} />
-    </Row>);
+    );
   }
   const [sku] = skuRow;
-  rows.push(<Row key="sku" id={id('row-sku')} title={t('common.sku')}>
+  row('sku', t('common.sku'), <>
     {writable('sku') ? <>
       <FontTextInput testID={id('input-sku')} accessibilityLabel={t('common.sku')} className={INPUT} value={sku.draft}
         onChangeText={(text) => setDraft(skuRow, text)} />
       {verb('save-sku', sku.draft !== sku.base, () => commit('sku', sku.draft.trim() === '' ? null : sku.draft.trim()))}
     </> : readOnly('sku', traits.getSku(doc) || '—')}
     {rowNotice('sku')}
-  </Row>);
-  rows.push(<Row key="barcode" id={id('row-barcode')} title={t('common.barcode')}>
+  </>);
+  row('barcode', t('common.barcode'),
     <Text testID={id('readonly-barcode')} className="text-sm text-foreground">{traits.getBarcode(doc) || '—'}</Text>
-  </Row>);
-  rows.push(<Row key="stock" id={id('row-stock')} title={t('common.stock')}>
+  );
+  row('stock', t('common.stock'),
     <EditableStockCell doc={doc} edit={edit} traits={traits} />
-  </Row>);
+  );
   const notTaxable = traits.getTaxStatus?.(doc, target?.variantId) === 'none';
   let taxClass: string | undefined | null;
   try {
@@ -216,15 +223,15 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
     // A connector may throw on an unresolved class (Medusa's incomplete override index); this sheet is display only.
     taxClass = null;
   }
-  rows.push(<Row key="tax" id={id('row-tax')} title={t('product_edit.tax')}>
+  row('tax', t('product_edit.tax'),
     <Text testID={id('readonly-tax')} className="text-sm text-foreground">
       {taxClass === null ? t('product_edit.tax_unknown') : notTaxable ? t('product_edit.not_taxable') : taxClass ? taxClasses?.find((entry) => entry.id === taxClass)?.label || taxClass : t('product_edit.standard')}
     </Text>
-  </Row>);
+  );
   if (!variant) {
     const [state] = categoriesRow;
     const categories = snapshot?.categories;
-    rows.push(<Row key="categories" id={id('row-categories')} title={categories?.label ?? t('common.categories')}>
+    row('categories', categories?.label ?? t('common.categories'), <>
       {categories && writable('categories') ? <>
         {categories.options.map((option) => <View key={option.id} className="flex-row items-center gap-3">
           <Checkbox testID={id(`category-${option.id}`)} accessibilityLabel={option.name} checked={state.draft.includes(option.id)}
@@ -235,13 +242,13 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
           commit('categories', categories.options.filter((option) => state.draft.includes(option.id)).map((option) => option.id)))}
       </> : readOnly('categories', traits.getCategoryNames(doc).join(', ') || '—')}
       {rowNotice('categories')}
-    </Row>);
+    </>);
   }
   const status = snapshot?.status;
   if ((status && writable('status')) || snapshot?.readOnly?.status) {
     const [state] = statusRow;
     const leaves = (value: string) => !!status?.options.find((option) => option.value === value)?.leavesTill;
-    rows.push(<Row key="status" id={id('row-status')} title={t('product_edit.status')}>
+    row('status', t('product_edit.status'), <>
       {status && writable('status') ? <>
         <Select value={{ value: state.draft, label: statusLabel(state.draft) }} onValueChange={(option) => { if (option) setDraft(statusRow, option.value); }}>
           <SelectTrigger testID={id('status-select')} accessibilityLabel={t('product_edit.status')} className="h-11">
@@ -265,14 +272,14 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
           onConfirm={() => commit('status', state.draft)} />
       </> : readOnly('status')}
       {rowNotice('status')}
-    </Row>);
+    </>);
   }
   if (!variant && traits.hasVariants(doc)) {
-    rows.push(<Row key="variations" id={id('row-variations')} title={t('product_edit.variations')}>
+    row('variations', t('product_edit.variations'),
       <Text testID={id('readonly-variations')} className="text-sm text-foreground">
         {t('product_edit.variations_count', { count: traits.getVariantCount(doc) })}
       </Text>
-    </Row>);
+    );
   }
   const meta = snapshot?.meta;
   if ((meta && writable('meta')) || snapshot?.readOnly?.meta) {
@@ -289,8 +296,8 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
       setAdd((current) => ({ ...current, error: undefined, sent: key }));
       commit('meta', { key, value: add.value });
     };
-    rows.push(<Row key="meta" id={id('row-meta')} title={t('product_edit.custom_fields')}>
-      {meta && writable('meta') ? <>
+    row('meta', t('product_edit.custom_fields'),
+      meta && writable('meta') ? <>
         {keys.map((key) => <View key={key} testID={id(`meta-${key}`)} className="gap-2">
           <View className="flex-row items-center gap-2">
             <Text className="w-28 text-sm text-foreground" numberOfLines={1}>{key}</Text>
@@ -326,8 +333,8 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
           </Button>
           {hiddenOpen ? meta.locked.map((key) => <Text key={key} testID={id(`hidden-${key}`)} className="pl-4 text-sm text-muted-foreground">{key}</Text>) : null}
         </> : null}
-      </> : readOnly('meta')}
-    </Row>);
+      </> : readOnly('meta')
+    );
   }
 
   const hasFooter = draws(footer);

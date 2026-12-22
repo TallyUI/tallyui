@@ -3,6 +3,32 @@ import { parityShot } from './parity-shot';
 
 const openAll = (page: Page) => page.getByTestId('category-tile-all').click();
 
+for (const height of [844, 500]) {
+  test(`Take stays in view at 390x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height });
+    await page.goto('/pos/phone-sale');
+    await openAll(page);
+    await page.getByTestId('product-tile-Shirt').click();
+    await page.getByTestId('pos-tab-cart').click();
+    await page.getByTestId('cart-checkout').click();
+
+    const take = page.getByTestId('tender-take');
+    await expect(take).toBeInViewport({ ratio: 1 });
+    if (height === 500) {
+      const scroll = page.getByTestId('tender-scroll');
+      const before = (await take.boundingBox())!;
+      expect(await scroll.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+      await scroll.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+      expect(await scroll.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+      expect(await take.boundingBox()).toEqual(before);
+      for (const key of ['clear', '0', 'backspace']) {
+        const box = (await page.getByTestId(`tender-keypad-key-${key}`).boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(before.y);
+      }
+    }
+  });
+}
+
 // v2's register bar heads the phone sale screen and the Customer row heads the Cart tab.
 // The Products / Cart bottom tab bar (pos-phone-tab-bar.tsx)
 // keeps both panes mounted. The cart ends in v2's checkout foot with the open-sale tabs under it (sale-phone.jpg),

@@ -5,12 +5,12 @@ import { PortalHost } from '@tallyui/primitives';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../ui/dialog';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
-// The content's className lands on an Animated.View (DialogPrimitive.Content asChild), so wrap that too.
+// The panel uses Animated.View and the close button uses Pressable, so wrap both too.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Animated: { ...rn.Animated, View: withClass(rn.Animated.View) } };
+  return { ...rn, View: withClass(rn.View), Pressable: withClass(rn.Pressable), Animated: { ...rn.Animated, View: withClass(rn.Animated.View) } };
 });
 
 afterEach(() => cleanup());
@@ -38,9 +38,17 @@ describe('Dialog chrome', () => {
     renderDialog({ testID: 'content', showClose: true });
     const wrapper = screen.getByTestId('content-close').closest('[data-class~="absolute"]');
     const classes = wrapper?.getAttribute('data-class')?.split(/\s+/);
-    expect(classes).toEqual(expect.arrayContaining(['right-4', 'top-4']));
-    expect(classes).not.toContain('right-1');
+    expect(classes).toEqual(expect.arrayContaining(['right-1', 'top-3']));
+    expect(classes).not.toContain('right-4');
     expect(classes).not.toContain('top-1');
+  });
+
+  it('Close corner C1: the close button is 44 px square', () => {
+    renderDialog({ testID: 'content', showClose: true });
+    const classes = screen.getByTestId('content-close').getAttribute('data-class')?.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['h-11', 'w-11']));
+    expect(classes).not.toContain('h-8');
+    expect(classes).not.toContain('w-8');
   });
 
   it('draws no close button and no footer border by default', () => {

@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useFormatMoney, type Money } from '@tallyui/core';
+import { useEscapeDismiss } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
@@ -53,24 +54,25 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
   const direct = more !== undefined && actions.length === 0;
   const formatMoney = useFormatMoney();
   const [open, setOpen] = React.useState(false);
-  const menuOpen = open && !direct;
+  const menuOpen = open && !direct && items.length > 0;
   const trigger = React.useRef<View>(null);
   const menu = React.useRef<View>(null);
   useShortcut('sale.checkout', onCheckout, { enabled: !disabled });
 
   React.useEffect(() => { if (direct) setOpen(false); }, [direct]);
 
-  // Web keyboard: focus moves to the first item on open; Escape closes and hands focus back to the ⋮.
+  useEscapeDismiss(menuOpen, () => setOpen(false), () => {
+    if (Platform.OS === 'web') (trigger.current as unknown as HTMLElement | null)?.focus();
+  }, {
+    isInside: (target) => Boolean(
+      (menu.current as unknown as Node | null)?.contains(target) ||
+      (trigger.current as unknown as Node | null)?.contains(target)
+    ),
+  });
+
   React.useEffect(() => {
     if (!menuOpen || Platform.OS !== 'web' || typeof document === 'undefined') return;
     (menu.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      (trigger.current as unknown as HTMLElement | null)?.focus?.();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
   }, [menuOpen]);
 
   return (
@@ -78,7 +80,7 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
       {items.map((action, index) => action.shortcut ? <ActionShortcut key={index} shortcut={action.shortcut}
         run={() => { setOpen(false); action.onPress(); }} /> : null)}
       {note ? <CartNoteRow text={note.text} onPress={note.onPress} /> : null}
-      {menuOpen && items.length > 0 ? (
+      {menuOpen ? (
         <View ref={menu} role="menu" aria-label={t('pos_cart.more_actions')} testID="cart-foot-menu"
           className="rounded-md border border-border bg-card p-1">
           {items.map((action, index) => {
