@@ -4,7 +4,7 @@ import { finalizeOrder } from '../pos-order/finalize';
 import { encodeEscPos } from '../print/escpos/encode';
 import {
   DEFAULT_RECEIPT_HTML_TEMPLATE, DEFAULT_RECEIPT_TEMPLATES, receiptTemplateData, renderLogiclessTemplate,
-  renderReceiptTemplate, wcposReceiptContext, wcposReceiptData, wcposSourceFromSentOrder,
+  renderReceiptTemplate, wcposReceiptContext, wcposReceiptData, wcposSourceFromPosOrder, wcposSourceFromSentOrder,
 } from '../receipt-template';
 import { buildReceiptData } from './build-receipt-data';
 import { buildReceiptDataFromPosOrder, buildReceiptDataFromStoreOrder } from './reprint';
@@ -156,4 +156,35 @@ it('S13 omits savings on a discounted order from the store', () => {
     discountMinor: 100, discountTaxMinor: 0, taxMinor: 0, totalMinor: 1500, payments: [], refunds: [],
   }, config);
   expectSavings(receipt, { id: 'S13', lines: [undefined], total: undefined });
+});
+
+const halfCent = { regularUnitPriceMinor: 1050, savedMinor: 15 };
+it.each([
+  { id: 'S17', regular: 1050, charged: [1000], quantity: 0.29, lines: [halfCent], total: 15 },
+  { id: 'S18', regular: 1050, charged: [1000, 1000], quantity: 0.29, lines: [halfCent, halfCent], total: 29 },
+  { id: 'S19', regular: 1500, charged: [999], quantity: 1.5,
+    lines: [{ regularUnitPriceMinor: 1500, savedMinor: 752 }], total: 752 },
+  { id: 'S20', regular: 1000, charged: [1200, 750], quantity: 2,
+    lines: [undefined, { regularUnitPriceMinor: 1000, savedMinor: 500 }], total: 500 },
+])('$id prints and reprints savings rounded separately for each line and the total', (row) => {
+  const builder = createOrderBuilder({ currency: 'EUR', allowDecimalQuantity: true,
+    taxContext: { pricesIncludeTax: true, getTaxRatePpm: () => 0 } });
+  row.charged.forEach((amount, index) => {
+    builder.addLine({ productId: `p${index}`, name: 'Item', regularUnitPriceMinor: row.regular,
+      unitPrice: { amount, currency: 'EUR', taxInclusive: true }, quantity: row.quantity });
+  });
+  builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+  const order = builder.getSnapshot();
+  const stored = finalizeOrder(order, { capabilities: { orderCreate: 16, decimalQuantity: 1 } });
+  expectSavings(buildReceiptData(order, config), row);
+  expectSavings(buildReceiptDataFromPosOrder(stored, config), row);
+
+  if (row.id === 'S19') {
+    expect(order.totalMinor).toBe(1499);
+    const { store, options } = wcposReceiptContext(config, order);
+    for (const source of [wcposSourceFromSentOrder(order, config), wcposSourceFromPosOrder(stored, config)]) {
+      expect(source.lines[0].subtotalMinor).toBe(order.totalMinor);
+      expect(wcposReceiptData(source, store, options).lines[0].line_subtotal).toBe(14.99);
+    }
+  }
 });
