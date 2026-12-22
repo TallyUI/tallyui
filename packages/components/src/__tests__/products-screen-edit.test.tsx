@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
-import { ConnectorProvider, formatMoney, ProductEditPricesChangedError, type ProductEditSnapshot, type ProductEditTarget } from '@tallyui/core';
+import { ConnectorProvider, formatMoney, MoneyFormatProvider, ProductEditPricesChangedError, type ProductEditSnapshot, type ProductEditTarget } from '@tallyui/core';
 import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
 import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { useT } from '../i18n';
@@ -400,6 +400,117 @@ describe('Products screen inline editing', () => {
     expect(edit.commit).toHaveBeenCalledTimes(1);
     expect(edit.commit).toHaveBeenCalledWith(target, 'manageStock', 'off');
   });
+
+  it('R1 restores the regular price after refusal and R8 keeps it after dismissal', () => {
+    const snapshot = { basePrice: { ...basePrice, amount: 1000 } };
+    const { edit, setCell } = renderEditable(snapshot);
+    const regular = input('Regular price');
+    change(regular, '12.50');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'basePrice', 1250);
+    setCell({ phase: 'open', snapshot, notice: { kind: 'refused', field: 'basePrice', code: 'invalid' } });
+    expect(cellOf(regular).getByTestId('product-edit-notice')).toBeTruthy();
+    expect(regular.value).toBe('10.00');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+    fireEvent.click(cellOf(regular).getByRole('button', { name: 'Dismiss' }));
+    expect(edit.dismiss).toHaveBeenCalledWith(target);
+    setCell({ phase: 'open', snapshot, notice: null });
+    expect(regular.value).toBe('10.00');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { id: 'R2', amount: 800, expected: '8.00' },
+    { id: 'R3', amount: null, expected: '' },
+  ])('$id restores the sale price after refusal', ({ amount, expected }) => {
+    const snapshot = { salePrice: { ...basePrice, amount } };
+    const { edit, setCell } = renderEditable(snapshot);
+    const sale = input('Sale price');
+    change(sale, '9.00');
+    fireEvent.blur(sale);
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'salePrice', 900);
+    setCell({ phase: 'open', snapshot, notice: { kind: 'refused', field: 'salePrice', code: 'invalid' } });
+    expect(cellOf(sale).getByTestId('product-edit-notice')).toBeTruthy();
+    expect(sale.value).toBe(expected);
+    fireEvent.blur(sale);
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { id: 'R4', quantity: 5, expected: '5', attempts: 1 },
+    { id: 'R5', quantity: null, expected: '', attempts: 1 },
+    { id: 'R9', quantity: 5, expected: '5', attempts: 2 },
+  ])('$id restores the stock count after each refusal', ({ quantity, expected, attempts }) => {
+    const snapshot = { stockOnHand: { quantity } };
+    const { edit, setCell } = renderEditable(snapshot);
+    const stock = input('Stock on hand');
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      change(stock, '7');
+      fireEvent.blur(stock);
+      expect(edit.commit).toHaveBeenCalledTimes(attempt);
+      expect(edit.commit).toHaveBeenLastCalledWith(target, 'stockOnHand', 7);
+      setCell({ phase: 'open', snapshot, notice: { kind: 'refused', field: 'stockOnHand', code: 'invalid' } });
+      expect(cellOf(stock).getByTestId('product-edit-notice')).toBeTruthy();
+      expect(stock.value).toBe(expected);
+      fireEvent.blur(stock);
+      expect(edit.commit).toHaveBeenCalledTimes(attempt);
+      expect(cellOf(stock).queryByTestId('product-edit-error')).toBeNull();
+    }
+  });
+
+  it('R7 keeps an unsent sale price when the regular price is refused', () => {
+    const snapshot = { basePrice, salePrice: { ...basePrice, amount: 800 } };
+    const { edit, setCell } = renderEditable(snapshot);
+    const regular = input('Regular price');
+    const sale = input('Sale price');
+    change(regular, '12.50');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'basePrice', 1250);
+    change(sale, '9.00');
+    setCell({ phase: 'open', snapshot, notice: { kind: 'refused', field: 'basePrice', code: 'invalid' } });
+    expect(cellOf(regular).getByTestId('product-edit-notice')).toBeTruthy();
+    expect(sale.value).toBe('9.00');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+    fireEvent.blur(sale);
+    expect(edit.commit).toHaveBeenLastCalledWith(target, 'salePrice', 900);
+  });
+
+  it('uses the store separator after refusal and keeps new typing across a format change', () => {
+    const snapshot = { basePrice };
+    const { edit, states } = fakeController();
+    states.set(target.productId, { phase: 'open', snapshot, notice: null });
+    const formatted = (decimalSeparator: string) =>
+      <MoneyFormatProvider format={{ decimalSeparator }}>{table(edit)}</MoneyFormatProvider>;
+    const { rerender } = render(formatted(','));
+    const regular = input('Regular price');
+    change(regular, '12,50');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'basePrice', 1250);
+    states.set(target.productId, { phase: 'open', snapshot, notice: { kind: 'refused', field: 'basePrice', code: 'invalid' } });
+    rerender(formatted(','));
+    expect(regular.value).toBe('17,50');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+    change(regular, '14');
+    rerender(formatted('.'));
+    expect(regular.value).toBe('14');
+  });
+
+  it.each([
+    { id: 'R10', snapshot: { manageStock: { value: 'off' } }, count: 5, expected: '—' },
+    { id: 'R11', snapshot: { manageStock: { value: 'inherit' } }, count: 9, expected: '9' },
+    { id: 'R12', snapshot: {}, count: 5, expected: '5' },
+  ] satisfies { id: string; snapshot: ProductEditSnapshot; count: number; expected: string }[])(
+    '$id hides the locked count only when stock management is off', ({ snapshot, count, expected }) => {
+      const { edit, states } = fakeController();
+      states.set(target.productId, { phase: 'open', snapshot, notice: null });
+      render(table(edit, [{ ...doc, variants: [{ ...doc.variants[0], inventory_quantity: count }] }]));
+      expect(row().getByTestId('product-stock-quantity').textContent).toBe(expected);
+      expect(row().queryByRole('textbox', { name: 'Stock on hand' })).toBeNull();
+    });
 
   it('the regular and sale price inputs stretch across their cells with right-aligned digits', () => {
     renderEditable();
