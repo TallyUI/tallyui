@@ -28,6 +28,15 @@ const fr = { fr: {
   'printer_form.code_page_cp866': 'Cyrillique',
   'printer_form.code_page_cp737': 'Grec',
   'printer_form.paper_width': 'Largeur du papier',
+  'printer_form.width_32': '32 — papier de 58 mm',
+  'printer_form.width_42': '42 — 80 mm, anciennes imprimantes',
+  'printer_form.width_48': '48 — 80 mm, la plupart des Epson et Star',
+  'printer_form.width_64': '64 — 80 mm, petits caractères',
+  'printer_form.width_custom': 'Personnalisée',
+  'printer_form.select_language': 'Sélectionner le langage de l’imprimante',
+  'printer_form.select_receipt_language': 'Sélectionner la langue du reçu',
+  'printer_form.select_paper_width': 'Sélectionner la largeur du texte imprimé',
+  'printer_form.select_drawer_connector': 'Sélectionner le connecteur du tiroir',
   'printer_form.characters_per_line': 'Caractères par ligne',
   'printer_form.drawer_warning': 'L’ouverture du tiroir-caisse dépend du langage d’émulation de l’imprimante. Si le tiroir ne s’ouvre pas, choisissez le langage correspondant au mode d’émulation de l’imprimante.',
   'printer_form.auto_cut': 'Coupe automatique',
@@ -59,7 +68,7 @@ const error = () => screen.getByTestId('printer-form-error').textContent;
 describe('PrinterForm catalogue copy', () => {
   it('translates row text, accessible names, choices and buttons', () => {
     setup({ connections: ['network', 'system', 'bluetooth', 'usb'], onTest: vi.fn(), onDiscover: vi.fn() });
-    for (const [field, name] of Object.entries({ name: 'Nom', address: 'Adresse', port: 'Port (fr)', columns: 'Caractères par ligne' })) {
+    for (const [field, name] of Object.entries({ name: 'Nom', address: 'Adresse', port: 'Port (fr)' })) {
       expect(screen.getByText(name)).toBeTruthy();
       expect(screen.getByTestId(`printer-form-${field}`).getAttribute('aria-label')).toBe(name);
     }
@@ -71,15 +80,27 @@ describe('PrinterForm catalogue copy', () => {
     for (const [name, items] of Object.entries({
       'Connexion': ['Réseau', 'Boîte de dialogue d’impression', 'Bluetooth (fr)', 'USB (fr)'],
       'Fournisseur': ['Epson', 'Star', 'Générique'],
-      'Langage de l’imprimante': ['ESC/POS', 'StarPRNT', 'Star Line'],
-      'Langue du reçu': ['Automatique', 'Anglais', 'Europe occidentale', 'Cyrillique', 'Grec'],
-      'Largeur du papier': ['58 mm', '80 mm'],
-      'Connecteur du tiroir': ['Broche 2 / Tiroir 1', 'Broche 5 / Tiroir 2'],
     })) {
       expect(screen.getByText(name)).toBeTruthy();
       const group = screen.getByRole('group', { name });
       expect(within(group).getAllByRole('button').map((item) => item.textContent)).toEqual(items);
     }
+    for (const [name, items] of Object.entries({
+      'Langage de l’imprimante': ['ESC/POS', 'StarPRNT', 'Star Line'],
+      'Langue du reçu': ['Automatique', 'Anglais', 'Europe occidentale', 'Cyrillique', 'Grec'],
+      'Largeur du papier': ['32 — papier de 58 mm', '42 — 80 mm, anciennes imprimantes',
+        '48 — 80 mm, la plupart des Epson et Star', '64 — 80 mm, petits caractères', 'Personnalisée'],
+      'Connecteur du tiroir': ['Broche 2 / Tiroir 1', 'Broche 5 / Tiroir 2'],
+    })) {
+      expect(screen.getByText(name)).toBeTruthy();
+      const trigger = screen.getByRole('combobox', { name });
+      fireEvent.click(trigger);
+      expect(screen.getAllByRole('option').map((item) => item.textContent)).toEqual(items);
+      if (name === 'Largeur du papier') press('paper-custom');
+      else fireEvent.click(trigger);
+    }
+    expect(screen.getByText('Caractères par ligne')).toBeTruthy();
+    expect(screen.getByTestId('printer-form-columns').getAttribute('aria-label')).toBe('Caractères par ligne');
     for (const name of ['Annuler', 'Enregistrer', 'Impression test', 'Rechercher des imprimantes']) {
       expect(screen.getByRole('button', { name }).textContent).toBe(name);
     }
@@ -106,6 +127,8 @@ describe('PrinterForm catalogue copy', () => {
     press('save');
     expect(error()).toBe('Le port doit être entre 1 et 65535');
     type('port', '9100');
+    press('paper');
+    press('paper-custom');
     type('columns', '0');
     press('save');
     expect(error()).toBe('Au moins 1 caractère par ligne');
