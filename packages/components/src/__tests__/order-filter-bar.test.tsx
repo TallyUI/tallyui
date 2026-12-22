@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrderFilterField } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
@@ -155,6 +155,23 @@ describe('OrderFilterBar', () => {
     setup({ options: { ...OPTIONS, status: [], register: undefined } });
     expect(chipIds()).not.toContain('order-filter-status');
     expect(chipIds()).not.toContain('order-filter-register');
+  });
+
+  it('P2: clearing the picked status leaves no row selected', () => {
+    function Host() {
+      const [value, setValue] = useState<OrderFilterValue>({});
+      return <OrderFilterBar value={value} onChange={setValue} fields={['status']} options={OPTIONS} timezone="Australia/Sydney" />;
+    }
+    render(<><Host /><PortalHost /></>);
+    press('order-filter-status');
+    press('order-filter-status-completed');
+    press('order-filter-status');
+    expect(screen.getByTestId('order-filter-status-completed').getAttribute('aria-selected')).toBe('true');
+    press('order-filter-status');
+    press('order-filter-status-remove');
+    press('order-filter-status');
+    expect(screen.getByTestId('order-filter-status-completed').getAttribute('aria-selected')).toBe('false');
+    expect(screen.queryByRole('option', { selected: true })).toBeNull();
   });
 
   it('sets the chosen status and keeps the other fields', () => {

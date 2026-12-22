@@ -1,11 +1,23 @@
 import type { StockReconcileAdapter } from '@tallyui/core';
 import { adminGet } from '../admin-get';
+import { MAX_IDS_PER_REQUEST } from './ids';
 
 type Level = { stocked_quantity: number; reserved_quantity: number; location_id?: string };
 
 /** Admin API list limit; about 6 requests for 5,000 inventory items. */
 const PAGE_SIZE = 1000;
 const FIELDS = 'id,location_levels.stocked_quantity,location_levels.reserved_quantity,location_levels.location_id';
+const PRODUCT_FIELDS = [
+  'id', '+variants.inventory_items.inventory_item_id',
+  '+variants.inventory_items.inventory.location_levels.stocked_quantity',
+  '+variants.inventory_items.inventory.location_levels.reserved_quantity',
+  '+variants.inventory_items.inventory.location_levels.location_id',
+].join(',');
+
+const levels = (inventory: { location_levels?: Level[] }) =>
+  (inventory.location_levels ?? []).map(({ stocked_quantity, reserved_quantity, location_id }) => ({
+    stocked_quantity, reserved_quantity, ...(location_id === undefined ? {} : { location_id }),
+  }));
 
 /**
  * Compare quantities per location so swapping counts between locations is a change.
@@ -26,11 +38,25 @@ export const medusaStockReconcile: StockReconcileAdapter = {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset), fields: FIELDS, order: 'id' });
       const data = await adminGet(`/admin/inventory-items?${params}`, context) as { inventory_items: Array<{ id: string; location_levels?: Level[] }>; count: number };
       count = data.count;
-      yield new Map(data.inventory_items.map((item) => [item.id, (item.location_levels ?? [])
-        .map(({ stocked_quantity, reserved_quantity, location_id }) => ({
-          stocked_quantity, reserved_quantity, ...(location_id === undefined ? {} : { location_id }),
-        }))]));
+      yield new Map(data.inventory_items.map((item) => [item.id, levels(item)]));
     }
+  },
+  async fetchForProducts(productIds, context) {
+    const stock = new Map<string, Level[]>();
+    for (let i = 0; i < productIds.length; i += MAX_IDS_PER_REQUEST) {
+      const chunk = productIds.slice(i, i + MAX_IDS_PER_REQUEST);
+      const params = new URLSearchParams({ fields: PRODUCT_FIELDS, limit: String(chunk.length) });
+      for (const id of chunk) params.append('id[]', id);
+      const data = await adminGet(`/admin/products?${params}`, context);
+      for (const product of data.products ?? []) {
+        for (const variant of product.variants ?? []) {
+          for (const { inventory_item_id, inventory } of variant.inventory_items ?? []) {
+            if (inventory_item_id && inventory) stock.set(inventory_item_id, levels(inventory));
+          }
+        }
+      }
+    }
+    return stock;
   },
   overlay(doc, stock) {
     let changed = false;
