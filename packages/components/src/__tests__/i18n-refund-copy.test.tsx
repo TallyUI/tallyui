@@ -32,7 +32,9 @@ const fr = { fr: {
   'refund_form.previously_refunded': 'Déjà remboursé',
   'refund_form.qty': 'Qté',
   'refund_form.refund_qty': 'Qté à rembourser',
+  'refund_form.refund_qty_short': 'Remb.',
   'refund_form.refund_amount': 'Montant à rembourser',
+  'refund_form.refund_amount_short': 'Montant',
   'refund_form.restock': 'Remettre en stock',
   'refund_form.restock_line': 'Remettre {name} en stock',
   'refund_form.adjustment': 'Ajustement',
@@ -83,7 +85,7 @@ function renderForm(overrides: Partial<RefundFormProps> = {}) {
 it('translates the headings, fields and shipping limit', () => {
   // jsdom's window is 0x0, a phone, whose stacked lines have no column headers; the headers are the table's.
   renderForm({ refundableShippingMinor: 500, lineLayout: 'table' });
-  for (const label of ['Produit', 'Prix', 'Qté', 'Qté à rembourser', 'Montant à rembourser', 'Remettre en stock',
+  for (const label of ['Produit', 'Prix', 'Qté', 'Qté à rembourser', 'Remb.', 'Montant à rembourser', 'Montant', 'Remettre en stock',
     'Montant total', 'Déjà remboursé', 'Livraison', 'Ajustement', 'Motif', 'Un signe moins déduit le montant du remboursement.']) {
     expect(screen.getByText(label)).toBeTruthy();
   }

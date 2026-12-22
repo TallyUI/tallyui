@@ -29,6 +29,7 @@ import { cancelLine, legTitle, TenderLedger } from './tender-ledger';
 import { PaidHeadline } from './paid-headline';
 import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimTake, releaseTake, useTakeInFlight } from './take-in-flight';
+import { readCompleteArm, refuseCancel, setCompleteArm, useCompleteArm } from './complete-arm';
 import { ReaderConnection } from './reader-connection';
 import { TerminalLegView, type TerminalLegPhase } from './terminal-leg-view';
 import { useDriverStatus } from './use-driver-status';
@@ -43,7 +44,7 @@ type Sale = ReturnType<typeof useSale>;
 type Leg = Sale['order']['payments'][number];
 type Approval = { orderId: string; frozen: string; input: Parameters<Sale['addTender']>[0]; units: TenderState['pickedUnits'] };
 /** A terminal leg the pane is showing: while the reader collects, then a failed or voided ending until the cashier moves on. */
-type Terminal = { phase: TerminalLegPhase; amountMinor: number; outcome: 'failed' | 'voided' | null; failureReason: string | null; method: PaymentMethodDescriptor; driver: PaymentDriver };
+type Terminal = { phase: TerminalLegPhase; amountMinor: number; units?: TenderState['pickedUnits']; outcome: 'failed' | 'voided' | null; failureReason: string | null; method: PaymentMethodDescriptor; driver: PaymentDriver };
 /** collectTerminalLeg's `unrecorded` reasons that leave a partial leg, which TenderLedger's partial line shows: an under-charge and an over-charge. */
 const PARTIAL_REASONS: readonly (string | null)[] = ['under_charge', 'over_charge'];
 /** #1241: how long a completion this pane started may run before the pane says the store isn't answering (the Tally Woo checkout memo's 4 s). */
@@ -72,7 +73,7 @@ export interface TenderPaneProps {
   beforeTake?: (take: { methodId: string; amountMinor: number }) => boolean | Promise<boolean>;
   /** After the pane records a new leg, with addTender's id. */
   onTaken?: (paymentId: string) => void;
-  /** WCPOS v2's one-step checkout: when a leg this pane records leaves nothing due, the pane calls sale.complete() itself, once. A refused or failed complete leaves the leg recorded and turns Complete sale into Retry, with the reason under it; Retry only calls sale.complete() again. Default false: Complete sale stays a second press. After 4 s of a completion it started, the pane says the store isn't answering until that completion settles (#1241). */
+  /** WCPOS v2's one-step checkout. When a payment recorded through Take or Send or recovered through Check payment leaves nothing due and no leg in motion, the pane calls `sale.complete` once. A sale already paid when tender opens and a sale with nothing to pay both wait for Complete sale. A refused or failed complete leaves the leg recorded and turns Complete sale into Retry, with the reason under it. Retry only calls sale.complete() again. Default false. After 4 s of a completion it started, the pane says the store isn't answering until that completion settles (#1241). */
   completeOnPaid?: boolean;
   /** Shows "Offline" beside Split and an offline line on every method tile (see `settlesLater`). Disables nothing, but Back does not complete a paid sale while this is set. */
   offline?: boolean;
@@ -272,8 +273,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     }
     setCancelling(true);
   };
-  const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, input: null as Parameters<Sale['addTender']>[0] | null });
-  latest.current = { sale, state, legsKey, pressBack, pending, cancelling, input: null };
+  const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null as Parameters<Sale['addTender']>[0] | null });
+  latest.current = { sale, state, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null };
   // The on-screen keypad's send while it shows (set just before the main return), else null: physical keys go nowhere.
   const keypadKeys = useRef<{ send: (key: TenderKey) => void; root: { current: unknown } } | null>(null);
   keypadKeys.current = null;
@@ -315,18 +316,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     const { sale: current, state: entry, legsKey: legs, input } = latest.current;
     return JSON.stringify([current.order.id, current.stage.kind, legs, current.order.balanceDueMinor, entry.methodId, entry.entryMinor, entry.entryMode, entry.entryDirty, entry.pickedUnits, entry.plan, input]);
   };
-  const autoComplete = useRef<string | null>(null);
-  const [autoTried, setAutoTried] = useState(false);
-  useEffect(() => { autoComplete.current = null; setAutoTried(false); }, [order.id]);
+  const arm = useCompleteArm(stage, order.id);
   const taken = useCallback((id: string | null, units: TenderState['pickedUnits'], zeroDue = false) => {
     if (id === null) { setRefusal(true); return; }
-    if (completeOnPaid) autoComplete.current = id;
-    setAutoTried(false);
     setRefusal(false);
     setReference('');
     dispatch({ type: 'tender-started', paymentId: id, units });
     if (!zeroDue) { try { onTaken?.(id); } catch { /* the leg stays taken */ } }
-  }, [dispatch, onTaken, completeOnPaid]);
+  }, [dispatch, onTaken]);
   // A collect settles after later renders: its outcome reports through the latest taken, so a fresh onTaken is the one called.
   const takenNow = useRef(taken);
   takenNow.current = taken;
@@ -341,11 +338,12 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         else {
           let id: string | null;
           try { id = sale.addTender(input); } catch { id = null; }
+          if (completeOnPaid && id !== null) setCompleteArm(stage, orderId, id);
           taken(id, units);
         }
       } finally { if (outstanding.current.delete(orderId)) releaseTake(orderId); }
     }
-  }, [approvals, stage.kind, sale, taken]);
+  }, [approvals, stage, sale, taken, completeOnPaid]);
   const offered = offeredMethods(methods, drivers);
   const driverOf = (descriptor: PaymentMethodDescriptor | null) => drivers ? driverForMethod(drivers, descriptor) : undefined;
   const blockedOf = offered.map((tile) => {
@@ -366,17 +364,20 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const device = driver !== undefined;
   const driverStatus = useDriverStatus(driver);
   const ready = driverStatus.connection === 'connected' && driverStatus.reader !== null;
-  // #1955 Q1 (desk 2026-12-10): opt-in one-step checkout; once per recorded leg, never on mount; a failed complete only offers Retry, which never takes again; a void or decline of the leg that armed it disarms it; turning completeOnPaid off disarms it.
+  // Read and clear the live arm before completing so only one mounted pane can use it.
   useEffect(() => {
     const current = latest.current.sale;
-    const armed = autoComplete.current;
-    if (armed !== null && !current.order.payments.some((leg) => leg.id === armed && (countsTowardPaid(leg) || isInMotion(leg)))) autoComplete.current = null;
-    if (!completeOnPaid) autoComplete.current = null;
-    if (autoComplete.current === null || !canComplete || current.stage.kind !== 'tender') return;
-    autoComplete.current = null;
-    setAutoTried(true);
+    const legId = readCompleteArm(current.stage, current.order.id)?.legId;
+    if (legId == null || current.stage.kind !== 'tender') return;
+    if (!completeOnPaid || !current.order.payments.some((leg) => leg.id === legId && (countsTowardPaid(leg) || isInMotion(leg)))) {
+      setCompleteArm(current.stage, current.order.id, null);
+      return;
+    }
+    // The open cancel-payment view keeps the arm for Keep taking payment.
+    if (!canComplete || cancelling) return;
+    setCompleteArm(current.stage, current.order.id, null, true);
     trackComplete(current.complete);
-  }, [canComplete, legsKey, completeOnPaid, trackComplete]);
+  }, [arm, canComplete, cancelling, legsKey, completeOnPaid, trackComplete]);
   if (stage.kind !== 'tender') return null;
 
   const percent = percentHeld && !percentStale;
@@ -514,17 +515,27 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   if (method && (beforeTake || pending)) latest.current.input = takeInput(method);
 
   /** Send: one pending leg through sale.collectTerminalLeg, which owns every write to it; the take claim holds until the collect settles, even past an unmount. */
-  async function collect(deviceMethod: PaymentMethodDescriptor) {
+  async function collect(deviceMethod: PaymentMethodDescriptor, retry?: Terminal) {
+    if (retry) {
+      const { amountMinor, units } = retry;
+      if (amountMinor > dueNow) { setRefusal(true); return; }
+      if (units) {
+        const current = hasReturn ? null : pickFigure(order, units);
+        if (!current || Object.entries(units).some(([id, n]) => current.picks[id] !== n) || Math.min(current.minor, dueNow) !== amountMinor) {
+          setRefusal(true);
+          return;
+        }
+      }
+    }
     const reader = driverStatus.reader;
     if (!driver || !ready || !reader || pending || voiding) return;
     const orderId = order.id;
-    const { amountMinor } = takeInput(deviceMethod);
-    const sent = pick === null ? undefined : pick.picks;
+    const { amountMinor, units: sent } = retry ?? takeInput(deviceMethod);
     // The view shows the recorded, capped amount.
-    const shownMinor = externalMinor(deviceMethod);
+    const shownMinor = retry?.amountMinor ?? externalMinor(deviceMethod);
     const frozen = beforeTake ? snapshot() : '';
     if (!claimTake(orderId)) return;
-    autoComplete.current = null;
+    setCompleteArm(stage, orderId, null);
     try {
       setUnrecorded(false);
       setHeld(false);
@@ -534,7 +545,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         if (answer !== true || !mounted.current) return;
         if (snapshot() !== frozen) { setSaleChanged(true); return; }
       }
-      setTerminal({ phase: 'collecting', amountMinor: shownMinor, outcome: null, failureReason: null, method: deviceMethod, driver });
+      setTerminal({ phase: 'collecting', amountMinor: shownMinor, ...(sent ? { units: sent } : {}), outcome: null, failureReason: null, method: deviceMethod, driver });
       let result: Awaited<ReturnType<Sale['collectTerminalLeg']>>;
       try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport, ...(sent ? { units: sent } : {}) }); }
       catch {
@@ -544,12 +555,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         return;
       }
       // The leg is already written by the core; an unmounted pane only drops its view.
+      const recorded = result.outcome === 'captured' || result.outcome === 'authorized';
+      if (recorded && latest.current.completeOnPaid) setCompleteArm(stage, orderId, result.legId);
       if (!mounted.current) return;
       // The leg is reported to onTaken even if the stage changed meanwhile: the money was taken on the reader.
-      if (result.outcome === 'captured' || result.outcome === 'authorized') { setTerminal(null); takenNow.current(result.legId, sent ?? {}); }
+      if (recorded) { setTerminal(null); takenNow.current(result.legId, sent ?? {}); }
       else if (result.outcome === 'failed' || result.outcome === 'voided') {
         const outcome = result.outcome;
-        // A declined or cancelled leg frees its units: put the cashier's pick back, so Try again and Choose another way send it again (#1702). The use-tender effect re-clamps it to what is unpaid.
+        // Put the pick back for Choose another way (#1702). Try again uses the original units even if the pick changes.
         if (sent) for (const [lineId, units] of Object.entries(sent)) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
         setTerminal((current) => current && { ...current, phase: 'final', outcome, failureReason: result.failureReason });
       } else if (result.outcome === 'refused') { setTerminal(null); setRefusal(true); }
@@ -561,10 +574,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   function take() {
     if (method && device) { void collect(method); return; }
     if (!method || pickRefused || pending || voiding) return;
-    autoComplete.current = null;
+    setCompleteArm(stage, order.id, null);
     if (saleChanged) setSaleChanged(false);
     const input = latest.current.input ?? takeInput(method);
-    if (!beforeTake || zeroDue) return taken(sale.addTender(input), pick === null || zeroDue ? {} : pick.picks, zeroDue);
+    if (!beforeTake || zeroDue) {
+      const id = sale.addTender(input);
+      if (completeOnPaid && id !== null) setCompleteArm(stage, order.id, id);
+      return taken(id, pick === null || zeroDue ? {} : pick.picks, zeroDue);
+    }
     const frozen = snapshot();
     if (!claimTake(order.id)) return;
     void (async () => {
@@ -585,11 +602,15 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         // The collect's own cancelled result ends it; collectTerminalLeg voids the leg.
         void terminal.driver.cancel?.().catch(() => { /* the reader's own result still settles the collect */ });
       }}
-      onRetry={() => { setTerminal(null); void collect(terminal.method); }} />
+      onRetry={() => { setTerminal(null); void collect(terminal.method, terminal); }} />
   </View>;
 
   if (cancelling) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
-    <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} />
+    <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} onRefused={() => {
+      const current = latest.current.sale;
+      refuseCancel(current.stage, current.order.id);
+      setCancelling(false);
+    }} />
   </View>;
 
   if (physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
@@ -784,7 +805,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     <DiscardPayBack sale={sale} testID="tender-discard-pay-back" />
     <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={() => trackComplete(sale.complete)}
       className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
-      <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && autoTried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
+      <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
     </Pressable>
     {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
     {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
