@@ -60,7 +60,7 @@ export interface MovementSheetProps {
   onDone?: (id: string, type: MovementType, amountMinor: number) => void;
   onOpenChange: (open: boolean) => void;
   /** A no-sale opens the drawer once recorded (LEDGER 66); there is nothing to open otherwise. */
-  onOpenDrawer?: () => void;
+  onOpenDrawer?: (() => void) | (() => Promise<void>);
   /** Replaces the default reason chips for this type; `[]` shows only "Other…". */
   reasons?: readonly string[];
   /** v2's Pay in / Pay out: a keypad under the amount field edits the same amount (the field still takes typing). Ignored for a no-sale. Default false. */
@@ -99,7 +99,23 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   // Two taps before a render must not mint two rows (LEDGER 56): a synchronous ref, not only
   // the rendered busy state, claims the submission the instant the first tap runs.
   const busyRef = useRef(false);
+  const [noSaleRecorded, setNoSaleRecorded] = useState(false);
+  const noSaleRecordedRef = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [error, setError] = useState('');
+  const lastType = useRef(type);
+  useEffect(() => {
+    // Activity reruns effects when it shows the sheet again, even if the type stayed the same.
+    if (lastType.current === type) return;
+    lastType.current = type;
+    noSaleRecordedRef.current = false;
+    setNoSaleRecorded(false);
+    setError('');
+  }, [type]);
   const reasonRef = useRef<TextInput>(null);
   const amountRef = useRef<TextInput>(null);
   const backRef = useRef<View>(null);
@@ -108,7 +124,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   }, [inline, autoFocus]);
   // Escape can still reach the field when the host Dialog prevents default. The ref guards the gap before busy renders.
   const escape = inline ? { onKeyPress: (e: NativeSyntheticEvent<TextInputKeyPressEventData>) => {
-    if (e.nativeEvent.key === 'Escape' && !busyRef.current) onOpenChange(false);
+    if (e.nativeEvent.key === 'Escape' && (!busyRef.current || noSaleRecordedRef.current)) onOpenChange(false);
   } } : {};
   const columns = useIsPhone() ? 2 : 3;
   const chips = reasons
@@ -163,10 +179,22 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
     setError('');
     const trimmedReason = reason.trim();
     try {
-      const row = await register.actions.recordMovement({ type, amountMinor, reason: trimmedReason });
-      onDone?.(row.id, type, amountMinor);
-      if (type === 'no_sale') onOpenDrawer?.();
-      onOpenChange(false);
+      if (type !== 'no_sale' || !noSaleRecordedRef.current) {
+        const row = await register.actions.recordMovement({ type, amountMinor, reason: trimmedReason });
+        if (type === 'no_sale') {
+          noSaleRecordedRef.current = true;
+          setNoSaleRecorded(true);
+        }
+        onDone?.(row.id, type, amountMinor);
+      }
+      const opening = type === 'no_sale' ? onOpenDrawer?.() : undefined;
+      const pending = opening && typeof opening.then === 'function';
+      if (pending) await opening;
+      if (type === 'no_sale') {
+        noSaleRecordedRef.current = false;
+        setNoSaleRecorded(false);
+      }
+      if (!pending || mounted.current) onOpenChange(false);
     } catch (e) {
       setError(errorText(t, e));
     } finally {
@@ -174,11 +202,13 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
       setBusy(false);
     }
   };
-  const tiles = [...chips, { key: 'other', label: t('movement_sheet.other') }].map(({ key, label }) => {
-    const other = key === 'other';
+  const tiles = [...chips, { key: 'other', label: t('movement_sheet.other') }].map(({ key, label }, index) => {
+    const other = index === chips.length;
+    const testId = !other && key === 'other' ? 'host-other' : key.replace(/_/g, '-');
     const on = !other && reason === label;
     return (
-      <Pressable key={key} testID={`movement-reason-${key.replace(/_/g, '-')}`} role="button"
+      <Pressable key={`${key}-${index}`} testID={`movement-reason-${testId}`} role="button"
+        disabled={noSaleRecorded}
         aria-pressed={other ? undefined : on}
         onPress={() => {
           setReason(on || other ? '' : label);
@@ -239,6 +269,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
           <Input.Field
             ref={reasonRef}
             testID="movement-reason"
+            editable={!noSaleRecorded}
             {...escape}
             placeholder={t('movement_sheet.reason')}
             value={reason}
@@ -252,6 +283,11 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   // A second press records the withdrawal, so keep its warning in view outside the scrolling body.
   const notices = (
     <>
+        {!!error && noSaleRecorded && (
+          <Text role="alert" testID="movement-drawer-error" className="text-destructive">
+            {t('movement_sheet.drawer_failed')}
+          </Text>
+        )}
         {!!error && <Text className="text-destructive">{error}</Text>}
         {!!invalid && (
           <Text testID="movement-invalid" className="text-muted-foreground">
@@ -268,13 +304,13 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   );
   const confirmButton = (
     <Button testID="movement-confirm" size="lg" disabled={!!invalid || busy} onPress={confirm}>
-      <Text>{busy ? t('movement_sheet.recording') : verb}</Text>
+      <Text>{noSaleRecorded ? t('movement_sheet.open_drawer') : busy ? t('movement_sheet.recording') : verb}</Text>
     </Button>
   );
   if (inline) return (
     <View testID="movement-sheet" className="grow gap-3">
       <View className="flex-row items-center gap-2">
-        <Button ref={backRef} testID="movement-back" variant="ghost" className="min-h-11" disabled={busy} onPress={() => onOpenChange(false)}>
+        <Button ref={backRef} testID="movement-back" variant="ghost" className="min-h-11" disabled={busy && !noSaleRecorded} onPress={() => onOpenChange(false)}>
           <Text>{t('common.back')}</Text>
         </Button>
         <Text testID="movement-title" role="heading" aria-level={3} className="text-lg font-semibold text-foreground">{t(LABEL_KEYS[type])}</Text>
@@ -287,7 +323,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   );
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent testID="movement-sheet" onEscapeKeyDown={(event) => { if (busyRef.current) event.preventDefault(); }}>
+      <DialogContent testID="movement-sheet" onEscapeKeyDown={(event) => { if (busyRef.current && !noSaleRecordedRef.current) event.preventDefault(); }}>
         <DialogTitle>{t(LABEL_KEYS[type])}</DialogTitle>
         {!!drawerLine.length && <DialogDescription testID="movement-drawer-line">{drawerLine}</DialogDescription>}
         <DialogBody testID="movement-body" keyboardShouldPersistTaps="handled">{fields}</DialogBody>

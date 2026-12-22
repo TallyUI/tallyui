@@ -1,5 +1,5 @@
 import { act, render, screen, fireEvent } from '@testing-library/react';
-import { Dimensions } from 'react-native';
+import { Dimensions, Pressable } from 'react-native';
 import { describe, it, expect, vi } from 'vitest';
 import * as DropdownMenu from '../dropdown-menu';
 import { PortalHost } from '../portal';
@@ -60,6 +60,174 @@ describe('DropdownMenu', () => {
   it('content has menu role', () => {
     renderMenu({ defaultOpen: true });
     expect(screen.getByTestId('content').getAttribute('role')).toBe('menu');
+  });
+
+  describe('accessible name', () => {
+    it('N1: names the menu from the trigger text', () => {
+      renderMenu({ defaultOpen: true });
+      expect(screen.getByRole('menu', { name: 'Menu' })).toBeTruthy();
+    });
+
+    it('N2: uses the accessible label of an asChild trigger', () => {
+      render(
+        <DropdownMenu.Root defaultOpen>
+          <DropdownMenu.Trigger asChild>
+            <Pressable accessibilityLabel="More actions" />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content />
+        </DropdownMenu.Root>
+      );
+      expect(screen.getByRole('menu', { name: 'More actions' })).toBeTruthy();
+    });
+
+    it('N3: keeps and references the trigger id', () => {
+      render(
+        <DropdownMenu.Root defaultOpen>
+          <DropdownMenu.Trigger id="actions">Actions</DropdownMenu.Trigger>
+          <DropdownMenu.Content />
+        </DropdownMenu.Root>
+      );
+      expect(screen.getByRole('button', { name: 'Actions' }).id).toBe('actions');
+      expect(screen.getByRole('menu', { name: 'Actions' })).toBeTruthy();
+    });
+
+    it('N4: keeps and references the nativeID of an asChild control', () => {
+      render(
+        <DropdownMenu.Root defaultOpen>
+          <DropdownMenu.Trigger asChild>
+            <Pressable nativeID="options" accessibilityLabel="Options" />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content />
+        </DropdownMenu.Root>
+      );
+      expect(screen.getByRole('button', { name: 'Options' }).id).toBe('options');
+      expect(screen.getByRole('menu', { name: 'Options' })).toBeTruthy();
+    });
+
+    it('N5: uses the explicit content label without a trigger reference', () => {
+      renderMenu({ defaultOpen: true }, { accessibilityLabel: 'File actions' });
+      const menu = screen.getByRole('menu', { name: 'File actions' });
+      expect(menu.getAttribute('aria-labelledby')).toBeNull();
+    });
+
+    it('N6: preserves an explicit content label reference', () => {
+      render(
+        <DropdownMenu.Root defaultOpen>
+          <span id="heading">Edit actions</span>
+          <DropdownMenu.Trigger>Menu</DropdownMenu.Trigger>
+          <DropdownMenu.Content accessibilityLabelledBy="heading" />
+        </DropdownMenu.Root>
+      );
+      const menu = screen.getByRole('menu', { name: 'Edit actions' });
+      expect(menu.getAttribute('aria-labelledby')).toBe('heading');
+    });
+
+    it('N7: drops the reference when the trigger unmounts', () => {
+      const { rerender } = render(
+        <DropdownMenu.Root open>
+          <DropdownMenu.Trigger>Menu</DropdownMenu.Trigger>
+          <DropdownMenu.Content />
+        </DropdownMenu.Root>
+      );
+      expect(screen.getByRole('menu', { name: 'Menu' })).toBeTruthy();
+      rerender(
+        <DropdownMenu.Root open>
+          <DropdownMenu.Content />
+        </DropdownMenu.Root>
+      );
+      const menu = screen.getByRole('menu', { name: '' });
+      expect(menu.getAttribute('aria-labelledby')).toBeNull();
+    });
+  });
+
+  describe('sub menu accessible name', () => {
+    it('SD1: names the sub menu from the trigger text', () => {
+      render(
+        <DropdownMenu.Sub open>
+          <DropdownMenu.SubTrigger>More</DropdownMenu.SubTrigger>
+          <DropdownMenu.SubContent testID="sub-content" />
+        </DropdownMenu.Sub>
+      );
+      expect(screen.getByRole('menu', { name: 'More' })).toBe(screen.getByTestId('sub-content'));
+    });
+
+    it('SD2: keeps and references the trigger id', () => {
+      render(
+        <DropdownMenu.Sub open>
+          <DropdownMenu.SubTrigger id="own">More</DropdownMenu.SubTrigger>
+          <DropdownMenu.SubContent />
+        </DropdownMenu.Sub>
+      );
+      expect(screen.getByRole('menuitem', { name: 'More' }).id).toBe('own');
+      expect(screen.getByRole('menu').getAttribute('aria-labelledby')).toBe('own');
+    });
+
+    it('SD3: keeps and references the nativeID of an asChild trigger', () => {
+      render(
+        <DropdownMenu.Sub open>
+          <DropdownMenu.SubTrigger asChild>
+            <Pressable nativeID="child">More</Pressable>
+          </DropdownMenu.SubTrigger>
+          <DropdownMenu.SubContent />
+        </DropdownMenu.Sub>
+      );
+      expect(screen.getByRole('menu').getAttribute('aria-labelledby')).toBe('child');
+      expect(document.getElementById('child')).toBeTruthy();
+    });
+
+    it('SD4: uses the explicit content label without a trigger reference', () => {
+      render(
+        <DropdownMenu.Sub open>
+          <DropdownMenu.SubTrigger>More</DropdownMenu.SubTrigger>
+          <DropdownMenu.SubContent aria-label="Sizes" />
+        </DropdownMenu.Sub>
+      );
+      const menu = screen.getByRole('menu', { name: 'Sizes' });
+      expect(menu.getAttribute('aria-labelledby')).toBeNull();
+    });
+
+    it('SD5: preserves an explicit content label reference', () => {
+      render(
+        <DropdownMenu.Sub open>
+          <span id="heading">Sizes</span>
+          <DropdownMenu.SubTrigger>More</DropdownMenu.SubTrigger>
+          <DropdownMenu.SubContent aria-labelledby="heading" />
+        </DropdownMenu.Sub>
+      );
+      expect(screen.getByRole('menu').getAttribute('aria-labelledby')).toBe('heading');
+    });
+
+    it('SD6: drops the reference when the trigger unmounts', () => {
+      const { rerender } = render(
+        <DropdownMenu.Sub open>
+          <DropdownMenu.SubTrigger>More</DropdownMenu.SubTrigger>
+          <DropdownMenu.SubContent key="content" />
+        </DropdownMenu.Sub>
+      );
+      expect(screen.getByRole('menu', { name: 'More' })).toBeTruthy();
+      rerender(
+        <DropdownMenu.Sub open>
+          <DropdownMenu.SubContent key="content" />
+        </DropdownMenu.Sub>
+      );
+      expect(screen.getByRole('menu').getAttribute('aria-labelledby')).toBeNull();
+    });
+
+    it('SD7: names each nested sub menu from its own trigger', () => {
+      render(
+        <DropdownMenu.Sub open>
+          <DropdownMenu.SubTrigger>More</DropdownMenu.SubTrigger>
+          <DropdownMenu.SubContent testID="outer">
+            <DropdownMenu.Sub open>
+              <DropdownMenu.SubTrigger>Sizes</DropdownMenu.SubTrigger>
+              <DropdownMenu.SubContent testID="inner" />
+            </DropdownMenu.Sub>
+          </DropdownMenu.SubContent>
+        </DropdownMenu.Sub>
+      );
+      expect(screen.getByRole('menu', { name: 'More' })).toBe(screen.getByTestId('outer'));
+      expect(screen.getByRole('menu', { name: 'Sizes' })).toBe(screen.getByTestId('inner'));
+    });
   });
 
   it('items have menuitem role', () => {

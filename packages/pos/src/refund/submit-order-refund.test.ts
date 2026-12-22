@@ -671,6 +671,91 @@ describe('a transport that reads refunds', () => {
     transport = { send, readRefund };
   });
 
+  const returned = { totalMinor: 600, byMethod: { card: 600 },
+    refunds: [{ id: 'refund-A', paymentId: 'A', totalMinor: 600, state: 'Settled' }] };
+  const owed = { paymentId: 'B', methodId: 'card', totalMinor: 400 };
+  const partial = { ...returned, owed: [owed] };
+
+  it('applies a send with two owed payments', async () => {
+    const answer = { totalMinor: 500, byMethod: { card: 500 }, refunds: [{ ...returned.refunds[0], totalMinor: 500 }],
+      owed: [{ ...owed, totalMinor: 300 }, { ...owed, paymentId: 'C', totalMinor: 200 }] };
+    send.mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, refund: answer }] });
+    const { record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(record).toMatchObject({ status: 'applied', result: answer });
+  });
+
+  it.each([partial, returned])('without a read accepts balanced parts or a repriced complete refund %j', async (answer) => {
+    send.mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, refund: answer }] });
+    const { record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    expect(record).toMatchObject({ status: 'applied', result: answer });
+  });
+
+  it.each(['send', 'found'])('with a read keeps an unexplained short refund pending on %s', async (route) => {
+    if (route === 'found') {
+      send.mockRejectedValueOnce(new Error('offline'));
+      await submitOrderRefund({ refunds, transport, envelope, now });
+      readRefund.mockResolvedValueOnce({ kind: 'found', refund: returned });
+    } else {
+      send.mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, refund: returned }] });
+    }
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'unknown', reason: 'refund_total_differs' });
+    expect(record).toMatchObject({ status: 'pending', updatedAt: firstAt });
+    expect(record).not.toHaveProperty('result');
+  });
+
+  it.each(['send', 'found'])('records the returned and owed parts on %s', async (route) => {
+    const duplicate = route === 'found';
+    if (duplicate) {
+      send.mockRejectedValueOnce(new Error('offline'));
+      await submitOrderRefund({ refunds, transport, envelope, now });
+      send.mockClear();
+      readRefund.mockResolvedValueOnce({ kind: 'found', refund: partial });
+    } else {
+      send.mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, refund: partial }] });
+    }
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'applied', duplicate, refund: partial });
+    expect(record).toMatchObject({ status: 'applied', duplicate, result: partial });
+    expect(send).toHaveBeenCalledTimes(duplicate ? 0 : 1);
+  });
+
+  it('applies a cash refund whose total includes the rounding handed back', async () => {
+    const rounded: OrderRefundEnvelope = { ...envelope, version: 2,
+      payload: { ...envelope.payload, totalMinor: 1002, cashRoundingMinor: 2 } };
+    const answer = { totalMinor: 1002, byMethod: { cash: 1002 }, refunds: [{ ...returned.refunds[0], totalMinor: 1002 }] };
+    send.mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, refund: answer }] });
+    const { record } = await submitOrderRefund({ refunds, transport, envelope: rounded, now });
+    expect(record).toMatchObject({ status: 'applied', result: answer });
+  });
+
+  it('compares the reading with the stored request, not with the one the retry passes', async () => {
+    send.mockRejectedValueOnce(new Error('offline'));
+    await submitOrderRefund({ refunds, transport, envelope, now });
+    readRefund.mockResolvedValueOnce({ kind: 'found', refund: partial });
+    const changed = { ...envelope, payload: { ...envelope.payload, totalMinor: 1100 } };
+    const { record } = await submitOrderRefund({ refunds, transport, envelope: changed, now });
+    expect(record).toMatchObject({ status: 'applied', result: partial, envelope: { payload: { totalMinor: 1000 } } });
+  });
+
+  it.each(['send', 'send without read', 'found'])('keeps a mismatched owed sum pending on %s', async (route) => {
+    const answer = { ...returned, owed: [{ ...owed, totalMinor: 500 }] };
+    if (route === 'found') {
+      send.mockRejectedValueOnce(new Error('offline'));
+      await submitOrderRefund({ refunds, transport, envelope, now });
+      send.mockClear();
+      readRefund.mockResolvedValueOnce({ kind: 'found', refund: answer });
+    } else {
+      send.mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, refund: answer }] });
+    }
+    const { outcome, record } = await submitOrderRefund({ refunds, transport: route === 'send without read' ? { send } : transport, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'unknown', reason: 'refund_total_differs' });
+    expect(record).toMatchObject({ status: 'pending', updatedAt: firstAt, envelope });
+    expect(record).not.toHaveProperty('result');
+    expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(record);
+    expect(send).toHaveBeenCalledTimes(route === 'found' ? 0 : 1);
+  });
+
   it('R1: sends a new refund once without reading', async () => {
     const { record } = await submitOrderRefund({ refunds, transport, envelope, now });
     expect(record.status).toBe('applied');

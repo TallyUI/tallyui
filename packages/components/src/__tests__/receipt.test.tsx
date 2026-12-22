@@ -468,6 +468,15 @@ describe('Receipt with a prebuilt receipt', () => {
   };
   const receipt = buildReceiptDataFromStoreOrder(storeOrder, { storeName: 'Reprint Shop', register: 'register-1', registerName: 'Front till' });
 
+  it('Cod title T1 shows the store payment title on the reprint', () => {
+    const reprint = buildReceiptDataFromStoreOrder({
+      ...storeOrder, payments: [{ method: 'delivery', title: 'Cash on delivery', printTitle: true, kind: 'cash', amountMinor: 886 }],
+    }, { storeName: 'Reprint Shop', register: 'register-1', registerName: 'Front till' });
+    render(<Receipt receipt={reprint} newSale={() => {}} />);
+    expect(screen.getByText('Cash on delivery')).toBeTruthy();
+    expect(screen.queryByText('Cash tendered')).toBeNull();
+  });
+
   it('shows a Refund due row and a zero Change on a reopened sale paid beyond its new total', () => {
     render(<Receipt receipt={{ ...receipt, refundDueMinor: 800, changeDueMinor: 0 }} newSale={() => {}} />);
     const amount = formatMoney({ amount: 800, currency: receipt.currency })!;

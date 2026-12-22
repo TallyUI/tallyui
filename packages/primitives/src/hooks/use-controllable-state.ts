@@ -6,6 +6,8 @@ import * as React from 'react';
 
 type UseControllableStateParams<T> = {
   prop?: T | undefined;
+  /** Lets a controlled picker use undefined for an empty selection. */
+  controlled?: boolean;
   defaultProp?: T | undefined;
   onChange?: (state: T) => void;
 };
@@ -14,6 +16,7 @@ type SetStateFn<T> = (prevState?: T) => T;
 
 function useControllableState<T>({
   prop,
+  controlled: isControlled = prop !== undefined,
   defaultProp,
   onChange = () => {},
 }: UseControllableStateParams<T>) {
@@ -21,7 +24,6 @@ function useControllableState<T>({
     defaultProp,
     onChange,
   });
-  const isControlled = prop !== undefined;
   const value = isControlled ? prop : uncontrolledProp;
   const handleChange = useCallbackRef(onChange);
 

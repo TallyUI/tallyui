@@ -45,14 +45,12 @@ export function ParkedSales({ sale, parked, onDiscard, onPark, onResume, currenc
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent testID="parked-sales" className="flex-col overflow-hidden" style={{ maxHeight }}>
-        <View className="flex-row items-center justify-between gap-2">
-          <DialogTitle>{t('parked_sales.title')}</DialogTitle>
-          <DialogClose asChild>
-            <IconButton variant="ghost" size="sm" testID="parked-sales-dismiss" accessibilityLabel={t('parked_sales.close_panel')}>
-              <XIcon size={16} />
-            </IconButton>
-          </DialogClose>
-        </View>
+        <DialogTitle className="pr-6">{t('parked_sales.title')}</DialogTitle>
+        <DialogClose asChild>
+          <IconButton variant="ghost" size="sm" className="absolute right-1 top-3 h-11 w-11" testID="parked-sales-dismiss" accessibilityLabel={t('parked_sales.close_panel')}>
+            <XIcon size={18} />
+          </IconButton>
+        </DialogClose>
         <ScrollView className="flex-1" contentContainerClassName="gap-3">
           <Button testID="parked-sales-park" accessibilityLabel={t('parked_sales.park')}
             disabled={sale.order.lineItems.length === 0}

@@ -1,7 +1,6 @@
 import { ScrollView, View } from 'react-native';
 import type { TraceAnalysis } from '@tallyui/pos';
 import { useT } from '../i18n';
-import { Badge } from '../ui/badge';
 import { Text } from '../ui/text';
 
 // v2 caps the displayed bar height at 60 ms.
@@ -64,22 +63,33 @@ export function BarcodeTimingChart({ analysis, keys, threshold }: {
   );
 }
 
+const resultClasses = {
+  scan: { ground: 'bg-success/15', text: 'text-foreground' },
+  'too short': { ground: 'bg-warning/15', text: 'text-foreground' },
+  typing: { ground: 'bg-muted', text: 'text-muted-foreground' },
+};
+
 export function BarcodeTestHistory({ history }: { history: readonly TraceAnalysis[] }) {
   const t = useT();
   return (
-    <View testID="barcode-test-history" className="gap-2 pb-4">
+    <View testID="barcode-test-history" className="gap-1 pb-4">
       <Text className="text-base font-medium text-foreground">{t('barcode_scanning.recent_attempts')}</Text>
       {history.map((entry, index) => {
         const testID = `barcode-test-history-${index}`;
         const result = historyResult(entry);
+        const { ground, text } = resultClasses[result];
         return (
-          <View key={index} testID={testID} className="flex-row items-center gap-2 rounded-md border border-border px-3 py-2">
+          <View key={index} testID={testID} className="flex-row items-center gap-2 rounded-lg border border-border bg-card p-3">
             <Text testID={`${testID}-code`} className="flex-1 font-mono text-sm text-foreground" numberOfLines={1}>
               {entry.code || entry.raw || '—'}
             </Text>
-            <Badge testID={`${testID}-result`} label={result === 'scan' ? t('barcode_scanning.result_scan')
-              : result === 'too short' ? t('barcode_scanning.result_too_short') : t('barcode_scanning.result_typing')}
-              variant={result === 'scan' ? 'success' : result === 'too short' ? 'warning' : 'secondary'} />
+            <View testID={`${testID}-result`}
+              className={`h-5 min-w-5 items-center justify-center rounded-full px-1.5 ${ground}`}>
+              <Text className={`text-xs font-bold ${text}`} numberOfLines={1}>
+                {result === 'scan' ? t('barcode_scanning.result_scan')
+                  : result === 'too short' ? t('barcode_scanning.result_too_short') : t('barcode_scanning.result_typing')}
+              </Text>
+            </View>
             <Text testID={`${testID}-avg`} className="w-16 text-right text-xs text-muted-foreground">
               {Number.isFinite(entry.avgGapMs) ? t('barcode_scanning.avg_ms', { avg: Math.round(entry.avgGapMs) }) : '—'}
             </Text>
