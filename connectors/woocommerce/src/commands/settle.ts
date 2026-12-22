@@ -182,6 +182,13 @@ function recordAnswer(answer: Answer): SettleOutcome {
   return retry(code ?? `status_${status}`);
 }
 
+/** Marks what `pay` makes of an answer when that answer was a 403, whatever its code. */
+function markForbidden(answer: Answer, outcome: SettleOutcome): SettleOutcome {
+  if (answer.status !== 403 || (outcome.kind !== 'refused' && outcome.kind !== 'retry')) return outcome;
+  const signIn = outcome.kind === 'refused' && outcome.code === 'rest_forbidden';
+  return { ...outcome, ...(signIn ? { signIn } : {}), forbidden: true };
+}
+
 /** The settle pushes, and the read's mutation id: the attempt id at version nibble 8, as transport.ts derives the close
  * command id, never equal to the attempt id. A read is always refused, and a refused mutationId is not stored, so every
  * read of an attempt may carry it. */
@@ -277,9 +284,7 @@ export const wooSettleRefusedOrder: RefusedOrderSettlement = {
     const assessRead = async (recorded: string[]): Promise<PayAssessment> => {
       const answer = await read(request.attemptId);
       if (isConflict(answer)) return assessPay(answer.body as Row, request);
-      const outcome = otherAnswer(answer, 'read');
-      if (answer.status === 403 && outcome.kind === 'refused' && outcome.code === 'rest_forbidden') outcome.signIn = true;
-      return { outcome, recorded };
+      return { outcome: markForbidden(answer, otherAnswer(answer, 'read')), recorded };
     };
     const verdict = await assessRead([]);
     if (!('send' in verdict)) return verdict;
@@ -306,11 +311,7 @@ export const wooSettleRefusedOrder: RefusedOrderSettlement = {
         answer = await call(path, { method: 'POST', body: { ...body, revision: stale } });
       }
       const next = answer.status >= 200 && answer.status < 300 && isRow(answer.body) ? text(answer.body.revision) : undefined;
-      if (!next) {
-        const outcome = recordAnswer(answer);
-        if (answer.status === 403 && outcome.kind === 'refused' && outcome.code === 'rest_forbidden') outcome.signIn = true;
-        return { outcome, recorded };
-      }
+      if (!next) return { outcome: markForbidden(answer, recordAnswer(answer)), recorded };
       recorded.push(payment.id);
       revision = next;
     }

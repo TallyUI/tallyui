@@ -670,7 +670,7 @@ describe('wooSettleRefusedOrder.pay', () => {
   it('Pay sign-in W1 a 403 rest_forbidden on the read asks for sign-in before posting payments', async () => {
     const { calls, pay } = shop([json(403, { code: 'rest_forbidden' })]);
     await expect(pay()).resolves.toStrictEqual({
-      outcome: { kind: 'refused', code: 'rest_forbidden', message: 'rest_forbidden', signIn: true }, recorded: [],
+      outcome: { kind: 'refused', code: 'rest_forbidden', message: 'rest_forbidden', signIn: true, forbidden: true }, recorded: [],
     });
     expect(calls).toEqual([readCall]);
   });
@@ -679,7 +679,7 @@ describe('wooSettleRefusedOrder.pay', () => {
     const { calls, records, pay } = shop([conflict(partial([till10])), json(403, { code: 'rest_forbidden' })],
       [{ id: tillId, method: 'cash', amountMinor: 1000 }, card20]);
     await expect(pay()).resolves.toStrictEqual({
-      outcome: { kind: 'refused', code: 'rest_forbidden', message: 'rest_forbidden', signIn: true }, recorded: [tillId],
+      outcome: { kind: 'refused', code: 'rest_forbidden', message: 'rest_forbidden', signIn: true, forbidden: true }, recorded: [tillId],
     });
     expect(records()).toHaveLength(1);
     expect(records()[0].payment.id).toBe(newA);
@@ -687,15 +687,46 @@ describe('wooSettleRefusedOrder.pay', () => {
   });
 
   it.each(['wcpos_money_in_motion', undefined])('Pay sign-in W3 a 403 with code %s keeps its read and record outcomes', async code => {
-    const refusal = { kind: 'refused', code: code ?? 'status_403', message: code ?? 'status_403' };
+    const refusal = { kind: 'refused', code: code ?? 'status_403', message: code ?? 'status_403', forbidden: true };
     const read = shop([json(403, { code })]);
     await expect(read.pay()).resolves.toStrictEqual({ outcome: refusal, recorded: [] });
     expect(read.calls).toEqual([readCall]);
     const record = shop([conflict(partial([till10])), json(403, { code })]);
     await expect(record.pay()).resolves.toStrictEqual({
-      outcome: code ? refusal : { kind: 'retry', reason: 'status_403' }, recorded: [],
+      outcome: code ? refusal : { kind: 'retry', reason: 'status_403', forbidden: true }, recorded: [],
     });
     expect(record.records()).toHaveLength(1);
+  });
+
+  it('Pay sign-in W9 a 403 jwt_auth_invalid_token on the read is forbidden and asks for no sign-in', async () => {
+    const { calls, pay } = shop([json(403, { code: 'jwt_auth_invalid_token' })]);
+    await expect(pay()).resolves.toStrictEqual({
+      outcome: { kind: 'refused', code: 'jwt_auth_invalid_token', message: 'jwt_auth_invalid_token', forbidden: true }, recorded: [],
+    });
+    expect(calls).toEqual([readCall]);
+  });
+
+  it('Pay sign-in W10 a 403 with an unknown code on the record is a forbidden retry', async () => {
+    const { records, pay } = shop([conflict(partial([till10])), json(403, { code: 'some_waf_block' })]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'retry', reason: 'some_waf_block', forbidden: true }, recorded: [] });
+    expect(records()).toHaveLength(1);
+  });
+
+  it.each([
+    ['jwt_auth_invalid_token', {}], ['rest_forbidden', { signIn: true }],
+  ])('Pay sign-in W11 a 403 %s on the re-read is forbidden and keeps the recorded payment', async (code, signIn) => {
+    const { calls, pay } = shop([conflict(partial([till10])), recordedAnswer(2), json(403, { code })]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'refused', code, message: code, ...signIn, forbidden: true }, recorded: [newA] });
+    expect(calls).toHaveLength(3);
+  });
+
+  it.each([
+    [409, 'wcpos_money_in_motion', 'refused'], [503, 'wcpos_money_in_motion', 'retry'],
+  ])('Pay sign-in W12 HTTP %i with a code a 403 can carry is not forbidden', async (status, code, kind) => {
+    const outcome = kind === 'refused' ? { kind, code, message: code } : { kind, reason: code };
+    for (const before of [[], [conflict(partial([till10]))]]) {
+      await expect(shop([...before, json(status, { code })]).pay()).resolves.toStrictEqual({ outcome, recorded: [] });
+    }
   });
 
   it.each([

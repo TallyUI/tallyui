@@ -4,7 +4,9 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { firstValueFrom } from 'rxjs';
+import type { SettleOutcome } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
+import { createPushedSettler } from '../order-pay';
 import { finalizeOrder, posOrderCollection, uuidv7, type PosOrder } from '../pos-order';
 import { createOrderOutbox, type OrderOutbox, type OrderOutboxOptions } from './order-outbox';
 
@@ -381,4 +383,83 @@ it('Pushed sign-in A20 payment_in_motion clears the prompt despite a refused 403
   expect((await state()).authRequired).toBe(false);
   expect(settlePushed).toHaveBeenCalledTimes(4);
   expect(batches()).toEqual(Array(4).fill([b.commandId]));
+});
+
+/** What the outbox is told when the store's answer to a settle of `sale` becomes `outcome`, through the real settler. */
+const settled = (outcome: SettleOutcome) => (sale: PosOrder) => createPushedSettler({
+  links: { get: async () => ({ state: 'pushed', recordId: sale.id, pushId: uuidv7(), at: sale.createdAt, currency: 'EUR',
+    storeOrderId: '203', displayId: '#804', totalMinor: 1200 }), all: async () => [], pushedRecordIds: async () => [sale.id] },
+  linkWriter: { put: async () => {}, clear: async () => true }, journal: { get: async () => undefined },
+  context: { connectorId: 'shop', baseUrl: 'https://shop.test', headers: {} },
+  settle: { pay: async () => ({ outcome, recorded: [] }) },
+}).settlePushed(sale);
+const jwt = { kind: 'refused', code: 'jwt_auth_invalid_token', message: 'No', forbidden: true } as const;
+const forbiddenAnswers: Array<[string, SettleOutcome]> = [
+  ['P2 jwt_auth_invalid_token', jwt],
+  ['P3 wcpos_money_in_motion', { kind: 'refused', code: 'wcpos_money_in_motion', message: 'No', forbidden: true }],
+  ['P4 an unknown code', { kind: 'retry', reason: 'some_waf_block', forbidden: true }],
+];
+
+it.each(forbiddenAnswers)('Pushed sign-in A21 a settle answered 403 leaves the prompt up: %s', async (_row, outcome) => {
+  await collection.insert(a);
+  const { prompt, next, state, settlePushed } = setup();
+  await prompt();
+  settlePushed.mockImplementation(settled(outcome));
+  const prompts: boolean[] = [];
+  const subscription = outbox.state$.subscribe(current => prompts.push(current.authRequired === true));
+  await next();
+  await next();
+  subscription.unsubscribe();
+  expect(settlePushed).toHaveBeenCalledTimes(5);
+  expect(prompts).not.toContain(false);
+  expect((await state()).lastRetryReason).toBe(outcome.kind === 'refused' ? outcome.code : 'some_waf_block');
+  expect((await state()).nextAttemptAt).toBeGreaterThan(Date.now());
+  expect((await stored(a)).syncStatus).toBe('pending');
+});
+
+it.each(forbiddenAnswers)('Pushed sign-in A22 a settle answered 403 keeps the count of two and adds nothing: %s', async (_row, outcome) => {
+  await collection.insert(a);
+  const { next, state, settlePushed } = setup();
+  await outbox.flush();
+  await next();
+  settlePushed.mockImplementationOnce(settled(outcome));
+  await next();
+  expect((await state()).authRequired).not.toBe(true);
+  await next();
+  expect(settlePushed).toHaveBeenCalledTimes(4);
+  expect((await state()).authRequired).toBe(true);
+});
+
+// Front desk: no prompt for a 403 jwt_auth_* for now, same as the product sync. A choice, not an accident.
+it('Pushed sign-in A23 only jwt_auth_* 403 answers never raise the prompt', async () => {
+  await collection.insert(a);
+  const { next, state, settlePushed } = setup();
+  settlePushed.mockImplementation(settled(jwt));
+  await outbox.flush();
+  for (let run = 1; run <= 6; run++) {
+    if (run > 1) await next();
+    expect(settlePushed).toHaveBeenCalledTimes(run);
+    expect((await state()).authRequired).not.toBe(true);
+    expect((await state()).nextAttemptAt).toBeGreaterThan(Date.now());
+  }
+  expect((await stored(a)).syncStatus).toBe('pending');
+});
+
+it('Pushed sign-in A24 a sale rejected on a 403 leaves the prompt up', async () => {
+  await collection.insert(a);
+  const { prompt, next, state, settlePushed } = setup();
+  await prompt();
+  settlePushed.mockImplementationOnce(settled({ kind: 'refused', code: 'payment_refused', message: 'No', forbidden: true }));
+  await next();
+  expect(await stored(a)).toMatchObject({ syncStatus: 'rejected', error: { code: 'store_refused' } });
+  expect((await state()).authRequired).toBe(true);
+});
+
+it('Pushed sign-in A25 the same code without the 403 still proves the login', async () => {
+  await collection.insert(a);
+  const { prompt, next, state, settlePushed } = setup();
+  await prompt();
+  settlePushed.mockImplementationOnce(settled({ kind: 'refused', code: 'wcpos_money_in_motion', message: 'No' }));
+  await next();
+  expect((await state()).authRequired).toBe(false);
 });
