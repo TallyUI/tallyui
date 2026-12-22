@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { monotonicNow } from '../lib/clock';
 import { errorText } from '../lib/error-text';
+import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { useIsPhone } from '../lib/use-is-phone';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
@@ -425,7 +426,7 @@ export function RefundForm({
             <AlertDialogCancel asChild>
               <Button testID="refund-confirm-cancel" variant="outline" className="min-h-11" disabled={busy}><Text>{t('common.cancel')}</Text></Button>
             </AlertDialogCancel>
-            <Button testID="refund-confirm" variant="destructive" className="min-h-11" disabled={disabled} onPress={confirm}>
+            <Button testID="refund-confirm" variant="destructive" className="min-h-11" disabled={disabled} onPress={confirm} {...ignoreHeldEnterProps()}>
               <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
             </Button>
           </AlertDialogFooter>
