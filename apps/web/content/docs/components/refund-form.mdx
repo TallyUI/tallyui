@@ -23,7 +23,7 @@ import { RefundForm } from '@tallyui/components';
 
 ## Behaviour
 
-- The default `'auto'` layout stacks lines on phone-sized windows under 768 px wide or under 480 px tall, including phones in landscape. The full product name can wrap above the price, quantity controls and refund amount. Otherwise, `'auto'` shows the six-column `'table'` layout, which needs a pane about 600 px wide.
+- The default `'auto'` layout stacks lines on phone-sized windows under 768 px wide or under 480 px tall, including phones in landscape. The full product name can wrap above the price, quantity controls and refund amount. Otherwise, `'auto'` shows the six-column `'table'` layout, which needs a pane about 600 px wide. The table shows “Refund” and “Amount” as headings, while screen readers announce “Refund Qty” and “Refund Amount”.
 - Refund quantities are capped at each line's remaining refundable quantity.
 - Each line's restock checkbox starts at `defaultRestock`, which is `true` unless set.
 - The shipping field is shown only when `refundableShippingMinor` is greater than zero.
