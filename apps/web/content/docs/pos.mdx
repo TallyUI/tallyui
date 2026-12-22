@@ -551,6 +551,10 @@ Pass the till's `readonly PosRefund[]` as `ReceiptConfig.refunds` to `buildRecei
 
 The reprint includes `refundsOwed` only when parts remain owed and `refundsUnconfirmedMinor` only when positive. The default templates print the `refundParts` rows after any reopened-sale refund, one “Refund owed to …” per method followed by “Refund not confirmed” when applicable. These rows leave payments, change and totals unchanged. Omitting `refunds` keeps the existing output. The first print ignores this option.
 
+Pass the records of the order's own store only: a record carries no store, so another store's order with the same id would match.
+
+Both lines show what was recorded when the refund was made, and nothing updates them later. "Refund not confirmed" stays after the provider confirms the payment, and "Refund owed to …" stays after someone returns that part by hand.
+
 ## Receipt printers
 
 `createWebUsbSink` and `createWebBluetoothSink` are ESC/POS sinks for `createEscPosTransport`, for a printer attached to the browser.
