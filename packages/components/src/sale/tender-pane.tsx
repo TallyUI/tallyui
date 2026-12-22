@@ -519,21 +519,28 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
 
   /** Send: one pending leg through sale.collectTerminalLeg, which owns every write to it; the take claim holds until the collect settles, even past an unmount. */
   async function collect(deviceMethod: PaymentMethodDescriptor, retry?: Terminal) {
-    if (retry) {
-      const { amountMinor, units } = retry;
-      if (amountMinor > dueNow) { setRefusal(true); return; }
-      if (units) {
-        const current = hasReturn ? null : pickFigure(order, units);
-        if (!current || Object.entries(units).some(([id, n]) => current.picks[id] !== n) || Math.min(current.minor, dueNow) !== amountMinor) {
-          setRefusal(true);
-          return;
-        }
-      }
+    function retryFits(currentOrder: Sale['order'], { amountMinor, units }: Terminal) {
+      const due = Math.max(0, currentOrder.balanceDueMinor - inMotionMinor(currentOrder.payments));
+      if (amountMinor > due) return false;
+      if (!units) return true;
+      if (currentOrder.lineItems.some((line) => line.unitPriceMinor < 0)) return false;
+      const current = pickFigure(currentOrder, units);
+      return current !== null && Object.entries(units).every(([id, n]) => current.picks[id] === n) && Math.min(current.minor, due) === amountMinor;
     }
+    if (retry && !retryFits(order, retry)) { setRefusal(true); return; }
     const reader = driverStatus.reader;
     if (!driver || !ready || !reader || pending || voiding) return;
     const orderId = order.id;
     const { amountMinor, units: sent } = retry ?? takeInput(deviceMethod);
+    const picked = retry ? state.pickedUnits : sent;
+    function putPickBack() {
+      if (!sent || !picked) return;
+      for (const lineId of Object.keys(sent)) {
+        if (!Object.hasOwn(picked, lineId)) continue;
+        const units = picked[lineId];
+        dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
+      }
+    }
     // The view shows the recorded, capped amount.
     const shownMinor = retry?.amountMinor ?? externalMinor(deviceMethod);
     const frozen = beforeTake ? snapshot() : '';
@@ -547,13 +554,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         try { answer = await beforeTake({ methodId: deviceMethod.id, amountMinor: shownMinor }); } catch { answer = false; }
         if (answer !== true || !mounted.current) return;
         if (snapshot() !== frozen) { setSaleChanged(true); return; }
+        if (retry && !retryFits(latest.current.sale.order, retry)) { setRefusal(true); return; }
       }
       setTerminal({ phase: 'collecting', amountMinor: shownMinor, ...(sent ? { units: sent } : {}), outcome: null, failureReason: null, method: deviceMethod, driver });
       let result: Awaited<ReturnType<Sale['collectTerminalLeg']>>;
       try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport, ...(sent ? { units: sent } : {}) }); }
       catch {
         // collectTerminalLeg never throws, but a host's wrapped sale can: end on the failed view so the cashier has a way out, and put the pick back as on a decline (#1702).
-        if (mounted.current && sent) for (const [lineId, units] of Object.entries(sent)) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
+        if (mounted.current) putPickBack();
         if (mounted.current) setTerminal((current) => current && { ...current, phase: 'final', outcome: 'failed', failureReason: null });
         return;
       }
@@ -566,7 +574,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       else if (result.outcome === 'failed' || result.outcome === 'voided') {
         const outcome = result.outcome;
         // Put the pick back for Choose another way (#1702). Try again uses the original units even if the pick changes.
-        if (sent) for (const [lineId, units] of Object.entries(sent)) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
+        putPickBack();
         setTerminal((current) => current && { ...current, phase: 'final', outcome, failureReason: result.failureReason });
       } else if (result.outcome === 'refused') { setTerminal(null); setRefusal(true); }
       else if (result.outcome === 'held') { setTerminal(null); setHeld(true); }
