@@ -682,6 +682,7 @@ describe('wooSettleRefusedOrder.pay', () => {
       outcome: { kind: 'refused', code: 'rest_forbidden', message: 'rest_forbidden', signIn: true }, recorded: [tillId],
     });
     expect(records()).toHaveLength(1);
+    expect(records()[0].payment.id).toBe(newA);
     expect(calls).toHaveLength(2);
   });
 
@@ -713,6 +714,13 @@ describe('wooSettleRefusedOrder.pay', () => {
       await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'retry', reason: 'payment_methods_unknown' }, recorded: [] });
       expect(calls.map(call => call.url)).toEqual([readCall.url, `${baseUrl}/payment-methods`]);
     }
+  });
+
+  it('Pay sign-in W8 a 403 with another code on payment-methods leaves the methods unknown', async () => {
+    const { calls, pay } = shop([conflict(partial([till10])), json(403, { code: 'wcpos_money_in_motion' })],
+      [{ ...card20, methodId: 'bacs' }]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'retry', reason: 'payment_methods_unknown' }, recorded: [] });
+    expect(calls.map(call => call.url)).toEqual([readCall.url, `${baseUrl}/payment-methods`]);
   });
 
   it('row 10: the uuid resolver\'s 404 on the read is gone, nothing posted', async () => {

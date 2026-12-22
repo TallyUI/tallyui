@@ -330,3 +330,54 @@ it('Pushed sign-in A17 stop during a refused run leaves the count unchanged', as
   await outbox.flush();
   expect((await state()).authRequired).toBe(true);
 });
+
+it('Pushed sign-in A18 a refused 403 batch leaves the prompt up after three unauthorized runs', async () => {
+  await collection.bulkInsert([a, b]);
+  const { next, state, send, batches, settlePushed } = setup();
+  const refused = { status: 403, reason: 'Forbidden' };
+  send.mockResolvedValue({ kind: 'refused', ...refused });
+  await outbox.flush();
+  for (let run = 1; run <= 2; run++) {
+    expect((await state()).authRequired).not.toBe(true);
+    await next();
+  }
+  expect(await state()).toMatchObject({ authRequired: true, refused });
+  const prompts: boolean[] = [];
+  const subscription = outbox.state$.subscribe(current => prompts.push(current.authRequired === true));
+  await next();
+  subscription.unsubscribe();
+  expect(prompts).not.toContain(false);
+  expect(await state()).toMatchObject({ authRequired: true, refused });
+  expect((await state()).nextAttemptAt).toBeGreaterThan(Date.now());
+  expect(settlePushed).toHaveBeenCalledTimes(4);
+  expect(batches()).toEqual(Array(4).fill([b.commandId]));
+  for (const sale of [a, b]) expect((await stored(sale)).syncStatus).toBe('pending');
+});
+
+it('Pushed sign-in A19 a refused 413 batch proves the login each run', async () => {
+  await collection.bulkInsert([a, b]);
+  const { next, state, send, batches, settlePushed } = setup();
+  send.mockResolvedValue({ kind: 'refused', status: 413, reason: 'Too large' });
+  await outbox.flush();
+  for (let run = 1; run <= 4; run++) {
+    if (run > 1) await next();
+    expect((await state()).authRequired).toBe(false);
+  }
+  expect(settlePushed).toHaveBeenCalledTimes(4);
+  expect(batches()).toEqual(Array(4).fill([b.commandId]));
+});
+
+it('Pushed sign-in A20 payment_in_motion clears the prompt despite a refused 403 batch', async () => {
+  await collection.bulkInsert([a, b]);
+  const { next, state, send, batches, settlePushed } = setup();
+  send.mockResolvedValue({ kind: 'refused', status: 403, reason: 'Forbidden' });
+  await outbox.flush();
+  await next();
+  await next();
+  expect((await state()).authRequired).toBe(true);
+  settlePushed.mockResolvedValueOnce(inMotion);
+  await next();
+  expect((await state()).authRequired).toBe(false);
+  expect(settlePushed).toHaveBeenCalledTimes(4);
+  expect(batches()).toEqual(Array(4).fill([b.commandId]));
+});

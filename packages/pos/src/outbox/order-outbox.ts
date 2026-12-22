@@ -568,8 +568,11 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           sending: false, nextAttemptAt: undefined });
         return;
       }
-      loginProven = true;
-      pushedUnauthorizedSinceAccepted = 0;
+      // A 403 can mean the store refused the login itself.
+      if (outcome.kind !== 'refused' || outcome.status !== 403) {
+        loginProven = true;
+        pushedUnauthorizedSinceAccepted = 0;
+      }
       if (outcome.kind === 'refused' && outcome.status === 400 && options.getMaxOrderCreateVersion) {
         const match = /^Invalid commands\[(\d+)\]\.version$/.exec(outcome.reason);
         if (match) {
@@ -589,7 +592,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       if (outcome.kind === 'refused') {
         unauthorizedSinceAccepted = 0;
         state$.next({ ...state$.value, refused: { status: outcome.status, reason: outcome.reason },
-          authRequired: false, lastRetryReason: 'refused', sending: false, nextAttemptAt: undefined });
+          authRequired: outcome.status === 403 && pushedUnauthorizedSinceAccepted >= AUTH_FAILURES_BEFORE_PROMPT,
+          lastRetryReason: 'refused', sending: false, nextAttemptAt: undefined });
         if (pushedRetry !== undefined) return scheduleRetry('refused');
         return;
       }
