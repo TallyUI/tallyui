@@ -73,13 +73,13 @@ describe('cash taken before opening', () => {
   const field = () => screen.getByTestId('open-register-amount') as HTMLInputElement;
   const button = () => screen.getByTestId('open-register-button') as HTMLButtonElement;
   const type = (value: string) => fireEvent.change(field(), { target: { value } });
-  const mount = (blind = false, shown?: number) => {
+  const mount = (blind = false, shown?: number, configuredFloatMinor: number | null = 10000) => {
     const onOpened = vi.fn();
     render(
       <RegisterHarness db={db} overrides={{ blind }}>
         {(register) => (
           <OpenRegisterCard register={shown === undefined ? register : { ...register, heldCashMinor: shown }}
-            currency="EUR" configuredFloatMinor={10000} keypad onOpened={onOpened} />
+            currency="EUR" configuredFloatMinor={configuredFloatMinor} keypad onOpened={onOpened} />
         )}
       </RegisterHarness>,
     );
@@ -97,6 +97,40 @@ describe('cash taken before opening', () => {
     type('106');
     expect(button().disabled).toBe(false);
   };
+
+  it.each([
+    { name: 'V1 still held', last: 10600, extra: 0, configured: null, drawer: '106', expected: 10000, float: 10000, variance: 0 },
+    { name: 'V2 short by €2', last: 10600, extra: 0, configured: null, drawer: '104', expected: 10000, float: 9800, variance: -200 },
+    { name: 'V3 another sale after close', last: 10600, extra: 300, configured: null, drawer: '109', expected: 10000, float: 10000, variance: 0 },
+    { name: 'V6 configured float', last: 10600, extra: 0, configured: 10000, drawer: '106', expected: 10000, float: 10000, variance: 0 },
+    { name: 'V8 open short', last: 400, extra: 0, configured: null, drawer: '4', expected: 0, float: 0, variance: 0 },
+  ])('$name', async ({ last, extra, configured, drawer, expected, float, variance }) => {
+    const session = await seedSession(db);
+    await seedHeldCash(db, 'first', 600);
+    const closed = await closeSession(db.register_sessions, session.id, {
+      counted: { cash: last },
+      closedWithout: [{ sale_id: 'first', store_order_id: 'first', amount_minor: 600, cash_minor: 600, currency: 'EUR' }],
+    });
+    await writeClosure({
+      closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted: last,
+      otherTenders: {}, movements: [], orders: [], softwareVersion: '1.0.0',
+    });
+    if (extra) await seedHeldCash(db, 'second', extra);
+    const onOpened = mount(false, undefined, configured);
+    await screen.findByTestId('open-register-held-cash');
+    type(drawer);
+    if (variance) expect(screen.getByTestId('opening-variance').textContent).toBe('Opening variance -€2.00');
+    else expect(screen.queryByTestId('opening-variance')).toBeNull();
+    fireEvent.click(button());
+    if (last === 400) {
+      await screen.findByText('Open €2.00 short');
+      now = 500;
+      fireEvent.click(button());
+    }
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith(float));
+    const row = await db.register_sessions.findOne({ selector: { status: 'open' } }).exec(true);
+    expect(row).toMatchObject({ expected_float_minor: expected, counted_float_minor: float, opening_variance_minor: variance });
+  });
 
   it('1 keeps the float and chips with nothing held', async () => {
     await closeWithCount(10200);

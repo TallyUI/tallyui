@@ -58,7 +58,8 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   const [previousHeld, setPreviousHeld] = useState(heldCashMinor);
   const heldAmount = formatMoney({ amount: heldCashMinor, currency });
   const lastCountedMinor = lastClosure?.counted?.cash ?? null;
-  const expectedFloatMinor = configuredFloatMinor ?? lastCountedMinor ?? null;
+  const expectedFloatMinor = configuredFloatMinor ?? (lastCountedMinor === null
+    ? null : Math.max(0, lastCountedMinor - (register.lastCountHeldCashMinor ?? 0)));
   const [enteredAmount, setEnteredAmount] = useState<string | null>(null);
   const [fromChip, setFromChip] = useState(false);
   const amount = enteredAmount ?? (!heldCashMinor && expectedFloatMinor != null ? moneyInputText(expectedFloatMinor, currency, format) : '');
