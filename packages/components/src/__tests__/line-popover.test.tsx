@@ -19,6 +19,86 @@ const keys = (...names: string[]) => names.forEach((name) =>
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name })));
 const physical = (...names: string[]) => names.forEach((key) => act(() => { fireEvent.keyDown(document, { key }); }));
 
+it.each([
+  { commit: 'apply', typed: '', refusal: null, writes: [] },
+  { commit: 'apply', typed: '5', refusal: null, writes: [] },
+  { commit: 'close', typed: '', refusal: null, writes: [] },
+  { commit: 'close', typed: '5', refusal: null, writes: [[5]] },
+  { commit: 'close', typed: '5', refusal: 'No', writes: [[5]] },
+] as const)('opening Mug closes Shirt like an outside press ($commit, typed "$typed", refusal $refusal)', ({ commit, typed, refusal, writes }) => {
+  const shirt = vi.fn(() => refusal);
+  const mug = vi.fn(() => null);
+  const onCloseRefused = vi.fn();
+  render(<>
+    <LinePopover kind="quantity" lineName="Shirt" currency="EUR" value={1} commit={commit} onApply={shirt} onCloseRefused={onCloseRefused} />
+    <LinePopover kind="quantity" lineName="Mug" currency="EUR" value={1} onApply={mug} />
+    <PortalHost />
+  </>);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit quantity of Shirt' }));
+  if (typed) physical(typed);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit quantity of Mug' }));
+  physical('3');
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  const dialog = screen.getByRole('dialog', { name: 'Quantity for Mug' });
+  expect(within(dialog).getByTestId('quantity-popover-value').textContent).toBe('3');
+  expect(shirt.mock.calls).toEqual(writes);
+  expect(onCloseRefused.mock.calls).toEqual(refusal ? [[refusal]] : []);
+  expect(mug).not.toHaveBeenCalled();
+});
+
+it('opening the price closes the quantity of the same line', () => {
+  render(<>
+    <LinePopover kind="quantity" lineName="Shirt" currency="EUR" value={1} onApply={() => null} />
+    <LinePopover kind="price" lineName="Shirt" currency="EUR" value={1250} onApply={() => null} />
+    <PortalHost />
+  </>);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit quantity of Shirt' }));
+  expect(screen.getByRole('dialog', { name: 'Quantity for Shirt' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit price of Shirt' }));
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  expect(screen.getByRole('dialog', { name: 'Price for Shirt' })).toBeTruthy();
+});
+
+it('switching from Shirt to Mug keeps focus in Mug and Escape returns it to its trigger', () => {
+  render(<>
+    <LinePopover kind="quantity" lineName="Shirt" currency="EUR" value={1} onApply={() => null} />
+    <LinePopover kind="quantity" lineName="Mug" currency="EUR" value={1} onApply={() => null} />
+    <PortalHost />
+  </>);
+  const shirt = screen.getByRole('button', { name: 'Edit quantity of Shirt' });
+  const mug = screen.getByRole('button', { name: 'Edit quantity of Mug' });
+  shirt.focus();
+  fireEvent.click(shirt);
+  const returned = vi.fn();
+  shirt.addEventListener('focus', returned);
+  mug.focus();
+  fireEvent.click(mug);
+  expect(returned).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog', { name: 'Quantity for Mug' }).contains(document.activeElement)).toBe(true);
+  physical('Escape');
+  expect(document.activeElement).toBe(mug);
+});
+
+it.each(['close', 'unmount'])('opening Mug after Shirt leaves by %s does not write Shirt again', (how) => {
+  const shirt = vi.fn(() => null);
+  const mug = <LinePopover kind="quantity" lineName="Mug" currency="EUR" value={1} onApply={() => null} />;
+  const { rerender } = render(<>
+    <LinePopover kind="quantity" lineName="Shirt" currency="EUR" value={1} commit="close" onApply={shirt} />
+    {mug}
+    <PortalHost />
+  </>);
+  const trigger = screen.getByRole('button', { name: 'Edit quantity of Shirt' });
+  fireEvent.click(trigger);
+  physical('5');
+  if (how === 'close') fireEvent.click(trigger);
+  else rerender(<>{null}{mug}<PortalHost /></>);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(shirt.mock.calls).toEqual(how === 'close' ? [[5]] : []);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit quantity of Mug' }));
+  expect(screen.getByRole('dialog', { name: 'Quantity for Mug' })).toBeTruthy();
+  expect(shirt.mock.calls).toEqual(how === 'close' ? [[5]] : []);
+});
+
 it('keeps the quantity overlay out of the tab order and hidden from screen readers', () => {
   open({ kind: 'quantity' });
   const overlay = screen.getByTestId('quantity-popover-overlay');

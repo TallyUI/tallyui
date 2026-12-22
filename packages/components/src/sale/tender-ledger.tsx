@@ -17,6 +17,7 @@ import { shortTime } from './since-text';
 import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
+import { cancelRefusals, setCompleteArm } from './complete-arm';
 
 /** #1980: release refusals whose message asks the cashier to press Release payment again; every other refusal clears the offer. */
 const RETRYABLE_RELEASE = new Set<string>([HOLD_RELEASE_NOT_SAVED, REGISTER_CLOSING, SALE_SAVING]);
@@ -273,10 +274,12 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         {lookup || (restartRecheck && kind !== 'store_cannot_find') ? <>
           {!finished && typeof check?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-restart-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
+              const refusals = cancelRefusals(stage);
               setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
               setHeldBusy((ids) => new Set(ids).add(leg.id));
               try {
                 const reply = await sale.settleTerminalLeg({ driver: check.driver, method: check.descriptor, legId: leg.id, transport: check.driver.status$.get().reader?.transport ?? 'network' });
+                if (stage.kind === 'tender' && cancelRefusals(stage) === refusals && (reply.outcome === 'captured' || reply.outcome === 'authorized')) setCompleteArm(stage, order.id, leg.id);
                 if (reply.outcome === 'held' && reply.failureReason !== 'saving' && reply.failureReason !== 'register_closing' && reply.failureReason !== 'not_found') setHeldErrors((errors) => ({ ...errors, [leg.id]: lookup ? 'restart_lookup_retry' : 'restart_pending' }));
               } finally { setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; }); }
             }}><Text>{t('pos_checkout.check_payment')}</Text></Pressable> : null}
@@ -292,11 +295,13 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
           {!releasable(leg) ? <Text testID={`tender-leg-${leg.id}-unknown`}>{t('pos_checkout.server_leg_unknown')}</Text> : null}
           {!finished && leg.paymentIntentId && typeof provider?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
+              const refusals = cancelRefusals(stage);
               setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
               setHeldBusy((ids) => new Set(ids).add(leg.id));
               const { driver, descriptor } = provider;
               // a server leg's reader is on the network; the transport is only echoed into the result
-              await sale.settleTerminalLeg({ driver, method: descriptor, legId: leg.id, transport: driver.status$.get().reader?.transport ?? 'network' });
+              const reply = await sale.settleTerminalLeg({ driver, method: descriptor, legId: leg.id, transport: driver.status$.get().reader?.transport ?? 'network' });
+              if (stage.kind === 'tender' && cancelRefusals(stage) === refusals && (reply.outcome === 'captured' || reply.outcome === 'authorized')) setCompleteArm(stage, order.id, leg.id);
               setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
             }}><Text>{t('pos_checkout.check_payment')}</Text></Pressable> : null}
         </> : null}

@@ -1122,11 +1122,19 @@ describe('Price column', () => {
     });
   });
 
-  it('P8: the header reads Product, Price, Qty, Refund Qty, Refund Amount, Restock', () => {
+  it('P8: the header shows Refund and Amount and keeps the full labels for screen readers', () => {
     renderForm({ lineLayout: 'table' });
     const header = screen.getByText('Product').parentElement!;
-    expect(Array.from(header.children, (cell) => cell.textContent))
-      .toStrictEqual(['Product', 'Price', 'Qty', 'Refund Qty', 'Refund Amount', 'Restock']);
+    expect(Array.from(header.children, (cell) => (cell.querySelector('[aria-hidden="true"]') ?? cell).textContent))
+      .toStrictEqual(['Product', 'Price', 'Qty', 'Refund', 'Amount', 'Restock']);
+    for (const [id, short, long] of [
+      ['refund-head-qty', 'Refund', 'Refund Qty'],
+      ['refund-head-amount', 'Amount', 'Refund Amount'],
+    ] as const) {
+      const cell = within(header).getByTestId(id);
+      expect(cell.querySelector('[aria-hidden="true"]')?.textContent).toBe(short);
+      expect(within(cell).getByText(long).closest('[aria-hidden="true"]')).toBeNull();
+    }
   });
 });
 
@@ -1135,7 +1143,7 @@ describe('head, total and footer ink (REFUND-HEAD-CAPTION)', () => {
     renderForm({ lineLayout: 'table' });
     const head = screen.getByText('Product').parentElement!;
     expect(renderedClasses(head)).toEqual(expect.arrayContaining(['border-b', 'border-border', 'pb-2']));
-    for (const label of ['Product', 'Price', 'Qty', 'Refund Qty', 'Refund Amount', 'Restock']) {
+    for (const label of ['Product', 'Price', 'Qty', 'Refund', 'Amount', 'Restock']) {
       expect(renderedClasses(screen.getByText(label))).toEqual(expect.arrayContaining([
         'text-xs', 'uppercase', 'tracking-wide', 'font-medium', 'text-muted-foreground',
       ]));
