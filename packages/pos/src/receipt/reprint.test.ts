@@ -407,14 +407,25 @@ describe('refund parts on reprints', () => {
   it('1, 11: omits both fields for no refunds, another store order or no store id', () => {
     const { posOrder } = finalizedSale(false);
     const till = { ...posOrder, serverRefs: { orderId: order136.id, totalMinor: posOrder.totalMinor } };
-    for (const receipt of [buildReceiptDataFromPosOrder(till, config), buildReceiptDataFromStoreOrder(order136, config)]) {
+    const tillReceipt = buildReceiptDataFromPosOrder(till, config);
+    const localReceipt = buildReceiptDataFromPosOrder(posOrder, config);
+    const storeReceipt = buildReceiptDataFromStoreOrder(order136, config);
+    for (const receipt of [tillReceipt, localReceipt]) {
+      expect(receipt.changeDueMinor).toBe(37);
+      expect(receipt.totals.totalMinor).toBe(1139);
+      expect(receipt.payments).toStrictEqual([{ method: 'cash', amountMinor: 1176, reference: undefined }]);
+    }
+    expect(storeReceipt.changeDueMinor).toBe(0);
+    expect(storeReceipt.totals.totalMinor).toBe(3291);
+    expect(storeReceipt.payments).toStrictEqual([{ method: 'cash', amountMinor: 3291 }]);
+    for (const receipt of [tillReceipt, localReceipt, storeReceipt]) {
       expect(receipt).not.toHaveProperty('refundsOwed');
       expect(receipt).not.toHaveProperty('refundsUnconfirmedMinor');
     }
     for (const refunds of [[], [{ ...refund('pending'), orderId: posOrder.id }]]) {
-      expect(buildReceiptDataFromPosOrder(till, { ...config, refunds })).toStrictEqual(buildReceiptDataFromPosOrder(till, config));
-      expect(buildReceiptDataFromPosOrder(posOrder, { ...config, refunds })).toStrictEqual(buildReceiptDataFromPosOrder(posOrder, config));
-      expect(buildReceiptDataFromStoreOrder(order136, { ...config, refunds })).toStrictEqual(buildReceiptDataFromStoreOrder(order136, config));
+      expect(buildReceiptDataFromPosOrder(till, { ...config, refunds })).toStrictEqual(tillReceipt);
+      expect(buildReceiptDataFromPosOrder(posOrder, { ...config, refunds })).toStrictEqual(localReceipt);
+      expect(buildReceiptDataFromStoreOrder(order136, { ...config, refunds })).toStrictEqual(storeReceipt);
     }
   });
 

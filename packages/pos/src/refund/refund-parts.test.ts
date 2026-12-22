@@ -68,7 +68,8 @@ describe('refundPartsOf', () => {
   });
 
   it('12: skips malformed entries and keeps valid parts', () => {
-    const bad = [null, ...[0, -1, 0.5, '20', Number.MAX_SAFE_INTEGER + 1].map((totalMinor) => ({ ...owed(1), state: 'pending', totalMinor }))];
+    const bad = [null, { ...owed(0, 'gift'), state: 'pending' },
+      ...[-1, 0.5, '20', Number.MAX_SAFE_INTEGER + 1].map((totalMinor) => ({ ...owed(1), state: 'pending', totalMinor }))];
     const refunds = [null, applied({ owed: {} }), applied({ owed: [...bad, owed(400)] }),
       applied({ ...pending, refunds: [...bad, leg('PENDING', 100), leg('pending', 200)] })] as PosRefund[];
     expect(refundPartsOf(refunds, 'store')).toStrictEqual({ owed: [card], unconfirmedMinor: 300 });

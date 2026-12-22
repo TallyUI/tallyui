@@ -490,6 +490,13 @@ describe('Receipt with a prebuilt receipt', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('keeps only Print receipt and New sale as default actions when a refund is owed', () => {
+    const refundsOwed = [{ method: 'card', amountMinor: 400, methodTitle: 'Card' }];
+    render(<Receipt receipt={{ ...receipt, refundsOwed }} newSale={vi.fn()} />);
+    expect(screen.getByText('Refund owed to Card')).toBeTruthy();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Print receipt', 'New sale']);
+  });
+
   it('shows a Refund due row and a zero Change on a reopened sale paid beyond its new total', () => {
     render(<Receipt receipt={{ ...receipt, refundDueMinor: 800, changeDueMinor: 0 }} newSale={() => {}} />);
     const amount = formatMoney({ amount: 800, currency: receipt.currency })!;

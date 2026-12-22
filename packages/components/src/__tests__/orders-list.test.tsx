@@ -8,7 +8,7 @@
 // OrdersList). Every other test here is TallyUI's own, written from OrdersList's code.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorProvider, formatMoney, type TallyConnector } from '@tallyui/core';
+import { ConnectorProvider, formatMoney, MoneyFormatProvider, type TallyConnector } from '@tallyui/core';
 import { UPDATE_UNSENDABLE_MESSAGE, type PosOrder, type PosRefund } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { OrdersList, type OrderHistoryRow } from '../sale/orders-list';
@@ -849,6 +849,32 @@ describe('OrdersList history loading', () => {
 });
 
 describe('OrdersList history rows (ADR-052 amendment 1)', () => {
+  it.each([
+    ['S1', undefined, undefined],
+    ['S5', undefined, undefined],
+    ['S6', 'Refund owed $4.00', undefined],
+    ['S7', undefined, 'Refund not confirmed $10.00'],
+  ] as const)('%s: history shows refund parts below the summary without expanding', (row, owed, pending) => {
+    const history = [historyRow('h1', { currency: 'USD' })];
+    const totalMinor = row === 'S7' ? 1000 : 600;
+    const refund: PosRefund = {
+      id: 'r', commandId: 'cmd', sessionId: 'session', registerId: 'till', envelope: {} as PosRefund['envelope'],
+      createdAt: history[0]!.placedAt, updatedAt: history[0]!.placedAt,
+      orderId: row === 'S5' ? 'other' : 'h1', status: 'applied', result: {
+        totalMinor, byMethod: { card: totalMinor },
+        refunds: [{ id: 'r', paymentId: 'p', state: row === 'S7' ? 'pending' : 'succeeded', totalMinor }],
+        owed: row === 'S7' ? [] : [{ paymentId: 'p', methodId: 'card', totalMinor: 400 }],
+      },
+    };
+    render(<MoneyFormatProvider locale="en-US">
+      <OrdersList orders={[]} history={history} refunds={row === 'S1' ? undefined : [refund]} onRetry={async () => 0} formatDate={formatDate} />
+    </MoneyFormatProvider>);
+    const historyRowEl = screen.getByTestId('history-row-h1');
+    expect(historyRowEl.textContent).toBe('Order R-h1 · 3 itemsdate:2026-09-25 · $15.00 · Delivered' + (owed ?? '') + (pending ?? ''));
+    expect(within(historyRowEl).queryByTestId('history-refund-owed-h1')?.textContent).toBe(owed);
+    expect(within(historyRowEl).queryByTestId('history-refund-unconfirmed-h1')?.textContent).toBe(pending);
+  });
+
   it('shows a history row read-only with its reference, item count, date, total and state label as given', () => {
     render(<OrdersList orders={[]} history={[historyRow('h1')]} onRetry={async () => 0} formatDate={formatDate} />);
     expect(headers()).toEqual(['Recent']);

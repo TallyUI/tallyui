@@ -57,6 +57,7 @@ const history: OrderHistoryRow[] = storeOrders.map((order) => ({
 - **The outbox row wins.** A history row whose `clientOrderId` is the `id` of an order in `orders` is hidden while that order is there.
 - **Newest first.** Recent merges outbox orders (by `createdAt`) and history rows (by `placedAt`). At equal times the outbox order comes first. A time that does not parse goes last.
 - **Read-only.** A history row shows `Order <reference> · <n> items` and `<date> · <total> · <stateLabel>`, with `reference`, `itemCount` and `stateLabel` as given. It has no detail, no Retry and no warnings, and never appears under Needs attention.
+- **Refunds.** Pass the till's `refunds` to show the amount still owed across payment methods and the amount awaiting provider confirmation below the summary. Each history row matches refunds by its store order `id`. The order total stays the same.
 
 Without `history`, the list renders exactly as before, with `orders` in the given order. Pass `historyLoading` while the first fetch is in flight.
 
@@ -65,7 +66,7 @@ Without `history`, the list renders exactly as before, with `orders` in the give
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `orders` | `PosOrder[]` | required | Orders shown in Recent and filtered into Needs attention |
-| `refunds` | `readonly PosRefund[]` | --- | The till's refund records. An expanded till order with a matching `serverRefs.orderId` shows the total still owed and the amount awaiting provider confirmation alongside any reopened-sale refund. These lines add no action. |
+| `refunds` | `readonly PosRefund[]` | --- | The till's refund records. History rows match by `id` and show refund amounts immediately. Expanded till orders match by `serverRefs.orderId` and show the amounts alongside any reopened-sale refund. These lines add no action. |
 | `onRetry` | `(orderIds: string[]) => Promise<number>` | required | Requeues rejected orders; a result of zero re-enables Retry immediately |
 | `formatDate` | `(iso: string) => string` | `defaultFormatDate` | Formats order times; the default uses a medium date and short time, leaving unparseable values unchanged |
 | `footer` | `ReactNode` | --- | App content rendered after the order sections |

@@ -394,9 +394,15 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
         {section.orders.map((order) => {
           if ('placedAt' in order) {
             const row = order;
+            const parts = refunds && refundPartsOf(refunds, row.id);
+            const owedMinor = parts?.owed.reduce((sum, part) => sum + part.amountMinor, 0) ?? 0;
             return <View key={`history:${row.id}`} testID={`history-row-${row.id}`} className="gap-1 rounded-md border border-border bg-card p-3">
               <Text className="text-foreground">{t('orders.row_title', { reference: row.reference, items: t('pos_cart.items_count', { count: row.itemCount }) })}</Text>
               <Text className="text-muted-foreground">{t('orders.row_summary', { date: formatDate(row.placedAt), total: formatMoney({ amount: row.totalMinor, currency: row.currency }), status: row.stateLabel })}</Text>
+              {owedMinor > 0 ? <Text testID={`history-refund-owed-${row.id}`} className="text-sm text-muted-foreground">
+                {t('orders.refund_owed_amount', { amount: formatMoney({ amount: owedMinor, currency: row.currency }) })}</Text> : null}
+              {parts?.unconfirmedMinor ? <Text testID={`history-refund-unconfirmed-${row.id}`} className="text-sm text-muted-foreground">
+                {t('orders.refund_not_confirmed_amount', { amount: formatMoney({ amount: parts.unconfirmedMinor, currency: row.currency }) })}</Text> : null}
               {onOpen ? <Pressable accessibilityRole="button" accessibilityLabel={t('orders.open_order_label', { reference: row.reference })}
                 testID={`history-open-${row.id}`} onPress={() => onOpen(row)}
                 className="rounded-md border border-border px-4 py-2">
