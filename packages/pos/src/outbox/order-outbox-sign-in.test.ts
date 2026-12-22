@@ -205,17 +205,50 @@ it('Pushed sign-in A9 payment_in_motion leaves the ordinary count and its prompt
 it('Pushed sign-in A10 the third refused run prompts while an isolated order keeps retrying', async () => {
   await collection.insert(a);
   await collection.insert({ ...b, serverFailures: { since: epoch, reason: 'status_503', isolated: true } });
-  const { next, state, send, batches } = setup();
+  const { next, state, send, batches, settlePushed } = setup();
   send.mockResolvedValue({ kind: 'retry', reason: 'status_503' });
-  await outbox.flush(); // The restored order is due immediately. Its 503 ends this run early.
-  expect(batches()).toEqual([[b.commandId]]);
-  for (let i = 0; i < 3; i++) {
-    await outbox.flush(); // Only the pushed sale is due during the isolated order's backoff.
-    expect((await state()).authRequired === true).toBe(i === 2);
+  await outbox.flush();
+  for (let run = 1; run <= 4; run++) {
+    if (run > 1) await next();
+    expect(settlePushed).toHaveBeenCalledTimes(run);
+    expect(batches()).toEqual(Array(run).fill([b.commandId]));
+    expect((await state()).authRequired === true).toBe(run >= 3);
+    expect((await state()).nextAttemptAt).toBeGreaterThan(Date.now());
   }
-  await next();
-  expect((await state()).authRequired).toBe(true);
-  expect((await state()).nextAttemptAt).toBeGreaterThan(Date.now());
   for (const sale of [a, b]) expect((await stored(sale)).syncStatus).toBe('pending');
-  expect(batches()).toEqual([[b.commandId], [b.commandId]]);
+});
+
+it('Pushed sign-in A12 the third refused run prompts while an ordinary batch keeps retrying', async () => {
+  await collection.bulkInsert([a, b]);
+  const { next, state, send, batches, settlePushed } = setup();
+  send.mockResolvedValue({ kind: 'retry', reason: 'status_503' });
+  await outbox.flush();
+  for (let run = 1; run <= 4; run++) {
+    if (run > 1) await next();
+    const current = await state();
+    expect(current.authRequired === true).toBe(run >= 3);
+    expect(current.lastRetryReason).toBe('status_503');
+    expect(current.nextAttemptAt).toBeGreaterThan(Date.now());
+  }
+  expect(settlePushed).toHaveBeenCalledTimes(4);
+  expect(batches()).toEqual(Array(4).fill([b.commandId]));
+  for (const sale of [a, b]) expect((await stored(sale)).syncStatus).toBe('pending');
+});
+
+it('Pushed sign-in A13 an unauthorized batch prompts and parks without raising the settle count', async () => {
+  await collection.bulkInsert([a, b]);
+  const pushed = [a.id];
+  const { prompt, next, state, send, batches, settlePushed } = setup(pushed);
+  send.mockResolvedValue({ kind: 'unauthorized' });
+  await prompt();
+  expect(settlePushed).toHaveBeenCalledTimes(3);
+
+  // With both sales pushed, only the settle count can park the outbox again.
+  pushed.push(b.id);
+  await outbox.flush();
+  await next();
+  await next();
+  expect(await state()).toMatchObject({ authRequired: true, nextAttemptAt: undefined });
+  expect(settlePushed).toHaveBeenCalledTimes(9);
+  expect(batches()).toEqual(Array(3).fill([b.commandId]));
 });

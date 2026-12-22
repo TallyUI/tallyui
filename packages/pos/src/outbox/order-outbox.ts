@@ -332,6 +332,11 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     let pushedRetry: string | undefined;
     let pushedUnauthorized = false;
     let loginProven = false;
+    function countPushedUnauthorized() {
+      if (stopped || !pushedUnauthorized || loginProven) return false;
+      pushedUnauthorizedSinceAccepted++;
+      return pushedUnauthorizedSinceAccepted >= AUTH_FAILURES_BEFORE_PROMPT;
+    }
     while (!stopped) try {
       let pushed: readonly string[] = [];
       if (orderPay) {
@@ -464,13 +469,10 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       }
       if (!orders.length || stopped) {
         // Count once at the end of the run. An isolated order still needs its own retry timer.
-        if (!stopped && !insertedDuringRun && pushedUnauthorized && !loginProven) {
-          pushedUnauthorizedSinceAccepted++;
-          if (pushedUnauthorizedSinceAccepted >= AUTH_FAILURES_BEFORE_PROMPT) {
-            state$.next({ ...state$.value, authRequired: true, lastRetryReason: 'unauthorized',
-              sending: false, nextAttemptAt: undefined });
-            if (!isolated.size) return;
-          }
+        if (!insertedDuringRun && countPushedUnauthorized()) {
+          state$.next({ ...state$.value, authRequired: true, lastRetryReason: 'unauthorized',
+            sending: false, nextAttemptAt: undefined });
+          if (!isolated.size) return;
         }
         if (!stopped && !isolated.size && pushedRetry !== undefined) {
           if (insertedDuringRun) continue;
@@ -560,6 +562,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           pauseClocks();
           walk = undefined;
         } else if ((floor = serverFailed(orders, alone, outcome.reason, outcome.retryAfterMs, outcome.needsAdmin?.id)) === undefined) continue;
+        if (countPushedUnauthorized()) state$.next({ ...state$.value, authRequired: true });
         return scheduleRetry(outcome.reason, floor);
       }
       if (outcome.kind === 'unauthorized') {
