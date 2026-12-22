@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ConnectorProvider, MoneyFormatProvider, type Cashier, type ProductEdit, type ProductEditResult, type ProductEditSnapshot, type SyncContext } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { useProductEdit } from '@tallyui/pos';
+import { useProductEdit, type ProductEditController } from '@tallyui/pos';
 import { ProductTable } from '../product/product-table';
 import { useProductsScreenColumns } from '../product/products-screen-columns';
 
@@ -201,4 +201,112 @@ it('T9 keeps invalid sale text and its error across the save', async () => {
   expect(input.value).toBe('abc');
   expect(row.getByTestId('product-edit-error').textContent).toBe('Enter a number.');
   expect(update).toHaveBeenCalledTimes(1);
+});
+
+function renderEditable(initial: ProductEditSnapshot | null) {
+  const commit = vi.fn();
+  function Table({ variantId, value }: { variantId: string; value: ProductEditSnapshot | null }) {
+    const doc = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{ id: variantId, title: variantId,
+      barcode: snapshot.barcode.value, prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
+    const edit: ProductEditController = {
+      targetOf: () => ({ productId: doc.id, variantId }),
+      stateOf: () => ({ phase: value ? 'open' : 'reading', snapshot: value, notice: null }),
+      open: vi.fn(), commit, dismiss: vi.fn(),
+    };
+    return <ProductTable items={[doc]} columns={useProductsScreenColumns({ edit, nameEdit: edit, barcode: {} })} />;
+  }
+  const table = (variantId: string, value: ProductEditSnapshot | null) =>
+    <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
+      <Table variantId={variantId} value={value} />
+    </ConnectorProvider>;
+  const { rerender } = render(table('grey', initial));
+  const row = screen.getByTestId('product-row-tracked');
+  const input = (name: string) => within(row).getByRole<HTMLInputElement | HTMLTextAreaElement>('textbox', { name });
+  return { commit, row, input, open: (variantId: string, value: ProductEditSnapshot) => rerender(table(variantId, value)) };
+}
+
+it.each([
+  { label: 'Regular price', draft: '99', shown: '17.50' },
+  { label: stock.label, draft: '7', shown: '52' },
+  { label: 'Name', draft: 'Cup', shown: snapshot.name.value },
+  { label: 'Barcode', draft: '4006381333931', shown: snapshot.barcode.value },
+])('U1 drops unsent $label when the same row changes variant', ({ label, draft, shown }) => {
+  const { commit, row, input, open } = renderEditable(snapshot);
+  if (label === 'Name') fireEvent.click(within(row).getByTestId('product-edit-name'));
+  const original = input(label);
+  fireEvent.focus(original);
+  change(original, draft);
+  expect(original.value).toBe(draft);
+  open('blue', { ...snapshot });
+  expect(screen.getByTestId('product-row-tracked')).toBe(row);
+  fireEvent.blur(original);
+  expect(commit).not.toHaveBeenCalled();
+  if (label === 'Name') expect(within(row).getByTestId('product-edit-name').textContent).toBe(shown);
+  else expect(input(label).value).toBe(shown);
+});
+
+it('U2 drops a regular price queued during a read when the variant changes', () => {
+  const { commit, input, open } = renderEditable(null);
+  const price = input('Regular price');
+  fireEvent.focus(price);
+  change(price, '99');
+  expect(price.value).toBe('99');
+  fireEvent.blur(price);
+  expect(commit).not.toHaveBeenCalled();
+  open('blue', snapshot);
+  expect(commit).not.toHaveBeenCalled();
+  expect(input('Regular price').value).toBe('17.50');
+});
+
+it('U3 accepts typing when the blank name is refocused during a save', async () => {
+  const { row, focus, startSave, finish } = setup();
+  await startSave();
+  const name = focus('Name');
+  change(name, '');
+  fireEvent.blur(name);
+  expect(row.getByTestId('product-edit-error').textContent).toBe('Enter a name.');
+  expect(row.getByRole('textbox', { name: 'Name' })).toBe(name);
+  fireEvent.focus(name);
+  change(name, 'Cup');
+  expect(name.value).toBe('Cup');
+  expect(row.queryByTestId('product-edit-error')).toBeNull();
+  await finish();
+});
+
+it('U4 accepts more typing after the open price changes format', async () => {
+  const { price, open, reformat } = setup();
+  await open();
+  change(price, '14');
+  expect(price.value).toBe('14');
+  reformat();
+  expect(price.value).toBe('17,50');
+  change(price, '12,50');
+  expect(price.value).toBe('12,50');
+});
+
+it('U5 accepts more typing after a read replaces the displayed barcode', () => {
+  const { input, open } = renderEditable(null);
+  const barcode = input('Barcode');
+  fireEvent.focus(barcode);
+  expect(barcode.value).toBe(snapshot.barcode.value);
+  change(barcode, '123');
+  expect(barcode.value).toBe('123');
+  open('grey', { barcode: { value: '456' } });
+  expect(barcode.value).toBe('456');
+  change(barcode, '789');
+  expect(barcode.value).toBe('789');
+});
+
+it('U6 clears invalid sale text and its error after blur and refocus without typing', async () => {
+  const { row, focus, startSave, finish } = setup();
+  await startSave();
+  const input = focus(sale.label);
+  change(input, 'abc');
+  fireEvent.blur(input);
+  expect(input.value).toBe('abc');
+  expect(row.getByTestId('product-edit-error').textContent).toBe('Enter a number.');
+  fireEvent.focus(input);
+  await finish();
+  expect(input.value).toBe('15.00');
+  expect(row.queryByTestId('product-edit-error')).toBeNull();
 });
