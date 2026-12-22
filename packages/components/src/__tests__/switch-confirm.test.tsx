@@ -6,7 +6,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { switchWarnings, type HandoverSlipData, type SwitchKind } from '@tallyui/pos';
 import { HandoverSlip } from '../register/handover-slip';
 import { SwitchConfirm, type SwitchConfirmProps } from '../register/switch-confirm';
-import { renderedProp } from './fiber';
+import { ownClassName, renderedProp } from './fiber';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -173,4 +173,25 @@ it('F6: Cancel is outline in the footer, ghost in the stack', () => {
   cleanup();
   show({ kind: 'register', warnings: warn('register') });
   expect(renderedProp(screen.getByTestId('switch-confirm-cancel'), 'variant')).toBe('ghost');
+});
+
+it.each([
+  ['F7: footer uses a compact panel and 44 px buttons', { layout: 'footer' }, 'h-11', 'min-h-14', true],
+  ['F8: no layout keeps the default panel and stacked button sizes', {}, 'min-h-14', 'h-11', false],
+] as const)('%s', (_, layoutProps, height, excludedHeight, compact) => {
+  for (const props of [
+    { kind: 'cashier', onPrintHandover: vi.fn(), warnings: warn('cashier') },
+    { kind: 'signOut', onCloseRegister: vi.fn(), warnings: warn('signOut', 0, { open: true }) },
+  ] as const) {
+    show({ ...props, ...layoutProps });
+    const panel = ownClassName(screen.getByTestId('switch-confirm')).split(/\s+/);
+    expect(panel.includes('max-w-[420px]')).toBe(compact);
+    expect(panel.includes('p-4')).toBe(compact);
+    for (const id of ['confirm', 'cancel', props.kind === 'cashier' ? 'handover' : 'close-register']) {
+      const classes = screen.getByTestId(`switch-confirm-${id}`).getAttribute('data-class')?.split(/\s+/);
+      expect(classes).toContain(height);
+      expect(classes).not.toContain(excludedHeight);
+    }
+    cleanup();
+  }
 });
