@@ -465,6 +465,87 @@ describe('order-pay leg', () => {
     expect(frame.show).not.toHaveBeenCalled();
   });
 
+  it('Token limit K1 refuses offline at the limit when the token never answers', async () => {
+    const { leg, token, journal, frame } = setup();
+    token.mockReturnValueOnce(new Promise<string>(() => {}));
+    const opening = leg.open(input);
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_READ_TIMEOUT_MS - 1);
+    expect(leg.getState()).toEqual({ status: 'reading', attemptId: 'a1' });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'offline' });
+    await opening;
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(frame.show).not.toHaveBeenCalled();
+  });
+
+  it('Token limit K2 honours cancellation before the token times out', async () => {
+    const { leg, token, journal, frame } = setup();
+    token.mockReturnValueOnce(new Promise<string>(() => {}));
+    const opening = leg.open(input);
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_READ_TIMEOUT_MS - 1);
+    expect(token).toHaveBeenCalledTimes(1);
+    await leg.cancel();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(leg.getState()).toEqual({ status: 'cancelled' });
+    await opening;
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(frame.show).not.toHaveBeenCalled();
+  });
+
+  it('Token limit K3 ignores a token that arrives after the limit', async () => {
+    const { leg, token, journal, frame } = setup();
+    let answer!: (value: string) => void;
+    token.mockReturnValueOnce(new Promise<string>(resolve => { answer = resolve; }));
+    const opening = leg.open(input);
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_READ_TIMEOUT_MS);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'offline' });
+    await opening;
+    answer('jwt-SECRET');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'offline' });
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(frame.show).not.toHaveBeenCalled();
+  });
+
+  it('Token limit K4 handles a token rejection after the limit and stays offline', async () => {
+    const { leg, token, journal, frame } = setup();
+    let fail!: (error: Error) => void;
+    token.mockReturnValueOnce(new Promise<string>((_, reject) => { fail = reject; }));
+    const opening = leg.open(input);
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_READ_TIMEOUT_MS);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'offline' });
+    await opening;
+    fail(new Error('late rejection'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'offline' });
+    expect(journal.put).not.toHaveBeenCalled();
+    expect(frame.show).not.toHaveBeenCalled();
+  });
+
+  it('Token limit K5 opens on a second attempt after the first token times out', async () => {
+    const { leg, token } = setup();
+    token.mockReturnValueOnce(new Promise<string>(() => {}));
+    const opening = leg.open(input);
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_READ_TIMEOUT_MS);
+    expect(leg.getState()).toEqual({ status: 'refused', reason: 'offline' });
+    await opening;
+    await leg.open(input);
+    expect(token).toHaveBeenCalledTimes(2);
+    expect(leg.getState().status).toBe('open');
+  });
+
+  it('Token limit K6 leaves a disposed leg unchanged when the token times out', async () => {
+    const { leg, token, states } = setup();
+    token.mockReturnValueOnce(new Promise<string>(() => {}));
+    const opening = leg.open(input);
+    await vi.advanceTimersByTimeAsync(ORDER_PAY_READ_TIMEOUT_MS - 1);
+    expect(token).toHaveBeenCalledTimes(1);
+    leg.dispose();
+    await vi.advanceTimersByTimeAsync(1);
+    await opening;
+    expect(states).toEqual([{ status: 'reading', attemptId: 'a1' }]);
+  });
+
   it.each([
     ['T3 cancel while the open entry is written closes it as not paid', false],
     ['T3b a failed not_paid write after a cancel still cancels', true],

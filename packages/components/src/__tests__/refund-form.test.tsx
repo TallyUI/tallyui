@@ -466,7 +466,8 @@ it('Row 11 rejection closes the dialog and keeps the form for retry', async () =
   });
   expect(onConfirm).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(screen.getByTestId('refund-error').textContent).toContain('no_open_session'));
-  expect(screen.queryByRole('alertdialog')).toBeNull();
+  // The portal takes the dialog away in an effect, one step after the error is drawn.
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect(within(screen.getByTestId('refund-qty-line-b')).getByText('1')).toBeTruthy();
   expect((screen.getByTestId('refund-reason') as HTMLInputElement).value).toBe('Damaged');
   fireEvent.click(screen.getByTestId('refund-submit'));

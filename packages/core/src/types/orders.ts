@@ -56,7 +56,9 @@ export interface StoreOrderPayment {
   method: string;
   /** The store's name for it, e.g. "Cash". */
   title?: string;
-  /** Set only when the method is one the till itself takes. */
+  /** Set only with `title` when the receipt uses that title while `kind` tells the till how to count the payment. */
+  printTitle?: true;
+  /** Set when the till counts the method as one of its own kinds. */
   kind?: PaymentMethodKind;
   amountMinor: number;
 }
@@ -169,7 +171,7 @@ export interface ListOrdersQuery {
   search?: string;
   /** The platform's own status word, as StoreOrder.status carries it. */
   status?: string;
-  /** Store ids, as strings like every id in TallyUI. `'0'` is WooCommerce's guest. */
+  /** Store ids, as strings like every id in TallyUI. `'0'` is WooCommerce's guest and `'guest'` is Medusa's (MedusaPOS plugin contract 34). */
   customerId?: string;
   cashierId?: string;
   registerId?: string;

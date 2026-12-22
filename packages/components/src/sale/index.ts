@@ -8,6 +8,7 @@ export { PaidHeadline, type PaidHeadlineTender } from './paid-headline';
 export { DiscountForm, DiscountChips, parseDiscount, discountLabel } from './discount-form';
 export { PriceForm, parsePrice } from './price-form';
 export { LinePopover, type LinePopoverProps } from './line-popover';
+export { QuantityKeypad, type QuantityKeypadProps } from './quantity-keypad';
 export { ChargeForm, type ChargeFormProps } from './charge-form';
 export { Catalogue, formatStockSyncTime } from './catalogue';
 export { CatalogueSettingsForm, type CatalogueSettingsFormProps } from './catalogue-settings-form';

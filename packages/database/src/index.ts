@@ -24,7 +24,7 @@ export { startLiveTab } from './live-tab';
 export type { LiveTabState, LiveTabOptions, LiveTabHandle } from './live-tab';
 
 export { startStockReconcile } from './reconcile';
-export type { StartStockReconcileOptions, StockReconcileResult, StockReconcileState } from './reconcile';
+export type { StartStockReconcileOptions, StockReconcileResult, StockReconcileState, StockRefreshResult } from './reconcile';
 export { startCatalogueReconcile, shouldReconcileAfterGap, CATALOGUE_OFFLINE_GAP_MS } from './catalogue-reconcile';
 export type {
   StartCatalogueReconcileOptions, CatalogueReconcileEvent, CatalogueReconcileState, CatalogueReconcileSummary,
