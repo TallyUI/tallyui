@@ -90,6 +90,8 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   let backoff = initialBackoff;
   let unauthorizedSinceAccepted = 0;
   let running: Promise<void> | undefined;
+  // Set while a run's last writes are awaited. A flush() then asks for one more run, `next`, and waits for it.
+  let finishing: { requested: boolean; next?: Promise<void> } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let subscription: Subscription | undefined;
   let sessionsSubscription: Subscription | undefined;
@@ -210,6 +212,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
           return scheduleRetry(outcome.reason, outcome.retryAfterMs);
         }
         if (outcome.kind === 'unauthorized') {
+          if (stopped) return scheduleRetry('unauthorized');
           unauthorizedSinceAccepted++;
           if (unauthorizedSinceAccepted < 3) return scheduleRetry('unauthorized');
           state$.next({ ...state$.value, authRequired: true, lastRetryReason: 'unauthorized',
@@ -267,15 +270,31 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   }
 
   function flush(): Promise<void> {
+    if (running && finishing) {
+      const end = finishing;
+      end.requested = true;
+      return running.then(() => end.next);
+    }
+    return flushIfIdle();
+  }
+
+  // Our own writes can trigger collection events. During a run those go through insertedDuringRun alone.
+  function flushIfIdle(): Promise<void> {
     if (running) return running;
     stopped = false;
     watchBackendMissing();
     clearTimeout(timer);
     timer = undefined;
     running = Promise.resolve().then(run).finally(async () => {
+      finishing = { requested: false };
       try { await updateState({ sending: false }); } catch {}
       running = undefined;
-      if ((insertedDuringRun || stoppedDuringRun) && !stopped && timer === undefined) flush().catch(() => {});
+      const end = finishing;
+      finishing = undefined;
+      if (!stopped && (end.requested || (insertedDuringRun || stoppedDuringRun) && timer === undefined)) {
+        end.next = flush();
+        end.next.catch(() => {});
+      }
     });
     return running;
   }
@@ -311,13 +330,13 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         if ((event.documentData?.syncStatus === 'pending' && (event.operation === 'INSERT' || event.operation === 'UPDATE')) ||
           (event.operation === 'UPDATE' && event.documentData?.syncStatus === 'rejected' && event.documentData.error?.code === REGISTER_COMMAND_DROPPED)) {
           insertedDuringRun = true;
-          flush().catch(() => {});
+          flushIfIdle().catch(() => {});
         }
       });
       if (sessions && !sessionsSubscription) sessionsSubscription = sessions.$.subscribe((event) => {
         if (event.documentData?.status === 'abandoned') {
           insertedDuringRun = true;
-          flush().catch(() => {});
+          flushIfIdle().catch(() => {});
         }
       });
       if (!stopped) flush().catch(() => {});

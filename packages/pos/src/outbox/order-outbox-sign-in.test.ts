@@ -382,3 +382,51 @@ it('Pushed sign-in A20 payment_in_motion clears the prompt despite a refused 403
   expect(settlePushed).toHaveBeenCalledTimes(4);
   expect(batches()).toEqual(Array(4).fill([b.commandId]));
 });
+
+async function settleLastSale() {
+  const pushed: string[] = [];
+  const { prompt, state, send, settlePushed, batches } = setup(pushed);
+  await collection.insert(a);
+  send.mockResolvedValue({ kind: 'unauthorized' });
+  await prompt(true);
+  pushed.push(a.id);
+  settlePushed.mockResolvedValueOnce(applied);
+  await outbox.flush();
+  expect((await stored(a)).syncStatus).toBe('applied');
+  expect(batches()).toEqual(Array(3).fill([a.commandId]));
+  return { prompt, state, batches };
+}
+
+it('Pushed sign-in D1 settling the last ordinary sale clears the prompt in that run', async () => {
+  const { state } = await settleLastSale();
+  expect((await state()).authRequired).toBe(false);
+});
+
+it('Pushed sign-in D2 a new ordinary sale needs three more unauthorized answers to prompt', async () => {
+  const { prompt, batches } = await settleLastSale();
+  await collection.insert(b);
+  await prompt(true);
+  expect(batches().slice(3)).toEqual(Array(3).fill([b.commandId]));
+});
+
+it('Pushed sign-in D3 settling a sale leaves the prompt up while an isolated sale waits', async () => {
+  const pushed: string[] = [];
+  const { state, send, settlePushed, batches } = setup(pushed);
+  await collection.insert({ ...b, serverFailures: { since: epoch, reason: 'status_503', isolated: true } });
+  send.mockResolvedValueOnce({ kind: 'retry', reason: 'status_503' });
+  await outbox.flush();
+  const deadline = (await state()).nextAttemptAt;
+  expect(deadline).toBeGreaterThan(Date.now());
+  await collection.insert(a);
+  send.mockResolvedValue({ kind: 'unauthorized' });
+  for (let i = 0; i < 3; i++) await outbox.flush();
+  expect((await state()).authRequired).toBe(true);
+  pushed.push(a.id);
+  settlePushed.mockResolvedValueOnce(applied);
+  await outbox.flush();
+  expect((await stored(a)).syncStatus).toBe('applied');
+  expect((await stored(b)).syncStatus).toBe('pending');
+  expect((await state()).nextAttemptAt).toBe(deadline);
+  expect((await state()).authRequired).toBe(true);
+  expect(batches()).toEqual([[b.commandId], [a.commandId], [a.commandId], [a.commandId]]);
+});
