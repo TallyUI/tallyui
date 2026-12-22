@@ -36,7 +36,8 @@ export function BarcodeSoundSection({ values, onChange, onTest }: BarcodeSoundPr
             onValueChange={(theme) => onChange({ theme: theme as BarcodeSoundTheme })}>
             {THEMES.map(({ theme, labelKey, descriptionKey }) => (
               // v2 barcode-scanning/settings.tsx draws each theme as one min-h-row (44 px) line, the description inline beside the label (flex-1, wrapping in its own column on a phone), so the sm previews keep a 44 px parent.
-              <View key={theme} testID={`barcode-sound-theme-${theme}-row`} className="min-h-11 flex-row items-center gap-2 pl-4">
+              // At lg and wider, 336 px includes v2's 320 px value column plus the row's 16 px indent (pl-4).
+              <View key={theme} testID={`barcode-sound-theme-${theme}-row`} className="min-h-11 flex-row items-center gap-2 pl-4 lg:max-w-[336px]">
                 <RadioGroupItem value={theme} testID={`barcode-sound-theme-${theme}`} aria-label={t(labelKey)} />
                 <Text className="text-sm font-medium text-muted-foreground" onPress={() => {
                   if (theme !== values.theme) onChange({ theme });

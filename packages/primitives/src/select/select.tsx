@@ -68,20 +68,22 @@ function useItemContext(): ItemContextType {
 // Root
 // ---------------------------------------------------------------------------
 
-function Root({
-  value: valueProp,
-  defaultValue,
-  onValueChange: onValueChangeProp,
-  open: openProp,
-  defaultOpen,
-  onOpenChange: onOpenChangeProp,
-  disabled,
-  children,
-}: RootProps) {
+function Root(props: RootProps) {
+  const {
+    value: valueProp,
+    defaultValue,
+    onValueChange: onValueChangeProp,
+    open: openProp,
+    defaultOpen,
+    onOpenChange: onOpenChangeProp,
+    disabled,
+    children,
+  } = props;
   const nativeID = React.useId();
 
   const [value, onValueChange] = useControllableState<Option>({
     prop: valueProp,
+    controlled: 'value' in props && (valueProp !== undefined || defaultValue === undefined),
     defaultProp: defaultValue,
     onChange: onValueChangeProp,
   });

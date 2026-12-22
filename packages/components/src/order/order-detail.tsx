@@ -17,6 +17,8 @@ export interface OrderDetailLineItem {
   total: string;
   /** The line's SKU, in a chip under the name. */
   sku?: string;
+  /** The chosen option values, e.g. a variation's 'Large' and 'Red', after the SKU chip in the line's sub-line. */
+  options?: readonly string[];
   /** Formatted unit price, drawn muted in the Price column; on a phone (window under 768 x 480) in the line's sub-line instead. */
   unitPrice?: string;
   /** Formatted original unit price before the line's discount, drawn struck through and muted beside `unitPrice`: above it in the
@@ -166,6 +168,7 @@ export function OrderDetail({
             </View>
           )}
           {lineItems.map((item, i) => {
+            const options = item.options?.filter(value => value !== '');
             const original = item.unitPrice && item.originalUnitPrice && item.originalUnitPrice !== item.unitPrice ? item.originalUnitPrice : undefined;
             const struck = original ? (
               <Text testID={`order-detail-line-original-price-${i}`} className="text-xs tabular-nums text-muted-foreground/70 line-through">{original}</Text>
@@ -185,13 +188,16 @@ export function OrderDetail({
                 </View>
                 <View className="min-w-0 flex-1 items-start gap-1">
                   <Text className="text-base font-medium text-foreground" numberOfLines={2}>{item.name}</Text>
-                  {item.sku || (phone && item.unitPrice) ? (
+                  {item.sku || options?.length || (phone && item.unitPrice) ? (
                     <View testID={`order-detail-line-sub-${i}`} className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
                       {item.sku ? (
                         <View testID={`order-detail-line-sku-${i}`} className="rounded bg-primary/10 px-1.5 py-0.5">
                           <Text className="text-xs font-medium text-primary">{item.sku}</Text>
                         </View>
                       ) : null}
+                      {options?.map((value, n) => (
+                        <Text key={n} testID={`order-detail-line-option-${i}-${n}`} className="text-xs font-medium text-foreground/80">{value}</Text>
+                      ))}
                       {phone && item.unitPrice ? (
                         <Text testID={`order-detail-line-price-${i}`} className="text-xs tabular-nums text-muted-foreground">
                           {item.unitPrice}{struck ? ' · ' : null}{struck}

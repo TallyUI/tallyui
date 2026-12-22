@@ -98,13 +98,16 @@ interface OrderDetailLineItem {
   quantity: number;
   total: string;
   sku?: string; // SKU chip under the name
+  options?: readonly string[]; // Chosen values, e.g. ['Large', 'Red']
   unitPrice?: string; // Formatted unit price in muted text
   originalUnitPrice?: string; // Struck original unit price before the line's discount
   imageUrl?: string; // Image in the 28 px muted thumbnail box beside the name
 }
 ```
 
-The Price column appears only when at least one line has a non-empty `unitPrice`. On a phone (a window narrower than 768 px or shorter than 480 px) the Price column is dropped and each line's unit price is drawn muted in its sub-line, beside the SKU chip, as in WCPOS v2.
+Each non-empty value in `options` appears separately under the item name, after the SKU chip if present. An empty list or a list of empty strings adds no sub-line.
+
+The Price column appears only when at least one line has a non-empty `unitPrice`. On a phone (a window narrower than 768 px or shorter than 480 px) the Price column is dropped and each line's unit price is drawn muted at the end of its sub-line, after any SKU and options, as in WCPOS v2.
 
 A line whose `originalUnitPrice` differs from its `unitPrice` draws the original struck through and muted, above the unit price on a wide window and after it in the phone sub-line, as WCPOS v2 does for a discounted line; the host formats it and the component computes nothing.
 

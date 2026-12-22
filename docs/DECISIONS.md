@@ -2763,6 +2763,15 @@ interface OrderCreatePayload {
     while online.**
   - Local-only collections (`stock_levels`, `pos_orders`) are never part
     of this rule.
+- **Amendment 10. Refresh stock when a cashier opens a product
+  (2026-12-22).** The stock runner's `refreshStock(productIds)` calls the
+  adapter's optional `fetchForProducts`. Medusa implements it. Vendure
+  does not yet.
+  - **For each row, the read that started later wins.** A refresh can
+    run alongside a full pass or another refresh. Stamp each page and
+    refresh when requested so a slow reply cannot undo a newer count.
+  - A refresh never removes rows or updates `last-pass`. Reading selected
+    products says nothing about the rest of the catalogue.
 
 ## ADR-061 TallyUI databases are single-instance; web storage is RxDB Premium SQLite-wasm
 
