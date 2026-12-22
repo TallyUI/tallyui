@@ -14,6 +14,8 @@ const defaultFormatDate = (iso: string, locale: string) => new Intl.DateTimeForm
 
 type ReceiptProps = {
   taxLabel?: (ratePpm: number) => string; topInset?: number; formatDate?: (iso: string) => string;
+  /** Show the quantity and unit price below the name (default), or use Item, Qty and Total columns. */
+  itemLayout?: 'stacked' | 'columns';
   /** Prints after the Change row and above the on-screen buttons (e.g. an app's register/software block). */
   footerSlot?: ReactNode;
   /** The second button's text; default the catalogue's `pos_checkout.new_sale` (`New sale` in English). */
@@ -70,6 +72,7 @@ export function Receipt(props: ReceiptProps) {
   </View>;
   const { totals } = receipt;
   const change = changeLeftMinor(receipt);
+  const columns = props.itemLayout === 'columns';
   const lineDiscountMinor = totals.discountMinor - receipt.orderDiscountMinor;
   const taxRows = totals.taxExempt === true && totals.taxMinor === 0 ? row(t('common.tax_exempt'), money(0)) : totals.taxLines.map((line, index) =>
     row(totals.taxInclusive ? t('receipt.tax_inclusive', { label: taxLabel(line.ratePpm) }) : taxLabel(line.ratePpm), money(line.amountMinor), false, index));
@@ -87,11 +90,25 @@ export function Receipt(props: ReceiptProps) {
     {receipt.register.name ? <Text testID="receipt-register" className="text-muted-foreground">{t('receipt.register_line', { name: receipt.register.name })}</Text> : null}
     {receipt.header.customer && <Text className="text-muted-foreground">{t('receipt.customer_line', { name: receipt.header.customer })}</Text>}
     {receipt.header.customerTaxIds?.map((id, index) => <Text key={index} testID="receipt-customer-tax-id" className="text-muted-foreground">{t('receipt.label_value', { label: id.label, value: id.value })}</Text>)}
-    {receipt.lineItems.map((line, index) => <View key={index}>
-      <Text className="text-foreground">{line.name}</Text>
+    {columns && receipt.lineItems.length > 0 ? <View testID="receipt-items-head" className="flex-row border-b border-border">
+      <Text className="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_item')}</Text>
+      <Text className="w-10 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_qty')}</Text>
+      <Text className="w-28 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_total')}</Text>
+    </View> : null}
+    {receipt.lineItems.map((line, index) => {
+      const quantityPrice = t('receipt.quantity_price', { quantity: line.quantity, price: money(line.unitPriceMinor) });
+      const amount = money(line.displayAmountMinor);
+      return <View key={index}>
+      {columns ? <View testID={`receipt-item-${index}`} className="flex-row">
+        <Text className="flex-1 min-w-0 text-foreground">{line.name}</Text>
+        <View className="flex-row shrink-0" accessibilityLabel={t('receipt.label_value', { label: quantityPrice, value: amount })}>
+          <Text className="w-10 text-right tabular-nums text-foreground">{line.quantity}</Text>
+          <Text className="w-28 text-right tabular-nums text-foreground">{amount}</Text>
+        </View>
+      </View> : <Text className="text-foreground">{line.name}</Text>}
       {Object.entries(line.attributes ?? {}).map(([name, value]) => <Text key={name} className="text-muted-foreground">{t('receipt.label_value', { label: name, value })}</Text>)}
       {/* Before any discount, then the line's own discounts as sub-rows (TallyUI ADR-063); they add up to the subtotal. */}
-      {row(t('receipt.quantity_price', { quantity: line.quantity, price: money(line.unitPriceMinor) }), money(line.displayAmountMinor))}
+      {columns ? null : row(quantityPrice, amount)}
       {line.savings ? <>
         <Text className="text-muted-foreground">{t('receipt.label_value', { label: t('products_screen.regular_price'), value: money(line.savings.regularUnitPriceMinor) })}</Text>
         <Text className="text-muted-foreground">{t('receipt.label_value', { label: t('receipt.savings'), value: `−${money(line.savings.savedMinor)}` })}</Text>
@@ -99,7 +116,8 @@ export function Receipt(props: ReceiptProps) {
       {/* A row with no cart discount behind it (a carried coupon) prints under its own label. */}
       {line.displayDiscounts.map((discount, i) => <View key={i} className="pl-4">{row((order && !order.lineItems[index].discounts[i]) || (!order && isCarriedCouponLabel(discount.label)) ? discount.label
         : t('receipt.discount_off', { discount: order ? discountLabel(order.lineItems[index].discounts[i], receipt.currency, formatMoney) : discount.label }), `−${money(discount.amountMinor)}`)}</View>)}
-    </View>)}
+      </View>;
+    })}
     {/* Each discount appears once in the totals: line discounts are itemised under their lines and summed once here;
         the order discount appears once. order.display's figures (ADR-063; medusapos ADR 0008). */}
     {row(t('common.subtotal'), money(totals.subtotalMinor))}

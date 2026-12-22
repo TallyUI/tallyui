@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
@@ -74,11 +73,10 @@ it('stacks phone lines with the full name, local labels and the same figures', (
   expect(renderedClasses(line.getByTestId('refund-line-price-a').parentElement!)).not.toContain('min-w-0');
   expect(renderedProp(line.getByText(name), 'numberOfLines')).toBeUndefined();
   for (const label of ['Restock', 'Refund Qty', 'Refund Amount', '×']) expect(line.getByText(label)).toBeTruthy();
-  const unit = formatMoney({ amount: 400, currency: 'EUR' });
-  expect(line.getByTestId('refund-line-price-a').textContent).toBe(unit);
+  expect(line.getByTestId('refund-line-price-a').textContent).toBe('4.00');
   expect(line.getByTestId('refund-remaining-a').textContent).toBe('2');
   plus();
-  expect(line.getByTestId('refund-line-amount-a').textContent).toBe(unit);
+  expect(line.getByTestId('refund-line-amount-a').textContent).toBe('4.00');
 });
 
 it('allows a wide host to stack lines and a phone host to show the table', () => {

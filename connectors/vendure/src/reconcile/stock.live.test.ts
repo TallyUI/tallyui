@@ -96,6 +96,13 @@ describe.skipIf(!process.env.VENDURE_DEV_URL)('live Vendure stock reconcile', ()
       const local = await localDoc();
       expect(getProductStock(local.toJSON(), connector.traits.product, stockAdapter, overlay).quantity).toBe(replicated! + 7);
       expect(local.revision).toBe(rev);
+
+      await setStock(stockOnHand + 9);
+      await reconcile.refreshStock([product.id]);
+      const refreshedOverlay = new Map((await db[STOCK_LEVELS_COLLECTION].find().exec()).map((row) => [row.primary, row.get('value')]));
+      const refreshedLocal = await localDoc();
+      expect(getProductStock(refreshedLocal.toJSON(), connector.traits.product, stockAdapter, refreshedOverlay).quantity).toBe(replicated! + 9);
+      expect(refreshedLocal.revision).toBe(rev);
     } finally {
       reconcile.stop();
       await setStock(stockOnHand);

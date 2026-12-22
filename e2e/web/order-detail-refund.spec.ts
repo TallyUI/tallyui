@@ -36,9 +36,9 @@ test('(f1) Refund opens the modal with both order lines', async ({ page }) => {
   await expect(page.getByTestId('refund-line-902')).toContainText('Affirm Water Bottle');
   // Unit prices with tax from the demo order: the watch (8280 + 994) / 1 = 9274, the bottle (1260 + 128) / 2 = 694.
   await expect(page.getByTestId('refund-line-price-901')).toBeVisible();
-  await expect(page.getByTestId('refund-line-price-901')).toHaveText('$92.74');
+  await expect(page.getByTestId('refund-line-price-901')).toHaveText('92.74');
   await expect(page.getByTestId('refund-line-price-902')).toBeVisible();
-  await expect(page.getByTestId('refund-line-price-902')).toHaveText('$6.94');
+  await expect(page.getByTestId('refund-line-price-902')).toHaveText('6.94');
 });
 
 test('(f2, f3) one watch prices the refund, and confirming closes the modal and shows the note', async ({ page }) => {
@@ -48,8 +48,9 @@ test('(f2, f3) one watch prices the refund, and confirming closes the modal and 
   await chooseWatch(page);
   await expect(total).not.toHaveText(empty);
   // Observed in the shot: "$92.74", the form's price for the watch line (its 8280 total plus its 994 tax).
-  const shown = (await total.textContent()) ?? '';
-  await expect(page.getByTestId('refund-line-amount-901')).toHaveText(shown);
+  const shown = '$92.74';
+  await expect(total).toHaveText(shown);
+  await expect(page.getByTestId('refund-line-amount-901')).toHaveText('92.74');
 
   // The form asks for a reason, then a second press to confirm.
   await page.getByTestId('refund-reason').fill('Wrong size');

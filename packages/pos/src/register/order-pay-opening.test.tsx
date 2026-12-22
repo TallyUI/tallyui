@@ -59,8 +59,8 @@ const input = {
   openedBy: '7', businessDay: { year: 2026, month: 12, day: 21 },
 };
 
-async function close(sessionId: string, counted: number) {
-  const session = await closeSession(db.register_sessions, sessionId, { counted: { cash: counted }, closedWithout: [] });
+async function close(sessionId: string, counted: number, leftOut: typeof closedWithout = []) {
+  const session = await closeSession(db.register_sessions, sessionId, { counted: { cash: counted }, closedWithout: leftOut });
   const orders = await readFresh(db.pos_orders, { selector: { $or: [{ sessionId }, { toCheckSessionId: sessionId }] } });
   return writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session, counted,
     otherTenders: {}, movements: [], orders, softwareVersion: '1.0.0' });
@@ -223,6 +223,121 @@ const otherCandidate = { saleId: 'other', amountMinor: 300, cashMinor: 300, curr
 const leaveOut = [{ saleId: 'local', amountMinor: 600 }] as const;
 const closedWithout = [{ sale_id: 'local', store_order_id: '42', amount_minor: 600, cash_minor: 600, currency: 'EUR' }];
 const counted = { cash: 10600 };
+
+it.each([
+  { name: 'V1 still held', extra: 0, leftOut: closedWithout, expected: 600 },
+  { name: 'V3 another sale after close', extra: 300, leftOut: closedWithout, expected: 600 },
+  { name: 'V4 only a sale after close', extra: 300, leftOut: [], expected: 0 },
+])('$name', async ({ extra, leftOut, expected }) => {
+  const row = await openSession(db.register_sessions, input);
+  if (leftOut.length) await db.pos_orders.insert(page());
+  await close(row.id, leftOut.length ? 10600 : 10000, leftOut);
+  if (extra) await db.pos_orders.insert({ ...page(extra), id: 'other', saleId: 'other' });
+  const { result } = await start(true, 'EUR');
+  expect(result.current.heldCashMinor).toBe(expected + extra);
+  expect(result.current.lastCountHeldCashMinor).toBe(expected);
+});
+
+it('V5 the sale was cancelled after close', async () => {
+  const row = await openSession(db.register_sessions, input);
+  const sale = await db.pos_orders.insert(page());
+  await close(row.id, 10600, closedWithout);
+  await sale.incrementalPatch(cancelled);
+  const { result } = await start(true, 'EUR');
+  expect(result.current.lastCountHeldCashMinor).toBe(0);
+});
+
+it('V7 the sale was paid by card only', async () => {
+  const row = await openSession(db.register_sessions, input);
+  await db.pos_orders.insert(page(0, 600));
+  await close(row.id, 10600, [{ ...closedWithout[0], cash_minor: 0 }]);
+  const { result } = await start(true, 'EUR');
+  expect(result.current.lastCountHeldCashMinor).toBe(0);
+});
+
+it('V9 only the older closure left the sale out', async () => {
+  await db.pos_orders.insert(page());
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const first = await openSession(db.register_sessions, input);
+    await close(first.id, 10600, closedWithout);
+    vi.setSystemTime(Date.now() + 1000);
+    const next = await openSession(db.register_sessions, input);
+    await close(next.id, 10000);
+  } finally {
+    vi.useRealTimers();
+  }
+  const { result } = await start(true, 'EUR');
+  expect(result.current.lastClosure?.counted.cash).toBe(10000);
+  expect(result.current.heldCashMinor).toBe(600);
+  expect(result.current.lastCountHeldCashMinor).toBe(0);
+});
+
+it('V10 no closure', async () => {
+  await db.pos_orders.insert(page());
+  const { result } = await start(true, 'EUR');
+  expect(result.current.lastCountHeldCashMinor).toBe(0);
+});
+
+it.each(['missing', 'junk'])('V11 %s held_out_sales', async (value) => {
+  const row = await openSession(db.register_sessions, input);
+  const closure = await close(row.id, 10600);
+  if (value === 'junk') await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, held_out_sales: 'junk' } });
+  await db.pos_orders.insert(page());
+  const { result } = await start(true, 'EUR');
+  expect(result.current.heldCashMinor).toBe(600);
+  expect(result.current.lastCountHeldCashMinor).toBe(0);
+});
+
+it('V12 the sale is in another currency', async () => {
+  const row = await openSession(db.register_sessions, input);
+  await db.pos_orders.insert({ ...page(), currency: 'USD' });
+  await close(row.id, 10600, [{ ...closedWithout[0], currency: 'USD' }]);
+  const { result } = await start(true, 'EUR');
+  expect(result.current.lastCountHeldCashMinor).toBe(0);
+});
+
+it.each([
+  { name: 'V13 another held sale replaces the cancelled sale for the same cash', change: 'sale', omit: false },
+  { name: 'V14 a newer closure counts the same cash and leaves nothing out', change: 'closure', omit: false },
+  { name: 'V15 unchanged left-out cash opens with zero variance', change: null, omit: false },
+  { name: 'V16 omitted left-out cash is not checked', change: null, omit: true },
+])('$name', async ({ change, omit }) => {
+  const first = await openSession(db.register_sessions, input);
+  const sale = await db.pos_orders.insert(page());
+  await close(first.id, 10600, closedWithout);
+  const { result } = await start(true, 'EUR');
+  const { actions, heldCashMinor, lastClosure, lastCountHeldCashMinor } = result.current;
+  expect(heldCashMinor).toBe(600);
+  expect(lastCountHeldCashMinor).toBe(600);
+  const figures = {
+    expectedFloatMinor: lastClosure!.counted.cash - lastCountHeldCashMinor, countedFloatMinor: 10600, heldCashMinor,
+    ...(!omit && { lastCountHeldCashMinor }),
+  };
+  await act(async () => {
+    if (change === 'sale') {
+      await sale.incrementalPatch(cancelled);
+      await db.pos_orders.insert({ ...page(), id: 'other', saleId: 'other' });
+    } else if (change === 'closure') {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(Date.now() + 1000);
+        const next = await openSession(db.register_sessions, input);
+        await close(next.id, 10600);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+    if (change) {
+      const before = await db.register_sessions.count().exec();
+      await expect(actions.openSession(figures)).rejects.toBeInstanceOf(RegisterHeldCashChangedError);
+      expect(await db.register_sessions.count().exec()).toBe(before);
+    } else {
+      const row = await actions.openSession(figures);
+      expect(row).toMatchObject({ expected_float_minor: 10000, opening_variance_minor: 0 });
+    }
+  });
+});
 
 it('1 held out names the order and amount from the fifth failed booking onward', async () => {
   await db.pos_orders.insert(page());

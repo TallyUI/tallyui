@@ -84,7 +84,7 @@ export interface RegisterPanelProps {
   /** v2's Pay in / Pay out as a step inside the panel: the chosen movement's form (MovementSheet `inline`) replaces the panel body and its Back returns to the panel; the header and dismiss stay. Default false: the movement opens in its own Dialog over the panel. */
   movementInline?: boolean;
   /** Passed to MovementSheet's `onOpenDrawer`: a recorded no-sale calls it to open the cash drawer. Without it, a no-sale only records the row. */
-  onOpenDrawer?: () => void;
+  onOpenDrawer?: (() => void) | (() => Promise<void>);
   /** The host's notices, drawn at the top of the panel body, above the approval card and the figures, in both presentations; hidden while an inline movement step shows. WCPOS v2 keeps its refused-update notice here. The panel draws no frame around it. While notices are given, the panel shows even with no session and no closure. A value that draws nothing (undefined, null, a boolean, '', 0, an empty array or fragment) is no notice: it draws no notices container and does not keep the panel showing. */
   notices?: ReactNode;
   /** Ids of movements the host's outbox refused. Each such movement row (Paid in, Paid out or No sale) gets a 'Refused' mark beside its text. The row itself is unchanged. */
@@ -229,7 +229,6 @@ export function RegisterPanel({
               onOpenChange={(value) => {
                 if (!value) closeStep();
               }}
-              onDone={closeStep}
             />
           ) : <>
           {hasNotices && <View testID="register-panel-notices" className="gap-2">{notices}</View>}
@@ -385,7 +384,6 @@ export function RegisterPanel({
             onOpenChange={(value) => {
               if (!value) setMovementType(null);
             }}
-            onDone={() => setMovementType(null)}
           />
         )}
       </DialogContent>

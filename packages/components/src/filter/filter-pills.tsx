@@ -6,6 +6,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native';
 import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { nearListEnd, useFillView } from '../customer/use-customer-pages';
 import { draws } from '../lib/draws';
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
 import { CheckIcon } from '../ui/icon/check-icon';
@@ -63,7 +64,21 @@ function PickerSearch({ id, placeholder }: { id: string; placeholder: string }) 
   );
 }
 
-export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon, checks = false,
+function PillList({ testID, onEndReached, hasRows, children }: {
+  testID?: string; onEndReached?: () => void; hasRows: boolean; children: ReactNode;
+}) {
+  const fill = useFillView(onEndReached, hasRows);
+  return (
+    <ComboboxList testID={testID} {...(onEndReached && fill)} scrollEventThrottle={onEndReached ? 16 : undefined}
+      onScroll={onEndReached && hasRows ? (event) => {
+        if (event.nativeEvent.layoutMeasurement.height > 0 && nearListEnd(event)) onEndReached();
+      } : undefined}>
+      {children}
+    </ComboboxList>
+  );
+}
+
+export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon, checks = false, customer, onEndReached,
   onLongPress, onContextMenu, onKeyDown, accessibilityActions, onAccessibilityAction }: {
   icon?: ReactNode;
   /** Rows draw v2's checkbox, filled on the picked term (WCPOS v2 MenuRow `checkbox`). */
@@ -73,13 +88,19 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
   onKeyDown?: (event: PillKeyEvent) => void;
   accessibilityActions?: readonly { name: string; label: string }[];
   onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
-  id: string; offLabel: string; placeholder: string; value?: string; options: FilterOption[];
+  id: string; offLabel: string; placeholder: string; value?: string;
+  options: (FilterOption & { secondaryLabel?: string })[];
+  customer?: boolean;
+  onEndReached?: () => void;
   onSearch?: (text: string) => void; onPick: (value: string) => void; onClear: () => void;
 }) {
+  const t = useT();
   const [search, setSearch] = useState('');
   const selected = value === undefined ? undefined : { value, label: labelOf(options, value) };
   const needle = search.trim().toLowerCase();
-  const shown = onSearch || !needle ? options : options.filter((o) => o.label.toLowerCase().includes(needle));
+  const shown = onSearch || !needle ? options : options.filter((o) =>
+    o.label.toLowerCase().includes(needle) || (customer && o.secondaryLabel?.toLowerCase().includes(needle)));
+  const hasRows = shown.length > 0;
   return (
     <Combobox value={selected} onValueChange={(next) => { if (next) onPick(next.value); }} searchValue={search}
       onSearchValueChange={(text) => { setSearch(text); onSearch?.(text); }}>
@@ -88,10 +109,14 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
           {...{ onContextMenu, onKeyDown, accessibilityActions, onAccessibilityAction }}>{label}</ComboboxTrigger>} />
       <ComboboxContent testID={`${id}-menu`}>
         <PickerSearch id={id} placeholder={placeholder} />
-        <ComboboxList>
+        <PillList key={onEndReached ? (hasRows ? 'rows' : 'empty') : undefined}
+          testID={customer ? `${id}-list` : undefined} onEndReached={onEndReached} hasRows={hasRows}>
           {shown.map((option) => {
             const picked = option.value === value;
+            const email = customer && option.secondaryLabel;
+            const label = <Text className="text-base text-popover-foreground">{option.label}</Text>;
             return <ComboboxItem key={option.value} testID={`${id}-${option.value}`} value={option.value} label={option.label}
+              accessibilityLabel={email ? t('customer_select.option_label', { name: option.label, email }) : undefined}
               className={cn('min-h-11 px-3', checks && 'gap-2')}>
               {checks ? (
                 <View testID={`${id}-${option.value}-box`} aria-hidden importantForAccessibility="no-hide-descendants"
@@ -99,11 +124,16 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
                   {picked ? <CheckIcon size={12} className="text-primary-foreground" /> : null}
                 </View>
               ) : null}
-              <Text className="text-base text-popover-foreground">{option.label}</Text>
+              {email ? (
+                <View className="min-w-0 shrink">
+                  {label}
+                  <Text className="text-sm text-muted-foreground">{email}</Text>
+                </View>
+              ) : label}
             </ComboboxItem>;
           })}
           {shown.length === 0 ? <ComboboxEmpty /> : null}
-        </ComboboxList>
+        </PillList>
       </ComboboxContent>
     </Combobox>
   );

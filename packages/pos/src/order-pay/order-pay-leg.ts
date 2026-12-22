@@ -8,7 +8,7 @@ import type {
 /** v2's poll (payment-webview.tsx:768-773): every 3 s for at most 2 min from when the page is shown. */
 export const ORDER_PAY_POLL_MS = 3_000;
 export const ORDER_PAY_POLL_WINDOW_MS = 120_000;
-/** A store read that has not answered in 15 s counts as offline: the till cannot tell a hung read from a lost network. */
+/** A store read or token call that has not answered in 15 s counts as offline. The till cannot tell a hung read from a lost network. */
 export const ORDER_PAY_READ_TIMEOUT_MS = 15_000;
 const readTimeout = Symbol('readTimeout');
 
@@ -77,7 +77,7 @@ export interface OrderPayLegDeps {
   context: SyncContext;
   frame: OrderPayFrame;
   journal: OrderPayJournal;
-  /** The cashier's access token, read only when the page is about to be shown. */
+  /** The cashier's access token, read only when the page is about to be shown, with a limit of ORDER_PAY_READ_TIMEOUT_MS. */
   token: () => string | null | Promise<string | null>;
   newAttemptId: () => string;
   /**
@@ -261,13 +261,14 @@ export function createOrderPayLeg(deps: OrderPayLegDeps): OrderPayLeg {
       if (cancelled) return setState({ status: 'cancelled' });
       let token;
       try {
-        token = await deps.token();
+        token = await withReadTimeout(Promise.resolve(deps.token()));
       } catch {
         if (disposed) return;
         return setState({ status: 'refused', reason: 'no_token' });
       }
       if (disposed) return;
       if (cancelled) return setState({ status: 'cancelled' });
+      if (token === readTimeout) return setState({ status: 'refused', reason: 'offline' });
       if (!token) return setState({ status: 'refused', reason: 'no_token' });
       entry = {
         attemptId, saleId, storeOrderId,

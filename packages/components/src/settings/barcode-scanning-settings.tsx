@@ -17,6 +17,7 @@ import type { DeviceScanControls, ScannerProfile, TraceAnalysis } from '@tallyui
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { usePointer } from '../scale/use-pointer';
+import { AlertCircleIcon } from '../ui/icon/alert-circle-icon';
 import { CheckIcon } from '../ui/icon/check-icon';
 import { ExternalLinkIcon } from '../ui/icon/external-link-icon';
 import { Button } from '../ui/button';
@@ -67,6 +68,9 @@ export interface BarcodeScanningSettingsProps {
   values: BarcodeScanningValues;
   /** Called with only the field that changed, as soon as it holds a valid value. */
   onChange: (patch: Partial<BarcodeScanningValues>) => void;
+  /** As in v2, the host sets this after accepting or refusing a change, clears a saved mark after about 1.2 s,
+   *  and keeps a failed mark until the next change. */
+  fieldMark?: { field: keyof BarcodeScanningValues; outcome: 'saved' | 'failed' } | null;
   className?: string;
   /** v2's Sound section: drawn only when given. The app plays the sounds and saves the values. */
   sound?: BarcodeSoundProps;
@@ -146,27 +150,37 @@ const MIN_CHARS = 'barcode_scanning.min_chars';
 const PREFIX = 'barcode_scanning.prefix';
 const SUFFIX = 'barcode_scanning.suffix';
 
-export function BarcodeScanningSettings({ values, onChange, className, sound, inputSources, test }: BarcodeScanningSettingsProps) {
+export function BarcodeScanningSettings({ values, onChange, fieldMark, className, sound, inputSources, test }: BarcodeScanningSettingsProps) {
   const t = useT();
   // v2's DocsLink is text height (h-auto py-0); under a coarse pointer the link keeps a 44 px box.
   const coarse = usePointer() === 'coarse';
   const analysis = test?.analysis;
   const avg = analysis ? Math.round(analysis.avgGapMs) : 0;
+  const saved = fieldMark?.outcome === 'saved';
+  const MarkIcon = saved ? CheckIcon : AlertCircleIcon;
+  const colour = saved ? 'text-success' : 'text-destructive';
+  const mark = fieldMark ? (
+    <View className="h-5 flex-row items-center gap-1"
+      testID={`settings-barcode-${fieldMark.field === 'minChars' ? 'min-chars' : fieldMark.field}-${fieldMark.outcome}`}>
+      <MarkIcon size={14} className={colour} />
+      <Text className={cn('text-xs', colour)} numberOfLines={1}>{t(saved ? 'settings.saved' : 'settings.not_saved')}</Text>
+    </View>
+  ) : null;
   return (<>
     <SettingsGroup title={t('barcode_scanning.scanning')} variant="flat" className={className}>
-      <SettingsRow label={t(THRESHOLD)} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
+      <SettingsRow label={t(THRESHOLD)} labelMark={fieldMark?.field === 'threshold' && mark} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
         <CountField testID="settings-barcode-threshold" label={t(THRESHOLD)} value={values.threshold}
           onValue={(threshold) => onChange({ threshold })} />
       )} />
-      <SettingsRow label={t(MIN_CHARS)} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
+      <SettingsRow label={t(MIN_CHARS)} labelMark={fieldMark?.field === 'minChars' && mark} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
         <CountField testID="settings-barcode-min-chars" label={t(MIN_CHARS)} value={values.minChars}
           onValue={(minChars) => onChange({ minChars })} />
       )} />
-      <SettingsRow label={t(PREFIX)} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
+      <SettingsRow label={t(PREFIX)} labelMark={fieldMark?.field === 'prefix' && mark} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
         <TextField testID="settings-barcode-prefix" label={t(PREFIX)} value={values.prefix}
           onValue={(prefix) => onChange({ prefix })} />
       )} />
-      <SettingsRow label={t(SUFFIX)} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
+      <SettingsRow label={t(SUFFIX)} labelMark={fieldMark?.field === 'suffix' && mark} labelColumnClassName={LABEL_COLUMN} labelClassName={LABEL} action={(
         <TextField testID="settings-barcode-suffix" label={t(SUFFIX)} value={values.suffix}
           onValue={(suffix) => onChange({ suffix })} />
       )} />
