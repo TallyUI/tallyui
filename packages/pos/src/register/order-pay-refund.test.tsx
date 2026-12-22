@@ -438,6 +438,13 @@ it('leaves an own refund with a zero page amount and its tax off the Z', async (
   expect(z.breakdowns.tax_rates).toEqual({});
 });
 
+it('leaves a late refund with a zero page amount out of the late refunds', async () => {
+  const row = refund({ stripe: 0 }, 'earlier-store', 360, pageMethods);
+  row.envelope.payload.sessionId = 'earlier';
+  const z = await close(await live({ ...row, tax, sessionId: 'earlier', appliedSessionId: sessionId }, [terminal()]));
+  expect(z.breakdowns.late_refunds ?? []).toEqual([]);
+});
+
 it.each(['remote', 'store-page'])('counts the whole refund tax for a page-only refund on %s', async (orderId) => {
   const local = orderId === 'store-page';
   const row = local ? refund({}, orderId, 360) : refund({ stripe: 360 }, orderId, 0, pageMethods);
