@@ -348,6 +348,59 @@ describe('SyncStatus', () => {
 
   const batchRefused = (waiting: string) => `${waiting} waiting to sync · The online store refused the last send. `
     + 'This till will try again with the next sale, or when the app is reopened.';
+  const pushedSale = { commandId: 'p', since: new Date(2026, 8, 30, 2, 10).getTime(),
+    firstFailedAt: new Date(2026, 8, 30, 1, 15).getTime(), reason: 'payment_in_motion', pushed: { displayId: '804' } };
+  const pushedStuck = { commandIds: ['p'], since: pushedSale.since, firstFailedAt: pushedSale.firstFailedAt,
+    reason: pushedSale.reason, orders: [pushedSale] };
+
+  it('Pushed status S1 counts one stuck payment separately from the waiting sales', () => {
+    render(<SyncStatus state={{ pending: 3, sending: false, stuck: pushedStuck }} />);
+    expect(line()).toBe("3 sales waiting to sync · 1 sale is on the online store, but its payment isn't recorded there yet. Keep selling: it's saved on this till.");
+  });
+
+  it('Pushed status S2 counts both stuck payments even without a store number', () => {
+    const orders = [pushedSale, { ...pushedSale, commandId: 'q', pushed: {} }];
+    render(<SyncStatus state={{ pending: 2, sending: false, stuck: { ...pushedStuck, commandIds: ['p', 'q'], orders } }} />);
+    expect(line()).toBe("2 sales waiting to sync · 2 sales are on the online store, but their payments aren't recorded there yet. Keep selling: they're saved on this till.");
+  });
+
+  it('Pushed status S3 uses only ordinary sales for the earliest failure or approximate since time', () => {
+    const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const a = { commandId: 'a', reason: 'timeout', since: new Date(2026, 8, 30, 6, 30).getTime(),
+      firstFailedAt: new Date(2026, 8, 30, 4, 20).getTime() };
+    const b = { commandId: 'b', reason: 'status_503', since: new Date(2026, 8, 30, 7, 45).getTime(),
+      firstFailedAt: new Date(2026, 8, 30, 3, 10).getTime() };
+    for (const backendMissing of [undefined, { since: pushedSale.since }]) {
+      const stuck = { ...pushedStuck, commandIds: ['p', 'a', 'b'], orders: [pushedSale, a, b] };
+      const { rerender } = render(<SyncStatus state={{ pending: 3, sending: false, backendMissing, stuck }} />);
+      expect(line()).toBe(`3 sales waiting to sync · Sales haven't reached the online store since ${time(b.firstFailedAt)}. Keep selling: they're saved on this till and will send by themselves.`);
+      rerender(<SyncStatus state={{ pending: 3, sending: false, backendMissing,
+        stuck: { ...stuck, firstFailedAt: undefined, orders: [pushedSale, { ...a, firstFailedAt: undefined }, b] } }} />);
+      expect(line()).toBe(`3 sales waiting to sync · ${salesSince(time(a.since))}`);
+      cleanup();
+    }
+  });
+
+  it('Pushed status S4 shows the missing backend sentence without a time', () => {
+    render(<SyncStatus state={{ pending: 1, sending: false, stuck: pushedStuck, backendMissing: { since: pushedSale.since } }} />);
+    expect(line()).toBe(`1 sale waiting to sync · ${cashierLine}`);
+  });
+
+  it('Pushed status S6 keeps manager, refused batch and rejected sale messages ahead of waiting payments', () => {
+    const parked = { commandId: 'a', reason: 'needs_admin:session_closed', since: pushedSale.since };
+    for (const backendMissing of [undefined, { since: pushedSale.since }]) {
+      const state = { pending: 2, sending: false, backendMissing, stuck: pushedStuck };
+      const { rerender } = render(<SyncStatus state={{ ...state, stuck: { ...pushedStuck, commandIds: ['p', 'a'],
+        firstFailedAt: undefined, orders: [pushedSale, parked] } }} />);
+      expect(line()).toBe('2 sales waiting to sync · 1 sale needs a manager in the store admin. Keep selling: new sales are saved on this till.');
+      rerender(<SyncStatus state={{ ...state, refused: { status: 413, reason: 'status_413' } }} />);
+      expect(line()).toBe(batchRefused('2 sales'));
+      rerender(<SyncStatus state={{ ...state, rejected: 1 }} />);
+      expect(line()).toBe(refusedWaiting('1 sale needs attention, 2 waiting to sync', 'it'));
+      cleanup();
+    }
+  });
+
   const tillUpdatesRefused = {
     2: '2 till updates waiting to sync · The online store refused the last send. This till will try again with the next till update, or when the app is reopened.',
     1: '1 till update waiting to sync · The online store refused the last send. This till will try again with the next till update, or when the app is reopened.',

@@ -123,6 +123,13 @@ describe('wooSettleRefusedOrder.reverse', () => {
     await expect(shop.reverse([cash])).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
     expect(shop.calls).toEqual([readPush, voidPost(cash, rev(1))]);
   });
+  it('Pay sign-in W4 a 403 rest_forbidden on a void is still refused', async () => {
+    const shop = store([read(), json(403, { code: 'rest_forbidden' }), read()]);
+    expect(await shop.reverse([cash])).toStrictEqual({
+      outcome: { kind: 'refused', code: 'rest_forbidden', message: 'rest_forbidden' }, voided: [],
+    });
+    expect(shop.calls).toEqual([readPush, voidPost(cash, rev(1)), readPush]);
+  });
   it('row 13: retry a locked or unavailable second void without repeating the first', async () => {
     for (const unavailable of [json(503, {}), json(409, { code: 'wcpos_payment_locked' })]) {
       const partial = () => read([{ ...cashRow, status: 'voided' }, cardRow]);
@@ -357,6 +364,12 @@ describe('wooSettleRefusedOrder.cancel', () => {
     expect(cancelPush.calls).toHaveLength(2);
   });
 
+  it('Pay sign-in W4 a 403 rest_forbidden on a cancel is still refused', async () => {
+    const cancelPush = store([conflict(order()), json(403, { code: 'rest_forbidden' })]);
+    await expect(cancelPush.cancel()).resolves.toStrictEqual({ kind: 'refused', code: 'rest_forbidden', message: 'rest_forbidden' });
+    expect(cancelPush.calls).toHaveLength(2);
+  });
+
   it('19: other 4xx answers are refused with the store code and message', async () => {
     const long = 'm'.repeat(300);
     const money = store([conflict(order()), json(422, { code: 'wcpos_money_in_motion', message: long })]);
@@ -430,7 +443,7 @@ describe('wooSettleRefusedOrder.pay', () => {
   const tillId = '019abcde-0000-7000-8000-0000000000aa';
   const newA = '019abcde-0000-7000-8000-0000000000a1', newB = '019abcde-0000-7000-8000-0000000000b2';
   const paymentsUrl = `${baseUrl}/orders/16/payments`;
-  type Leg = { id: string; method: 'cash' | 'external'; amountMinor: number; tenderedMinor?: number };
+  type Leg = { id: string; method: 'cash' | 'external'; amountMinor: number; tenderedMinor?: number; methodId?: string };
   const card20: Leg = { id: newA, method: 'external', amountMinor: 2000 };
   // A ledger row on the store, USD, by id.
   const row = (id: string, status: string, amount: string, method = 'pos_cash') => payment(status, { id, amount, method_id: method });
@@ -652,6 +665,93 @@ describe('wooSettleRefusedOrder.pay', () => {
   it('row 9: 401 on the record rejects with ConnectorUnauthorizedError', async () => {
     const { pay } = shop([conflict(partial([till10])), json(401, {})]);
     await expect(pay()).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
+  });
+
+  it('Pay sign-in W1 a 403 rest_forbidden on the read asks for sign-in before posting payments', async () => {
+    const { calls, pay } = shop([json(403, { code: 'rest_forbidden' })]);
+    await expect(pay()).resolves.toStrictEqual({
+      outcome: { kind: 'refused', code: 'rest_forbidden', message: 'rest_forbidden', signIn: true, forbidden: true }, recorded: [],
+    });
+    expect(calls).toEqual([readCall]);
+  });
+
+  it('Pay sign-in W2 a 403 rest_forbidden on the record asks for sign-in after one post', async () => {
+    const { calls, records, pay } = shop([conflict(partial([till10])), json(403, { code: 'rest_forbidden' })],
+      [{ id: tillId, method: 'cash', amountMinor: 1000 }, card20]);
+    await expect(pay()).resolves.toStrictEqual({
+      outcome: { kind: 'refused', code: 'rest_forbidden', message: 'rest_forbidden', signIn: true, forbidden: true }, recorded: [tillId],
+    });
+    expect(records()).toHaveLength(1);
+    expect(records()[0].payment.id).toBe(newA);
+    expect(calls).toHaveLength(2);
+  });
+
+  it.each(['wcpos_money_in_motion', undefined])('Pay sign-in W3 a 403 with code %s keeps its read and record outcomes', async code => {
+    const refusal = { kind: 'refused', code: code ?? 'status_403', message: code ?? 'status_403', forbidden: true };
+    const read = shop([json(403, { code })]);
+    await expect(read.pay()).resolves.toStrictEqual({ outcome: refusal, recorded: [] });
+    expect(read.calls).toEqual([readCall]);
+    const record = shop([conflict(partial([till10])), json(403, { code })]);
+    await expect(record.pay()).resolves.toStrictEqual({
+      outcome: code ? refusal : { kind: 'retry', reason: 'status_403', forbidden: true }, recorded: [],
+    });
+    expect(record.records()).toHaveLength(1);
+  });
+
+  it('Pay sign-in W9 a 403 jwt_auth_invalid_token on the read is forbidden and asks for no sign-in', async () => {
+    const { calls, pay } = shop([json(403, { code: 'jwt_auth_invalid_token' })]);
+    await expect(pay()).resolves.toStrictEqual({
+      outcome: { kind: 'refused', code: 'jwt_auth_invalid_token', message: 'jwt_auth_invalid_token', forbidden: true }, recorded: [],
+    });
+    expect(calls).toEqual([readCall]);
+  });
+
+  it('Pay sign-in W10 a 403 with an unknown code on the record is a forbidden retry', async () => {
+    const { records, pay } = shop([conflict(partial([till10])), json(403, { code: 'some_waf_block' })]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'retry', reason: 'some_waf_block', forbidden: true }, recorded: [] });
+    expect(records()).toHaveLength(1);
+  });
+
+  it.each([
+    ['jwt_auth_invalid_token', {}], ['rest_forbidden', { signIn: true }],
+  ])('Pay sign-in W11 a 403 %s on the re-read is forbidden and keeps the recorded payment', async (code, signIn) => {
+    const { calls, pay } = shop([conflict(partial([till10])), recordedAnswer(2), json(403, { code })]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'refused', code, message: code, ...signIn, forbidden: true }, recorded: [newA] });
+    expect(calls).toHaveLength(3);
+  });
+
+  it.each([
+    [409, 'wcpos_money_in_motion', 'refused'], [503, 'wcpos_money_in_motion', 'retry'],
+  ])('Pay sign-in W12 HTTP %i with a code a 403 can carry is not forbidden', async (status, code, kind) => {
+    const outcome = kind === 'refused' ? { kind, code, message: code } : { kind, reason: code };
+    for (const before of [[], [conflict(partial([till10]))]]) {
+      await expect(shop([...before, json(status, { code })]).pay()).resolves.toStrictEqual({ outcome, recorded: [] });
+    }
+  });
+
+  it.each([
+    ['W5', 401, {}], ['W6', 403, { code: 'rest_forbidden' }],
+  ] as const)('Pay sign-in %s HTTP %i on payment-methods asks for sign-in', async (_row, status, body) => {
+    const { calls, pay } = shop([conflict(partial([till10])), json(status, body)], [{ ...card20, methodId: 'bacs' }]);
+    const result = pay();
+    await expect(result).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
+    await expect(result).rejects.toMatchObject({ status: 401, message: expect.stringContaining(`HTTP ${status}`) });
+    expect(calls.map(call => call.url)).toEqual([readCall.url, `${baseUrl}/payment-methods`]);
+  });
+
+  it('Pay sign-in W7 a 503 or network failure on payment-methods leaves the methods unknown', async () => {
+    for (const reply of [json(503, {}), new TypeError('network')]) {
+      const { calls, pay } = shop([conflict(partial([till10])), reply], [{ ...card20, methodId: 'bacs' }]);
+      await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'retry', reason: 'payment_methods_unknown' }, recorded: [] });
+      expect(calls.map(call => call.url)).toEqual([readCall.url, `${baseUrl}/payment-methods`]);
+    }
+  });
+
+  it('Pay sign-in W8 a 403 with another code on payment-methods leaves the methods unknown', async () => {
+    const { calls, pay } = shop([conflict(partial([till10])), json(403, { code: 'wcpos_money_in_motion' })],
+      [{ ...card20, methodId: 'bacs' }]);
+    await expect(pay()).resolves.toStrictEqual({ outcome: { kind: 'retry', reason: 'payment_methods_unknown' }, recorded: [] });
+    expect(calls.map(call => call.url)).toEqual([readCall.url, `${baseUrl}/payment-methods`]);
   });
 
   it('row 10: the uuid resolver\'s 404 on the read is gone, nothing posted', async () => {
