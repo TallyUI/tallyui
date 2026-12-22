@@ -71,6 +71,7 @@ export interface CashierSheetProps {
   /** v2's "Hand the till to": pressing a cashier row calls `onHandTo(id)`. Hidden without cashiers or an account action. */ handTo?: CashierSheetHandTo;
   /** v2's `paying` hold: shows "Finish the payment first" and disables the hand-to rows (Sign out keeps `signOutDisabled`). */ paying?: boolean;
   /** The sales the store has still to hear; the notice is hidden at 0 or undefined. */ awaitingStore?: number;
+  /** The host's translated line under the count. An empty string keeps the default sentence. */ awaitingStoreDescription?: string;
   /** v2's Store row; hidden when absent. */ store?: CashierSheetPlace;
   /** v2's Register row; hidden when absent. The app passes it only when bound with two or more registers, as v2 does. */ register?: CashierSheetPlace;
   /** v2's foot row above the actions: the app's own links (its admin link). Hidden when absent or false. */ foot?: React.ReactNode;
@@ -97,7 +98,7 @@ function HeaderLine({ description, signedInAt }: { description?: string; signedI
  * till to" from :231-289, :724-753 the Store and Register rows with `StoreRow` from :436-475, :800-821 Sign out), with its English copy (`core.json` `register.*`).
  * Words come from the components catalogue (`cashier_sheet.*`). Not here: v2's in-sheet store and register panes (the app opens its own picker). The app's foot slot replaces the Woo footer.
  */
-export function CashierSheet({ cashier, description, signedInAt, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, store, register, foot, showClose = false, showHeaderClose = true }: CashierSheetProps) {
+export function CashierSheet({ cashier, description, signedInAt, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, awaitingStoreDescription, store, register, foot, showClose = false, showHeaderClose = true }: CashierSheetProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
   return (
@@ -132,7 +133,7 @@ export function CashierSheet({ cashier, description, signedInAt, salesToday, onS
           {drawer && <DrawerDoor drawer={drawer} />}
           {awaitingStore > 0 && <Notice tone="warning" testID="cashier-sheet-awaiting-store" className="mt-2"
             title={t('cashier_sheet.awaiting_store', { count: awaitingStore })}>
-            <Text testID="cashier-sheet-awaiting-store-description" className="text-muted-foreground">{t('cashier_sheet.sent_when_online')}</Text>
+            <Text testID="cashier-sheet-awaiting-store-description" className="text-muted-foreground">{awaitingStoreDescription || t('cashier_sheet.sent_when_online')}</Text>
           </Notice>}
           {paying && <Notice tone="info" testID="cashier-sheet-hold" className="mt-2" title={t('cashier_sheet.finish_payment_first')} />}
           {handTo && (handTo.cashiers.length > 0 || handTo.onAnotherAccount) && <HandTo handTo={handTo} paying={paying} />}

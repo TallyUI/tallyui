@@ -21,6 +21,8 @@ export interface SwitchConfirmProps {
   targetName?: string;
   /** The bound register's name, for the descriptions and the sign-out title. */
   registerName?: string;
+  /** The host's translated sentence about the outgoing cashier, before the drawer sentence. */
+  handoverDescription?: string;
   /** A formatted expected cash amount for the sign-out title; omit while blind. */
   amount?: string;
   onConfirm: () => void;
@@ -47,7 +49,7 @@ export interface SwitchConfirmProps {
  * "anyway" to the confirm, and till updates, parked sales and a partly paid sale are listed too.
  */
 export function SwitchConfirm({
-  kind, warnings, targetName = '', registerName, amount, onConfirm, onCancel, onCloseRegister, onPrintHandover,
+  kind, warnings, targetName = '', registerName, handoverDescription, amount, onConfirm, onCancel, onCloseRegister, onPrintHandover,
   handoverPrintError, summary, layout = 'stack',
 }: SwitchConfirmProps) {
   const t = useT();
@@ -57,7 +59,10 @@ export function SwitchConfirm({
   let confirm: string;
   if (kind === 'cashier') {
     title = t('switch_confirm.handover_title', { name: targetName });
-    if (registerName) description = t('switch_confirm.handover_description', { register: registerName });
+    description = [
+      handoverDescription,
+      registerName && t('switch_confirm.handover_description', { register: registerName }),
+    ].filter(Boolean).join(' ');
     confirm = t(anyway ? 'switch_confirm.handover_confirm_anyway' : 'switch_confirm.handover_confirm', { name: targetName });
   } else if (kind === 'register') {
     title = t('switch_confirm.switch_title', { name: targetName });

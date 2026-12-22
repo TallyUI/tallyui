@@ -537,6 +537,25 @@ describe('CashierSheet', () => {
       expect(description.getAttribute('data-class')).not.toMatch(/(?:^|\s)text-sm(?:\s|$)/);
     });
 
+    it('W1: the host description replaces the default awaiting-store sentence', () => {
+      show({ awaitingStore: 2, awaitingStoreDescription: 'The till retries when a cashier signs in.' });
+      expect(screen.getByTestId('cashier-sheet-awaiting-store-description').textContent).toBe('The till retries when a cashier signs in.');
+      expect(document.body.textContent).not.toContain('Sent when you are signed in online.');
+    });
+
+    it('W2: an empty or absent awaiting-store description keeps the default sentence', () => {
+      for (const props of [{ awaitingStoreDescription: '' }, {}]) {
+        show({ awaitingStore: 2, ...props });
+        expect(screen.getByTestId('cashier-sheet-awaiting-store-description').textContent).toBe('Sent when you are signed in online.');
+        cleanup();
+      }
+    });
+
+    it('W3: zero sales hides the awaiting-store notice even with a description', () => {
+      show({ awaitingStore: 0, awaitingStoreDescription: 'The till retries when a cashier signs in.' });
+      expect(screen.queryByTestId('cashier-sheet-awaiting-store')).toBeNull();
+    });
+
     it('CN2: the payment hold uses the info notice', () => {
       show({ paying: true });
       const hold = screen.getByTestId('cashier-sheet-hold');
