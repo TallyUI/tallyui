@@ -50,11 +50,15 @@ Pass `footer` to give the sheet v2's foot: your actions at the start and Close a
 | `currencySymbol` | `string` | - | Passed to the price rows. |
 | `taxClasses` | `ReadonlyArray<{ id: string; label: string }>` | - | Names for the Tax row. `getTaxClass` returns a key (Vendure's tax category id, Woo's slug, Medusa's `override:<taxRateId>`); the row shows the matching entry's label, or the key when none matches. On WooCommerce and Vendure, build it from the store's own list, the same one `Cart` takes: each `StoreSettings.taxClasses` entry's `slug` is the `id` and its `name` the `label`. On Medusa, pass `medusaTaxClassLabels(settings)` from `@tallyui/connector-medusa`; it names the override rates and is for display only, never for `Cart`. |
 | `footer` | `ReactNode` | - | v2's foot: drawn at the start of a ruled bar under the tabs, with the sheet's own Close at the end. Pass the app's Sync here. Absent: no foot. |
+| `readOnlyVariant` | `boolean` | - | When `edit.targetOf(doc)` is `null`, pass `true` for a variant to hide Name, Categories and Variations. The sheet ignores this prop when it has a target. |
+| `readOnlyStatus` | `string` | - | The product's status in the store's own words when the snapshot offers none to edit. If omitted or empty, only the snapshot determines whether the row appears. |
 | `testID` | `string` | `'product-edit-sheet'` | Prefix for the sheet's test ids. |
 
 ## Rows
 
-A row is writable when the store's snapshot offers its field. A variant target (one with a `variantId`) has no Name or Categories row.
+When the window is at least 768 px wide and 480 px tall, labels wrap in a 128 px column beside the values. Each value fills the remaining width, with its actions, errors and notices below it. On narrower or shorter windows, the label sits above the full-width value.
+
+A row is writable when the store's snapshot offers its field. A variant target (one with a `variantId`) has no Name or Categories row. The same applies when there is no target and `readOnlyVariant` is true.
 
 | Row | Writable when |
 | --- | --- |
@@ -66,8 +70,8 @@ A row is writable when the store's snapshot offers its field. A variant target (
 | Stock | The snapshot has `stockOnHand` or `manageStock`. Same cell as the products screen. |
 | Tax | Never; shows the tax class (named from `taxClasses` when given), Standard, or Not taxable. Shows Unknown when the connector's `getTaxClass` throws (Medusa does while its tax-override index is incomplete); the rest of the sheet still renders. |
 | Categories | The snapshot has `categories`. The row title is the connector's own word for them, and the checked ids are sent in the store's order. |
-| Status | The snapshot has `status`. Shows the store's own status labels. |
-| Variations | Never; shows the count. Variations are edited one by one from the product list. |
+| Status | The snapshot has `status`. Shows the store's own status labels. When the snapshot offers no status, the row shows `readOnlyStatus` if supplied. |
+| Variations | Never. Shows the count with "Managed in the product list" beside it. Variations are edited one by one from the product list. |
 | Custom fields | The snapshot has `meta`. |
 
 ## Status that leaves the till

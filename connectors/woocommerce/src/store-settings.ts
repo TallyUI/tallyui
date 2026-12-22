@@ -78,6 +78,11 @@ export function wooPluginSupportsOrderPay(version: unknown): boolean {
   return atLeast(version, [2, 0, 7]);
 }
 
+/** WCPOS 2.0.8 applies stock changes as deltas so a count edit preserves intervening sales. */
+export function wooPluginSupportsStockDelta(version: unknown): boolean {
+  return atLeast(version, [2, 0, 8]);
+}
+
 /** A plain `1.10.N` with N >= 20 and no prerelease or build suffix: the stock 1.10 line the version route serves. */
 export function wooOnOrderLinesLine(version: unknown): boolean {
   return typeof version === 'string' && /^1\.10\.\d+$/.test(version.trim()) && atLeast(version, WOO_ORDER_LINES_FLOOR);

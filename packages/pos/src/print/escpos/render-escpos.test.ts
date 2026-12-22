@@ -186,6 +186,11 @@ describe('renderEscpos: the every-node fixture (design Q8)', () => {
 describe('renderEscpos: awaitingStore', () => {
   const xml = '<receipt><text>Hi</text></receipt>';
 
+  it('encodes a one-column template with the awaiting-store notice', () => {
+    const bytes = encodeThermalTemplate(xml, {}, { columns: 1, awaitingStore: true });
+    expect(bytes.length).toBeGreaterThan(0);
+  });
+
   it.each([32, 48])('prepends the notice and a rule at %i columns', (columns) => {
     const bytes = render(xml, { columns, awaitingStore: true });
     const notice = columns === 32 ? 'Awaiting store · not yet\nconfirmed\n' : 'Awaiting store · not yet confirmed\n';
@@ -272,6 +277,27 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
   const formatDate = (iso: string) => iso.slice(0, 10);
   const data = receiptTemplateData(receipt, { formatDate });
   const template = DEFAULT_RECEIPT_TEMPLATES['58mm'];
+
+  it.each([
+    ['K1/K2: SKU after options', 'ESP', ['  SKU: ESP']],
+    ['K3: no SKU or blank line', '', []],
+  ] as const)('%s before the amount on both thermal paths and widths', (_, sku, skuLines) => {
+    const item = { ...receipt.lineItems[0]!, name: 'Espresso', attributes: { Size: 'Large' }, sku };
+    const sale = { ...receipt, lineItems: [item] };
+    for (const [paper, columns] of [['58mm', 32], ['80mm', 48]] as const) {
+      for (const bytes of [
+        encodeThermalTemplate(DEFAULT_RECEIPT_TEMPLATES[paper], receiptTemplateData(sale, { formatDate })),
+        encodeEscPos(sale, { columns, formatDate }),
+      ]) {
+        const lines = strip(bytes);
+        const start = lines.indexOf('Espresso');
+        const amount = 'EUR 19.04';
+        expect(lines.slice(start, start + 3 + skuLines.length)).toEqual([
+          'Espresso', '  Size: Large', ...skuLines, '  2 x EUR 9.52'.padEnd(columns - amount.length) + amount,
+        ]);
+      }
+    }
+  });
 
   it("T5: both ESC/POS paths print the customer's tax IDs after the customer", () => {
     const gb = { type: 'gb_vat', value: 'GB123456789' };

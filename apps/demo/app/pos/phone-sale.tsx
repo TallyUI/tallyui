@@ -43,7 +43,7 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
       <Receipt order={stage.order} posOrder={stage.posOrder} store={{ name: 'Demo store' }} cashier="Demo cashier"
         registerId="demo-register" newSale={sale.newSale} />
     </ScrollView>
-    : stage.kind === 'tender' ? () => <ScrollView className="flex-1" contentContainerClassName="grow"><Tender sale={sale} completeOnPaid /></ScrollView> : undefined;
+    : stage.kind === 'tender' ? () => <View className="flex-1"><Tender sale={sale} completeOnPaid pinnedAction /></View> : undefined;
   return <POSLayout layout="stacked" tabBar="bottom" cartCount={cartCount} renderCheckout={renderCheckout}
     headerSlot={header}
     cartSlot={<View className="flex-1">

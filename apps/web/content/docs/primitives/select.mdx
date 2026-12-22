@@ -40,7 +40,7 @@ Manages the selected value and open/closed state. Does not render a DOM element.
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `value` | `Option` | — | Controlled selected option (`{ value: string; label: string }`) |
+| `value` | `Option \| undefined` | — | Passing `undefined` without a `defaultValue` means nothing is picked, and leaving out `value` lets the select keep its own selection. |
 | `defaultValue` | `Option` | — | Initial option (uncontrolled) |
 | `onValueChange` | `(option: Option) => void` | — | Called when selection changes |
 | `open` | `boolean` | — | Controlled open state |
