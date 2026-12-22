@@ -17,6 +17,7 @@ import { Keypad } from '../input/keypad';
 import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
 import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
+import { useIsPhone } from '../lib/use-is-phone';
 import { useHeroFieldFit } from '../scale/hero-figure';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -88,6 +89,9 @@ export interface RegisterCountProps {
     approvedByName?: string;
     approval?: string;
     approvedVariance?: Record<string, number>;
+    /** The error from this close's approval request when it could not reach the store.
+     * Only an error `neutralFailureClass` calls `'offline'` counts, and the value is never stored. */
+    storeUnreachable?: unknown;
   } | null>;
   /** The host's Z-report print, as `ClosureSheet`'s: given, Close reads "Close & print" and awaits it after a successful close; a print failure is the host's to show. */
   onPrint?: () => void | Promise<void>;
@@ -97,7 +101,7 @@ export interface RegisterCountProps {
   registerName?: string;
   /** A muted line under the title, as v2's close sheet (its host builds "store · open since time · age · cashier"). Hidden when absent. */
   description?: string;
-  /** v2's footer Cancel: shown left of Close when given; it only calls this (the host closes the sheet). Back to selling stays the header's back button. */
+  /** v2's footer Cancel: shown below Close on a phone and to its left otherwise. It only calls this (the host closes the sheet). Back to selling stays the header's back button. */
   onCancel?: () => void;
   /** v2's count-pane notices (records not yet on the server, carts still open), rendered after the notes-and-coins and Other tenders rows, blind or not; the host builds them, usually as `Notice`s. */
   notices?: ReactNode;
@@ -129,6 +133,7 @@ async function saving(call: () => Promise<unknown>) {
  */
 export function RegisterCount({ register, currency, approve, onPrint, failureText, registerName, description, onCancel, notices, className }: RegisterCountProps) {
   const t = useT();
+  const isPhone = useIsPhone();
   const formatMoney = useFormatMoney();
   const currencySymbol = useCurrencySymbol();
   const { session, expected, blind, varianceThreshold, actions } = register;
@@ -279,6 +284,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         close.approvedByName = result.approvedByName;
         if (result.approval) close.approval = result.approval;
         if (result.approvedVariance) close.approvedVariance = result.approvedVariance;
+        if (result.storeUnreachable !== undefined) close.storeUnreachable = result.storeUnreachable;
       }
       await saving(() => actions.closeSession(close));
       await onPrint?.();
@@ -287,6 +293,19 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
 
   // Guarded as RegisterPanel is, for a caller rendering this before the hook's first snapshot.
   if (!session) return null;
+
+  const buttonWidth = isPhone ? 'w-full' : undefined;
+  const closeButton = (
+    <Button key="close" testID="count-close" size="lg" className={buttonWidth}
+      disabled={!valid || otherTendersInvalid || busy} onPress={() => onClose()}>
+      <Text>{busy ? t('register_count.closing') : onPrint ? t('register_count.close_and_print') : t('common.close_register')}</Text>
+    </Button>
+  );
+  const cancelButton = onCancel && (
+    <Button key="cancel" testID="count-cancel" variant="outline" size="lg" className={buttonWidth} disabled={busy} onPress={onCancel}>
+      <Text>{t('common.cancel')}</Text>
+    </Button>
+  );
 
   return (
     <View testID="register-count" className={cn('bg-card flex-1 rounded-md', className)}>
@@ -301,7 +320,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           <ToneDisc tone="muted" icon={CashRegisterIcon} size="sm" testID="count-header-mark" />
           <View className="min-w-0 flex-1">
             <Text testID="count-title" role="heading" aria-level={2} className="text-lg font-semibold" numberOfLines={1}>{registerName ? t('register_count.title_close', { name: registerName }) : t('register_count.title')}</Text>
-            {!!description && <Text testID="count-description" className="text-sm text-muted-foreground" numberOfLines={1}>{description}</Text>}
+            {!!description && <Text testID="count-description" className="text-sm text-muted-foreground">{description}</Text>}
           </View>
         </View>
         <ScrollView testID="count-scroll" className="flex-1 basis-0 min-h-32" contentContainerClassName="gap-4 px-4 py-5" nestedScrollEnabled>
@@ -468,16 +487,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         </ScrollView>
         {/* Below the tile list, not inside it: at phone height the tiles alone can push these past the fold,
             and the Front desk asked for Close to stay reachable without hunting; a host too short for both scrolls the frame. */}
-        <View className="flex-row justify-end gap-2 border-t border-border p-4">
-          {onCancel && <Button testID="count-cancel" variant="outline" size="lg" disabled={busy} onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>}
-          <Button
-            testID="count-close"
-            size="lg"
-            disabled={!valid || otherTendersInvalid || busy}
-            onPress={() => onClose()}
-          >
-            <Text>{busy ? t('register_count.closing') : onPrint ? t('register_count.close_and_print') : t('common.close_register')}</Text>
-          </Button>
+        <View testID="count-footer" className={isPhone ? 'gap-2 border-t border-border p-4 flex-col' : 'flex-row justify-end gap-2 border-t border-border p-4'}>
+          {isPhone ? [closeButton, cancelButton] : [cancelButton, closeButton]}
         </View>
       </ScrollView>
     </View>

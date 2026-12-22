@@ -18,7 +18,7 @@ export function RefundModal({ open, onOpenChange, ...formProps }: RefundModalPro
   const maxHeight = Math.max(320, windowHeight - 64);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent testID="refund-modal" className="flex-col overflow-hidden" style={{ maxHeight }}>
+      <DialogContent testID="refund-modal" className="max-w-2xl flex-col overflow-hidden" style={{ maxHeight }}>
         <View className="flex-row items-center justify-between gap-2">
           <DialogTitle>{t('refund_modal.title', { reference: formProps.orderReference })}</DialogTitle>
           <DialogClose asChild>

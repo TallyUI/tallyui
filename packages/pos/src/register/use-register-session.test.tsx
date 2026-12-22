@@ -1452,8 +1452,9 @@ describe('the approval gate', () => {
     await (await row(`session.open:${id}`))!.incrementalPatch({ syncStatus: 'applied' });
   };
 
-  it('at contract 3 a close with approvedBy alone closes while the session is not live at the store', async () => {
+  it('F11: at contract 3 a close with approvedBy alone closes while the session is not live at the store', async () => {
     const { session, result } = await counting(at3());
+    await waitFor(async () => expect((await row(`session.open:${session.id}`))?.syncStatus).toBe('pending'));
     expect(result.current.liveAtStore).toBe(false);
     await act(async () => {
       await result.current.actions.closeSession({ counted: { cash: 9000 }, approvedBy: 'mgr-1' });
@@ -1477,6 +1478,95 @@ describe('the approval gate', () => {
       await result.current.actions.closeSession({ counted: { cash: 9000 }, approvedBy: 'mgr-1', approval: 'proof-live', approvedVariance: { cash: -1000 } });
     });
     expect(await db.closures.find().exec()).toHaveLength(1);
+  });
+
+  it('F1: an offline approval request lets the approver close with an unverified version 3 command', async () => {
+    const { session, result } = await counting(at3());
+    await applyOpen(session.id);
+    await waitFor(() => expect(result.current.liveAtStore).toBe(true));
+    const storeUnreachable = Object.assign(new Error('x'), { code: 'network' });
+    await act(async () => {
+      const z = await result.current.actions.closeSession({ counted: { cash: 9000 }, approvedBy: 'mgr-1', storeUnreachable });
+      expect(z.variance.cash).toBe(-1000);
+      expect(z.breakdowns.approved_by).toBe('mgr-1');
+    });
+    const key = `closure.submit:${session.id}`;
+    await waitFor(async () => expect((await row(key))?.version).toBe(3));
+    expect((await row(key))!.payload).not.toHaveProperty('approval');
+    await waitFor(() => expect(result.current.closureApprovalStatus[session.id]).toBe('unverified'));
+  });
+
+  it.each([
+    Object.assign(new Error('x'), { name: 'AbortError' }),
+    Object.assign(new Error('x'), { status: 500 }),
+    new Error('x'),
+    undefined,
+  ])('F2: still requires proof when the approval failure is not offline (%#)', async (storeUnreachable) => {
+    const { session, result } = await counting(at3());
+    await applyOpen(session.id);
+    await expect(result.current.actions.closeSession({ counted: { cash: 9000 }, approvedBy: 'mgr-1', storeUnreachable }))
+      .rejects.toBeInstanceOf(RegisterApprovalRequiredError);
+    expect(session.getLatest().status).toBe('counting');
+    expect(await db.closures.count().exec()).toBe(0);
+  });
+
+  it('F3: an offline failure without an approver refuses before writing', async () => {
+    const { session, result } = await counting(at3());
+    await applyOpen(session.id);
+    const before = session.getLatest().toJSON();
+    const storeUnreachable = Object.assign(new Error('x'), { code: 'network' });
+    await expect(result.current.actions.closeSession({ counted: { cash: 9000 }, storeUnreachable }))
+      .rejects.toBeInstanceOf(RegisterApprovalRequiredError);
+    expect(session.getLatest().toJSON()).toStrictEqual(before);
+    expect(await db.closures.count().exec()).toBe(0);
+    expect(await reservation()).toBeUndefined();
+    expect(await row(`closure.submit:${session.id}`)).toBeNull();
+  });
+
+  it('F4: a proof supplied alongside an offline failure reaches the command', async () => {
+    const { session, result } = await counting(at3());
+    await applyOpen(session.id);
+    const storeUnreachable = Object.assign(new Error('x'), { code: 'network' });
+    await act(async () => {
+      await result.current.actions.closeSession({ counted: { cash: 9000 }, approvedBy: 'mgr-1', approval: 'proof-1', storeUnreachable });
+    });
+    await waitFor(async () => expect((await row(`closure.submit:${session.id}`))?.payload.approval).toBe('proof-1'));
+  });
+
+  it('F9: reapproving a refused offline close requeues the proof and leaves the Z unchanged', async () => {
+    const { session, result } = await counting(at3());
+    await applyOpen(session.id);
+    const storeUnreachable = Object.assign(new Error('x'), { code: 'network' });
+    await act(async () => {
+      await result.current.actions.closeSession({ counted: { cash: 9000 }, approvedBy: 'mgr-1', storeUnreachable });
+    });
+    const frozen = (await db.closures.findOne(session.id).exec(true)).toMutableJSON(true);
+    const key = `closure.submit:${session.id}`;
+    await waitFor(async () => expect((await row(key))?.syncStatus).toBe('pending'));
+    const code = 'register_approval_required';
+    const data = { sessionId: session.id, thresholdMinor: 500, variance: { cash: -1000 } };
+    await (await row(key))!.incrementalPatch({ syncStatus: 'rejected', error: { code, message: 'Refused', data } });
+    await waitFor(() => expect(result.current.approvalNeeded).toMatchObject({ closureId: session.id, code, variance: data.variance, liveAtStore: true }));
+    await act(async () => {
+      await result.current.actions.reapproveClosure({ closureId: session.id, approval: 'proof-2', approvedBy: 'mgr-2' });
+    });
+    await waitFor(() => expect(result.current.approvalNeeded).toBeNull());
+    expect((await row(key))!.toJSON()).toMatchObject({ syncStatus: 'pending', version: 3, payload: { approval: 'proof-2', approvedBy: 'mgr-2' } });
+    expect((await db.closures.findOne(session.id).exec(true)).toMutableJSON(true)).toStrictEqual(frozen);
+  });
+
+  it('F12: an ordinary close never stores or logs the approval request error', async () => {
+    const { session, result } = await counting(at3());
+    await applyOpen(session.id);
+    const storeUnreachable = Object.assign(new Error('private approval failure'), { code: 'network' });
+    await act(async () => {
+      await result.current.actions.closeSession({ counted: { cash: 9000 }, approvedBy: 'mgr-1', storeUnreachable });
+    });
+    await waitFor(async () => expect(await row(`closure.submit:${session.id}`)).not.toBeNull());
+    const docs = await Promise.all(Object.values(db.collections).map((collection) => collection.find().exec()));
+    const json = JSON.stringify([docs, await readRegister(db.register_sessions), logs, commandLogs]);
+    expect(json).not.toContain(storeUnreachable.message);
+    expect(json).not.toMatch(/storeUnreachable|"code":"network"/);
   });
 
   it('live at the store, a close under the threshold needs no approval', async () => {

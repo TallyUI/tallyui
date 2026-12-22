@@ -10,6 +10,7 @@ vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now +
 
 // #2736: the snapshots in __snapshots__ were written from main 13028cc34, before RefundForm took a quote.
 // #3006 changed two things: the open confirmation is a dialog, and each class tree gains the closed dialog's one line. Regenerate only for an intended change, and read the whole diff.
+// HOST-ASKS-REFUND-FORM changed the line columns, the reason field and the modal's width.
 const fixture = {
   lines: [
     { id: 'line-a', name: 'Shirt', quantity: 3, totalMinor: 1000, taxMinor: 200, taxLines: [{ code: 'VAT', ratePpm: 200000, amountMinor: 200 }] },
@@ -39,7 +40,7 @@ afterEach(() => cleanup());
 // Render the modal first to preserve its generated title and description IDs.
 it('renders RefundModal as on main', () => {
   render(<>
-    <RefundModal {...fixture} open onOpenChange={vi.fn()} onConfirm={vi.fn()} />
+    <RefundModal {...fixture} lineLayout="table" open onOpenChange={vi.fn()} onConfirm={vi.fn()} />
     <PortalHost />
   </>);
   expect(screen.getByTestId('refund-modal').outerHTML).toMatchSnapshot();
@@ -47,7 +48,7 @@ it('renders RefundModal as on main', () => {
 });
 
 it('renders the untouched form as on main', () => {
-  const { container } = render(<RefundForm {...fixture} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+  const { container } = render(<RefundForm {...fixture} lineLayout="table" onConfirm={vi.fn()} onCancel={vi.fn()} />);
   expect(container.innerHTML).toMatchSnapshot();
   expect(classTree(container.firstElementChild!)).toMatchSnapshot();
 });
@@ -55,7 +56,7 @@ it('renders the untouched form as on main', () => {
 it('renders a filled form, its confirm step and its payload as on main', async () => {
   render(<PortalHost />);
   const onConfirm = vi.fn();
-  const { container } = render(<RefundForm {...fixture} refundableShippingMinor={500} cashRoundingMinor={2} cashIncrementMinor={5}
+  const { container } = render(<RefundForm {...fixture} lineLayout="table" refundableShippingMinor={500} cashRoundingMinor={2} cashIncrementMinor={5}
     originalMethod={{ title: 'Card', available: true }} onConfirm={onConfirm} onCancel={vi.fn()} />);
   plus('line-a');
   plus('line-b');
@@ -76,7 +77,7 @@ it('renders a filled form, its confirm step and its payload as on main', async (
 });
 
 it('renders the emptying refund and an over-cap refusal as on main', () => {
-  const { container } = render(<RefundForm {...fixture} orderTotalMinor={1500} cashRoundingMinor={-3}
+  const { container } = render(<RefundForm {...fixture} lineLayout="table" orderTotalMinor={1500} cashRoundingMinor={-3}
     onConfirm={vi.fn()} onCancel={vi.fn()} />);
   plus('line-a');
   plus('line-a');
