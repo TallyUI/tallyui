@@ -794,6 +794,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
             </Pressable>
           </View>;
         }) : null}
+        {pick !== null && order.display.discountMinor > 0 ? <Text testID="tender-discount-note" className="w-full text-center text-xs text-muted-foreground">
+          {t('pos_checkout.prices_include_discount')}
+        </Text> : null}
         {cashNotPayable ? [cashNotPayable.belowMinor, cashNotPayable.aboveMinor].filter((minor) => minor !== 0).map((minor) => <Pressable key={minor}
           testID={minor === cashNotPayable.belowMinor ? 'tender-payable-below' : 'tender-payable-above'} accessibilityRole="button" onPress={() => {
             if (percent) send({ type: 'set-entry-mode', mode: 'money' });
