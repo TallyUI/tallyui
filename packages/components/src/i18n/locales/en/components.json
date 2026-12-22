@@ -1437,6 +1437,8 @@
 	"receipt.amount_reference": "{amount} · {reference}",
 	"receipt.discount_off": "{discount} off",
 	"receipt.line_discounts": "Line discounts",
+	"receipt.savings": "Savings",
+	"receipt.total_saved": "Total saved",
 	"receipt.cash_tendered": "Cash tendered",
 	"common.receipt": "Receipt",
 	"print_sheet.template": "Template",
