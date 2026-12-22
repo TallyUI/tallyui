@@ -43,12 +43,13 @@ const [returned] = catalogueEntries(
     calculated_price: { currency_code: 'eur', original_amount: 0, calculated_amount: -3, calculated_price: { price_list_type: 'sale' } } }] }],
   traits,
 );
-function start({ withList = true, withReturn = false, ...extra }: { withList?: boolean; withReturn?: boolean } & Extra = {}) {
+function start({ withList = true, withReturn = false, discount, ...extra }: { withList?: boolean; withReturn?: boolean; discount?: 'line' | 'order' } & Extra = {}) {
   render(<SaleHarness>{() => <SharedTender withList={withList} {...extra} />}</SaleHarness>);
   act(() => { sale.add(blue, traits); });
   const id = sale.order.lineItems[0].id;
   act(() => sale.setQuantity(id, 2));
   if (withReturn) act(() => { sale.add(returned, traits); });
+  if (discount) act(() => { sale.applyDiscount(discount === 'line' ? id : null, { type: 'fixed', value: 50 }); });
   act(() => sale.startTender('cash'));
   return id;
 }
@@ -165,6 +166,49 @@ it('C9: an external method shows the pick followed by the balance chip', () => {
   press(`cart-line-${id}-pick-plus`);
   expect(Array.from(screen.getByTestId('tender-quick').children, (child) => child.getAttribute('data-testid')))
     .toEqual([`tender-picked-${id}`, 'tender-quick-balance']);
+});
+
+it('N1, N2, N5: a line discount shows the note only between picking a unit and removing it', () => {
+  const id = start({ withBill: true, discount: 'line' });
+  press('tender-split-chip');
+  expect(query('tender-discount-note')).toBeNull();
+  press(`cart-line-${id}-pick-plus`);
+  expect(screen.getByTestId('tender-discount-note').textContent).toBe('Prices include the discount');
+  const row = screen.getByTestId('tender-quick');
+  expect(Array.from(row.children, (child) => child.getAttribute('data-testid')).slice(0, 3))
+    .toEqual([`tender-picked-${id}`, 'tender-discount-note', expect.stringMatching(/^tender-quick-/)]);
+  press(`tender-picked-${id}-remove`);
+  expect(query('tender-discount-note')).toBeNull();
+});
+
+it('N3: an order discount alone shows the note for a picked unit', () => {
+  const id = start({ withBill: true, discount: 'order' });
+  press('tender-split-chip');
+  press(`cart-line-${id}-pick-plus`);
+  expect(query('tender-discount-note')).not.toBeNull();
+});
+
+it('N4: a picked unit without a discount shows no note', () => {
+  const id = start({ withBill: true });
+  press('tender-split-chip');
+  press(`cart-line-${id}-pick-plus`);
+  expect(query(`tender-picked-${id}`)).not.toBeNull();
+  expect(query('tender-discount-note')).toBeNull();
+});
+
+it('N6: a host-supplied plan with raw picks hides the discount note', () => {
+  render(<SaleHarness>{(current) => {
+    if (current.stage.kind !== 'tender') return null;
+    const state = initTenderState({ methodId: 'cash', balanceMinor: current.order.balanceDueMinor });
+    return <TenderPane sale={current} dispatch={vi.fn()} state={{ ...state, plan: { kind: 'even', ways: 2, from: 0 },
+      pickedUnits: { [current.order.lineItems[0].id]: 1 } }} />;
+  }}</SaleHarness>);
+  act(() => { sale.add(blue, traits); });
+  act(() => { sale.applyDiscount(sale.order.lineItems[0].id, { type: 'fixed', value: 50 }); });
+  act(() => sale.startTender('cash'));
+  expect(sale.order.display.discountMinor).toBeGreaterThan(0);
+  expect(query('tender-quick')).not.toBeNull();
+  expect(query('tender-discount-note')).toBeNull();
 });
 
 it('PI4: greys out Pick items while the sale has a return line', () => {

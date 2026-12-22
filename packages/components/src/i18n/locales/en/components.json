@@ -1035,6 +1035,7 @@
 	"pos_checkout.rounded_from": "Rounded from {amount}",
 	"pos_checkout.rounding": "Rounding",
 	"pos_checkout.pick_items": "Pick items",
+	"pos_checkout.prices_include_discount": "Prices include the discount",
 	"pos_checkout.back_to_keypad": "Back to keypad",
 	"pos_checkout.split": "Split",
 	"pos_checkout.split_percent_value": "{percent} %",
