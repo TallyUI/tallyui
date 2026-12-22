@@ -30,6 +30,76 @@ afterEach(() => {
   window.matchMedia = matchMedia;
 });
 
+describe('BarcodeScanningSettings field marks', () => {
+  const markId = /^settings-barcode-.*-(saved|failed)$/;
+
+  it('(M1) omitting fieldMark or passing null leaves every row unmarked', () => {
+    const { rerender } = render(<BarcodeScanningSettings values={values} onChange={vi.fn()} />);
+    expect(screen.queryAllByTestId(markId)).toHaveLength(0);
+    expect(screen.queryByText(/^(Saved|Not saved)$/)).toBeNull();
+    rerender(<BarcodeScanningSettings values={values} onChange={vi.fn()} fieldMark={null} />);
+    expect(screen.queryAllByTestId(markId)).toHaveLength(0);
+    expect(screen.queryByText(/^(Saved|Not saved)$/)).toBeNull();
+  });
+
+  it.each([
+    ['M2', 'saved', 'Saved', 'text-success'],
+    ['M3', 'failed', 'Not saved', 'text-destructive'],
+  ] as const)('(%s) shows the %s mark only under the matching label', (_, outcome, copy, colour) => {
+    for (const [field, id, label] of [
+      ['threshold', 'threshold', 'Barcode Average Time Input Threshold (ms)'],
+      ['minChars', 'min-chars', 'Barcode Minimum Length'],
+      ['prefix', 'prefix', 'Barcode Scanner Prefix'],
+      ['suffix', 'suffix', 'Barcode Scanner Suffix'],
+    ] as const) {
+      render(<BarcodeScanningSettings values={values} onChange={vi.fn()} fieldMark={{ field, outcome }} />);
+      const mark = screen.getByTestId(`settings-barcode-${id}-${outcome}`);
+      expect(screen.getAllByTestId(markId)).toHaveLength(1);
+      expect(screen.getByText(label).parentElement?.contains(mark)).toBe(true);
+      expect(screen.getByTestId(`settings-barcode-${id}`).getAttribute('aria-label')).toBe(label);
+      const text = screen.getByText(copy);
+      expect(mark.contains(text)).toBe(true);
+      expect(text.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['text-xs', colour]));
+      const icon = mark.querySelector('svg');
+      expect(icon?.getAttribute('class')?.split(' ')).toContain(colour);
+      expect(icon?.getAttribute('width')).toBe('14');
+      cleanup();
+    }
+  });
+
+  it('(M4) moves the mark from threshold to prefix', () => {
+    const { rerender } = render(<BarcodeScanningSettings values={values} onChange={vi.fn()}
+      fieldMark={{ field: 'threshold', outcome: 'saved' }} />);
+    expect(screen.getByTestId('settings-barcode-threshold-saved')).toBeTruthy();
+    rerender(<BarcodeScanningSettings values={values} onChange={vi.fn()}
+      fieldMark={{ field: 'prefix', outcome: 'saved' }} />);
+    expect(screen.getAllByTestId(markId)).toHaveLength(1);
+    const mark = screen.getByTestId('settings-barcode-prefix-saved');
+    expect(screen.getByText('Barcode Scanner Prefix').parentElement?.contains(mark)).toBe(true);
+  });
+
+  it('(M5) anchors the mark out of flow immediately after the unchanged label and keeps the field classes', () => {
+    const { rerender } = render(<BarcodeScanningSettings values={values} onChange={vi.fn()} />);
+    const label = 'Barcode Scanner Prefix';
+    const labelClasses = screen.getByText(label).getAttribute('data-class');
+    const field = screen.getByTestId('settings-barcode-prefix').parentElement?.closest('[data-class~="h-11"]');
+    const fieldClasses = field?.getAttribute('data-class');
+    expect(fieldClasses).toBeTruthy();
+    rerender(<BarcodeScanningSettings values={values} onChange={vi.fn()}
+      fieldMark={{ field: 'prefix', outcome: 'saved' }} />);
+    const markedLabel = screen.getByText(label);
+    expect(markedLabel.getAttribute('data-class')).toBe(labelClasses);
+    const markedField = screen.getByTestId('settings-barcode-prefix').parentElement?.closest('[data-class~="h-11"]');
+    expect(markedField?.getAttribute('data-class')).toBe(fieldClasses);
+    const mark = screen.getByTestId('settings-barcode-prefix-saved');
+    const anchor = markedLabel.nextElementSibling;
+    expect(anchor?.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['h-0', 'self-start', 'overflow-visible']));
+    expect(mark.parentElement?.parentElement).toBe(anchor);
+    expect(mark.parentElement?.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['absolute', 'left-0', 'top-0']));
+    expect(mark.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['h-5', 'flex-row', 'items-center', 'gap-1']));
+  });
+});
+
 describe('BarcodeScanningSettings row layout', () => {
   it('(BR1) each Scanning label is regular weight in a fixed lg column', () => {
     render(<BarcodeScanningSettings values={values} onChange={vi.fn()} />);
@@ -192,6 +262,18 @@ describe('BarcodeScanningSettings row layout', () => {
     }
   });
 
+  it('(W1, W2) caps each sound theme row at 336 px only at lg and wider', () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} sound={{
+      values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
+      onChange: vi.fn(), onTest: vi.fn(),
+    }} />);
+    for (const theme of ['classic', 'checkout', 'soft']) {
+      const row = screen.getByTestId(`barcode-sound-theme-${theme}-row`);
+      const tokens = row.getAttribute('data-class')?.split(' ');
+      expect(tokens?.filter((token) => token.includes('max-w-'))).toEqual(['lg:max-w-[336px]']);
+    }
+  });
+
   it('(BR8) Scanning, Sound and Scanner rows use the flat spacing and Scanning uses the section size', () => {
     render(<BarcodeScanningSettings values={values} onChange={vi.fn()}
       sound={{
@@ -321,7 +403,7 @@ describe('BarcodeScanningSettings flat sections', () => {
 
   it('(BF1) draws no section cards', () => {
     const { container } = renderSections();
-    expect(container.querySelector('[data-class~="rounded-lg"][data-class~="bg-card"]')).toBeNull();
+    expect(container.querySelector('[data-class~="rounded-lg"][data-class~="bg-card"]:not([data-testid^="barcode-test-history-"])')).toBeNull();
   });
 
   it('(BF2) draws a divider above every section after Scanning', () => {
@@ -434,6 +516,37 @@ describe('BarcodeScanningSettings flat sections', () => {
       const tokens = screen.getByTestId('barcode-test-headline').getAttribute('data-class')?.split(' ');
       expect(tokens).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
       cleanup();
+    }
+  });
+
+  const history = [{ ...scan, tooShort: false }, scan, { ...scan, detectedAsScan: false, tooShort: false }];
+
+  it('(RA1) spaces recent attempts 4 px apart and gives each card 12 px of padding', () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} test={{ analysis: scan, history }} />);
+    const list = screen.getByTestId('barcode-test-history').getAttribute('data-class')?.split(' ');
+    expect(list).toContain('gap-1');
+    expect(list).not.toContain('gap-2');
+    for (const index of history.keys()) {
+      const row = screen.getByTestId(`barcode-test-history-${index}`).getAttribute('data-class')?.split(' ');
+      expect(row).toEqual(expect.arrayContaining(['rounded-lg', 'bg-card', 'p-3']));
+      expect(row).not.toContain('rounded-md');
+      expect(row).not.toContain('py-2');
+    }
+  });
+
+  it('(RA2) shows scan, too short and typing results in 20 px pills with tinted or muted backgrounds', () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} test={{ analysis: scan, history }} />);
+    for (const [index, ground, text] of [
+      [0, 'bg-success/15', 'text-foreground'],
+      [1, 'bg-warning/15', 'text-foreground'],
+      [2, 'bg-muted', 'text-muted-foreground'],
+    ] as const) {
+      const pill = screen.getByTestId(`barcode-test-history-${index}-result`);
+      const tokens = pill.getAttribute('data-class')?.split(' ');
+      expect(tokens).toEqual(expect.arrayContaining([ground, 'h-5']));
+      expect(tokens).not.toContain('bg-success');
+      expect(tokens).not.toContain('bg-warning');
+      expect(pill.firstElementChild?.getAttribute('data-class')?.split(' ')).toContain(text);
     }
   });
 });

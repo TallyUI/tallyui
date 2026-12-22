@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { Dimensions } from 'react-native';
+import { Dimensions, Pressable } from 'react-native';
 import { describe, it, expect, vi } from 'vitest';
 import * as ContextMenu from '../context-menu';
 import { PortalHost } from '../portal';
@@ -58,6 +58,96 @@ describe('ContextMenu', () => {
   it('content has menu role', () => {
     renderMenu({ defaultOpen: true });
     expect(screen.getByTestId('content').getAttribute('role')).toBe('menu');
+  });
+
+  describe('sub menu accessible name', () => {
+    it('SC1: names the sub menu from the trigger text', () => {
+      render(
+        <ContextMenu.Sub open>
+          <ContextMenu.SubTrigger>More</ContextMenu.SubTrigger>
+          <ContextMenu.SubContent testID="sub-content" />
+        </ContextMenu.Sub>
+      );
+      expect(screen.getByRole('menu', { name: 'More' })).toBe(screen.getByTestId('sub-content'));
+    });
+
+    it('SC2: keeps and references the trigger id', () => {
+      render(
+        <ContextMenu.Sub open>
+          <ContextMenu.SubTrigger id="own">More</ContextMenu.SubTrigger>
+          <ContextMenu.SubContent />
+        </ContextMenu.Sub>
+      );
+      expect(screen.getByRole('menuitem', { name: 'More' }).id).toBe('own');
+      expect(screen.getByRole('menu').getAttribute('aria-labelledby')).toBe('own');
+    });
+
+    it('SC3: keeps and references the nativeID of an asChild trigger', () => {
+      render(
+        <ContextMenu.Sub open>
+          <ContextMenu.SubTrigger asChild>
+            <Pressable nativeID="child">More</Pressable>
+          </ContextMenu.SubTrigger>
+          <ContextMenu.SubContent />
+        </ContextMenu.Sub>
+      );
+      expect(screen.getByRole('menu').getAttribute('aria-labelledby')).toBe('child');
+      expect(document.getElementById('child')).toBeTruthy();
+    });
+
+    it('SC4: uses the explicit content label without a trigger reference', () => {
+      render(
+        <ContextMenu.Sub open>
+          <ContextMenu.SubTrigger>More</ContextMenu.SubTrigger>
+          <ContextMenu.SubContent aria-label="Sizes" />
+        </ContextMenu.Sub>
+      );
+      const menu = screen.getByRole('menu', { name: 'Sizes' });
+      expect(menu.getAttribute('aria-labelledby')).toBeNull();
+    });
+
+    it('SC5: preserves an explicit content label reference', () => {
+      render(
+        <ContextMenu.Sub open>
+          <span id="heading">Sizes</span>
+          <ContextMenu.SubTrigger>More</ContextMenu.SubTrigger>
+          <ContextMenu.SubContent aria-labelledby="heading" />
+        </ContextMenu.Sub>
+      );
+      expect(screen.getByRole('menu').getAttribute('aria-labelledby')).toBe('heading');
+    });
+
+    it('SC6: drops the reference when the trigger unmounts', () => {
+      const { rerender } = render(
+        <ContextMenu.Sub open>
+          <ContextMenu.SubTrigger>More</ContextMenu.SubTrigger>
+          <ContextMenu.SubContent key="content" />
+        </ContextMenu.Sub>
+      );
+      expect(screen.getByRole('menu', { name: 'More' })).toBeTruthy();
+      rerender(
+        <ContextMenu.Sub open>
+          <ContextMenu.SubContent key="content" />
+        </ContextMenu.Sub>
+      );
+      expect(screen.getByRole('menu').getAttribute('aria-labelledby')).toBeNull();
+    });
+
+    it('SC7: names each nested sub menu from its own trigger', () => {
+      render(
+        <ContextMenu.Sub open>
+          <ContextMenu.SubTrigger>More</ContextMenu.SubTrigger>
+          <ContextMenu.SubContent testID="outer">
+            <ContextMenu.Sub open>
+              <ContextMenu.SubTrigger>Sizes</ContextMenu.SubTrigger>
+              <ContextMenu.SubContent testID="inner" />
+            </ContextMenu.Sub>
+          </ContextMenu.SubContent>
+        </ContextMenu.Sub>
+      );
+      expect(screen.getByRole('menu', { name: 'More' })).toBe(screen.getByTestId('outer'));
+      expect(screen.getByRole('menu', { name: 'Sizes' })).toBe(screen.getByTestId('inner'));
+    });
   });
 
   it('items have menuitem role', () => {

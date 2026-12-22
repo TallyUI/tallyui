@@ -129,6 +129,24 @@ describe('ProductFilterBar', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith('t2');
   });
 
+  it('P1: clearing the picked tag leaves no row selected', () => {
+    function Host() {
+      const [value, setValue] = useState<string>();
+      return <ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()}
+        terms={{ tag: { options: TAGS, value, onChange: setValue } }} />;
+    }
+    render(<><Host /><PortalHost /></>);
+    press('filter-chip-tag');
+    press('filter-chip-tag-t1');
+    press('filter-chip-tag');
+    expect(screen.getByTestId('filter-chip-tag-t1').getAttribute('aria-selected')).toBe('true');
+    press('filter-chip-tag');
+    press('filter-chip-tag-remove');
+    press('filter-chip-tag');
+    expect(screen.getByTestId('filter-chip-tag-t1').getAttribute('aria-selected')).toBe('false');
+    expect(screen.queryByRole('option', { selected: true })).toBeNull();
+  });
+
   it('a picked term shows its name and an x that clears it', () => {
     const onChange = withTag({ value: 't2' });
     expect(screen.getByTestId('filter-chip-tag').textContent).toBe('Organic');

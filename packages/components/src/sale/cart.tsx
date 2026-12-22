@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { buildReceiptData, capturedMinor, displayLineTotalMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
+import { buildReceiptData, capturedMinor, displayLineOriginalMinor, displayLineTotalMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
 import type { useSale } from '@tallyui/pos';
 import type { SaleRemoval } from '@tallyui/pos';
 import { ORDER_CUSTOM_LINE_SKU_MAX, ORDER_LINE_SKU_MAX, useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
@@ -106,7 +106,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
      * Remove action). Default `apply`. */
     lineCommit?: 'apply' | 'close';
     /** v2's Cart Settings › Columns: which columns show, a Split link under a quantity above 1 (`quantity.split`) and the
-     * SKU under the name (`name.sku`). The defaults are today's cart: Qty, Item, Price (folding as before) and Total. */
+     * SKU under the name (`name.sku`). Qty, Item, Price and Total show by default, with On Sale enabled for Price and Total. */
     columns?: CartColumnSettings;
     /** Shows ChargeForm's "Amount Includes Tax" switch on fees and shipping. Pass `false` to hide it, so a new charge takes
      * the store's tax mode; an existing charge keeps the flag it already has. Default `true`. */
@@ -198,10 +198,10 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       autoFocus={form.focus === true}
       onApply={(discount) => sale.applyDiscount(lineId, discount)} /> : null;
   const pay = `min-h-12 flex-1 justify-center rounded-md bg-primary px-4 py-3 ${!order.lineItems.length ? 'opacity-50' : ''}`;
-  // The Price column folds on a narrow cart or a phone window (v2's rule), in the heads and every line alike.
+  // The Price column folds while picking, on a narrow cart or on a phone, in the heads and every line alike.
   const [cartWidth, setCartWidth] = useState<number>();
   const phone = useIsPhone();
-  const showPrice = cartShowsPrice({ cartWidth, phone });
+  const showPrice = picker === undefined && cartShowsPrice({ cartWidth, phone });
   const showTotalColumn = cartColumnSlots(columns, { showPrice }).includes('total');
   // The price popover needs the Price column; on a narrow cart the Price action and form stay.
   const pricePopover = lineEditor === 'popover' && canEditPrice && showPrice;
@@ -239,10 +239,13 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     && display(line.id).amountMinor >= 0 && unpaid(line) > 0;
   const renderItem = (line: typeof order.lineItems[number]) => {
     const lineTotal = money(displayLineTotalMinor(order, line.id));
-    return <View testID="cart-line-block" className="border-b border-border bg-card">
+    const original = displayLineOriginalMinor(order, line.id);
+    const pickedUnitPrice = picker && (picker.picked[line.id] ?? 0) > 0 ? money(picker.unitMinor(line.id, 1)) : undefined;
+    return <View testID="cart-line-block" className={pickedUnitPrice ? 'rounded-md border border-primary bg-muted' : 'border-b border-border bg-card'}>
     <Strip name={line.name} amount={showTotalColumn ? formatMoney(lineTotal) ?? undefined : undefined} onEdit={() => setForm({ type: 'edit-line', lineId: line.id })} onRemove={() => removeLine(line.id)}>{(wrapTotal) => <CartLine name={line.name} attributes={line.attributes} quantity={line.quantity} unitPrice={money(line.unitPriceMinor)}
       regularUnitPrice={line.regularUnitPriceMinor === undefined ? undefined : money(line.regularUnitPriceMinor)}
-      lineTotal={lineTotal} lineSubtotal={money(display(line.id).amountMinor)} showPrice={showPrice}
+      lineOriginalTotal={original === undefined ? undefined : money(original)}
+      lineTotal={lineTotal} lineSubtotal={money(display(line.id).amountMinor)} showPrice={showPrice} pickedUnitPrice={pickedUnitPrice}
       columns={columns} sku={line.sku} imageUrl={line.imageUrl} onSplit={readOnly ? undefined : () => split(line.id)} picking={picker !== undefined}
       quantitySlot={picker ? pickable(line) ? <PickStepper picker={picker} id={line.id} name={line.name} unpaid={unpaid(line)}
         currency={order.currency} /> : undefined : !stilled && lineEditor === 'popover' ? <LinePopover kind="quantity" lineName={line.name} currency={order.currency}

@@ -58,6 +58,77 @@ describe('medusaStockReconcile', () => {
   };
   const levels = (pairs: Array<[number, number]>) => pairs.map(([stocked_quantity, reserved_quantity]) => ({ stocked_quantity, reserved_quantity }));
 
+  describe('fetchForProducts', () => {
+    const fetchForProducts = medusaStockReconcile.fetchForProducts!;
+    const products = (...rows: unknown[]) => new Response(JSON.stringify({ products: rows }));
+
+    it('F1: requests just the selected products and inventory fields with auth', async () => {
+      const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(products());
+      await fetchForProducts(['prod_1', 'prod_2'], context);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [input, init] = fetch.mock.calls[0];
+      const url = new URL(input as string);
+      expect(url.pathname).toBe('/admin/products');
+      expect(url.searchParams.getAll('id[]')).toEqual(['prod_1', 'prod_2']);
+      expect(url.searchParams.get('limit')).toBe('2');
+      expect(url.searchParams.get('fields')).toBe([
+        'id', '+variants.inventory_items.inventory_item_id',
+        '+variants.inventory_items.inventory.location_levels.stocked_quantity',
+        '+variants.inventory_items.inventory.location_levels.reserved_quantity',
+        '+variants.inventory_items.inventory.location_levels.location_id',
+      ].join(','));
+      expect(init!.headers).toMatchObject({ Authorization: 'Bearer t' });
+    });
+
+    it('F2: returns the same levels as a full page for every item in both variants, including a kit', async () => {
+      const items = ['i1', 'i2', 'i3'].map((id, i) => ({
+        inventory_item_id: id,
+        inventory: { id, location_levels: [{ location_id: 'a', stocked_quantity: i, reserved_quantity: 1, extra: true }] },
+      }));
+      vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(products({ variants: [
+          { inventory_items: items.slice(0, 2) }, { inventory_items: items.slice(2) },
+        ] }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ inventory_items: items.map((i) => i.inventory), count: 3 })));
+      const stock = await fetchForProducts(['p'], context);
+      const full = await medusaStockReconcile.fetchPages(context)[Symbol.asyncIterator]().next();
+      expect([...stock.keys()]).toEqual(['i1', 'i2', 'i3']);
+      expect(stock).toEqual(full.value);
+      expect(JSON.stringify([...stock])).toBe(JSON.stringify([...full.value]));
+    });
+
+    it('F3: skips missing items or inventory and uses empty levels for an empty inventory', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(products({}, { variants: [{}, { inventory_items: [
+        { inventory_item_id: 'missing' }, { inventory: {} }, { inventory_item_id: 'empty', inventory: {} },
+      ] }] }));
+      expect(await fetchForProducts(['p', 'q'], context)).toEqual(new Map([['empty', []]]));
+    });
+
+    it('F4: splits 101 ids into 100 and 1 and merges the results', async () => {
+      const ids = Array.from({ length: 101 }, (_, i) => `prod_${i}`);
+      const fetch = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(products(doc))
+        .mockResolvedValueOnce(products({ variants: [{ inventory_items: [item('iitem_3', [[7, 2]])] }] }));
+      const stock = await fetchForProducts(ids, context);
+      const params = fetch.mock.calls.map(([url]) => new URL(url as string).searchParams);
+      expect(params.map((p) => p.get('limit'))).toEqual(['100', '1']);
+      expect(params.map((p) => p.getAll('id[]'))).toEqual([ids.slice(0, 100), ids.slice(100)]);
+      expect([...stock.keys()]).toEqual(['iitem_1', 'iitem_2', 'iitem_3']);
+    });
+
+    it('F5: rejects with the Medusa message on a 401', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Unauthorized' }), { status: 401 }));
+      await expect(fetchForProducts(['p'], context)).rejects.toThrow('Medusa API error: 401: Unauthorized');
+    });
+
+    it('F6: overlays the matching inventory item on the replicated product', async () => {
+      const changed = { id: 'var_1', inventory_items: [item('iitem_1', [[7, 2]])] };
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(products({ id: doc.id, variants: [changed] }));
+      const stock = await fetchForProducts([doc.id], context);
+      expect(medusaStockReconcile.overlay(doc, stock)).toEqual({ variants: [changed, doc.variants[1]] });
+    });
+  });
+
   it('overlays an inventory item whose reserved quantity changed', () => {
     const stock = new Map<string, unknown>([['iitem_1', levels([[10, 2], [4, 0]])], ['iitem_2', levels([[3, 0]])]]);
     const overlay = medusaStockReconcile.overlay(doc, stock);

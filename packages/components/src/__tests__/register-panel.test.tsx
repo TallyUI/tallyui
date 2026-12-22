@@ -1484,3 +1484,44 @@ it('K8: with movementInline, a first recording that fails after the panel was re
   fireEvent.keyDown(document.body, { key: 'Escape' });
   expect(screen.queryByTestId('movement-sheet')).toBeNull();
 });
+
+it('PD1: the movement dialog stays open on drawer failure and closes after retry', async () => {
+  const onOpenDrawer = vi.fn().mockRejectedValueOnce(new Error('Printer offline')).mockResolvedValueOnce(undefined);
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" open onOpenChange={vi.fn()} onOpenDrawer={onOpenDrawer} />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-no-sale'));
+  fireEvent.click(screen.getByTestId('movement-reason-change'));
+  fireEvent.click(confirmButton());
+  expect(await screen.findByTestId('movement-drawer-error')).toBeTruthy();
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(onOpenDrawer).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByTestId('movement-sheet')).toBeNull());
+  const rows = await db.cash_movements.find().exec();
+  expect(rows.filter((row) => row.type === 'no_sale')).toHaveLength(1);
+});
+
+it('PD2: the inline step stays open on drawer failure and restores the panel buttons after retry', async () => {
+  const onOpenDrawer = vi.fn().mockRejectedValueOnce(new Error('Printer offline')).mockResolvedValueOnce(undefined);
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" open onOpenChange={vi.fn()} movementInline onOpenDrawer={onOpenDrawer} />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-no-sale'));
+  fireEvent.click(screen.getByTestId('movement-reason-change'));
+  fireEvent.click(confirmButton());
+  expect(await screen.findByTestId('movement-drawer-error')).toBeTruthy();
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(onOpenDrawer).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByTestId('movement-sheet')).toBeNull());
+  for (const id of ['register-panel-paid-in', 'register-panel-paid-out', 'register-panel-no-sale']) {
+    expect(screen.getByTestId(id)).toBeTruthy();
+  }
+  const rows = await db.cash_movements.find().exec();
+  expect(rows.filter((row) => row.type === 'no_sale')).toHaveLength(1);
+});
