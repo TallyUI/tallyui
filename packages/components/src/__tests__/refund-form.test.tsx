@@ -1214,6 +1214,59 @@ describe('Price column', () => {
     });
   });
 
+  it('X1 and X2: the unit price includes tax by default and with incl', () => {
+    const { props, rerender } = renderForm();
+    expect(price('line-a')).toBe('4.00');
+    rerender(<RefundForm {...props} priceTax="incl" />);
+    expect(price('line-a')).toBe('4.00');
+  });
+
+  it('X3: excl leaves tax out of the unit price and keeps it in the refund amount', () => {
+    const { props, rerender } = renderForm();
+    plus('line-a');
+    expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe('4.00');
+    rerender(<RefundForm {...props} priceTax="excl" />);
+    expect(price('line-a')).toBe('3.33');
+    expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe('4.00');
+  });
+
+  it('X4: excl uses the sold net when the live total shrank', () => {
+    renderForm({ priceTax: 'excl', lines: [{
+      ...fixture.lines[0]!, totalMinor: 400, taxMinor: 80, soldTotalMinor: 1000, soldTaxMinor: 200,
+    }] });
+    expect(price('line-a')).toBe('3.33');
+  });
+
+  it('X5: excl rounds half up for a net of 1001 divided by 2', () => {
+    renderForm({ priceTax: 'excl', lines: [{ ...fixture.lines[0]!, quantity: 2, totalMinor: 1001 }] });
+    expect(price('line-a')).toBe('5.01');
+  });
+
+  it('X6: excl shows zero for a zero-quantity line', () => {
+    renderForm({ priceTax: 'excl', lines: [{ ...fixture.lines[0]!, quantity: 0 }], refunds: [], refundedMinor: 0 });
+    expect(price('line-a')).toBe('0.00');
+  });
+
+  it('X7: excl keeps the P7 refund total and payload', async () => {
+    const { onConfirm } = renderForm({ priceTax: 'excl' });
+    plus('line-a');
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+    expect(price('line-a')).toBe('3.33');
+    expect(screen.getByTestId('refund-total').textContent).toBe(eur(400));
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm.mock.calls[0][0]).toStrictEqual({
+      lines: [{ orderLineId: 'line-a', quantity: 1, restock: true }],
+      shippingMinor: 0, adjustmentMinor: 0, totalMinor: 400, destination: 'cash', reason: 'Damaged',
+    });
+  });
+
+  it('X8: RefundModal passes excl through to the Price column', () => {
+    render(<RefundModal {...fixture} priceTax="excl" open onOpenChange={vi.fn()} onConfirm={vi.fn()} />);
+    expect(price('line-a')).toBe('3.33');
+  });
+
   it('P8: the header shows Refund and Amount and keeps the full labels for screen readers', () => {
     renderForm({ lineLayout: 'table' });
     const header = screen.getByText('Product').parentElement!;

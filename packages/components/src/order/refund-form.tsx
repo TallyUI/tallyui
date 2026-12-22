@@ -90,6 +90,8 @@ export interface RefundFormProps {
   originalMethod?: { title: string; available: boolean; only?: boolean };
   /** Each line's restock starting value; default true. */
   defaultRestock?: boolean;
+  /** Show the Price column's unit price with tax (default) or without it. Pass the store's cart display setting. Refund amounts always include tax. */
+  priceTax?: 'incl' | 'excl';
   /** Refunds are online only (ADR-080); false disables confirming. Default true. */
   online?: boolean;
   /** In 'dialog' the footer rule runs the full width of a host panel padded 24 px; inline it stays inside the form. */
@@ -135,7 +137,7 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
   refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
-  layout = 'inline', lineLayout = 'auto',
+  priceTax = 'incl', layout = 'inline', lineLayout = 'auto',
   refundVersion = 1,
   error, onSelectionChange, quote, onRetry, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
@@ -300,9 +302,10 @@ export function RefundForm({
         {lines.map(({ id, name, quantity, totalMinor, taxMinor, soldTotalMinor, soldTaxMinor }, index) => {
           const { refundableQuantity } = available[index];
           const quoteLine = ready?.lines?.find((line) => line.orderLineId === id);
-          // Unit price with tax, like v2's formatRefundUnitPrice; sold figures win because live totals can shrink on return.
+          // Sold figures win because live totals can shrink on return.
+          const priceTaxMinor = priceTax === 'excl' ? 0 : soldTaxMinor ?? taxMinor;
           const unitMinor = quantity > 0
-            ? Number(roundRatio(BigInt((soldTotalMinor ?? totalMinor) + (soldTaxMinor ?? taxMinor)), BigInt(quantity), 'half_up')) : 0;
+            ? Number(roundRatio(BigInt((soldTotalMinor ?? totalMinor) + priceTaxMinor), BigInt(quantity), 'half_up')) : 0;
           const muted = stacked ? 'text-muted-foreground' : undefined;
           const price = <Text testID={`refund-line-price-${id}`} className={muted}>{plain(unitMinor)}</Text>;
           const remaining = <Text testID={`refund-remaining-${id}`} className={muted}>{refundableQuantity}</Text>;
