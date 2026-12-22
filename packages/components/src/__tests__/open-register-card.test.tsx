@@ -116,7 +116,19 @@ describe('cash taken before opening', () => {
       otherTenders: {}, movements: [], orders: [], softwareVersion: '1.0.0',
     });
     if (extra) await seedHeldCash(db, 'second', extra);
-    const onOpened = mount(false, undefined, configured);
+    const sent = vi.fn();
+    const onOpened = vi.fn();
+    render(
+      <RegisterHarness db={db}>
+        {(register) => (
+          <OpenRegisterCard currency="EUR" configuredFloatMinor={configured} keypad onOpened={onOpened}
+            register={{ ...register, actions: { ...register.actions, openSession: (input) => {
+              sent(input);
+              return register.actions.openSession(input);
+            } } }} />
+        )}
+      </RegisterHarness>,
+    );
     await screen.findByTestId('open-register-held-cash');
     type(drawer);
     if (variance) expect(screen.getByTestId('opening-variance').textContent).toBe('Opening variance -€2.00');
@@ -128,6 +140,8 @@ describe('cash taken before opening', () => {
       fireEvent.click(button());
     }
     await waitFor(() => expect(onOpened).toHaveBeenCalledWith(float));
+    if (configured === null) expect(sent.mock.calls[0]![0]).toHaveProperty('lastCountHeldCashMinor', 600);
+    else expect(sent.mock.calls[0]![0]).not.toHaveProperty('lastCountHeldCashMinor');
     const row = await db.register_sessions.findOne({ selector: { status: 'open' } }).exec(true);
     expect(row).toMatchObject({ expected_float_minor: expected, counted_float_minor: float, opening_variance_minor: variance });
   });

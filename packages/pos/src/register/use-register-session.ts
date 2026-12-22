@@ -277,6 +277,15 @@ const unwritten = (row: RegisterSession, closureRows: readonly { id: string }[])
 
 const latestClosure = (rows: Closure[]) => [...rows].sort((a, b) => b.closed_at.localeCompare(a.closed_at))[0] ?? null;
 
+function lastCountFigures(closureRows: Closure[], waiting: readonly PosOrder[], registerId: string, currency?: string) {
+  const lastClosure = latestClosure(closureRows);
+  const leftOut = new Set(lastClosure ? closureFigures(lastClosure).heldOutSales.map((sale) => sale.saleId) : []);
+  return {
+    lastClosure,
+    lastCountHeldCashMinor: heldOrderPayCashMinor(waiting.filter((sale) => leftOut.has(sale.id)), registerId, currency),
+  };
+}
+
 /**
  * The session for this register: first the one an unapplied closure reservation names (its close
  * was interrupted after the number was reserved, perhaps after its row was written), so it can
@@ -354,16 +363,14 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       } }) : of([] as RegisterCommand[]),
     ]).pipe(switchMap(([rows, closureRows, reservation, commandRows]) => {
       const current = currentSession(rows, closureRows, reservation);
-      const lastClosure = latestClosure(closureRows);
       if (!current) {
-        const leftOut = new Set(lastClosure ? closureFigures(lastClosure).heldOutSales.map((sale) => sale.saleId) : []);
         return watchFresh(orders, unstamped).pipe(map((waiting): Snapshot => ({
           rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], refundedOrders: [], parked: [], rejectedIds: [], commandRows,
           heldCashMinor: heldOrderPayCashMinor(waiting, registerId, options.currency),
-          lastClosure,
-          lastCountHeldCashMinor: heldOrderPayCashMinor(waiting.filter((sale) => leftOut.has(sale.id)), registerId, options.currency),
+          ...lastCountFigures(closureRows, waiting, registerId, options.currency),
         })));
       }
+      const lastClosure = latestClosure(closureRows);
       const listed = current.status === 'open' || current.status === 'counting' ? current.opening_held_order_ids : undefined;
       return combineLatest([
         watchFresh(movements, { selector: { session_id: current.id } }),
@@ -623,6 +630,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         expectedFloatMinor: number | null;
         countedFloatMinor: number;
         heldCashMinor?: number;
+        /** The left-out cash used to calculate the expected float. If omitted, it is not checked. */
+        lastCountHeldCashMinor?: number;
         /** The cashier confirmed a count below the held cash, so the float is zero. */
         acceptBelowHeld?: boolean;
       }) => {
@@ -647,6 +656,10 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           const waiting = await readFresh(orders, unstamped);
           const cashMinor = heldOrderPayCashMinor(waiting, registerId, options.currency);
           if (cashMinor !== (input.heldCashMinor ?? 0)) throw new RegisterHeldCashChangedError();
+          if (input.lastCountHeldCashMinor !== undefined &&
+              input.lastCountHeldCashMinor !== lastCountFigures(closureRows, waiting, registerId, options.currency).lastCountHeldCashMinor) {
+            throw new RegisterHeldCashChangedError();
+          }
           const orderIds = waiting.filter((sale) => heldOrderPayCashMinor([sale], registerId, options.currency) > 0).map((sale) => sale.id);
           const [year, month, day] = store.businessDayOf(new Date().toISOString(), timezone).split('-').map(Number);
           const row = await store.openSession(sessions, {

@@ -297,6 +297,48 @@ it('V12 the sale is in another currency', async () => {
   expect(result.current.lastCountHeldCashMinor).toBe(0);
 });
 
+it.each([
+  { name: 'V13 another held sale replaces the cancelled sale for the same cash', change: 'sale', omit: false },
+  { name: 'V14 a newer closure counts the same cash and leaves nothing out', change: 'closure', omit: false },
+  { name: 'V15 unchanged left-out cash opens with zero variance', change: null, omit: false },
+  { name: 'V16 omitted left-out cash is not checked', change: null, omit: true },
+])('$name', async ({ change, omit }) => {
+  const first = await openSession(db.register_sessions, input);
+  const sale = await db.pos_orders.insert(page());
+  await close(first.id, 10600, closedWithout);
+  const { result } = await start(true, 'EUR');
+  const { actions, heldCashMinor, lastClosure, lastCountHeldCashMinor } = result.current;
+  expect(heldCashMinor).toBe(600);
+  expect(lastCountHeldCashMinor).toBe(600);
+  const figures = {
+    expectedFloatMinor: lastClosure!.counted.cash - lastCountHeldCashMinor, countedFloatMinor: 10600, heldCashMinor,
+    ...(!omit && { lastCountHeldCashMinor }),
+  };
+  await act(async () => {
+    if (change === 'sale') {
+      await sale.incrementalPatch(cancelled);
+      await db.pos_orders.insert({ ...page(), id: 'other', saleId: 'other' });
+    } else if (change === 'closure') {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(Date.now() + 1000);
+        const next = await openSession(db.register_sessions, input);
+        await close(next.id, 10600);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+    if (change) {
+      const before = await db.register_sessions.count().exec();
+      await expect(actions.openSession(figures)).rejects.toBeInstanceOf(RegisterHeldCashChangedError);
+      expect(await db.register_sessions.count().exec()).toBe(before);
+    } else {
+      const row = await actions.openSession(figures);
+      expect(row).toMatchObject({ expected_float_minor: 10000, opening_variance_minor: 0 });
+    }
+  });
+});
+
 it('1 held out names the order and amount from the fifth failed booking onward', async () => {
   await db.pos_orders.insert(page());
   db.pos_orders.preSave(() => { throw new Error('booking failed'); }, false);
