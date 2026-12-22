@@ -228,7 +228,8 @@ export function RefundForm({
     : !stockOnly && shownTotalMinor! <= 0 ? t('refund_form.invalid_not_positive')
     : quote === undefined && totalMinor! > orderTotalMinor - refundedMinor ? t('refund_form.invalid_too_much', { amount: fmt(orderTotalMinor - refundedMinor) })
     : reason.trim() === '' ? t('refund_form.invalid_reason') : null;
-  const disabled = !!invalid || online === false || busy || (ownPaymentOnly && !originalMethod!.available) || estimate;
+  const refundReady = !invalid && (!ownPaymentOnly || originalMethod!.available) && !estimate;
+  const disabled = !refundReady || online === false || busy;
   const confirm = async () => {
     if (!confirming || monotonicNow() - confirmShownAt.current < CONFIRM_PRESS_GUARD_MS) return;
     if (invalid || online === false || busyRef.current || (ownPaymentOnly && !originalMethod!.available) || estimate) return;
@@ -408,7 +409,7 @@ export function RefundForm({
       <View className={footerClass}>
         <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
         <Button testID="refund-submit" disabled={disabled} onPress={() => { Keyboard.dismiss(); confirmShownAt.current = monotonicNow(); setConfirming(true); }}>
-          <Text>{disabled ? t('refund_form.process')
+          <Text>{!refundReady ? t('refund_form.process')
             : stockOnly ? t('refund_form.submit_stock_only')
             : t(destination === 'cash' ? 'refund_form.submit_cash' : 'refund_form.submit_method', { amount: fmt(shownTotalMinor ?? 0) })}</Text>
         </Button>

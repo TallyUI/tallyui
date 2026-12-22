@@ -5,13 +5,14 @@ import {
 } from '@tallyui/core';
 import { createWooCall, type Answer } from './commands/http';
 import { WCPOS_UUID_META_KEY } from './replication/products';
-import { wooPluginSupportsOrderEdit } from './store-settings';
+import { wooPluginSupportsOrderEdit, wooPluginSupportsStockDelta } from './store-settings';
 import { throwIfUnauthorized } from './unauthorized';
 
 type Row = Record<string, unknown>;
 type PriceChange = Extract<ProductEditChange, { field: 'basePrice' | 'salePrice' }>;
+type WooChange = PriceChange | Extract<ProductEditChange, { field: 'stockOnHand' | 'manageStock' }>;
 type Store = { basis: ProductEditBasis; iso: number; decimals: number; version: unknown; collection: 'products' | 'variations' };
-type Prices = { snapshot: ProductEditSnapshot; saleFloor?: number; saleAmount?: number };
+type Fields = { snapshot: ProductEditSnapshot; saleFloor?: number; saleAmount?: number };
 
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : undefined);
@@ -30,10 +31,21 @@ function price(value: unknown, iso: number) {
   return { floor, exact };
 }
 
-function prices(row: Row, revision: unknown, store: Store): Prices {
+function fields(row: Row, revision: unknown, store: Store): Fields {
   const snapshot: ProductEditSnapshot = {};
   if (!wooPluginSupportsOrderEdit(store.version) || !posUuid(row) || !text(revision) ||
-      (store.collection === 'products' && row.type !== 'simple')) return { snapshot };
+      (store.collection === 'products' && row.type !== 'simple' && row.type !== 'variable')) return { snapshot };
+  if (typeof row.manage_stock === 'boolean') {
+    snapshot.manageStock = { value: row.manage_stock ? 'on' : 'off' };
+    const quantity = row.stock_quantity;
+    if (row.manage_stock && wooPluginSupportsStockDelta(store.version) &&
+        (quantity === null || (typeof quantity === 'number' && Number.isSafeInteger(quantity)))) {
+      snapshot.stockOnHand = { quantity };
+    }
+  } else if (store.collection === 'variations' && row.manage_stock === 'parent') {
+    snapshot.manageStock = { value: 'inherit' };
+  }
+  if (store.collection === 'products' && row.type === 'variable') return { snapshot };
   const regular = price(row.regular_price, store.iso);
   const sale = price(row.sale_price, store.iso);
   // An unreadable sale price could be cleared by a regular price edit.
@@ -43,19 +55,26 @@ function prices(row: Row, revision: unknown, store: Store): Prices {
   }
   // Even a scheduled or sub-minor sale can be cleared by lowering the regular price.
   // For an integer target, sale >= target exactly when floor(sale) >= target.
-  const result: Prices = { snapshot, saleFloor: sale?.floor };
+  const result: Fields = { snapshot, saleFloor: sale?.floor };
   // Compare the sale amount the till shows.
   if (sale !== undefined) result.saleAmount = moneyFromMajor(row.sale_price as string, store.basis.currency)?.amount;
   return result;
 }
 
-function priceRefusal(change: PriceChange, fresh: Prices): Extract<ProductEditResult, { status: 'refused' }> | undefined {
+function priceRefusal(change: PriceChange, fresh: Fields): Extract<ProductEditResult, { status: 'refused' }> | undefined {
   const invalid = { status: 'refused', code: 'invalid', reason: 'sale_not_below_regular', message: 'The sale price must be lower than the regular price.' } as const;
   if (change.field === 'basePrice') return fresh.saleFloor !== undefined && fresh.saleFloor >= change.to ? invalid : undefined;
   if (change.to === null) return undefined;
   const regular = fresh.snapshot.basePrice?.amount;
   if (regular === undefined) return { status: 'refused', code: 'invalid', message: 'This product has no regular price the till can read, so the sale price was not saved.' };
   return change.to >= regular ? invalid : undefined;
+}
+
+function writeRefusal(change: WooChange, fresh: Fields): Extract<ProductEditResult, { status: 'refused' }> | undefined {
+  if (change.field === 'basePrice' || change.field === 'salePrice') return priceRefusal(change, fresh);
+  if (change.field === 'manageStock' && change.from === 'inherit' && change.to === 'off') {
+    return { status: 'refused', code: 'invalid', message: "This variation uses its parent product's stock. Change it on the parent product." };
+  }
 }
 
 function priceString(to: number, { iso, decimals }: Store): string {
@@ -72,17 +91,27 @@ function conflictBody(answer: Answer, store: Store) {
   const body = answer.body as Row;
   const revision = text(body.currentRevision);
   if (!isRow(body.current) || !revision) throw failed('woo_rxdb_sync_conflict');
-  return { ...prices(body.current, revision, store), revision };
+  return { ...fields(body.current, revision, store), revision };
 }
 
-function answerResult(answer: Answer, store: Store, change: PriceChange, previousSaleAmount: number | undefined): ProductEditResult {
+function answerResult(answer: Answer, store: Store, change: WooChange, previousSaleAmount: number | undefined): ProductEditResult {
   const { status } = answer;
   const body = isRow(answer.body) ? answer.body : {};
   const code = text(body.code);
   const message = typeof body.message === 'string' ? { message: body.message.slice(0, 200) } : {};
   if (status === 200 && isRow(body.document) && text(body.currentRevision)) {
-    const { snapshot, saleAmount } = prices(body.document, body.currentRevision, store);
-    if (snapshot[change.field]?.amount !== change.to) {
+    const { snapshot, saleAmount } = fields(body.document, body.currentRevision, store);
+    if (change.field === 'stockOnHand') {
+      // An intervening sale can change the count after the revision check.
+      if (!snapshot.stockOnHand) throw failed('missing stock_quantity');
+    } else if (change.field === 'manageStock') {
+      const value = snapshot.manageStock?.value;
+      if (!value || (change.to === 'off' && value === 'on')) throw failed('unexpected manage_stock');
+      if (change.to === 'on' && value !== 'on') {
+        return { status: 'refused', code: 'invalid',
+          message: 'The store did not turn on stock management for this product. It may be turned off for the whole store in WooCommerce.' };
+      }
+    } else if (snapshot[change.field]?.amount !== change.to) {
       throw new ProductEditPricesChangedError([change.field === 'basePrice' ? 'regular_price' : 'sale_price']);
     }
     if (change.field === 'basePrice' && saleAmount !== previousSaleAmount) {
@@ -138,7 +167,7 @@ export function createWooProductEdit(options?: { newId?: () => string }): Produc
       version: isRow(site) ? site.wcpos_version : undefined, collection,
     };
     const revision = text(row._rxdb_revision);
-    return { ...prices(row, revision, store), store, revision, uuid: posUuid(row) };
+    return { ...fields(row, revision, store), store, revision, uuid: posUuid(row) };
   };
 
   return {
@@ -150,16 +179,24 @@ export function createWooProductEdit(options?: { newId?: () => string }): Produc
       const fresh = await readRow(context, target);
       const decision = decideProductEdit(change, fresh?.snapshot ?? null);
       if ('status' in decision) return decision;
-      if (!fresh?.uuid || !fresh.revision || (change.field !== 'basePrice' && change.field !== 'salePrice')) throw failed('unexpected write decision');
-      const refusal = priceRefusal(change, fresh);
+      if (!fresh?.uuid || !fresh.revision || (change.field !== 'basePrice' && change.field !== 'salePrice' &&
+          change.field !== 'stockOnHand' && change.field !== 'manageStock')) throw failed('unexpected write decision');
+      const refusal = writeRefusal(change, fresh);
       if (refusal) return refusal;
       const { store, uuid, revision } = fresh;
       const { decimals, iso, collection, basis } = store;
-      if (change.to !== null && decimals < iso && change.to % 10 ** (iso - decimals) !== 0) {
-        return { status: 'refused', code: 'invalid', message: `This store keeps ${basis.currency} prices to ${decimals} decimal places, so this price cannot be saved exactly.` };
+      let payload: Row;
+      if (change.field === 'stockOnHand') {
+        payload = { stock_quantity: change.to };
+      } else if (change.field === 'manageStock') {
+        payload = { manage_stock: change.to === 'on' };
+      } else {
+        if (change.to !== null && decimals < iso && change.to % 10 ** (iso - decimals) !== 0) {
+          return { status: 'refused', code: 'invalid', message: `This store keeps ${basis.currency} prices to ${decimals} decimal places, so this price cannot be saved exactly.` };
+        }
+        const field = change.field === 'basePrice' ? 'regular_price' : 'sale_price';
+        payload = { [field]: change.to === null ? '' : priceString(change.to, store) };
       }
-      const field = change.field === 'basePrice' ? 'regular_price' : 'sale_price';
-      const payload = { [field]: change.to === null ? '' : priceString(change.to, store) };
       const { call } = createWooCall({ baseUrl: context.baseUrl, getHeaders: () => context.headers, fetch: context.fetch });
       const push = (baseRevision: string) => call(`push/${collection}`, { method: 'POST',
         body: { mutationId: newId(), operation: 'update', collection, recordId: uuid, baseRevision, payload } });
@@ -168,7 +205,7 @@ export function createWooProductEdit(options?: { newId?: () => string }): Produc
       const current = conflictBody(answer, store);
       const again = decideProductEdit(change, current.snapshot);
       if ('status' in again) return again;
-      const currentRefusal = priceRefusal(change, current);
+      const currentRefusal = writeRefusal(change, current);
       if (currentRefusal) return currentRefusal;
       const retried = await push(current.revision);
       if (isConflict(retried)) return { status: 'conflict', snapshot: conflictBody(retried, store).snapshot };

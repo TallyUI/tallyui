@@ -392,6 +392,18 @@ const order136: StoreOrder = {
 };
 
 describe('reprint receipt data from a StoreOrder', () => {
+  it.each([
+    ['T1', { method: 'delivery', title: 'Cash on delivery', kind: 'cash', printTitle: true }, 'Cash on delivery'],
+    ['T3', { method: 'delivery', kind: 'cash' }, 'cash'],
+    ['T4', { method: 'notes', title: 'Cash', kind: 'cash' }, 'cash'],
+    ['T5', { method: 'reader', title: 'Card', kind: 'external' }, 'external'],
+    ['T6', { method: 'transfer', title: 'Direct bank transfer' }, 'Direct bank transfer'],
+    ['T3 with printTitle but no title', { method: 'delivery', kind: 'cash', printTitle: true }, 'cash'],
+  ] as const)('Cod title %s prints the expected payment method', (_, payment, method) => {
+    const order = { ...order136, payments: [{ ...payment, amountMinor: 3291 }] };
+    expect(buildReceiptDataFromStoreOrder(order, config).payments).toStrictEqual([{ method, amountMinor: 3291 }]);
+  });
+
   it('prints the store billing name or the shipping name for a guest without billing', () => {
     const address = { firstName: 'Grace', lastName: 'Hopper' };
     const order = { ...order136, customer: { id: 'c1', name: 'Alice' }, billingAddress: address };

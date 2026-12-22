@@ -56,7 +56,7 @@ function setup(props: Partial<OrderFilterBarProps> = {}) {
 describe('OrderFilterBar with a French catalogue', () => {
   it('renders the seven translated chips in order', () => {
     setup();
-    const chips = screen.getAllByTestId(/^order-filter-(?!bar$)[a-z-]+$/);
+    const chips = screen.getAllByTestId(/^order-filter-(?!bar\b)[a-z-]+$/);
     expect(chips.map((chip) => chip.textContent)).toEqual(['Statut', 'Moyen de paiement', 'Choisir un client',
       'Choisir un caissier', 'Créé via', 'Choisir une caisse', 'Plage de dates']);
   });

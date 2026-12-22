@@ -754,6 +754,10 @@ export async function writeClosure({
     for (const row of pageRefundRows) {
       if (row.refund_id === refund.id) byMethod.push([escapeKey(row.method_id), row.amountMinor]);
     }
+    const totals = new Map<string, number>();
+    for (const [method, amount] of byMethod) {
+      totals.set(method, (totals.get(method) ?? 0) + amount);
+    }
     const { envelope } = refund;
     // As for an own refund: a v2 envelope's handed-back rounding, sign flipped (ADR-080 amendment 4).
     const rounding = envelope.version >= 2 ? envelope.payload.cashRoundingMinor ?? 0 : 0;
@@ -763,7 +767,7 @@ export async function writeClosure({
     const unassigned = tax ? tax.taxMinor - sum(rates.map((rate) => rate.taxMinor)) : 0;
     return {
       refund_id: refund.id, order_id: refund.orderId, session_id: refund.sessionId,
-      by_method: Object.fromEntries(byMethod),
+      by_method: Object.fromEntries(totals),
       amount_minor: tillMinor,
       ...(tax ? { tax_minor: tax.taxMinor } : {}),
       ...(rates.length > 0 ? { tax_rates: rates.map(({ ratePpm, code, netMinor, taxMinor }) => ({
