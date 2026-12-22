@@ -17,6 +17,7 @@ import { OrderDetail } from '@tallyui/components';
   status="completed"
   meta={['Today · 14:30', 'Main Street', 'Jane Smith']}
   lineItems={[{ name: 'Espresso', quantity: 2, total: '$9.00' }]}
+  feeLines={[{ name: 'Service fee', amount: '$0.50' }]}
   subtotal="$9.00"
   discount="-$0.90" couponCodes="SAVE10"
   shipping="$2.00" shippingMethod="Flat rate" fees="$0.50"
@@ -60,8 +61,9 @@ A host that does not want the JSON tab keeps `OrderDetail` alone.
 | `showOrderNumber` | `boolean` | `true` | Pass `false` when the host titles the order itself, as RecordTabs' `title`; the head then holds only the status |
 | `status` | `OrderStatus` | required | Status value passed to `OrderStatusBadge` |
 | `lineItems` | `OrderDetailLineItem[]` | required | Array of line items |
+| `feeLines` | `OrderDetailFeeLine[]` | — | Named fees in the given order after the products in Items. Pass `fees` separately to show the fees total. |
 | `subtotal` | `string` | required | Formatted subtotal |
-| `tax` | `string` | required | Formatted tax amount |
+| `tax` | `string` | — | Omit for an order that carries no tax to hide the Tax row. Passing `"$0.00"` shows the row. Any `taxLines` and `taxExemptReason` still appear when `tax` is omitted. |
 | `total` | `string` | required | Formatted order total |
 | `meta` | `OrderDetailMetaPart[]` | — | Line under the header ("when · store · cashier"); empty parts are dropped; a `{ text, emphasis: true }` part draws in the foreground colour |
 | `metaAccessory` | `ReactNode` | — | Drawn at the end of the meta line (e.g. `PosIcon`, as WCPOS v2). When it draws and the line has text, the line ends with one more separator before it |
@@ -106,6 +108,18 @@ Each non-empty value in `options` appears separately under the item name, after 
 The Price column appears only when at least one line has a non-empty `unitPrice`. On a phone (a window narrower than 768 px or shorter than 480 px) the Price column is dropped and each line's unit price is drawn muted at the end of its sub-line, after any SKU and options, as in WCPOS v2.
 
 A line whose `originalUnitPrice` differs from its `unitPrice` draws the original struck through and muted, above the unit price on a wide window and after it in the phone sub-line, as WCPOS v2 does for a discounted line; the host formats it and the component computes nothing.
+
+### OrderDetailFeeLine
+
+```ts
+interface OrderDetailFeeLine {
+  name: string;
+  amount: string; // Formatted by the host
+  taxable?: boolean;
+}
+```
+
+An empty name displays as “Fees”. The line below the name reads “Fees · Taxable” when `taxable` is true and “Fees” otherwise.
 
 ### OrderDetailTaxLine
 

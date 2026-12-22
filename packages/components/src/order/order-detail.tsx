@@ -29,6 +29,12 @@ export interface OrderDetailLineItem {
   imageUrl?: string;
 }
 
+export interface OrderDetailFeeLine {
+  name: string;
+  amount: string;
+  taxable?: boolean;
+}
+
 /** One tax rate's share, drawn indented under the Tax row (v2: "US 10%  $9.20"). */
 export interface OrderDetailTaxLine {
   label: string;
@@ -45,8 +51,10 @@ export interface OrderDetailProps extends Omit<ViewProps, 'children'>, Omit<Orde
   showOrderNumber?: boolean;
   status: OrderStatus;
   lineItems: OrderDetailLineItem[];
+  feeLines?: OrderDetailFeeLine[];
   subtotal: string;
-  tax: string;
+  /** Formatted tax amount. Omit to hide the row for an order that carries no tax. */
+  tax?: string;
   total: string;
   /** The line under the header, v2's "when · store · cashier"; empty parts are dropped; an { emphasis: true } part draws in the foreground colour. */
   meta?: ReadonlyArray<OrderDetailMetaPart>;
@@ -78,6 +86,7 @@ export function OrderDetail({
   showOrderNumber = true,
   status,
   lineItems,
+  feeLines,
   subtotal,
   tax,
   total,
@@ -160,7 +169,7 @@ export function OrderDetail({
             ) : null;
             return (
             <View key={i} testID={`order-detail-line-${i}`}
-              className={cn('flex-row items-center py-2.5', i < lineItems.length - 1 && 'border-b border-border/60')}>
+              className={cn('flex-row items-center py-2.5', (i < lineItems.length - 1 || feeLines?.length) && 'border-b border-border/60')}>
               <View className="w-10">
                 <Text className="text-sm text-foreground">{item.quantity}</Text>
               </View>
@@ -206,6 +215,27 @@ export function OrderDetail({
             </View>
             );
           })}
+          {feeLines?.map((fee, i) => (
+            <View key={i} testID={`order-detail-fee-line-${i}`}
+              className={cn('flex-row items-center py-2.5', i < feeLines.length - 1 && 'border-b border-border/60')}>
+              <View className="w-10" />
+              <View className="min-w-0 flex-1 flex-row items-center gap-2 px-2">
+                <View aria-hidden className="h-7 w-7 items-center justify-center rounded bg-primary/10">
+                  <Text className="text-base font-semibold text-primary">+</Text>
+                </View>
+                <View className="min-w-0 flex-1 items-start gap-1">
+                  <Text className="text-base font-medium text-foreground">{fee.name || t('order_detail.fees')}</Text>
+                  <Text className="text-xs text-muted-foreground">
+                    {t('order_detail.fees')}{fee.taxable ? separator + t('order_detail.taxable') : null}
+                  </Text>
+                </View>
+              </View>
+              {showPrice && !phone ? <View className="w-20 items-end" /> : null}
+              <View className="w-20 items-end">
+                <Text className="text-base font-bold text-foreground">{fee.amount}</Text>
+              </View>
+            </View>
+          ))}
         </View>
 
         <View testID="order-detail-totals" className="-mx-4 gap-2 border-t border-border px-4 pt-3">
@@ -243,10 +273,12 @@ export function OrderDetail({
               <Text className="text-base tabular-nums text-foreground">{fees}</Text>
             </View>
           ) : null}
-          <View className="flex-row items-center justify-between">
-            <Text className="text-base text-muted-foreground">{t('common.tax')}</Text>
-            <Text className="text-base tabular-nums text-foreground">{tax}</Text>
-          </View>
+          {tax !== undefined ? (
+            <View testID="order-detail-tax" className="flex-row items-center justify-between">
+              <Text className="text-base text-muted-foreground">{t('common.tax')}</Text>
+              <Text className="text-base tabular-nums text-foreground">{tax}</Text>
+            </View>
+          ) : null}
           {taxLines?.map((line, i) => (
             <View key={i} testID={`order-detail-tax-line-${i}`} className="flex-row items-center justify-between pl-3">
               <Text className="text-xs text-muted-foreground">{line.label}</Text>
