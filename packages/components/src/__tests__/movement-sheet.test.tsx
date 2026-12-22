@@ -4,7 +4,7 @@
 // register-harness.tsx.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forwardRef, type ElementType } from 'react';
+import { Activity, forwardRef, type ElementType } from 'react';
 import { Pressable } from 'react-native';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { I18nProvider } from '../i18n';
@@ -1247,4 +1247,33 @@ it('D11: returning to No sale after switching to Pay in records a new no sale', 
   expect(onOpenDrawer).toHaveBeenCalledTimes(2);
   const rows = await db.cash_movements.find().exec();
   expect(rows.map((row) => row.type)).toEqual(['no_sale', 'no_sale']);
+});
+
+it('D12: hiding and showing the inline sheet after a drawer failure retries only the drawer', async () => {
+  const onOpenChange = vi.fn();
+  const onOpenDrawer = vi.fn().mockRejectedValueOnce(new Error('Printer offline')).mockResolvedValueOnce(undefined);
+  const sheet = (mode: 'visible' | 'hidden') => (
+    <RegisterHarness db={db}>
+      {(register) => (
+        <Activity mode={mode}>
+          <MovementSheet inline register={register} type="no_sale" currency="EUR"
+            onOpenChange={onOpenChange} onOpenDrawer={onOpenDrawer} />
+        </Activity>
+      )}
+    </RegisterHarness>
+  );
+  const { rerender } = render(sheet('visible'));
+  fireEvent.click(screen.getByTestId('movement-reason-change'));
+  fireEvent.click(confirmButton());
+  await screen.findByTestId('movement-drawer-error');
+
+  rerender(sheet('hidden'));
+  rerender(sheet('visible'));
+  expect(screen.getByTestId('movement-drawer-error')).toBeTruthy();
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  expect(onOpenChange).toHaveBeenCalledTimes(1);
+  expect(onOpenDrawer).toHaveBeenCalledTimes(2);
+  const rows = await db.cash_movements.find().exec();
+  expect(rows.map((row) => row.type)).toEqual(['no_sale']);
 });

@@ -107,7 +107,11 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
     return () => { mounted.current = false; };
   }, []);
   const [error, setError] = useState('');
+  const lastType = useRef(type);
   useEffect(() => {
+    // Activity reruns effects when it shows the sheet again, even if the type stayed the same.
+    if (lastType.current === type) return;
+    lastType.current = type;
     noSaleRecordedRef.current = false;
     setNoSaleRecorded(false);
     setError('');
