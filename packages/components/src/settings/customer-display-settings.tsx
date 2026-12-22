@@ -165,7 +165,7 @@ export function CustomerDisplaySettings({
       {statusLine && <Text testID="customer-display-status" className="px-4 text-sm text-muted-foreground">{t(statusLine)}</Text>}
       {draws(displayPageSlot) && <View testID="customer-display-page">{displayPageSlot}</View>}
 
-      <SettingsGroup title={t('customer_display_settings.pair_a_display')}>
+      <SettingsGroup title={t('customer_display_settings.pair_a_display')} description={t('customer_display_settings.pair_description')}>
         {shown ? (
           <View className="gap-4 p-4">
             <View testID="pairing-code-panel" className="items-center gap-1 rounded-md bg-muted p-4">
