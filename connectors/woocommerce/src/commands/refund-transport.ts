@@ -7,13 +7,13 @@ import type { WooCommandTransportOptions, WooTransportOutcome } from './transpor
 export type WooRefundTransportOptions = Pick<WooCommandTransportOptions, 'baseUrl' | 'getHeaders' | 'fetch' | 'timeoutMs'>;
 
 // Only reject answers known to be safe. A rejection lets the till refund again under a new key.
+// A WCPOS Pro update can cause a key conflict for the same body even if the first send paid the refund.
 const refusals = new Map([
   ['wcpos_refund_refused', 422],
   ['wcpos_invalid_refund_destination', 400],
   ['wcpos_refund_gateway_unavailable', 400],
   ['wcpos_refund_nothing_captured', 422],
   ['wcpos_refund_not_allocatable', 400],
-  ['wcpos_idempotency_conflict', 409],
   ['wcpos_refund_unverified_payment', 409],
 ]);
 

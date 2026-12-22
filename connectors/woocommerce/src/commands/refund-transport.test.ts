@@ -186,7 +186,6 @@ it.each([
   ['S18', 400, 'wcpos_refund_gateway_unavailable', 'invalid_payload'],
   ['S18', 422, 'wcpos_refund_nothing_captured', 'nothing_to_refund'],
   ['S18', 400, 'wcpos_refund_not_allocatable', 'invalid_payload'],
-  ['S18', 409, 'wcpos_idempotency_conflict', 'invalid_payload'],
   ['S18', 409, 'wcpos_refund_unverified_payment', 'order_state'],
 ] as const)('%s rejects %i %s with the store message', async (_, status, storeCode, code) => {
   const message = 'Please contact the store.';
@@ -196,6 +195,7 @@ it.each([
 });
 
 it.each([
+  [409, 'wcpos_idempotency_conflict'],
   [409, 'wcpos_idempotency_in_progress'], [500, 'wcpos_refund_record_lost'], [503, 'wcpos_refund_refused'],
   [429, 'limited'], [400, 'unknown'], [403, 'other'], [404, 'rest_no_route'], [409, 'unknown'], [422, 'unknown'],
   [400, 'wcpos_refund_refused'],
@@ -259,16 +259,18 @@ it('S9 uses the ledger name when the gateway differs from the order method', asy
   expect(applied(outcome).pageMethods).toStrictEqual({ cod: { methodId: 'cod', name: 'cod', cash: true } });
 });
 
-it('S22 leaves a header from getHeaders intact regardless of case', async () => {
+it.each([
+  ['F2 replaces a differently cased host key with the envelope id', () => ({ 'x-wcpos-idempotency-key': 'from-host' }), {}],
+  ['F3 preserves other host headers', () => ({ Authorization: 'test', 'X-Store': 'shop' }), { Authorization: 'test', 'X-Store': 'shop' }],
+] as const)('%s', async (_, getHeaders, otherHeaders) => {
   const calls: RequestInit[] = [];
   const fetch: typeof globalThis.fetch = async (url, init) => {
     calls.push(init ?? {});
     if (calls.length > 1 || init?.method !== 'POST' || url !== `${baseUrl}/orders/11/refunds`) throw Error('Unexpected request');
     return created(answer([leg(card)]));
   };
-  const getHeaders = () => ({ 'x-wcpos-idempotency-key': 'from-host' });
   const result = await createWooRefundTransport({ baseUrl, fetch, getHeaders }).send([await stored()]);
   expect(applied(result).totalMinor).toBe(1200);
   expect(calls).toHaveLength(1);
-  expect(new Headers(calls[0].headers).get('X-WCPOS-Idempotency-Key')).toBe('from-host');
+  expect(calls[0].headers).toStrictEqual({ ...otherHeaders, 'Content-Type': 'application/json', 'X-WCPOS-Idempotency-Key': id });
 });

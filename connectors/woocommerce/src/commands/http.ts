@@ -19,7 +19,10 @@ export function createWooCall(options: {
     try {
       const headers: Record<string, string> = { ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...await options.getHeaders() };
       for (const [name, value] of Object.entries(init.headers ?? {})) {
-        if (!Object.keys(headers).some(key => key.toLowerCase() === name.toLowerCase())) headers[name] = value;
+        for (const key of Object.keys(headers)) {
+          if (key.toLowerCase() === name.toLowerCase()) delete headers[key];
+        }
+        headers[name] = value;
       }
       const response = await fetch(`${baseUrl}/${path}`, { method: init.method, headers,
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }), signal: controller.signal });
