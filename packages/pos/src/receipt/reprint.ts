@@ -164,7 +164,9 @@ export function buildReceiptDataFromStoreOrder(order: StoreOrder, config: Receip
       taxLines: order.taxLines.map(({ label, code, ratePpm, amountMinor }) => ({ label, ...(code !== undefined ? { code } : {}), ratePpm, amountMinor })),
       taxMinor: order.taxMinor, totalMinor: order.totalMinor,
     },
-    payments: order.payments.map((p) => ({ method: p.kind ?? p.title ?? p.method, amountMinor: p.amountMinor })),
+    payments: order.payments.map((p) => ({
+      method: p.printTitle && p.title ? p.title : p.kind ?? p.title ?? p.method, amountMinor: p.amountMinor,
+    })),
     changeDueMinor: 0,
     footer: { barcode: order.reference },
     currency: order.currency,

@@ -107,13 +107,15 @@ function VariationPopoverBlock() {
   return null;
 }
 
-export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, codePrefix, codeSuffix, onCodeMiss,
+export function Catalogue<Doc>({ products, noResults, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, codePrefix, codeSuffix, onCodeMiss,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, query: queryProp, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], filterTerms, onFilterTermPress, inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filterBarAccessory, filterBarWrap, filterBarOrder, filterChipIcon, filterGroupIcon, footer, onSync, syncing = false, onClearAndSync,
   filterChipMenu, filterGroupMenu,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, resizableColumns = false, rowsSlot, tileFields, tileLayout = 'card', searchDebounceMs = 0, searchText }: {
   products: Doc[];
+  /** Pass only while the host's own filters narrow `products`. Leave it out otherwise. */
+  noResults?: { title: string; onClear?: () => void };
   traits: ProductTraits<Doc>;
   currency: string;
   /** Receives the chosen product and variant with the nearest ConnectorProvider's stock overlay applied (a copy). */
@@ -746,11 +748,13 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
 
   const loadingText = t('pos_products.loading_products');
   const appTermPicked = showFilterBar && filterChips.some((chip) => (chip === 'category' || chip === 'tag' || chip === 'brand') && filterTerms?.[chip]?.value !== undefined);
-  const pickedFilters = items === undefined && (activeTerms.length > 0 || appTermPicked || ((saleFiltered || featuredFiltered) && shown.length > 0));
+  const pickedTerms = activeTerms.length > 0 || appTermPicked;
+  const hasPicks = items === undefined && (pickedTerms || saleFiltered || featuredFiltered);
+  const pickedFilters = hasPicks && (pickedTerms || shown.length > 0);
   const noStock = stockFiltered && items === undefined && shown.length > 0;
   const emptyCase: 'empty' | 'query' | 'filters' | 'other' = query.trim() ? 'query' : activeCategory ? 'other'
     : pickedFilters || noStock ? 'filters' : isLoading || (items !== undefined && shown.length > 0) ? 'other' : 'empty';
-  const emptyText = emptyCase === 'query' ? t('pos_products.no_products_match_query', { query: query.trim() }) : activeCategory ? t('pos_products.no_products_in_category', { category: activeCategory.name })
+  const emptyText = noResults ? noResults.title : emptyCase === 'query' ? t('pos_products.no_products_match_query', { query: query.trim() }) : activeCategory ? t('pos_products.no_products_in_category', { category: activeCategory.name })
     : pickedFilters ? t('pos_products.no_products_match_filters') : noStock ? t('pos_products.no_products_in_stock')
     : isLoading ? loadingText : items !== undefined && shown.length > 0 ? t('pos_products.no_products_match_filters') : t('pos_products.catalogue_empty');
   // Where the text would say "Loading products…", v2 holds the screen in the shape of what is coming; the words stay
@@ -765,6 +769,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // A poster row is the column's width (after the loading container's 16 px of horizontal padding) plus the band;
   // before the first layout (width 0) the card's row stands in.
   const loadingRow = poster && width > 0 ? Math.max(1, width - 16) / gridColumns + POSTER_BAND : tileRow(fields);
+  const emptyStore = !noResults && emptyCase === 'empty';
+  const hasSearch = draft !== '' || query !== '';
+  const offerClearFilters = emptyCase === 'filters' || (noResults && (noResults.onClear || hasSearch || hasPicks));
   const emptyState = showLoading && state.view !== 'table' ? (
     <View accessibilityLabel={loadingText} aria-busy testID="catalogue-loading" className="flex-1 overflow-hidden px-2 py-1"
       onLayout={(event) => setLoadingHeight(event.nativeEvent.layout.height)}>
@@ -785,10 +792,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         </View>
       ))}
     </View>
-  ) : <EmptyState testID="catalogue-empty" title={emptyText} kind={emptyCase === 'empty' ? 'empty' : 'no-results'}
-    description={emptyCase === 'empty' && pullError == null ? t('pos_products.catalogue_empty_description') : undefined}
-    action={emptyCase === 'query' ? { label: t('pos_products.clear_search'), testID: 'catalogue-clear-search', onPress: clearSearch }
-      : emptyCase === 'filters' ? { label: t('pos_products.clear_filters'), testID: 'catalogue-clear-filters', onPress: clearFilters } : undefined} />;
+  ) : <EmptyState testID="catalogue-empty" title={emptyText} kind={emptyStore ? 'empty' : 'no-results'}
+    description={emptyStore && pullError == null ? t('pos_products.catalogue_empty_description') : undefined}
+    action={!noResults && emptyCase === 'query' ? { label: t('pos_products.clear_search'), testID: 'catalogue-clear-search', onPress: clearSearch }
+      : offerClearFilters ? { label: t('pos_products.clear_filters'), testID: 'catalogue-clear-filters', onPress: clearFilters } : undefined} />;
 
   function resetSearch() {
     clearTimeout(pendingQuery.current);
@@ -818,7 +825,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     onClearAndSync?.();
   }
   function clearFilters() {
-    if (pickedFilters) {
+    if (noResults && hasSearch) resetSearch();
+    if (hasPicks) {
       if (filters.onSale || filters.featured) changeFilters({ ...filters, onSale: false, featured: false });
       if (activeTerms.length > 0) {
         if (termPicksProp === undefined) setInternalTermPicks({});
@@ -828,7 +836,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         const term = chip === 'category' || chip === 'tag' || chip === 'brand' ? filterTerms?.[chip] : undefined;
         if (term?.value !== undefined) term.onChange(undefined);
       }
-    } else changeFilters({ ...filters, inStock: false });
+    } else if (emptyCase === 'filters') changeFilters({ ...filters, inStock: false });
+    noResults?.onClear?.();
     focusSearch();
   }
 

@@ -109,6 +109,21 @@ export function EditableBarcodeCell({ doc, edit, traits }: { doc: unknown; edit?
   </VStack>;
 }
 
+function useRestoreOnRefusal(notice: ProductEditNotice | null | undefined, field: ProductEditField,
+  snapshot: ProductEditSnapshot | null | undefined, restore: () => void) {
+  const latest = useRef(restore);
+  const restored = useRef(false);
+  useEffect(() => { latest.current = restore; });
+  useEffect(() => { restored.current = false; }, [snapshot, field]);
+  useEffect(() => {
+    if (notice?.kind === 'refused' && notice.field === field) {
+      latest.current();
+      restored.current = true;
+    }
+  }, [notice, field]);
+  return restored;
+}
+
 export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps & { numberOfLines?: number }) {
   const t = useT();
   const target = edit.targetOf(doc);
@@ -129,6 +144,7 @@ export function EditableNameCell({ doc, edit, traits, numberOfLines }: CellProps
     else setText(snapshot?.name?.value ?? '');
     setError(undefined);
   }, [snapshot]);
+  useRestoreOnRefusal(cell?.notice, 'name', snapshot, () => setText(name?.value ?? ''));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); if (latest.current.commit()) setEditing(false); }
     if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); setEditing(false); }
@@ -225,18 +241,19 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
   const price = snapshot?.[field];
-  const [text, setText] = useState('');
+  const [draft, setText] = useState<string>();
+  const text = draft ?? (price?.amount == null ? '' : moneyInputText(price.amount, price.currency, format));
   const [error, setError] = useState<string>();
   const [typedDuringRead, setTypedDuringRead] = useState(false);
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
   useEffect(() => {
-    const fresh = snapshot?.[field];
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
-    else setText(fresh?.amount == null ? '' : moneyInputText(fresh.amount, fresh.currency, format));
+    else setText(undefined);
     setError(undefined);
   }, [snapshot, field, format]);
+  const restored = useRestoreOnRefusal(cell?.notice, field, snapshot, () => setText(undefined));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
     if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
@@ -250,6 +267,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   }
   function commit() {
     if (!target || cell?.phase !== 'open' || !price) return;
+    if (restored.current && draft === undefined) return;
     const amount = field === 'salePrice' && !text.trim() ? null : parsePrice(text, price.currency, format);
     if (typeof amount === 'string') setError(amount);
     else edit.commit(target, field, amount);
@@ -300,6 +318,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
     else setText(String(snapshot?.stockOnHand?.quantity ?? ''));
     setError(undefined);
   }, [snapshot]);
+  const restored = useRestoreOnRefusal(cell?.notice, 'stockOnHand', snapshot, () => setText(String(stock?.quantity ?? '')));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
     if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
@@ -311,6 +330,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   }
   function commit() {
     if (!target || cell?.phase !== 'open' || !stock) return;
+    if (restored.current && text === String(stock.quantity ?? '')) return;
     if (text.trim() === '' && stock.quantity === null) return;
     if (!/^-?\d+$/.test(text.trim())) setError(t('product_edit.whole_number'));
     else edit.commit(target, 'stockOnHand', Number(text.trim()));
@@ -329,7 +349,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
     if (target && cell?.phase === 'idle') edit.open(target, 'manageStock');
   }
   return <VStack space="none" className="items-center gap-1 self-stretch">
-    {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined ? '—' : String(quantity)}</Text>
+    {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined || manage === 'off' ? '—' : String(quantity)}</Text>
       // The Manage switch's coarse-pointer band overlaps the input's bottom edge, so the input must win those taps.
       : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={t('products_screen.stock_on_hand')} inputMode="numeric"
         className="relative z-10 min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-center text-foreground"
