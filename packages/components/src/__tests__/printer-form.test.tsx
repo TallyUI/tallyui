@@ -22,6 +22,7 @@ const setup = (props: Partial<PrinterFormProps> = {}) => {
 };
 const type = (field: string, value: string) => fireEvent.change(screen.getByTestId(`printer-form-${field}`), { target: { value } });
 const press = (button: string) => fireEvent.click(screen.getByTestId(`printer-form-${button}`));
+const choose = (id: string, value: string) => { press(id); press(`${id}-${value}`); };
 const validFields = () => { type('name', '  Bar  '); type('address', ' 10.0.0.5 '); };
 const error = () => screen.getByTestId('printer-form-error').textContent;
 const expectedDraft = {
@@ -32,11 +33,10 @@ const expectedDraft = {
 describe('PrinterForm', () => {
   const printer: PrinterProfile = { id: 'p1', name: 'Bar', connectionType: 'network', vendor: 'generic', address: '10.0.0.5' };
 
-  it('P1: defaults to 80 mm and saves the existing draft', () => {
+  it('P1: defaults to 42 characters and saves the existing draft', () => {
     const { onSave } = setup();
-    expect(screen.getByTestId('printer-form-paper-80').textContent).toBe('80 mm');
-    expect(screen.getByTestId('printer-form-paper-80').getAttribute('aria-pressed')).toBe('true');
-    expect((screen.getByTestId('printer-form-columns') as HTMLInputElement).value).toBe('42');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('42 — 80 mm, older printers');
+    expect(screen.queryByTestId('printer-form-columns')).toBeNull();
     validFields();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith(expectedDraft);
@@ -44,19 +44,19 @@ describe('PrinterForm', () => {
 
   it('P2: choosing 58 mm sets and saves 32 characters', () => {
     const { onSave } = setup();
-    press('paper-58');
-    expect((screen.getByTestId('printer-form-columns') as HTMLInputElement).value).toBe('32');
-    expect(screen.getByTestId('printer-form-paper-58').getAttribute('aria-pressed')).toBe('true');
+    choose('paper', '32');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('32 — 58 mm paper');
+    expect(screen.queryByTestId('printer-form-columns')).toBeNull();
     validFields();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns: 32 });
   });
 
-  it('P3: switching back to 80 mm sets and saves 42 characters', () => {
+  it('P3: switching back to 42 sets and saves 42 characters', () => {
     const { onSave } = setup();
-    press('paper-58');
-    press('paper-80');
-    expect((screen.getByTestId('printer-form-columns') as HTMLInputElement).value).toBe('42');
+    choose('paper', '32');
+    choose('paper', '42');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('42 — 80 mm, older printers');
     validFields();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith(expectedDraft);
@@ -64,37 +64,38 @@ describe('PrinterForm', () => {
 
   it('P4: shows a 32-character profile as 58 mm', () => {
     const { onSave } = setup({ printer: { ...printer, columns: 32 } });
-    expect(screen.getByTestId('printer-form-paper-58').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('32 — 58 mm paper');
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns: 32 });
   });
 
   it('P5: shows a 48-character profile as 80 mm without rewriting columns', () => {
     const { onSave } = setup({ printer: { ...printer, columns: 48 } });
-    expect(screen.getByTestId('printer-form-paper-80').getAttribute('aria-pressed')).toBe('true');
-    expect((screen.getByTestId('printer-form-columns') as HTMLInputElement).value).toBe('48');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('48 — 80 mm, most Epson & Star');
+    expect(screen.queryByTestId('printer-form-columns')).toBeNull();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns: 48 });
   });
 
   it('P6: shows a profile without columns as 80 mm and 42 characters', () => {
     setup({ printer });
-    expect(screen.getByTestId('printer-form-paper-80').getAttribute('aria-pressed')).toBe('true');
-    expect((screen.getByTestId('printer-form-columns') as HTMLInputElement).value).toBe('42');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('42 — 80 mm, older printers');
+    expect(screen.queryByTestId('printer-form-columns')).toBeNull();
   });
 
-  it('P7: typing 32 selects 58 mm', () => {
+  it('P7: typing 32 keeps Custom selected', () => {
     setup();
+    choose('paper', 'custom');
     type('columns', '32');
-    expect(screen.getByTestId('printer-form-paper-58').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('Custom');
   });
 
-  it('P8: typing 30 after choosing 58 mm clears the preset and saves 30', () => {
+  it('P8: switching from 58 mm to Custom and typing 30 saves 30', () => {
     const { onSave } = setup();
-    press('paper-58');
+    choose('paper', '32');
+    choose('paper', 'custom');
     type('columns', '30');
-    expect(screen.getByTestId('printer-form-paper-58').getAttribute('aria-pressed')).not.toBe('true');
-    expect(screen.getByTestId('printer-form-paper-80').getAttribute('aria-pressed')).not.toBe('true');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('Custom');
     validFields();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns: 30 });
@@ -103,35 +104,104 @@ describe('PrinterForm', () => {
   it('P9: shows Paper Width for Print Dialog', () => {
     setup();
     press('connection-system');
-    expect(screen.getByRole('group', { name: 'Paper Width' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Paper Width' })).toBeTruthy();
   });
 
-  it('P10: shows no preset for a 40-character profile and saves 40', () => {
+  it('P10: shows Custom for a 40-character profile and saves 40', () => {
     const { onSave } = setup({ printer: { ...printer, columns: 40 } });
-    expect(screen.getByTestId('printer-form-paper-58').getAttribute('aria-pressed')).not.toBe('true');
-    expect(screen.getByTestId('printer-form-paper-80').getAttribute('aria-pressed')).not.toBe('true');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('Custom');
+    expect((screen.getByTestId('printer-form-columns') as HTMLInputElement).value).toBe('40');
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns: 40 });
   });
 
-  it('P11: pressing 58 mm twice keeps it selected and saves 32', () => {
+  it('P11: choosing 32 twice keeps it selected and saves 32', () => {
     const { onSave } = setup({ printer });
-    press('paper-58');
-    press('paper-58');
-    expect(screen.getByTestId('printer-form-paper-58').getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByTestId('printer-form-paper-80').getAttribute('aria-pressed')).not.toBe('true');
+    choose('paper', '32');
+    choose('paper', '32');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('32 — 58 mm paper');
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns: 32 });
   });
 
-  it('P12: choosing 80 mm after typing 30 selects it and saves 42', () => {
+  it('P12: choosing 42 after typing 30 selects it and saves 42', () => {
     const { onSave } = setup({ printer });
+    choose('paper', 'custom');
     type('columns', '30');
-    press('paper-80');
-    expect(screen.getByTestId('printer-form-paper-58').getAttribute('aria-pressed')).not.toBe('true');
-    expect(screen.getByTestId('printer-form-paper-80').getAttribute('aria-pressed')).toBe('true');
+    choose('paper', '42');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('42 — 80 mm, older printers');
+    expect(screen.queryByTestId('printer-form-columns')).toBeNull();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith(expectedDraft);
+  });
+
+  it.each([
+    [undefined, '42 — 80 mm, older printers'], [32, '32 — 58 mm paper'], [42, '42 — 80 mm, older printers'],
+    [48, '48 — 80 mm, most Epson & Star'], [64, '64 — 80 mm, small font'], [40, 'Custom'],
+  ] as const)('W1: displays and saves stored columns %s untouched', (columns, label) => {
+    const { onSave } = setup({ printer: columns === undefined ? printer : { ...printer, columns } });
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe(label);
+    if (label === 'Custom') expect((screen.getByTestId('printer-form-columns') as HTMLInputElement).value).toBe(String(columns));
+    else expect(screen.queryByTestId('printer-form-columns')).toBeNull();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns: columns ?? 42 });
+  });
+
+  it.each([32, 42, 48, 64])('W2: choosing %i hides the field and saves the preset', (columns) => {
+    const { onSave } = setup({ printer: { ...printer, columns: 40 } });
+    choose('paper', String(columns));
+    expect(screen.queryByTestId('printer-form-columns')).toBeNull();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns });
+  });
+
+  it('W3: Custom keeps 48 in the field and draft', () => {
+    const { onSave } = setup({ printer: { ...printer, columns: 48 } });
+    choose('paper', 'custom');
+    expect((screen.getByTestId('printer-form-columns') as HTMLInputElement).value).toBe('48');
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns: 48 });
+  });
+
+  it('W4: typing 32 in Custom keeps the field visible and saves 32', () => {
+    const { onSave } = setup({ printer });
+    choose('paper', 'custom');
+    type('columns', '32');
+    expect(screen.getByTestId('printer-form-paper').textContent).toBe('Custom');
+    expect((screen.getByTestId('printer-form-columns') as HTMLInputElement).value).toBe('32');
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns: 32 });
+  });
+
+  it('W5: rejects an empty Custom width then saves the chosen preset', () => {
+    const { onSave } = setup({ printer });
+    choose('paper', 'custom');
+    type('columns', '');
+    press('save');
+    expect(error()).toBe('Characters per line must be 1 or more');
+    expect(onSave).not.toHaveBeenCalled();
+    choose('paper', '48');
+    press('save');
+    expect(screen.queryByTestId('printer-form-error')).toBeNull();
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, columns: 48 });
+  });
+
+  it('W6: shows an indented connector row only while Open Cash Drawer is on', () => {
+    setup();
+    expect(screen.queryByTestId('printer-form-row-drawer-connector')).toBeNull();
+    press('open-drawer');
+    expect(screen.getByTestId('printer-form-row-drawer-connector').getAttribute('data-class')?.split(/\s+/)).toContain('pl-4');
+    press('open-drawer');
+    expect(screen.queryByTestId('printer-form-row-drawer-connector')).toBeNull();
+  });
+
+  it('W7: StarPRNT hides Receipt Language and ESC/POS restores the chosen page', () => {
+    setup();
+    choose('code-page', 'cp866');
+    choose('language', 'star-prnt');
+    expect(screen.queryByTestId('printer-form-row-code-page')).toBeNull();
+    choose('language', 'esc-pos');
+    expect(screen.getByTestId('printer-form-code-page').textContent).toBe('Cyrillic');
   });
 
   it('F1: refuses a blank name', () => {
@@ -205,6 +275,7 @@ describe('PrinterForm', () => {
   it('F7: requires at least one character per line', () => {
     const { onSave } = setup();
     validFields();
+    choose('paper', 'custom');
     type('columns', '0');
     press('save');
     expect(onSave).not.toHaveBeenCalled();
@@ -264,21 +335,21 @@ describe('PrinterForm', () => {
 
   it('F10: shows Drawer Connector only with Open Cash Drawer on', () => {
     setup();
-    expect(screen.queryByTestId('printer-form-drawer-pin2')).toBeNull();
+    expect(screen.queryByTestId('printer-form-drawer-connector')).toBeNull();
     press('open-drawer');
-    expect(screen.getByTestId('printer-form-drawer-pin2')).toBeTruthy();
+    expect(screen.getByTestId('printer-form-drawer-connector')).toBeTruthy();
     press('open-drawer');
-    expect(screen.queryByTestId('printer-form-drawer-pin2')).toBeNull();
+    expect(screen.queryByTestId('printer-form-drawer-connector')).toBeNull();
   });
 
-  it('CP1: offers four receipt languages for ESC/POS with Automatic pressed', () => {
+  it('CP1: offers four receipt languages for ESC/POS with Automatic selected', () => {
     const { onSave } = setup();
-    expect(screen.getByTestId('printer-form-code-page-auto').textContent).toBe('Automatic');
-    expect(screen.getByTestId('printer-form-code-page-cp437').textContent).toBe('English');
-    expect(screen.getByTestId('printer-form-code-page-cp858').textContent).toBe('Western European');
-    expect(screen.getByTestId('printer-form-code-page-cp866').textContent).toBe('Cyrillic');
-    expect(screen.getByTestId('printer-form-code-page-cp737').textContent).toBe('Greek');
-    expect(screen.getByTestId('printer-form-code-page-auto').getAttribute('aria-pressed')).toBe('true');
+    press('code-page');
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Automatic', 'English', 'Western European', 'Cyrillic', 'Greek',
+    ]);
+    expect(screen.getByTestId('printer-form-code-page-auto').getAttribute('aria-selected')).toBe('true');
+    press('code-page');
     validFields();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith(expectedDraft);
@@ -287,8 +358,8 @@ describe('PrinterForm', () => {
 
   it('CP2: choosing Western European saves codePage cp858', () => {
     const { onSave } = setup();
-    press('code-page-cp858');
-    expect(screen.getByTestId('printer-form-code-page-cp858').getAttribute('aria-pressed')).toBe('true');
+    choose('code-page', 'cp858');
+    expect(screen.getByTestId('printer-form-code-page').textContent).toBe('Western European');
     validFields();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'cp858' });
@@ -296,32 +367,35 @@ describe('PrinterForm', () => {
 
   it('CP3: choosing Automatic on a cp437 printer saves no codePage', () => {
     const { onSave } = setup({ printer: { ...printer, codePage: 'cp437' } });
-    expect(screen.getByTestId('printer-form-code-page-cp437').getAttribute('aria-pressed')).toBe('true');
-    press('code-page-auto');
+    expect(screen.getByTestId('printer-form-code-page').textContent).toBe('English');
+    choose('code-page', 'auto');
     press('save');
     expect(vi.mocked(onSave).mock.calls[0][0]).not.toHaveProperty('codePage');
   });
 
   it('CP4: hides Receipt Language for StarPRNT and keeps a stored page', () => {
     const { onSave } = setup({ printer: { ...printer, codePage: 'cp858' } });
-    press('language-star-prnt');
-    expect(screen.queryByTestId('printer-form-code-page-auto')).toBeNull();
+    choose('language', 'star-prnt');
+    expect(screen.queryByTestId('printer-form-code-page')).toBeNull();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, language: 'star-prnt', codePage: 'cp858' });
   });
 
-  it('CP5: keeps an unknown stored page with no choice pressed', () => {
+  it('CP5: keeps an unknown stored page with no choice selected', () => {
     const { onSave } = setup({ printer: { ...printer, codePage: 'windows1252' } });
+    expect(screen.getByTestId('printer-form-code-page').textContent).toBe('Select receipt language');
+    press('code-page');
     for (const value of ['auto', 'cp437', 'cp858', 'cp866', 'cp737']) {
-      expect(screen.getByTestId(`printer-form-code-page-${value}`).getAttribute('aria-pressed')).not.toBe('true');
+      expect(screen.getByTestId(`printer-form-code-page-${value}`).getAttribute('aria-selected')).not.toBe('true');
     }
+    press('code-page');
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'windows1252' });
   });
 
   it('CP6: choosing English on a new printer saves cp437', () => {
     const { onSave } = setup();
-    press('code-page-cp437');
+    choose('code-page', 'cp437');
     validFields();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'cp437' });
@@ -329,16 +403,16 @@ describe('PrinterForm', () => {
 
   it('CP7: keeps cp858 selected after switching to StarPRNT and back', () => {
     setup({ printer: { ...printer, codePage: 'cp858' } });
-    press('language-star-prnt');
-    expect(screen.queryByTestId('printer-form-code-page-auto')).toBeNull();
-    press('language-esc-pos');
-    expect(screen.getByTestId('printer-form-code-page-cp858').getAttribute('aria-pressed')).toBe('true');
+    choose('language', 'star-prnt');
+    expect(screen.queryByTestId('printer-form-code-page')).toBeNull();
+    choose('language', 'esc-pos');
+    expect(screen.getByTestId('printer-form-code-page').textContent).toBe('Western European');
   });
 
   it('CP8: Test Print passes the selected cp858 in the draft', () => {
     const onTest = vi.fn();
     setup({ onTest });
-    press('code-page-cp858');
+    choose('code-page', 'cp858');
     validFields();
     press('test');
     expect(onTest).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'cp858' });
@@ -346,8 +420,8 @@ describe('PrinterForm', () => {
 
   it('CP9: choosing Greek saves codePage cp737', () => {
     const { onSave } = setup();
-    press('code-page-cp737');
-    expect(screen.getByTestId('printer-form-code-page-cp737').getAttribute('aria-pressed')).toBe('true');
+    choose('code-page', 'cp737');
+    expect(screen.getByTestId('printer-form-code-page').textContent).toBe('Greek');
     validFields();
     press('save');
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'cp737' });
@@ -625,6 +699,7 @@ describe('PrinterForm layout', () => {
 
   it('P2: scrolls every field separately from the four dialog actions', () => {
     setup({ layout: 'dialog', onTest: vi.fn(), onOpenDrawer: vi.fn() });
+    choose('paper', 'custom');
     press('open-drawer');
     const body = screen.getByTestId('printer-form-body');
     const footer = screen.getByTestId('printer-form-footer');
@@ -673,6 +748,7 @@ describe('PrinterForm rows', () => {
     ['drawer-connector', 'Drawer Connector']])('R1: %s stacks its key above its value below sm and sits beside it from sm', (id, label) => {
     setup();
     if (id === 'drawer-connector') press('open-drawer');
+    if (id === 'columns') choose('paper', 'custom');
     const field = row(id);
     expect(hasClass(field, 'sm:flex-row')).toBe(true);
     expect(hasClass(field, 'flex-row')).toBe(false);
@@ -686,7 +762,8 @@ describe('PrinterForm rows', () => {
   });
   it('R2: each control lives in its row', () => {
     setup();
-    for (const [id, control] of [['name', 'name'], ['address', 'address'], ['address', 'port'], ['columns', 'columns'], ['paper', 'paper-58'], ['code-page', 'code-page-auto']]) {
+    choose('paper', 'custom');
+    for (const [id, control] of [['name', 'name'], ['address', 'address'], ['address', 'port'], ['columns', 'columns'], ['paper', 'paper'], ['code-page', 'code-page'], ['language', 'language']]) {
       expect(within(row(id)).getByTestId(`printer-form-${control}`)).toBeTruthy();
     }
   });
@@ -699,29 +776,15 @@ describe('PrinterForm rows', () => {
     expect(screen.queryByTestId('printer-form-row-drawer-connector')).toBeNull();
     press('open-drawer');
     expect(row('drawer-connector').firstElementChild?.textContent).toBe('Drawer Connector');
-    expect(within(row('drawer-connector')).getByTestId('printer-form-drawer-pin2')).toBeTruthy();
+    expect(within(row('drawer-connector')).getByTestId('printer-form-drawer-connector')).toBeTruthy();
   });
-  it('R5: each toggle group wraps', () => {
-    setup();
-    press('open-drawer');
-    for (const label of ['Printer Language', 'Receipt Language', 'Paper Width', 'Drawer Connector']) {
-      expect(hasClass(screen.getByLabelText(label, { selector: '[role="group"]' }), 'flex-wrap')).toBe(true);
-    }
-  });
-  it.each(['language', 'code-page', 'paper', 'drawer-connector'])('R6: %s top-aligns its label', (id) => {
+  it.each(['name', 'columns', 'language', 'code-page', 'paper', 'drawer-connector'])('R6: %s keeps its label centered', (id) => {
     setup();
     if (id === 'drawer-connector') press('open-drawer');
+    if (id === 'columns') choose('paper', 'custom');
     const field = row(id);
-    expect(hasClass(field, 'sm:items-start')).toBe(true);
-    expect(hasClass(field, 'items-start')).toBe(false);
-    expect(hasClass(field, 'items-center')).toBe(false);
-    expect(hasClass(field, 'sm:items-center')).toBe(false);
-    expect(hasClass(field.firstElementChild, 'sm:pt-2')).toBe(true);
+    expect(hasClass(field.firstElementChild, 'sm:pt-2')).toBe(false);
     expect(hasClass(field.firstElementChild, 'pt-2')).toBe(false);
-  });
-  it.each(['name', 'columns'])('R6: %s keeps its label centered', (id) => {
-    setup();
-    const field = row(id);
     expect(hasClass(field, 'sm:items-center')).toBe(true);
     expect(hasClass(field, 'items-center')).toBe(false);
     expect(hasClass(field, 'items-start')).toBe(false);
@@ -752,6 +815,7 @@ describe('PrinterForm rows', () => {
   });
   it('R8: every keyed row uses gap-1 below sm and gap-2 from sm', () => {
     setup();
+    choose('paper', 'custom');
     press('open-drawer');
     for (const id of ['name', 'connection', 'vendor', 'address', 'language', 'code-page', 'paper', 'columns', 'drawer-connector']) {
       const field = row(id);
@@ -859,13 +923,13 @@ describe('PrinterForm as v2', () => {
     expect(screen.getByTestId('printer-form-drawer-warning')).toBeTruthy();
   });
 
-  it('V8: warns between Characters per Line and Auto Cut with Open Cash Drawer off', () => {
+  it('V8: warns between Paper Width and Auto Cut with Open Cash Drawer off', () => {
     setup({ printer });
     expect(screen.getByTestId('printer-form-open-drawer').getAttribute('aria-checked')).toBe('false');
-    const columns = screen.getByTestId('printer-form-row-columns');
+    const paper = screen.getByTestId('printer-form-row-paper');
     const warning = screen.getByTestId('printer-form-drawer-warning');
     const autoCut = screen.getByTestId('printer-form-auto-cut');
-    expect(columns.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(paper.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(warning.compareDocumentPosition(autoCut) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(warning.textContent).toBe('Cash drawer kicks depend on printer language/emulation. If the drawer does not open, match this language to the printer emulation mode.');
   });
@@ -880,7 +944,8 @@ describe('PrinterForm as v2', () => {
   it('V10: names the drawer for each connector', () => {
     setup();
     press('open-drawer');
-    expect(screen.getByTestId('printer-form-drawer-pin2').textContent).toBe('Pin 2 / Drawer 1');
-    expect(screen.getByTestId('printer-form-drawer-pin5').textContent).toBe('Pin 5 / Drawer 2');
+    press('drawer-connector');
+    expect(screen.getByTestId('printer-form-drawer-connector-pin2').textContent).toBe('Pin 2 / Drawer 1');
+    expect(screen.getByTestId('printer-form-drawer-connector-pin5').textContent).toBe('Pin 5 / Drawer 2');
   });
 });
