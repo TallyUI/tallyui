@@ -1074,6 +1074,7 @@
 	"pos_checkout.tendered_change": "Tendered {tendered} · change {change}",
 	"pos_checkout.this_payment": "This payment",
 	"pos_checkout.to_pay": "To pay",
+	"pos_checkout.units_of_name": "{units} {name}",
 	"pos_checkout.void_later_cash_first": "Void the later cash payment first.",
 	"pos_checkout.cash_not_payable": "Cash cannot pay that exactly. Take {below} or {above}.",
 	"pos_checkout.cash_not_payable_above": "Cash cannot pay that exactly. Take {above}.",

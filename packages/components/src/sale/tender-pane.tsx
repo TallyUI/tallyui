@@ -39,6 +39,7 @@ import { BackspaceIcon } from '../ui/icon/backspace-icon';
 import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { CreditCardIcon } from '../ui/icon/credit-card-icon';
+import { XIcon } from '../ui/icon/x-icon';
 
 type Sale = ReturnType<typeof useSale>;
 type Leg = Sale['order']['payments'][number];
@@ -779,7 +780,20 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </> : null}
       {pickView ? <>{readerLine}<View testID="tender-pick-list">{pickList}</View></> : <>
       {/* v2's quick chips carry no on-state (v2 tender-pane.tsx:937-964). */}
-      {chips.length || balanceChip !== null || cashNotPayable ? <View testID="tender-quick" className="flex-row flex-wrap justify-center gap-2">
+      {chips.length || balanceChip !== null || cashNotPayable || pick !== null ? <View testID="tender-quick" className="flex-row flex-wrap justify-center gap-2">
+        {pick !== null ? order.lineItems.map((line) => {
+          const lineId = line.id;
+          if (!Object.hasOwn(pick.picks, lineId)) return null;
+          const units = pick.picks[lineId];
+          return <View key={lineId} testID={`tender-picked-${lineId}`} className={cn(chip(false), 'min-h-[46px] max-w-full gap-2 pr-0')}>
+            <Text className={cn(chipText(false), 'min-w-0 shrink')} numberOfLines={1}>{t('pos_checkout.units_of_name', { units, name: line.name })}</Text>
+            <Pressable testID={`tender-picked-${lineId}-remove`} accessibilityRole="button" accessibilityLabel={t('common.remove')} disabled={pending}
+              onPress={() => send({ type: 'set-split-units', lineId, units: 0, unpaidUnits: 0 })}
+              className="min-h-11 min-w-11 items-center justify-center border-l border-border">
+              <XIcon size={16} className="text-foreground" />
+            </Pressable>
+          </View>;
+        }) : null}
         {cashNotPayable ? [cashNotPayable.belowMinor, cashNotPayable.aboveMinor].filter((minor) => minor !== 0).map((minor) => <Pressable key={minor}
           testID={minor === cashNotPayable.belowMinor ? 'tender-payable-below' : 'tender-payable-above'} accessibilityRole="button" onPress={() => {
             if (percent) send({ type: 'set-entry-mode', mode: 'money' });
