@@ -4,7 +4,7 @@ import {
   Text, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData,
 } from 'react-native';
 import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
-import { BarcodeScanningSettings, type BarcodeScanningValues, type BarcodeSoundValues } from '@tallyui/components';
+import { BarcodeScanningSettings, type BarcodeScanningSettingsProps, type BarcodeScanningValues, type BarcodeSoundValues } from '@tallyui/components';
 import { analyzeScanTrace, type ScannerProfile, type TraceAnalysis, type TraceKey } from '@tallyui/pos';
 import { SettingsFrame } from '../../lib/settings-frame';
 
@@ -128,6 +128,12 @@ export default function BarcodeScanningSettingsScreen() {
     return () => parent?.setOptions({ headerShown: true });
   }, [navigation]);
   const [values, setValues] = useState(DEFAULTS);
+  const [fieldMark, setFieldMark] = useState<BarcodeScanningSettingsProps['fieldMark']>(null);
+  useEffect(() => {
+    if (!fieldMark) return;
+    const timer = setTimeout(() => setFieldMark(null), 1200);
+    return () => clearTimeout(timer);
+  }, [fieldMark]);
   // v2 starts with "Play a sound on scan" off.
   const [sound, setSound] = useState<BarcodeSoundValues>({
     enabled: false, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true,
@@ -171,7 +177,12 @@ export default function BarcodeScanningSettingsScreen() {
             // The app opens its scanner troubleshooting help; the demo has no docs to open, so the link only shows.
             onOpenTroubleshooting: () => {},
           }}
-          onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
+          fieldMark={fieldMark}
+          onChange={(patch) => {
+            setValues((current) => ({ ...current, ...patch }));
+            const field = (Object.keys(patch) as (keyof BarcodeScanningValues)[]).pop();
+            if (field) setFieldMark({ field, outcome: 'saved' });
+          }} />
         <Text testID="demo-barcode-saved" className="text-xs text-muted-foreground">
           {`Saved: threshold ${values.threshold} ms · minimum length ${values.minChars} · prefix ${
             JSON.stringify(values.prefix)} · suffix ${JSON.stringify(values.suffix)}`}
