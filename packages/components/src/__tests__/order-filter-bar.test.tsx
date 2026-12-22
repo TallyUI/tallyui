@@ -34,7 +34,7 @@ const OPTIONS: NonNullable<OrderFilterBarProps['options']> = {
 // 12:00 on Wednesday 11 November in Sydney.
 const now = () => new Date('2026-11-11T01:00:00Z');
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
-const chipIds = () => screen.getAllByTestId(/^order-filter-(?!bar$)[a-z-]+$/).map((chip) => chip.getAttribute('data-testid'));
+const chipIds = () => screen.getAllByTestId(/^order-filter-(?!bar)[a-z-]+$/).map((chip) => chip.getAttribute('data-testid'));
 
 function setup(props: Partial<OrderFilterBarProps> = {}) {
   const onChange = vi.fn();
@@ -350,6 +350,28 @@ describe('OrderFilterBar', () => {
     expect(label({ from: '2026-11-10', to: '2026-11-10' })).toBe('Yesterday');
     expect(label({ from: '2026-11-09', to: '2026-11-09' })).toBe(rangeLabel({ from: '2026-11-09', to: '2026-11-09' }, 'en'));
     expect(label({ from: '2026-10-28', to: '2026-11-03' })).toBe('28 Oct – 3 Nov');
+  });
+
+  it('ORDER-FILTER-CLEAR-IN-ROW C1', () => {
+    setup({ value: { status: 'completed', paymentMethod: 'stripe' } });
+    const row = within(screen.getByTestId('order-filter-bar-scroller'));
+    const date = row.getByTestId('order-filter-date');
+    const clear = row.getByTestId('orders-filter-clear-all');
+    expect(date.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('ORDER-FILTER-CLEAR-IN-ROW C2', () => {
+    setup({ fields: ALL.filter((field) => field !== 'dateRange'), value: { status: 'completed', paymentMethod: 'stripe' } });
+    const row = within(screen.getByTestId('order-filter-bar-scroller'));
+    expect(screen.queryByTestId('order-filter-date')).toBeNull();
+    const register = row.getByTestId('order-filter-register');
+    const clear = row.getByTestId('orders-filter-clear-all');
+    expect(register.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('ORDER-FILTER-CLEAR-IN-ROW C3', () => {
+    setup({ value: { status: 'completed' } });
+    expect(screen.queryByTestId('orders-filter-clear-all')).toBeNull();
   });
 
   it('shows Clear all from two changed pills, and resets to initial', () => {
