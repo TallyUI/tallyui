@@ -93,11 +93,12 @@ export interface OrderOutboxOptions {
   orderPay?: {
     /** Every pushed record id, read fresh for each batch. A rejection holds the outbox: nothing is sent. */
     pushedRecordIds(): Promise<readonly string[]>;
-    /** Records one pending pushed row's payments on its store order; never sends an order.create. */
+    /** Records one pending pushed row's payments on its store order; never sends an order.create.
+     * `forbidden`: the store answered 403, which never proves the login, whatever its code. */
     settlePushed(order: PosOrder): Promise<
       | { status: 'applied'; serverRefs: CommandServerRefs }
-      | { status: 'rejected'; error: CommandError }
-      | { status: 'retry'; reason: string; local?: true; displayId?: string }>;
+      | { status: 'rejected'; error: CommandError; forbidden?: true }
+      | { status: 'retry'; reason: string; local?: true; displayId?: string; forbidden?: true }>;
     /** Called once a pushed row has left pending, so the leg can clear its link. */
     pushedSettled(order: PosOrder): Promise<void>;
     /** Called while this outbox carries the route; the returned function lets go. */
@@ -150,6 +151,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
   const attempts = new Map<string, number>();
   let backoff = initialBackoff;
   let unauthorizedSinceAccepted = 0;
+  let pushedUnauthorizedSinceAccepted = 0;
   let running: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let subscription: Subscription | undefined;
@@ -186,6 +188,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
   let turn: 'batch' | 'isolated' = 'batch';
   let canSendInserts = false;
   let runProgressed = false;
+  let pushedUnauthorized = false;
+  let loginProven = false;
   let timerFiredDuringRun = false;
   let restored = false;
 
@@ -321,6 +325,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
   async function run() {
     stoppedDuringRun = false;
     runProgressed = false;
+    pushedUnauthorized = false;
+    loginProven = false;
     const sentAlone = new Set<string>();
     const handed = new Set<string>();
     const notified = new Set<string>();
@@ -361,8 +367,18 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           let result: Awaited<ReturnType<typeof orderPay.settlePushed>>;
           try { result = await orderPay.settlePushed(order); }
           catch { result = { status: 'retry', reason: 'order_pay_pushed', local: true }; }
+          const forbidden = result.status !== 'applied' && result.forbidden;
+          if (!forbidden && (result.status !== 'retry' || (!result.local && !result.reason.startsWith('status_')
+            && !['unauthorized', 'network', 'timeout', 'bad_body', 'payment_methods_unknown'].includes(result.reason)))) {
+            loginProven = true;
+            pushedUnauthorizedSinceAccepted = 0;
+            if (state$.value.authRequired && unauthorizedSinceAccepted < AUTH_FAILURES_BEFORE_PROMPT) {
+              state$.next({ ...state$.value, authRequired: false });
+            }
+          }
           if (result.status === 'retry') {
             const { reason, local, displayId } = result;
+            if (!local && reason === 'unauthorized') pushedUnauthorized = true;
             pushedRetry = reason;
             const clock = clocks.get(order.commandId);
             const storeOrder = displayId === undefined ? {} : { displayId };
@@ -554,6 +570,11 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           sending: false, nextAttemptAt: undefined });
         return;
       }
+      // A 403 can mean the store refused the login itself.
+      if (outcome.kind !== 'refused' || outcome.status !== 403) {
+        loginProven = true;
+        pushedUnauthorizedSinceAccepted = 0;
+      }
       if (outcome.kind === 'refused' && outcome.status === 400 && options.getMaxOrderCreateVersion) {
         const match = /^Invalid commands\[(\d+)\]\.version$/.exec(outcome.reason);
         if (match) {
@@ -573,7 +594,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       if (outcome.kind === 'refused') {
         unauthorizedSinceAccepted = 0;
         state$.next({ ...state$.value, refused: { status: outcome.status, reason: outcome.reason },
-          authRequired: false, lastRetryReason: 'refused', sending: false, nextAttemptAt: undefined });
+          authRequired: outcome.status === 403 && pushedUnauthorizedSinceAccepted >= AUTH_FAILURES_BEFORE_PROMPT,
+          lastRetryReason: 'refused', sending: false, nextAttemptAt: undefined });
         if (pushedRetry !== undefined) return scheduleRetry('refused');
         return;
       }
@@ -698,6 +720,10 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     clearTimeout(timer);
     timer = undefined;
     running = Promise.resolve().then(run).finally(async () => {
+      if (!stopped && pushedUnauthorized && !loginProven) {
+        pushedUnauthorizedSinceAccepted++;
+        if (pushedUnauthorizedSinceAccepted === AUTH_FAILURES_BEFORE_PROMPT) state$.next({ ...state$.value, authRequired: true });
+      }
       try { await mirror(); } catch (cause) { outboxLogger.warn('Failed to store server failures', { cause }); }
       try { await updateState({ sending: false }); } catch {}
       running = undefined;

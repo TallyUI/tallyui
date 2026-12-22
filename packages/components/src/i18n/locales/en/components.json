@@ -1258,6 +1258,7 @@
 	"printer_form.set_as_default": "Set as Default",
 	"printer_form.open_drawer_now": "Open drawer",
 	"printer_form.test_print": "Test Print",
+	"printer_form.not_saved": "Not saved",
 	"printer_form.name_required": "Name is required",
 	"printer_form.address_required": "Address is required",
 	"printer_form.port_range": "Port must be 1 to 65535",
