@@ -611,6 +611,59 @@ describe('PrinterForm connections and discovery', () => {
   });
 });
 
+describe('PrinterForm layout', () => {
+  it('P1: keeps fields and the unbordered action row directly in the form by default', () => {
+    setup();
+    const form = screen.getByTestId('printer-form');
+    expect(form.getAttribute('data-class')).toBe('gap-3');
+    expect(screen.queryByTestId('printer-form-body')).toBeNull();
+    expect(screen.queryByTestId('printer-form-footer')).toBeNull();
+    expect(form.firstElementChild).toBe(screen.getByTestId('printer-form-row-name'));
+    expect(form.lastElementChild).toBe(screen.getByTestId('printer-form-save').parentElement);
+    expect(form.lastElementChild?.getAttribute('data-class')).toBe('flex-row justify-end gap-2');
+  });
+
+  it('P2: scrolls every field separately from the four dialog actions', () => {
+    setup({ layout: 'dialog', onTest: vi.fn(), onOpenDrawer: vi.fn() });
+    press('open-drawer');
+    const body = screen.getByTestId('printer-form-body');
+    const footer = screen.getByTestId('printer-form-footer');
+    expect(body.contains(footer)).toBe(false);
+    expect(footer.getAttribute('data-class')?.split(/\s+/)).toEqual(expect.arrayContaining(['border-t', 'flex-row', 'flex-wrap', 'justify-end']));
+    for (const id of ['name', 'connection', 'vendor', 'address', 'port', 'language', 'code-page', 'paper', 'columns', 'drawer-connector']) {
+      expect(within(body).getByTestId(`printer-form-row-${id}`)).toBeTruthy();
+    }
+    for (const id of ['auto-cut', 'open-drawer', 'default']) {
+      expect(within(body).getByTestId(`printer-form-${id}`)).toBeTruthy();
+    }
+    for (const id of ['cancel', 'drawer-kick', 'test', 'save']) {
+      expect(within(footer).getByTestId(`printer-form-${id}`)).toBeTruthy();
+    }
+  });
+
+  it('P3: shows a missing name between the scroll body and the footer', () => {
+    setup({ layout: 'dialog' });
+    press('save');
+    const refusal = screen.getByTestId('printer-form-error');
+    expect(refusal.textContent).toBe('Name is required');
+    expect(refusal.previousElementSibling).toBe(screen.getByTestId('printer-form-body'));
+    expect(refusal.nextElementSibling).toBe(screen.getByTestId('printer-form-footer'));
+  });
+
+  it('P4: saves the same draft as the inline form', () => {
+    const { onSave } = setup({ layout: 'dialog' });
+    validFields();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(expectedDraft);
+  });
+
+  it('P5: hides Open drawer for Print Dialog', () => {
+    setup({ layout: 'dialog', onOpenDrawer: vi.fn() });
+    press('connection-system');
+    expect(screen.queryByTestId('printer-form-drawer-kick')).toBeNull();
+  });
+});
+
 describe('PrinterForm rows', () => {
   const row = (id: string) => screen.getByTestId(`printer-form-row-${id}`);
   const classes = (el: Element | null) => el?.getAttribute('data-class') ?? '';
