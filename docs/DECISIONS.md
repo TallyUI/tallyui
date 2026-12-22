@@ -8429,7 +8429,7 @@ interface OrderCreatePayload {
     or variance of any counted tender". WCPOS 2.0.11 answers such a refund with an allocation that names the payment's
     row id and its gateway id. `splitPageRefunds` moves the amount to the page leg with that gateway id. An `external`
     or unknown key moves only when the page payment is the order's one non-cash payment; beside a till card payment it
-    stays with the till. A refund in a later session is listed in that session's Z, as for other tenders.
+    stays with the till, unless the store names it as a page payment (ADR-080 amendment 7). A refund in a later session is listed in that session's Z, as for other tenders.
   - A refund handed out in cash is cash that left the drawer, so it lowers expected cash whatever the page took. A
     refund of page cash does too.
   - Opening count (Front desk, 21 Dec 2026, fifth ruling on PR 3): with cash held, the opening screen names the amount

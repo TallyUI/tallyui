@@ -428,6 +428,27 @@ it('counts only the page share of a late refund and its tax outside the period',
   }]);
 });
 
+it('counts only the drawer share of refund tax for local page cash beside an own payment', async () => {
+  const row = refund({ cod: 200 }, 'store-page', 160);
+  const z = await close(await live({ ...row, tax }, [page(1000), terminal()]), { cash: 10800, external: 500 });
+  expect(z.period_refunds_total_minor).toBe(200);
+  expect(z.breakdowns.refunds_tax_minor).toBe(33);
+  expect(z.breakdowns.tax_rates).toEqual({
+    '200000:VAT': expect.objectContaining({ net_minor: -167, tax_minor: -33, gross_minor: -200 }),
+  });
+});
+
+it('keeps cash rounding out of the tax share beside a page amount and an own payment', async () => {
+  const row = refund({ cash: 102, stripe: 100 }, 'remote', 160, pageMethods);
+  const envelope = { ...row.envelope, version: 2, payload: { ...row.envelope.payload, cashRoundingMinor: 2 } } as PosRefund['envelope'];
+  const z = await close(await live({ ...row, envelope, tax }, [terminal()]), { cash: 9898, external: 500 });
+  expect(z.period_refunds_total_minor).toBe(202);
+  expect(z.breakdowns.refunds_tax_minor).toBe(33);
+  expect(z.breakdowns.tax_rates).toEqual({
+    '200000:VAT': expect.objectContaining({ net_minor: -167, tax_minor: -33, gross_minor: -200 }),
+  });
+});
+
 it('leaves an own refund with a zero page amount and its tax off the Z', async () => {
   const row = refund({ stripe: 0 }, 'remote', 360, pageMethods);
   const z = await close(await live({ ...row, tax }, [terminal()]));
