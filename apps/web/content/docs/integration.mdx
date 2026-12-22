@@ -110,6 +110,8 @@ function Totals() {
 
 `startStockReconcile`, `startIdReconcile` and `startFingerprintReconcile` (for `reconcile.prices` and `reconcile.calculatedPrices`) each read the backend and enqueue what disagrees with the local documents. Medusa and Vendure each export their own base-price interval as `*_PRICE_RECONCILE_INTERVAL_MS` from their `reconcile/prices` module rather than from the package root, so pass it as a literal or take the runner's 24-hour default; the calculated-price runner's own `MEDUSA_CALCULATED_PRICE_RECONCILE_INTERVAL_MS` is exported. A call to `reconcileStock()`, `reconcileIds()` or `reconcile()` right after a sale, or on foreground, folds into any pass already running rather than waiting for the interval (#108).
 
+When a cashier opens a product, call `refreshStock([productId])` on the stock runner to re-read stock for just that product. You can pass several product IDs at once. This requires the adapter's `fetchForProducts` method, which Medusa supports and Vendure does not yet. A refresh leaves the full pass's “as of” time unchanged.
+
 `startIdReconcile` and `startFingerprintReconcile` are wrappers over the catalogue runner below (#248), so they share its rules:
 
 - **A persisted daily gate.** A pass runs at a gate check (after `startDelayMs`, then every hour, or every `intervalMs / 2` when that is shorter) only when none has completed within `intervalMs`, or a stopped pass is waiting to resume. The gate lives in a local document on the collection, so a restart does not run a pass. Create the collection with `createTallyDatabase` or `connectorCollection`, which turn local documents on.

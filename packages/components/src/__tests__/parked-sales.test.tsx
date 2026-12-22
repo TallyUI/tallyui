@@ -227,6 +227,13 @@ it('labels only the parked sale that was unfinished when the till stopped', () =
   expect(regular.queryByTestId('parked-unfinished-regular')).toBeNull();
 });
 
+it('Close corner C2: the close button sits directly in the panel after the title', () => {
+  renderSheet();
+  const close = screen.getByTestId('parked-sales-dismiss');
+  expect(close.parentElement).toBe(screen.getByTestId('parked-sales'));
+  expect(screen.getByText('Parked sales').nextElementSibling).toBe(close);
+});
+
 it('shows an empty collection and dismisses the sheet', () => {
   const onOpenChange = renderSheet();
   expect(screen.getByText('Parked sales')).toBeTruthy();

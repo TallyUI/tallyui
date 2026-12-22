@@ -4,6 +4,7 @@ import type { EscPosCodePageName, PrinterProfile } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { Button } from '../ui/button';
+import { DialogBody, DialogFooter } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { ListRow } from '../ui/list-row';
 import { Loader } from '../ui/loader';
@@ -42,11 +43,13 @@ export interface PrinterFormProps {
   connections?: readonly PrinterConnection[];
   /** Given, Find Printers searches the chosen connection; called synchronously in the press so Web Bluetooth and WebUSB see the gesture. */
   onDiscover?: (connection: Exclude<PrinterConnection, 'system'>) => Promise<readonly DiscoveredPrinter[]>;
+  /** Defaults to inline. In dialog mode the host caps the dialog's height and must not wrap the form in its own ScrollView. */
+  layout?: 'inline' | 'dialog';
   className?: string;
 }
 
 export function PrinterForm({
-  printer, onSave, onCancel, onTest, onOpenDrawer, connections = DEFAULT_CONNECTIONS, onDiscover, className,
+  printer, onSave, onCancel, onTest, onOpenDrawer, connections = DEFAULT_CONNECTIONS, onDiscover, layout = 'inline', className,
 }: PrinterFormProps): JSX.Element {
   const t = useT();
   const offered = CONNECTION_LABELS.filter(([kind]) => connections.includes(kind) || printer?.connectionType === kind);
@@ -126,8 +129,8 @@ export function PrinterForm({
     setFound(null);
   };
 
-  return (
-    <View testID="printer-form" className={cn('gap-3', className)}>
+  const fields = (
+    <>
       <View testID="printer-form-row-name" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('common.name')}</Text>
         <View className="min-w-0 gap-1 sm:flex-1"><Input><Input.Field testID="printer-form-name" accessibilityLabel={t('common.name')} value={name} onChangeText={setName} /></Input></View>
       </View>
@@ -234,8 +237,10 @@ export function PrinterForm({
         <Text>{t('printer_form.set_as_default')}</Text>
         <Switch testID="printer-form-default" accessibilityLabel={t('printer_form.set_as_default')} checked={isDefault} onCheckedChange={setIsDefault} />
       </View>
-      {error !== null && <Text role="alert" testID="printer-form-error" className="text-destructive">{'key' in error ? t(error.key) : error.text}</Text>}
-      <View className="flex-row justify-end gap-2">
+    </>
+  );
+  const buttons = (
+      <>
         <Button variant="outline" testID="printer-form-cancel" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
         {/* As @tallyui/pos canOpenDrawer: the system print dialog cannot fire a drawer. */}
         {onOpenDrawer && connectionType !== 'system' && (
@@ -252,7 +257,16 @@ export function PrinterForm({
           {saving && <Loader size="sm" />}
           <Text>{t('common.save')}</Text>
         </Button>
-      </View>
+      </>
+  );
+  const dialog = layout === 'dialog';
+  return (
+    <View testID="printer-form" className={cn('gap-3', dialog && 'min-h-0 shrink', className)}>
+      {dialog ? <DialogBody testID="printer-form-body" contentContainerClassName="gap-3">{fields}</DialogBody> : fields}
+      {error !== null && <Text role="alert" testID="printer-form-error" className="text-destructive">{'key' in error ? t(error.key) : error.text}</Text>}
+      {dialog ? (
+        <DialogFooter bordered testID="printer-form-footer" className="flex-row flex-wrap justify-end gap-2">{buttons}</DialogFooter>
+      ) : <View className="flex-row justify-end gap-2">{buttons}</View>}
     </View>
   );
 }
