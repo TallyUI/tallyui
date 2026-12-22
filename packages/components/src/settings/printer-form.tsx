@@ -56,6 +56,7 @@ export interface DiscoveredPrinter { name: string; address: string; vendor?: Pri
 
 /** Connection choices in the order they are drawn, whatever order the app passes; Network and Print Dialog stay first. */
 const CONNECTION_LABELS = [['network', 'printer_form.connection_network'], ['system', 'printer_form.connection_system'], ['bluetooth', 'printer_form.connection_bluetooth'], ['usb', 'printer_form.connection_usb']] as const;
+const VENDOR_LABELS = [['epson', 'Epson'], ['star', 'Star'], ['generic', 'printer_form.vendor_generic']] as const;
 const DEFAULT_CONNECTIONS: readonly PrinterConnection[] = ['network', 'system'];
 const DISCOVER_FAILED = 'printer_form.discover_failed';
 type FormError = { key: string } | { text: string };
@@ -79,6 +80,12 @@ export interface PrinterFormProps {
   drawerLoading?: boolean;
   /** Connections offered, drawn as Network, Print Dialog, Bluetooth, USB; an edited printer's own kind is always offered. Default network and system. */
   connections?: readonly PrinterConnection[];
+  /** Makes offered in Epson, Star, Generic order, plus the edited and selected makes. Defaults to all three. */
+  vendors?: readonly NonNullable<PrinterProfile['vendor']>[];
+  /** Starting make for a new printer. Defaults to Generic when offered, otherwise the first make drawn. */
+  initialVendor?: NonNullable<PrinterProfile['vendor']>;
+  /** Whether a new printer starts as the default. Defaults to false. */
+  initialIsDefault?: boolean;
   /** Given, Find Printers searches the chosen connection; called synchronously in the press so Web Bluetooth and WebUSB see the gesture. */
   onDiscover?: (connection: Exclude<PrinterConnection, 'system'>) => Promise<readonly DiscoveredPrinter[]>;
   /** Defaults to inline. In dialog mode the host caps the dialog's height and must not wrap the form in its own ScrollView. */
@@ -93,7 +100,7 @@ export function PrinterForm(props: PrinterFormProps): JSX.Element {
 
 function PrinterFormFields({
   printer, onSave, onAutosave, onCancel, onTest, testLoading = false, onOpenDrawer, drawerLoading = false,
-  connections = DEFAULT_CONNECTIONS, onDiscover, layout = 'inline', className,
+  connections = DEFAULT_CONNECTIONS, vendors, initialVendor, initialIsDefault = false, onDiscover, layout = 'inline', className,
 }: PrinterFormProps): JSX.Element {
   const t = useT();
   const offered = CONNECTION_LABELS.filter(([kind]) => connections.includes(kind) || printer?.connectionType === kind);
@@ -104,7 +111,14 @@ function PrinterFormFields({
   const [found, setFound] = useState<readonly DiscoveredPrinter[] | null>(null);
   /** The kind whose search is pending; Find Printers is busy only while that kind is shown. */
   const [searchingKind, setSearchingKind] = useState<PrinterConnection | null>(null);
-  const [vendor, setVendor] = useState(printer?.vendor ?? 'generic');
+  const [vendor, setVendor] = useState<NonNullable<PrinterProfile['vendor']>>(() => {
+    if (printer) return printer.vendor ?? 'generic';
+    if (initialVendor) return initialVendor;
+    if (!vendors || vendors.includes('generic')) return 'generic';
+    return VENDOR_LABELS.find(([make]) => vendors.includes(make))?.[0] ?? 'generic';
+  });
+  const offeredVendors = VENDOR_LABELS.filter(([make]) =>
+    !vendors || vendors.includes(make) || printer?.vendor === make || vendor === make);
   const [address, setAddress] = useState(printer?.address ?? '');
   const [port, setPort] = useState(String(printer?.port ?? 9100));
   const [language, setLanguage] = useState(printer?.language ?? 'esc-pos');
@@ -114,7 +128,7 @@ function PrinterFormFields({
   const [autoCut, setAutoCut] = useState(printer?.autoCut ?? true);
   const [autoOpenDrawer, setAutoOpenDrawer] = useState(printer?.autoOpenDrawer ?? false);
   const [drawerConnector, setDrawerConnector] = useState(printer?.drawerConnector ?? 'pin2');
-  const [isDefault, setIsDefault] = useState(printer?.isDefault ?? false);
+  const [isDefault, setIsDefault] = useState(printer ? printer.isDefault ?? false : initialIsDefault);
   const [error, setError] = useState<FormError | null>(null);
   const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<FormError | null>(null);
@@ -245,19 +259,19 @@ function PrinterFormFields({
         <View className="min-w-0 gap-1 sm:flex-1"><Input><Input.Field testID="printer-form-name" accessibilityLabel={t('common.name')} value={name} onChangeText={setName} /></Input></View>
       </View>
       {/* v2's printer Connection and Vendor are full-width SegmentedControls. Below sm the label stacks above the control as in v2's PropertyRow on a phone. */}
-      <View testID="printer-form-row-connection" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.connection')}</Text>
+      {offered.length >= 2 && <View testID="printer-form-row-connection" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.connection')}</Text>
         <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" attached value={connectionType} aria-label={t('printer_form.connection')}
           onValueChange={(value) => { if (value) changeConnection(value as PrinterConnection); }}>
           {offered.map(([value, labelKey]) => (
             <ToggleGroupItem key={value} value={value} testID={`printer-form-connection-${value}`}><Text>{t(labelKey)}</Text></ToggleGroupItem>
           ))}
         </ToggleGroup></View>
-      </View>
+      </View>}
       <View testID="printer-form-row-vendor" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.vendor')}</Text>
         <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" attached value={vendor} aria-label={t('printer_form.vendor')}
           onValueChange={(value) => { if (value) setVendor(value as typeof vendor); }}>
-          {([['epson', 'Epson'], ['star', 'Star'], ['generic', t('printer_form.vendor_generic')]] as const).map(([value, label]) => (
-            <ToggleGroupItem key={value} value={value} testID={`printer-form-vendor-${value}`}><Text>{label}</Text></ToggleGroupItem>
+          {offeredVendors.map(([value, label]) => (
+            <ToggleGroupItem key={value} value={value} testID={`printer-form-vendor-${value}`}><Text>{value === 'generic' ? t(label) : label}</Text></ToggleGroupItem>
           ))}
         </ToggleGroup></View>
       </View>
