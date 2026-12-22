@@ -345,12 +345,13 @@ it('Pushed sign-in A18 a refused 403 batch leaves the prompt up after three unau
   const prompts: boolean[] = [];
   const subscription = outbox.state$.subscribe(current => prompts.push(current.authRequired === true));
   await next();
+  await next();
   subscription.unsubscribe();
   expect(prompts).not.toContain(false);
   expect(await state()).toMatchObject({ authRequired: true, refused });
   expect((await state()).nextAttemptAt).toBeGreaterThan(Date.now());
-  expect(settlePushed).toHaveBeenCalledTimes(4);
-  expect(batches()).toEqual(Array(4).fill([b.commandId]));
+  expect(settlePushed).toHaveBeenCalledTimes(5);
+  expect(batches()).toEqual(Array(5).fill([b.commandId]));
   for (const sale of [a, b]) expect((await stored(sale)).syncStatus).toBe('pending');
 });
 
