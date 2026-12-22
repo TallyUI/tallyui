@@ -1,10 +1,13 @@
-import { minorUnitDigits, parseCommandResult, type CommandResult, type OrderRefundEnvelope, type OrderRefundResult } from '@tallyui/core';
+import { minorUnitDigits, parseCommandResult, type CommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundResult } from '@tallyui/core';
 import { createWooCall, type Answer } from './http';
+import { readWooRefund } from './refund-read';
 import { UUID, type WooRefundData } from './refund-wire';
 import { wooDecimal, wooSignedMinor } from './register-transport';
 import type { WooCommandTransportOptions, WooTransportOutcome } from './transport';
 
-export type WooRefundTransportOptions = Pick<WooCommandTransportOptions, 'baseUrl' | 'getHeaders' | 'fetch' | 'timeoutMs'>;
+export type WooRefundTransportOptions = Pick<WooCommandTransportOptions, 'baseUrl' | 'getHeaders' | 'fetch' | 'timeoutMs'> & {
+  now?: () => number;
+};
 
 // Only reject answers known to be safe. A rejection lets the till refund again under a new key.
 // A WCPOS Pro update can cause a key conflict for the same body even if the first send paid the refund.
@@ -90,6 +93,7 @@ function readResult(wire: WooRefundData, body: Answer['body']): OrderRefundResul
 
 export function createWooRefundTransport(options: WooRefundTransportOptions): {
   send(batch: OrderRefundEnvelope[]): Promise<WooTransportOutcome>;
+  readRefund(attempt: { envelope: OrderRefundEnvelope; lastSentAt: string }): Promise<OrderRefundReading>;
 } {
   const { call, retry } = createWooCall(options);
   async function sendOne({ id, payload }: OrderRefundEnvelope): Promise<CommandResult | WooTransportOutcome> {
@@ -114,6 +118,7 @@ export function createWooRefundTransport(options: WooRefundTransportOptions): {
   }
 
   return {
+    readRefund: attempt => readWooRefund(attempt, call, storedWire, options.now),
     async send(batch) {
       const results: CommandResult[] = [];
       for (const envelope of batch) {
