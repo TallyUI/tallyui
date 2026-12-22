@@ -150,6 +150,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
   const attempts = new Map<string, number>();
   let backoff = initialBackoff;
   let unauthorizedSinceAccepted = 0;
+  let pushedUnauthorizedSinceAccepted = 0;
   let running: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let subscription: Subscription | undefined;
@@ -329,6 +330,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     const handed = new Set<string>();
     const notified = new Set<string>();
     let pushedRetry: string | undefined;
+    let pushedUnauthorized = false;
+    let loginProven = false;
     while (!stopped) try {
       let pushed: readonly string[] = [];
       if (orderPay) {
@@ -361,8 +364,17 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           let result: Awaited<ReturnType<typeof orderPay.settlePushed>>;
           try { result = await orderPay.settlePushed(order); }
           catch { result = { status: 'retry', reason: 'order_pay_pushed', local: true }; }
+          if (result.status !== 'retry' || (!result.local && !result.reason.startsWith('status_')
+            && !['unauthorized', 'network', 'timeout', 'bad_body'].includes(result.reason))) {
+            loginProven = true;
+            pushedUnauthorizedSinceAccepted = 0;
+            if (state$.value.authRequired && unauthorizedSinceAccepted < AUTH_FAILURES_BEFORE_PROMPT) {
+              state$.next({ ...state$.value, authRequired: false });
+            }
+          }
           if (result.status === 'retry') {
             const { reason, local, displayId } = result;
+            if (!local && reason === 'unauthorized') pushedUnauthorized = true;
             pushedRetry = reason;
             const clock = clocks.get(order.commandId);
             const storeOrder = displayId === undefined ? {} : { displayId };
@@ -451,6 +463,15 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
         }
       }
       if (!orders.length || stopped) {
+        // Count once at the end of the run. An isolated order still needs its own retry timer.
+        if (!stopped && !insertedDuringRun && pushedUnauthorized && !loginProven) {
+          pushedUnauthorizedSinceAccepted++;
+          if (pushedUnauthorizedSinceAccepted >= AUTH_FAILURES_BEFORE_PROMPT) {
+            state$.next({ ...state$.value, authRequired: true, lastRetryReason: 'unauthorized',
+              sending: false, nextAttemptAt: undefined });
+            if (!isolated.size) return;
+          }
+        }
         if (!stopped && !isolated.size && pushedRetry !== undefined) {
           if (insertedDuringRun) continue;
           return scheduleRetry(pushedRetry);
@@ -548,6 +569,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           sending: false, nextAttemptAt: undefined });
         return;
       }
+      loginProven = true;
+      pushedUnauthorizedSinceAccepted = 0;
       if (outcome.kind === 'refused' && outcome.status === 400 && options.getMaxOrderCreateVersion) {
         const match = /^Invalid commands\[(\d+)\]\.version$/.exec(outcome.reason);
         if (match) {

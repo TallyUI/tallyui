@@ -276,6 +276,9 @@ export const wooSettleRefusedOrder: RefusedOrderSettlement = {
     const { call, read } = settleCalls(context, request.clientOrderId);
     const assessRead = async (recorded: string[]): Promise<PayAssessment> => {
       const answer = await read(request.attemptId);
+      if (answer.status === 403 && answer.body?.code === 'rest_forbidden') {
+        throw new ConnectorUnauthorizedError('WooCommerce order settle: HTTP 403', 403);
+      }
       return isConflict(answer) ? assessPay(answer.body as Row, request) : { outcome: otherAnswer(answer, 'read'), recorded };
     };
     const verdict = await assessRead([]);
@@ -300,6 +303,9 @@ export const wooSettleRefusedOrder: RefusedOrderSettlement = {
         answer = await call(path, { method: 'POST', body: { ...body, revision: stale } });
       }
       const next = answer.status >= 200 && answer.status < 300 && isRow(answer.body) ? text(answer.body.revision) : undefined;
+      if (answer.status === 403 && answer.body?.code === 'rest_forbidden') {
+        throw new ConnectorUnauthorizedError('WooCommerce order settle: HTTP 403', 403);
+      }
       if (!next) return { outcome: recordAnswer(answer), recorded };
       recorded.push(payment.id);
       revision = next;
