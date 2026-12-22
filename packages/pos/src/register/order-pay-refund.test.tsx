@@ -72,7 +72,8 @@ function page(cash = 0, method = 'stripe') {
 
 const terminal = () => sale('terminal', [{ id: 'till', method: 'external', amountMinor: 500 }], 500);
 
-function refund(byMethod: Record<string, number>, orderId = 'store-page', ownPaymentMinor = 0): PosRefund {
+function refund(byMethod: Record<string, number>, orderId = 'store-page', ownPaymentMinor = 0,
+  pageMethods?: NonNullable<PosRefund['result']>['pageMethods']): PosRefund {
   const totalMinor = Object.values(byMethod).reduce((sum, amount) => sum + amount, ownPaymentMinor);
   const commandId = '019d0e2e-0000-7000-8000-000000000001';
   return {
@@ -82,7 +83,7 @@ function refund(byMethod: Record<string, number>, orderId = 'store-page', ownPay
       payload: { clientRefundId: 'refund', orderId, sessionId, registerId: 'register', createdAt: now, lines: [],
         shippingMinor: totalMinor, adjustmentMinor: 0, totalMinor, destination: 'original_method', reason: 'Return' },
     },
-    result: { byMethod, totalMinor, refunds: [], ...(ownPaymentMinor ? { ownPaymentMinor } : {}) },
+    result: { byMethod, totalMinor, refunds: [], ...(ownPaymentMinor ? { ownPaymentMinor } : {}), ...(pageMethods ? { pageMethods } : {}) },
   };
 }
 
@@ -387,4 +388,234 @@ it('22 refund keyed external on a page order with two gateways comes off the fir
   expect(rows(refund({ stripe: 100, paypal: 300 }))).toEqual([['external:stripe', 100], ['external:paypal', 300]]);
   expect(rows(refund({ external: 300 }))).toEqual([['external:stripe', 300]]);
   expect(rows(refund({}, 'store-page', 300))).toEqual([['external:stripe', 300]]);
+});
+
+const pageCard = { methodId: 'stripe', name, cash: false };
+const pageMethods = { stripe: pageCard };
+const refundOnly = { sales_minor: 0, refunds_minor: 300, name };
+const pageCash = { methodId: 'cod', name: 'Cash on delivery', cash: true };
+const tax = { taxMinor: 60, rates: [{ code: 'VAT', ratePpm: 200000, netMinor: 300, taxMinor: 60 }] };
+
+it.each([
+  ['remote', { stripe: 200 }, pageMethods, counted],
+  ['remote', { cod: 200 }, { cod: pageCash }, { cash: 9800, external: 500 }],
+  ['remote', { stripe: 200 }, undefined, { ...counted, stripe: -200 }],
+  ['store-page', { stripe: 200 }, undefined, counted],
+] as const)('counts only the till share of refund tax for %s with %j and statement %j', async (orderId, amounts, methods, expected) => {
+  const order = orderId === 'store-page' ? page() : terminal();
+  if (orderId === 'store-page') order.payments.push(...terminal().payments);
+  const row = refund(amounts, orderId, 160, methods);
+  const z = await close(await live({ ...row, tax }, [order]), expected);
+  expect(z.period_refunds_total_minor).toBe(200);
+  expect(z.breakdowns.refund_count).toBe(1);
+  expect(z.breakdowns.refunds_tax_minor).toBe(33);
+  expect(z.breakdowns.tax_rates).toEqual({
+    '200000:VAT': expect.objectContaining({ net_minor: -167, tax_minor: -33, gross_minor: -200 }),
+  });
+});
+
+it('counts only the page share of a late refund and its tax outside the period', async () => {
+  const row = refund({ stripe: 200 }, 'earlier-store', 160, pageMethods);
+  row.envelope.payload.sessionId = 'earlier';
+  const result = await live({ ...row, tax, sessionId: 'earlier', appliedSessionId: sessionId }, [terminal()]);
+  const z = await close(result);
+  expect(z.period_refunds_total_minor).toBe(0);
+  expect(z.breakdowns.refunds_tax_minor ?? 0).toBe(0);
+  expect(z.breakdowns.tax_rates).toEqual({});
+  expect(z.breakdowns.late_refunds).toMatchObject([{
+    by_method: { 'external:stripe': 200 }, amount_minor: 200, tax_minor: 33,
+    tax_rates: [{ rate_ppm: 200000, code: 'VAT', net_minor: 167, tax_minor: 33 }],
+  }]);
+});
+
+it('counts only the drawer share of refund tax for local page cash beside an own payment', async () => {
+  const row = refund({ cod: 200 }, 'store-page', 160);
+  const z = await close(await live({ ...row, tax }, [page(1000), terminal()]), { cash: 10800, external: 500 });
+  expect(z.period_refunds_total_minor).toBe(200);
+  expect(z.breakdowns.refunds_tax_minor).toBe(33);
+  expect(z.breakdowns.tax_rates).toEqual({
+    '200000:VAT': expect.objectContaining({ net_minor: -167, tax_minor: -33, gross_minor: -200 }),
+  });
+});
+
+it('keeps cash rounding out of the tax share beside a page amount and an own payment', async () => {
+  const row = refund({ cash: 102, stripe: 100 }, 'remote', 160, pageMethods);
+  const envelope = { ...row.envelope, version: 2, payload: { ...row.envelope.payload, cashRoundingMinor: 2 } } as PosRefund['envelope'];
+  const z = await close(await live({ ...row, envelope, tax }, [terminal()]), { cash: 9898, external: 500 });
+  expect(z.period_refunds_total_minor).toBe(202);
+  expect(z.breakdowns.refunds_tax_minor).toBe(33);
+  expect(z.breakdowns.tax_rates).toEqual({
+    '200000:VAT': expect.objectContaining({ net_minor: -167, tax_minor: -33, gross_minor: -200 }),
+  });
+});
+
+it('leaves an own refund with a zero page amount and its tax off the Z', async () => {
+  const row = refund({ stripe: 0 }, 'remote', 360, pageMethods);
+  const z = await close(await live({ ...row, tax }, [terminal()]));
+  expect(z.period_refunds_total_minor).toBe(0);
+  expect(z.breakdowns.refund_count).toBe(0);
+  expect(z.breakdowns.refund_ids).toEqual([]);
+  expect(z.breakdowns.refunds_tax_minor ?? 0).toBe(0);
+  expect(z.breakdowns.tax_rates).toEqual({});
+});
+
+it('leaves a late refund with a zero page amount out of the late refunds', async () => {
+  const row = refund({ stripe: 0 }, 'earlier-store', 360, pageMethods);
+  row.envelope.payload.sessionId = 'earlier';
+  const z = await close(await live({ ...row, tax, sessionId: 'earlier', appliedSessionId: sessionId }, [terminal()]));
+  expect(z.breakdowns.late_refunds ?? []).toEqual([]);
+});
+
+it.each(['remote', 'store-page'])('counts the whole refund tax for a page-only refund on %s', async (orderId) => {
+  const local = orderId === 'store-page';
+  const row = local ? refund({}, orderId, 360) : refund({ stripe: 360 }, orderId, 0, pageMethods);
+  const z = await close(await live({ ...row, tax }, local ? [page(), terminal()] : [terminal()]));
+  expect(z.period_refunds_total_minor).toBe(360);
+  expect(z.breakdowns.payment_methods).toMatchObject({ 'external:stripe': { refunds_minor: 360 } });
+  expect(z.breakdowns.refunds_tax_minor).toBe(60);
+  expect(z.breakdowns.tax_rates).toEqual({
+    '200000:VAT': expect.objectContaining({ net_minor: -300, tax_minor: -60, gross_minor: -360 }),
+  });
+});
+
+const unrefunded = { ...stripe, refunds_minor: 0 };
+it.each([
+  ['external', true, { external: { ...pageCard, name: 'Store title' } }, counted, { external: till, 'external:stripe': stripe }],
+  ['external', true, undefined, { cash: 10000, external: 200 },
+    { external: { ...till, refunds_minor: 300 }, 'external:stripe': unrefunded }],
+  ['cod', false, { cod: pageCash }, { cash: 9700, external: 500 },
+    { external: till, 'external:stripe': unrefunded, cash: { sales_minor: 0, refunds_minor: 300 } }],
+  ['paypal', false, { paypal: { methodId: 'paypal', name: 'PayPal', cash: false } }, counted,
+    { external: till, 'external:stripe': unrefunded, 'external:paypal': { ...refundOnly, name: 'PayPal' } }],
+  ['paypal', false, undefined, counted, { external: till, 'external:stripe': stripe }],
+  ['stripe', false, { stripe: { ...pageCard, name: 'Other', cash: true } }, counted, { external: till, 'external:stripe': stripe }],
+] as const)('matches %s beside a local page card (till card on order: %s, statement: %j)', async (key, mixed, methods, expected, lines) => {
+  const order = page();
+  if (mixed) order.payments.push(...terminal().payments);
+  const row = refund({ [key]: 300 }, 'store-page', 0, methods);
+  row.tax = { taxMinor: 50, rates: [{ code: 'VAT', ratePpm: 200000, netMinor: 250, taxMinor: 50 }] };
+  if (mixed && methods) {
+    expect(splitPageRefunds([row], [order]).pageRefundRows).toMatchObject([{ method_id: 'external:stripe', name, amountMinor: 300 }]);
+  }
+  const result = await live(row, mixed ? [order] : [order, terminal()]);
+  const z = await close(result, expected);
+  expect(z.breakdowns.payment_methods).toEqual(lines);
+  expect(z.period_refunds_total_minor).toBe(300);
+  expect(z.breakdowns.refunds_tax_minor).toBe(50);
+  expect(z.breakdowns.tax_rates).toEqual({
+    '200000:VAT': expect.objectContaining({ net_minor: -250, tax_minor: -50, gross_minor: -300 }),
+  });
+});
+
+it('combines a stated card and an exact key into one local page refund row', () => {
+  const order = page();
+  order.payments.push(...terminal().payments);
+  const row = refund({ external: 200, stripe: 100 }, 'store-page', 0, { external: { ...pageCard, name: 'Store title' } });
+  expect(splitPageRefunds([row], [order]).pageRefundRows).toMatchObject([{ method_id: 'external:stripe', name, amountMinor: 300 }]);
+});
+
+it('shows a store-reported page refund without the sale in live terms and on the printed Z', async () => {
+  const result = await live(refund({ stripe: 300 }, 'remote', 0, pageMethods), [terminal()]);
+  expect(result.current.terms?.pageTenders).toEqual({ 'external:stripe': { amountMinor: -300, count: 1, name } });
+  const z = await close(result);
+  expect(z.breakdowns.payment_methods).toEqual({ external: till, 'external:stripe': refundOnly });
+  expect(z.period_refunds_total_minor).toBe(300);
+  printedRefund(z);
+});
+
+it.each(['external', 'external:external'])('keeps a page refund keyed %s off the till card', async (key) => {
+  const other = { methodId: 'external', name: 'Other card', cash: false };
+  const result = await live(refund({ [key]: 300 }, 'remote', 0, { [key]: other }), [terminal()]);
+  const z = await close(result);
+  expect(z.breakdowns.payment_methods).toEqual({ external: till, 'external:external': { ...refundOnly, name: 'Other card' } });
+});
+
+it('counts a store-reported cash on delivery refund as drawer cash alone', async () => {
+  const cod = { methodId: 'cod', name: 'Cash on delivery', cash: true };
+  const result = await live(refund({ cod: 300 }, 'remote', 0, { cod }), [terminal()]);
+  const z = await close(result, { cash: 9700, external: 500 });
+  expect(z.breakdowns.payment_methods).toEqual({ external: till, cash: { sales_minor: 0, refunds_minor: 300 } });
+});
+
+it.each([false, true])('keeps a cash refund in the drawer with a page entry present: %s', async (present) => {
+  const row = refund({ cash: 300 }, 'remote', 0, present ? { cash: pageCard } : undefined);
+  const result = await live(row, [terminal()]);
+  const z = await close(result, { cash: 9700, external: 500 });
+  expect(z.breakdowns.payment_methods).toEqual({ external: till, cash: { sales_minor: 0, refunds_minor: 300 } });
+});
+
+it('splits a page refund and drawer cash without the sale', async () => {
+  const result = await live(refund({ stripe: 200, cash: 100 }, 'remote', 0, pageMethods), [terminal()]);
+  const z = await close(result, { cash: 9900, external: 500 });
+  expect(z.breakdowns.payment_methods).toEqual({
+    external: till, cash: { sales_minor: 0, refunds_minor: 100 }, 'external:stripe': { ...refundOnly, refunds_minor: 200 },
+  });
+});
+
+it('leaves a store-only payment refund off the Z without a local page leg', async () => {
+  const result = await live(refund({}, 'remote', 300), [terminal()]);
+  const z = await close(result);
+  expect(z.breakdowns.payment_methods).toEqual({ external: till });
+  expect(z.period_refunds_total_minor).toBe(0);
+});
+
+it('counts external as a terminal refund without a page entry or local sale', async () => {
+  const result = await live(refund({ external: 300 }, 'remote'), [terminal()]);
+  const z = await close(result, { cash: 10000, external: 200 });
+  expect(z.breakdowns.payment_methods).toEqual({ external: { ...till, refunds_minor: 300 } });
+});
+
+it('uses the local page leg when the store reports a different name and drawer cash', async () => {
+  await partial(refund({ stripe: 300 }, 'store-page', 0, { stripe: { ...pageCard, name: 'Other', cash: true } }));
+});
+
+it('uses the store page method when the matching local order has only a till card', async () => {
+  const result = await live(refund({ external: 300 }, 'terminal', 0, { external: pageCard }), [terminal()]);
+  const z = await close(result);
+  expect(z.breakdowns.payment_methods).toEqual({ external: till, 'external:stripe': refundOnly });
+});
+
+it('counts a late page refund without its sale in the session that received the answer', async () => {
+  const row = late();
+  row.result!.pageMethods = pageMethods;
+  const result = await live(row, [terminal()]);
+  expect(result.current.terms?.pageTenders).toEqual({ 'external:stripe': { amountMinor: -300, count: 1, name } });
+  expect(result.current.terms?.sessionSalesMinor).toBe(500);
+  const z = await close(result);
+  expect(z.breakdowns.payment_methods).toEqual({ external: till });
+  expect(z.breakdowns.late_refunds).toEqual([expect.objectContaining({ by_method: { 'external:stripe': 300 }, amount_minor: 300 })]);
+  expect(z.period_refunds_total_minor).toBe(0);
+});
+
+it('combines keys for one stored page method and keeps the remaining tender and own payment', () => {
+  const methodId = 'x'.repeat(64);
+  const card = { ...pageCard, methodId };
+  const row = refund({ stripe: 100, external: 200, other: 50 }, 'remote', 75,
+    { stripe: card, external: { ...card, methodId: methodId + 'extra' } });
+  const split = splitPageRefunds([row], []);
+  expect(split.pageRefundRows).toEqual([{ refund_id: row.id, session_id: sessionId, late: false,
+    method_id: `external:${methodId}`, name, amountMinor: 300 }]);
+  expect(split.refunds[0].result?.byMethod).toEqual({ other: 50 });
+  expect(split.refunds[0].result?.ownPaymentMinor).toBe(75);
+});
+
+it('uses the method id for an empty stored page method name', () => {
+  const row = refund({ stripe: 300 }, 'remote', 0, { stripe: { ...pageCard, name: '' } });
+  expect(splitPageRefunds([row], []).pageRefundRows).toMatchObject([{ method_id: 'external:stripe', name: 'stripe', amountMinor: 300 }]);
+});
+
+it('returns the same refund for malformed stored page methods and entries', () => {
+  for (const stored of [
+    null, 'stripe', Object.assign([], pageMethods), Object.assign(new Date(), pageMethods), Object.create(pageMethods),
+    { stripe: null }, { stripe: Object.assign([], pageCard) }, { stripe: Object.assign(new Date(), pageCard) },
+    { stripe: { ...pageCard, methodId: 1 } }, { stripe: { ...pageCard, methodId: '' } },
+    { stripe: { ...pageCard, name: 1 } },
+    { stripe: { ...pageCard, cash: 'false' } }, { stripe: { methodId: 'stripe', name } },
+  ]) {
+    const row = refund({ stripe: 300 });
+    row.result!.pageMethods = stored;
+    const split = splitPageRefunds([row], []);
+    expect(split.refunds[0]).toBe(row);
+    expect(split.pageRefundRows).toEqual([]);
+  }
 });

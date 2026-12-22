@@ -5934,6 +5934,20 @@ interface OrderCreatePayload {
       total, which `found` would hold for good. Such a connector needs another comparison before it gets a read.
   - No schema change: the statuses are those of amendment 1.
 
+- **Amendment 7 (2026-12-22): a store says which refunded methods were paid on its own page.**
+  - A till without the order cannot tell a gateway key such as `external` from a till tender. A connector whose
+    store takes payments on its own page must send `OrderRefundResult.pageMethods` for every page payment it refunds.
+    Each entry uses the corresponding `byMethod` key and gives the gateway's `methodId`, its display `name` and
+    a boolean `cash` that is true when the money went into the till's drawer. Amounts stay in `byMethod`.
+    An empty `name` falls back to `methodId`.
+  - The `cash` key always means drawer cash. For each other key the till first looks for an exact local page leg
+    match, except for `external` when the order also has another card. Next it uses a valid `pageMethods` entry.
+    Otherwise it uses the first local page card if there is no other card outside the page, or keeps the key.
+    Page cash lowers drawer cash and other page refunds appear on the gateway's own Z line.
+  - A server must remove page methods from `byMethod` before calling `deriveSessionFigures` because that helper
+    treats every key as a till tender.
+  - No connector sends this field yet. TallyUI#3058 stays open until the WooCommerce refund write sends it.
+
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
 - **Date:** 2026-10-14 · **Status:** Accepted (front desk ruling, 2026-10-14) · **Amended by ADR-090:** decision 5,
@@ -8415,7 +8429,7 @@ interface OrderCreatePayload {
     or variance of any counted tender". WCPOS 2.0.11 answers such a refund with an allocation that names the payment's
     row id and its gateway id. `splitPageRefunds` moves the amount to the page leg with that gateway id. An `external`
     or unknown key moves only when the page payment is the order's one non-cash payment; beside a till card payment it
-    stays with the till. A refund in a later session is listed in that session's Z, as for other tenders.
+    stays with the till, unless the store names it as a page payment (ADR-080 amendment 7). A refund in a later session is listed in that session's Z, as for other tenders.
   - A refund handed out in cash is cash that left the drawer, so it lowers expected cash whatever the page took. A
     refund of page cash does too.
   - Opening count (Front desk, 21 Dec 2026, fifth ruling on PR 3): with cash held, the opening screen names the amount

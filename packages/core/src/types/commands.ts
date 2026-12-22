@@ -57,6 +57,9 @@ export type OrderRefundWire = Readonly<Record<string, unknown>> & { readonly [or
 export interface OrderRefundResult {
   totalMinor: number;
   byMethod: Record<string, number>;
+  /** Payments made on the store's own payment page, keyed by their byMethod key. cash is true when the money went into the till's drawer.
+   * Amounts stay in byMethod. An empty name falls back to methodId. Absent when the store sends none. */
+  pageMethods?: Record<string, { methodId: string; name: string; cash: boolean }>;
   /** #1914: the part of totalMinor refunded to a payment the store took itself (e.g. a web order paid online), outside every till tender. Never a byMethod key and never in drawer figures (expected per tender, refund totals); Σ byMethod + ownPaymentMinor = totalMinor. Absent when the store sends none. */
   ownPaymentMinor?: number;
   /** The platform refunds created, summing to totalMinor. Empty only for a stock-only return: totalMinor 0 and byMethod {} (ADR-080, #1330). */

@@ -22,7 +22,10 @@ export function splitPageRefunds(refunds: readonly PosRefund[], orders: readonly
     const payments = orders.filter((order) => [order.id, order.serverRefs?.orderId, order.storeOrderId]
       .some((id) => typeof id === 'string' && ids.includes(id))).flatMap((order) => order.payments);
     const page = payments.filter((leg) => leg.orderPayAttemptId !== undefined);
-    if (!page.length) return refund;
+    const methods = refund.result.pageMethods;
+    const hasMethods = typeof methods === 'object' && methods !== null &&
+      (Object.getPrototypeOf(methods) === Object.prototype || Object.getPrototypeOf(methods) === null);
+    if (!page.length && !hasMethods) return refund;
     // A reopened order carries the same page payment as earlier store money.
     const otherCard = payments.some((leg) => leg.method !== 'cash' && leg.orderPayAttemptId === undefined
       && (leg.storePaymentId === undefined || !page.some((p) => p.storePaymentId === leg.storePaymentId)));
@@ -33,9 +36,23 @@ export function splitPageRefunds(refunds: readonly PosRefund[], orders: readonly
     if (card && own) amounts.set(card, own);
     let movedCash = false;
     for (const [key, amount] of refundAmounts(refund)) {
-      const leg = key === 'cash' || (key === 'external' && otherCard) ? undefined
+      let leg = key === 'cash' || (key === 'external' && otherCard) ? undefined
         : page.find((p) => key === p.methodId || key === `${p.method}:${p.methodId}`
-          || (p.method === 'cash' && key === `external:${p.methodId}`)) ?? card;
+          || (p.method === 'cash' && key === `external:${p.methodId}`));
+      if (!leg && key !== 'cash' && hasMethods && Object.hasOwn(methods, key)) {
+        const entry = methods[key];
+        if (typeof entry === 'object' && entry !== null &&
+          (Object.getPrototypeOf(entry) === Object.prototype || Object.getPrototypeOf(entry) === null) &&
+          typeof entry.methodId === 'string' && entry.methodId.length && typeof entry.name === 'string' &&
+          typeof entry.cash === 'boolean') {
+          const methodId = entry.methodId.slice(0, 64);
+          leg = (!entry.cash ? [...page, ...amounts.keys()].find((p) => p.method !== 'cash' && p.methodId === methodId) : undefined) ?? {
+            id: key, orderPayAttemptId: refund.id, method: entry.cash ? 'cash' : 'external',
+            methodId, reference: entry.name || methodId, amountMinor: amount,
+          };
+        }
+      }
+      if (key !== 'cash') leg ??= card;
       if (leg && leg.method !== 'cash') {
         amounts.set(leg, (amounts.get(leg) ?? 0) + amount);
       } else {

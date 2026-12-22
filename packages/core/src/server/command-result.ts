@@ -75,6 +75,17 @@ export function parseCommandResult(value: unknown, orderCreateVersion?: number):
     if (refunds.reduce((sum, entry) => sum + entry.totalMinor, 0) !== refund.totalMinor) throw new CommandResultError('Invalid refund.refunds')
     result.refund = { totalMinor: refund.totalMinor as number, byMethod,
       ...(ownPaymentMinor !== undefined ? { ownPaymentMinor: ownPaymentMinor as number } : {}), refunds }
+    if (refund.pageMethods !== undefined) {
+      if (!object(refund.pageMethods)) throw new CommandResultError('Invalid refund.pageMethods')
+      result.refund.pageMethods = Object.fromEntries(Object.entries(refund.pageMethods as Record<string, unknown>).map(([key, value]) => {
+        if (!Object.hasOwn(byMethod, key) || !object(value)) throw new CommandResultError(`Invalid refund.pageMethods.${key}`)
+        const { methodId, name, cash } = value as Record<string, unknown>
+        if (typeof methodId !== 'string' || !methodId.length || typeof name !== 'string' || typeof cash !== 'boolean') {
+          throw new CommandResultError(`Invalid refund.pageMethods.${key}`)
+        }
+        return [key, { methodId, name: name || methodId, cash }]
+      }))
+    }
   }
   if (input.reopen !== undefined) {
     if (!object(input.reopen)) throw new CommandResultError('Invalid reopen')
