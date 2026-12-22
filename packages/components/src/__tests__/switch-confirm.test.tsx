@@ -6,7 +6,8 @@ import { PortalHost } from '@tallyui/primitives';
 import { switchWarnings, type HandoverSlipData, type SwitchKind } from '@tallyui/pos';
 import { HandoverSlip } from '../register/handover-slip';
 import { SwitchConfirm, type SwitchConfirmProps } from '../register/switch-confirm';
-import { renderedProp } from './fiber';
+import { Text } from '../ui/text';
+import { ownClassName, renderedProp } from './fiber';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -173,4 +174,111 @@ it('F6: Cancel is outline in the footer, ghost in the stack', () => {
   cleanup();
   show({ kind: 'register', warnings: warn('register') });
   expect(renderedProp(screen.getByTestId('switch-confirm-cancel'), 'variant')).toBe('ghost');
+});
+
+it.each([
+  ['F7: footer uses a compact panel and 44 px buttons', { layout: 'footer' }, 'h-11', 'min-h-14', true],
+  ['F8: no layout keeps the default panel and stacked button sizes', {}, 'min-h-14', 'h-11', false],
+] as const)('%s', (_, layoutProps, height, excludedHeight, compact) => {
+  for (const props of [
+    { kind: 'cashier', onPrintHandover: vi.fn(), warnings: warn('cashier') },
+    { kind: 'signOut', onCloseRegister: vi.fn(), warnings: warn('signOut', 0, { open: true }) },
+  ] as const) {
+    show({ ...props, ...layoutProps });
+    const panel = ownClassName(screen.getByTestId('switch-confirm')).split(/\s+/);
+    expect(panel.includes('max-w-[420px]')).toBe(compact);
+    expect(panel.includes('p-4')).toBe(compact);
+    for (const id of ['confirm', 'cancel', props.kind === 'cashier' ? 'handover' : 'close-register']) {
+      const classes = screen.getByTestId(`switch-confirm-${id}`).getAttribute('data-class')?.split(/\s+/);
+      expect(classes).toContain(height);
+      expect(classes).not.toContain(excludedHeight);
+    }
+    cleanup();
+  }
+});
+
+it('E1: the cashier print alert sits outside the body, between it and the footer', () => {
+  show({ kind: 'cashier', warnings: warn('cashier'), layout: 'footer', onPrintHandover: vi.fn(), handoverPrintError: 'Printer offline' });
+  const body = screen.getByTestId('switch-confirm-body');
+  const error = screen.getByTestId('switch-confirm-handover-error');
+  const footer = screen.getByTestId('switch-confirm-footer');
+  expect(error).toBe(screen.getByRole('alert'));
+  expect(error.textContent).toBe('Printer offline');
+  expect(body.contains(error)).toBe(false);
+  expect(body.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(error.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('E2: the default stack shows the cashier print alert inside the body before confirm', () => {
+  show({ kind: 'cashier', warnings: warn('cashier'), onPrintHandover: vi.fn(), handoverPrintError: 'Printer offline' });
+  const error = screen.getByTestId('switch-confirm-handover-error');
+  const confirm = screen.getByTestId('switch-confirm-confirm');
+  expect(error).toBe(screen.getByRole('alert'));
+  expect(error.textContent).toBe('Printer offline');
+  expect(screen.getByTestId('switch-confirm-body').contains(error)).toBe(true);
+  expect(error.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('E3: an empty or absent print error shows no alert', () => {
+  for (const props of [{ handoverPrintError: '' }, {}]) {
+    show({ kind: 'cashier', warnings: warn('cashier'), onPrintHandover: vi.fn(), ...props });
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+  }
+});
+
+it('E4: register switches and sign-outs ignore the print error', () => {
+  for (const kind of ['register', 'signOut'] as const) {
+    show({ kind, warnings: warn(kind), onPrintHandover: vi.fn(), handoverPrintError: 'Printer offline' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+  }
+});
+
+it('E5: with the print alert visible, print, confirm and Cancel still call their handlers once', () => {
+  const onPrintHandover = vi.fn();
+  const { onConfirm, onCancel } = show({ kind: 'cashier', warnings: warn('cashier'), onPrintHandover, handoverPrintError: 'Printer offline' });
+  expect(screen.getByRole('alert').textContent).toBe('Printer offline');
+  fireEvent.click(screen.getByTestId('switch-confirm-handover'));
+  fireEvent.click(screen.getByTestId('switch-confirm-confirm'));
+  fireEvent.click(screen.getByTestId('switch-confirm-cancel'));
+  expect(onPrintHandover).toHaveBeenCalledOnce();
+  expect(onConfirm).toHaveBeenCalledOnce();
+  expect(onCancel).toHaveBeenCalledOnce();
+});
+
+it('S1: the cashier summary sits inside the body between the description and warnings', () => {
+  show({ kind: 'cashier', warnings: warn('cashier', 1), summary: <Text testID="tiles">Sales today</Text> });
+  const description = screen.getByTestId('switch-confirm-description');
+  const summary = screen.getByTestId('switch-confirm-summary');
+  const warnings = screen.getByTestId('switch-confirm-warnings');
+  expect(screen.getByTestId('switch-confirm-body').contains(summary)).toBe(true);
+  expect(summary.contains(screen.getByTestId('tiles'))).toBe(true);
+  expect(description.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(summary.compareDocumentPosition(warnings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('S2: the summary alone draws the footer layout body on sign-out', () => {
+  show({ kind: 'signOut', warnings: warn('signOut'), layout: 'footer', summary: <Text testID="tiles">Sales today</Text> });
+  const summary = screen.getByTestId('switch-confirm-summary');
+  expect(screen.getByTestId('switch-confirm-body').contains(summary)).toBe(true);
+  expect(summary.contains(screen.getByTestId('tiles'))).toBe(true);
+});
+
+it('S3: an empty summary draws neither a body nor a summary box on sign-out with a footer', () => {
+  for (const summary of [null, false, 0, '']) {
+    show({ kind: 'signOut', warnings: warn('signOut'), layout: 'footer', summary });
+    expect(screen.queryByTestId('switch-confirm-body')).toBeNull();
+    expect(screen.queryByTestId('switch-confirm-summary')).toBeNull();
+    cleanup();
+  }
+});
+
+it('S4: both layouts omit the summary and print error when neither is supplied', () => {
+  for (const layout of ['stack', 'footer'] as const) {
+    show({ kind: 'cashier', warnings: warn('cashier'), layout, onPrintHandover: vi.fn() });
+    expect(screen.queryByTestId('switch-confirm-summary')).toBeNull();
+    expect(screen.queryByTestId('switch-confirm-handover-error')).toBeNull();
+    cleanup();
+  }
 });

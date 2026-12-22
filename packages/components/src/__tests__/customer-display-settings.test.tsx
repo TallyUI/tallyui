@@ -53,6 +53,18 @@ const value = (id: string) => (screen.getByTestId(id) as HTMLInputElement).value
 const twoClaims = () => codePhase([claim('k1', 'Counter', '4821'), claim('k2', 'Window', '9034')]);
 
 describe('CustomerDisplaySettings', () => {
+  it('Pair line D1', () => {
+    show();
+    const line = screen.getByText('Open the display page on another device, then enter a pairing code.');
+    expect(line.compareDocumentPosition(screen.getByTestId('pairing-start')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('Pair line D2', () => {
+    show({ phase: codePhase() });
+    expect(text('pairing-code')).toBe('482913');
+    expect(screen.getByText('Open the display page on another device, then enter a pairing code.')).toBeTruthy();
+  });
+
   it('draws no display-page block without displayPageSlot', () => {
     show();
     expect(screen.queryByTestId('customer-display-page')).toBeNull();

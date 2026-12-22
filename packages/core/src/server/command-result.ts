@@ -75,6 +75,24 @@ export function parseCommandResult(value: unknown, orderCreateVersion?: number):
     if (refunds.reduce((sum, entry) => sum + entry.totalMinor, 0) !== refund.totalMinor) throw new CommandResultError('Invalid refund.refunds')
     result.refund = { totalMinor: refund.totalMinor as number, byMethod,
       ...(ownPaymentMinor !== undefined ? { ownPaymentMinor: ownPaymentMinor as number } : {}), refunds }
+    if (Object.hasOwn(refund, 'owed')) {
+      let total = result.refund.totalMinor
+      if (!Array.isArray(refund.owed) || !refund.owed.length || !total || result.refund.ownPaymentMinor) {
+        throw new CommandResultError('Invalid refund.owed')
+      }
+      result.refund.owed = Array.from(refund.owed, (value: unknown) => {
+        if (!object(value)) throw new CommandResultError('Invalid refund.owed')
+        const { paymentId, methodId, totalMinor, message } = value as Record<string, unknown>
+        if (typeof paymentId !== 'string' || !paymentId.length || typeof methodId !== 'string' || !methodId.length
+          || typeof totalMinor !== 'number' || !Number.isSafeInteger(totalMinor) || totalMinor <= 0
+          || (Object.hasOwn(value as object, 'message') && typeof message !== 'string')) {
+          throw new CommandResultError('Invalid refund.owed')
+        }
+        total += totalMinor
+        if (!Number.isSafeInteger(total)) throw new CommandResultError('Invalid refund.owed')
+        return { paymentId, methodId, totalMinor, ...(typeof message === 'string' ? { message } : {}) }
+      })
+    }
     if (refund.pageMethods !== undefined) {
       if (!object(refund.pageMethods)) throw new CommandResultError('Invalid refund.pageMethods')
       result.refund.pageMethods = Object.fromEntries(Object.entries(refund.pageMethods as Record<string, unknown>).map(([key, value]) => {

@@ -236,7 +236,9 @@ it.each(['payment_in_motion', 'order_pay_pushed'])('a pushed row waiting for the
   await outbox.flush();
   expect(settlePushed).toHaveBeenCalledTimes(1);
   expect(pushedSettled).not.toHaveBeenCalled();
-  expect(await stored(a)).toStrictEqual(before);
+  const { serverFailures, _rev, _meta, ...row } = await stored(a);
+  expect({ ...row, _rev: before._rev, _meta: before._meta }).toStrictEqual(before);
+  expect(serverFailures).toStrictEqual({ since: epoch, reason, isolated: false });
   expect(batches()).toEqual([[b.commandId], [c.commandId]]);
   expect(await state()).toMatchObject({ pending: 1, sending: false, lastRetryReason: reason, nextAttemptAt: epoch + 1000 });
 });
@@ -284,7 +286,9 @@ it('the link clears only after the row has left pending', async () => {
   expect(seen.filter(([id]) => id === a.id)).toHaveLength(2);
   expect(seen.some(([id]) => id === b.id)).toBe(false);
   expect(await stored(a)).toStrictEqual(written);
-  expect(await Promise.all([b, c].map(stored))).toStrictEqual(before);
+  const { serverFailures, _rev, _meta, ...row } = await stored(b);
+  expect([{ ...row, _rev: before[0]._rev, _meta: before[0]._meta }, await stored(c)]).toStrictEqual(before);
+  expect(serverFailures).toStrictEqual({ since: epoch, reason: retry.reason, isolated: false });
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -347,4 +351,251 @@ it('held sales go out once the journal opens', async () => {
   expect(opens).toBe(2);
   expect(batches()).toEqual([[b.commandId, c.commandId]]);
   expect((await state()).pending).toBe(0);
+});
+
+const minute = 60_000;
+const locked = { ...retry, reason: 'wcpos_payment_locked', displayId: '#804' };
+const offline = { ...retry, reason: 'network' };
+const local = { ...retry, reason: 'order_pay_link', local: true } as const;
+
+it('Pushed clock P1 flags a payment lock after 15 minutes under the same command', async () => {
+  await collection.insert(a);
+  const { outbox, settlePushed, send, state } = setup();
+  settlePushed.mockResolvedValue(locked);
+  await outbox.flush();
+  vi.setSystemTime(epoch + 15 * minute - 1);
+  await outbox.flush();
+  expect((await state()).stuck).toBeUndefined();
+  vi.setSystemTime(epoch + 15 * minute);
+  await outbox.flush();
+  expect((await state()).stuck?.orders).toStrictEqual([{ commandId: a.commandId, since: epoch, firstFailedAt: epoch,
+    reason: 'wcpos_payment_locked', pushed: { displayId: '#804' } }]);
+  expect(await stored(a)).toMatchObject({ commandId: a.commandId, syncStatus: 'pending' });
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('Pushed clock P2 keeps the first failure and reports the latest reason when payment is in motion', async () => {
+  await collection.insert(a);
+  const { outbox, settlePushed, send, state } = setup();
+  settlePushed.mockResolvedValueOnce(locked).mockResolvedValue({ ...retry, displayId: '#804' });
+  await outbox.flush();
+  vi.setSystemTime(epoch + 15 * minute - 1);
+  await outbox.flush();
+  expect((await state()).stuck).toBeUndefined();
+  vi.setSystemTime(epoch + 15 * minute);
+  await outbox.flush();
+  expect((await state()).stuck?.orders).toStrictEqual([{ commandId: a.commandId, since: epoch, firstFailedAt: epoch,
+    reason: 'payment_in_motion', pushed: { displayId: '#804' } }]);
+  expect(await stored(a)).toMatchObject({ commandId: a.commandId, syncStatus: 'pending' });
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('Pushed clock P3 flags a local link failure after 15 minutes', async () => {
+  await collection.insert(a);
+  const { outbox, settlePushed, state } = setup();
+  settlePushed.mockResolvedValue(local);
+  await outbox.flush();
+  vi.setSystemTime(epoch + 15 * minute);
+  await outbox.flush();
+  expect((await state()).stuck?.orders).toStrictEqual([{ commandId: a.commandId, since: epoch, firstFailedAt: epoch,
+    reason: 'order_pay_link', pushed: {} }]);
+});
+
+it('Pushed clock P4 reports a pushed sale alongside an isolated sale with its own reason', async () => {
+  await collection.bulkInsert([a, b, c]);
+  const { outbox, send, settlePushed, state } = setup([a.id], { isolateAfterAttempts: 1 });
+  settlePushed.mockResolvedValue(locked);
+  send.mockImplementation(async (batch, ...rest) => batch.some(command => command.id === b.commandId)
+    ? { kind: 'retry', reason: 'status_503' } : accepted(batch, ...rest));
+  for (let i = 0; i < 3; i++) await outbox.flush();
+  vi.setSystemTime(epoch + 15 * minute);
+  await outbox.flush();
+  expect((await stored(b)).serverFailures?.isolated).toBe(true);
+  expect((await state()).stuck?.orders).toStrictEqual([
+    { commandId: a.commandId, since: epoch, firstFailedAt: epoch, reason: locked.reason, pushed: { displayId: '#804' } },
+    { commandId: b.commandId, since: epoch, firstFailedAt: epoch, reason: 'status_503' },
+  ]);
+});
+
+it('Pushed clock P5 stores no failure for 20 minutes of network retries', async () => {
+  await collection.insert(a);
+  const { outbox, settlePushed, state } = setup();
+  settlePushed.mockResolvedValue(offline);
+  await outbox.flush();
+  await vi.advanceTimersByTimeAsync(20 * minute);
+  expect(settlePushed.mock.calls.length).toBeGreaterThan(1);
+  expect((await state()).stuck).toBeUndefined();
+  expect((await stored(a)).serverFailures).toBeUndefined();
+});
+
+it('Pushed clock P6 leaves a 20 minute network gap out of 15 answered minutes', async () => {
+  await collection.insert(a);
+  const { outbox, settlePushed, state } = setup();
+  await outbox.flush();
+  vi.setSystemTime(epoch + 10 * minute);
+  settlePushed.mockResolvedValue(offline);
+  await outbox.flush();
+  await vi.advanceTimersByTimeAsync(20 * minute);
+  settlePushed.mockResolvedValue(locked);
+  await outbox.flush();
+  expect((await state()).stuck).toBeUndefined();
+  vi.setSystemTime(epoch + 35 * minute - 1);
+  await outbox.flush();
+  expect((await state()).stuck).toBeUndefined();
+  vi.setSystemTime(epoch + 35 * minute);
+  await outbox.flush();
+  expect((await state()).stuck?.orders).toStrictEqual([{ commandId: a.commandId, since: epoch + 20 * minute,
+    firstFailedAt: epoch, reason: locked.reason, pushed: { displayId: '#804' } }]);
+});
+
+it('Pushed clock P7 a local failure resumes only its own paused clock', async () => {
+  await collection.bulkInsert([a, b]);
+  const { outbox, settlePushed, state } = setup([a.id, b.id]);
+  await outbox.flush();
+  vi.setSystemTime(epoch + 10 * minute);
+  settlePushed.mockResolvedValue(offline);
+  await outbox.flush();
+  vi.setSystemTime(epoch + 30 * minute);
+  settlePushed.mockImplementation(async row => row.id === a.id ? offline : local);
+  await outbox.flush();
+  expect((await state()).stuck).toBeUndefined();
+  vi.setSystemTime(epoch + 35 * minute);
+  await outbox.flush();
+  expect((await state()).stuck?.orders).toStrictEqual([{ commandId: b.commandId, since: epoch + 20 * minute,
+    firstFailedAt: epoch, reason: local.reason, pushed: {} }]);
+});
+
+it('Pushed clock P8 restores a stuck sale before the first settle supplies its store number', async () => {
+  await collection.insert(a);
+  const first = setup();
+  first.settlePushed.mockResolvedValue(locked);
+  await first.outbox.flush();
+  vi.setSystemTime(epoch + 16 * minute);
+  await first.outbox.flush();
+  first.outbox.stop();
+  expect((await stored(a)).serverFailures).toStrictEqual({ since: epoch, reason: locked.reason, isolated: false });
+  const { outbox, settlePushed, state } = setup();
+  let restored;
+  settlePushed.mockImplementationOnce(async () => {
+    restored = (await state()).stuck?.orders;
+    return locked;
+  });
+  await outbox.flush();
+  const entry = { commandId: a.commandId, since: epoch, reason: locked.reason };
+  expect(restored).toStrictEqual([entry]);
+  expect((await state()).stuck?.orders).toStrictEqual([{ ...entry, pushed: { displayId: '#804' } }]);
+});
+
+it('Pushed clock P9 applying a flagged sale clears its entry and stored failure', async () => {
+  await collection.insert(a);
+  const { outbox, settlePushed, state } = setup();
+  await outbox.flush();
+  vi.setSystemTime(epoch + 15 * minute);
+  await outbox.flush();
+  expect((await state()).stuck?.commandIds).toEqual([a.commandId]);
+  expect((await stored(a)).serverFailures).toBeDefined();
+  settlePushed.mockResolvedValue(applied);
+  await outbox.flush();
+  expect((await state()).stuck).toBeUndefined();
+  expect((await stored(a)).serverFailures).toBeUndefined();
+  expect((await stored(a)).syncStatus).toBe('applied');
+});
+
+it('Pushed clock P10 flags repeated settlePushed rejections after 15 minutes', async () => {
+  await collection.insert(a);
+  const { outbox, settlePushed, state } = setup();
+  settlePushed.mockRejectedValue(new Error('boom'));
+  await outbox.flush();
+  vi.setSystemTime(epoch + 15 * minute);
+  await outbox.flush();
+  expect((await state()).stuck?.orders).toStrictEqual([{ commandId: a.commandId, since: epoch, firstFailedAt: epoch,
+    reason: 'order_pay_pushed', pushed: {} }]);
+});
+
+it('Pushed clock P11 a new sale is sent and applied while the pushed sale stays flagged', async () => {
+  await collection.insert(a);
+  const { outbox, batches, state } = setup([a.id], { initialBackoffMs: minute });
+  outbox.start();
+  await vi.advanceTimersByTimeAsync(15 * minute);
+  expect((await state()).stuck?.commandIds).toEqual([a.commandId]);
+  await collection.insert(b);
+  await new Promise(resolve => setImmediate(resolve));
+  expect(batches()).toEqual([[b.commandId]]);
+  expect((await stored(b)).syncStatus).toBe('applied');
+  expect((await state()).stuck?.commandIds).toEqual([a.commandId]);
+});
+
+it('Pushed clock P12 flags only the local failure in either order alongside a network failure', async () => {
+  const { other } = await db.addCollections({ other: posOrderCollection() });
+  for (const [rows, localOrder] of [[collection, a], [other, b]] as const) {
+    const start = Date.now();
+    await rows.bulkInsert([a, b]);
+    const { outbox, settlePushed, state } = setup([a.id, b.id], { collection: rows });
+    settlePushed.mockImplementation(async row => row.id === localOrder.id ? local : offline);
+    await outbox.flush();
+    vi.setSystemTime(start + 15 * minute - 1);
+    await outbox.flush();
+    expect((await state()).stuck).toBeUndefined();
+    vi.setSystemTime(start + 15 * minute);
+    await outbox.flush();
+    expect((await state()).stuck?.orders).toStrictEqual([{ commandId: localOrder.commandId, since: start,
+      firstFailedAt: start, reason: local.reason, pushed: {} }]);
+    outbox.stop();
+  }
+});
+
+it('Pushed clock P13 flags the older payment lock despite the younger network failure', async () => {
+  await collection.bulkInsert([a, b]);
+  const { outbox, settlePushed, state } = setup([a.id, b.id]);
+  settlePushed.mockImplementation(async row => row.id === a.id ? locked : offline);
+  await outbox.flush();
+  vi.setSystemTime(epoch + 15 * minute - 1);
+  await outbox.flush();
+  expect((await state()).stuck).toBeUndefined();
+  vi.setSystemTime(epoch + 15 * minute);
+  await outbox.flush();
+  expect((await state()).stuck?.orders).toStrictEqual([{ commandId: a.commandId, since: epoch, firstFailedAt: epoch,
+    reason: locked.reason, pushed: { displayId: '#804' } }]);
+});
+
+it('Pushed clock P14 sends a sale inserted while storing the pushed sale’s serverFailures', async () => {
+  const doc = await collection.insert(a);
+  const { outbox, batches } = setup();
+  const modify = doc.incrementalModify.bind(doc);
+  const write = vi.spyOn(doc, 'incrementalModify').mockImplementationOnce(async modifier => {
+    await collection.insert(b);
+    return modify(modifier);
+  });
+  outbox.start();
+  await new Promise(resolve => setImmediate(resolve));
+  expect(write).toHaveBeenCalledTimes(1);
+  expect((await stored(a)).serverFailures).toStrictEqual({ since: epoch, reason: retry.reason, isolated: false });
+  expect(batches()).toEqual([[b.commandId]]);
+  expect((await stored(b)).syncStatus).toBe('applied');
+});
+
+it('Pushed clock P15 retries payment in motion on the timer while the ordinary batch is refused', async () => {
+  await collection.bulkInsert([a, b]);
+  const { outbox, send, settlePushed, state } = setup([a.id], { initialBackoffMs: minute });
+  const refused = { status: 413, reason: 'Too large' };
+  send.mockResolvedValue({ kind: 'refused', ...refused });
+  await outbox.flush();
+  expect(await state()).toMatchObject({ refused, lastRetryReason: 'refused', nextAttemptAt: epoch + minute });
+  await vi.advanceTimersByTimeAsync(15 * minute - 1);
+  expect((await state()).stuck).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(settlePushed.mock.calls.length).toBeGreaterThan(1);
+  expect((await state()).stuck?.orders).toStrictEqual([{ commandId: a.commandId, since: epoch, firstFailedAt: epoch,
+    reason: retry.reason, pushed: {} }]);
+});
+
+it('Pushed clock P16 parks a refused ordinary batch when no pushed sale waits', async () => {
+  await collection.insert(b);
+  const { outbox, send, state } = setup([]);
+  const refused = { status: 413, reason: 'Too large' };
+  send.mockResolvedValue({ kind: 'refused', ...refused });
+  await outbox.flush();
+  expect(await state()).toMatchObject({ refused, lastRetryReason: 'refused', nextAttemptAt: undefined });
+  await vi.advanceTimersByTimeAsync(15 * minute);
+  expect(send).toHaveBeenCalledTimes(1);
 });
