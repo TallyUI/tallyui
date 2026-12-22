@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { RefundForm } from '../order/refund-form';
+import { MovementSheet } from '../register/movement-sheet';
 import { OpenRegisterCard } from '../register/open-register-card';
-import { createRegisterDb, RegisterHarness, seedHeldCash, type RegisterDb } from './register-harness';
+import { createRegisterDb, RegisterHarness, seedHeldCash, seedSession, type RegisterDb } from './register-harness';
 
 let now = 0;
 vi.mock('../lib/clock', () => ({ monotonicNow: () => now }));
@@ -113,6 +114,80 @@ describe('confirming a refund', () => {
     expect(press(button, ' ', true)).toBe(true);
     expect(press(button, 'Escape', true)).toBe(true);
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('recording a cash movement', () => {
+  let db: RegisterDb;
+  const recordMovement = vi.fn();
+  const onDone = vi.fn();
+  const button = () => screen.getByTestId('movement-confirm');
+  const armed = () => screen.queryByTestId('movement-overdraw-armed');
+  const movements = () => db.cash_movements.find().exec();
+
+  const payOut = async (amount: string) => {
+    render(
+      <RegisterHarness db={db}>
+        {(register) => register.session && (
+          <MovementSheet inline type="paid_out" currency="EUR" onDone={onDone} onOpenChange={vi.fn()}
+            register={{ ...register, actions: { ...register.actions, recordMovement: (input) => {
+              recordMovement(input);
+              return register.actions.recordMovement(input);
+            } } }} />
+        )}
+      </RegisterHarness>,
+    );
+    fireEvent.change(await screen.findByTestId('movement-amount'), { target: { value: amount } });
+    fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Bank' } });
+  };
+  const expectRecordedOnce = async (amountMinor: number) => {
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.any(String), 'paid_out', amountMinor));
+    expect(recordMovement).toHaveBeenCalledTimes(1);
+    expect((await movements()).map((row) => row.amountMinor)).toEqual([amountMinor]);
+  };
+
+  beforeEach(async () => {
+    recordMovement.mockClear();
+    onDone.mockClear();
+    db = await createRegisterDb();
+    await seedSession(db, 50000);
+  });
+  afterEach(async () => {
+    cleanup();
+    await db.remove();
+  });
+
+  it('M1, M2 and M3 arm on Enter, ignore held Enter and record once on fresh Enter', async () => {
+    await payOut('800');
+    expect(armed()).toBeNull();
+    expect(press(button(), 'Enter')).toBe(true);
+    expect(armed()).not.toBeNull();
+    expect(recordMovement).not.toHaveBeenCalled();
+
+    expect(press(button(), 'Enter', true)).toBe(false);
+    expect(recordMovement).not.toHaveBeenCalled();
+    expect(armed()).not.toBeNull();
+    expect(await movements()).toHaveLength(0);
+
+    expect(press(button(), 'Enter')).toBe(true);
+    await expectRecordedOnce(80000);
+  });
+
+  it('M4 and M5 ignore held Enter without an overdraw and record once on fresh Enter', async () => {
+    await payOut('100');
+    expect(press(button(), 'Enter', true)).toBe(false);
+    expect(recordMovement).not.toHaveBeenCalled();
+    expect(await movements()).toHaveLength(0);
+
+    expect(press(button(), 'Enter')).toBe(true);
+    await expectRecordedOnce(10000);
+  });
+
+  it('M6 leaves repeated Space and Escape alone on the movement button', async () => {
+    await payOut('100');
+    expect(press(button(), ' ', true)).toBe(true);
+    expect(press(button(), 'Escape', true)).toBe(true);
+    expect(recordMovement).not.toHaveBeenCalled();
   });
 });
 

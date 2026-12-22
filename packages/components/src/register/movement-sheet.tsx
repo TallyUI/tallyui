@@ -9,6 +9,7 @@ import { useT } from '../i18n';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
+import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { readMoneyText } from '../lib/money-input';
 import { useIsPhone } from '../lib/use-is-phone';
 import { Button } from '../ui/button';
@@ -268,7 +269,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
     </>
   );
   const confirmButton = (
-    <Button testID="movement-confirm" size="lg" disabled={!!invalid || busy} onPress={confirm}>
+    <Button testID="movement-confirm" size="lg" disabled={!!invalid || busy} onPress={confirm} {...ignoreHeldEnterProps()}>
       <Text>{busy ? t('movement_sheet.recording') : verb}</Text>
     </Button>
   );
