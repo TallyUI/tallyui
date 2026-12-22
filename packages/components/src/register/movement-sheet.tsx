@@ -174,11 +174,12 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
       setBusy(false);
     }
   };
-  const tiles = [...chips, { key: 'other', label: t('movement_sheet.other') }].map(({ key, label }) => {
-    const other = key === 'other';
+  const tiles = [...chips, { key: 'other', label: t('movement_sheet.other') }].map(({ key, label }, index) => {
+    const other = index === chips.length;
+    const testId = !other && key === 'other' ? 'host-other' : key.replace(/_/g, '-');
     const on = !other && reason === label;
     return (
-      <Pressable key={key} testID={`movement-reason-${key.replace(/_/g, '-')}`} role="button"
+      <Pressable key={`${key}-${index}`} testID={`movement-reason-${testId}`} role="button"
         aria-pressed={other ? undefined : on}
         onPress={() => {
           setReason(on || other ? '' : label);
