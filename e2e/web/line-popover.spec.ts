@@ -15,6 +15,21 @@ async function expectSameBox(locator: Locator, before: { x: number; y: number; w
 test.describe('Line price keypad over the till', () => {
   const SUBPIXEL = 1; // onLayout heights are whole pixels, boundingBox() is fractional
 
+  test('opening Shirt by keyboard closes Mug so only Shirt receives the digit', async ({ page }) => {
+    await page.goto('/pos/sale-charges?editor=popover');
+    await page.getByRole('button', { name: 'Add Mug' }).click();
+    await page.getByRole('button', { name: 'Add Shirt' }).click();
+    await page.getByRole('button', { name: 'Edit price of Mug' }).click();
+    await expect(page.getByRole('dialog', { name: 'Price for Mug' })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit price of Shirt' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'Price for Shirt' })).toBeVisible();
+    await page.keyboard.type('3');
+    const popover = page.getByTestId('price-popover');
+    await expect(popover).toHaveCount(1);
+    await expect(popover.getByTestId('price-popover-value')).toHaveText('3');
+  });
+
   test('opens beside the line at 1280x720 with the till left in place, and applies a quick discount', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto('/pos/sale-charges?editor=popover');

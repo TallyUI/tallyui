@@ -29,6 +29,8 @@ const stepCell = `h-12 flex-1 items-center justify-center px-0 web:hover:bg-acce
 // In v2's quantity-keypad/index.tsx, sizeFor steps down after five characters.
 const qtySize = (display: string) => (display.length <= 5 ? 'text-base' : 'text-xs');
 
+let closeOpenPopover: (() => void) | null = null;
+
 export interface LinePopoverProps {
   /** `quantity` takes whole numbers only, with no decimal key (decimal quantities need an ADR first, TallyUI#486). */
   kind: 'quantity' | 'price';
@@ -97,13 +99,25 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   const discard = useRef(false);
 
   const openChange = (next: boolean) => {
-    if (next) { setEntry({ buffer: '' }); setError(null); discard.current = false; }
-    else if (close && !discard.current && typeof draft === 'number' && draft !== value) {
+    if (next) {
+      if (closeOpenPopover !== closeForAnother) closeOpenPopover?.();
+      closeOpenPopover = closeForAnother;
+      setEntry({ buffer: '' }); setError(null); discard.current = false;
+    } else if (close && !discard.current && typeof draft === 'number' && draft !== value) {
       const refused = onApply(draft);
       if (refused) onCloseRefused?.(refused);
     }
     setOpen(next);
   };
+  const latestOpenChange = useRef(openChange);
+  latestOpenChange.current = openChange;
+  const closeForAnother = useRef(() => latestOpenChange.current(false)).current;
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      if (closeOpenPopover === closeForAnother) closeOpenPopover = null;
+    };
+  }, [open, closeForAnother]);
   const press = (name: string) => {
     setEntry((now) => ({ buffer: typeDecimal(now.percent === undefined ? now.buffer : '', name, places) }));
     setError(null);
@@ -251,13 +265,14 @@ function useKeys(panel: RefObject<View | null>, onKey: (key: string) => void, ac
   latest.current = onKey;
   useEffect(() => {
     if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const owner = closeOpenPopover;
     const previous = document.activeElement as HTMLElement | null;
     (panel.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     const onKeyDown = (event: KeyboardEvent) => latest.current(event.key);
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      previous?.focus?.();
+      if (!closeOpenPopover || closeOpenPopover === owner) previous?.focus?.();
     };
   }, [panel, active]);
   // A first open that settles to grow up remounts the stepper row (now last), dropping the focus the effect above gave it.
