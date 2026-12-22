@@ -278,6 +278,27 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
   const data = receiptTemplateData(receipt, { formatDate });
   const template = DEFAULT_RECEIPT_TEMPLATES['58mm'];
 
+  it.each([
+    ['K1/K2: SKU after options', 'ESP', ['  SKU: ESP']],
+    ['K3: no SKU or blank line', '', []],
+  ] as const)('%s before the amount on both thermal paths and widths', (_, sku, skuLines) => {
+    const item = { ...receipt.lineItems[0]!, name: 'Espresso', attributes: { Size: 'Large' }, sku };
+    const sale = { ...receipt, lineItems: [item] };
+    for (const [paper, columns] of [['58mm', 32], ['80mm', 48]] as const) {
+      for (const bytes of [
+        encodeThermalTemplate(DEFAULT_RECEIPT_TEMPLATES[paper], receiptTemplateData(sale, { formatDate })),
+        encodeEscPos(sale, { columns, formatDate }),
+      ]) {
+        const lines = strip(bytes);
+        const start = lines.indexOf('Espresso');
+        const amount = 'EUR 19.04';
+        expect(lines.slice(start, start + 3 + skuLines.length)).toEqual([
+          'Espresso', '  Size: Large', ...skuLines, '  2 x EUR 9.52'.padEnd(columns - amount.length) + amount,
+        ]);
+      }
+    }
+  });
+
   it("T5: both ESC/POS paths print the customer's tax IDs after the customer", () => {
     const gb = { type: 'gb_vat', value: 'GB123456789' };
     const sale = { ...receipt, header: { ...receipt.header, customer: 'Alice', customerTaxIds: [{ ...gb, label: 'VAT No.' }] } };

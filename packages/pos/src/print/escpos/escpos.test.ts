@@ -89,6 +89,7 @@ describe('encodeEscPos', () => {
       'Date' + sp(columns - 20) + '2026-11-10 09:30' + LF,
       '-'.repeat(columns) + LF,
       'Tea' + LF,
+      '  SKU: TEA' + LF,
       '  2 x £1.50' + sp(columns - 16) + '£3.00' + LF,
       '-'.repeat(columns) + LF,
       'Subtotal' + sp(columns - 13) + '£3.00' + LF,
@@ -117,6 +118,14 @@ describe('encodeEscPos', () => {
     const lines = textLines(bytes(reopened, 32));
     expect(lines).toContain(`Refund due${sp(17)}${String.fromCharCode(0x9c)}8.00`);
     expect(lines.some((line) => line.startsWith('Change'))).toBe(false);
+  });
+
+  it('K4: wraps all 40 SKU characters within 32 columns and indents each part', () => {
+    const sku = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-XYZ';
+    const item = { ...receipt().lineItems[0]!, sku };
+    const lines = textLines(bytes(receipt({ lineItems: [item] }), 32));
+    const start = lines.indexOf('Tea') + 1;
+    expect(lines.slice(start, start + 3)).toEqual(['  SKU:', '  ' + sku.slice(0, 30), '  ' + sku.slice(30)]);
   });
 
   it('wraps names at the column boundary and keeps the amount on the last line', () => {
