@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { PrinterProfile } from '@tallyui/pos';
@@ -363,6 +363,8 @@ describe('PrinterForm autosave', () => {
     update({}, 'visible');
     expect(screen.getByTestId('printer-form-close').getAttribute('aria-disabled')).not.toBe('true');
     if (result !== null) expect(error()).toBe('Busy');
+    press('close');
+    await waitFor(() => expect(onCancel).toHaveBeenCalledOnce());
   });
 
   it('L3: shows results and enables Find Printers after a search settles while hidden', async () => {
