@@ -60,6 +60,13 @@ function keyOf({ productId, variantId }: ProductEditTarget) {
   return JSON.stringify([productId, variantId]);
 }
 
+// A new read answers the previous read's outcome, while a save's outcome stays.
+function noticeOnRead(entry?: Entry) {
+  const notice = entry?.notice ?? null;
+  if (entry?.phase === 'idle' && (notice?.kind === 'read_failed' || (notice?.kind === 'refused' && notice.code === 'not_found'))) return null;
+  return notice;
+}
+
 /** The ids of a categories commit, or null when `to` is not an array of strings. */
 function idsOf(to: ProductEditValue): readonly string[] | null {
   return Array.isArray(to) && to.every((id) => typeof id === 'string') ? to : null;
@@ -218,7 +225,7 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         const entry = latest.current[key];
         if (entry?.phase === 'reading' || entry?.phase === 'saving') return;
 
-        const notice = entry?.notice ?? null;
+        const notice = noticeOnRead(entry);
         void settle(key, { ...entry, phase: 'reading', snapshot: entry?.snapshot ?? null, notice, field }, 'read_failed', async () => {
           const snapshot = await productEdit.read(context, target);
           return snapshot ? { ...latest.current[key], phase: 'open', snapshot } : {
