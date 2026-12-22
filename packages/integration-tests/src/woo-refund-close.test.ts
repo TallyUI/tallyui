@@ -89,31 +89,38 @@ it.each([
     `POST ${baseUrl}/orders/11/refunds`,
   ];
   const calls: string[] = [];
+  let sent: unknown;
   const fetch: typeof globalThis.fetch = async (url, init) => {
     const request = `${init?.method} ${url}`;
     const index = calls.push(request) - 1;
     if (request !== expected[index]) throw Error(`Unexpected request: ${request}`);
     if (index < 2) return Response.json(index === 0 ? [order] : []);
-    if (init?.body !== JSON.stringify(wire.body) || new Headers(init.headers).get('X-WCPOS-Idempotency-Key') !== id) {
-      throw Error('Unexpected refund body or key');
-    }
+    sent = JSON.parse(String(init?.body));
+    if (new Headers(init?.headers).get('X-WCPOS-Idempotency-Key') !== id) throw Error('Unexpected refund key');
     return Response.json(answer, { status: 201 });
   };
   const wire = await wooRefundToStore({ baseUrl, connectorId: 'woocommerce', headers: {}, fetch }, envelope.payload, { currency: 'USD' });
   const transport = createWooRefundTransport({ baseUrl, fetch, getHeaders: () => ({}) });
   await submitOrderRefund({ refunds, transport, envelope, wire });
   expect(calls).toEqual(expected);
+  expect(sent).toEqual({
+    amount: '12.00', reason: 'Damaged', refund_destination: destination, api_refund: destination === 'original_method', api_restock: false,
+    line_items: [{ id: 41, quantity: 1, refund_total: '12.00', refund_tax: [] }],
+    meta_data: [{ key: '_wcpos_session', value: sessionId }],
+  });
   const record = (await refunds.findOne(id).exec(true)).toMutableJSON();
   expect(record).toMatchObject({ status: 'applied', sessionId, result: { totalMinor: 1200 } });
   if (method === 'external') expect(record.result?.byMethod).toEqual({ 'external:external': 1200 });
 
-  const session = await closeSession(sessions, sessionId, { counted: { cash } });
+  const counted = cash + 250;
+  const session = await closeSession(sessions, sessionId, { counted: { cash: counted } });
   const orders = (await posOrders.find().exec()).map(doc => doc.toMutableJSON());
   const z = await writeClosure({
-    closures, register: sessions, storeKey: 'store', session, counted: cash, otherTenders: {}, movements: [],
+    closures, register: sessions, storeKey: 'store', session, counted, otherTenders: {}, movements: [],
     orders, refundedOrders: orders, refunds: [record], currency: 'USD', softwareVersion: '1',
   });
   expect(z.expected.cash).toBe(cash);
+  expect(z.variance.cash).toBe(250);
   expect(z.period_refunds_total_minor).toBe(1200);
   expect(z.breakdowns.payment_methods).toEqual(methods);
 });
