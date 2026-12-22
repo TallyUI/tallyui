@@ -255,6 +255,32 @@ test.describe('the edit sheet', () => {
     await expect(sheet(page)).toHaveCount(0);
   }
 
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 667 }]) {
+    test(`Name label and input at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openSheet(page, 'beanie');
+      const panel = sheet(page);
+      let previous: Awaited<ReturnType<typeof panel.boundingBox>> = null;
+      await expect.poll(async () => {
+        const box = await panel.boundingBox();
+        const settled = box !== null && previous !== null && box.x === previous.x && box.y === previous.y &&
+          box.width === previous.width && box.height === previous.height;
+        previous = box;
+        return settled;
+      }).toBe(true);
+      const row = panel.getByTestId('product-edit-sheet-row-name');
+      const label = (await row.getByText('Name', { exact: true }).boundingBox())!;
+      const input = (await row.getByTestId('product-edit-sheet-input-name').boundingBox())!;
+      if (viewport.width === 1280) {
+        expect(input.x).toBeGreaterThan(label.x + label.width);
+        expect(input.y).toBeLessThan(label.y + label.height);
+        expect(label.y).toBeLessThan(input.y + input.height);
+      } else {
+        expect(input.y).toBeGreaterThan(label.y + label.height);
+      }
+    });
+  }
+
   test('the name input is the sheet\'s white', async ({ page }) => {
     await openSheet(page, 'beanie');
     const fill = await sheet(page).evaluate(el => getComputedStyle(el).backgroundColor);
