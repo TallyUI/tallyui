@@ -630,7 +630,7 @@ describe('PrinterForm layout', () => {
     const footer = screen.getByTestId('printer-form-footer');
     expect(body.contains(footer)).toBe(false);
     expect(footer.getAttribute('data-class')?.split(/\s+/)).toEqual(expect.arrayContaining(['border-t', 'flex-row', 'flex-wrap', 'justify-end']));
-    for (const id of ['name', 'connection', 'vendor', 'address', 'port', 'language', 'code-page', 'paper', 'columns', 'drawer-connector']) {
+    for (const id of ['name', 'connection', 'vendor', 'address', 'language', 'code-page', 'paper', 'columns', 'drawer-connector']) {
       expect(within(body).getByTestId(`printer-form-row-${id}`)).toBeTruthy();
     }
     for (const id of ['auto-cut', 'open-drawer', 'default']) {
@@ -668,7 +668,7 @@ describe('PrinterForm rows', () => {
   const row = (id: string) => screen.getByTestId(`printer-form-row-${id}`);
   const classes = (el: Element | null) => el?.getAttribute('data-class') ?? '';
   const hasClass = (el: Element | null | undefined, name: string) => classes(el ?? null).split(/\s+/).includes(name);
-  it.each([['name', 'Name'], ['address', 'Address'], ['port', 'Port'],
+  it.each([['name', 'Name'], ['address', 'Address'],
     ['language', 'Printer Language'], ['code-page', 'Receipt Language'], ['paper', 'Paper Width'], ['columns', 'Characters per Line'],
     ['drawer-connector', 'Drawer Connector']])('R1: %s stacks its key above its value below sm and sits beside it from sm', (id, label) => {
     setup();
@@ -686,7 +686,7 @@ describe('PrinterForm rows', () => {
   });
   it('R2: each control lives in its row', () => {
     setup();
-    for (const [id, control] of [['name', 'name'], ['address', 'address'], ['port', 'port'], ['columns', 'columns'], ['paper', 'paper-58'], ['code-page', 'code-page-auto']]) {
+    for (const [id, control] of [['name', 'name'], ['address', 'address'], ['address', 'port'], ['columns', 'columns'], ['paper', 'paper-58'], ['code-page', 'code-page-auto']]) {
       expect(within(row(id)).getByTestId(`printer-form-${control}`)).toBeTruthy();
     }
   });
@@ -719,7 +719,7 @@ describe('PrinterForm rows', () => {
     expect(hasClass(field.firstElementChild, 'sm:pt-2')).toBe(true);
     expect(hasClass(field.firstElementChild, 'pt-2')).toBe(false);
   });
-  it.each(['name', 'port', 'columns'])('R6: %s keeps its label centered', (id) => {
+  it.each(['name', 'columns'])('R6: %s keeps its label centered', (id) => {
     setup();
     const field = row(id);
     expect(hasClass(field, 'sm:items-center')).toBe(true);
@@ -753,11 +753,126 @@ describe('PrinterForm rows', () => {
   it('R8: every keyed row uses gap-1 below sm and gap-2 from sm', () => {
     setup();
     press('open-drawer');
-    for (const id of ['name', 'connection', 'vendor', 'address', 'port', 'language', 'code-page', 'paper', 'columns', 'drawer-connector']) {
+    for (const id of ['name', 'connection', 'vendor', 'address', 'language', 'code-page', 'paper', 'columns', 'drawer-connector']) {
       const field = row(id);
       expect(hasClass(field, 'gap-1')).toBe(true);
       expect(hasClass(field, 'sm:gap-2')).toBe(true);
       expect(hasClass(field, 'gap-2')).toBe(false);
     }
+  });
+});
+
+describe('PrinterForm as v2', () => {
+  const printer: PrinterProfile = {
+    id: 'p1', name: 'Bar', connectionType: 'network', address: '10.0.0.5', vendor: 'star', language: 'esc-pos',
+  };
+
+  it('V1: testLoading disables only Test Print', () => {
+    const onTest = vi.fn();
+    setup({ printer, onTest, onOpenDrawer: vi.fn(), testLoading: true });
+    const test = screen.getByTestId('printer-form-test');
+    expect(test.getAttribute('aria-disabled')).toBe('true');
+    expect(test.getAttribute('aria-busy')).toBe('true');
+    expect(within(test).getByRole('progressbar')).toBeTruthy();
+    press('test');
+    expect(onTest).not.toHaveBeenCalled();
+    for (const id of ['drawer-kick', 'save']) {
+      const button = screen.getByTestId(`printer-form-${id}`);
+      expect(button.getAttribute('aria-disabled')).not.toBe('true');
+      expect(button.getAttribute('aria-busy')).toBe('false');
+    }
+  });
+
+  it('V2: drawerLoading disables only Open drawer', () => {
+    const onOpenDrawer = vi.fn();
+    setup({ printer, onTest: vi.fn(), onOpenDrawer, drawerLoading: true });
+    const drawer = screen.getByTestId('printer-form-drawer-kick');
+    expect(drawer.getAttribute('aria-disabled')).toBe('true');
+    expect(drawer.getAttribute('aria-busy')).toBe('true');
+    expect(within(drawer).getByRole('progressbar')).toBeTruthy();
+    press('drawer-kick');
+    expect(onOpenDrawer).not.toHaveBeenCalled();
+    for (const id of ['test', 'save']) {
+      const button = screen.getByTestId(`printer-form-${id}`);
+      expect(button.getAttribute('aria-disabled')).not.toBe('true');
+      expect(button.getAttribute('aria-busy')).toBe('false');
+    }
+  });
+
+  it('V3: both actions are idle and call the host by default', () => {
+    const onTest = vi.fn();
+    const onOpenDrawer = vi.fn();
+    setup({ onTest, onOpenDrawer });
+    validFields();
+    for (const id of ['test', 'drawer-kick']) {
+      const button = screen.getByTestId(`printer-form-${id}`);
+      expect(button.getAttribute('aria-disabled')).not.toBe('true');
+      expect(button.getAttribute('aria-busy')).toBe('false');
+      expect(within(button).queryByRole('progressbar')).toBeNull();
+      press(id);
+    }
+    expect(onTest).toHaveBeenCalledExactlyOnceWith(expectedDraft);
+    expect(onOpenDrawer).toHaveBeenCalledExactlyOnceWith(expectedDraft);
+  });
+
+  it('V4: Network puts Address and Port on one line above Find Printers', () => {
+    setup({ onDiscover: vi.fn() });
+    const row = screen.getByTestId('printer-form-row-address');
+    const line = within(row).getByTestId('printer-form-network-line');
+    expect(within(line).getByTestId('printer-form-address')).toBeTruthy();
+    const port = within(line).getByTestId('printer-form-port-field');
+    expect(within(port).getByTestId('printer-form-port')).toBeTruthy();
+    expect(within(row).getByTestId('printer-form-discover')).toBeTruthy();
+    expect(within(line).queryByTestId('printer-form-discover')).toBeNull();
+    expect(screen.queryByTestId('printer-form-row-port')).toBeNull();
+  });
+
+  it('V5: switching to Bluetooth keeps the address input and removes Port', () => {
+    setup({ connections: ['network', 'bluetooth'] });
+    const address = screen.getByTestId('printer-form-address');
+    press('connection-bluetooth');
+    expect(screen.queryByTestId('printer-form-port')).toBeNull();
+    expect(screen.getByTestId('printer-form-address')).toBe(address);
+  });
+
+  it.each([
+    ['epson', 'esc-pos', false], ['epson', 'star-prnt', true], ['epson', 'star-line', true],
+    ['star', 'esc-pos', true], ['star', 'star-prnt', false], ['star', 'star-line', false],
+    ['generic', 'esc-pos', false], ['generic', 'star-prnt', true], ['generic', 'star-line', true],
+  ] as const)('V6: %s with %s shows a drawer warning: %s', (vendor, language, warns) => {
+    setup({ printer: { ...printer, vendor, language } });
+    expect(screen.queryByTestId('printer-form-drawer-warning') !== null).toBe(warns);
+  });
+
+  it('V7: Print Dialog hides the warning until switching back to Network', () => {
+    setup({ printer });
+    press('connection-system');
+    expect(screen.queryByTestId('printer-form-drawer-warning')).toBeNull();
+    press('connection-network');
+    expect(screen.getByTestId('printer-form-drawer-warning')).toBeTruthy();
+  });
+
+  it('V8: warns between Characters per Line and Auto Cut with Open Cash Drawer off', () => {
+    setup({ printer });
+    expect(screen.getByTestId('printer-form-open-drawer').getAttribute('aria-checked')).toBe('false');
+    const columns = screen.getByTestId('printer-form-row-columns');
+    const warning = screen.getByTestId('printer-form-drawer-warning');
+    const autoCut = screen.getByTestId('printer-form-auto-cut');
+    expect(columns.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(warning.compareDocumentPosition(autoCut) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(warning.textContent).toBe('Cash drawer kicks depend on printer language/emulation. If the drawer does not open, match this language to the printer emulation mode.');
+  });
+
+  it('V9: saves a mismatched printer without changing its values', () => {
+    const { onSave } = setup({ printer });
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, vendor: 'star' });
+  });
+
+  it('V10: names the drawer for each connector', () => {
+    setup();
+    press('open-drawer');
+    expect(screen.getByTestId('printer-form-drawer-pin2').textContent).toBe('Pin 2 / Drawer 1');
+    expect(screen.getByTestId('printer-form-drawer-pin5').textContent).toBe('Pin 5 / Drawer 2');
   });
 });
