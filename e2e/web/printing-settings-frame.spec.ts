@@ -104,6 +104,38 @@ test.describe('at 375x667', () => {
   });
 });
 
+for (const viewport of [{ width: 1280, height: 500 }, { width: 360, height: 640 }]) {
+  test.describe(`printer form at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test('P6: Save stays in place while the fields scroll to Set as Default', async ({ page }) => {
+      await page.goto(ROUTE);
+      await page.getByTestId('printing-add-printer-button').click();
+      await expect(page.getByTestId('printer-form-dialog')).toHaveCSS('opacity', '1');
+      const save = page.getByTestId('printer-form-save');
+      const body = page.getByTestId('printer-form-body');
+      await expect(save).toBeVisible();
+      const before = (await save.boundingBox())!;
+      expect(before.x).toBeGreaterThanOrEqual(-1);
+      expect(before.y).toBeGreaterThanOrEqual(-1);
+      expect(before.x + before.width).toBeLessThanOrEqual(viewport.width + 1);
+      expect(before.y + before.height).toBeLessThanOrEqual(viewport.height + 1);
+
+      await body.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      const last = body.getByTestId('printer-form-default');
+      await expect(last).toBeInViewport();
+      const field = (await last.boundingBox())!;
+      const bounds = (await body.boundingBox())!;
+      expect(field.y).toBeGreaterThanOrEqual(bounds.y - 1);
+      expect(field.y + field.height).toBeLessThanOrEqual(Math.min(bounds.y + bounds.height, viewport.height) + 1);
+      const after = (await save.boundingBox())!;
+      expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+    });
+  });
+}
+
 // Tap targets (front desk ruling, 2026-11-16): 44 px less one 0.5 px probe step, as tap-targets.spec.ts.
 const MIN_EXTENT = 43.5;
 

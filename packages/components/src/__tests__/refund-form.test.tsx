@@ -319,21 +319,52 @@ it('caps shipping at what is refundable and hides it when there is none', () => 
   expect(screen.getByTestId('refund-invalid').textContent).toBe(`Shipping can be at most ${eur(500)}.`);
 });
 
-it('offline disables confirming and says why', () => {
-  renderForm({ online: false });
+it('L1 enables a valid online cash refund and names the amount', () => {
+  render(<MoneyFormatProvider locale="en-US">
+    <RefundForm {...fixture} online onConfirm={vi.fn()} onCancel={vi.fn()} />
+  </MoneyFormatProvider>);
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  const submit = screen.getByTestId('refund-submit') as HTMLButtonElement;
+  expect(submit.disabled).toBe(false);
+  expect(submit.textContent).toBe('Refund €6.00 in cash');
+});
+
+it.each([
+  { row: 'L2', originalMethod: undefined, label: 'Refund €6.00 in cash' },
+  { row: 'L3', originalMethod: { title: 'Card', available: true }, label: 'Refund €6.00 to the original method' },
+])('$row offline disables confirming, says why and keeps "$label"', ({ originalMethod, label }) => {
+  render(<MoneyFormatProvider locale="en-US">
+    <RefundForm {...fixture} online={false} originalMethod={originalMethod} onConfirm={vi.fn()} onCancel={vi.fn()} />
+  </MoneyFormatProvider>);
   plus('line-b');
   fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
   expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByTestId('refund-submit').textContent).toBe(label);
   expect(screen.getByTestId('refund-offline-reason').textContent).toBe('Refunds need a connection');
 });
 
-it('Row 10 pending confirmation stays open and rejects a second press', async () => {
+it('L5 keeps the generic label offline without a selection or reason', () => {
+  renderForm({ online: false });
+  const submit = screen.getByTestId('refund-submit') as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  expect(submit.textContent).toBe('Process Refund');
+  plus('line-b');
+  expect(submit.disabled).toBe(true);
+  expect(submit.textContent).toBe('Process Refund');
+});
+
+it('L8 / Row 10 pending confirmation keeps the submit label, stays open and rejects a second press', async () => {
   const onConfirm = vi.fn(() => new Promise<void>(() => {}));
-  renderForm({ onConfirm });
+  render(<MoneyFormatProvider locale="en-US">
+    <RefundForm {...fixture} onConfirm={onConfirm} onCancel={vi.fn()} />
+  </MoneyFormatProvider>);
   plus('line-b');
   fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
   fireEvent.click(screen.getByTestId('refund-submit'));
   await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+  expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByTestId('refund-submit').textContent).toBe('Refund €6.00 in cash');
   const button = within(screen.getByTestId('refund-confirm-dialog')).getByTestId('refund-confirm') as HTMLButtonElement;
   expect(button.textContent).toBe('Refunding…');
   expect(button.disabled).toBe(true);
@@ -1032,15 +1063,17 @@ describe('own-payment-only destination', () => {
     expect(screen.getByTestId('refund-cash-step')).toBeTruthy();
   });
 
-  it('own-payment-only with the provider unable to refund offers nothing and cannot confirm', () => {
+  it('L7 own-payment-only with the provider unable to refund offers nothing and cannot confirm', () => {
     const { onConfirm } = renderForm({ originalMethod: { ...only, available: false } });
     plus('line-b');
     reason();
+    expect(screen.queryByTestId('refund-invalid')).toBeNull();
     expect(screen.getAllByText('Original payment method refunds are unavailable for this order.')).toHaveLength(1);
     expect(screen.queryByTestId('refund-destination-only')).toBeNull();
     expect(screen.queryByTestId('refund-destination-cash')).toBeNull();
     expect(screen.queryByTestId('refund-destination-original_method')).toBeNull();
     expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('refund-submit').textContent).toBe('Process Refund');
     fireEvent.click(screen.getByTestId('refund-submit'));
     expect(screen.queryByTestId('refund-confirm')).toBeNull();
     expect(onConfirm).not.toHaveBeenCalled();

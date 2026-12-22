@@ -5,6 +5,8 @@ import type { ReceiptData } from '../receipt/types';
 export interface ReceiptTemplateRow { label: string; amount: string }
 export interface ReceiptTemplateLine {
   name: string;
+  /** The item's SKU; empty when it has none. */
+  sku?: string;
   /** `Name: value` per variant option, in `attributes` order. */
   options: { text: string }[];
   /** `<quantity> × <unit price>`. */
@@ -105,6 +107,7 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     customerTaxIds: (header.customerTaxIds ?? []).map(({ label, value }) => ({ label, value })),
     lines: receipt.lineItems.map((line) => ({
       name: line.name,
+      sku: line.sku,
       options: Object.entries(line.attributes ?? {}).map(([name, value]) => ({ text: `${name}: ${value}` })),
       detail: `${line.quantity} × ${money(line.unitPriceMinor)}`,
       amount: money(line.displayAmountMinor),

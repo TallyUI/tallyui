@@ -100,6 +100,7 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   for (const line of data.lines) {
     print(block(line.name));
     for (const option of line.options) print(block(option.text, '  '));
+    if (line.sku) print(block(`SKU: ${line.sku}`, '  '));
     pair(line.detail, line.amount, '  ');
     for (const discount of line.discounts) pair(discount.label, discount.amount, '  ');
   }

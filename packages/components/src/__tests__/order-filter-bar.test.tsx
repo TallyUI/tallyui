@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrderFilterField } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
@@ -34,7 +34,7 @@ const OPTIONS: NonNullable<OrderFilterBarProps['options']> = {
 // 12:00 on Wednesday 11 November in Sydney.
 const now = () => new Date('2026-11-11T01:00:00Z');
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
-const chipIds = () => screen.getAllByTestId(/^order-filter-(?!bar$)[a-z-]+$/).map((chip) => chip.getAttribute('data-testid'));
+const chipIds = () => screen.getAllByTestId(/^order-filter-(?!bar)[a-z-]+$/).map((chip) => chip.getAttribute('data-testid'));
 
 function setup(props: Partial<OrderFilterBarProps> = {}) {
   const onChange = vi.fn();
@@ -150,6 +150,23 @@ describe('OrderFilterBar', () => {
     setup({ options: { ...OPTIONS, status: [], register: undefined } });
     expect(chipIds()).not.toContain('order-filter-status');
     expect(chipIds()).not.toContain('order-filter-register');
+  });
+
+  it('P2: clearing the picked status leaves no row selected', () => {
+    function Host() {
+      const [value, setValue] = useState<OrderFilterValue>({});
+      return <OrderFilterBar value={value} onChange={setValue} fields={['status']} options={OPTIONS} timezone="Australia/Sydney" />;
+    }
+    render(<><Host /><PortalHost /></>);
+    press('order-filter-status');
+    press('order-filter-status-completed');
+    press('order-filter-status');
+    expect(screen.getByTestId('order-filter-status-completed').getAttribute('aria-selected')).toBe('true');
+    press('order-filter-status');
+    press('order-filter-status-remove');
+    press('order-filter-status');
+    expect(screen.getByTestId('order-filter-status-completed').getAttribute('aria-selected')).toBe('false');
+    expect(screen.queryByRole('option', { selected: true })).toBeNull();
   });
 
   it('sets the chosen status and keeps the other fields', () => {
@@ -350,6 +367,28 @@ describe('OrderFilterBar', () => {
     expect(label({ from: '2026-11-10', to: '2026-11-10' })).toBe('Yesterday');
     expect(label({ from: '2026-11-09', to: '2026-11-09' })).toBe(rangeLabel({ from: '2026-11-09', to: '2026-11-09' }, 'en'));
     expect(label({ from: '2026-10-28', to: '2026-11-03' })).toBe('28 Oct – 3 Nov');
+  });
+
+  it('ORDER-FILTER-CLEAR-IN-ROW C1', () => {
+    setup({ value: { status: 'completed', paymentMethod: 'stripe' } });
+    const row = within(screen.getByTestId('order-filter-bar-scroller'));
+    const date = row.getByTestId('order-filter-date');
+    const clear = row.getByTestId('orders-filter-clear-all');
+    expect(date.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('ORDER-FILTER-CLEAR-IN-ROW C2', () => {
+    setup({ fields: ALL.filter((field) => field !== 'dateRange'), value: { status: 'completed', paymentMethod: 'stripe' } });
+    const row = within(screen.getByTestId('order-filter-bar-scroller'));
+    expect(screen.queryByTestId('order-filter-date')).toBeNull();
+    const register = row.getByTestId('order-filter-register');
+    const clear = row.getByTestId('orders-filter-clear-all');
+    expect(register.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('ORDER-FILTER-CLEAR-IN-ROW C3', () => {
+    setup({ value: { status: 'completed' } });
+    expect(screen.queryByTestId('orders-filter-clear-all')).toBeNull();
   });
 
   it('shows Clear all from two changed pills, and resets to initial', () => {
