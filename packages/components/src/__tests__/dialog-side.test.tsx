@@ -52,28 +52,28 @@ describe('DialogContent side', () => {
     expect(classesOf('right')).toContain('p-6');
   });
 
-  // The X stays level with the title: the left sheet's p-4 title is 8 px higher, so its X is top-2; the right sheet keeps top-4.
-  it.each([['left', 'top-2', 'top-4'], ['right', 'top-4', 'top-2']] as const)('the %s sheet\'s close X wrapper is %s', (side, has, hasNot) => {
+  // The left sheet's title sits 8 px higher, so its X uses top-1 and the right sheet's X uses top-3.
+  it.each([['left', 'top-1', 'top-3'], ['right', 'top-3', 'top-1']] as const)('the %s sheet\'s close X wrapper is %s', (side, has, hasNot) => {
     classesOf(side, true);
-    const wrapper = (screen.getByTestId('content-close').closest('[data-class~="right-4"]')?.getAttribute('data-class') ?? '').split(/\s+/);
-    expect(wrapper).toEqual(expect.arrayContaining(['absolute', 'right-4', has]));
+    const wrapper = (screen.getByTestId('content-close').closest('[data-class~="right-1"]')?.getAttribute('data-class') ?? '').split(/\s+/);
+    expect(wrapper).toEqual(expect.arrayContaining(['absolute', 'right-1', has]));
     expect(wrapper).not.toContain(hasNot);
   });
 
-  // The X follows the panel's effective top padding, not its side: a 16 px top is top-2, otherwise top-4 (v2's receipt.jpg).
+  // The X uses top-1 for 16 px of top padding and top-3 otherwise, on either side (v2's receipt.jpg).
   it.each([
-    ['right', 'max-w-160 flex-col p-4', 'top-2', 'top-4'], // ReceiptSheet
-    ['right', 'max-w-160 p-4', 'top-2', 'top-4'], // OrderNoteSheet side right
-    ['right', 'max-w-160 flex-col px-0 pb-0', 'top-4', 'top-2'], // ProductEditSheet keeps p-6's top
-    ['right', 'pt-4', 'top-2', 'top-4'], // pt-4 refines p-6
-    ['right', 'py-4', 'top-2', 'top-4'], // py-4 refines p-6
-    ['left', 'p-6', 'top-4', 'top-2'], // a left sheet padded back to 24 px
-    ['center', undefined, 'top-4', 'top-2'], // centre dialogs unchanged
-    ['center', 'sm:p-4', 'top-4', 'top-2'], // prefixed tokens are ignored
+    ['right', 'max-w-160 flex-col p-4', 'top-1', 'top-3'], // ReceiptSheet
+    ['right', 'max-w-160 p-4', 'top-1', 'top-3'], // OrderNoteSheet side right
+    ['right', 'max-w-160 flex-col px-0 pb-0', 'top-3', 'top-1'], // ProductEditSheet keeps p-6's top
+    ['right', 'pt-4', 'top-1', 'top-3'], // pt-4 refines p-6
+    ['right', 'py-4', 'top-1', 'top-3'], // py-4 refines p-6
+    ['left', 'p-6', 'top-3', 'top-1'], // a left sheet padded back to 24 px
+    ['center', undefined, 'top-3', 'top-1'], // centre dialogs default to p-6
+    ['center', 'sm:p-4', 'top-3', 'top-1'], // prefixed tokens are ignored
   ] as const)('the close X follows the panel\'s top padding (%s, %s)', (side, className, has, hasNot) => {
     classesOf(side, true, className);
-    const wrapper = (screen.getByTestId('content-close').closest('[data-class~="right-4"]')?.getAttribute('data-class') ?? '').split(/\s+/);
-    expect(wrapper).toEqual(expect.arrayContaining(['absolute', 'right-4', has]));
+    const wrapper = (screen.getByTestId('content-close').closest('[data-class~="right-1"]')?.getAttribute('data-class') ?? '').split(/\s+/);
+    expect(wrapper).toEqual(expect.arrayContaining(['absolute', 'right-1', has]));
     expect(wrapper).not.toContain(hasNot);
   });
 
