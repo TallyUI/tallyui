@@ -13,6 +13,8 @@ export interface CartLineProps extends Omit<HStackProps, 'children'> {
   attributes?: Record<string, string>;
   quantity: number;
   unitPrice: Money;
+  /** One picked unit's price, shown as “{amount} each” under the name before the options. */
+  pickedUnitPrice?: Money;
   /** The regular unit price; shown struck through above unitPrice only when it is above unitPrice (and
    * `columns.price.onSale` is not false), and in the Regular Price column. */
   regularUnitPrice?: Money;
@@ -20,7 +22,7 @@ export interface CartLineProps extends Omit<HStackProps, 'children'> {
   /** The Subtotal column's figure: quantity × unit price before discounts (Cart passes the line's display amount).
    * Without it the Subtotal cell shows "—". */
   lineSubtotal?: Money;
-  /** Show the Price column (default true); the Cart passes false on a narrow cart or a phone, as CartColumnHeads does. */
+  /** Show the Price column (default true). Cart hides it while picking, on a narrow cart or on a phone. */
   showPrice?: boolean;
   /** Replaces the quantity's text, e.g. a LinePopover that edits it (Cart's `lineEditor="popover"`). */
   quantitySlot?: ReactNode;
@@ -53,10 +55,11 @@ export interface CartLineProps extends Omit<HStackProps, 'children'> {
  * <CartLine name="Coffee" quantity={2} unitPrice={unitPrice} lineTotal={lineTotal} />
  * ```
  */
-export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPrice, lineTotal, lineSubtotal, showPrice = true, quantitySlot, priceSlot,
+export function CartLine({ name, attributes, quantity, unitPrice, pickedUnitPrice, regularUnitPrice, lineTotal, lineSubtotal, showPrice = true, quantitySlot, priceSlot,
   columns, sku, imageUrl, onSplit, picking = false, locale, className, wrapTotal, ...props }: CartLineProps) {
   const formatMoney = useFormatMoney();
   const t = useT();
+  const each = pickedUnitPrice && formatMoney(pickedUnitPrice, locale);
   const options = Object.entries(attributes ?? {}).map(([key, value]) => t('common.attribute_value', { name: key, value })).join(t('common.detail_separator'));
   const sameCurrency = regularUnitPrice?.currency === unitPrice.currency;
   const regular = (columns?.price?.onSale ?? true) && regularUnitPrice && sameCurrency && regularUnitPrice.amount > unitPrice.amount
@@ -77,6 +80,8 @@ export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPri
     </View>,
     name: <View key="name" className={CART_COLUMNS.name.cell}>
       <Text className="text-base" numberOfLines={2}>{name}</Text>
+      {pickedUnitPrice ? <Text testID="cart-line-picked-each" className="text-xs text-muted-foreground tabular-nums">
+        {each === undefined ? '—' : t('pos_checkout.amount_each', { amount: each })}</Text> : null}
       {options ? <Text className="text-xs text-muted-foreground" numberOfLines={2}>{options}</Text> : null}
       {columns?.name?.sku && sku ? <Text testID="cart-line-sku" className="text-sm text-muted-foreground">{sku}</Text> : null}
     </View>,
