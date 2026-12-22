@@ -8,6 +8,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 type Gateway = { methodId: string; name: string; cash: boolean };
 export type WooRefundData = {
   format: 'woo-refund-1'; orderId: string; currency: string; totalMinor: number;
+  knownRefundIds: string[]; storeTime?: number;
   gateway: Gateway; payments: Array<Gateway & { id: string; page: boolean }>;
   body: {
     amount: string; reason: string; refund_destination: OrderRefundPayload['destination']; api_refund: boolean; api_restock: boolean;
@@ -95,7 +96,8 @@ export async function wooRefundToStore(context: SyncContext, payload: OrderRefun
     throw new WooRefundBuildError('restock', 'Refund restocked items and items that are not restocked separately.');
   }
 
-  const { body } = await customerRequest(context, `orders?include=${orderId}&per_page=1&dp=6`, { method: 'GET' });
+  const { body, headers } = await customerRequest(context, `orders?include=${orderId}&per_page=1&dp=6`, { method: 'GET' });
+  const storeTime = Date.parse(headers.get('Date') ?? '');
   const raw = Array.isArray(body) && body[0];
   if (!raw || String(raw.id) !== orderId) throw new WooRefundBuildError('orderId', `Order ${orderId} was not found.`);
   if (raw.currency !== currency) throw new WooRefundBuildError('currency', `Order currency does not match ${currency}.`);
@@ -141,7 +143,8 @@ export async function wooRefundToStore(context: SyncContext, payload: OrderRefun
   });
   const meta_data = [{ key: '_wcpos_register', value: payload.registerId }, { key: '_wcpos_session', value: payload.sessionId }]
     .filter(entry => UUID.test(entry.value));
-  const wire: WooRefundData = { format: 'woo-refund-1', orderId, currency, totalMinor, payments, gateway, body: {
+  const wire: WooRefundData = { format: 'woo-refund-1', orderId, currency, totalMinor, payments, gateway,
+    knownRefundIds: order.refunds.map(refund => refund.id), ...(Number.isFinite(storeTime) ? { storeTime } : {}), body: {
     amount: wooDecimal(totalMinor, digits), reason, refund_destination: destination, api_refund: destination === 'original_method',
     api_restock: restock, line_items, meta_data,
   } };

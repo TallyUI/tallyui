@@ -167,6 +167,12 @@ it.each([
   expect(outcome.kind).toBe('retry');
 });
 
+it('T16 retries a 201 that names the same payment twice', async () => {
+  const half = { ...leg(card), amount: '6.00' };
+  const { outcome } = await send([await stored()], created(answer([half, half])));
+  expect(outcome).toStrictEqual({ kind: 'retry', reason: 'bad_result' });
+});
+
 it('S14 retries cash allocations over the amount and a short total including owed', async () => {
   const over = created(answer([{ ...leg(cod), amount: '12.01' }], 'cod', 'cash'));
   expect((await send([await stored([cod], 'cash')], over)).outcome.kind).toBe('retry');
@@ -221,6 +227,14 @@ it('S21 rejects ISO, foreign and incomplete wires before sending', async () => {
     expect(outcome).toMatchObject({ kind: 'results', results: [{ id, status: 'rejected', error: { code: 'invalid_payload' } }] });
   }
 });
+
+it.each([{ knownRefundIds: undefined }, { knownRefundIds: '90' }, { knownRefundIds: [90] }, { storeTime: NaN }, { storeTime: null }])(
+  'rejects malformed stored refund evidence %j before sending', async change => {
+    const command = await stored();
+    const { outcome, calls } = await send([{ ...command, payload: { ...command.payload, ...change } }]);
+    expect(calls).toEqual([]);
+    expect(outcome).toMatchObject({ kind: 'results', results: [{ id, status: 'rejected', error: { code: 'invalid_payload' } }] });
+  });
 
 it('S22 resends exactly the stored body and key after a JSON round trip', async () => {
   const command = await stored();

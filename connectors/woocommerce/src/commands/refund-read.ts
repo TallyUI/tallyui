@@ -1,5 +1,5 @@
 import { minorUnitDigits, parseCommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundResult } from '@tallyui/core';
-import { gmtDate, minor, paymentLedger } from '../orders';
+import { minor, paymentLedger } from '../orders';
 import type { Answer, createWooCall } from './http';
 import type { WooRefundData } from './refund-wire';
 import { wooDecimal } from './register-transport';
@@ -7,18 +7,17 @@ import { wooDecimal } from './register-transport';
 const REFUND_KEY = '_pos_refund_idempotency_key';
 const RUNNING = 5 * 60_000; // The store holds a running request for five minutes.
 const MARGIN = 60 * 60_000; // Leave an hour on each side of key expiry.
-const LIFETIME = 24 * MARGIN; // The store keeps the answer for a day. Allow that much clock skew on refund dates too.
+const LIFETIME = 24 * MARGIN; // The store keeps the answer for a day.
 
 const unknown = (reason: string): OrderRefundReading => ({ kind: 'unknown', reason });
 const isRow = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const idText = (id: unknown) => typeof id === 'string' || typeof id === 'number' ? String(id) : '';
 
-function timestamp(value: unknown, gmt = false) {
+function timestamp(value: unknown) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return NaN;
   // Date.parse can roll a day that does not exist into the following month.
   const day = value.slice(0, 10);
   if (!Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day) return NaN;
-  if (gmt) return gmtDate(value).getTime();
   return /(Z|[+-]\d{2}:?\d{2})$/.test(value) ? Date.parse(value) : NaN;
 }
 
@@ -33,13 +32,15 @@ export async function readWooRefund(
     const { envelope, lastSentAt } = attempt;
     const wire = storedWire('wire' in envelope ? envelope.wire : undefined);
     if (!wire) return unknown('invalid_wire');
-    const created = timestamp(envelope.createdAt), sent = timestamp(lastSentAt);
-    if (!Number.isFinite(created) || !Number.isFinite(sent) || sent < created) return unknown('attempt_time');
+    const created = timestamp(envelope.createdAt), sent = Math.max(created, timestamp(lastSentAt));
+    if (!Number.isFinite(created) || !Number.isFinite(sent)) return unknown('attempt_time');
 
     const { orderId, currency, totalMinor } = wire;
     const ids = new Set<string>();
-    let own: { id: number; order_id: number; amount: string; destination: unknown; gateway_id: unknown } | undefined;
-    let pages = 1, possibleMatch = false, invalidDate = false;
+    let own: { id: number; order_id: number; amount: string; destination: unknown; gateway_id: unknown; hasAllocations: boolean } | undefined;
+    let pages = 1, possibleMatch = false;
+    let start: number;
+    try { start = now(); } catch { start = NaN; }
     for (let page = 1; page <= pages; page++) {
       const { status, body, totalPages, aborted } = await call(`refunds?parent=${orderId}&per_page=100&dp=6&page=${page}`, { method: 'GET' });
       if (aborted || status !== 200 || !Array.isArray(body)) return unknown('refunds_read');
@@ -53,8 +54,6 @@ export async function readWooRefund(
         if (!Number.isSafeInteger(row?.id) || row.id <= 0 || !Number.isSafeInteger(row.parent_id)
           || String(row.parent_id) !== orderId || ids.has(String(row.id))) return unknown('refund_id');
         ids.add(String(row.id));
-        const made = timestamp(row.date_created_gmt, true);
-        if (!Number.isFinite(made)) invalidDate = true;
         let amount;
         try { amount = Math.abs(minor(row.amount, currency)); } catch { return unknown('refund_amount'); }
         if (!Number.isSafeInteger(amount)) return unknown('refund_amount');
@@ -65,15 +64,16 @@ export async function readWooRefund(
         if (keys[0]?.value === envelope.id) {
           if (own) return unknown('refund_key');
           own = { id: row.id, order_id: row.parent_id, amount: wooDecimal(amount, minorUnitDigits(currency)),
+            hasAllocations: metadata.some(meta => meta.key === '_wcpos_refund_allocations'),
             destination: metadata.find(meta => meta.key === '_pos_refund_destination')?.value,
             gateway_id: metadata.find(meta => meta.key === '_pos_refund_gateway_id')?.value };
         }
-        if (amount === totalMinor && made >= created - LIFETIME) possibleMatch = true;
+        if (amount === totalMinor && !wire.knownRefundIds.includes(String(row.id))) possibleMatch = true;
       }
     }
 
     // Read last so a refund created during paging shows up as an id missing from the list.
-    const { status, body, aborted } = await call(`orders?include=${orderId}&per_page=1&dp=6`, { method: 'GET' });
+    const { status, body, aborted, date } = await call(`orders?include=${orderId}&per_page=1&dp=6`, { method: 'GET' });
     if (aborted || status !== 200 || !Array.isArray(body) || body.length !== 1) return unknown('order_read');
     const order = body[0];
     if (idText(order?.id) !== orderId || order.currency !== currency) return unknown('order_mismatch');
@@ -82,8 +82,6 @@ export async function readWooRefund(
     for (const refund of order.refunds) {
       if (!missing.delete(idText(refund?.id))) return unknown('refund_ids');
     }
-    // The store writes our key only after the money step finishes. Amount and time alone cannot confirm it.
-    if (!own && invalidDate) return unknown('refund_date');
     if (!own && possibleMatch) return unknown('possible_match');
 
     if (!Array.isArray(order.meta_data) || order.meta_data.filter((meta: unknown) => isRow(meta) && meta.key === '_wcpos_payments').length > 1) {
@@ -119,9 +117,12 @@ export async function readWooRefund(
       }
     }
 
+    let end: number;
+    try { end = now(); } catch { end = NaN; }
     if (own) {
       if (allocations.length && allocations.every(leg => leg.status === 'failed')) return unknown('failed_refund');
-      if (original && wire.payments.length && allocated < totalMinor) {
+      if (original && !allocations.length && own.hasAllocations) return unknown('owed_payment');
+      if (original && allocations.length && allocated < totalMinor) {
         const missing = wire.payments.filter(payment => !allocations.some(leg => leg.payment_id === payment.id));
         if (missing.length !== 1) return unknown('owed_payment');
         allocations.push({ payment_id: missing[0].id, method_id: missing[0].methodId,
@@ -135,12 +136,20 @@ export async function readWooRefund(
       return { kind: 'found', refund: result.refund };
     }
 
-    const time = now();
-    if (!Number.isFinite(time) || !Number.isFinite(new Date(time).getTime()) || time < sent) return unknown('clock');
-    if (time - sent < RUNNING) return unknown('running');
-    if (time - created < LIFETIME - MARGIN) return { kind: 'absent' };
-    if (time - sent > LIFETIME + MARGIN) return { kind: 'released', error: { code: 'refund_released',
-      message: 'The store has no record of this refund. Check the order in WooCommerce, then start a new refund.' } };
+    if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(new Date(start).getTime())
+      || !Number.isFinite(new Date(end).getTime()) || start < sent || end < start) return unknown('clock');
+    if (start - sent < RUNNING) return unknown('running');
+    const storeNow = Date.parse(date ?? '');
+    const elapsed = wire.storeTime !== undefined && Number.isFinite(storeNow) ? storeNow - wire.storeTime : undefined;
+    if (end - created < LIFETIME - MARGIN) {
+      if (elapsed !== undefined && elapsed >= LIFETIME - MARGIN) return unknown('clock');
+      return { kind: 'absent' };
+    }
+    if (start - sent > LIFETIME + MARGIN) {
+      if (elapsed !== undefined && elapsed <= LIFETIME + MARGIN) return unknown('clock');
+      return { kind: 'released', error: { code: 'refund_released',
+        message: 'The store has no record of this refund. Check the order in WooCommerce, then start a new refund.' } };
+    }
     return unknown('key_expiry');
   } catch {
     return unknown('read_failed');

@@ -16,13 +16,13 @@ const order = { id: 11, currency: 'USD', date_created_gmt: '2026-12-20T10:00:00'
 const orders = 'orders?include=11&per_page=1&dp=6';
 const refunds = (n: number) => `refunds?parent=11&per_page=100&dp=6&page=${n}`;
 
-async function build(change: Partial<OrderRefundPayload> = {}, raw: unknown = order, pages: Response[] = [Response.json([])], currency = 'USD') {
+async function build(change: Partial<OrderRefundPayload> = {}, raw: unknown = order, pages: Response[] = [Response.json([])], currency = 'USD', date?: string) {
   const calls: string[] = [];
   const expected = raw === false ? [] : [orders, ...pages.map((_, i) => refunds(i + 1))];
   const fetch: typeof globalThis.fetch = async (url, init) => {
     const n = calls.push(`${init?.method} ${url}`) - 1;
     if (calls[n] !== `GET ${baseUrl}/${expected[n]}` || n >= expected.length) throw Error('Unexpected request');
-    return n === 0 ? Response.json(raw ? [raw] : []) : pages[n - 1];
+    return n === 0 ? Response.json(raw ? [raw] : [], { headers: date ? { Date: date } : {} }) : pages[n - 1];
   };
   try {
     return await wooRefundToStore({ connectorId: 'woocommerce', baseUrl, headers: {}, fetch }, { ...payload, ...change }, { currency });
@@ -47,6 +47,19 @@ const previous = (id: number, value: unknown = 41, quantity = -1) => ({ id, pare
 const past = [previous(50), previous(51, '41')];
 const three = { ...order, line_items: [{ ...line, quantity: 3 }] };
 const summaries = past.map(({ id }) => ({ id, total: '-4.000000' }));
+
+it('keeps the known refund ids and store time outside the request body', async () => {
+  const date = 'Tue, 22 Dec 2026 09:59:00 GMT';
+  const wire = await build({ totalMinor: 400 }, { ...three, refunds: summaries }, [Response.json(past)], 'USD', date);
+  expect(wire.knownRefundIds).toStrictEqual(['50', '51']);
+  expect(wire.storeTime).toBe(Date.parse(date));
+  expect(wire.body).not.toHaveProperty('knownRefundIds');
+  expect(wire.body).not.toHaveProperty('storeTime');
+});
+
+it.each([undefined, 'bad'])('omits a missing or unreadable store date %s', async date => {
+  expect(await build({}, order, [Response.json([])], 'USD', date)).not.toHaveProperty('storeTime');
+});
 
 it.each([
   ['B2', 0, '3.33', '0.67'],

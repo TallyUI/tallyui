@@ -1,6 +1,6 @@
 import type { WooTransportOutcome } from './transport';
 
-export type Answer = { status: number; body?: Awaited<ReturnType<Response['json']>>; retryAfter?: string | null; totalPages?: string | null; aborted: boolean };
+export type Answer = { status: number; body?: Awaited<ReturnType<Response['json']>>; retryAfter?: string | null; totalPages?: string | null; date?: string | null; aborted: boolean };
 type WooRequest = { method: string; body?: unknown; headers?: Record<string, string> };
 
 /** One JSON request to the store, and the retry outcome for an answer: shared by the order and register transports. */
@@ -29,7 +29,7 @@ export function createWooCall(options: {
       let body;
       try { body = await response.json(); } catch { /* not JSON: body stays undefined */ }
       return { status: response.status, body, retryAfter: response.headers.get('Retry-After'),
-        totalPages: response.headers.get('X-WP-TotalPages'), aborted: controller.signal.aborted };
+        totalPages: response.headers.get('X-WP-TotalPages'), date: response.headers.get('Date'), aborted: controller.signal.aborted };
     } catch {
       return { status: 0, aborted: controller.signal.aborted };
     } finally {

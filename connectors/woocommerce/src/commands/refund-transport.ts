@@ -24,6 +24,8 @@ function storedWire(payload: unknown): WooRefundData | undefined {
   const wire = payload as WooRefundData;
   if (wire?.format !== 'woo-refund-1' || typeof wire.orderId !== 'string' || !/^\d+$/.test(wire.orderId)
     || typeof wire.currency !== 'string' || !wire.currency || !Number.isSafeInteger(wire.totalMinor) || wire.totalMinor <= 0) return;
+  if (!Array.isArray(wire.knownRefundIds) || !wire.knownRefundIds.every(id => typeof id === 'string')
+    || ('storeTime' in wire && !Number.isFinite(wire.storeTime))) return;
   const { gateway, payments, body } = wire;
   const method = (m: WooRefundData['gateway']) => typeof m?.methodId === 'string' && typeof m.name === 'string' && typeof m.cash === 'boolean';
   if (!method(gateway) || !Array.isArray(payments) || !payments.every(p => method(p) && p.methodId && typeof p.id === 'string'
@@ -65,10 +67,13 @@ function readResult(wire: WooRefundData, body: Answer['body']): OrderRefundResul
     returned += amount;
   }
 
+  const paymentIds = new Set<string>();
   for (const leg of allocations) {
     const payment = payments.find(p => p.id === leg?.payment_id);
     const amount = wooSignedMinor(leg?.amount, currency);
     if (!payment || payment.methodId !== leg.method_id || amount === undefined || !Number.isSafeInteger(amount) || amount <= 0) return;
+    if (paymentIds.has(payment.id)) return;
+    paymentIds.add(payment.id);
     if (leg.status === 'failed') {
       outstanding += amount;
       owed.push({ paymentId: payment.id, methodId: payment.methodId, totalMinor: amount,
