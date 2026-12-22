@@ -948,6 +948,7 @@
 	"pos_cart.edit_quantity_of": "Edit quantity of {name}",
 	"pos_cart.edit_price_of": "Edit price of {name}",
 	"pos_cart.regular_price_amount": "Regular price {amount}",
+	"pos_cart.original_total_amount": "Before discount {amount}",
 	"pos_cart.total_actions_amount": "{name}, {amount}, actions",
 	"pos_cart.total_actions": "{name}, actions",
 	"pos_cart.close_actions_of": "Close actions for {name}",

@@ -66,11 +66,13 @@ export {
 // Cart components
 export {
   CartLine,
+  CartChargeLine,
   CartTotal,
   CartPanel,
   DiscountBadge,
   CartNoteInput,
   type CartLineProps,
+  type CartChargeLineProps,
   type CartTotalProps,
   type CartPanelProps,
   type DiscountBadgeProps,
