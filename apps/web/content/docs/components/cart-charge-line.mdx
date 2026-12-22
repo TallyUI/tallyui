@@ -1,0 +1,37 @@
+---
+title: CartChargeLine
+description: CartChargeLine shows a fee or shipping charge in the same columns as a product line.
+---
+
+## Import
+
+```tsx
+import { CartChargeLine } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+<CartChargeLine
+  name="Delivery"
+  price={{ amount: 500, currency: 'EUR' }}
+  total={{ amount: 600, currency: 'EUR' }}
+/>
+```
+
+Use this row alongside [CartLine](/docs/components/cart-line) to draw a read-only bill. Price shows the charge as entered and Total shows it in the cart's display tax mode. The quantity and other product-specific cells stay empty.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `name` | `string` | required | Fee name or shipping method title |
+| `price` | `Money` | required | Charge as entered |
+| `total` | `Money` | required | Charge in the display tax mode |
+| `percent` | `number` | — | Shows the fee percentage in the Price cell in place of the amount |
+| `showPrice` | `boolean` | `true` | Shows the Price column when enabled in `columns` |
+| `columns` | `CartColumnSettings` | — | Column visibility and order, as in [CartColumnHeads](/docs/components/cart-column-heads) |
+| `picking` | `boolean` | `false` | Widens the quantity cell to match the cart's picker |
+| `wrapTotal` | `(content: ReactNode) => ReactNode` | — | Wraps the Total cell's content or, when Total is hidden, the last visible cell's content |
+| `locale` | `string` | — | Locale for money and percentage formatting |
+| `className` | `string` | — | Override row styles |

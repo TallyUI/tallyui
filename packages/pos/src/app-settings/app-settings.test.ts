@@ -147,6 +147,14 @@ describe('app settings', () => {
     expect((await readAppSettings(collection))['cart.columns']).toEqual(columns);
   });
 
+  it('S1: preserves Total visibility and On Sale but drops a non-boolean On Sale', async () => {
+    const columns = { total: { show: true, onSale: false } };
+    await writeAppSetting(collection, 'cart.columns', columns);
+    expect((await readAppSettings(collection))['cart.columns']).toEqual(columns);
+    await collection.upsert({ key: 'cart.columns', value: JSON.stringify({ total: { show: true, onSale: 'false' } }) });
+    expect((await readAppSettings(collection))['cart.columns']).toEqual({ total: { show: true } });
+  });
+
   it('CS3: drops unknown columns, non-boolean fields and unknown or repeated order ids', async () => {
     await collection.insert({ key: 'cart.columns', value: JSON.stringify({
       name: { show: false, sku: 'yes', extra: true }, bogus: { show: true }, sku: 5,
