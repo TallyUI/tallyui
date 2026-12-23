@@ -1,9 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ConnectorProvider, formatMoney, type TallyConnector } from '@tallyui/core';
 import type { RefundQuote, RefundSelection } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
+import { plus } from './refund-quantity';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
@@ -157,7 +158,7 @@ function setup(row: Row, state: 'ready' | 'stale' | 'absent' | 'loading') {
   };
   render(<PortalHost />);
   const { rerender } = render(tree());
-  for (const id of row.select) fireEvent.click(within(screen.getByTestId(`refund-qty-${id}`)).getByText('+'));
+  for (const id of row.select) plus(id);
   if (row.shipping) fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: row.shipping } });
   if (row.id !== 'R9') fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
   const key = () => onSelectionChange.mock.lastCall![0].selectionKey;

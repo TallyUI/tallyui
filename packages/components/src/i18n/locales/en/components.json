@@ -567,6 +567,7 @@
 	"refund_form.qty": "Qty",
 	"refund_form.refund_qty": "Refund Qty",
 	"refund_form.refund_qty_short": "Refund",
+	"refund_form.qty_max": "Only {left} left to refund.",
 	"refund_form.refund_amount": "Refund Amount",
 	"refund_form.refund_amount_short": "Amount",
 	"refund_form.restock": "Restock",

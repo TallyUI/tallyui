@@ -5,6 +5,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { RefundForm } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
 import { renderedClasses, renderedProp } from './fiber';
+import { plus as plusLine, quantityBox } from './refund-quantity';
 
 const innerHeight = window.innerHeight;
 const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
@@ -40,7 +41,7 @@ const fixture = {
 };
 const props = { ...fixture, onConfirm: vi.fn(), onCancel: vi.fn() };
 const reason = 'Damaged\nTorn sleeve';
-const plus = () => fireEvent.click(within(screen.getByTestId('refund-qty-a')).getByText('+'));
+const plus = () => plusLine('a');
 function fillForm() {
   plus();
   fireEvent.click(screen.getByTestId('refund-restock-a'));
@@ -111,8 +112,11 @@ it.each(['table', 'stacked'] as const)('caps + at the remaining quantity in %s',
   plus();
   plus();
   expect(within(screen.getByTestId('refund-qty-a')).getByText('2')).toBeTruthy();
-  // The form clamps too; the stepper's own cap is what shows + as disabled at the remaining quantity.
-  expect(within(screen.getByTestId('refund-qty-a')).getByText('+').closest('[aria-disabled]')?.getAttribute('aria-disabled')).toBe('true');
+  // The keypad knows no maximum: the form refuses the step, and the open keypad says why.
+  fireEvent.click(quantityBox('a'));
+  fireEvent.click(screen.getByTestId('count-popover-step-up'));
+  expect(within(screen.getByTestId('count-popover-panel')).getByRole('alert').textContent).toBe('Only 2 left to refund.');
+  expect(within(screen.getByTestId('refund-qty-a')).getByText('2')).toBeTruthy();
 });
 
 it('keeps the selection and reason when the window shrinks to phone size', () => {

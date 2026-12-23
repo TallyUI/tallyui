@@ -7,6 +7,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
 import { Text } from '../ui/text';
 import { findFiber } from './fiber';
+import { plus } from './refund-quantity';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
@@ -32,7 +33,6 @@ const ready = {
 };
 const classOf = (testID: string) => String(findFiber(screen.getByTestId(testID), (fiber) => fiber.type === Text)?.memoizedProps?.className ?? '');
 const eur = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
-const plus = (id: string) => fireEvent.click(within(screen.getByTestId(`refund-qty-${id}`)).getByText('+'));
 
 afterEach(() => cleanup());
 
