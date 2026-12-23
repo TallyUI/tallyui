@@ -204,6 +204,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // A driver registered after the pane mounts (an SDK that starts late) gets its device tile on the registry's notice.
   const [, driversChanged] = useReducer((n: number) => n + 1, 0);
   useEffect(() => drivers?.subscribe(driversChanged), [drivers]);
+  // A reader's answer can come after its payment is drawn: the entry it clears is pre-typed again.
+  const [entryCleared, preTypeAgain] = useReducer((n: number) => n + 1, 0);
   const pending = useTakeInFlight(order.id);
   const voiding = useVoidInFlight(order.id);
   const send = (action: TenderAction) => { if (!pending) dispatch(action); };
@@ -253,7 +255,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     if (state.entryDirty || percentHeld) return;
     const rowsSinceFrom = rowsSince(order.payments, state.plan);
     dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
-  }, [order.payments, dueNow, balance, state.entryDirty, state.plan, percentHeld, dispatch]);
+  }, [order.payments, dueNow, balance, state.entryDirty, state.plan, percentHeld, entryCleared, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
   // An earlier pane's Send was recorded after it unmounted. A layout effect, so no key or Send meets the old entry.
   const takenEntry = useTakenEntry(stage, order.id);
@@ -597,7 +599,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         return;
       }
       // The leg is reported to onTaken even if the stage changed meanwhile: the money was taken on the reader.
-      if (recorded) { setTerminal(null); takenNow.current(result.legId, sent ?? {}); }
+      if (recorded) { setTerminal(null); takenNow.current(result.legId, sent ?? {}); preTypeAgain(); }
       else if (result.outcome === 'failed' || result.outcome === 'voided') {
         const outcome = result.outcome;
         // Put the pick back for Choose another way (#1702). Try again uses the original units even if the pick changes.
