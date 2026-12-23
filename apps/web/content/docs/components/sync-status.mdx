@@ -22,6 +22,8 @@ import { SyncStatus } from '@tallyui/components';
 
 Renders waiting sale and till update counts, sync status, refusal details, and sending or retry text. When the store's last answer didn't say which plugin version it runs, a line under the sending or retry text says so, names `pluginName`, and asks the store owner to check it is up to date. A product pull notice appears above the outbox status with its own explanation. Every line reads through the `components` catalogue (`sync_status.*`), so under an `I18nProvider` the till shows it in its own language. `pluginName` and a notice's `software`, `minVersion` and `fix` are shown as given.
 
+When all stuck sales are already on the online store, the status line says how many still need their payments recorded. If other sales are stuck too, only those other sales determine the time shown.
+
 ## Props
 
 | Prop | Type | Default | Description |

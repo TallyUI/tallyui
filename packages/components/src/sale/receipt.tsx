@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import type { PaymentMethodDescriptor } from '@tallyui/core';
-import { buildReceiptData, isCarriedCouponLabel, noteDelivery, type ReceiptData, type SentOrder } from '@tallyui/pos';
+import { buildReceiptData, changeLeftMinor, isCarriedCouponLabel, noteDelivery, type ReceiptData, type SentOrder } from '@tallyui/pos';
 import type { PosOrder } from '@tallyui/pos';
 import { injectPrintStyle } from './print-style';
 import { discountLabel } from './discount-form';
@@ -14,6 +14,8 @@ const defaultFormatDate = (iso: string, locale: string) => new Intl.DateTimeForm
 
 type ReceiptProps = {
   taxLabel?: (ratePpm: number) => string; topInset?: number; formatDate?: (iso: string) => string;
+  /** Show the quantity and unit price below the name (default), or use Item, Qty and Total columns. */
+  itemLayout?: 'stacked' | 'columns';
   /** Prints after the Change row and above the on-screen buttons (e.g. an app's register/software block). */
   footerSlot?: ReactNode;
   /** The second button's text; default the catalogue's `pos_checkout.new_sale` (`New sale` in English). */
@@ -69,6 +71,8 @@ export function Receipt(props: ReceiptProps) {
     <Text className={`text-right text-foreground ${bold ? 'font-semibold' : ''}`}>{amount}</Text>
   </View>;
   const { totals } = receipt;
+  const change = changeLeftMinor(receipt);
+  const columns = props.itemLayout === 'columns';
   const lineDiscountMinor = totals.discountMinor - receipt.orderDiscountMinor;
   const taxRows = totals.taxExempt === true && totals.taxMinor === 0 ? row(t('common.tax_exempt'), money(0)) : totals.taxLines.map((line, index) =>
     row(totals.taxInclusive ? t('receipt.tax_inclusive', { label: taxLabel(line.ratePpm) }) : taxLabel(line.ratePpm), money(line.amountMinor), false, index));
@@ -86,15 +90,34 @@ export function Receipt(props: ReceiptProps) {
     {receipt.register.name ? <Text testID="receipt-register" className="text-muted-foreground">{t('receipt.register_line', { name: receipt.register.name })}</Text> : null}
     {receipt.header.customer && <Text className="text-muted-foreground">{t('receipt.customer_line', { name: receipt.header.customer })}</Text>}
     {receipt.header.customerTaxIds?.map((id, index) => <Text key={index} testID="receipt-customer-tax-id" className="text-muted-foreground">{t('receipt.label_value', { label: id.label, value: id.value })}</Text>)}
-    {receipt.lineItems.map((line, index) => <View key={index}>
-      <Text className="text-foreground">{line.name}</Text>
+    {columns && receipt.lineItems.length > 0 ? <View testID="receipt-items-head" className="flex-row border-b border-border">
+      <Text className="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_item')}</Text>
+      <Text className="w-10 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_qty')}</Text>
+      <Text className="w-28 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_total')}</Text>
+    </View> : null}
+    {receipt.lineItems.map((line, index) => {
+      const quantityPrice = t('receipt.quantity_price', { quantity: line.quantity, price: money(line.unitPriceMinor) });
+      const amount = money(line.displayAmountMinor);
+      return <View key={index}>
+      {columns ? <View testID={`receipt-item-${index}`} className="flex-row">
+        <Text className="flex-1 min-w-0 text-foreground">{line.name}</Text>
+        <View className="flex-row shrink-0" accessibilityLabel={t('receipt.label_value', { label: quantityPrice, value: amount })}>
+          <Text className="w-10 text-right tabular-nums text-foreground">{line.quantity}</Text>
+          <Text className="w-28 text-right tabular-nums text-foreground">{amount}</Text>
+        </View>
+      </View> : <Text className="text-foreground">{line.name}</Text>}
       {Object.entries(line.attributes ?? {}).map(([name, value]) => <Text key={name} className="text-muted-foreground">{t('receipt.label_value', { label: name, value })}</Text>)}
       {/* Before any discount, then the line's own discounts as sub-rows (TallyUI ADR-063); they add up to the subtotal. */}
-      {row(t('receipt.quantity_price', { quantity: line.quantity, price: money(line.unitPriceMinor) }), money(line.displayAmountMinor))}
+      {columns ? null : row(quantityPrice, amount)}
+      {line.savings ? <>
+        <Text className="text-muted-foreground">{t('receipt.label_value', { label: t('products_screen.regular_price'), value: money(line.savings.regularUnitPriceMinor) })}</Text>
+        <Text className="text-muted-foreground">{t('receipt.label_value', { label: t('receipt.savings'), value: `−${money(line.savings.savedMinor)}` })}</Text>
+      </> : null}
       {/* A row with no cart discount behind it (a carried coupon) prints under its own label. */}
       {line.displayDiscounts.map((discount, i) => <View key={i} className="pl-4">{row((order && !order.lineItems[index].discounts[i]) || (!order && isCarriedCouponLabel(discount.label)) ? discount.label
         : t('receipt.discount_off', { discount: order ? discountLabel(order.lineItems[index].discounts[i], receipt.currency, formatMoney) : discount.label }), `−${money(discount.amountMinor)}`)}</View>)}
-    </View>)}
+      </View>;
+    })}
     {/* Each discount appears once in the totals: line discounts are itemised under their lines and summed once here;
         the order discount appears once. order.display's figures (ADR-063; medusapos ADR 0008). */}
     {row(t('common.subtotal'), money(totals.subtotalMinor))}
@@ -106,13 +129,29 @@ export function Receipt(props: ReceiptProps) {
     {receipt.rounding ? row(receipt.rounding.name, money(receipt.rounding.amountMinor)) : null}
     {taxRows}
     {row(t('common.total'), money(totals.totalMinor), true)}
-    {receipt.payments.map((payment, index) => row(payment.method === 'cash' ? t('receipt.cash_tendered')
-      : order || payment.method === 'external' ? t('pos_cart.card_terminal') : payment.method,
-      payment.reference ? t('receipt.amount_reference', { amount: money(payment.amountMinor), reference: payment.reference }) : money(payment.amountMinor), false, index))}
-    {(order && !receipt.paidBack) || receipt.changeDueMinor > 0 ? row(t('pos_checkout.change'), money(receipt.changeDueMinor)) : null}
+    {totals.totalSavedMinor ? row(t('receipt.total_saved'), money(totals.totalSavedMinor)) : null}
+    {receipt.payments.map((payment, index) => {
+      const { tender, reference } = payment;
+      const amount = money(tender?.paidMinor ?? payment.amountMinor);
+      const value = reference ? t('receipt.amount_reference', { amount, reference }) : amount;
+      if (!tender) return row(payment.method === 'cash' ? t('receipt.cash_tendered')
+        : order || payment.method === 'external' ? t('pos_cart.card_terminal') : payment.method, value, false, index);
+      return <View key={index} className="gap-1">
+        {row(t('common.cash'), value)}
+        <View className="pl-4">
+          {row(t('pos_checkout.tendered'), money(tender.tenderedMinor))}
+          {tender.changeMinor > 0 ? row(t('pos_checkout.change'), money(tender.changeMinor)) : null}
+        </View>
+      </View>;
+    })}
+    {change > 0 || (order && !receipt.paidBack && !receipt.payments.some((p) => p.tender)) ? row(t('pos_checkout.change'), money(change)) : null}
     {receipt.paidBack ? receipt.paidBack.map((entry, index) => row(entry.kind === 'cash_returned' ? t('customer_display.cash_returned')
       : t('customer_display.refund_owed', { method: entry.methodTitle ?? t('customer_display.refund_owed_method_fallback') }),
       money(entry.amountMinor), false, index, `receipt-paid-back-${index}`)) : receipt.refundDueMinor ? row(t('customer_display.refund_due'), money(receipt.refundDueMinor)) : null}
+    {receipt.refundsOwed?.map((entry, index) => row(t('customer_display.refund_owed', {
+      method: entry.methodTitle ?? t('customer_display.refund_owed_method_fallback'),
+    }), money(entry.amountMinor), false, index))}
+    {receipt.refundsUnconfirmedMinor ? row(t('receipt.refund_not_confirmed'), money(receipt.refundsUnconfirmedMinor)) : null}
     {receipt.footer.note ? <View testID="receipt-note" className="gap-1">
       <Text className="text-foreground">{receipt.footer.note}</Text>
       {/* ADR-083 condition 2: for the cashier, so it is not printed. */}

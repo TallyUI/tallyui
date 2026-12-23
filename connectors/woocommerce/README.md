@@ -89,12 +89,15 @@ on the till") on an order whose POS sale was completed. When Cancelled is unavai
 "Can't check payments", a pending or authorized row gives "Payment in progress. Finish or cancel it first.", and other
 evidence of money gives "Refund the payment first".
 
-`productEdit` (WCPOS 2.0.4+) reads a simple product or a variation, with the store's currency and tax setting, through
-`GET wcpos/v2/products` or `GET wcpos/v2/variations`, and writes one price per call with an `update` push to
-`POST wcpos/v2/push/products` or `push/variations`, keyed by `_woocommerce_pos_uuid` and `_rxdb_revision`. It covers
-`basePrice` (`regular_price`) and `salePrice` (`sale_price`; `null` clears it). An edit that would leave the sale price at
-or above the regular price is refused and not sent, because WooCommerce would otherwise drop the sale price without saying
-so. A stale revision is retried once, only when the same checks on the store's current record still pass. A scheduled sale
+`productEdit` (WCPOS 2.0.4+) reads a simple product, variable parent or variation through `GET wcpos/v2/products` or
+`GET wcpos/v2/variations` and writes one field per call with an `update` push to `POST wcpos/v2/push/products` or
+`push/variations`, keyed by `_woocommerce_pos_uuid` and `_rxdb_revision`. All three support `manageStock` (`manage_stock`).
+Turning tracking off clears the count. A variation can inherit its parent's stock, in which case the parent holds the count.
+WCPOS 2.0.8+ offers `stockOnHand` (`stock_quantity`) on records that manage their own stock. It applies the change as a
+difference, preserving intervening sales, so the returned count may differ from the one sent. Simple products and variations
+also offer `basePrice` (`regular_price`) and `salePrice` (`sale_price`, cleared with `null`) with the store's currency and tax
+setting. The connector refuses edits that would leave the sale price at or above the regular price because WooCommerce
+would silently drop the sale price. It retries a stale revision once if the current record passes the same checks. A scheduled sale
 price and a price finer than the currency's minor unit are not offered, and neither is the regular price beside a stored
 sale price it cannot read. If the store's answer shows another price than the one sent, or a regular price edit's answer
 shows a different sale price in whole minor units, `update` throws `ProductEditPricesChangedError` (the write landed)

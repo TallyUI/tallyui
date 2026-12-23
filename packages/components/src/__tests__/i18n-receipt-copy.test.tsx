@@ -43,6 +43,7 @@ const TABLE: Record<string, string> = {
   'receipt.discount_off': '{discount} off',
   'receipt.line_discounts': 'Line discounts',
   'receipt.cash_tendered': 'Cash tendered',
+  'receipt.refund_not_confirmed': 'Refund not confirmed',
   // Slice 5b, the receipt sheet: reused keys, then v2's keys and English, then the new keys.
   'common.auto': 'Auto', 'common.close': 'Close', 'common.cancel': 'Cancel',
   'common.receipt': 'Receipt', 'print_sheet.template': 'Template', 'print_sheet.printer': 'Printer',
@@ -59,7 +60,7 @@ const read = (file: string) => readFileSync(join(dirname(fileURLToPath(import.me
 
 // Bare words, caught in any quoting: `>W<` as JSX text, `{'W'}`, `{"W"}` and `{`W`}`.
 const WORDS = ['Tax exempt', 'Subtotal', 'Line discounts', 'Order discount', 'Total', 'Cash tendered', 'Card terminal', 'Change',
-  'Cash returned', 'Refund due', 'New sale', 'Print again', 'Print receipt',
+  'Cash returned', 'Refund due', 'Refund not confirmed', 'New sale', 'Print again', 'Print receipt',
   // Slice 5b. No form collides with code: AUTO is '__auto__' and testIDs such as receipt-printer-auto are lower case.
   'Receipt', 'Template', 'Printer', 'Browser print dialog', 'Select template', 'Select printer', 'Auto', 'Email Address',
   'Save email to the customer', 'Send when online', 'Send', 'Close', 'Email Receipt', 'Download PDF', 'Could not send the receipt.',
@@ -104,6 +105,7 @@ const fr = {
     'receipt.discount_off': '{discount} de remise',
     'receipt.line_discounts': 'Remises sur les lignes',
     'receipt.cash_tendered': 'Espèces remises',
+    'receipt.refund_not_confirmed': 'Remboursement non confirmé',
     'common.auto': 'Automatique', 'common.close': 'Fermer', 'common.receipt': 'Ticket', 'print_sheet.template': 'Modèle',
     'common.cancel': 'Annuler',
     'print_sheet.printer': 'Imprimante', 'print_sheet.browser_dialog': 'Dialogue d’impression du navigateur',
@@ -229,6 +231,13 @@ describe('receipt copy catalogue', () => {
 });
 
 describe('a French catalogue reaches each receipt site', () => {
+  it('labels owed parts and unconfirmed refunds', () => {
+    const refundsOwed = [{ method: 'card', amountMinor: 400 }];
+    render(french(<Receipt receipt={{ ...base, refundsOwed, refundsUnconfirmedMinor: 600 }} actions={false} />));
+    expect(screen.getByText('Remboursement dû via ce moyen de paiement')).toBeTruthy();
+    expect(screen.getByText('Remboursement non confirmé')).toBeTruthy();
+  });
+
   it('the header: order, reprint, register, cashier and customer lines', () => {
     render(french(<Receipt receipt={full} newSale={none} />));
     expect(screen.getByTestId('receipt-order').textContent).toBe('Commande 136');

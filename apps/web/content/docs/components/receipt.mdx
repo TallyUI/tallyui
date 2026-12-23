@@ -25,11 +25,14 @@ import { Receipt } from '@tallyui/components';
 
 Renders store and cashier details, the customer and their tax IDs, line items, discounts, taxes, totals, payments, and change with Print receipt and New sale buttons. A finalized `posOrder` supplies the order reference and time; without it, the receipt shows a draft reference.
 
+The receipt shows the regular unit price and savings under each item sold below its regular price, then shows Total saved (including discounts) below Total unless the savings round to zero or are unknown for any item with a positive quantity.
+
 ## Props
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `order` | `SentOrder` | required | Sale data used to build the receipt's lines, totals, payments, and change |
+| `itemLayout` | `'stacked' \| 'columns'` | `'stacked'` | The default shows quantity × unit price below each name. Use `columns` for Item, Qty, and Total headings on sales and reprints. Each total is before line discounts, which appear below the item. |
 | `store` | `{ name: string; address?: string }` | required | Store name and optional address printed at the top |
 | `cashier` | `string` | required | Cashier text printed in the receipt header |
 | `registerId` | `string` | required | Register ID passed to the receipt data builder; the ID is not printed |

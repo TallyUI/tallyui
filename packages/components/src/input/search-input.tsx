@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { View, type TextInput, type TextInputProps } from 'react-native';
+import { Pressable, View, type TextInput, type TextInputProps } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
@@ -23,9 +23,18 @@ export function SearchInput({ value, onChangeText, className, placeholder = 'Sea
       focused ? 'border-2 border-primary px-[11px]' : 'border border-border px-3',
       className,
     )}>
-      <View aria-hidden className="text-muted-foreground">
+      {/* The magnifier sits inside the field's border, so pressing it counts as pressing the field. */}
+      <Pressable
+        aria-hidden
+        accessible={false}
+        tabIndex={-1}
+        disabled={editable === false}
+        onPress={() => inputRef.current?.focus()}
+        testID={testID ? `${testID}-icon` : undefined}
+        className="-ml-[11px] -mr-2 justify-center self-stretch pl-[11px] pr-2 text-muted-foreground"
+      >
         <SearchIcon size={16} className="text-muted-foreground" />
-      </View>
+      </Pressable>
       <FontTextInput
         ref={inputRef}
         testID={testID}

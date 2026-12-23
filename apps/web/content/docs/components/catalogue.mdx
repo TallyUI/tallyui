@@ -29,11 +29,14 @@ Renders a searchable product grid or table with barcode or SKU lookup, variant c
 
 An empty grid or table draws `EmptyState`, as v2's products screen does. With no products, it says "No products yet." and "Products you add to the store will appear here.", leaving out that description while `pullError` is set, since the app shows its own error then. A search with no matches offers Clear search, which empties the box and reports `''` through `onQueryChange`. When On Sale, Featured or a term pick applied by the Catalogue hides every product, Clear filters turns those off and clears term picks, leaving In Stock as it was, as v2's reset to its baseline does; when In Stock alone hides every product, Clear filters turns In Stock off. Changes are reported through `onFiltersChange` and `onTermPicksChange`. A search takes precedence: with a search and a filter both hiding everything, only Clear search is offered. An empty list of supplied `items` or an empty category offers no filter action. The empty message is also spoken to screen readers: an always-mounted polite live region (`catalogue-status`) holds it while the list is empty and not loading, and iOS gets an announcement instead. On the web, Clear search and Clear filters put focus back in the search box.
 
+Pass `noResults` only while your own filters narrow `products`. When the list is empty, the catalogue shows and announces your title, including inside a category. Clear filters appears if you provide `onClear` or the catalogue has a search or filters to clear. One press clears the search and the catalogue's filters as described above, then calls `onClear` if supplied. The current category stays open. The loading skeleton still takes precedence.
+
 ## Props
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `products` | `Doc[]` | required | Product documents used for scanning, variant choices, and the displayed list when `items` is omitted |
+| `noResults` | `{ title: string; onClear?: () => void }` | --- | Empty result title and optional callback to clear the host's filters. Omit when the host isn't filtering `products`. |
 | `traits` | `ProductTraits<Doc>` | required | Accessors used to read product identity, names, variants, categories, search fields, and sort values |
 | `currency` | `string` | required | Currency used for catalogue entries, variant prices, and price sorting |
 | `onSelect` | `(entry: CatalogueEntry<Doc>) => void` | required | Receives the selected product and variant with the nearest ConnectorProvider's stock overlay applied to a copy |

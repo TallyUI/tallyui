@@ -1,19 +1,19 @@
 import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Text } from 'react-native';
+import { Text, useWindowDimensions } from 'react-native';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { CashierSheet, type CashierSheetDrawer, type CashierSheetHandTo, type CashierSheetPlace, type CashierSheetProps } from '../register/cashier-sheet';
 import { Button } from '../ui/button';
 import { PlusIcon } from '../ui/icon/plus-icon';
-import { findFiber, renderedClasses, renderedClassName } from './fiber';
+import { findFiber, renderedClasses, renderedClassName, renderedProp } from './fiber';
 
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), useWindowDimensions: vi.fn(rn.useWindowDimensions) };
 });
 
 afterEach(cleanup);
@@ -537,6 +537,25 @@ describe('CashierSheet', () => {
       expect(description.getAttribute('data-class')).not.toMatch(/(?:^|\s)text-sm(?:\s|$)/);
     });
 
+    it('W1: the host description replaces the default awaiting-store sentence', () => {
+      show({ awaitingStore: 2, awaitingStoreDescription: 'The till retries when a cashier signs in.' });
+      expect(screen.getByTestId('cashier-sheet-awaiting-store-description').textContent).toBe('The till retries when a cashier signs in.');
+      expect(document.body.textContent).not.toContain('Sent when you are signed in online.');
+    });
+
+    it('W2: an empty or absent awaiting-store description keeps the default sentence', () => {
+      for (const props of [{ awaitingStoreDescription: '' }, {}]) {
+        show({ awaitingStore: 2, ...props });
+        expect(screen.getByTestId('cashier-sheet-awaiting-store-description').textContent).toBe('Sent when you are signed in online.');
+        cleanup();
+      }
+    });
+
+    it('W3: zero sales hides the awaiting-store notice even with a description', () => {
+      show({ awaitingStore: 0, awaitingStoreDescription: 'The till retries when a cashier signs in.' });
+      expect(screen.queryByTestId('cashier-sheet-awaiting-store')).toBeNull();
+    });
+
     it('CN2: the payment hold uses the info notice', () => {
       show({ paying: true });
       const hold = screen.getByTestId('cashier-sheet-hold');
@@ -630,6 +649,63 @@ describe('CashierSheet', () => {
   });
 
   describe('store and register rows', () => {
+    it('Place row C1: a phone stacks the label, held reason, wrapping name and left-aligned Switch', () => {
+      const name = 'Main Street Market and Bakery';
+      const heldReason = 'Needs the store to switch';
+      show({ store: { name, heldReason, onSwitch: vi.fn() } });
+      const row = screen.getByTestId('cashier-sheet-store');
+      const label = within(row).getByText('Store');
+      const stack = label.parentElement!;
+      expect(renderedClasses(stack)).toContain('flex-col');
+      expect(renderedClasses(stack)).toContain('gap-1');
+      expect(Array.from(stack.children, child => child.textContent)).toEqual(['Store', heldReason, name, 'Switch']);
+      expect(renderedClasses(label)).not.toContain('w-32');
+      const value = within(row).getByText(name);
+      expect(renderedClasses(value)).not.toContain('flex-1');
+      expect(renderedProp(value, 'numberOfLines')).toBeUndefined();
+      expect(renderedClasses(screen.getByTestId('cashier-sheet-store-switch'))).toEqual(expect.arrayContaining(['self-start', 'px-0']));
+    });
+
+    it.each([
+      { paying: false, heldReason: undefined },
+      { paying: true, heldReason: 'Finish the sale first' },
+    ])('Place row C2: a phone stacks the register without a held line when paying is $paying', ({ paying, heldReason }) => {
+      show({ register: { name: 'Till 2', onSwitch: vi.fn(), heldReason }, paying });
+      const row = screen.getByTestId('cashier-sheet-register');
+      const stack = within(row).getByText('Register').parentElement!;
+      expect(renderedClasses(stack)).toContain('flex-col');
+      expect(Array.from(stack.children, child => child.textContent)).toEqual(['Register', 'Till 2', 'Switch']);
+      expect(screen.queryByTestId('cashier-sheet-register-held')).toBeNull();
+    });
+
+    it('Place row C3: a phone stacks only the label and name without onSwitch', () => {
+      show({ store: { name: 'Main St', heldReason: 'Needs the store to switch' } });
+      const row = screen.getByTestId('cashier-sheet-store');
+      const stack = within(row).getByText('Store').parentElement!;
+      expect(renderedClasses(stack)).toContain('flex-col');
+      expect(Array.from(stack.children, child => child.textContent)).toEqual(['Store', 'Main St']);
+      expect(row.textContent).toBe('StoreMain St');
+    });
+
+    it('Place row C4: a wide window keeps the held reason below the label, name and Switch line', () => {
+      vi.mocked(useWindowDimensions).mockReturnValue({ width: 1280, height: 800, scale: 1, fontScale: 1 });
+      vi.stubGlobal('innerHeight', 800);
+      try {
+        show({ store: { name: 'Main St', heldReason: 'Needs the store to switch', onSwitch: vi.fn() } });
+        const row = screen.getByTestId('cashier-sheet-store');
+        const label = within(row).getByText('Store');
+        const line = label.parentElement!;
+        expect(renderedClasses(label)).toContain('w-32');
+        expect(renderedClasses(line)).toContain('flex-row');
+        expect(Array.from(line.children, child => child.textContent)).toEqual(['Store', 'Main St', 'Switch']);
+        expect(renderedProp(within(row).getByText('Main St'), 'numberOfLines')).toBe(1);
+        expect(line.nextElementSibling).toBe(screen.getByTestId('cashier-sheet-store-held'));
+      } finally {
+        vi.mocked(useWindowDimensions).mockReset();
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('T1: nothing is drawn without store and register', () => {
       show();
       expect(screen.queryByTestId('cashier-sheet-places')).toBeNull();

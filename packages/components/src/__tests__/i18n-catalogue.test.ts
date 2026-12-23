@@ -42,6 +42,12 @@ const TEMPLATE_KEYS: Record<string, string[]> = {
     'order_edit.locked_held',
     'order_edit.locked_reopen',
   ],
+  'printer_form.width_${width}': [
+    'printer_form.width_32',
+    'printer_form.width_42',
+    'printer_form.width_48',
+    'printer_form.width_64',
+  ],
 };
 
 function sourceFiles(directory: string): string[] {

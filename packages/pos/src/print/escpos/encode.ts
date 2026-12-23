@@ -13,7 +13,7 @@ import { escposMoney, foldText, resolveCodePage } from './code-page';
 import { printerCommands, type PrinterLanguage } from './commands';
 
 export interface EncodeEscPosOptions extends ReceiptTemplateOptions {
-  /** Characters per line: 32 for 58 mm, 42 or 48 for 80 mm. */
+  /** Characters per line: 32 for 58 mm, 42, 48 or 64 for 80 mm. ESC/POS jobs always select Font A. */
   columns: number;
   /** `cp437` (the default, also for an unknown name), `cp858`, `cp866` or `cp737`. */
   codePage?: string;
@@ -27,19 +27,20 @@ export interface EncodeEscPosOptions extends ReceiptTemplateOptions {
   language?: PrinterLanguage;
 }
 
-/** Breaks at spaces; a word wider than `width` is split. Always at least one line. */
+/** Breaks at spaces; a word wider than `width` is split. Always at least one line. A width below 1 counts as 1. */
 export function wrapText(text: string, width: number): string[] {
+  const room = Math.max(1, width);
   const lines: string[] = [];
   let line = '';
   for (let word of text.split(' ').filter(Boolean)) {
-    while (word.length > width) {
+    while (word.length > room) {
       if (line) lines.push(line);
       line = '';
-      lines.push(word.slice(0, width));
-      word = word.slice(width);
+      lines.push(word.slice(0, room));
+      word = word.slice(room);
     }
     if (!line) line = word;
-    else if (line.length + 1 + word.length <= width) line += ` ${word}`;
+    else if (line.length + 1 + word.length <= room) line += ` ${word}`;
     else {
       lines.push(line);
       line = word;
@@ -99,7 +100,12 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   for (const line of data.lines) {
     print(block(line.name));
     for (const option of line.options) print(block(option.text, '  '));
+    if (line.sku) print(block(`SKU: ${line.sku}`, '  '));
     pair(line.detail, line.amount, '  ');
+    if (line.savings) {
+      print(block(`Regular price: ${line.savings.regularPrice}`, '  '));
+      print(block(`Savings: ${line.savings.saved}`, '  '));
+    }
     for (const discount of line.discounts) pair(discount.label, discount.amount, '  ');
   }
   rule('-');
@@ -110,13 +116,20 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   out.bold(true);
   pair('Total', data.total);
   out.bold(false);
+  if (data.totalSaved) pair('Total saved', data.totalSaved);
   rule('=');
   for (const payment of data.payments) {
-    pair(payment.reference ? `${payment.method} ${payment.reference}` : payment.method, payment.amount);
+    pair(payment.reference ? `${payment.method} ${payment.reference}` : payment.method, payment.tender?.paid ?? payment.amount);
+    if (payment.tender) {
+      pair('Tendered', payment.tender.tendered, '  ');
+      if (payment.tender.change) pair('Change', payment.tender.change, '  ');
+    }
   }
-  if (data.change) pair('Change', data.change);
+  const change = data.changeInLegs?.left ?? data.change;
+  if (change) pair('Change', change);
   for (const row of data.paidBack ?? []) pair(row.label, row.amount);
   if (data.refundDue && !data.paidBack?.length) pair('Refund due', data.refundDue);
+  for (const row of data.refundParts ?? []) pair(row.label, row.amount);
   if (data.note) {
     out.feed(1);
     print(block(data.note));

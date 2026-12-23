@@ -877,6 +877,17 @@ describe('refunds (ADR-080 amendment 1)', () => {
     expect(result.current.terms?.terminalRefundsOwed).toEqual(here ? { count: 1, amountMinor: 400 } : { count: 0, amountMinor: 0 });
   });
 
+  it('leaves the returned and owed parts of an admin-rejected sale out of the live view', async () => {
+    const session = await seed();
+    await sale('order', session.id, [{ method: 'external', amountMinor: 1000 }], { syncStatus: 'rejected',
+      error: { code: 'platform_error', message: 'rejected', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } });
+    await sale('kept', session.id, [{ method: 'cash', amountMinor: 5000 }]);
+    await refund('partial', session.id, 'applied', partial);
+    const result = await settled({ refunds: db.pos_refunds });
+    await waitFor(() => expect(result.current.expected).toEqual({ cash: 15000 }));
+    expect(result.current.terms?.terminalRefundsOwed).toEqual({ count: 0, amountMinor: 0 });
+  });
+
   it('combines the owed refund with a terminal amount owed on the same sale', async () => {
     const session = await seed();
     await sale('order', session.id, [{ method: 'external', amountMinor: 1150, paidBackMinor: 150, paidBackKind: 'terminal_refund_owed' }]);

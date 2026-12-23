@@ -19,6 +19,7 @@ const slip = handoverSlip({
   registerName: 'Till 1',
   salesCount: register.salesCount,
   expected: register.expected,
+  paymentMethods: register.paymentMethods,
   blind: register.blind,
   outbox: health,
   context,
@@ -31,6 +32,7 @@ const slip = handoverSlip({
 
 - **Contents:** the register, when its session opened and who opened it, the cashier handing over, and the number of sales.
 - **Expected figures:** one line per tender. They are hidden while blind.
+- **Payment lines:** pass `paymentMethods` to put sales and refunds per payment method on `slip.document`, the same lines as the X report. The component does not show them. They are left out while blind.
 - **Unsent work:** unsent sales and unsent till updates are listed when there are any.
 - **Printing:** the component only shows the slip on screen and has no dialog of its own. To print, send `slip.document`, an X-report envelope marked as a hand-over, through the existing report print path.
 

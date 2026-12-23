@@ -54,6 +54,8 @@ const wpId = (value: string | undefined) => (value && /^\d+$/.test(value) && val
 
 // COD is cash the cashier holds (desk ruling 21 Dec (a), ADR-106).
 export const PAYMENT_KINDS: Record<string, PaymentMethodKind> = { pos_cash: 'cash', pos_card: 'external', cod: 'cash' };
+const paymentTitle = (method: string, title: string | undefined) =>
+  title ? { title, ...(method === 'cod' ? { printTitle: true as const } : {}) } : {};
 
 /** Ledger rows that hold no money; every other status (captured, authorized, pending, refunded, …) means money moved or may. */
 export const LEDGER_NO_MONEY_STATUSES = new Set(['failed', 'voided']);
@@ -81,7 +83,7 @@ function storePayments(raw: Row, currency: string, totalMinor: number): StoreOrd
       const id = nonEmpty(row.id);
       return {
         ...(id ? { id } : {}),
-        method, ...(title ? { title } : {}), ...(kind ? { kind } : {}), amountMinor: minor(row.amount, currency),
+        method, ...paymentTitle(method, title), ...(kind ? { kind } : {}), amountMinor: minor(row.amount, currency),
       };
     });
   }
@@ -89,7 +91,7 @@ function storePayments(raw: Row, currency: string, totalMinor: number): StoreOrd
   const title = nonEmpty(raw.payment_method_title);
   const kind = method ? PAYMENT_KINDS[method] : undefined;
   return method && (nonEmpty(raw.date_paid_gmt) || nonEmpty(raw.date_paid)) ? [{
-    method, ...(title ? { title } : {}), ...(kind ? { kind } : {}), amountMinor: totalMinor,
+    method, ...paymentTitle(method, title), ...(kind ? { kind } : {}), amountMinor: totalMinor,
   }] : [];
 }
 

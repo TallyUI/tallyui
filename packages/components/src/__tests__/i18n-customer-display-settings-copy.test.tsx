@@ -29,6 +29,7 @@ const fr = { fr: {
   'customer_display_settings.forget_title': 'Oublier {name} ?',
   'customer_display_settings.forget_description': 'Un nouveau code sera nécessaire pour associer cet écran à nouveau.',
   'customer_display_settings.pair_a_display': 'Associer un écran',
+  'customer_display_settings.pair_description': 'Ouvrez la page d’affichage sur un autre appareil, puis saisissez un code d’association.',
   'customer_display_settings.enter_code': 'Saisissez ce code sur l’écran. Expire à {time}.',
   'customer_display_settings.enter_code_minutes_one': 'Saisissez ce code sur l’écran. Il expire dans {count} minute.',
   'customer_display_settings.enter_code_minutes_other': 'Saisissez ce code sur l’écran. Il expire dans {count} minutes.',
@@ -83,6 +84,12 @@ const text = (id: string) => screen.getByTestId(id).textContent;
 const type = (id: string, value: string) => fireEvent.change(screen.getByTestId(id), { target: { value } });
 
 describe('CustomerDisplaySettings in French', () => {
+  it('Pair line D3', () => {
+    show();
+    expect(screen.getByText(fr.fr['customer_display_settings.pair_description'])).toBeTruthy();
+    expect(screen.queryByText('Open the display page on another device, then enter a pairing code.')).toBeNull();
+  });
+
   it('translates the idle groups, start button and empty list', () => {
     show();
     expect(screen.getByText('Associer un écran')).toBeTruthy();

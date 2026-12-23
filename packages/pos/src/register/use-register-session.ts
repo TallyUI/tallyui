@@ -29,6 +29,8 @@ import { countsAsZTransaction, drawerCountedPayments, zCountedPayments } from '.
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
+import { closureFigures } from './closure-figures';
+import { paymentMethodTotals } from './closure-payment-methods';
 import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
 import { refundedOrderSelector, splitPageRefunds } from './page-refunds';
@@ -227,6 +229,8 @@ type Snapshot = {
   retryId?: string;
   refundedOrders: PosOrder[];
   heldCashMinor: number;
+  lastClosure: Closure | null;
+  lastCountHeldCashMinor: number;
   rejectedIds: string[];
   rows: RegisterSession[]; closureRows: Closure[]; reservation: Reservation;
   entries: CashMovement[]; sales: PosOrder[]; carried: PosOrder[]; refundRows: PosRefund[]; parked: { data?: unknown }[];
@@ -271,6 +275,17 @@ const reservationOf = (register: RegisterDocument | null, storeKey: string, regi
 /** A closed session whose close didn't finish: its closure row was never written. */
 const unwritten = (row: RegisterSession, closureRows: readonly { id: string }[]) =>
   row.status === 'closed' && row.closure_id === row.id && !closureRows.some((closure) => closure.id === row.id);
+
+const latestClosure = (rows: Closure[]) => [...rows].sort((a, b) => b.closed_at.localeCompare(a.closed_at))[0] ?? null;
+
+function lastCountFigures(closureRows: Closure[], waiting: readonly PosOrder[], registerId: string, currency?: string) {
+  const lastClosure = latestClosure(closureRows);
+  const leftOut = new Set(lastClosure ? closureFigures(lastClosure).heldOutSales.map((sale) => sale.saleId) : []);
+  return {
+    lastClosure,
+    lastCountHeldCashMinor: heldOrderPayCashMinor(waiting.filter((sale) => leftOut.has(sale.id)), registerId, currency),
+  };
+}
 
 /**
  * The session for this register: first the one an unapplied closure reservation names (its close
@@ -349,10 +364,14 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       } }) : of([] as RegisterCommand[]),
     ]).pipe(switchMap(([rows, closureRows, reservation, commandRows]) => {
       const current = currentSession(rows, closureRows, reservation);
-      if (!current) return watchFresh(orders, unstamped).pipe(map((waiting): Snapshot => ({
-        rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], refundedOrders: [], parked: [], rejectedIds: [], commandRows,
-        heldCashMinor: heldOrderPayCashMinor(waiting, registerId, options.currency),
-      })));
+      if (!current) {
+        return watchFresh(orders, unstamped).pipe(map((waiting): Snapshot => ({
+          rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], refundedOrders: [], parked: [], rejectedIds: [], commandRows,
+          heldCashMinor: heldOrderPayCashMinor(waiting, registerId, options.currency),
+          ...lastCountFigures(closureRows, waiting, registerId, options.currency),
+        })));
+      }
+      const lastClosure = latestClosure(closureRows);
       const listed = current.status === 'open' || current.status === 'counting' ? current.opening_held_order_ids : undefined;
       return combineLatest([
         watchFresh(movements, { selector: { session_id: current.id } }),
@@ -368,6 +387,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         listed?.length ? watchFresh(orders, unstamped) : of([]),
       ]).pipe(map(([entries, sales, carried, refundData, parked, rejectedIds, waiting]) => ({
         rows, closureRows, reservation, entries, sales, carried, ...refundData, parked, rejectedIds, commandRows, heldCashMinor: 0,
+        lastClosure, lastCountHeldCashMinor: 0,
         retryId: listed && waiting.some((sale) => listed.includes(sale.id) && isHeldOrderPay(sale, registerId)) ? current.id : undefined,
       })));
     }));
@@ -485,14 +505,20 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const countedSale = session && countEachSaleOnce({ sessionId: session.id, orders: sales, drafts: parked ?? [], liveSaleId: sale?.saving ? undefined : sale?.saleId,
     currency: options.currency,
     liveLegs: sale?.saving ? [] : sale?.takenLegs ?? [], liveRoundings: sale?.saving ? [] : sale?.cashRoundings ?? [] });
+  const legRows = countedSale ? [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)] : [];
+  const splitRefunds = splitPageRefunds(standing, refundedOrders);
   const terms = session && countedSale
     ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows([...sales, ...carried].filter((order) => !replaced.has(order.id)))
       .concat(refundOwedRows(standing)),
       pageRows: pagePaymentRows(sales.filter((order) => !replaced.has(order.id))),
-      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)], replaced),
-      ...splitPageRefunds(standing, refundedOrders) })
+      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, legRows, replaced),
+      ...splitRefunds })
     : null;
   const expected = terms ? terms.expected : {};
+  // As `writeClosure` reads them: an order carried here can also replace a refused one.
+  const replacedOnZ = replacedOrderIds([...sales, ...carried]);
+  const paymentMethods = session ? paymentMethodTotals({ sessionId: session.id, rows: ledgerRows(sales, legRows, replacedOnZ),
+    pageRows: pagePaymentRows(sales.filter((order) => !replacedOnZ.has(order.id))), ...splitRefunds }) : {};
   const now = new Date();
   const dueAt = session?.status === 'open' && expectedCloseTime ? closeDueAt(session.opened_at_gmt, expectedCloseTime) : null;
   const overdue = dueAt !== null && now.getTime() > dueAt;
@@ -552,6 +578,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   return {
     session,
     heldCashMinor: data?.heldCashMinor ?? 0,
+    /** Cash still held from sales left out of the last closure, in minor units. */
+    lastCountHeldCashMinor: data?.lastCountHeldCashMinor ?? 0,
     /** The other till's live session, or the session this till is waiting to take over. */
     conflict,
     /** Any unknown session status in the current snapshot means the register needs upgrade. */
@@ -560,11 +588,16 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     expected,
     /** `expected`'s drawer ledger, term by term with row counts (`deriveDrawerTerms`); `null` without a session. */
     terms,
+    /**
+     * Minor units: the payment lines the Z would freeze if the session closed now; `{}` without a session. Pass it to
+     * `createClosureContext` (X report) and `handoverSlip`. Like `expected`, it is not hidden while `blind`.
+     */
+    paymentMethods,
     salesCount: sales.filter((order) => !replaced.has(order.id) && countsAsZTransaction(order)).length,
     overdue,
     /** A `closeSession` for this register is in flight, in any hook instance: the session can already be stored `closed` while its closure isn't written yet. */
     closing,
-    lastClosure: [...(data?.closureRows ?? [])].sort((a, b) => b.closed_at.localeCompare(a.closed_at))[0] ?? null,
+    lastClosure: data?.lastClosure ?? null,
     lastClosed: (data?.rows ?? []).filter((row) => row.status === 'closed')
       .sort((a, b) => (b.closed_at_gmt ?? '').localeCompare(a.closed_at_gmt ?? ''))[0] ?? null,
     varianceThreshold,
@@ -610,6 +643,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         expectedFloatMinor: number | null;
         countedFloatMinor: number;
         heldCashMinor?: number;
+        /** The left-out cash used to calculate the expected float. If omitted, it is not checked. */
+        lastCountHeldCashMinor?: number;
         /** The cashier confirmed a count below the held cash, so the float is zero. */
         acceptBelowHeld?: boolean;
       }) => {
@@ -634,6 +669,10 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           const waiting = await readFresh(orders, unstamped);
           const cashMinor = heldOrderPayCashMinor(waiting, registerId, options.currency);
           if (cashMinor !== (input.heldCashMinor ?? 0)) throw new RegisterHeldCashChangedError();
+          if (input.lastCountHeldCashMinor !== undefined &&
+              input.lastCountHeldCashMinor !== lastCountFigures(closureRows, waiting, registerId, options.currency).lastCountHeldCashMinor) {
+            throw new RegisterHeldCashChangedError();
+          }
           const orderIds = waiting.filter((sale) => heldOrderPayCashMinor([sale], registerId, options.currency) > 0).map((sale) => sale.id);
           const [year, month, day] = store.businessDayOf(new Date().toISOString(), timezone).split('-').map(Number);
           const row = await store.openSession(sessions, {

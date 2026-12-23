@@ -2,12 +2,16 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'react-native';
 import { PortalHost } from '@tallyui/primitives';
+import { formatMoney } from '@tallyui/core';
+import type { PosOrder, PosRefund } from '@tallyui/pos';
+import { OrdersList } from '../sale/orders-list';
 import { I18nProvider } from '../i18n';
 import { OrderDetail } from '../order/order-detail';
 import { OrderDetailActions } from '../order/order-detail-actions';
 import { OrderTable, type OrderTableColumn } from '../order/order-table';
 
 const fr = { fr: {
+  'orders.refund_not_confirmed_amount': 'Remboursement non confirmé {amount}',
   'order_detail.items': 'Articles',
   'order_detail.col_qty': 'Qté',
   'order_detail.col_item': 'Article',
@@ -46,6 +50,25 @@ vi.mock('react-native', async (importOriginal) => ({
 afterEach(cleanup);
 
 describe('French order copy', () => {
+  it('labels the unconfirmed amount on an expanded till order', () => {
+    const createdAt = '2026-09-25T10:00:00Z';
+    const order: PosOrder = { id: 'local', commandId: 'sale', createdAt, updatedAt: createdAt, currency: 'EUR', syncStatus: 'applied',
+      pricesIncludeTax: false, taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' },
+      customer: null, subtotalMinor: 1000, taxMinor: 0, discountMinor: 0,
+      totalMinor: 1000, serverRefs: { orderId: 'store', totalMinor: 1000 }, lines: [], payments: [] };
+    const refund: PosRefund = {
+      id: 'r', commandId: 'cmd', sessionId: 'session', registerId: 'till', envelope: {} as PosRefund['envelope'],
+      createdAt, updatedAt: createdAt, orderId: 'store', status: 'applied', result: { totalMinor: 1000, byMethod: { card: 1000 },
+        refunds: [{ id: 'r', paymentId: 'p', state: 'pending', totalMinor: 1000 }] },
+    };
+    render(<I18nProvider locale="fr" resources={fr}>
+      <OrdersList orders={[order]} refunds={[refund]} onRetry={async () => 0} />
+    </I18nProvider>);
+    fireEvent.click(screen.getByTestId('order-row-local'));
+    expect(screen.getByTestId('order-refund-parts-unconfirmed-local').textContent)
+      .toBe(`Remboursement non confirmé ${formatMoney({ amount: 1000, currency: 'EUR' })}`);
+  });
+
   it('labels the items, totals and tax exemption details', () => {
     render(<I18nProvider locale="fr" resources={fr}>
       <OrderDetail orderNumber="#1042" status="completed" lineItems={[{ name: 'Widget', quantity: 2, unitPrice: '10.00', total: '20.00' }]}

@@ -1,5 +1,104 @@
 # @tallyui/components
 
+## 6.53.0
+
+### Minor Changes
+
+- 4086cce: `BarcodeScanningSettings` can show “Saved” or “Not saved” below one field's label with `fieldMark`. `SettingsRow` accepts a `labelMark` below the label.
+- 27e7c9e: Cart hides the Price column while splitting a sale by item and highlights picked rows with the cost of one unit under the name. CartLine accepts `pickedUnitPrice` to show that amount.
+- 08d80a3: Discounted cart lines now show the original total struck through above the amount due. Turn off On Sale under Total to hide it. You can now import `CartChargeLine` to show fees and shipping on a read-only bill.
+- 47257a3: `Catalogue` accepts `noResults` so a host that filters `products` can supply the empty result title and clear its filters together with the catalogue's search and filters. Clear filters keeps the current category open.
+- 09a3563: Apps can explain what happens to the outgoing cashier with `SwitchConfirm.handoverDescription` and customize the line under the awaiting-store count with `CashierSheet.awaitingStoreDescription`.
+- e16f6e0: `MovementSheet` now awaits a promise returned by `onOpenDrawer` after recording a no sale. If the drawer fails to open, the sheet stays open and shows the error so the cashier can try again without recording another no sale.
+- e11f8fa: `OrderDetail` can list named fees under Items with `feeLines`. Omit `tax` to hide the Tax row while keeping any tax breakdown or exemption reason visible.
+- 65d6678: OrderFilterBar can show and search customer emails with `secondaryLabel` and request more customers with `onCustomerEndReached`. Date presets now update the draft range and apply only on Done.
+- 6bb21e6: `OrderDetail` shows chosen option values under each item name when you pass `options`. The disabled `RefundForm` submit button keeps the final amount and destination or “Return to stock” while offline or sending a valid refund.
+- fbff579: Pass `onAutosave` to `PrinterForm` to save edits to an existing printer as you make them. Close waits for the last save. New printers keep Cancel and Save.
+- e336267: Use `layout="dialog"` on `PrinterForm` to keep actions and validation messages visible while the fields scroll.
+- c6d207d: `PrinterForm` gains `testLoading` and `drawerLoading`, which disable Test Print or Open drawer and show a loader while the host works. As in WCPOS v2, Address and Port share one row, a warning appears when the vendor and printer language do not match, and the drawer connectors read "Pin 2 / Drawer 1" and "Pin 5 / Drawer 2". The catalogue key `printer_form.drawer_pin` is replaced by `printer_form.drawer_pin2` and `printer_form.drawer_pin5`.
+- 7fe1502: `PrinterForm` now requires a `PortalHost` in the app for its Printer Language, Receipt Language, Paper Width and Drawer Connector selects. Paper Width offers 32, 42, 48 or 64 characters per line and a Custom option. A 64-column printer now matches 80 mm thermal templates.
+- d5afc86: `PrinterForm` can now show the web print URL and an optional explanation below a network printer's address and port. Pass `webEndpoint` to supply these details and show the URL on each found network printer.
+- 89e611b: `ProductEditSheet` accepts `readOnlyVariant` to hide Name, Categories and Variations without an edit target and `readOnlyStatus` to show the store's status when it cannot be edited. The `product_edit.variations_count_*` strings no longer include the "Managed in the product list" hint. If your app translates those strings, move the hint to `product_edit.variations_where`.
+- 5c2cf1e: When no products match, ProductTable keeps the column headers, sort arrow and filter band above the empty message in table layout. Hosts that added their own headers above the empty state can remove them.
+- a84d60c: Add QuantityKeypad for editing whole stock counts with immediate steps, asynchronous saves and refusal messages.
+- be0b383: A cash payment on a receipt now prints the amount paid, then Tendered and Change under it, on the first print and on reprints; change prints once. This covers the `Receipt` component, the built-in thermal and HTML templates and plain ESC/POS receipts.
+
+  `ReceiptData.payments[]` gains an optional `tender` (`paidMinor`, `tenderedMinor`, `changeMinor`), and the template data gains `tender` on each payment and `changeInLegs`. Existing fields keep their values, so a host's own template prints as before. New export: `changeLeftMinor`.
+
+- ad8b762: Set `itemLayout="columns"` on `Receipt` to show Item, Qty, and Total columns on sales and reprints. The default layout stays stacked.
+- 60b7462: Built-in receipts now show the regular unit price and line savings on sale items, plus Total saved when known and positive, on first prints and reprints.
+
+  The new optional fields are `ReceiptLineItem.savings` (`regularUnitPriceMinor`, `savedMinor`), `ReceiptData.totals.totalSavedMinor`, `ReceiptTemplateLine.savings` (`regularPrice`, `saved`) and `ReceiptTemplateData.totalSaved`. A host's own template prints as before.
+
+  A WCPOS-style receipt no longer fails when a line sold in a decimal quantity comes to a fraction of a cent.
+
+- b8c7aaa: Set `priceTax` to `'excl'` to show unit prices without tax in the refund form while keeping tax in refund amounts.
+- 36bcb79: `SwitchConfirm` can now show a host-provided summary above the warnings and a hand-over print error above the buttons on cashier switches.
+- b37ba0e: Pass `pinnedAction` to `TenderPane` or `Tender` to keep Take, Send or Complete sale in view while the pane scrolls.
+- bf909b1: On a discounted sale, the tender pane shows “Prices include the discount” under the picked items.
+- 52ca78c: The tender pane shows a chip for each picked item before the quick amounts. Cashiers can tap the × to undo a pick without reopening the list.
+
+### Patch Changes
+
+- b938b6f: Keep scan sound preview buttons beside the theme descriptions on wide settings pages.
+- 606e0e0: Android Back and web Escape now close the cart’s ⋮ menu only when it is the top layer. On web, pressing outside the menu also closes it.
+- 78f3428: On phones, the cashier sheet now shows store and register names on their own lines so long names can wrap.
+- ddacb0e: ChargeForm dialogs label custom item prices “Price”. All three dialogs show right-aligned digits and a zero placeholder without a currency symbol in the field.
+- ad6dfe5: On the web, holding Enter can no longer confirm a refund, open a register short or record a pay-out that is more than the drawer holds. Press Enter again to confirm.
+- c5522a0: The close button in dialogs and Parked sales is now larger and closer to the top-right corner, making it easier to tap.
+- 525486c: Products table: after the store refuses an edit, the price, stock and name cells show the store's value again instead of the refused one. With stock management off, the locked stock cell shows no count.
+- 1bf8815: Opening another quantity or price keypad closes the first one just like pressing outside it, so typed digits reach only the new keypad.
+- 787fbed: Cashiers can select and record a movement reason named “Other”. The built-in “Other…” tile still clears and focuses the reason field.
+- 5de43fa: `useRegisterSession` now returns `lastCountHeldCashMinor`, the cash still held from sales left out of the last closure. When no opening float is configured, `OpenRegisterCard` deducts that cash from the last count so it no longer shows or stores a false opening variance.
+
+  `openSession` takes an optional `lastCountHeldCashMinor`: the amount the expected float was worked out with. If it no longer matches the till's records, `openSession` stores nothing and throws `RegisterHeldCashChangedError`, and the card asks for a recount. Callers that leave it out are not checked.
+
+- 78bd481: `OrderDetail` follows WCPOS v2 in three places: an order with no items and no named fees reads "No line items." instead of showing empty column headings, a long item name takes at most two lines, and the date, store and cashier line is 13 px with a medium-weight store name and a badge that wraps below it.
+- 8d857ab: Clear all now scrolls with the order filters, leaving more room for them on phones.
+- fbe4d4f: For stuck sales already on the online store, order notices show the store order number when known and how long payment has been waiting. The sync status distinguishes these sales from those still waiting to reach the store.
+- c62eb37: A percent share that settles a rounded cash rest is taken as the rounded amount due: the tender pane, the stored payment and the receipt no longer show cash handed over and change that never changed hands. `tenderRounding` accepts `share: true` for an entry that is a share of the rest.
+- 83cb902: Clearing a Combobox or Select, including a product or order filter, now leaves no row marked as selected. Select shows its placeholder again when cleared.
+
+  If you pass `value={undefined}` without a `defaultValue` and do not store the pick, the control now stays empty, so leave out `value` to let it keep its own selection.
+
+- de32418: ProductEditSheet shows labels beside their values in a 128 px column and keeps them above their values on phones.
+- 8db8701: If a reader payment fails again or is cancelled, Choose another way keeps the items selected when the cashier pressed Try again. The till also checks that the original payment still fits the order after approval and before sending it to the reader.
+- 5fd2476: Refund line prices and amounts now show plain decimals without currency symbols or grouping. The adjustment and shipping fields align amounts to the right and show a plain zero placeholder in the store's number format.
+- aa029c0: Recent attempts in the barcode scanner test now appear on individual cards with lightly shaded result labels.
+- 7875dce: Pressing the magnifier in `SearchInput` now focuses the field.
+- 579eef9: Customer display settings now explain how to pair another device. You can also close the scanner connection panel with the Close button at the bottom.
+- 0903ef7: When the buttons sit in the footer, the confirmation window for switching cashiers, switching registers or signing out now takes up less space.
+- 9d3c65f: Holding Enter on Take or Complete sale in a browser acts once: the key's repeats are ignored, so they do not record the next share of a split or retry a failed save. A new press works as before.
+- Updated dependencies [08d80a3]
+- Updated dependencies [42fa05f]
+- Updated dependencies [645caa1]
+- Updated dependencies [3755539]
+- Updated dependencies [e78a3ad]
+- Updated dependencies [5de43fa]
+- Updated dependencies [5b305b0]
+- Updated dependencies [bf60e1a]
+- Updated dependencies [e8971fc]
+- Updated dependencies [882fa6d]
+- Updated dependencies [f2d1f8d]
+- Updated dependencies [c62eb37]
+- Updated dependencies [83cb902]
+- Updated dependencies [7fe1502]
+- Updated dependencies [be0b383]
+- Updated dependencies [60b7462]
+- Updated dependencies [a24e9a8]
+- Updated dependencies [ba71f65]
+- Updated dependencies [047b72b]
+- Updated dependencies [2d0f44e]
+- Updated dependencies [c27116b]
+- Updated dependencies [66c2fff]
+- Updated dependencies [8168f22]
+- Updated dependencies [2e0ce36]
+- Updated dependencies [33c57d5]
+  - @tallyui/pos@6.53.0
+  - @tallyui/core@6.53.0
+  - @tallyui/primitives@6.53.0
+  - @tallyui/theme@6.53.0
+
 ## 6.52.0
 
 ### Minor Changes
