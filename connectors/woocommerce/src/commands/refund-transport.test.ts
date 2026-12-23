@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { parseCommandResult, type OrderRefundEnvelope, type OrderRefundPayload } from '@tallyui/core';
 import { createWooRefundTransport, wooRefundToStore } from '../index';
+import type { WooRefundData } from './refund-wire';
 import type { WooTransportOutcome } from './transport';
 
 const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
@@ -287,4 +288,34 @@ it.each([
   expect(applied(result).totalMinor).toBe(1200);
   expect(calls).toHaveLength(1);
   expect(calls[0].headers).toStrictEqual({ ...otherHeaders, 'Content-Type': 'application/json', 'X-WCPOS-Idempotency-Key': id });
+});
+
+const gatewayStripe = { ...payment('stripe'), capture_mode: 'gateway' };
+it.each([
+  ['V14', 'original_method', { stripe: 1200 }, { stripe: { methodId: 'stripe', name: 'Store title', cash: false } }],
+  ['V15', 'cash', { cash: 1200 }, undefined],
+] as const)('%s counts a gateway payment refunded to %s', async (_, destination, byMethod, pageMethods) => {
+  const { outcome } = await send([await stored([gatewayStripe], destination)], created(answer([leg(gatewayStripe)], 'stripe', destination)));
+  const refund = applied(outcome);
+  expect(refund.byMethod).toStrictEqual(byMethod);
+  expect(refund.pageMethods).toStrictEqual(pageMethods);
+});
+
+const badLine = (change: object) => (wire: WooRefundData) => ({ body: { ...wire.body, line_items: [{ ...wire.body.line_items[0], ...change }] } });
+const badPayment = (change: object) => (wire: WooRefundData) => ({ payments: [{ ...wire.payments[0], ...change }] });
+it.each([
+  ['V21 another amount', (wire: WooRefundData) => ({ body: { ...wire.body, amount: '11.00' } })],
+  ['V22 zero quantity', badLine({ quantity: 0 })],
+  ['V22 unreadable refund total', badLine({ refund_total: 'bad' })],
+  ['V22 tax that is not a list', badLine({ refund_tax: {} })],
+  ['no provider answer', badPayment({ provider: undefined })],
+  ['a provider answer of the wrong type', badPayment({ provider: 1 })],
+  ['no held answer', badPayment({ held: undefined })],
+  ['a held answer of the wrong type', badPayment({ held: 'captured' })],
+])('rejects a stored wire with %s before sending', async (_title, damage) => {
+  const command = await stored();
+  const wire = command.payload as unknown as WooRefundData;
+  const { outcome, calls } = await send([{ ...command, payload: { ...wire, ...damage(wire) } } as unknown as OrderRefundEnvelope]);
+  expect(calls).toEqual([]);
+  expect(outcome).toMatchObject({ kind: 'results', results: [{ id, status: 'rejected', error: { code: 'invalid_payload' } }] });
 });

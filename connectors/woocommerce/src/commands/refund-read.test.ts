@@ -15,7 +15,9 @@ const unknown = { kind: 'unknown', reason: expect.stringMatching(/^[a-z]+(_[a-z]
 const released = { kind: 'released', error: { code: 'refund_released',
   message: 'The store has no record of this refund. Check the order in WooCommerce, then start a new refund.' } };
 
-const payment = { id: 'p1', method_id: 'pos_card', amount: '12.00', status: 'captured' };
+type Payment = { id: string; method_id: string; amount: string; status: string; capture_mode?: string; kind?: string };
+const payment: Payment = { id: 'p1', method_id: 'pos_card', amount: '12.00', status: 'captured', capture_mode: 'manual' };
+const stripe: Payment = { ...payment, method_id: 'stripe', capture_mode: 'webview' };
 const ledger = (payments: unknown) => [{ key: '_wcpos_payments', value: { schema: 1, payments } }];
 const withRefunds = (refunds: unknown) => ({ meta_data: ledger([{ ...payment, refunds }]) });
 const entry = { id: '90', amount: '3.00', status: 'succeeded', provider_ref: 'ref' };
@@ -27,7 +29,7 @@ const order = { id: 11, currency: 'USD', date_created_gmt: '2026-12-20T10:00:00'
   line_items: [{ id: 41, quantity: 1, subtotal: '12', subtotal_tax: '0', total: '12', total_tax: '0', taxes: [] }] };
 
 async function stored(destination: OrderRefundPayload['destination'] = 'original_method', noPayments = false,
-  payments: readonly (typeof payment)[] = [payment], { known = [], buildDate }: Options = {}) {
+  payments: readonly Payment[] = [payment], { known = [], buildDate }: Options = {}) {
   const payload: OrderRefundPayload = {
     orderId: '11', clientRefundId: id, createdAt, registerId: 'r', sessionId: 's',
     lines: [{ orderLineId: '41', quantity: 1, restock: false }], shippingMinor: 0, adjustmentMinor: 0,
@@ -52,19 +54,21 @@ type Options = {
   pages?: string;
   destination?: OrderRefundPayload['destination'];
   noPayments?: boolean;
-  payments?: readonly (typeof payment)[];
+  payments?: readonly Payment[];
   failure?: [number, number | 'network' | 'timeout' | 'text'];
   envelope?: Record<string, unknown>;
   lastSentAt?: string;
   now?: () => number;
+  answer?: Response;
 };
 
 async function read(at: typeof early, options: Options = {}) {
   const { rows = [], pages, failure } = options;
   const envelope = { ...await stored(options.destination, options.noPayments, options.payments, options), ...options.envelope };
   const current = { ...order, refunds: rows.map(row => ({ id: String(row.id) })), ...options.order };
-  const calls: string[] = [];
+  const calls: string[] = [], posts: string[] = [];
   const fetch: typeof globalThis.fetch = async (url, init) => {
+    if (init?.method === 'POST' && posts.push(String(url)) === 1 && options.answer) return options.answer;
     const n = calls.push(`${init?.method} ${url}`) - 1;
     const fault = failure?.[0] === n ? failure[1] : undefined;
     if (fault === 'network') throw new Error('Offline');
@@ -77,14 +81,21 @@ async function read(at: typeof early, options: Options = {}) {
     if (calls[n] !== page(n + 1) || n >= 10) throw new Error('Unexpected request');
     return Response.json(rows.slice(100 * n, 100 * (n + 1)), { status: fault, headers: pages ? { 'X-WP-TotalPages': pages } : {} });
   };
+  let { time } = at;
   const clockAfter: number[] = [];
   const now = () => {
     clockAfter.push(calls.length);
-    return options.now ? options.now() : created + at.time;
+    return options.now ? options.now() : created + time;
   };
   const transport = createWooRefundTransport({ baseUrl, getHeaders: () => ({}), fetch, now, timeoutMs: 20 });
+  const outcome = options.answer && await transport.send([{ ...envelope, payload: envelope.wire } as unknown as OrderRefundEnvelope]);
   const result = await transport.readRefund({ envelope, lastSentAt: options.lastSentAt ?? iso(at.sent) });
-  return { result, calls, clockAfter };
+  const readAgain = (next: typeof early) => {
+    time = next.time;
+    calls.length = 0;
+    return transport.readRefund({ envelope, lastSentAt: iso(next.sent) });
+  };
+  return { result, calls, clockAfter, ...(options.answer ? { outcome, posts, readAgain } : {}) };
 }
 
 it('W1 checks the clock before and after reading the refunds then the order', async () => {
@@ -315,8 +326,12 @@ const split = [first, second];
 const seven = { ...returned, totalMinor: 700 }, five = { ...returned, paymentId: 'p2', totalMinor: 500 };
 const owed = { totalMinor: 700, byMethod: { external: 700 }, refunds: [seven],
   owed: [{ paymentId: 'p2', methodId: 'pos_cash', totalMinor: 500 }] };
-const credited = (p: typeof payment, status = 'succeeded') => ({ ...p, refunds: [{ ...entry, amount: p.amount, status }] });
-const leg = (p: typeof payment, status = 'succeeded') => ({ payment_id: p.id, method_id: p.method_id, amount: p.amount, status });
+const stripeFive = { ...stripe, id: 'p2', amount: '5.00' }, older = { ...stripe, id: 'p3', amount: '5.00' };
+const stripeResult = { totalMinor: 1200, byMethod: { stripe: 1200 }, refunds: [returned],
+  pageMethods: { stripe: { methodId: 'stripe', name: 'stripe', cash: false } } };
+const stripeOwed = { ...owed, owed: [{ paymentId: 'p2', methodId: 'stripe', totalMinor: 500 }] };
+const credited = (p: Payment, status = 'succeeded') => ({ ...p, refunds: [{ ...entry, amount: p.amount, status }] });
+const leg = (p: Payment, status = 'succeeded') => ({ payment_id: p.id, method_id: p.method_id, amount: p.amount, status });
 const partCod = { ...cod, amount: '7.00' };
 const gatewayResult = { ...cardResult, refunds: [{ ...returned, paymentId: 'pos_card' }] };
 
@@ -334,6 +349,10 @@ it.each([
     { totalMinor: 1200, byMethod: { cod: 700, cash: 500 }, pageMethods, refunds: [seven, { ...five, paymentId: 'cash' }] }],
   ['F13 all cash', 'cash', [payment], [payment], [],
     { totalMinor: 1200, byMethod: { cash: 1200 }, refunds: [{ ...returned, paymentId: 'cash' }] }],
+  ['V10 complete stripe entry', 'original_method', [stripe], [credited(stripe)], [leg(stripe)], stripeResult],
+  ...['failed', 'voided'].map(status => [`V11 V12 an older ${status} payment is not owed`, 'original_method',
+    [first, stripeFive, { ...older, status }], [credited(first), stripeFive, { ...older, status }],
+    [leg(first), leg(stripeFive, 'failed')], stripeOwed] as const),
 ] as const)('%s reads the same refund as send', async (_title, destination, payments, current, allocations, expected) => {
   const gateway_id = payments[0].method_id;
   const row = { ...ours, meta_data: [key, { ...destinationMeta, value: destination }, { ...gateway, value: gateway_id }] };
@@ -419,4 +438,58 @@ it.each([
 ] as const)('%s provider reference on an earlier refund', async (_title, provider_ref, expected) => {
   const order = withRefunds([{ ...entry, provider_ref }]);
   expect((await read(early, { rows: [refund], order })).result).toEqual(expected);
+});
+
+const blocked = { kind: 'unknown', reason: 'gateway' };
+it('V1 a gateway timeout after a payout is never resent or released', async () => {
+  const answer = Response.json({ code: 'wcpos_provider_error', message: 'Timed out' }, { status: 502 });
+  const { outcome, result, posts, readAgain } = await read(early, { payments: [stripe], order: { meta_data: ledger([stripe]) }, answer });
+  expect(outcome).toMatchObject({ kind: 'retry' });
+  expect([result, await readAgain!(late)]).toEqual([blocked, blocked]);
+  expect(posts).toEqual([`${baseUrl}/orders/11/refunds`]);
+});
+
+const cash = { ...second, amount: '12.00' }, codKind = { ...cod, kind: 'cash' };
+const modes = ['gateway', 'device', 'server', undefined].map(capture_mode => ({ ...stripe, capture_mode }));
+const failed = { ...stripeFive, status: 'failed' }, voided = { ...stripeFive, status: 'voided' };
+describe.each([['one hour', early, absent], ['over 25 hours', late, released]] as const)('without our key after %s', (_after, at, clear) => {
+  // title, payments at the build, payments at the read, expected
+  it.each([
+    ...modes.map(p => [`V2 capture mode ${p.capture_mode}`, [p], [p], blocked] as const),
+    ['V3 card and stripe', [first, stripeFive], [first, stripeFive], blocked],
+    ['V5 card', [payment], [payment], clear],
+    ['V5 cash', [cash], [cash], clear],
+    ['V5 card and cash', split, split, clear],
+    ['V6 COD taken on a page', [codKind], [codKind], clear],
+    ['V7 failed, still failed', [payment, failed], [payment, failed], clear],
+    ['V7 voided, still voided', [payment, voided], [payment, voided], clear],
+    ['V8 failed, now captured', [payment, failed], [payment, stripeFive], blocked],
+    ['V8 voided, now captured', [payment, voided], [payment, stripeFive], blocked],
+    ['V8 captured, now voided', [payment, stripeFive], [payment, voided], blocked],
+    ['V9 not there, now captured', [payment], [payment, stripeFive], blocked],
+  ] as const)('%s', async (_title, payments, current, expected) => {
+    expect((await read(at, { payments, order: { meta_data: ledger(current) } })).result).toEqual(expected);
+  });
+
+  it('V4 cash destination', async () => {
+    const options = { payments: [stripe], order: { meta_data: ledger([stripe]) }, destination: 'cash' as const };
+    expect((await read(at, options)).result).toEqual(clear);
+  });
+});
+
+it('the gateway answer does not depend on the clock', async () => {
+  const options = { payments: [stripe], order: { meta_data: ledger([stripe]) }, now: () => NaN };
+  expect((await read(early, options)).result).toEqual(blocked);
+});
+
+it.each(['failed', 'voided'])('V13 never names a %s payment as owed', async status => {
+  const without = { ...stripeFive, status };
+  const order = { meta_data: ledger([credited(first), without]) };
+  expect((await read(early, { rows: [ours], payments: [first, without], order })).result).toEqual({ kind: 'unknown', reason: 'owed_payment' });
+});
+
+it('V23 a cash refund whose every entry failed', async () => {
+  const row = { ...ours, meta_data: [key, { ...destinationMeta, value: 'cash' }, gateway] };
+  const order = { meta_data: ledger([credited(payment, 'failed')]) };
+  expect((await read(early, { rows: [row], destination: 'cash', order })).result).toEqual({ kind: 'unknown', reason: 'failed_refund' });
 });

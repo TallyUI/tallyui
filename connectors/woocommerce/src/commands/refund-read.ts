@@ -1,7 +1,7 @@
 import { minorUnitDigits, parseCommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundResult } from '@tallyui/core';
 import { minor, paymentLedger } from '../orders';
 import type { Answer, createWooCall } from './http';
-import type { WooRefundData } from './refund-wire';
+import { paymentFacts, type WooRefundData } from './refund-wire';
 import { wooDecimal } from './register-transport';
 
 const REFUND_KEY = '_pos_refund_idempotency_key';
@@ -89,9 +89,10 @@ export async function readWooRefund(
     }
     const { present, payments } = paymentLedger(order.meta_data);
     if (present && !payments) return unknown('payment_record');
-    // A gateway can pay and leave no trace if there were no ledger payments.
+    // A provider can pay a refund and leave no trace of it, with or without a payment record.
     const original = wire.body.refund_destination === 'original_method';
     if (!own && original && (!wire.payments.length || !payments?.length)) return unknown('gateway');
+    const sources: Pick<WooRefundData['payments'][number], 'provider' | 'held'>[] = [...wire.payments];
     const paymentIds = new Set<string>();
     const allocations: { payment_id: string; method_id: string; amount: string; status: string }[] = [];
     let allocated = 0;
@@ -99,6 +100,7 @@ export async function readWooRefund(
       if (!isRow(payment) || typeof payment.id !== 'string' || !payment.id || paymentIds.has(payment.id)
         || typeof payment.method_id !== 'string' || !payment.method_id) return unknown('payment');
       paymentIds.add(payment.id);
+      sources.push(paymentFacts(payment, payment.method_id));
       if (!('refunds' in payment)) continue;
       if (!Array.isArray(payment.refunds)) return unknown('payment_refunds');
       for (const entry of payment.refunds) {
@@ -117,13 +119,15 @@ export async function readWooRefund(
       }
     }
 
+    if (!own && original && sources.some(payment => payment.provider && payment.held)) return unknown('gateway');
+
     let end: number;
     try { end = now(); } catch { end = NaN; }
     if (own) {
       if (allocations.length && allocations.every(leg => leg.status === 'failed')) return unknown('failed_refund');
       if (original && !allocations.length && own.hasAllocations) return unknown('owed_payment');
       if (original && allocations.length && allocated < totalMinor) {
-        const missing = wire.payments.filter(payment => !allocations.some(leg => leg.payment_id === payment.id));
+        const missing = wire.payments.filter(payment => payment.held && !allocations.some(leg => leg.payment_id === payment.id));
         if (missing.length !== 1) return unknown('owed_payment');
         allocations.push({ payment_id: missing[0].id, method_id: missing[0].methodId,
           amount: wooDecimal(totalMinor - allocated, minorUnitDigits(currency)), status: 'failed' });

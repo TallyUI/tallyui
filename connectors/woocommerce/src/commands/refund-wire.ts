@@ -1,15 +1,17 @@
 import { minorUnitDigits, priceRefund, refundableLines, type EarlierRefund, type OrderRefundPayload,
   type OrderRefundWire, type StoreOrder, type SyncContext } from '@tallyui/core';
 import { customerRequest } from '../customers';
-import { minor, paymentLedger, PAYMENT_KINDS, toWooStoreOrder } from '../orders';
+import { LEDGER_NO_MONEY_STATUSES, minor, paymentLedger, PAYMENT_KINDS, toWooStoreOrder } from '../orders';
 import { wooDecimal } from './register-transport';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Gateway = { methodId: string; name: string; cash: boolean };
+// `provider`: a payment provider could refund it. `held`: it held money.
+type PaymentFacts = { cash: boolean; provider: boolean; held: boolean };
 export type WooRefundData = {
   format: 'woo-refund-1'; orderId: string; currency: string; totalMinor: number;
   knownRefundIds: string[]; storeTime?: number;
-  gateway: Gateway; payments: Array<Gateway & { id: string; page: boolean }>;
+  gateway: Gateway; payments: Array<Gateway & PaymentFacts & { id: string; page: boolean }>;
   body: {
     amount: string; reason: string; refund_destination: OrderRefundPayload['destination']; api_refund: boolean; api_restock: boolean;
     line_items: Array<{ id: number; quantity: number; refund_total: string; refund_tax: Array<{ id: number; refund_total: string }> }>;
@@ -20,6 +22,12 @@ export type WooRefundData = {
 export class WooRefundBuildError extends Error {
   name = 'WooRefundBuildError';
   constructor(readonly field: string, message: string) { super(message); }
+}
+
+/** Classifies a payment record row for both the build and the read. */
+export function paymentFacts(row: Record<string, unknown>, method: string): PaymentFacts {
+  const cash = ('kind' in row ? row.kind : PAYMENT_KINDS[method]) === 'cash';
+  return { cash, provider: !cash && row.capture_mode !== 'manual', held: !LEDGER_NO_MONEY_STATUSES.has(row.status as string) };
 }
 
 async function earlierRefunds(context: SyncContext, order: StoreOrder) {
@@ -60,7 +68,7 @@ function refundTax(taxes: unknown, taxMinor: number, digits: number) {
   const unreadable = () => new WooRefundBuildError('refund_tax', 'The tax rates for this item could not be read.');
   if (taxes != null && !Array.isArray(taxes)) throw unreadable();
   const rates = (taxes ?? []).map(rate => {
-    if (!Number.isSafeInteger(rate?.id) || rate.id <= 0 || typeof rate.total !== 'string' || !/^\d+(\.\d{1,6})?$/.test(rate.total)) {
+    if (!Number.isSafeInteger(rate?.id) || rate.id <= 0 || typeof rate.total !== 'string' || !/^(\d+(\.\d{1,6})?)?$/.test(rate.total)) {
       throw unreadable();
     }
     const [whole, fraction = ''] = rate.total.split('.');
@@ -118,7 +126,7 @@ export async function wooRefundToStore(context: SyncContext, payload: OrderRefun
       || !('method_id' in row) || typeof row.method_id !== 'string' || !row.method_id || payments.some(p => p.id === row.id)) throw badLedger();
     const method = row.method_id;
     payments.push({ id: row.id, methodId: method, name: method === methodId ? gateway.name : method,
-      cash: ('kind' in row ? row.kind : PAYMENT_KINDS[method]) === 'cash', page: 'capture_mode' in row && row.capture_mode === 'webview' });
+      page: 'capture_mode' in row && (row.capture_mode === 'webview' || row.capture_mode === 'gateway'), ...paymentFacts(row, method) });
   }
 
   const { earlier, refunded } = await earlierRefunds(context, order);

@@ -184,9 +184,9 @@ it('B1 stores every ledger method with the title, capture mode and cash classifi
   const raw = { ...order, meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments } }] };
   const wire = await build({ registerId: 'desk' }, raw);
   expect(wire.payments).toStrictEqual([
-    { id: 'a', methodId: 'cod', name: 'cod', cash: true, page: true },
-    { id: 'b', methodId: 'pos_cash', name: 'pos_cash', cash: false, page: false },
-    { id: 'c', methodId: 'pos_card', name: 'Card', cash: true, page: false },
+    { id: 'a', methodId: 'cod', name: 'cod', cash: true, page: true, provider: false, held: true },
+    { id: 'b', methodId: 'pos_cash', name: 'pos_cash', cash: false, page: false, provider: false, held: true },
+    { id: 'c', methodId: 'pos_card', name: 'Card', cash: true, page: false, provider: false, held: false },
   ]);
   expect(wire.body).toMatchObject({ meta_data: [{ key: '_wcpos_session', value: sessionId }] });
 });
@@ -195,4 +195,33 @@ it('B9 allows one minor unit per line when every remaining item is returned', as
   const raw = { ...order, total: '24', refunds: [summaries[0]], line_items: [over, { ...over, id: 42 }] };
   const wire = await build({ lines: [item, second], totalMinor: 2000 }, raw, [Response.json([previous(50, 41, 0)])]);
   expect(wire.body).toMatchObject({ amount: '20.00', line_items: [{ refund_total: '10.01' }, { refund_total: '10.01' }] });
+});
+
+it('stores whether a page took each payment, a provider could refund it and it held money', async () => {
+  const modes = ['webview', 'gateway', 'device', 'server', undefined, 'manual'];
+  const payments = modes.map((capture_mode, i) => ({ id: String(i), method_id: 'stripe', capture_mode, status: i ? 'captured' : 'voided', amount: '12' }));
+  const wire = await build({}, { ...order, meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments } }] });
+  expect((wire.payments as Record<string, unknown>[]).map(({ page, provider, held }) => [page, provider, held])).toEqual([
+    [true, true, false], [true, true, true], [false, true, true], [false, true, true], [false, true, true], [false, false, true]]);
+});
+
+it.each([
+  ['V16 an untaxed item with a blank rate total', untaxed, [{ id: 9, total: '' }], 1000, []],
+  ['V17 a taxed item with one blank rate total', line, [...line.taxes, { id: 3, total: '' }], 1200, [{ id: 9, refund_total: '2.00' }]],
+] as const)('%s', async (_title, source, taxes, totalMinor, refund_tax) => {
+  const wire = await build({ totalMinor }, { ...order, line_items: [{ ...source, taxes }] });
+  expect(wire.body).toMatchObject({ line_items: [{ refund_tax }] });
+});
+
+it.each([
+  ['V18 a taxed item with only a blank rate total', line, '', 1200],
+  ['V19 an untaxed item with an unreadable rate total', untaxed, '?', 1000],
+] as const)('%s is refused', async (_title, source, total, totalMinor) => {
+  const raw = { ...order, line_items: [{ ...source, taxes: [{ id: 9, total }] }] };
+  await expect(build({ totalMinor }, raw)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'refund_tax' });
+});
+
+it('V20 refuses the shipping amount on top of a whole returned item', async () => {
+  const raw = { ...order, total: '16', shipping_total: '4', shipping_tax: '0' };
+  await expect(build({ totalMinor: 1600 }, raw)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
 });

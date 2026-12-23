@@ -29,7 +29,7 @@ function storedWire(payload: unknown): WooRefundData | undefined {
   const { gateway, payments, body } = wire;
   const method = (m: WooRefundData['gateway']) => typeof m?.methodId === 'string' && typeof m.name === 'string' && typeof m.cash === 'boolean';
   if (!method(gateway) || !Array.isArray(payments) || !payments.every(p => method(p) && p.methodId && typeof p.id === 'string'
-    && p.id && typeof p.page === 'boolean')) return;
+    && p.id && typeof p.page === 'boolean' && typeof p.provider === 'boolean' && typeof p.held === 'boolean')) return;
   if (body?.amount !== wooDecimal(wire.totalMinor, minorUnitDigits(wire.currency)) || typeof body.reason !== 'string'
     || !['original_method', 'cash'].includes(body.refund_destination) || body.api_refund !== (body.refund_destination === 'original_method')
     || typeof body.api_restock !== 'boolean' || !Array.isArray(body.line_items) || !body.line_items.length || !Array.isArray(body.meta_data)) return;
