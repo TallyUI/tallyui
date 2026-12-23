@@ -306,8 +306,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     // A scan ends in Enter, which would press the focused tile or chip and lift the refusal. In capture: Pressable stops Enter.
     const onKeyDownCapture = (event: KeyboardEvent) => {
       if (event.key !== 'Enter') {
-        const character = event.key.length === 1 && event.key !== ' ';
-        if (!character && !event.ctrlKey && !event.metaKey && !event.altKey && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock)$/.test(event.key)) digitLast.current = false;
+        const character = event.key?.length === 1 && event.key !== ' ';
+        if (event.key !== undefined && !character && !event.ctrlKey && !event.metaKey && !event.altKey && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|Dead|Process|Unidentified)$/.test(event.key)) digitLast.current = false;
         return;
       }
       const root = keypadKeys.current?.root.current as Node | null | undefined;

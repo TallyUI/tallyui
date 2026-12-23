@@ -437,6 +437,64 @@ describe("the Enter that ends a scan, on the control that has the focus", () => 
     expect(key('Enter')).toBe(true);
   });
 
+  /** Browser autofill sends a keydown without a `key`. Returns the errors its listeners reported. */
+  const keyless = (target: Element) => {
+    const errors: string[] = [];
+    const record = (event: ErrorEvent) => { errors.push(event.message); event.preventDefault(); };
+    window.addEventListener('error', record);
+    try { fireEvent(target, new Event('keydown', { bubbles: true, cancelable: true })); } finally { window.removeEventListener('error', record); }
+    return errors;
+  };
+
+  it.each<[string, string[], string]>([
+    ['D1', ['Dead'], 'tender-method-cash'],
+    ['D2', ['Dead', 'é'], 'tender-method-cash'],
+    ['D3', ['Process'], 'tender-method-cash'],
+    ['D4', ['Unidentified'], 'tender-method-cash'],
+    ['D5', ['Dead'], 'tender-quick-5000'],
+  ])('%s: a refused scan after a typed 10.00, then %j, focus on %s', async (_row, keys, id) => {
+    await start(4295);
+    focus(id);
+    type('1000');
+    expectEntry(1000);
+    type(SCAN);
+    keys.forEach(key);
+    await expectEnterDoesNothing('');
+  });
+
+  it('D6: a keydown without a key after a refused scan reports no error and does not end it', async () => {
+    await start(4295);
+    focus('tender-method-cash');
+    type('1000');
+    type(SCAN);
+    expect(keyless(document.activeElement!)).toEqual([]);
+    await expectEnterDoesNothing('');
+  });
+
+  it('D7: a keydown without a key on a field outside the pane reports no error and leaves the entry', async () => {
+    await start(4295);
+    render(<input data-testid="outside" />);
+    focus('tender-method-cash');
+    type('1000');
+    focus('outside');
+    expect(keyless(document.activeElement!)).toEqual([]);
+    expectEntry(1000);
+  });
+
+  it('D8: after a refused scan and a dead key, Tab to a tile, then Enter picks it', async () => {
+    await start(4295);
+    focus('tender-method-cash');
+    type('1000');
+    type(SCAN);
+    key('Dead');
+    expect(message()).toBe(MESSAGE);
+    key('Tab');
+    focus('tender-method-external');
+    key('Enter');
+    expect(tender.state.methodId).toBe('external');
+    expectEntry(4295);
+  });
+
   it('both listeners are removed on unmount', async () => {
     const live = new Set<unknown>();
     const added = vi.spyOn(document, 'addEventListener');
