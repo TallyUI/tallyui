@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { minorUnitDigits, moneyToMajor, useFormatMoney, type Money, type StoreOrder } from '@tallyui/core';
+import { refundPartsOf, type PosRefund } from '@tallyui/pos';
 import { addressLines } from '../customer/address-lines';
 import { useT } from '../i18n';
 import { HelpIcon, IconButton, Text, Tooltip, TooltipContent, TooltipTrigger } from '../ui';
@@ -23,6 +24,7 @@ export interface StoreOrderColumnsOptions {
   createdVia?(createdVia: string): { icon: ReactNode; label: string } | undefined;
   /** Column ids to return, in the fixed order below; default the seven of DEFAULT_STORE_ORDER_COLUMNS. */
   visible?: readonly string[];
+  refunds?: readonly PosRefund[];
   locale?: string;
 }
 
@@ -55,7 +57,7 @@ export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTa
   const orderStatusLabel = useOrderStatusLabel();
   const { formatDate, onFilterStatus, onFilterCustomer, registerLabel, cashierLabel, createdVia, locale } = options;
   const visible: readonly string[] = options.visible ?? DEFAULT_STORE_ORDER_COLUMNS;
-  const { customerName, total } = useOrderCells(locale);
+  const { customerName, total } = useOrderCells(locale, options.refunds);
   const columns: OrderTableColumn<StoreOrder>[] = [
     { id: 'status', header: t('store_order_columns.status'), flex: 1.6, sortValue: (o) => o.status, render: (o) => {
       const badge = <OrderStatusBadge status={o.status as OrderStatus} />;
@@ -106,7 +108,7 @@ export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTa
   return columns.filter((column) => visible.includes(column.id));
 }
 
-function useOrderCells(locale?: string) {
+function useOrderCells(locale?: string, refunds?: readonly PosRefund[]) {
   const t = useT();
   const formatMoney = useFormatMoney();
   const customerName = ({ customer }: StoreOrder) => customer?.name ?? customer?.email ?? (customer?.id ? t('store_order_columns.customer_id', { id: customer.id }) : undefined);
@@ -116,6 +118,8 @@ function useOrderCells(locale?: string) {
     total(o: StoreOrder) {
       // v2 cells/total.tsx:40-52: the refunds' sum under the total, in the destructive-text ink (AA on rows, theme contrast.test.ts).
       const refunded = o.refunds.reduce((sum, r) => sum + r.amountMinor, 0);
+      const parts = refunds && refundPartsOf(refunds, o.id);
+      const owedMinor = parts?.owed.reduce((sum, part) => sum + part.amountMinor, 0) ?? 0;
       return (
         <>
           <Text className="text-right tabular-nums">{money({ amount: o.totalMinor, currency: o.currency })}</Text>
@@ -124,13 +128,17 @@ function useOrderCells(locale?: string) {
               {'−' + money({ amount: refunded, currency: o.currency })}
             </Text>
           ) : null}
+          {owedMinor > 0 ? <Text testID={'store-order-refund-owed-' + o.id} className="text-right tabular-nums text-sm text-muted-foreground">
+            {t('orders.refund_owed_amount', { amount: money({ amount: owedMinor, currency: o.currency }) })}</Text> : null}
+          {parts?.unconfirmedMinor ? <Text testID={'store-order-refund-unconfirmed-' + o.id} className="text-right tabular-nums text-sm text-muted-foreground">
+            {t('orders.refund_not_confirmed_amount', { amount: money({ amount: parts.unconfirmedMinor, currency: o.currency }) })}</Text> : null}
         </>
       );
     },
   };
 }
 
-export interface StoreOrderListRowOptions extends Pick<StoreOrderColumnsOptions, 'formatDate' | 'locale'> {
+export interface StoreOrderListRowOptions extends Pick<StoreOrderColumnsOptions, 'formatDate' | 'locale' | 'refunds'> {
   /** The day alone, for a phone row (v2 row.tsx shows `day()` on a phone). Default: `formatDate`. */
   formatDay?(iso: string): string;
 }
@@ -141,7 +149,7 @@ export interface StoreOrderListRowOptions extends Pick<StoreOrderColumnsOptions,
 export function useStoreOrderListRow(options: StoreOrderListRowOptions): { body(o: StoreOrder): ReactNode; trailing(o: StoreOrder): ReactNode } {
   const t = useT();
   const { formatDay, formatDate, locale } = options;
-  const { customerName, total } = useOrderCells(locale);
+  const { customerName, total } = useOrderCells(locale, options.refunds);
   return {
     body(o) {
       const parts = [(formatDay ?? formatDate)(o.placedAt), paymentText(o)].filter(Boolean).map((p) => ' · ' + p).join('');

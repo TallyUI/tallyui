@@ -14,6 +14,7 @@ export interface ReceiptTemplateLine {
   detail: string;
   /** displayAmountMinor, before any discount. */
   amount: string;
+  savings?: { regularPrice: string; saved: string };
   /** The line's own displayDiscounts; amount carries a leading `−`. */
   discounts: ReceiptTemplateRow[];
 }
@@ -36,6 +37,7 @@ export interface ReceiptTemplateData {
   taxTotal?: ReceiptTemplateRow;
   taxes: ReceiptTemplateRow[];
   total: string;
+  totalSaved?: string;
   payments: { method: string; amount: string; reference: string; tender?: { paid: string; tendered: string; change: string } }[];
   change: string;
   changeInLegs?: { left: string };
@@ -43,6 +45,7 @@ export interface ReceiptTemplateData {
   paidBack?: ReceiptTemplateRow[];
   /** What the store owes back on a reopened sale (ADR-090), present when above 0. Never shown as change. The default templates hide it when paidBack is present (paidBack names the same money per leg); kept for templates that predate paidBack. */
   refundDue?: string;
+  refundParts?: ReceiptTemplateRow[];
   note: string;
   qrPayload: string;
 }
@@ -90,6 +93,10 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     sale: 'Receipt', refund: 'Refund', void: 'Void', cancellation: 'Cancellation', closure: 'Z report', x_report: 'X report',
   };
   const { header, fiscal, totals } = receipt;
+  const refundParts = (receipt.refundsOwed ?? []).map((entry) => ({
+    label: `Refund owed to ${entry.methodTitle ?? 'this payment method'}`, amount: money(entry.amountMinor),
+  }));
+  if (receipt.refundsUnconfirmedMinor) refundParts.push({ label: 'Refund not confirmed', amount: money(receipt.refundsUnconfirmedMinor) });
   const left = changeLeftMinor(receipt);
   const lineDiscountMinor = totals.discountMinor - receipt.orderDiscountMinor;
   const exempt = totals.taxExempt === true && totals.taxMinor === 0;
@@ -114,6 +121,9 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
       options: Object.entries(line.attributes ?? {}).map(([name, value]) => ({ text: `${name}: ${value}` })),
       detail: `${line.quantity} × ${money(line.unitPriceMinor)}`,
       amount: money(line.displayAmountMinor),
+      ...(line.savings && { savings: {
+        regularPrice: money(line.savings.regularUnitPriceMinor), saved: `−${money(line.savings.savedMinor)}`,
+      } }),
       discounts: line.displayDiscounts.map((discount) => ({
         label: discount.label, amount: `−${money(discount.amountMinor)}`,
       })),
@@ -129,6 +139,7 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
       label: (totals.taxInclusive ? 'incl. ' : '') + tax.label, amount: money(tax.amountMinor),
     })),
     total: money(totals.totalMinor),
+    ...(totals.totalSavedMinor && { totalSaved: money(totals.totalSavedMinor) }),
     payments: receipt.payments.map((payment) => ({
       method: paymentLabel(payment), amount: money(payment.amountMinor), reference: payment.reference ?? '',
       ...(payment.tender && { tender: {
@@ -143,6 +154,7 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
       amount: money(entry.amountMinor),
     })) } : {}),
     ...(receipt.refundDueMinor && receipt.refundDueMinor > 0 ? { refundDue: money(receipt.refundDueMinor) } : {}),
+    ...(refundParts.length ? { refundParts } : {}),
     note: receipt.footer.note ?? '',
     qrPayload: fiscal.qr_payload,
   };

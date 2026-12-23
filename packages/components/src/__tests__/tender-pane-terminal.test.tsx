@@ -34,7 +34,7 @@ const enter = (minor: number) => { for (const digit of String(minor)) press(`ten
 const driverOf = (availability?: DriverAvailability) => createSimulatedDriver({ timing: { connectMs: 0, decisionMs: 0, readWindowMs: 0 }, availability });
 /** Replaces sale methods the pane is given (a host's wrapped sale); reset after each test. */
 let saleWith: Partial<typeof sale> = {};
-/** False unmounts the TenderPane while Pane (and its useTender state) stays. */
+/** False unmounts the TenderPane while Pane (and its useTender state) stays, or the whole Tender. */
 let paneShown = true;
 afterEach(() => { cleanup(); saleWith = {}; paneShown = true; });
 
@@ -60,7 +60,7 @@ async function connect(driver: PaymentDriver, id: string) {
 
 function start(props: Props = {}, wrapper = false, quantity = 1, item = blue, unitPrice = 1000, pricesIncludeTax = pricing.pricesIncludeTax) {
   const tree = (extra: Props) => <SaleHarness settings={{ ...pricing, pricesIncludeTax, taxRatesPpm: { default: 0 } }} capabilities={{ orderCreate: 12, cashRounding: true }}>
-    {(current) => wrapper ? <Tender sale={current} {...props} {...extra} /> : <Pane {...props} {...extra} />}
+    {(current) => wrapper ? (paneShown ? <Tender sale={current} {...props} {...extra} /> : null) : <Pane {...props} {...extra} />}
   </SaleHarness>;
   const root = render(tree({}));
   act(() => sale.add(item, traits));
@@ -1191,4 +1191,154 @@ it('N3b: an sdk_ui driver signed out keeps the reader line enabled', { timeout: 
   start({ methods, drivers: registryOf(driver), onOpenReaderSettings: vi.fn() });
   press('tender-method-reader');
   expect(disabled('reader-connection-settings-link')).toBe(false);
+});
+
+// A pane remounted while the reader collects (#3161). The sale is 27.36: three units of 9.12.
+type Send = { result?: Partial<CollectResult>; remount?: 'none' | 'collecting' | 'after'; props?: Props; wrapper?: boolean };
+/** Opens the sale with the reader picked and its answer held back; `send` presses Send, remounts the pane as asked and lets the reader answer. */
+async function startHeld({ result, remount = 'collecting', props = {}, wrapper = false }: Send = {}) {
+  const { driver, rerender } = await startOn('sim-approve', props, wrapper, 3, blue, 912);
+  let settle!: (result: CollectResult) => void;
+  const collect = vi.spyOn(driver, 'collect').mockImplementation(() => new Promise<CollectResult>((resolve) => { settle = resolve; }));
+  const show = (on: boolean) => { paneShown = on; rerender({}); expect(screen.queryByTestId('tender-pane') !== null).toBe(on); };
+  // Not in act(): act renders the payment before the pane hears of it, where a browser draws both at once.
+  const answer = async () => {
+    settle(resultOf(collect.mock.calls.at(-1)![0], result));
+    await waitFor(() => expect(sale.order.payments.at(-1)?.status).not.toBe('pending'));
+    if (paneShown) await waitFor(() => expect(screen.queryByTestId('tender-take')?.getAttribute('aria-busy') ?? null).toBeNull());
+    await act(async () => {});
+  };
+  const send = async () => {
+    await act(async () => { press('tender-take'); });
+    expect(sale.order.payments.at(-1)?.status).toBe('pending');
+    if (remount !== 'none') show(false);
+    if (remount === 'collecting') show(true);
+    await answer();
+    if (remount === 'after') show(true);
+  };
+  return { send, show, answer };
+}
+const entryShown = () => screen.getByTestId('tender-entry-amount').textContent;
+const takeShown = () => screen.getByTestId('tender-take').textContent;
+const entryNow = () => ({ minor: host.state.entryMinor, dirty: host.state.entryDirty, mode: host.state.entryMode, plan: host.state.plan, picked: host.state.pickedUnits,
+  split: host.state.splitView, shown: entryShown(), take: takeShown() });
+function halfOfTheRest() {
+  press('tender-split-chip');
+  press('tender-percent');
+  press('tender-percent-50');
+}
+
+it.each([['T1', 'collecting'], ['T5', 'after']] as const)('remount %s: half of the rest leaves the next payment at the other half in money mode (%s)', { timeout: 20_000 }, async (_, remount) => {
+  const { send } = await startHeld({ remount, props: { percentSplit: true } });
+  halfOfTheRest();
+  await send();
+  expect(sale.order.payments).toMatchObject([{ status: 'captured', amountMinor: 1368 }]);
+  expect(entryNow()).toMatchObject({ minor: 1368, dirty: false, mode: 'money', shown: '€13.68', take: 'Send €13.68 to Simulated card reader' });
+});
+
+it('remount T2: a typed 5.00 leaves the next payment at 22.36, and an amount typed after it outlives another remount', { timeout: 20_000 }, async () => {
+  const onTaken = vi.fn();
+  const { send, show } = await startHeld({ props: { onTaken } });
+  enter(500);
+  await send();
+  expect(sale.order.payments).toMatchObject([{ status: 'captured', amountMinor: 500 }]);
+  expect(entryNow()).toMatchObject({ minor: 2236, dirty: false, shown: '€22.36', take: 'Send €22.36 to Simulated card reader' });
+  expect(onTaken).not.toHaveBeenCalled();
+  enter(700);
+  show(false);
+  show(true);
+  expect(entryNow()).toMatchObject({ minor: 700, dirty: true, shown: '€7.00', take: 'Send €7.00 to Simulated card reader' });
+});
+
+it('remount T3: a picked unit freezes to its payment and the next payment is the whole rest', { timeout: 20_000 }, async () => {
+  const { send } = await startHeld();
+  const id = sale.order.lineItems[0].id;
+  act(() => host.dispatch({ type: 'set-split-units', lineId: id, units: 1, unpaidUnits: 3 }));
+  await send();
+  const [leg] = sale.order.payments;
+  expect(leg).toMatchObject({ status: 'captured', amountMinor: 912, units: { [id]: 1 } });
+  expect(entryNow()).toMatchObject({ minor: 1824, dirty: false, shown: '€18.24', take: 'Send €18.24 to Simulated card reader' });
+  expect(host.state.pickedUnits).toEqual({});
+  expect(host.state.unitAllocations[leg.id]).toEqual({ [id]: 1 });
+});
+
+it('remount T4: an untouched share of three leaves the next share, as without a remount', { timeout: 20_000 }, async () => {
+  const run = async (remount: Send['remount']) => {
+    const { send } = await startHeld({ remount });
+    press('tender-split-chip');
+    press('tender-split-even-3');
+    await send();
+    expect(sale.order.payments).toMatchObject([{ status: 'captured', amountMinor: 912 }]);
+    const entry = entryNow();
+    cleanup();
+    return entry;
+  };
+  const still = await run('none');
+  expect(still).toMatchObject({ minor: 912, dirty: false, plan: { kind: 'even', ways: 3 }, shown: '€9.12', take: 'Send €9.12 to Simulated card reader' });
+  expect(await run('collecting')).toEqual(still);
+  expect(await run('after')).toEqual(still);
+  // A host's wrapped sale can answer after the payment is drawn.
+  saleWith = { collectTerminalLeg: async (input) => {
+    const answered = await sale.collectTerminalLeg(input);
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    return answered;
+  } };
+  expect(await run('collecting')).toEqual(still);
+});
+
+it('remount T6: an authorized 5.00 leaves the entry as without a remount', { timeout: 20_000 }, async () => {
+  const run = async (remount: Send['remount']) => {
+    const { send } = await startHeld({ remount, result: { outcome: 'authorized' } });
+    enter(500);
+    await send();
+    expect(sale.order.payments).toMatchObject([{ status: 'authorized', amountMinor: 500 }]);
+    const entry = entryNow();
+    cleanup();
+    return entry;
+  };
+  const still = await run('none');
+  expect(still).toMatchObject({ dirty: false, take: 'Send €22.36 to Simulated card reader' });
+  expect(await run('collecting')).toEqual(still);
+});
+
+it('remount T7: a declined 5.00 stays typed', { timeout: 20_000 }, async () => {
+  const { send } = await startHeld({ result: { outcome: 'declined' } });
+  enter(500);
+  await send();
+  expect(sale.order.payments).toMatchObject([{ status: 'failed', amountMinor: 500 }]);
+  expect(entryNow()).toMatchObject({ minor: 500, dirty: true, shown: '€5.00', take: 'Send €5.00 to Simulated card reader' });
+});
+
+it('remount T9: a payment recorded after its tender stage ended leaves the new stage its typed amount', { timeout: 20_000 }, async () => {
+  const { show, answer } = await startHeld();
+  enter(500);
+  await act(async () => { press('tender-take'); });
+  show(false);
+  act(() => sale.cancelTender());
+  act(() => sale.startTender('cash'));
+  show(true);
+  act(() => host.dispatch({ type: 'set-entry', minor: 700 }));
+  await answer();
+  expect(sale.order.payments).toMatchObject([{ status: 'captured', amountMinor: 500 }]);
+  expect(entryNow()).toMatchObject({ minor: 700, dirty: true, shown: '€7.00', take: 'Take €7.00 in Cash' });
+});
+
+it.each(['collecting', 'after'] as const)('remount T10: Tender with its own reducer offers the rest after a remount (%s)', { timeout: 20_000 }, async (remount) => {
+  const { send } = await startHeld({ remount, wrapper: true });
+  enter(500);
+  await send();
+  expect(sale.order.payments).toMatchObject([{ status: 'captured', amountMinor: 500 }]);
+  expect(entryShown()).toBe('€22.36');
+  expect(takeShown()).toBe('Take €22.36 in Cash');
+});
+
+it('remount T11: the whole rest leaves nothing due, no entry and Complete sale enabled', { timeout: 20_000 }, async () => {
+  const { send } = await startHeld();
+  await send();
+  expect(sale.order.payments).toMatchObject([{ status: 'captured', amountMinor: 2736 }]);
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(host.state).toMatchObject({ entryMinor: 0, entryDirty: false, entryMode: 'money' });
+  expect(screen.queryByTestId('tender-entry-amount')).toBeNull();
+  expect(screen.queryByTestId('tender-take')).toBeNull();
+  expect(disabled('tender-complete')).toBe(false);
 });

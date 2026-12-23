@@ -385,6 +385,81 @@ it('Pushed sign-in A20 payment_in_motion clears the prompt despite a refused 403
   expect(batches()).toEqual(Array(4).fill([b.commandId]));
 });
 
+async function settleLastSale() {
+  const pushed: string[] = [];
+  const { prompt, state, send, settlePushed, batches } = setup(pushed);
+  await collection.insert(a);
+  send.mockResolvedValue({ kind: 'unauthorized' });
+  await prompt(true);
+  pushed.push(a.id);
+  settlePushed.mockResolvedValueOnce(applied);
+  await outbox.flush();
+  expect((await stored(a)).syncStatus).toBe('applied');
+  expect(batches()).toEqual(Array(3).fill([a.commandId]));
+  return { prompt, state, batches };
+}
+
+it('Pushed sign-in D1 settling the last ordinary sale clears the prompt in that run', async () => {
+  const { state } = await settleLastSale();
+  expect((await state()).authRequired).toBe(false);
+});
+
+it('Pushed sign-in D5 the prompt stays up when the outbox is stopped before the run that proved the login ends', async () => {
+  const pushed: string[] = [];
+  const { prompt, state, send, settlePushed } = setup(pushed);
+  await collection.insert(a);
+  send.mockResolvedValue({ kind: 'unauthorized' });
+  await prompt(true);
+  pushed.push(a.id);
+  settlePushed.mockImplementationOnce(async () => { outbox.stop(); return applied; });
+  await outbox.flush();
+  expect((await stored(a)).syncStatus).toBe('applied');
+  expect((await state()).authRequired).toBe(true);
+});
+
+it('Pushed sign-in D2 a new ordinary sale needs three more unauthorized answers to prompt', async () => {
+  const { prompt, batches } = await settleLastSale();
+  await collection.insert(b);
+  await prompt(true);
+  expect(batches().slice(3)).toEqual(Array(3).fill([b.commandId]));
+});
+
+it('Pushed sign-in D3 settling a sale leaves the prompt up while an isolated sale waits', async () => {
+  const pushed: string[] = [];
+  const { state, send, settlePushed, batches } = setup(pushed);
+  await collection.insert({ ...b, serverFailures: { since: epoch, reason: 'status_503', isolated: true } });
+  send.mockResolvedValueOnce({ kind: 'retry', reason: 'status_503' });
+  await outbox.flush();
+  const deadline = (await state()).nextAttemptAt;
+  expect(deadline).toBeGreaterThan(Date.now());
+  await collection.insert(a);
+  send.mockResolvedValue({ kind: 'unauthorized' });
+  for (let i = 0; i < 3; i++) await outbox.flush();
+  expect((await state()).authRequired).toBe(true);
+  pushed.push(a.id);
+  settlePushed.mockResolvedValueOnce(applied);
+  await outbox.flush();
+  expect((await stored(a)).syncStatus).toBe('applied');
+  expect((await stored(b)).syncStatus).toBe('pending');
+  expect((await state()).nextAttemptAt).toBe(deadline);
+  expect((await state()).authRequired).toBe(true);
+  expect(batches()).toEqual([[b.commandId], [a.commandId], [a.commandId], [a.commandId]]);
+});
+
+it('Pushed sign-in D4 the prompt clears although a pushed sale still waits', async () => {
+  const pushed: string[] = [];
+  const { prompt, state, send, settlePushed } = setup(pushed);
+  await collection.bulkInsert([a, b]);
+  send.mockResolvedValue({ kind: 'unauthorized' });
+  await prompt(true);
+  pushed.push(a.id, b.id);
+  settlePushed.mockImplementation(async sale => sale.id === a.id ? applied : unauthorized);
+  await outbox.flush();
+  expect((await stored(a)).syncStatus).toBe('applied');
+  expect((await stored(b)).syncStatus).toBe('pending');
+  expect((await state()).authRequired).toBe(false);
+});
+
 /** What the outbox is told when the store's answer to a settle of `sale` becomes `outcome`, through the real settler. */
 const settled = (outcome: SettleOutcome) => (sale: PosOrder) => createPushedSettler({
   links: { get: async () => ({ state: 'pushed', recordId: sale.id, pushId: uuidv7(), at: sale.createdAt, currency: 'EUR',
@@ -462,4 +537,32 @@ it('Pushed sign-in A25 the same code without the 403 still proves the login', as
   settlePushed.mockImplementationOnce(settled({ kind: 'refused', code: 'wcpos_money_in_motion', message: 'No' }));
   await next();
   expect((await state()).authRequired).toBe(false);
+});
+
+it('Pushed sign-in A26 a 403 after an accepted answer in the same run does not take the proof back', async () => {
+  const pushed: string[] = [];
+  const { prompt, state, send, settlePushed } = setup(pushed);
+  await collection.bulkInsert([a, b]);
+  send.mockResolvedValue({ kind: 'unauthorized' });
+  await prompt(true);
+  pushed.push(a.id, b.id);
+  settlePushed.mockImplementation(async sale => sale.id === a.id ? applied : settled(jwt)(sale));
+  await outbox.flush();
+  expect(settlePushed.mock.calls.map(([sale]) => sale.id)).toEqual([a.id, b.id]);
+  expect((await stored(a)).syncStatus).toBe('applied');
+  expect((await stored(b)).syncStatus).toBe('pending');
+  expect((await state()).authRequired).toBe(false);
+});
+
+it('Pushed sign-in A27 a 403 after an unauthorized answer in the same run does not cancel it', async () => {
+  await collection.bulkInsert([a, b]);
+  const { next, state, settlePushed } = setup([a.id, b.id]);
+  settlePushed.mockImplementation(async sale => sale.id === a.id ? unauthorized : settled(jwt)(sale));
+  await outbox.flush();
+  for (let run = 2; run <= 3; run++) {
+    expect((await state()).authRequired).not.toBe(true);
+    await next();
+  }
+  expect(settlePushed.mock.calls.map(([sale]) => sale.id)).toEqual([a.id, b.id, a.id, b.id, a.id, b.id]);
+  expect((await state()).authRequired).toBe(true);
 });

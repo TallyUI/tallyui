@@ -102,6 +102,10 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
     for (const option of line.options) print(block(option.text, '  '));
     if (line.sku) print(block(`SKU: ${line.sku}`, '  '));
     pair(line.detail, line.amount, '  ');
+    if (line.savings) {
+      print(block(`Regular price: ${line.savings.regularPrice}`, '  '));
+      print(block(`Savings: ${line.savings.saved}`, '  '));
+    }
     for (const discount of line.discounts) pair(discount.label, discount.amount, '  ');
   }
   rule('-');
@@ -112,6 +116,7 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   out.bold(true);
   pair('Total', data.total);
   out.bold(false);
+  if (data.totalSaved) pair('Total saved', data.totalSaved);
   rule('=');
   for (const payment of data.payments) {
     pair(payment.reference ? `${payment.method} ${payment.reference}` : payment.method, payment.tender?.paid ?? payment.amount);
@@ -124,6 +129,7 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   if (change) pair('Change', change);
   for (const row of data.paidBack ?? []) pair(row.label, row.amount);
   if (data.refundDue && !data.paidBack?.length) pair('Refund due', data.refundDue);
+  for (const row of data.refundParts ?? []) pair(row.label, row.amount);
   if (data.note) {
     out.feed(1);
     print(block(data.note));

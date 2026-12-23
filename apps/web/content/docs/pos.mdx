@@ -545,6 +545,18 @@ The `taxLabels` config maps tax rates in ppm (100000 = 10%) to human-readable la
 
 Set `awaitingStore: true` when the store has not confirmed the sale yet, for example an offline tender still waiting to send. The receipt then carries `awaitingStore: true`, and every print path starts with "Awaiting store · not yet confirmed", as v2 does: `renderReceiptHtml` and `renderStoreReceiptTemplate` put it above the template, and `encodeEscPos` prints it above the store name, followed by a rule. `encodeThermalTemplate` and `renderEscpos` print a template's own bytes and never see the receipt, so pass the receipt's flag as their `awaitingStore` option to print the same line and rule before the template. On these print paths the line is always in English, like `encodeEscPos`'s other labels. The on-screen `Receipt` translates it (`receipt.awaiting_store`). `buildReceiptDataFromPosOrder` and `buildReceiptDataFromStoreOrder` take the same flag for a reprint. The app decides when a sale counts as unconfirmed. Leave the flag out, or set it to `false`, and nothing is printed.
 
+### Refund parts on reprints
+
+`refundPartsOf(refunds, orderId)` returns `RefundParts` for applied records matching the store order id. Its `owed` array sums `amountMinor` by `methodId` in first-seen order. Its `unconfirmedMinor` counts pending legs up to each refund's non-cash total. That amount already counts as returned.
+
+Pass the till's `readonly PosRefund[]` as `ReceiptConfig.refunds` to `buildReceiptDataFromPosOrder` or `buildReceiptDataFromStoreOrder`. The former matches `serverRefs.orderId` when available and the latter matches `id`. Pass `paymentMethods` to name the methods on the receipt.
+
+The reprint includes `refundsOwed` only when parts remain owed and `refundsUnconfirmedMinor` only when positive. The default templates print the `refundParts` rows after any reopened-sale refund, one “Refund owed to …” per method followed by “Refund not confirmed” when applicable. These rows leave payments, change and totals unchanged. Omitting `refunds` keeps the existing output. The first print ignores this option.
+
+Pass the records of the order's own store only: a record carries no store, so another store's order with the same id would match.
+
+Both lines show what was recorded when the refund was made, and nothing updates them later. "Refund not confirmed" stays after the provider confirms the payment, and "Refund owed to …" stays after someone returns that part by hand.
+
 ## Receipt printers
 
 `createWebUsbSink` and `createWebBluetoothSink` are ESC/POS sinks for `createEscPosTransport`, for a printer attached to the browser.

@@ -1,5 +1,6 @@
 import type { PaymentMethodDescriptor } from '@tallyui/core';
 import type { PayBackKind } from '../pos-order';
+import type { PosRefund } from '../refund/pos-refund';
 
 /** WCPOS receipt data schema version these blocks follow (wiki: fiscal groundwork, receipt identity and QR §2). */
 export const RECEIPT_SCHEMA_VERSION = '1.4.0';
@@ -29,6 +30,8 @@ export interface ReceiptLineItem {
   sku: string;
   quantity: number;
   unitPriceMinor: number;
+  /** Regular unit price and saving for the whole line, only when known and positive. */
+  savings?: { regularUnitPriceMinor: number; savedMinor: number };
   /** After every discount, including the line's order share, in the order's mode. Not the figure to print above the subtotal: use displayAmountMinor. */
   lineTotalMinor: number;
   discountMinor?: number;     // this line's discounts, already taken off lineTotalMinor; absent when 0
@@ -71,12 +74,18 @@ export interface ReceiptData {
     taxLines: { label: string; code?: string; ratePpm: number; amountMinor: number }[];
     taxMinor: number;           // order.display.taxMinor
     totalMinor: number;         // order.display.totalMinor
+    /** Discounts plus sale-price savings, only when known for every positive quantity and above zero. */
+    totalSavedMinor?: number;
   };
   payments: { method: string; amountMinor: number; changeMinor?: number; reference?: string;
     /** Cash applied, handed over and returned as change on a sale without pay-back. */
     tender?: { paidMinor: number; tenderedMinor: number; changeMinor: number };
     /** The method's name (`PaymentMethodDescriptor.title`, trimmed) from `ReceiptConfig.paymentMethods`, matched by descriptor id === (methodId ?? method); set only for a method other than 'cash' and 'external', only when non-empty. */
     methodTitle?: string }[];
+  /** Owed parts, information only. Never part of paidBack, refundDueMinor or changeDueMinor. */
+  refundsOwed?: { method: string; amountMinor: number; methodTitle?: string }[];
+  /** Provider confirmation outstanding, information only. Never part of paidBack, refundDueMinor or changeDueMinor. */
+  refundsUnconfirmedMinor?: number;
   changeDueMinor: number;
   /** What the store owes back on a reopened sale (ADR-090); present only when above 0. Never part of changeDueMinor. */
   refundDueMinor?: number;
@@ -112,4 +121,6 @@ export interface ReceiptConfig {
   orderNumber?: string;
   /** uvp: the till's payment methods, to name the method a refund is owed to (`paidBack[].methodTitle`). Optional; without it the receipt says "this payment method". */
   paymentMethods?: readonly PaymentMethodDescriptor[];
+  /** The till's refund records, used only for reprints by store order id. */
+  refunds?: readonly PosRefund[];
 }

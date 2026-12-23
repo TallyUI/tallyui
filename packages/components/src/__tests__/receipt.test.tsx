@@ -468,6 +468,35 @@ describe('Receipt with a prebuilt receipt', () => {
   };
   const receipt = buildReceiptDataFromStoreOrder(storeOrder, { storeName: 'Reprint Shop', register: 'register-1', registerName: 'Front till' });
 
+  it.each([1, 2, 9, 13])('row %i prints refund information in order without an action', (row) => {
+    const data = { ...receipt };
+    const expected: string[] = [];
+    const usd = (amount: number) => formatMoney({ amount, currency: 'USD' });
+    if (row === 13) {
+      data.paidBack = [{ method: 'external', kind: 'terminal_refund_owed', amountMinor: 150 }];
+      data.refundDueMinor = 150;
+      expected.push(`Refund owed to this payment method: ${usd(150)}`);
+    }
+    if (row !== 1) {
+      data.refundsOwed = [{ method: 'card', amountMinor: 400, methodTitle: 'Card' }];
+      expected.push(`Refund owed to Card: ${usd(400)}`);
+    }
+    if (row === 9) {
+      data.refundsUnconfirmedMinor = 600;
+      expected.push(`Refund not confirmed: ${usd(600)}`);
+    }
+    render(<Receipt receipt={data} actions={false} />);
+    expect(screen.queryAllByLabelText(/^Refund /).map((el) => el.getAttribute('aria-label'))).toStrictEqual(expected);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('keeps only Print receipt and New sale as default actions when a refund is owed', () => {
+    const refundsOwed = [{ method: 'card', amountMinor: 400, methodTitle: 'Card' }];
+    render(<Receipt receipt={{ ...receipt, refundsOwed }} newSale={vi.fn()} />);
+    expect(screen.getByText('Refund owed to Card')).toBeTruthy();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Print receipt', 'New sale']);
+  });
+
   it('Cod title T1 shows the store payment title on the reprint', () => {
     const reprint = buildReceiptDataFromStoreOrder({
       ...storeOrder, payments: [{ method: 'delivery', title: 'Cash on delivery', printTitle: true, kind: 'cash', amountMinor: 886 }],
