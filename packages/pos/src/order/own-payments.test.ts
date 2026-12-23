@@ -71,6 +71,9 @@ describe('paymentsToGiveBack: which payments of the copy the finished order answ
     ['P15 the same, and as much pre-filled as is left of it', [again(2856), filled('cash', 2800)], [held('cash', 2800, { paidBackMinor: 56 })], ['filled']],
     ['a reopened payment it does not hold claims no other amount', [again(1000), filled('cash', 1500)], [held('cash', 1500)], []],
     ['a payment with a time that it does not hold', [reopened, byHand], [rest, held('external', 144, { takenAt: T1 })], ['hand']],
+    ['S1 a pre-filled card, and its card payment was taken on the reader', [reopened, filled('external', 144)], [rest, held('external', 144, { takenAt: T2, captureMode: 'server' })], ['filled']],
+    ['S2 a pre-filled card, and it holds a reader and a manual payment', [reopened, filled('external', 144)], [rest, held('external', 144, { takenAt: T2, captureMode: 'server' }), held('external', 144, { id: 'manual', takenAt: T2 })], []],
+    ['S3 a reopened card with no time and a pre-filled one, and it holds a reader payment only', [{ ...again(1500), method: 'external' }, filled('external', 1500)], [held('external', 1500, { takenAt: T2, captureMode: 'server' })], ['filled']],
   ])('%s', (_name, payments, stored, back) => {
     expect(paymentsToGiveBack(payments, stored).map((leg) => leg.id)).toEqual(back);
   });

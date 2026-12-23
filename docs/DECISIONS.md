@@ -5322,11 +5322,12 @@ interface OrderCreatePayload {
           copy holds only reopened payments, which that order holds, the copy and its draft are cleared
           (`SALE_FINISHED_ELSEWHERE`). When a payment was taken on the copy, nothing changes
           (`SALE_FINISHED_ELSEWHERE_PAID`), so the cashier can give it back. `resume` clears a copy of the first kind and
-          opens one of the second. A failed read finalizes nothing.
+          opens one of the second, with the sentence `complete()` would give. A failed read finalizes nothing.
           A payment taken on the copy is the copy's own when that order does not hold it: a server payment is matched by
-          its id, any other by its method and `takenAt`. When the till cannot give an own payment back, the sentence is
-          `SALE_FINISHED_ELSEWHERE_READER`: park the sale and ask a manager. The start-up scan keeps a draft with an own
-          payment, and `countEachSaleOnce` counts a copy's payments that no stored order holds, so each payment is in the
+          its id, any other by its method and `takenAt`. One without a time, such as a pre-filled payment, is matched one for
+          one by method and amount, never with a card reader payment, and does not keep a draft at start-up. When the till cannot give an own payment back, the sentence is
+          `SALE_FINISHED_ELSEWHERE_READER`: park the sale and ask a manager. The start-up scan keeps a reopened sale's
+          draft with an own payment, and `countEachSaleOnce` counts a copy's payments that no stored order holds, so each payment is in the
           drawer and on the Z once. `cancelReopenedHold` and `releaseReopenedHold` ask for the finished order before they
           send anything.
           Still open: the other order's insert has not ended when the copy asks; an `OrderManager`, or a `useSale` without

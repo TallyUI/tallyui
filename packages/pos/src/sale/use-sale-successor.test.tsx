@@ -17,6 +17,7 @@ import type { CashMovementCollection, ClosureCollection, RegisterSessionCollecti
 import { useRegisterSession } from '../register/use-register-session';
 import { createSimulatedDriver } from '../payment-driver';
 import { createTaxContext, TaxProvider } from '../tax';
+import { COUPONS_UNSUPPORTED } from './discount-codes';
 import { DISCARD_PAY_BACK_DONE, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
 
 // A refused order O is reopened under its own id; the order S that finishes it is stored with O's id as `saleId`.
@@ -507,6 +508,7 @@ describe('a payment the copy took itself (part 2)', () => {
     const again = await restart();
     expect(again.result.current.order).toMatchObject({ id: order.id, payments: [{ method, reopened: true, amountMinor: REOPENED }, { id: ids[0], ...newCash }] });
     expect((await savedPayments(order.id)).map((leg) => leg.id)).toContain(ids[0]);
+    expect(again.result.current.error).toBe(FINISHED_PAID);
     await complete(again);
     expect(again.result.current).toMatchObject({ error: FINISHED_PAID, saving: false });
     expect(await finished(order.id)).toHaveLength(1);
@@ -821,15 +823,90 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(till.result.current).toMatchObject({ error: FINISHED_PAID, saving: false, order: before });
   });
 
-  it('T14 a copy with a reader payment is parked and resumed: opens with it, refused again', async () => {
+  it('T14 R1 a copy with a reader payment is parked and resumed: opens with it and says so at once, refused again', async () => {
     const { order, till, ids } = await paidCopy([reader()]);
     await complete(till);
     await park(till);
     await resume(till, order.id);
     expect(till.result.current.order.payments).toMatchObject([{ reopened: true }, { id: ids[0], ...reader() }]);
+    expect(till.result.current.error).toBe(FINISHED_READER);
     await complete(till);
     expect(till.result.current).toMatchObject({ error: FINISHED_READER, saving: false });
     expect(await finished(order.id)).toHaveLength(1);
+  });
+
+  it.each([
+    ['R2 new cash', [newCash], FINISHED_PAID],
+    ['R3 cash and a reader payment', [{ method: 'cash', amountMinor: 44 }, reader('captured', 100)], FINISHED_READER],
+  ] as [string, Tender[], string][])('%s on the parked copy: it opens with its payments, and the sentence is there before Complete', async (_name, tenders, sentence) => {
+    const { order, till, ids } = await paidCopy(tenders);
+    await park(till);
+    expect(till.result.current.error).toBeNull();
+    await resume(till, order.id);
+    expect(till.result.current.order.payments.map((leg) => leg.id).slice(1)).toEqual(ids);
+    expect(till.result.current).toMatchObject({ error: sentence, saving: false, stage: { kind: 'cart' } });
+  });
+
+  it('R4 the parked copy holds only a payment the finished order holds too: it opens without a sentence, and Complete clears it', async () => {
+    const order = await refused();
+    await reopen(order.id, { withoutCoupons: true });
+    let sale!: PosOrder;
+    const first = mount({ onSaleCompleted: (posOrder) => { sale = posOrder; return new Promise(() => {}); } });
+    await resume(first, order.id);
+    await takeRest(first);
+    act(() => { void first.result.current.complete(); });
+    await settle();
+    first.unmount();
+    const onSaleCompleted = vi.fn(async () => {}), till = await restart({ onSaleCompleted });
+    await park(till);
+    await db.pos_orders.insert(sale);
+    await resume(till, order.id);
+    expect(till.result.current).toMatchObject({ error: null, order: { payments: [{ reopened: true }, newCash] } });
+    await complete(till);
+    expect(till.result.current.error).toBe(FINISHED);
+    await expectCleared({ order, till, onSaleCompleted });
+  });
+
+  it('R6 a new payment and no finished order: the parked sale opens without a sentence', async () => {
+    const order = await refused();
+    await reopen(order.id, { withoutCoupons: true });
+    const till = mount();
+    await resume(till, order.id);
+    const id = await takeRest(till);
+    await park(till);
+    await resume(till, order.id);
+    expect(till.result.current).toMatchObject({ error: null, order: { payments: [{ reopened: true }, { id }] } });
+  });
+
+  it('R7 the copy that said so at resume, its cash given back, parked and resumed: cleared', async () => {
+    const copy = await paidCopy([newCash]), { order, till, ids } = copy;
+    await park(till);
+    await resume(till, order.id);
+    expect(till.result.current.error).toBe(FINISHED_PAID);
+    act(() => { expect(till.result.current.voidTender(ids[0])).toBe(true); });
+    await park(till);
+    await resume(till, order.id, FINISHED);
+    await expectCleared(copy);
+  });
+
+  // A sale that holds money keeps its prices and its discounts, so the coupon here is one that took nothing off.
+  it('R8 a coupon that is removed at the resume: both are said, the finished order last', async () => {
+    const { order, till } = await paidCopy([reader()]);
+    await park(till);
+    const doc = (await db.order_drafts.findOne(order.id).exec())!;
+    await doc.incrementalPatch({ data: JSON.stringify({ ...JSON.parse(doc.get('data')), coupons: [{ code: 'gift', couponId: 'c2', discountMinor: 0, discountTaxMinor: 0 }] }) });
+    await resume(till, order.id);
+    expect(till.result.current.error).toBe(`Coupon gift was removed: ${COUPONS_UNSUPPORTED}. ${FINISHED_READER}`);
+  });
+
+  it('a read that fails while a copy with new cash is resumed: it rejects, the draft stays, and the next resume opens it', async () => {
+    const { order, till } = await paidCopy([newCash]);
+    await park(till);
+    vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
+    await act(async () => { await expect(till.result.current.resume(order.id)).rejects.toThrow('disk gone'); });
+    expect(await draftIds()).toEqual([order.id]);
+    await resume(till, order.id);
+    expect(till.result.current.error).toBe(FINISHED_PAID);
   });
 
   it('T14 a manager discards the parked copy: its reader payment stays on the Z, which names the sale', async () => {

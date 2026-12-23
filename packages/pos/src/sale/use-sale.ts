@@ -151,6 +151,12 @@ async function successorsOf(orders: RxCollection<PosOrder>, saleId: string) {
 }
 /** No live payment but the reopened ones, which the successor holds. */
 function holdsOnlyReopenedMoney(sale: Order) { return sale.payments.filter(isLiveLeg).every((leg) => leg.reopened === true); }
+/** What the cashier is told while the copy holds a payment that its successors do not; null when it holds none. */
+function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string | null {
+  const taken = paymentsToGiveBack(sale.payments, successors.flatMap((order) => order.payments));
+  if (!taken.length) return null;
+  return taken.every(tillCanVoidLeg) ? SALE_FINISHED_ELSEWHERE_PAID : SALE_FINISHED_ELSEWHERE_READER;
+}
 export const DISCARD_PAY_BACK_FAILED = "The pay-back couldn't be saved, so nothing changed. Try again, or ask a manager.";
 /** Desk ruling Q8: the order and its counting legs must share the open session. */
 export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.";
@@ -1043,8 +1049,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    */
   async function leaveFinishedCopy(builder: OrderBuilder, successors: readonly PosOrder[]): Promise<string | null> {
     if (builderNow.current !== builder) return null;
-    const taken = paymentsToGiveBack(builder.getSnapshot().payments, successors.flatMap((order) => order.payments));
-    if (taken.length) return taken.every(tillCanVoidLeg) ? SALE_FINISHED_ELSEWHERE_PAID : SALE_FINISHED_ELSEWHERE_READER;
+    const sentence = giveBackSentence(builder.getSnapshot(), successors);
+    if (sentence) return sentence;
     return await clearFinishedCopy() ? SALE_FINISHED_ELSEWHERE : null;
   }
   /** `cancelReopenedHold` and `releaseReopenedHold`: the same way out, before the reader or the refused order is touched. Undefined with no successor. */
@@ -2335,19 +2341,21 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           }
         }
         const copy = builder.getSnapshot();
-        // With another payment on it the draft opens: complete() refuses it, and that payment can be given back there.
-        const finished = !!opts.orders && canBeFinishedElsewhere(copy) && holdsOnlyReopenedMoney(copy) && (await successorsOf(opts.orders, copy.id)).length > 0;
+        // With another payment on it the draft opens, and the cashier is told: complete() refuses it, and that payment can be given back there.
+        const successors = opts.orders && canBeFinishedElsewhere(copy) ? await successorsOf(opts.orders, copy.id) : [];
         if (unmounted.current) return RESUME_SCREEN_CLOSED;
         if (builderNow.current !== live || live.getSnapshot() !== liveSnapshot) {
           return 'The sale changed while it was being resumed; resume it again';
         }
-        if (finished) { await doc.remove(); return SALE_FINISHED_ELSEWHERE; }
+        if (successors.length && holdsOnlyReopenedMoney(copy)) { await doc.remove(); return SALE_FINISHED_ELSEWHERE; }
         const today = builder.getSnapshot();
         if (paidDraftMoved(saved, today)) {
           saleLogger.error('a parked sale that holds a payment has other figures under the settings of today',
             { draftId, parkedTotalMinor: saved.totalMinor, parkedTaxMinor: saved.taxMinor, totalMinor: today.totalMinor, taxMinor: today.taxMinor });
           return PARKED_SALE_SETTINGS_CHANGED;
         }
+        const sentence = successors.length ? giveBackSentence(today, successors) : null;
+        if (sentence) messages.push(sentence);
         if (storePaidTotalMoved(saved, today)) {
           const [from, to] = [saved, today].map(({ totalMinor: amount }) => formatMoney({ amount, currency: today.currency }) ?? `${amount} ${today.currency}`);
           const others = messages.join(' ') || null;
