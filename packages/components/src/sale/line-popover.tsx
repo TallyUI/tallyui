@@ -35,6 +35,16 @@ const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 let closeOpenPopover: (() => void) | null = null;
 
+/** Closes the open keypad as opening another does, with its write or its refusal. Answers whether one was open. */
+export function closeOpenKeypad(): boolean {
+  const close = closeOpenPopover;
+  if (!close) return false;
+  // Forgotten first: a keypad that never appeared does not close, and must not answer again.
+  closeOpenPopover = null;
+  close();
+  return true;
+}
+
 export interface LinePopoverProps {
   /** `quantity` takes whole numbers only, with no decimal key (decimal quantities need an ADR first, TallyUI#486). */
   kind: 'quantity' | 'price';
@@ -181,12 +191,18 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   const latestOpenChange = useRef(openChange);
   latestOpenChange.current = openChange;
   const closeForAnother = useRef(() => latestOpenChange.current(false)).current;
+  // Again when a hidden tree is shown with its keypad still open: the cleanup below ran as it was hidden.
+  useLayoutEffect(() => { if (open) closeOpenPopover = closeForAnother; }, [open, closeForAnother]);
   useEffect(() => {
     if (!open) return;
     return () => {
       if (closeOpenPopover === closeForAnother) closeOpenPopover = null;
     };
   }, [open, closeForAnother]);
+  // A line gone in the render of its press never commits `open`, so the cleanup above does not run for it.
+  useEffect(() => () => {
+    if (closeOpenPopover === closeForAnother) closeOpenPopover = null;
+  }, [closeForAnother]);
   // Each press gives the focus back to the panel, so the next Enter is Done and not the key just pressed.
   const press = (name: string) => {
     focusPanel(panelRef);

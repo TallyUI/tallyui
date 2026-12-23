@@ -103,6 +103,10 @@ it('pin 2: Confirm never sends an estimate after the selection changes', async (
     lines: [{ orderLineId: 'l', quantity: 2, netMinor: 198, taxMinor: 36, stockOnly: false }],
     tax: { taxMinor: 36 },
   });
+  // The step asked about 1.17, so it closes and the new amount is asked about afresh.
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.getByTestId('refund-moved').textContent).toContain(`It is now ${eur(234)}.`);
+  fireEvent.click(screen.getByTestId('refund-submit'));
   expect((screen.getByTestId('refund-confirm') as HTMLButtonElement).disabled).toBe(false);
   await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
   expect(onConfirm.mock.calls).toStrictEqual([[{
