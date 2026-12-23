@@ -541,3 +541,11 @@ it.each<[string, Partial<RefundFormProps>]>([['order', { orderReference: '1043' 
     expect(sentence()).toBeUndefined();
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+it('row L2: a typed quantity that goes over its limit after the step closed names no amount', () => {
+  const form = moved();
+  form.set({ refunds: [{ lines: [{ orderLineId: 'a', quantity: 2 }] }] });
+  expect(text('refund-qty-error-a')).toBe('Only 1 left to refund.');
+  closed(form);
+  expect(screen.queryByText(/It is now/)).toBeNull();
+});
