@@ -75,6 +75,21 @@ describe('tenderFigures', () => {
       { percentMinor: 4563, entryAppliedMinor: 4563, shownMinor: 4563, noChange: false },
     ],
     [
+      'a percent share that settles rounded cash is the rounded due, with no change',
+      facts({ balanceMinor: 102, method: roundedCash }, { entryMode: 'percent', entryMinor: 99, entryDirty: true }),
+      { percentMinor: 101, entryMinor: 100, entryChangeMinor: 0, enteredLegMinor: 100, entryAppliedMinor: 100, roundingMinor: -2, afterThisPaymentMinor: 0 },
+    ],
+    [
+      'a percent share below the rounded due stays the share',
+      facts({ balanceMinor: 102, method: roundedCash }, { entryMode: 'percent', entryMinor: 97, entryDirty: true }),
+      { percentMinor: 99, entryMinor: 99, entryChangeMinor: 0, entryAppliedMinor: 99, roundingMinor: 0 },
+    ],
+    [
+      'the same amount typed as cash handed over keeps its change',
+      facts({ balanceMinor: 102, method: roundedCash }, { entryMinor: 101, entryDirty: true }),
+      { percentMinor: null, entryMinor: 101, entryChangeMinor: 1, entryAppliedMinor: 100 },
+    ],
+    [
       'an even plan',
       facts({ balanceMinor: 900 }, { plan: { kind: 'even', ways: 3, from: 0 } }),
       { n: 1, ways: 3, toCome: 2, thisPaymentMinor: 300 },

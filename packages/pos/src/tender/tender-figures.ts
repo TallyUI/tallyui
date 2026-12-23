@@ -52,16 +52,19 @@ export function tenderFigures(facts: TenderFacts) {
   const roundedDueMinor = roundedDue(balanceMinor, method, facts.entriesMinor ?? 0).dueMinor;
   const percent = state.entryMode === 'percent';
   const percentMinor = percent ? percentOfMinor(balanceMinor, state.entryMinor) : null;
-  const entryMinor =
+  const enteredMinor =
     percentMinor ??
     (!state.entryDirty && state.entryMinor === balanceMinor ? roundedDueMinor : state.entryMinor);
-  const enteredLegMinor = fixedAmount ? balanceMinor : appliedMinor(entryMinor, legCapMinor);
+  const legOf = (minor: number) => (fixedAmount ? balanceMinor : appliedMinor(minor, legCapMinor));
   const roundingMinor = settlesAtRoundedDue({
-    amountMinor: enteredLegMinor,
-    tenderedMinor: entryMinor,
+    amountMinor: legOf(enteredMinor),
+    tenderedMinor: enteredMinor,
     balanceMinor,
     dueMinor: roundedDueMinor,
   }) ? roundedDueMinor - balanceMinor : 0;
+  // A share names no notes, so one that settles gives no change.
+  const entryMinor = percent && roundingMinor !== 0 ? roundedDueMinor : enteredMinor;
+  const enteredLegMinor = legOf(entryMinor);
   const entryAppliedMinor = roundingMinor !== 0 ? roundedDueMinor : enteredLegMinor;
   const givesChange = method?.capabilities.change ?? false;
   const nowMinor = state.view === 'amount' ? entryAppliedMinor : thisPaymentMinor;
@@ -88,7 +91,7 @@ export function tenderFigures(facts: TenderFacts) {
     /** `roundedDueMinor - balanceMinor` when the entry settles at the rounded due, else 0. */
     roundingMinor,
     percentMinor,
-    /** The entry as the cashier sees it: percent share or the (rounded) prefill. */
+    /** The entry as the cashier sees it: the percent share (the rounded due when it settles there) or the (rounded) prefill. */
     entryMinor,
     /** The leg the entry makes before rounding (the commit's `amountMinor`). */
     enteredLegMinor,

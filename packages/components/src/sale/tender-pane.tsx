@@ -402,9 +402,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const entries = remainderEntriesMinor(order);
   const pickTarget = partPick ? roundedPickTarget(target, pickRounding, entries) : target;
   const entry = state.entryDirty ? state.entryMinor : pickTarget;
-  const figures = partPick ? tenderRounding({ entryMinor: entry, entryDirty: state.entryDirty }, pickTarget, null) : tenderRounding(percent ? { entryMinor: share, entryDirty: share !== balance } : state, balance, rounds ? method : null, entries);
+  const wholeDueMinor = tenderRounding(state, balance, method, entries).roundedDueMinor;
+  // A rest that rounds to nothing takes no cash: the amount line keeps the share.
+  const figures = partPick ? tenderRounding({ entryMinor: entry, entryDirty: state.entryDirty }, pickTarget, null) : tenderRounding(percent ? { entryMinor: share, entryDirty: share !== balance, share: wholeDueMinor > 0 } : state, balance, rounds ? method : null, entries);
   // Promotion: a carried pick at the whole-settle due is taken as that settle (addTender), so it meets the settle's 16-entry cap.
-  const promoted = partPick && pickRounding !== null && pickTarget === tenderRounding(state, balance, method, entries).roundedDueMinor;
+  const promoted = partPick && pickRounding !== null && pickTarget === wholeDueMinor;
   // "Rounded from": a pick's own goods when its amount differs from them; a settle's balance.
   const roundedFrom = promoted ? (pickTarget !== balance ? balance : null) : partPick ? (pickTarget !== target ? target : null) : figures.roundingMinor !== 0 ? balance : null;
   const cashNotPayable = rounds && pick === null && method !== null && wireMethodOf(method) === 'cash' && method.capture.mode === 'manual' && method.defaults.rounding
