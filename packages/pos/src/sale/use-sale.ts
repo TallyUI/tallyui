@@ -1120,6 +1120,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (sentence) return sentence;
     return await clearFinishedCopy() ? SALE_FINISHED_ELSEWHERE : null;
   }
+  /** This till's register session, only while its stored copy is open. */
+  async function openSessionId() {
+    const { session } = opts;
+    return session && (await readSession(session.sessions, session.id))?.status === 'open' ? session.id : undefined;
+  }
+  /** #3215: a refused order's payment is given back or cancelled in the session that took it. One taken in no session needs none, except on an unknown_variant sale. */
+  function sessionAllows(takenIn: string | undefined, openId: string | undefined) {
+    return takenIn === undefined ? builderNow.current.getSnapshot().reopenedFor !== 'unknown_variant' : takenIn === openId;
+  }
   /** `cancelReopenedHold` and `releaseReopenedHold`: the same way out, before the reader or the refused order is touched. Undefined with no successor. */
   async function finishedHoldCopy(orders: RxCollection<PosOrder>, builder: OrderBuilder) {
     const sale = builder.getSnapshot(), successors = canBeFinishedElsewhere(sale) ? await successorsOf(orders, sale.id) : [];
@@ -1962,14 +1971,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const { paymentIntentId } = leg, { orders, session } = opts;
       setSaving(true);
       const save = async (): Promise<CancelReopenedHoldResult> => {
-        if (!orders || !session) return refuse(HOLD_CANCEL_NOT_SAVED);
+        if (!orders || (!session && builder.getSnapshot().reopenedFor === 'unknown_variant')) return refuse(HOLD_CANCEL_NOT_SAVED);
         const finished = await finishedHoldCopy(orders, builder);
         if (finished !== undefined) return refuse(finished ?? HOLD_CANCEL_NOT_SAVED);
         const check = async (data: PosOrder) => {
           const stored = data.payments.find((payment) => payment.id === legId);
           if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
             || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_CANCEL_NOT_SAVED;
-          if ((stored.sessionId ?? data.sessionId) !== session.id || (await readSession(session.sessions, session.id))?.status !== 'open') return REOPEN_SESSION_CLOSED;
+          if (!sessionAllows(stored.sessionId ?? data.sessionId, await openSessionId())) return REOPEN_SESSION_CLOSED;
           return stored;
         };
         const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
@@ -2027,14 +2036,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const { paymentIntentId } = leg, { orders, session } = opts;
       setSaving(true);
       const save = async (): Promise<CancelReopenedHoldResult> => {
-        if (!orders || !session) return refuse(HOLD_RELEASE_NOT_SAVED);
+        if (!orders || (!session && builder.getSnapshot().reopenedFor === 'unknown_variant')) return refuse(HOLD_RELEASE_NOT_SAVED);
         const finished = await finishedHoldCopy(orders, builder);
         if (finished !== undefined) return refuse(finished ?? HOLD_RELEASE_NOT_SAVED);
         const check = async (data: PosOrder) => {
           const stored = data.payments.find((payment) => payment.id === legId);
           if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
             || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_RELEASE_NOT_SAVED;
-          if ((stored.sessionId ?? data.sessionId) !== session.id || (await readSession(session.sessions, session.id))?.status !== 'open') return REOPEN_SESSION_CLOSED;
+          if (!sessionAllows(stored.sessionId ?? data.sessionId, await openSessionId())) return REOPEN_SESSION_CLOSED;
           return stored;
         };
         const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
@@ -2517,13 +2526,19 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const preview = discardPayBack();
         if (!preview) return REOPEN_DISCARD_PAY_BACK_UNAVAILABLE;
         if ('refusal' in preview) return preview.refusal;
-        const { orders, session } = opts;
+        const { orders } = opts;
         if (!orders) return DISCARD_PAY_BACK_FAILED;
         const builder = builderNow.current, snapshot = builder.getSnapshot(), { id, payments, currency } = snapshot;
         const methods = opts.paymentMethods ?? defaultPaymentMethods(), owedMinor = payBackPlan(snapshot, methods)?.owedMinor ?? 0;
         const sessionClosed = snapshot.reopenedFor === 'unknown_variant' ? REOPEN_SESSION_CLOSED
           : overpaidSessionClosed(formatMoney({ amount: owedMinor, currency }) ?? `${owedMinor} ${currency}`);
-        if (!session || (await readSession(session.sessions, session.id))?.status !== 'open') return sessionClosed;
+        const openId = await openSessionId();
+        const barred = (data: { sessionId?: string; payments: readonly { sessionId?: string }[] }) =>
+          data.payments.some((leg) => !sessionAllows(leg.sessionId ?? data.sessionId, openId));
+        if (openId === undefined) {
+          const refused = await orders.findOne(id).exec();
+          if (snapshot.reopenedFor === 'unknown_variant' || (refused && barred(refused.toJSON()))) return sessionClosed;
+        }
         if ((await successorsOf(orders, id)).length) return DISCARD_PAY_BACK_DONE;
         const doc = await orders.findOne(id).exec();
         if (!doc) return DISCARD_PAY_BACK_FAILED;
@@ -2531,7 +2546,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const check = (data: typeof original): { cuts: PayBackCut[] } | { refusal: string } => {
           if (data.syncStatus !== 'rejected' || !REOPENABLE_CODES.includes(data.error?.code ?? '') || data.storeOrderId !== undefined
             || data.payments.some((leg) => (leg.paidBackMinor ?? 0) > 0)) return { refusal: DISCARD_PAY_BACK_DONE };
-          if (data.payments.some((leg) => (leg.sessionId ?? data.sessionId) !== session.id)) return { refusal: sessionClosed };
+          if (barred(data)) return { refusal: sessionClosed };
           const plan = discardPlan(data.payments);
           if (plan.refusal !== undefined) return { refusal: plan.refusal };
           return plan.totalMinor === total ? plan : { refusal: DISCARD_PAY_BACK_FAILED };

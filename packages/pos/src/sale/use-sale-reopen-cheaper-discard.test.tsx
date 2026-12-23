@@ -14,13 +14,13 @@ import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { buildReceiptDataFromPosOrder } from '../receipt/reprint';
-import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, terminalRefundsOwedRows } from '../register/expected';
+import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, takingsByMethod, terminalRefundsOwedRows } from '../register/expected';
 import { ensureRegister } from '../register/register-document';
 import { closureSchema, registerSessionCreator } from '../register/schemas';
 import { closeSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
-import { DISCARD_PAY_BACK_DONE, DISCARD_PAY_BACK_FAILED, DISCARD_SERVER_LEG, REOPEN_DISCARD_PAY_BACK, REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, REOPEN_ROUNDING_CHANGED,
-  SALE_PARTLY_PAID, useSale } from './use-sale';
+import { DISCARD_PAY_BACK_DONE, DISCARD_PAY_BACK_FAILED, DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, REOPEN_DISCARD_PAY_BACK,
+  REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, REOPEN_ROUNDING_CHANGED, REOPEN_SESSION_CLOSED, SALE_PARTLY_PAID, useSale } from './use-sale';
 
 // The discard as the way out of a cheaper reopened sale that no payment can pay back (REOPEN-CHEAPER part 2, #3215 item 1).
 // Each test names its row of the spec's combination table. 25.92 was paid, the new total is 23.10, unless a row says otherwise.
@@ -46,7 +46,7 @@ afterEach(async () => { cleanup(); vi.restoreAllMocks(); await db.remove(); });
 
 type Options = Parameters<typeof useSale>[1];
 type Leg = Omit<Payment, 'id'> & { id?: string };
-type Fixture = { legs: Leg[]; total?: number; code?: string; entry?: number; methods?: PaymentMethodDescriptor[] };
+type Fixture = { legs: Leg[]; total?: number; code?: string; entry?: number; methods?: PaymentMethodDescriptor[]; noSession?: boolean };
 const cash = (amountMinor: number): Leg => ({ method: 'cash', amountMinor });
 const card = (amountMinor: number): Leg => ({ method: 'external', amountMinor });
 const reader = (amountMinor: number, paymentIntentId = 'intent'): Leg => ({ ...card(amountMinor), id: uuidv7(), captureMode: 'server', paymentIntentId });
@@ -65,15 +65,15 @@ function cashSteps(): PaymentMethodDescriptor[] {
 }
 
 /** The refused order took `legs` for its old total; its line then has the store's new price. Reopened, then resumed on a till. */
-async function reopened({ legs, total = 2310, code = 'total_mismatch', entry, methods = plain }: Fixture, opts: Partial<Options> = {}) {
+async function reopened({ legs, total = 2310, code = 'total_mismatch', entry, methods = plain, noSession }: Fixture, opts: Partial<Options> = {}) {
   const paid = legs.reduce((sum, leg) => sum + leg.amountMinor, 0), builder = createOrderBuilder({ currency, taxContext: createTaxContext(tax) });
   builder.addLine({ productId: 'mug', variantId: 'mug', name: 'Mug', unitPrice: { amount: paid - (entry ?? 0), currency } });
   for (const leg of legs) {
-    const paymentId = builder.addPayment({ sessionId, ...leg });
+    const paymentId = builder.addPayment({ ...(noSession ? {} : { sessionId }), ...leg });
     if (entry && leg.method === 'cash') builder.addCashRounding({ paymentId, minor: entry });
   }
   const order = finalizeOrder(builder.getSnapshot(), { capabilities, registerId });
-  const row: PosOrder = { ...order, lines: [{ ...order.lines[0], unitPriceMinor: total, netMinor: total }], sessionId,
+  const row: PosOrder = { ...order, lines: [{ ...order.lines[0], unitPriceMinor: total, netMinor: total }], ...(noSession ? {} : { sessionId }),
     syncStatus: 'rejected', error: { code, message: 'x' } };
   await db.pos_orders.insert(row);
   await reopen(row.id, methods);
@@ -458,4 +458,171 @@ it.each([
   const { sale } = await resumedWith({ legs: [card(2592)], methods }, { ...cash(500), sessionId }, { reopenedFor: 'unknown_variant' });
   await act(async () => { await sale.current.complete(); });
   expect({ error: sale.current.error, stage: sale.current.stage.kind }).toEqual(answer);
+});
+
+// Part 5: the ways out without a register session. "part 5 row N" is a row of part 5's own table.
+const inA = (leg: Leg): Leg => ({ ...leg, sessionId }), offTill = { session: undefined };
+const onSession = (id: string) => ({ session: { id, sessions: db.register_sessions } });
+const openB = () => db.register_sessions.insert({ id: 'session-b', register_id: registerId, status: 'open', opened_at_gmt: '2026-12-23T09:00:00Z', counted_float_minor: 0 });
+/** The whole original after the write: only `payments` (by index) and the handled mark differ, and no session is stamped. */
+async function expectOnlyWrote(before: PosOrder, patches: Partial<PosOrder['payments'][number]>[]) {
+  const { updatedAt: _then, ...rest } = before, { updatedAt: _now, ...after } = await original(before.id);
+  expect(after).toStrictEqual({ ...rest, attentionHandledFor: before.commandId, payments: before.payments.map((leg, i) => ({ ...leg, ...patches[i] })) });
+}
+const paidBack = (minor: number, paidBackKind: 'terminal_refund_owed' | 'cash_returned') => ({ amountMinor: 0, paidBackMinor: minor, paidBackKind,
+  ...(paidBackKind === 'cash_returned' ? { changeMinor: minor } : {}) });
+async function expectUntouched(before: PosOrder, sale: Sale, live: Order) {
+  expect(await original(before.id)).toStrictEqual(before);
+  expect(sale.current.order).toBe(live);
+  expect(await db.pos_orders.find().exec()).toHaveLength(1);
+}
+/** "Cancel payment" with the provider's answer ok; the result and how often the provider was asked. */
+async function cancel(sale: Sale, row: PosOrder, onVoid?: () => Promise<unknown>) {
+  const ask = vi.fn(async () => { await onVoid?.(); return { ok: true as const }; });
+  let result: unknown;
+  await act(async () => { result = await sale.current.cancelReopenedHold({ legId: row.payments[0].id, driver: { ...createSimulatedDriver(), void: ask } }); });
+  return { result, asked: ask.mock.calls.length };
+}
+
+it('part 5 row 1: a card without part refunds is owed in full, with no session anywhere', async () => {
+  const { sale, row } = await reopened({ legs: [card(2592)], methods: whole, noSession: true }, offTill), before = await original(row.id);
+  await expectComplete(sale, F2('Bank terminal'));
+  await expectDiscarded(sale, row, [owed(2592)]);
+  await expectOnlyWrote(before, [paidBack(2592, 'terminal_refund_owed')]);
+  expect(before).not.toHaveProperty('sessionId');
+});
+
+it('part 5 row 2: the cash is returned and the card is owed, with no session anywhere', async () => {
+  const { sale, row } = await reopened({ legs: [cash(100), card(2492)], methods: whole, noSession: true }, offTill), before = await original(row.id);
+  await expectComplete(sale, F2('Bank terminal'));
+  await expectDiscarded(sale, row, [returned(100), owed(2492)]);
+  await expectOnlyWrote(before, [paidBack(100, 'cash_returned'), paidBack(2492, 'terminal_refund_owed')]);
+});
+
+it('part 5 row 3: session B is open now, and its drawer and takings stay the same', async () => {
+  await openB();
+  const { sale, row } = await reopened({ legs: [cash(100), card(2492)], methods: whole, noSession: true }, onSession('session-b')), before = await original(row.id);
+  const figures = (order: PosOrder) => {
+    const orders = [order, { ...before, id: 'sale-in-b', sessionId: 'session-b' }];
+    return { takings: { ...takingsByMethod(orders, 'session-b') }, terms: deriveDrawerTerms({ session: { id: 'session-b', countedFloatMinor: 1000 }, movements: [],
+      ledgerRowsBySession: paymentLedgerRows(orders), owedRows: terminalRefundsOwedRows(orders) }) };
+  };
+  const wasB = figures(before);
+  expect(wasB).toMatchObject({ takings: { cash: { amountMinor: 100, count: 1 } }, terms: { expected: { cash: 1100, external: 2492 }, terminalRefundsOwed: { count: 0 } } });
+  const after = await expectDiscarded(sale, row, [returned(100), owed(2492)]);
+  await expectOnlyWrote(before, [paidBack(100, 'cash_returned'), paidBack(2492, 'terminal_refund_owed')]);
+  expect(figures(after)).toEqual(wasB);
+});
+
+it.each([
+  { row: 4, name: 'a payment of session A, none open', legs: () => [card(2592)], noSession: false, open: undefined },
+  { row: 5, name: 'a payment of session A, B open', legs: () => [card(2592)], noSession: false, open: 'session-b' },
+  { row: 6, name: 'a payment of session A, closed in the store', legs: () => [card(2592)], noSession: false, open: sessionId },
+  { row: 7, name: 'one payment without a session, one of A, none open', legs: () => [card(1000), inA(card(1592))], noSession: true, open: undefined },
+  { row: 7, name: 'the payment of A first, none open', legs: () => [inA(card(1000)), card(1592)], noSession: true, open: undefined },
+  { row: 7, name: 'one payment without a session, one of A, B open', legs: () => [card(1000), inA(card(1592))], noSession: true, open: 'session-b' },
+])('part 5 row $row: $name: the discard is refused and nothing is written', async ({ row: number, legs, noSession, open }) => {
+  await openB();
+  const { sale, row } = await reopened({ legs: legs(), methods: whole, noSession }, open ? onSession(open) : offTill);
+  if (number === 6) await (await db.register_sessions.findOne(sessionId).exec())!.patch({ status: 'closed' });
+  const before = await original(row.id), live = sale.current.order;
+  await discard(sale, F3);
+  await expectUntouched(before, sale, live);
+});
+
+it('part 5 row 8: one payment without a session, one of A, A open: both are recorded', async () => {
+  const { sale, row } = await reopened({ legs: [card(1000), inA(card(1592))], methods: whole, noSession: true }), before = await original(row.id);
+  await expectDiscarded(sale, row, [owed(1000), owed(1592)]);
+  await expectOnlyWrote(before, [paidBack(1000, 'terminal_refund_owed'), paidBack(1592, 'terminal_refund_owed')]);
+});
+
+it('part 5 row 9: a second screen with the same copy is told it is done, and nothing is recorded again', async () => {
+  const { sale, row, draft } = await reopened({ legs: [card(2592)], methods: whole, noSession: true }, offTill);
+  await writeOrderDraft(db.order_drafts, draft);
+  const other = await resume(row.id, whole, offTill);
+  await expectDiscarded(sale, row, [owed(2592)]);
+  const recorded = await original(row.id);
+  await discard(other, DISCARD_PAY_BACK_DONE);
+  expect(await original(row.id)).toStrictEqual(recorded);
+  await expectRecorded(row, [owed(2592)]);
+});
+
+it('part 5, order of the refusals: a closed session A is named before a pay-back that is already recorded, as today', async () => {
+  const { sale, row, draft } = await reopened({ legs: [card(2592)], methods: whole });
+  await writeOrderDraft(db.order_drafts, draft);
+  const other = await resume(row.id, whole);
+  await expectDiscarded(sale, row, [owed(2592)]);
+  await (await db.register_sessions.findOne(sessionId).exec())!.patch({ status: 'closed' });
+  const recorded = await original(row.id), live = other.current.order;
+  await discard(other, F3);
+  await expectUntouched(recorded, other, live);
+});
+
+it.each([{ row: 10, open: undefined }, { row: 12, open: 'session-b' }])('part 5 row $row: a reader hold without a session is cancelled (open now: $open), then cash finishes the sale', async ({ open }) => {
+  await openB();
+  const { sale, row } = await reopened({ legs: [reader(2592)], noSession: true }, open ? onSession(open) : offTill), before = await original(row.id);
+  await expectComplete(sale, F1);
+  expect(await cancel(sale, row)).toEqual({ result: { outcome: 'cancelled' }, asked: 1 });
+  await expectOnlyWrote(before, [{ amountMinor: 0, holdCancelledMinor: 2592, holdEndReason: 'cancelled' }]);
+  await act(async () => { await sale.current.startTender('cash'); });
+  act(() => { expect(sale.current.addTender({ method: 'cash', amountMinor: 2310 })).not.toBeNull(); });
+  await expectFinished(sale, row, [['cash', 2310, 0, undefined]]);
+  const [order] = await db.pos_orders.find({ selector: { id: { $ne: row.id } } }).exec();
+  expect(order.sessionId).toBe(open);
+});
+
+it('part 5 row 11: the reader payment was already taken, so the discard records it as owed', async () => {
+  const { sale, row } = await reopened({ legs: [reader(2592)], noSession: true }, offTill), before = await original(row.id);
+  await cancelAnswers(sale, row, 'already_captured');
+  await expectComplete(sale, CAPTURED);
+  await expectDiscarded(sale, row, [owed(2592)]);
+  await expectOnlyWrote(before, [paidBack(2592, 'terminal_refund_owed')]);
+});
+
+it.each([
+  { row: 13, code: codes[0], noSession: false, open: undefined, error: REOPEN_SESSION_CLOSED },
+  { row: 16, code: 'unknown_variant', noSession: true, open: undefined, error: HOLD_CANCEL_NOT_SAVED },
+  { row: 16, code: 'unknown_variant', noSession: true, open: 'session-b', error: REOPEN_SESSION_CLOSED },
+])('part 5 row $row ($code, open now: $open): the cancel is refused before the provider is asked', async ({ code, noSession, open, error }) => {
+  await openB();
+  const { sale, row } = await reopened({ legs: [reader(2592)], code, noSession }, open ? onSession(open) : offTill), before = await original(row.id), live = sale.current.order;
+  expect(await cancel(sale, row)).toEqual({ result: { outcome: 'refused', error }, asked: 0 });
+  await expectUntouched(before, sale, live);
+});
+
+it('part 5 row 14: a reader hold the provider does not know is released', async () => {
+  const { sale, row } = await reopened({ legs: [reader(2592)], noSession: true }, offTill), before = await original(row.id);
+  await cancelAnswers(sale, row, 'unknown_payment');
+  await act(async () => { expect(await sale.current.releaseReopenedHold({ legId: row.payments[0].id })).toEqual({ outcome: 'cancelled' }); });
+  await expectOnlyWrote(before, [{ amountMinor: 0, holdCancelledMinor: 2592, holdEndReason: 'released' }]);
+});
+
+it.each([undefined, 'session-b'])('part 5 row 15: an unknown_variant sale without a session refuses as before (open now: %s)', async (open) => {
+  await openB();
+  const { sale, row } = await reopened({ legs: [card(2592)], code: 'unknown_variant', noSession: true }, open ? onSession(open) : offTill);
+  const before = await original(row.id), live = sale.current.order;
+  expect(sale.current.discardPayBack()).toMatchObject({ totalMinor: 2592 });
+  await discard(sale, REOPEN_SESSION_CLOSED);
+  await expectUntouched(before, sale, live);
+});
+
+// Rule F: the session is asked again in the write.
+it('part 5 rule F: session A closes while the provider cancels: nothing is written', async () => {
+  const { sale, row } = await reopened({ legs: [reader(2592)] }), before = await original(row.id);
+  const close = async () => (await db.register_sessions.findOne(sessionId).exec())!.patch({ status: 'closed' });
+  expect(await cancel(sale, row, close)).toEqual({ result: { outcome: 'refused', error: HOLD_CANCEL_NOT_SAVED }, asked: 1 });
+  expect(await original(row.id)).toStrictEqual(before);
+});
+
+it.each(['discard', 'release'] as const)('part 5 rule F: the original joins session A just before the write of the %s: refused', async (way) => {
+  const { sale, row } = await reopened({ legs: [way === 'discard' ? card(2592) : reader(2592)], methods: whole, noSession: true }, offTill);
+  if (way === 'release') await cancelAnswers(sale, row, 'unknown_payment');
+  const doc = (await db.pos_orders.findOne(row.id).exec())!, write = doc.incrementalModify.bind(doc);
+  vi.spyOn(doc, 'incrementalModify').mockImplementation(async (change) => { await write((data) => ({ ...data, sessionId })); return write(change); });
+  if (way === 'discard') await discard(sale, F3);
+  else await act(async () => { expect(await sale.current.releaseReopenedHold({ legId: row.payments[0].id })).toEqual({ outcome: 'refused', error: HOLD_RELEASE_NOT_SAVED }); });
+  expect(doc.incrementalModify).toHaveBeenCalled();
+  const after = await original(row.id);
+  expect(after.sessionId).toBe(sessionId);
+  expect(after.payments).toStrictEqual(row.payments);
 });
