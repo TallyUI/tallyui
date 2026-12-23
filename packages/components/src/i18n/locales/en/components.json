@@ -1318,6 +1318,7 @@
 	"pos_sale.overpaid_not_refundable": "The new total is {amount} less than was paid, and this payment method can't give a part refund. Discard this sale and pay the customer back, then ring it up again.",
 	"pos_sale.overpaid_not_refundable_method": "The new total is {amount} less than was paid, and {method} can't give a part refund. Discard this sale and pay the customer back, then ring it up again.",
 	"pos_sale.overpaid_session_closed": "The new total is {amount} less than was paid. The register session it was paid in has closed, and that session's Z report already holds the payment. This sale can't be finished here. Ask a manager.",
+	"pos_sale.overpaid_late_sale": "The new total is {amount} less than was paid. This sale was completed after its register session closed, so that session's Z report may not hold the payment. This sale can't be finished here. Ask a manager.",
 	"pos_sale.overpaid_captured": "The new total is {amount} less than was paid, and the card payment on the reader is already taken, so it can't be cancelled. Discard this sale and have the card payment refunded, then ring it up again.",
 	"pos_sale.overpaid_new_payment": "The new total is {amount} less than was paid, and a new payment was added. Give the new payment back first.",
 	"pos_sale.discard_leg_not_refundable": "This payment method can't be refunded from the till. Ask a manager.",

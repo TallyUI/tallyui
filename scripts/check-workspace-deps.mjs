@@ -163,6 +163,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'overpaidOnReader',
   'overpaidNotRefundable',
   'overpaidSessionClosed',
+  'overpaidLateSale',
   'overpaidCaptured',
   'overpaidNewPayment',
   // #3203: the parked sale's moved total, a pure string builder (no hook, no store) sale-error-text maps to its key.

@@ -141,6 +141,7 @@ describe('the overpaid refusals of a cheaper reopened sale have catalogue keys (
   it.each([
     [pos.overpaidOnReader('€2.82'), 'pos_sale.overpaid_on_reader', { amount: '€2.82' }],
     [pos.overpaidSessionClosed('€2.82'), 'pos_sale.overpaid_session_closed', { amount: '€2.82' }],
+    [pos.overpaidLateSale('€2.82'), 'pos_sale.overpaid_late_sale', { amount: '€2.82' }],
     [pos.overpaidCaptured('€2.82'), 'pos_sale.overpaid_captured', { amount: '€2.82' }],
     [pos.overpaidNewPayment('€2.82'), 'pos_sale.overpaid_new_payment', { amount: '€2.82' }],
     [pos.overpaidNotRefundable('€2.82'), 'pos_sale.overpaid_not_refundable', { amount: '€2.82' }],

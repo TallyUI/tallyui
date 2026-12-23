@@ -12,11 +12,12 @@ import { toOrderCreateEnvelope } from '../pos-order/command';
 import { finalizeOrder } from '../pos-order/finalize';
 import { terminalRefundOwedMinor } from '../pos-order/refund-due';
 import { reopenRefusedOrder } from '../pos-order/reopen';
+import { replacedOrderIds } from '../pos-order/reopened';
 import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { buildReceiptDataFromPosOrder } from '../receipt/reprint';
-import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, terminalRefundsOwedRows } from '../register/expected';
+import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, takingsByMethod, terminalRefundsOwedRows } from '../register/expected';
 import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
@@ -48,7 +49,9 @@ afterEach(async () => { cleanup(); vi.restoreAllMocks(); await db.remove(); });
 type Options = Parameters<typeof useSale>[1];
 type Leg = Omit<Payment, 'id'> & { id?: string };
 type Fixture = { legs: Leg[]; total?: number; code?: string; entry?: number; noSession?: boolean;
-  methods?: PaymentMethodDescriptor[]; capabilities?: ServerCapabilities };
+  methods?: PaymentMethodDescriptor[]; capabilities?: ServerCapabilities;
+  /** The closed session of a late sale; payments without their own session; what happens before the reopen and before the resume. */
+  late?: string; bare?: true; onStored?: () => Promise<unknown>; onParked?: () => Promise<unknown> };
 const cash = (amountMinor: number): Leg => ({ method: 'cash', amountMinor });
 const card = (amountMinor: number): Leg => ({ method: 'external', amountMinor });
 const hold = (amountMinor: number): Leg => ({ ...card(amountMinor), id: uuidv7(), captureMode: 'server', paymentIntentId: 'intent' });
@@ -64,16 +67,16 @@ function cardWith(refunds: Partial<PaymentMethodDescriptor['capabilities']['refu
 }
 
 /** The refused order: it took `legs` for its old total; the line's price is then the store's new, lower one. */
-async function refused({ legs, total = 2310, code = 'total_mismatch', entry, noSession }: Fixture) {
+async function refused({ legs, total = 2310, code = 'total_mismatch', entry, noSession, late, bare }: Fixture) {
   const paid = legs.reduce((sum, leg) => sum + leg.amountMinor, 0), builder = createOrderBuilder({ currency, taxContext: createTaxContext(tax) });
   builder.addLine({ productId: 'mug', name: 'Mug', unitPrice: { amount: paid - (entry ?? 0), currency } });
   for (const leg of legs) {
-    const paymentId = builder.addPayment({ ...(noSession ? {} : { sessionId }), ...leg });
+    const paymentId = builder.addPayment({ ...(noSession || bare ? {} : { sessionId }), ...leg });
     if (entry && leg.method === 'cash') builder.addCashRounding({ paymentId, minor: entry });
   }
   const stored = finalizeOrder(builder.getSnapshot(), { capabilities, registerId });
   const row: PosOrder = { ...stored, lines: [{ ...stored.lines[0], unitPriceMinor: total, netMinor: total }],
-    ...(noSession ? {} : { sessionId }), syncStatus: 'rejected', error: { code, message: 'x' } };
+    ...(late ? { lateSessionId: late } : noSession ? {} : { sessionId }), syncStatus: 'rejected', error: { code, message: 'x' } };
   await db.pos_orders.insert(row);
   return row;
 }
@@ -90,7 +93,11 @@ async function reopen(config: Fixture, row: PosOrder) {
     capabilities: config.capabilities ?? capabilities, taxContext: createTaxContext(tax), ...(config.methods ? { paymentMethods: config.methods } : {}) });
 }
 async function reopened(config: Fixture, opts: Partial<Options> = {}) {
-  const row = await refused(config), id = await reopen(config, row), sale = renderSale(config, opts);
+  const row = await refused(config);
+  await config.onStored?.();
+  const id = await reopen(config, row);
+  await config.onParked?.();
+  const sale = renderSale(config, opts);
   await act(async () => { expect(await sale.current.resume(id)).toBeNull(); });
   return { row, id, sale };
 }
@@ -458,4 +465,121 @@ it('part 4 row 10: the other copy was discarded with a pay-back, not finished', 
   await act(async () => { expect(await second.current.resume(id)).toBeNull(); });
   await act(async () => { expect(await first.current.discardAndPayBack()).toBeNull(); });
   await expectAnswer(second, row, [], DISCARD_PAY_BACK_DONE, 'cleared');
+});
+
+// Part 6: the register session of the refused order. "part 6 row N" is a row of that spec's combination table; the discards are in the other file.
+const LATE = (amount: string) => `The new total is ${amount} less than was paid. This sale was completed after its register session closed, so that session's Z report may not hold the payment. This sale can't be finished here. Ask a manager.`;
+const inSession = (id?: string) => ({ session: id ? { id, sessions: db.register_sessions } : undefined });
+/** Session A closes; B opens when named. */
+const closeA = (next?: string) => async () => {
+  await (await db.register_sessions.findOne(sessionId).exec())!.patch({ status: 'closed' });
+  if (next) await openSession(next);
+};
+const lateA = (next?: string) => ({ late: sessionId, onStored: closeA(next) }), closedAfterReopen = { onParked: closeA('session-b') };
+const everything = async () => ({ orders: (await db.pos_orders.find().exec()).map((doc) => doc.toMutableJSON()),
+  drafts: (await db.order_drafts.find().exec()).map((doc) => doc.toMutableJSON()) });
+/** complete() says `sentence`; the refused order, the parked copy and the live sale stay exactly as they were, with no new order. */
+async function expectNothingWritten(sale: Sale, sentence: string) {
+  await writeOrderDraft(db.order_drafts, sale.current.order);
+  const before = await everything(), live = sale.current.order;
+  expect([before.orders.length, before.drafts.length]).toEqual([1, 1]);
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current).toMatchObject({ error: sentence, saving: false });
+  expect(sale.current.order).toBe(live);
+  expect(await everything()).toStrictEqual(before);
+}
+/** What the Z of `id` counts of every stored order: its takings and its expected drawer. A replaced order is not counted. */
+async function countedIn(id: string) {
+  const { orders } = await everything(), replaced = replacedOrderIds(orders), counted = orders.filter((order) => !replaced.has(order.id));
+  return { takings: { ...takingsByMethod(counted, id) },
+    expected: deriveExpected({ session: { id, countedFloatMinor: 0 }, movements: [], ledgerRowsBySession: paymentLedgerRows(counted) }) };
+}
+const holds = (amountMinor: number) => ({ takings: { cash: { amountMinor, count: 1 } }, expected: { cash: amountMinor } }), empty = { takings: {}, expected: { cash: 0 } };
+
+it.each<{ row: number; name: string; config: () => Fixture; open?: string; sentence: string }>([
+  { row: 1, name: 'late A, cash of A, B open', config: () => ({ legs: [cash(2592)], ...lateA('session-b') }), open: 'session-b', sentence: LATE('€2.82') },
+  { row: 1, name: 'the same after coupon_invalid', config: () => ({ legs: [cash(2592)], code: 'coupon_invalid', ...lateA('session-b') }), open: 'session-b', sentence: LATE('€2.82') },
+  { row: 2, name: 'late A, a card of A, B open', config: () => ({ legs: [card(2592)], ...lateA('session-b') }), open: 'session-b', sentence: LATE('€2.82') },
+  { row: 3, name: 'late A, cash of A, none open', config: () => ({ legs: [cash(2592)], ...lateA() }), sentence: LATE('€2.82') },
+  { row: 4, name: 'late A, cash without a session, B open', config: () => ({ legs: [cash(2592)], bare: true, ...lateA('session-b') }), open: 'session-b', sentence: LATE('€2.82') },
+  { row: 7, name: 'A closed after the reopen, cash of A, B open', config: () => ({ legs: [cash(2592)], ...closedAfterReopen }), open: 'session-b', sentence: F3('€2.82') },
+  { row: 8, name: 'A closed after the reopen, cash without a session, B open', config: () => ({ legs: [cash(2592)], bare: true, ...closedAfterReopen }), open: 'session-b', sentence: F3('€2.82') },
+  { row: 12, name: 'unknown_variant, late A, cash of A, B open', config: () => ({ legs: [cash(2592)], code: 'unknown_variant', ...lateA('session-b') }), open: 'session-b', sentence: REOPEN_SESSION_CLOSED },
+])('part 6 row $row: finish: $name: refused and nothing is written', async ({ config, open, sentence }) => {
+  const { sale } = await reopened(config(), inSession(open));
+  await expectNothingWritten(sale, sentence);
+});
+
+it('part 6 row 5: finish: a late sale of A finishes while A is open', async () => {
+  const { sale } = await reopened({ legs: [cash(2592)], late: sessionId }), order = await complete(sale);
+  expect(order.sessionId).toBe(sessionId);
+  expect(legsOf(order)).toEqual([['cash', 2310, 0, 282, 'cash_returned']]);
+  expect(await countedIn(sessionId)).toEqual(holds(2310));
+});
+
+it('part 6 row 9: finish: cash without a session on a sale of A is counted once, in A', async () => {
+  const { sale } = await reopened({ legs: [cash(2592)], bare: true }), [leg] = (await complete(sale)).payments;
+  expect((leg.changeMinor ?? 0) + (leg.paidBackMinor ?? 0)).toBe(282);
+  expect(await countedIn(sessionId)).toEqual(holds(2310));
+  expect(await countedIn('session-b')).toEqual(empty);
+});
+
+it('part 6 row 10: finish: a sale without any session finishes in B, and only B counts it', async () => {
+  await openSession('session-b');
+  const { sale } = await reopened({ legs: [cash(2592)], noSession: true }, inSession('session-b')), order = await complete(sale);
+  expect(order.sessionId).toBe('session-b');
+  expect(legsOf(order)).toEqual([['cash', 2310, 282, 0, undefined]]);
+  expect(await countedIn(sessionId)).toEqual(empty);
+  expect(await countedIn('session-b')).toEqual(holds(2310));
+});
+
+it('part 6 row 11: finish: unknown_variant of A, cash without a session, pays the difference back in A', async () => {
+  const { sale } = await reopened({ legs: [cash(2592)], bare: true, code: 'unknown_variant' }), order = await complete(sale);
+  expect(legsOf(order)).toEqual([['cash', 2310, 0, 282, 'cash_returned']]);
+  expect(await countedIn(sessionId)).toEqual(holds(2310));
+});
+
+it('part 6 row 13: finish: the price was kept and B is open: the cash of A is counted in A, not in B', async () => {
+  const { sale } = await reopened({ legs: [cash(2592)], total: 2592, bare: true, ...closedAfterReopen }, inSession('session-b')), order = await complete(sale);
+  expect(order).toMatchObject({ sessionId: 'session-b', totalMinor: 2592 });
+  expect(await countedIn(sessionId)).toEqual(holds(2592));
+  expect(await countedIn('session-b')).toEqual(empty);
+});
+
+it('part 6 rule A: a copy parked before the reopen kept the session is refused from the stored order', async () => {
+  const { sale } = await reopened({ legs: [cash(2592)], bare: true, onParked: async () => {
+    const [parked] = await db.order_drafts.find().exec(), draft = JSON.parse(parked.data);
+    await writeOrderDraft(db.order_drafts, { ...draft, payments: draft.payments.map(({ sessionId: _own, ...leg }: Payment) => leg) });
+    await closeA('session-b')();
+  } }, inSession('session-b'));
+  expect(sale.current.order.payments[0]).not.toHaveProperty('sessionId');
+  await expectNothingWritten(sale, F3('€2.82'));
+});
+
+it('part 6 rule A: a new payment without a session does not get the late session', async () => {
+  const { sale } = await reopened({ legs: [card(2592)], late: 'session-z' }); // its card was taken in A, which is open
+  await newCash(sale);
+  expect(sale.current.order.payments[1]).not.toHaveProperty('sessionId');
+  await expectNothingWritten(sale, NEW_PAYMENT);
+});
+
+it.each([{ name: 'cash of A' }, { name: 'cash without a session', bare: true as const }])('part 6 rule E: a late sale of A, $name, when A closed in the store only', async ({ bare }) => {
+  const { sale } = await reopened({ legs: [cash(2592)], bare, late: sessionId, onParked: closeA() });
+  await expectNothingWritten(sale, LATE('€2.82'));
+});
+
+it('part 6 rule E: a sale of A that is not late keeps its sentence when A closed in the store only', async () => {
+  const { sale } = await reopened({ legs: [cash(2592)], onParked: closeA() });
+  await expectNothingWritten(sale, F3('€2.82'));
+});
+
+it('part 6 rule C: without the orders the till answers as before', async () => {
+  const { sale } = await reopened({ legs: [cash(2592)], ...lateA('session-b') }, { ...inSession('session-b'), orders: undefined });
+  await expectNothingWritten(sale, F3('€2.82'));
+});
+
+it('part 6 order: new cash is named before a rounding the store no longer takes', async () => {
+  const { sale } = await reopened({ legs: [cash(2590)], total: 2312, entry: -2, methods: cashSteps() }, { capabilities: { orderCreate: 12 } });
+  await newCash(sale);
+  await expectNothingWritten(sale, NEW_PAYMENT.replace('€2.82', '€2.80'));
 });

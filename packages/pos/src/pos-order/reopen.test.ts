@@ -561,7 +561,7 @@ it('reopens an unknown_variant refusal in an open session with every stored line
   expect(saved.lineItems.map(({ productId, variantId, quantity, unitPriceMinor }) => [productId, variantId, quantity, unitPriceMinor]))
     .toEqual(order.lines.map(({ productId, variantId, quantity, unitPriceMinor }) => [productId, variantId, quantity, unitPriceMinor]));
   expect(saved.payments.map(({ id: _id, ...payment }) => payment)).toEqual(order.payments.map(({ method, amountMinor, reference }) => ({
-    method, amountMinor, reopened: true, ...(reference !== undefined ? { reference } : {}),
+    method, amountMinor, reopened: true, sessionId: 'session', ...(reference !== undefined ? { reference } : {}),
   })));
   expect(document.getLatest().reopenedAt).toBe(now.toISOString());
 });

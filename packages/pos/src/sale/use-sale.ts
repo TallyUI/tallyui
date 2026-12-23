@@ -180,6 +180,14 @@ export function overpaidNotRefundable(amount: string, methodTitle?: string): str
 export function overpaidSessionClosed(amount: string): string {
   return `The new total is ${amount} less than was paid. The register session it was paid in has closed, and that session's Z report already holds the payment. This sale can't be finished here. Ask a manager.`;
 }
+/** As overpaidSessionClosed, for a late sale: it was completed after its session closed, so that closure may not list it. */
+export function overpaidLateSale(amount: string): string {
+  return `The new total is ${amount} less than was paid. This sale was completed after its register session closed, so that session's Z report may not hold the payment. This sale can't be finished here. Ask a manager.`;
+}
+/** Which of the two the stored refused order gets. */
+function overpaidOtherSession(refused: { sessionId?: string; lateSessionId?: string } | undefined, amount: string): string {
+  return (refused?.lateSessionId !== undefined && refused.sessionId === undefined ? overpaidLateSale : overpaidSessionClosed)(amount);
+}
 /** As overpaidOnReader, once the provider answered that it already took every reader payment on the sale. */
 export function overpaidCaptured(amount: string): string {
   return `The new total is ${amount} less than was paid, and the card payment on the reader is already taken, so it can't be cancelled. Discard this sale and have the card payment refunded, then ring it up again.`;
@@ -2189,9 +2197,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         setSaving(false); setError({ remove: REOPEN_LINE_UNAVAILABLE, discard: REOPEN_LINE_UNAVAILABLE_DISCARD, cancel_payment: REOPEN_LINE_UNAVAILABLE_CANCEL }[goneLineWayOut(snapshot) ?? 'remove']); return;
       }
       // #1899 review: refuse only while the cart still carries a reopened leg the original has paid back or released.
+      let refused: { sessionId?: string; lateSessionId?: string } | undefined;
       if ((snapshot.reopenedFor === 'unknown_variant' || canBeFinishedElsewhere(snapshot)) && opts.orders) {
         let original;
-        try { original = (await opts.orders.findOne(snapshot.id).exec())?.toJSON(); }
+        try { refused = original = (await opts.orders.findOne(snapshot.id).exec())?.toJSON(); }
         catch (error) { setSaving(false); setError(`The sale could not be saved: ${(error as Error).message}`); return; }
         if (original && discardedWithPayBack(original) && snapshot.payments.some((leg) => leg.reopened && legStatus(leg) !== 'voided')) {
           // As discardAndPayBack's stale branch: a sale whose original was already paid back leaves by discard; one carrying new money only refuses.
@@ -2223,11 +2232,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       let posOrder: PosOrder;
       const methods = opts.paymentMethods ?? defaultPaymentMethods(), payBack = payBackPlan(snapshot, methods);
       const goneVariant = snapshot.reopenedFor === 'unknown_variant';
-      const owedText = formatMoney({ amount: payBack?.owedMinor ?? 0, currency: snapshot.currency }) ?? `${payBack?.owedMinor ?? 0} ${snapshot.currency}`;
-      const sessionClosed = goneVariant ? REOPEN_SESSION_CLOSED : overpaidSessionClosed(owedText);
+      // A reopened payment without a session was taken in its refused order's, so its cash is a pay-back of that session, never ordinary change here.
+      const takenIn = goneVariant ? snapshot.payments : snapshot.payments.map((leg) => leg.reopened && leg.sessionId === undefined
+        ? { ...leg, sessionId: refused?.sessionId ?? refused?.lateSessionId } : leg);
+      const owed = payBackPlan({ ...snapshot, payments: takenIn }, methods), owedMinor = owed?.owedMinor ?? 0;
+      const owedText = formatMoney({ amount: owedMinor, currency: snapshot.currency }) ?? `${owedMinor} ${snapshot.currency}`;
+      const sessionClosed = goneVariant ? REOPEN_SESSION_CLOSED : overpaidOtherSession(refused, owedText);
       const session = tenderSession.current?.session ?? opts.session;
       // Only an unknown_variant sale needs a session: another code's payment without one counts as taken in this one, as takings do.
-      if (payBack && ((goneVariant && !session) || snapshot.payments.some((leg) => countsTowardPaid(leg)
+      if (owed && ((goneVariant && !session) || takenIn.some((leg) => countsTowardPaid(leg)
         && (goneVariant || leg.sessionId !== undefined) && leg.sessionId !== session?.id))) {
         setSaving(false); setError(sessionClosed); return;
       }
@@ -2268,7 +2281,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         try {
           posOrder = await stampSession(posOrder, session.id, session.sessions);
         } catch {
-          if (payBack) { setSaving(false); setError(sessionClosed); return; }
+          if (owed) { setSaving(false); setError(sessionClosed); return; }
           // The money is taken: keep the sale, outside every closure (ADR-032, late sale).
           const { sessionId: _unstamped, ...unstamped } = posOrder;
           posOrder = { ...unstamped, lateSessionId: session.id };
@@ -2576,14 +2589,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (!orders) return DISCARD_PAY_BACK_FAILED;
         const builder = builderNow.current, snapshot = builder.getSnapshot(), { id, payments, currency } = snapshot;
         const methods = opts.paymentMethods ?? defaultPaymentMethods(), owedMinor = payBackPlan(snapshot, methods)?.owedMinor ?? 0;
-        const sessionClosed = snapshot.reopenedFor === 'unknown_variant' ? REOPEN_SESSION_CLOSED
-          : overpaidSessionClosed(formatMoney({ amount: owedMinor, currency }) ?? `${owedMinor} ${currency}`);
+        const goneVariant = snapshot.reopenedFor === 'unknown_variant';
+        const sessionClosed = (data?: { sessionId?: string; lateSessionId?: string }) => goneVariant ? REOPEN_SESSION_CLOSED
+          : overpaidOtherSession(data, formatMoney({ amount: owedMinor, currency }) ?? `${owedMinor} ${currency}`);
         const openId = await openSessionId();
-        const barred = (data: { sessionId?: string; payments: readonly { sessionId?: string }[] }) =>
-          data.payments.some((leg) => !sessionAllows(leg.sessionId ?? data.sessionId, openId));
+        const barred = (data: { sessionId?: string; lateSessionId?: string; payments: readonly { sessionId?: string }[] }) =>
+          data.payments.some((leg) => !sessionAllows(leg.sessionId ?? data.sessionId ?? (goneVariant ? undefined : data.lateSessionId), openId));
         if (openId === undefined) {
-          const refused = await orders.findOne(id).exec();
-          if (snapshot.reopenedFor === 'unknown_variant' || (refused && barred(refused.toJSON()))) return sessionClosed;
+          const refused = (await orders.findOne(id).exec())?.toJSON();
+          if (goneVariant || (refused && barred(refused))) return sessionClosed(refused);
         }
         if ((await successorsOf(orders, id)).length) return DISCARD_PAY_BACK_DONE;
         const doc = await orders.findOne(id).exec();
@@ -2592,7 +2606,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const check = (data: typeof original): { cuts: PayBackCut[] } | { refusal: string } => {
           if (data.syncStatus !== 'rejected' || !REOPENABLE_CODES.includes(data.error?.code ?? '') || data.storeOrderId !== undefined
             || data.payments.some((leg) => (leg.paidBackMinor ?? 0) > 0)) return { refusal: DISCARD_PAY_BACK_DONE };
-          if (barred(data)) return { refusal: sessionClosed };
+          if (barred(data)) return { refusal: sessionClosed(data) };
           const plan = discardPlan(data.payments);
           if (plan.refusal !== undefined) return { refusal: plan.refusal };
           return plan.totalMinor === total ? plan : { refusal: DISCARD_PAY_BACK_FAILED };

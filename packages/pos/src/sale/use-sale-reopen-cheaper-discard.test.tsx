@@ -17,7 +17,7 @@ import { buildReceiptDataFromPosOrder } from '../receipt/reprint';
 import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, takingsByMethod, terminalRefundsOwedRows } from '../register/expected';
 import { ensureRegister } from '../register/register-document';
 import { closureSchema, registerSessionCreator } from '../register/schemas';
-import { closeSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
+import { closeSession, sweepOrphanStamps, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
 import { DISCARD_PAY_BACK_DONE, DISCARD_PAY_BACK_FAILED, DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, REOPEN_DISCARD_PAY_BACK,
   REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, REOPEN_ROUNDING_CHANGED, REOPEN_SESSION_CLOSED, SALE_PARTLY_PAID, useSale } from './use-sale';
@@ -46,7 +46,9 @@ afterEach(async () => { cleanup(); vi.restoreAllMocks(); await db.remove(); });
 
 type Options = Parameters<typeof useSale>[1];
 type Leg = Omit<Payment, 'id'> & { id?: string };
-type Fixture = { legs: Leg[]; total?: number; code?: string; entry?: number; methods?: PaymentMethodDescriptor[]; noSession?: boolean };
+type Fixture = { legs: Leg[]; total?: number; code?: string; entry?: number; methods?: PaymentMethodDescriptor[]; noSession?: boolean;
+  /** A late sale of A; payments without their own session; what happens before the reopen and before the resume. */
+  late?: true; bare?: true; onStored?: () => Promise<unknown>; onParked?: () => Promise<unknown> };
 const cash = (amountMinor: number): Leg => ({ method: 'cash', amountMinor });
 const card = (amountMinor: number): Leg => ({ method: 'external', amountMinor });
 const reader = (amountMinor: number, paymentIntentId = 'intent'): Leg => ({ ...card(amountMinor), id: uuidv7(), captureMode: 'server', paymentIntentId });
@@ -65,18 +67,20 @@ function cashSteps(): PaymentMethodDescriptor[] {
 }
 
 /** The refused order took `legs` for its old total; its line then has the store's new price. Reopened, then resumed on a till. */
-async function reopened({ legs, total = 2310, code = 'total_mismatch', entry, methods = plain, noSession }: Fixture, opts: Partial<Options> = {}) {
+async function reopened({ legs, total = 2310, code = 'total_mismatch', entry, methods = plain, noSession, late, bare, onStored, onParked }: Fixture, opts: Partial<Options> = {}) {
   const paid = legs.reduce((sum, leg) => sum + leg.amountMinor, 0), builder = createOrderBuilder({ currency, taxContext: createTaxContext(tax) });
   builder.addLine({ productId: 'mug', variantId: 'mug', name: 'Mug', unitPrice: { amount: paid - (entry ?? 0), currency } });
   for (const leg of legs) {
-    const paymentId = builder.addPayment({ ...(noSession ? {} : { sessionId }), ...leg });
+    const paymentId = builder.addPayment({ ...(noSession || bare ? {} : { sessionId }), ...leg });
     if (entry && leg.method === 'cash') builder.addCashRounding({ paymentId, minor: entry });
   }
   const order = finalizeOrder(builder.getSnapshot(), { capabilities, registerId });
-  const row: PosOrder = { ...order, lines: [{ ...order.lines[0], unitPriceMinor: total, netMinor: total }], ...(noSession ? {} : { sessionId }),
+  const row: PosOrder = { ...order, lines: [{ ...order.lines[0], unitPriceMinor: total, netMinor: total }], ...(late ? { lateSessionId: sessionId } : noSession ? {} : { sessionId }),
     syncStatus: 'rejected', error: { code, message: 'x' } };
   await db.pos_orders.insert(row);
+  await onStored?.();
   await reopen(row.id, methods);
+  await onParked?.();
   const draft: Order = JSON.parse((await db.order_drafts.findOne(row.id).exec())!.data);
   return { row, draft, sale: await resume(row.id, methods, opts) };
 }
@@ -625,4 +629,74 @@ it.each(['discard', 'release'] as const)('part 5 rule F: the original joins sess
   const after = await original(row.id);
   expect(after.sessionId).toBe(sessionId);
   expect(after.payments).toStrictEqual(row.payments);
+});
+
+// Part 6: the register session of the refused order. "part 6 row N" is a row of that spec's combination table; the other finishes are in the other file.
+// A sale that cash or a part refund can pay back is only offered the discard when its rounding can't be worked out again (`steps`).
+const LATE = "The new total is €2.80 less than was paid. This sale was completed after its register session closed, so that session's Z report may not hold the payment. This sale can't be finished here. Ask a manager.";
+const steps = (legs: Leg[]): Fixture => ({ legs, total: 2312, entry: -2, methods: cashSteps() }), split = (): Fixture => ({ legs: [cash(100), card(2492)], methods: whole });
+const noRounding = { capabilities: { orderCreate: 12 } };
+const closeA = (next?: 'B') => async () => {
+  await (await db.register_sessions.findOne(sessionId).exec())!.patch({ status: 'closed' });
+  if (next) await openB();
+};
+/** A closes with a closure that does not list the refused order, the start of B sweeps it, and it is late. */
+async function sweepA() {
+  await ensureRegister(db.register_sessions, 'web');
+  const session = await closeSession(db.register_sessions, sessionId, { counted: { cash: 0 } });
+  await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', counted: 0, otherTenders: {}, movements: [], orders: [], session, softwareVersion: '1' });
+  await openB();
+  expect(await sweepOrphanStamps({ sessions: db.register_sessions, closures: db.closures, orders: db.pos_orders, registerId, register: db.register_sessions, storeKey: 'store' })).toHaveLength(1);
+}
+const everything = async () => ({ orders: (await db.pos_orders.find().exec()).map((doc) => doc.toMutableJSON()),
+  drafts: (await db.order_drafts.find().exec()).map((doc) => doc.toMutableJSON()) });
+/** `way` answers `sentence`; the refused order, the parked copy and the live sale stay exactly as they were, with no new order. */
+async function expectNothingWritten(sale: Sale, sentence: string, way: () => Promise<unknown>) {
+  await writeOrderDraft(db.order_drafts, sale.current.order);
+  const before = await everything(), live = sale.current.order;
+  expect([before.orders.length, before.drafts.length]).toEqual([1, 1]);
+  await act(async () => { await way(); });
+  expect(sale.current).toMatchObject({ error: sentence, saving: false });
+  expect(sale.current.order).toBe(live);
+  expect(await everything()).toStrictEqual(before);
+}
+
+it.each<{ row: number; name: string; config: () => Fixture; open?: string; sentence: string }>([
+  { row: 1, name: 'late A, cash of A, B open', config: () => ({ ...steps([cash(2590)]), late: true, onStored: closeA('B') }), open: 'session-b', sentence: LATE },
+  { row: 2, name: 'late A, a card with a part refund of A, B open', config: () => ({ ...steps([card(1000), cash(1590)]), late: true, onStored: closeA('B') }), open: 'session-b', sentence: LATE },
+  { row: 3, name: 'late A, cash of A, none open', config: () => ({ ...steps([cash(2590)]), late: true, onStored: closeA() }), sentence: LATE },
+  { row: 4, name: 'late A, payments without a session, B open', config: () => ({ ...split(), late: true, bare: true, onStored: closeA('B') }), open: 'session-b', sentence: LATE.replace('€2.80', '€2.82') },
+  { row: 6, name: 'A swept late, cash of A, B open', config: () => ({ ...steps([cash(2590)]), onStored: sweepA }), open: 'session-b', sentence: LATE },
+  { row: 7, name: 'A closed after the reopen, cash of A, B open', config: () => ({ ...steps([cash(2590)]), onParked: closeA('B') }), open: 'session-b', sentence: F3.replace('€2.82', '€2.80') },
+  { row: 8, name: 'A closed after the reopen, cash without a session, B open', config: () => ({ ...steps([cash(2590)]), bare: true, onParked: closeA('B') }), open: 'session-b', sentence: F3.replace('€2.82', '€2.80') },
+  { row: 12, name: 'unknown_variant, late A, cash of A, B open', config: () => ({ legs: [cash(2592)], code: 'unknown_variant', late: true, onStored: closeA('B') }), open: 'session-b', sentence: REOPEN_SESSION_CLOSED },
+  { row: 12, name: 'unknown_variant, late A, cash without a session, A open', config: () => ({ legs: [cash(2592)], code: 'unknown_variant', late: true, bare: true }), open: sessionId, sentence: REOPEN_SESSION_CLOSED },
+])('part 6 row $row: discard: $name: refused and nothing is written', async ({ config, open, sentence }) => {
+  const { sale } = await reopened(config(), { ...noRounding, ...(open ? onSession(open) : offTill) });
+  expect(sale.current.discardPayBack()).toMatchObject({ cuts: expect.anything() });
+  await expectNothingWritten(sale, sentence, async () => { expect(await sale.current.discardAndPayBack()).toBe(sentence); });
+});
+
+it('part 6 row 6: finish: A swept late, cash of A, B open: refused and nothing is written', async () => {
+  const { sale, row } = await reopened({ legs: [cash(2592)], onStored: sweepA }, onSession('session-b')), late = await original(row.id);
+  expect(late.lateSessionId).toBe(sessionId);
+  expect(late).not.toHaveProperty('sessionId');
+  await expectNothingWritten(sale, LATE.replace('€2.80', '€2.82'), () => sale.current.complete());
+});
+
+it.each<{ row: number; name: string; config: () => Fixture; open?: string; back: [number, 'cash_returned' | 'terminal_refund_owed'][] }>([
+  { row: 5, name: 'late A, cash of A, A open', config: () => ({ ...steps([cash(2590)]), late: true }), back: [[2590, 'cash_returned']] },
+  { row: 9, name: 'payments without a session on a sale of A, A open', config: () => ({ ...split(), bare: true }), back: [[100, 'cash_returned'], [2492, 'terminal_refund_owed']] },
+  { row: 10, name: 'no session at all, B open', config: () => ({ ...split(), noSession: true, onStored: openB }), open: 'session-b', back: [[100, 'cash_returned'], [2492, 'terminal_refund_owed']] },
+  { row: 11, name: 'unknown_variant of A, cash without a session, A open', config: () => ({ legs: [cash(2592)], code: 'unknown_variant', bare: true }), back: [[2592, 'cash_returned']] },
+])('part 6 row $row: discard: $name: recorded', async ({ config, open = sessionId, back }) => {
+  const { sale, row } = await reopened(config(), { ...noRounding, ...onSession(open) }), before = await original(row.id);
+  await expectDiscarded(sale, row, back.map(([minor, kind]) => (kind === 'cash_returned' ? returned : owed)(minor)));
+  await expectOnlyWrote(before, back.map(([minor, kind]) => paidBack(minor, kind)));
+});
+
+it('part 6 row 13: discard: not offered when the price was kept', async () => {
+  const { sale } = await reopened({ legs: [cash(2592)], total: 2592, bare: true, onParked: closeA('B') }, onSession('session-b'));
+  expect(sale.current.discardPayBack()).toBeNull();
+  await expectNothingWritten(sale, REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, () => sale.current.discardAndPayBack());
 });
