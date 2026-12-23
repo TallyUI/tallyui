@@ -135,4 +135,50 @@ describe('CustomerDisplayScreen', () => {
     show({ config, view: { screen: 'cart', cart } });
     expect(screen.queryByTestId('customer-display-refund-due')).toBeNull();
   });
+
+  describe('You saved (DISPLAY-YOU-SAVED)', () => {
+    const saving = (totalSavedMinor?: number, more: Partial<ReceiptData> = {}) =>
+      displayCart({ ...receipt, ...more, totals: { ...receipt.totals, ...(totalSavedMinor === undefined ? {} : { totalSavedMinor }) } });
+    const cartText = () => screen.getByTestId('customer-display-cart').textContent!;
+
+    it('S1: the cart says what the customer saved, after the total', () => {
+      show({ config, view: { screen: 'cart', cart: saving(1500) } });
+      expect(screen.getByTestId('customer-display-saved').textContent).toBe('You saved $15.00');
+      const total = cartText().indexOf(`Total${money(330)}`);
+      expect(total).toBeGreaterThan(-1);
+      expect(cartText().indexOf('You saved $15.00')).toBeGreaterThan(total);
+    });
+
+    it.each([['S2: an absent saving', undefined], ['S3: a saving of 0', 0]] as const)('%s draws no box and no stray text', (_row, saved) => {
+      show({ config, view: { screen: 'cart', cart: saving(saved) } });
+      expect(screen.queryByTestId('customer-display-saved')).toBeNull();
+      expect(cartText()).not.toContain('You saved');
+      expect(cartText().endsWith(`Total${money(330)}`)).toBe(true);
+    });
+
+    it('S4: the box sits between the total and the refund due', () => {
+      show({ config, view: { screen: 'cart', cart: saving(1500, { refundDueMinor: 800 }) } });
+      const [total, saved, refund] = [`Total${money(330)}`, 'You saved $15.00', `Refund due${money(800)}`].map((text) => cartText().indexOf(text));
+      expect(total).toBeGreaterThan(-1);
+      expect(saved).toBeGreaterThan(total!);
+      expect(refund).toBeGreaterThan(saved!);
+    });
+
+    it.each(['started', 'approved', 'declined', 'complete'] as const)('S5: the %s payment view draws no box', (state) => {
+      show({ config, view: { screen: 'payment', cart: saving(1500), payment: { state } } });
+      expect(screen.queryByTestId('customer-display-saved')).toBeNull();
+      expect(screen.getByTestId('customer-display-payment').textContent).not.toContain('You saved');
+    });
+
+    it('S6: the idle view draws no box', () => {
+      show({ config, view: { screen: 'idle', reason: 'no_cart' } });
+      expect(screen.queryByTestId('customer-display-saved')).toBeNull();
+      expect(screen.getByTestId('customer-display-idle').textContent).not.toContain('You saved');
+    });
+
+    it('S7: the store\'s own label wins', () => {
+      show({ config: { ...config, i18n: { you_saved: 'Gespart' } }, view: { screen: 'cart', cart: saving(1500) } });
+      expect(screen.getByTestId('customer-display-saved').textContent).toBe('Gespart $15.00');
+    });
+  });
 });

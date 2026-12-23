@@ -4,10 +4,12 @@ import type { EscPosCodePageName, PrinterProfile } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { Button } from '../ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
 import { DialogBody, DialogFooter } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { ListRow } from '../ui/list-row';
 import { Loader } from '../ui/loader';
+import { Progress } from '../ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Switch } from '../ui/switch';
 import { Text } from '../ui/text';
@@ -53,6 +55,15 @@ function FormSelect({ id, label, options, value, placeholder, onChange }: {
 export type PrinterConnection = PrinterProfile['connectionType'];
 /** A printer the host found for a connection; choosing it fills the form. */
 export interface DiscoveredPrinter { name: string; address: string; vendor?: PrinterProfile['vendor']; port?: number }
+/** What a running search has tried so far. */
+export interface PrinterSearchProgress { tested: number; total: number; addresses?: readonly string[] }
+/** Handed to onDiscover with each search. */
+export interface PrinterSearch {
+  /** Aborted when the user presses Stop, starts another search or leaves the form. Resolve with what was found so far. */
+  signal: AbortSignal;
+  /** Network only: draws how many addresses were tried. */
+  onProgress: (progress: PrinterSearchProgress) => void;
+}
 export interface PrinterWebEndpoint { url: string; explanation?: string }
 
 /** Connection choices in the order they are drawn, whatever order the app passes; Network and Print Dialog stay first. */
@@ -89,8 +100,9 @@ export interface PrinterFormProps {
   initialVendor?: NonNullable<PrinterProfile['vendor']>;
   /** Whether a new printer starts as the default. Defaults to false. */
   initialIsDefault?: boolean;
-  /** Given, Find Printers searches the chosen connection; called synchronously in the press so Web Bluetooth and WebUSB see the gesture. */
-  onDiscover?: (connection: Exclude<PrinterConnection, 'system'>) => Promise<readonly DiscoveredPrinter[]>;
+  /** Given, Find Printers searches the chosen connection; called synchronously in the press so Web Bluetooth and WebUSB see the gesture.
+   * A Stop button shows while it runs. Passing `search.signal` on and calling `search.onProgress` are both optional. */
+  onDiscover?: (connection: Exclude<PrinterConnection, 'system'>, search: PrinterSearch) => Promise<readonly DiscoveredPrinter[]>;
   /** Called while drawing network printers, so it must be quick and have no side effects. The host supplies its own already translated explanation. */
   webEndpoint?: (printer: {
     vendor: NonNullable<PrinterProfile['vendor']>; address: string; port?: number;
@@ -122,6 +134,10 @@ function PrinterFormFields({
   const [found, setFound] = useState<readonly DiscoveredPrinter[] | null>(null);
   /** The kind whose search is pending; Find Printers is busy only while that kind is shown. */
   const [searchingKind, setSearchingKind] = useState<PrinterConnection | null>(null);
+  /** The latest search until its promise settles, also after Stop; only this one may draw. */
+  const latestSearch = useRef<AbortController | null>(null);
+  /** What the latest network search last reported; it stays as "Checked …" once that search finishes. */
+  const [progress, setProgress] = useState<PrinterSearchProgress | null>(null);
   const [vendor, setVendor] = useState<NonNullable<PrinterProfile['vendor']>>(() => {
     if (printer) return printer.vendor ?? 'generic';
     if (initialVendor) return initialVendor;
@@ -218,11 +234,19 @@ function PrinterFormFields({
     if (choices !== handled.current.choices || (!customWidth && columns !== handled.current.columns)) run();
     else pending.current = { key, timer: setTimeout(run, 300), run };
   });
+  /** Frees the form at once, whether or not the host heeds the signal. A finished search is left alone. */
+  const stopSearch = () => {
+    if (!latestSearch.current) return;
+    latestSearch.current.abort();
+    setSearchingKind(null);
+    setProgress(null);
+  };
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
       pending.current?.run();
+      stopSearch();
     };
   }, []);
 
@@ -243,18 +267,44 @@ function PrinterFormFields({
     shownKind.current = kind;
     setConnectionType(kind);
     setFound(null);
+    // A search still running keeps its progress for when its connection is shown again.
+    if (searchingKind === null) setProgress(null);
   };
   const discover = () => {
     const kind = connectionType;
     if (!onDiscover || kind === 'system') return;
+    stopSearch();
+    const search = new AbortController();
+    latestSearch.current = search;
     setSearchingKind(kind);
+    setProgress(null);
     setFound(null);
     setError((current) => (current && 'key' in current && current.key === DISCOVER_FAILED ? null : current));
+    const onProgress = ({ tested, total, addresses }: PrinterSearchProgress) => {
+      // The words speak of addresses, so only a network search draws them.
+      if (kind !== 'network' || latestSearch.current !== search || search.signal.aborted) return;
+      setProgress(Number.isFinite(total) && total > 0
+        ? { tested: Math.min(Math.max(tested || 0, 0), total), total, addresses } : null);
+    };
+    /** False when a newer search has started; otherwise ends this one. */
+    const settle = () => {
+      if (latestSearch.current !== search) return false;
+      latestSearch.current = null;
+      setSearchingKind(null);
+      return true;
+    };
     // The executor runs now, inside the press, and turns a synchronous throw into a rejection.
-    new Promise<readonly DiscoveredPrinter[]>((resolve) => { resolve(onDiscover(kind)); })
-      .then((results) => { if (shownKind.current === kind) setFound(results); },
-        () => { if (shownKind.current === kind) setError({ key: DISCOVER_FAILED }); })
-      .finally(() => setSearchingKind((current) => (current === kind ? null : current)));
+    new Promise<readonly DiscoveredPrinter[]>((resolve) => { resolve(onDiscover(kind, { signal: search.signal, onProgress })); })
+      .then((results) => {
+        if (!settle()) return;
+        // A stopped search did not finish: what it found is kept, but finding nothing says nothing.
+        if (shownKind.current === kind && (!search.signal.aborted || results.length > 0)) setFound(results);
+        if (shownKind.current !== kind) setProgress(null);
+      }, () => {
+        if (!settle() || search.signal.aborted) return;
+        setProgress(null);
+        if (shownKind.current === kind) setError({ key: DISCOVER_FAILED });
+      });
   };
   const choose = (result: DiscoveredPrinter) => {
     setAddress(result.address);
@@ -262,7 +312,14 @@ function PrinterFormFields({
     if (result.vendor) setVendor(result.vendor);
     if (!name.trim()) setName(result.name);
     setFound(null);
+    setProgress(null);
   };
+
+  const searching = searchingKind === connectionType;
+  const progressText = progress && t('printer_form.search_progress', { tested: progress.tested, total: progress.total });
+  const checkedText = progress && (
+    <Text className="text-muted-foreground text-xs font-medium">{t('printer_form.search_checked', { count: progress.total })}</Text>
+  );
 
   const portNumber = Number(port);
   const endpointPort = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535 ? portNumber : undefined;
@@ -316,11 +373,37 @@ function PrinterFormFields({
             </View>
           )}
           {onDiscover && (
-            <Button variant="outline" size="sm" testID="printer-form-discover" className="self-start" onPress={discover}
-              disabled={searchingKind === connectionType} aria-busy={searchingKind === connectionType}>
-              {searchingKind === connectionType && <Loader size="sm" />}
-              <Text>{t('printer_form.find_printers')}</Text>
-            </Button>
+            <View className="flex-row flex-wrap items-center gap-2 self-start">
+              <Button variant="outline" size="sm" testID="printer-form-discover" onPress={discover}
+                disabled={searching} aria-busy={searching}>
+                {searching && <Loader size="sm" />}
+                <Text>{t('printer_form.find_printers')}</Text>
+              </Button>
+              {searching && (
+                <Button variant="ghost" size="sm" testID="printer-form-discover-stop" onPress={stopSearch}>
+                  <Text>{t('printer_form.stop_search')}</Text>
+                </Button>
+              )}
+            </View>
+          )}
+          {/* WCPOS v2's scan box. No live region: it changes hundreds of times. */}
+          {progress && connectionType === 'network' && (
+            <View testID="printer-form-progress" className="bg-muted/50 gap-1 rounded-md p-3">
+              {searching ? (
+                <>
+                  <Text className="text-muted-foreground text-xs font-medium">{progressText}</Text>
+                  <Progress className="h-1" value={progress.tested} max={progress.total} aria-label={progressText ?? undefined} />
+                </>
+              ) : progress.addresses?.length ? (
+                <Collapsible>
+                  <CollapsibleTrigger testID="printer-form-progress-toggle">{checkedText}</CollapsibleTrigger>
+                  <CollapsibleContent testID="printer-form-progress-addresses">
+                    <Text className="text-muted-foreground text-xs">{progress.addresses.join(', ')}</Text>
+                  </CollapsibleContent>
+                </Collapsible>
+              ) : checkedText}
+              <Text className="text-muted-foreground text-xs">{t('printer_form.search_hint')}</Text>
+            </View>
           )}
           {found !== null && found.length === 0 && (
             <Text testID="printer-form-found-empty" accessibilityLiveRegion="polite" className="text-muted-foreground">{t('printer_form.no_printers_found')}</Text>
