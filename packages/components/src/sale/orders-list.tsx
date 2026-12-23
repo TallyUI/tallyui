@@ -251,6 +251,9 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
  * reopened and with no store order: the app wires `reopenRefusedOrder`. When it refuses `coupon_carry_inexact` with a
  * `toCollectMinor`, the row offers "Reopen without the coupon", which calls it again with `{ withoutCoupons: true }`.
  * `onResume` adds Resume to a reopened row; the app resumes the parked sale, whose draft id is the order's id.
+ * `heldSaleIds` lets a reopened row offer Reopen again once the till no longer holds its sale (its parked copy was discarded).
+ * It must name every sale the till still holds: the parked sales AND the sale in the cart. A resumed reopened sale has no
+ * parked copy, so without the cart's id the row would offer a second live copy of a paid sale. Absent: no reopened row does.
  * `openSessionId` must match the session of every till payment to offer or finish either store cancellation action.
  * `onCancelOnStore` adds "Cancel order on store" to a Needs attention row whose refused sale left an unpaid order on the
  * store (`canCancelOnStore`, #1101), asked in a confirm dialog first: the app wires `useOrderOutbox`'s `cancelOnStore`.
@@ -260,7 +263,7 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
  * the store (`canPayRestOnStore`, #1101 slice 3), asked in a confirm dialog naming each leg to record (no money is taken):
  * the app wires `useOrderOutbox`'s `payRestOnStore`. A pay still `sending` is finished with no dialog. With it, a row
  * with money recorded on the store offers no Retry. */
-export function OrdersList({ orders, refunds, onRetry, formatDate: formatDateProp, footer, stuck, history, historyLoading = false, onOpen, onReopen, onResume, onCancelOnStore, onPayRestOnStore, onReverseOnStore, openSessionId }: {
+export function OrdersList({ orders, refunds, onRetry, formatDate: formatDateProp, footer, stuck, history, historyLoading = false, onOpen, onReopen, onResume, heldSaleIds, onCancelOnStore, onPayRestOnStore, onReverseOnStore, openSessionId }: {
   orders: PosOrder[]; onRetry(orderIds: string[]): Promise<number>; formatDate?: (iso: string) => string; footer?: ReactNode;
   refunds?: readonly PosRefund[];
   stuck?: OutboxState['stuck'];
@@ -270,6 +273,8 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
   onOpen?: (row: PosOrder | OrderHistoryRow) => void;
   onReopen?: (order: PosOrder, options?: { withoutCoupons: true }) => Promise<void>;
   onResume?: (order: PosOrder) => void;
+  /** Every sale the till still holds: the parked sales and the sale in the cart (a resumed sale has no parked copy). */
+  heldSaleIds?: readonly string[];
   openSessionId?: string;
   onCancelOnStore?: (order: PosOrder) => Promise<SettleOutcome | { kind: 'not_offered' }>;
   onPayRestOnStore?: (order: PosOrder) => Promise<SettleOutcome | { kind: 'not_offered' }>;
@@ -307,6 +312,11 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
       reopening.current.delete(order.id);
     }
   }
+  // A reopened row the till holds again starts clean: an old refusal would stand in place of Reopen after the next discard.
+  useEffect(() => {
+    const stale = orders.filter(({ id, reopenedAt }) => reopenedAt !== undefined && heldSaleIds?.includes(id) && reopens.has(id) && !reopens.get(id)!.busy);
+    if (stale.length > 0) setReopens((current) => new Map([...current].filter(([id]) => !stale.some((order) => order.id === id))));
+  }, [orders, heldSaleIds, reopens]);
   /** Each row's Cancel order on store (#1101): in flight, or the last press got no answer from the store. */
   const cancelling = useRef(new Set<string>());
   const [cancels, setCancels] = useState(new Map<string, 'busy' | 'failed'>());
@@ -426,7 +436,7 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
           const owedMinor = parts?.owed.reduce((sum, part) => sum + part.amountMinor, 0) ?? 0;
           const attention = section.id === 'attention';
           const reopenable = attention && !!onReopen && order.syncStatus === 'rejected' && REOPENABLE_CODES.includes(order.error?.code ?? '')
-            && order.storeOrderId === undefined && order.reopenedAt === undefined;
+            && order.storeOrderId === undefined && (order.reopenedAt === undefined || (heldSaleIds !== undefined && !heldSaleIds.includes(order.id)));
           const reopenState = reopens.get(order.id);
           const cancelOffered = attention && !!onCancelOnStore && canCancelOnStore(order);
           const cancelState = cancels.get(order.id);
@@ -522,7 +532,7 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
             </Pressable> : null}
             {reversible && reverseState === 'failed' ? <Text testID={`order-${order.id}-reverse-on-store-error`} className="text-muted-foreground">{t('orders.store_unreachable')}</Text> : null}
             {/* Reopen needs a reopenable code, which Retry never resends (NOT_REQUEUEABLE), so the two never show together. */}
-            {attention && order.reopenedAt !== undefined ? <>
+            {attention && order.reopenedAt !== undefined && !reopenable ? <>
               <Text testID={`order-${order.id}-reopened`} className="text-muted-foreground">{t('orders.reopened_parked')}</Text>
               {onResume ? <Pressable accessibilityRole="button" accessibilityLabel={t('orders.resume_order_label', { reference: orderReference(order) })}
                 testID={`order-${order.id}-resume`} onPress={() => onResume(order)} className="rounded-md bg-primary px-4 py-2">
