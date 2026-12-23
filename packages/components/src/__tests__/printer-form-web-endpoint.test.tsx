@@ -43,7 +43,7 @@ describe('PrinterForm web print endpoint', () => {
     expect(webEndpoint).toHaveBeenCalledWith({ vendor: 'epson', address: '10.0.0.5', port: 9100 });
     const box = screen.getByTestId('printer-form-endpoint');
     expect(box.previousElementSibling).toBe(screen.getByTestId('printer-form-network-line'));
-    expect(box.nextElementSibling).toBe(screen.getByTestId('printer-form-discover'));
+    expect(box.nextElementSibling).toBe(screen.getByTestId('printer-form-discover').parentElement);
     expect(within(box).getByText('Web print endpoint')).toBeTruthy();
     const url = within(box).getByText(endpoint.url);
     expect(url.getAttribute('data-class')?.split(/\s+/)).toEqual(expect.arrayContaining(['min-w-0', 'wrap-anywhere']));

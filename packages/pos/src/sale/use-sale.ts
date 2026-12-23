@@ -8,7 +8,7 @@ import { createOrderBuilder, writeOrderDraft, restoreOrderDraft, type ChargeInpu
 import type { SaleAddresses, SaleAddressSource, SaleTaxInput } from '../order';
 import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
-import { isLiveLeg } from '../order/order-builder';
+import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { demoteLiveDraft, discardedRecord, liveRecord, PARKED_SALE_DISCARDED, sessionTakenLegs, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
@@ -104,6 +104,8 @@ export const SALE_PARTLY_PAID = 'This sale is partly paid. Take the rest of the 
 /** newSale refuses with this while an unlocked payment leg is pending or authorized. */
 export const SALE_CARD_IN_PROGRESS = 'A card payment is still in progress. Finish or cancel it before starting a new sale.';
 export const SALE_IN_TENDER = 'Finish or cancel the payment before switching sales';
+/** #3202: `resume`'s refusal of a draft whose display figures do not add up under today's price mode; the draft stays parked, unchanged. */
+export const PARKED_SALE_SETTINGS_CHANGED = "This parked sale does not add up under the store's settings today, so it was not opened. It is still parked. If the store's tax setting was changed, change it back and resume the sale.";
 /**
  * Line and total changes refuse with this while a till leg is live, as v2's resolveStage stills the cart (tally-woo 11c).
  * "Cancel the payment" names the leg's button, `pos_checkout.cancel_payment` ("Cancel payment") in packages/components.
@@ -2225,8 +2227,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         // ADR-077 d3 amended 2026-11-19: parked coupon amounts, with their prices and rates, given a display row per coupon.
         const carriedDraft = !!source.coupons?.length && source.coupons.every((coupon) => coupon.carried);
         const keep = !carriedDraft && !!source.coupons?.length && source.display.coupons?.length === source.coupons.length && (source.payments ?? []).some(isLiveLeg);
-        const builder = restoreOrderDraft(source, { currency: settings.currency, taxContext: restoredTax.taxContext,
-          keepTaxRates: keep || capturedMinor(source.payments ?? []) !== 0, keepCoupons: keep });
+        let builder: OrderBuilder;
+        try {
+          builder = restoreOrderDraft(source, { currency: settings.currency, taxContext: restoredTax.taxContext,
+            keepTaxRates: keep || capturedMinor(source.payments ?? []) !== 0, keepCoupons: keep });
+        } catch (error) {
+          if (!(error instanceof DisplayFiguresError)) throw error;
+          saleLogger.error('a parked sale does not add up under the settings of today', { draftId, error: error.message });
+          return PARKED_SALE_SETTINGS_CHANGED;
+        }
         let n = 0;
         // A draft whose legs took money keeps the prices it was paid against (u19), as does one kept for its coupons.
         // A reopened store order keeps the store's prices (ADR-090 decision 3, carryover item 22).

@@ -42,6 +42,7 @@ const fr = {
   'customer_display.thank_you': 'Merci',
   'customer_display.tendered': 'Montant remis',
   'customer_display.rounding': 'Arrondi',
+  'customer_display.you_saved': 'Vous économisez',
 };
 const display = (view: DisplayState['view'], settings = config) => <CustomerDisplayScreen state={{ config: settings, view }} />;
 const french = (view: DisplayState['view'], settings = config) =>
@@ -144,4 +145,10 @@ it('X7: reads the item attribute pair from the catalogue', () => {
 it('X8: the paid-back lines of a completed sale read the pattern', () => {
   render(paired({ screen: 'payment', cart: displayCart({ ...receipt, paidBack: [{ method: 'cash', kind: 'cash_returned', amountMinor: 300 }] }), payment: { state: 'complete' } }));
   expect(screen.getByTestId('customer-display-paid-back-0').textContent).toBe(`[Cash returned] ${money(300)}`);
+});
+
+it('S8: the saving reads the catalogue label in the catalogue pattern', () => {
+  const saved = displayCart({ ...receipt, totals: { ...receipt.totals, totalSavedMinor: 1500 } });
+  render(paired({ screen: 'cart', cart: saved }));
+  expect(screen.getByTestId('customer-display-saved').textContent).toBe(`[Vous économisez] ${money(1500)}`);
 });

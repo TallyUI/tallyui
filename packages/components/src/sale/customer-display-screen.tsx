@@ -24,6 +24,7 @@ const COPY_KEYS = {
   thank_you: 'customer_display.thank_you',
   tendered: 'customer_display.tendered',
   rounding: 'customer_display.rounding',
+  you_saved: 'customer_display.you_saved',
 } as const;
 
 const CARD = { started: 'bg-primary', approved: 'bg-success', complete: 'bg-success', declined: 'bg-destructive' };
@@ -52,6 +53,7 @@ export function CustomerDisplayScreen({ state }: { state: DisplayState }) {
     </View>;
   }
   const { receipt } = view.cart;
+  const saved = receipt.totals.totalSavedMinor;
   const money = (amount: number) => formatMoney({ amount, currency: receipt.currency }, config?.store.locale) ?? '';
   const row = (label: string, amount: string, key?: string) => <View key={key} className="flex-row justify-between gap-4 py-1">
     <Text className="text-lg text-muted-foreground">{label}</Text><Text className="text-lg text-muted-foreground">{amount}</Text>
@@ -93,6 +95,9 @@ export function CustomerDisplayScreen({ state }: { state: DisplayState }) {
         {receipt.totals.discountMinor > 0 ? row(t('discount'), `-${money(receipt.totals.discountMinor)}`) : null}
         {receipt.totals.taxMinor > 0 ? row(t(receipt.totals.taxInclusive ? 'included_tax' : 'total_tax'), money(receipt.totals.taxMinor)) : null}
         {total}
+        {saved && saved > 0 ? <View testID="customer-display-saved" className="mt-3 rounded-lg bg-ok-bg px-3 py-2.5">
+          <Text className="text-base font-semibold text-ok">{pair(t('you_saved'), money(saved))}</Text>
+        </View> : null}
         {refundDue}
       </View> : <PaymentCard receipt={receipt} payment={view.payment} money={money} t={t} pair={pair} refundDueLabel={refundDueLabel}>
         {view.payment.state === 'complete' ? null : total}{refundDue}

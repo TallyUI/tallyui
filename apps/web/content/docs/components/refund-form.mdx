@@ -24,7 +24,7 @@ import { RefundForm } from '@tallyui/components';
 ## Behaviour
 
 - The default `'auto'` layout stacks lines on phone-sized windows under 768 px wide or under 480 px tall, including phones in landscape. The full product name can wrap above the price, quantity box and refund amount. Otherwise, `'auto'` shows the six-column `'table'` layout, which needs a pane about 600 px wide. The table shows “Refund” and “Amount” as headings, while screen readers announce “Refund Qty” and “Refund Amount”.
-- Each line shows its refund quantity in a box that opens a keypad, drawn through the same `PortalHost` as the confirmation. A quantity above the line's remaining refundable quantity is refused with a message, and the chosen quantity stays as it was.
+- Each line shows its refund quantity in a box that opens a keypad, drawn through the same `PortalHost` as the confirmation. A quantity above the line's remaining refundable quantity stays in the box with a message, and the refund total is zero, `onSelectionChange` is not called and nothing can be confirmed until it is corrected. The same happens when a new entry in `refunds` leaves less than the cashier chose, which also closes an open confirmation; a refund already being sent is not affected. A press on + past the limit is refused in the open keypad and changes nothing: a number typed before it stays, and Done then saves it or keeps it with the message. A refused press on − takes one off the typed number. After either, the next digit starts a new number and Backspace takes the last digit off the kept one.
 - Each line's restock checkbox starts at `defaultRestock`, which is `true` unless set.
 - The shipping field is shown only when `refundableShippingMinor` is greater than zero.
 - Shipping above `refundableShippingMinor` prevents confirmation.
@@ -45,12 +45,12 @@ import { RefundForm } from '@tallyui/components';
 - The confirmation renders through `PortalHost` from `@tallyui/primitives`. Without one in the app, the dialog does not appear and the refund cannot be confirmed.
 - A press on the confirmation within 500 ms of it opening is ignored, so a double click cannot refund.
 - The confirmation action calls `onConfirm` with the collected value and `extra.tax`, the refund's tax by rate from `refundTaxOf` (absent when a shipping refund has no `shippingLines`, or when a remainder share applies); the caller passes `extra.tax` to `submitOrderRefund`, and it never joins the payload.
-- While the promise returned by `onConfirm` is pending, the dialog stays open: both buttons are disabled and Escape does nothing. It closes when the promise settles, so give a request that can hang a time limit; after a rejection the form shows the error and keeps its values.
+- While the promise returned by `onConfirm` is pending, the dialog stays open: both buttons are disabled and Escape does nothing. The figures, limits and messages of the refund being sent do not move until the promise settles, whatever the order props or `quote` change to; after that the form works from the new props. The dialog closes when the promise settles, so give a request that can hang a time limit; after a rejection the form shows the error and keeps its values.
 - The form displays the `error` prop in preference to a caught confirmation error.
 
 ## Store quote
 
-- `onSelectionChange` reports the selection on mount and whenever its key changes. It waits while the shipping or adjustment text cannot be parsed.
+- `onSelectionChange` reports the selection on mount and whenever its key changes. It waits while the shipping or adjustment text cannot be parsed or a line's quantity is above what is left to refund.
 - `refundSelectionKey` from `@tallyui/pos` generates the key from the lines, shipping, adjustment, cash rounding and destination. Pass the selection's `selectionKey` back on the store's `quote`.
 - A quote is valid only for the order state it was priced on. The key carries no order state, so the same selection on the same order gives the same key after another refund completes or the order changes. Do not reuse a quote cached by key across such a change: drop cached quotes when the order or its `refunds` change, and price the selection again. The form cannot tell an old quote from a current one: it uses a matching `ready` quote as it is.
 - A matching `ready` quote with a safe integer `totalMinor` supplies the displayed and submitted total. Each line shows `netMinor + taxMinor`, or `0` for a missing line. The form sends the quote's `tax` as `extra.tax` when present.

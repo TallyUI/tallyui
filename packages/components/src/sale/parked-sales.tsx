@@ -4,6 +4,7 @@ import { useFormatMoney } from '@tallyui/core';
 import type { ParkedOrderSummary, useSale } from '@tallyui/pos';
 import { useIntlLocale, useT } from '../i18n';
 import { errorText } from '../lib/error-text';
+import { saleErrorText } from './sale-error-text';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
@@ -54,7 +55,7 @@ export function ParkedSales({ sale, parked, onDiscard, onPark, onResume, currenc
         <ScrollView className="flex-1" contentContainerClassName="gap-3">
           <Button testID="parked-sales-park" accessibilityLabel={t('parked_sales.park')}
             disabled={sale.order.lineItems.length === 0}
-            onPress={() => attempt(async () => setError((await (onPark ?? sale.park)()) ?? ''))}>
+            onPress={() => attempt(async () => setError(saleErrorText(t, (await (onPark ?? sale.park)()) ?? '')))}>
             <Text>{t('parked_sales.park')}</Text>
           </Button>
           {!!error && <Text testID="parked-sales-error" className="text-destructive">{error}</Text>}
@@ -89,7 +90,7 @@ export function ParkedSales({ sale, parked, onDiscard, onPark, onResume, currenc
                       onPress={() => attempt(async () => {
                         const refusal = await (onResume ?? ((id) => sale.resume(id)))(row.id);
                         if (refusal === null) onOpenChange(false);
-                        else setError(refusal);
+                        else setError(saleErrorText(t, refusal));
                       })}>
                       <Text>{t('parked_sales.resume')}</Text>
                     </Button>

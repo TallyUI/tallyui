@@ -113,6 +113,9 @@ export function displayLineOriginalMinor(order: Order, lineId: string): number |
   return original > displayLineTotalMinor(order, lineId) ? original : undefined;
 }
 
+/** A sale whose display figures do not add up (ADR-063). Its own class so `resume` refuses that draft and lets every other error through (#3202). */
+export class DisplayFiguresError extends Error {}
+
 /**
  * The display residue's guard (ADR-063); throws when the arithmetic is wrong rather than rounded. With no converted
  * line it's exactly 0 (Σ gross = Σ net + Σ discounts). Otherwise each of the n non-zero rounded conversions is off by
@@ -120,7 +123,7 @@ export function displayLineOriginalMinor(order: Order, lineId: string): number |
  */
 export function assertDisplayResidue(residue: number, convertedLines: number, conversions: number): void {
   const bound = convertedLines === 0 ? 0 : Math.floor(conversions / 2) + 1;
-  if (Math.abs(residue) > bound) throw new Error(`Display residue ${residue} exceeds its bound of ${bound} (ADR-063)`);
+  if (Math.abs(residue) > bound) throw new DisplayFiguresError(`Display residue ${residue} exceeds its bound of ${bound} (ADR-063)`);
 }
 
 /** Whether two lines carry the same "Any" picks (#495): the same names in the same order with equal values; none matches none. */
@@ -581,18 +584,18 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       displayLines[index].amountMinor += take;
       left -= take;
     }
-    if (left !== 0) throw new Error(`Display residue ${left} left over with no converted line to take it (ADR-063)`);
+    if (left !== 0) throw new DisplayFiguresError(`Display residue ${left} left over with no converted line to take it (ADR-063)`);
     // Checked here, not only in tests: every figure >= 0, and no line shows less than its own rows and share (lines
     // with a non-negative gross; a return line's negative amount is its own).
-    if (displayDiscount < 0) throw new Error(`Display discount ${displayDiscount} is negative (ADR-063)`);
+    if (displayDiscount < 0) throw new DisplayFiguresError(`Display discount ${displayDiscount} is negative (ADR-063)`);
     const negativeCoupon = displayCoupons?.find((row) => row.amountMinor < 0);
-    if (negativeCoupon) throw new Error(`Display coupon ${negativeCoupon.code} is negative (ADR-063)`);
+    if (negativeCoupon) throw new DisplayFiguresError(`Display coupon ${negativeCoupon.code} is negative (ADR-063)`);
     for (const { line, shareMinor, returned } of figures) {
-      if (returned && line.discounts.length > 0) throw new Error(`Return line ${line.lineId} shows discount rows (ADR-063)`);
+      if (returned && line.discounts.length > 0) throw new DisplayFiguresError(`Return line ${line.lineId} shows discount rows (ADR-063)`);
       if (returned || woo) continue;
       const rows = line.discounts.reduce((sum, d) => sum + d.amountMinor, 0);
       if (shareMinor < 0 || line.discounts.some((d) => d.amountMinor < 0) || line.amountMinor < rows + shareMinor) {
-        throw new Error(`Display line ${line.lineId} shows ${line.amountMinor}, less than its rows ${rows} and share ${shareMinor} (ADR-063)`);
+        throw new DisplayFiguresError(`Display line ${line.lineId} shows ${line.amountMinor}, less than its rows ${rows} and share ${shareMinor} (ADR-063)`);
       }
     }
     // ADR-094: an entry counts while its leg counts toward paid; the subtotal above stays unrounded.

@@ -29,7 +29,7 @@ const sale = useSale(settings, { registerId, cashierRef });
 />
 ```
 
-Renders a dialog with Park this sale and a list of parked sales showing time, item count, total, and billing or customer name when present. Each row offers Resume and a confirmed Discard action; successful resume closes the dialog, while refusals or thrown errors appear inline.
+Renders a dialog with Park this sale and a list of parked sales showing time, item count, total, and billing or customer name when present. Each row offers Resume and a confirmed Discard action; successful resume closes the dialog, while refusals or thrown errors appear inline. The till's refusals that have a catalogue text are shown in the app's language, any other text as given.
 
 ## Props
 
