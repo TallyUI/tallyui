@@ -75,6 +75,11 @@ describe('tenderFigures', () => {
       { percentMinor: 4563, entryAppliedMinor: 4563, shownMinor: 4563, noChange: false },
     ],
     [
+      'S5: a percent over 100 is a share of nothing',
+      facts({ balanceMinor: 952 }, { entryMode: 'percent', entryMinor: 125, entryDirty: true }),
+      { percentMinor: 0, entryAppliedMinor: 0, entryChangeMinor: 0 },
+    ],
+    [
       'a percent share that settles rounded cash is the rounded due, with no change',
       facts({ balanceMinor: 102, method: roundedCash }, { entryMode: 'percent', entryMinor: 99, entryDirty: true }),
       { percentMinor: 101, entryMinor: 100, entryChangeMinor: 0, enteredLegMinor: 100, entryAppliedMinor: 100, roundingMinor: -2, afterThisPaymentMinor: 0 },

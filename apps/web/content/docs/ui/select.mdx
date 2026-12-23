@@ -42,7 +42,9 @@ The button that opens the dropdown.
 
 ### SelectContent
 
-The floating panel that holds the list of options. Wraps its children in a portal.
+The panel that holds the list of options. Wraps its children in a portal.
+
+On a phone it opens as a sheet from the bottom edge, as wide as the window, over a dimmed screen; a width you pass and `overlay` have no effect there. A native app wraps its root in [`SheetInsetProvider`](/docs/ui/dropdown-menu#sheetinsetprovider) so the last option stays above the home indicator.
 
 | Classes |
 |---------|

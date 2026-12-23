@@ -68,7 +68,9 @@ export async function readWooRefund(
             destination: metadata.find(meta => meta.key === '_pos_refund_destination')?.value,
             gateway_id: metadata.find(meta => meta.key === '_pos_refund_gateway_id')?.value };
         }
-        if (amount === totalMinor && !wire.knownRefundIds.includes(String(row.id))) possibleMatch = true;
+        // The store adds the key after the row and skips an empty one, so a missing or blank key may be our own refund.
+        const key = keys[0]?.value, otherKey = typeof key === 'string' && key.trim() !== '' && key !== envelope.id;
+        if (amount === totalMinor && !otherKey && !wire.knownRefundIds.includes(String(row.id))) possibleMatch = true;
       }
     }
 

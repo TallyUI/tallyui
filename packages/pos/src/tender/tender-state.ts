@@ -46,6 +46,8 @@ export interface TenderState {
   entryMinor: number;
   /** False until the cashier has touched the keypad since the entry was pre-filled. */
   entryDirty: boolean;
+  /** The entry came from the chip of a method without change: an amount to pay, not notes handed over. Anything else that writes the entry clears it. In percent entry every `set-entry` sets it, and the next digit starts a new number (#3189). */
+  entryShare?: boolean;
   /** Money reads the keypad as minor units; percent reads it as a whole percent of the balance. */
   entryMode: 'money' | 'percent';
   plan: TenderPlan | null;
@@ -75,7 +77,7 @@ export type TenderAction =
   | { type: 'pick-reader'; readerId: string | null }
   | { type: 'tender-started'; paymentId?: string; /** The units the recorded leg carries; frozen in place of pickedUnits when given (`{}` for a money-only leg). */ units?: Readonly<Record<string, number>> }
   | { type: 'key'; key: TenderKey }
-  | { type: 'set-entry'; minor: number }
+  | { type: 'set-entry'; minor: number; /** The chip of a method without change (`entryShare`). */ share?: boolean }
   | { type: 'set-entry-mode'; mode: 'money' | 'percent' }
   | { type: 'back' }
   | {
@@ -96,6 +98,8 @@ export type TenderAction =
   | { type: 'reset' };
 /** $9,999,999.99 at two decimals — a till will never legitimately take more, and it stops a stuck key running the display off the screen. */
 export const MAX_TENDER_MINOR = 999999999;
+/** In percent entry `entryMinor` is the percent itself. One over this is refused, never read as the whole rest (#3182). */
+const MAX_PERCENT = 100;
 export const initialTenderState: TenderState = {
   view: 'select',
   methodId: null,
@@ -141,7 +145,8 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         methodId: action.methodId,
         readerId: action.readerId,
         transport: action.transport ?? null,
-        entryMinor: state.entryDirty ? state.entryMinor : action.prefillMinor,
+        // The prefill is money, so percent entry keeps its own number.
+        entryMinor: state.entryDirty || state.entryMode === 'percent' ? state.entryMinor : action.prefillMinor,
         entryDirty: state.entryDirty,
       };
     case 'pick-transport':
@@ -153,26 +158,28 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         return state;
       }
       if (action.key === 'backspace') {
-        return { ...state, entryMinor: Math.floor(state.entryMinor / 10), entryDirty: true };
+        return { ...state, entryMinor: Math.floor(state.entryMinor / 10), entryDirty: true, entryShare: undefined };
       }
       if (action.key === 'clear') {
-        return { ...state, entryMinor: 0, entryDirty: true };
+        return { ...state, entryMinor: 0, entryDirty: true, entryShare: undefined };
       }
       const digit = Number(action.key);
-      if (!state.entryDirty) {
-        return { ...state, entryMinor: digit, entryDirty: true };
+      if (!state.entryDirty || (state.entryMode === 'percent' && state.entryShare)) {
+        return { ...state, entryMinor: digit, entryDirty: true, entryShare: undefined };
       }
       const entryMinor = state.entryMinor * 10 + digit;
-      return entryMinor > MAX_TENDER_MINOR ? state : { ...state, entryMinor };
+      return entryMinor > (state.entryMode === 'percent' ? MAX_PERCENT : MAX_TENDER_MINOR) ? state : { ...state, entryMinor, entryShare: undefined };
     }
     case 'set-entry':
+      if (state.entryMode === 'percent' && action.minor > MAX_PERCENT) return state;
       return {
         ...state,
         entryMinor: Math.max(0, Math.min(action.minor, MAX_TENDER_MINOR)),
         entryDirty: true,
+        entryShare: state.entryMode === 'percent' || action.share ? true : undefined,
       };
     case 'set-entry-mode':
-      return { ...state, entryMode: action.mode, entryMinor: 0, entryDirty: false };
+      return { ...state, entryMode: action.mode, entryMinor: 0, entryDirty: false, entryShare: undefined };
     case 'tender-started': {
       // A leg is being recorded: the method stays chosen for the next one; the entry
       // clears until `tender-recorded` pre-types the next planned leg. Picked units freeze
@@ -184,7 +191,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         ...(freeze ? { unitAllocations: { ...state.unitAllocations, [String(action.paymentId)]: leg } } : {}),
         ...(clear ? { pickedUnits: {} } : {}),
       };
-      return { ...state, entryMinor: 0, entryDirty: false, entryMode: 'money', splitView: false, ...units };
+      return { ...state, entryMinor: 0, entryDirty: false, entryShare: undefined, entryMode: 'money', splitView: false, ...units };
     }
     case 'back':
       return {
@@ -195,6 +202,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         transport: null,
         entryMinor: 0,
         entryDirty: false,
+        entryShare: undefined,
         entryMode: 'money',
       };
     case 'tender-recorded': {
@@ -231,6 +239,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         view: state.methodId ? 'amount' : 'select',
         entryMinor,
         entryDirty: false,
+        entryShare: undefined,
         entryMode: 'money',
         // Split closed means no picks: while units are picked (a leg recorded or settled elsewhere), Split stays open.
         splitView: Object.keys(state.pickedUnits).length > 0 ? state.splitView : false,
@@ -282,6 +291,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
             ? planLegs(action.plan, [], action.balanceMinor).thisPaymentMinor
             : state.entryMode === 'percent' ? 0 : state.entryMinor,
         entryDirty: state.view !== 'amount' && state.entryMode === 'money' && state.entryDirty,
+        entryShare: undefined,
         entryMode: 'money',
       };
     case 'clear-plan':
@@ -294,6 +304,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         view: action.type === 'arm-custom' ? 'amount' : state.view,
         entryMinor: action.type === 'clear-plan' ? action.balanceMinor : 0,
         entryDirty: false,
+        entryShare: undefined,
         entryMode: 'money',
       };
     case 'request-cancel':
@@ -351,8 +362,9 @@ export function evenSplitShareMinor(balanceMinor: number, ways: number): number 
   return wholeShare + (remainder * 2 >= ways ? 1 : 0);
 }
 
-/** Round a percentage half-up to minor units, never outside the remaining balance. */
+/** Round a percentage half-up to minor units, never outside the remaining balance; a percent over 100 is a share of nothing. */
 export function percentOfMinor(balanceMinor: number, percent: number): number {
+  if (percent > MAX_PERCENT) return 0;
   return Math.max(0, Math.min(balanceMinor, Math.round((balanceMinor * percent) / 100)));
 }
 

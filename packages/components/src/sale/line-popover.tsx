@@ -9,6 +9,7 @@ import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
+import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { POPOVER_MOTION, useOverlayMotion } from '../ui/dialog/motion';
 import { CheckIcon } from '../ui/icon/check-icon';
@@ -20,8 +21,6 @@ import { growFrame } from './grow-frame';
 import type { QuantityKeypadProps } from './quantity-keypad';
 import { saleErrorText } from './sale-error-text';
 
-/** nav-drawer.tsx's focus targets. */
-const FOCUSABLE = 'button, [href], input, [tabindex]:not([tabindex="-1"])';
 const button = 'min-h-11 flex-1 items-center justify-center rounded-md border border-border px-3 py-2';
 // The panel's overflow-hidden clips an outset ring, so compact cells draw it inset.
 const insetFocus = 'web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-inset web:focus-visible:ring-ring';
@@ -29,6 +28,9 @@ const insetFocus = 'web:focus-visible:outline-none web:focus-visible:ring-2 web:
 const stepCell = `h-12 flex-1 items-center justify-center px-0 web:hover:bg-accent active:bg-accent ${insetFocus}`;
 // In v2's quantity-keypad/index.tsx, sizeFor steps down after five characters.
 const qtySize = (display: string) => (display.length <= 5 ? 'text-base' : 'text-xs');
+// zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer, as the menus' overlay (dropdown-menu): without it the
+// overlay stacks under an open Dialog, which then takes the press.
+const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 let closeOpenPopover: (() => void) | null = null;
 
@@ -104,7 +106,13 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   // Each opening owns its steps. A stored value arriving mid-step can belong to an earlier write.
   const session = useRef<{ pending: number; latest: number } | null>(null);
   const [stepped, setStepped] = useState<number>();
-  useLayoutEffect(() => () => { session.current = null; }, []);
+  // This opening's one close has been taken: the focus leaving, the overlay's press and Done can arrive before the next render.
+  // Also set while the tree is hidden (Activity), so the focus moving to what is shown instead is not a close.
+  const closed = useRef(false);
+  useLayoutEffect(() => {
+    closed.current = false;
+    return () => { closed.current = true; session.current = null; };
+  }, []);
   useLayoutEffect(() => {
     if (session.current?.pending === 0) setStepped(undefined);
   }, [value]);
@@ -115,6 +123,9 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   const trash = shown <= 1 && onRemove !== undefined;
   // Set by Escape and Remove: the close that follows writes nothing.
   const discard = useRef(false);
+  const panelRef = useRef<View>(null);
+  const overlayRef = useRef<View>(null);
+  const shut = () => { closed.current = true; setOpen(false); };
 
   async function writeCount(stock: QuantityKeypadProps, to: number) {
     const owner = session.current;
@@ -146,15 +157,19 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
         session.current = { pending: 0, latest: 0 };
         setStepped(undefined);
       }
-      setEntry({ buffer: '' }); setError(null); discard.current = false;
-    } else if (props.kind === 'count') {
+      setEntry({ buffer: '' }); setError(null); discard.current = false; closed.current = false;
+      setOpen(true);
+      return;
+    }
+    if (closed.current) return;
+    shut();
+    if (props.kind === 'count') {
       session.current = null;
       if (!discard.current && typeof draft === 'number' && draft !== (stepped ?? value)) void writeCount(props, draft);
     } else if (close && !discard.current && typeof draft === 'number' && draft !== value) {
       const refused = props.onApply(draft);
       if (refused) onCloseRefused?.(refused);
     }
-    setOpen(next);
   };
   const latestOpenChange = useRef(openChange);
   latestOpenChange.current = openChange;
@@ -165,34 +180,44 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
       if (closeOpenPopover === closeForAnother) closeOpenPopover = null;
     };
   }, [open, closeForAnother]);
+  // Each press gives the focus back to the panel, so the next Enter is Done and not the key just pressed.
   const press = (name: string) => {
+    focusPanel(panelRef);
     setEntry((now) => ({ buffer: typeDecimal(now.percent === undefined ? now.buffer : '', name, places) }));
     setError(null);
   };
   const quick = (key: number) => {
+    focusPanel(panelRef);
     setEntry((now) => (now.percent === key ? { buffer: '' } : { buffer: '', percent: key }));
     setError(null);
   };
   function apply() {
     if (props.kind === 'count') return openChange(false);
-    if (draft === undefined || draft === value) return setOpen(false);
-    const refused = typeof draft === 'string' ? draft : props.onApply(draft);
+    if (closed.current) return;
+    if (draft === undefined || draft === value) return shut();
+    let refused: string | null;
+    closed.current = true;
+    try {
+      refused = typeof draft === 'string' ? draft : props.onApply(draft);
+    } finally { closed.current = false; }
     setError(refused);
-    if (refused === null) setOpen(false);
+    if (refused === null) shut();
+    else focusPanel(panelRef);
   }
   // A cart step follows `value` immediately. A stock step holds its number while the store catches up.
   const step = (to: number) => {
+    focusPanel(panelRef);
     if (props.kind === 'count') void writeCount(props, to);
     else setError(props.onApply(to));
     setEntry({ buffer: '' });
   };
   const remove = () => {
     discard.current = true;
-    setOpen(false);
+    shut();
     onRemove?.();
   };
   const onKey = (key: string) => {
-    if (key === 'Escape') { discard.current = true; session.current = null; setOpen(false); }
+    if (key === 'Escape') { discard.current = true; session.current = null; shut(); }
     else if (count && key === 'ArrowUp') step(shown + 1);
     else if (count && key === 'ArrowDown' && !downDisabled) step(shown - 1);
     else if (/^[0-9]$/.test(key)) press(key);
@@ -226,7 +251,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     {/* The price rests borderless as v2's quiet price cell and the quantity rests in v2's field box. */}
     {/* The Price cell grows to fit the price (minimum 64 px). The trigger's 4 px bleed reaches each edge of the cell. */}
     <Popover.Trigger testID={`${kind}-popover-trigger`} accessibilityLabel={kind === 'price' ? t('pos_cart.edit_price_of', { name: lineName }) : t('pos_cart.edit_quantity_of', { name: lineName })}
-      disabled={count?.disabled}
+      disabled={count?.disabled} {...ignoreHeldEnterProps()}
       className={count ? cn('h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent',
         count.disabled && 'opacity-50', count.className) : cn(price
         ? 'min-h-11 justify-center rounded-md px-1 web:transition-colors web:hover:bg-accent active:bg-accent -mx-1 self-stretch items-end'
@@ -238,20 +263,20 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     </Popover.Trigger>
     {mounted ? <Popover.Portal forceMount>
       {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
-      <Popover.Overlay testID={`${kind}-popover-overlay`} style={StyleSheet.absoluteFill}
+      <Popover.Overlay ref={overlayRef} testID={`${kind}-popover-overlay`} style={overlayStyle}
         tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
       {/* commit="close": v2's GrowKeypad, its first row landing on the trigger; the quantity centred on it, the price right-aligned. */}
       <GrowFrame active={compact}>{(frame) =>
       <Popover.Content forceMount testID={`${kind}-popover`} align={frame ? (price ? 'end' : 'center') : price ? 'end' : 'start'}
         side={frame?.grow === 'up' ? 'top' : 'bottom'} sideOffset={frame?.offset ?? 4} avoidCollisions={!frame}
         aria-label={title} aria-labelledby={undefined} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
-        pointerEvents={open ? 'auto' : 'none'}>
+        pointerEvents={open ? 'auto' : 'none'} className="z-50">
         <Animated.View testID={`${kind}-popover-panel`}
           className={compact ? cn('overflow-hidden rounded-lg border border-border bg-popover', price ? 'w-[194px]' : 'w-[146px]')
             : 'w-64 rounded-lg border border-border bg-popover p-4'}
           style={{ opacity: panel, transform: Platform.OS === 'web' ? [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [frame?.grow === 'up' ? 6 : -6, 0] }) }] : undefined }}
           pointerEvents={open ? 'auto' : 'none'}>
-        <Panel onKey={onKey} active={open} grow={frame?.grow} className={compact ? 'gap-0' : undefined}>
+        <Panel panel={panelRef} overlay={overlayRef} onKey={onKey} onEnter={apply} onLeave={() => openChange(false)} active={open} grow={frame?.grow} className={compact ? 'gap-0' : undefined}>
           {!compact ? <View className="items-end">
             {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
               className="text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
@@ -267,7 +292,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
           {actions?.length ? <View className={cn('flex-row flex-wrap gap-2', compact && 'p-2')}>
             {actions.map((action) => <Pressable key={action.id} testID={`${kind}-popover-action-${action.id}`}
               accessibilityRole="button" accessibilityLabel={t('pos_cart.line_action', { action: action.label, name: lineName })}
-              onPress={() => { setOpen(false); action.onPress(); }} className={`${button} bg-card`}>
+              onPress={() => { shut(); action.onPress(); }} className={`${button} bg-card`}>
               <Text className={action.destructive ? 'text-destructive' : 'text-foreground'}>{action.label}</Text>
             </Pressable>)}
           </View> : null}
@@ -279,7 +304,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
           </View> : <View className="flex-row gap-2">
             <Pressable testID={`${kind}-popover-apply`} accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
               <Text className="font-semibold text-primary-foreground">{t('common.apply')}</Text></Pressable>
-            <Pressable testID={`${kind}-popover-cancel`} accessibilityRole="button" onPress={() => setOpen(false)} className={`${button} bg-card`}>
+            <Pressable testID={`${kind}-popover-cancel`} accessibilityRole="button" onPress={shut} className={`${button} bg-card`}>
               <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
           </View>}
           {frame?.grow === 'up' ? stepRow(true) : null}
@@ -306,32 +331,65 @@ function GrowFrame({ active, children }: { active: boolean; children: (frame: Fr
   return <>{children(active ? held?.frame ?? growFrame(undefined, 0, 0) : null)}</>;
 }
 
-/** The open panel. Web: focus moves into it and back to where it was on close; keys go to `onKey` (nav-drawer's pattern). */
-function Panel({ onKey, active, grow, className, children }: { onKey: (key: string) => void; active: boolean; grow?: string; className?: string; children: ReactNode }) {
-  const panel = useRef<View>(null);
-  useKeys(panel, onKey, active, grow);
-  return <View ref={panel} className={cn('gap-3', className)}>{children}</View>;
+/** Web: the panel itself holds the focus, not a key, so Enter is Done (v2's GrowKeypad). */
+function focusPanel(panel: RefObject<View | null>) {
+  if (Platform.OS === 'web') (panel.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
 }
 
-function useKeys(panel: RefObject<View | null>, onKey: (key: string) => void, active: boolean, grow?: string) {
-  const latest = useRef(onKey);
-  latest.current = onKey;
+interface PanelKeys {
+  panel: RefObject<View | null>;
+  overlay: RefObject<View | null>;
+  active: boolean;
+  grow?: string;
+  onKey: (key: string) => void;
+  /** Enter with the focus on the panel or on nothing. */
+  onEnter: () => void;
+  /** The focus went to something outside the popover. */
+  onLeave: () => void;
+}
+
+/** The open panel. Web: it takes the focus and gives it back on close, unless the focus left by itself; keys go to `onKey`. */
+function Panel({ className, children, ...keys }: PanelKeys & { className?: string; children: ReactNode }) {
+  useKeys(keys);
+  return <View ref={keys.panel} tabIndex={-1} className={cn('gap-3 web:outline-none', className)}>{children}</View>;
+}
+
+function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
+  const latest = useRef(handlers);
+  latest.current = handlers;
   useEffect(() => {
     if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
     const owner = closeOpenPopover;
     const previous = document.activeElement as HTMLElement | null;
-    (panel.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    const onKeyDown = (event: KeyboardEvent) => latest.current(event.key);
+    const element = panel.current as unknown as HTMLElement | null;
+    const content = element?.closest('[role="dialog"]');
+    let left = false;
+    focusPanel(panel);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter') return latest.current.onKey(event.key);
+      // A focused control keeps its own Enter; a held Enter (the one that opened the keypad) is no second press.
+      if (event.repeat || ![element, document.body, document].includes(event.target as HTMLElement)) return;
+      // The focus goes back to the trigger with the key still down, and the browser would press it.
+      event.preventDefault();
+      latest.current.onEnter();
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target as Node;
+      // The overlay closes by its own press.
+      left = !content?.contains(target) && !(overlay.current as unknown as Node | null)?.contains(target);
+      if (left) latest.current.onLeave();
+    };
     document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('focusin', onFocusIn);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      if (!closeOpenPopover || closeOpenPopover === owner) previous?.focus?.();
+      document.removeEventListener('focusin', onFocusIn);
+      if (!left && (!closeOpenPopover || closeOpenPopover === owner)) previous?.focus?.();
     };
-  }, [panel, active]);
-  // A first open that settles to grow up remounts the stepper row (now last), dropping the focus the effect above gave it.
+  }, [panel, overlay, active]);
+  // Settling to grow up remounts the stepper row, which drops the focus of a key in it.
   useEffect(() => {
     if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const element = panel.current as unknown as HTMLElement | null;
-    if (element && !element.contains(document.activeElement)) element.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    if (!(panel.current as unknown as HTMLElement | null)?.contains(document.activeElement)) focusPanel(panel);
   }, [panel, active, grow]);
 }
