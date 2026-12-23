@@ -210,7 +210,7 @@ export function RefundForm({
   const roundingShareMinor = emptiesLines && !ownPaymentOnly ? cashRoundingMinor : 0;
   const remainderMinor = emptiesLines && ownPaymentOnly && Number.isSafeInteger(remainderShareMinor) ? remainderShareMinor : 0;
   const shippingMinor = refundableShippingMinor > 0 ? parseAmount(shippingText, currency, refundableShippingMinor, false, format) : 0;
-  const adjustmentMinor = parseAmount(adjustmentText, currency, orderTotalMinor - refundedMinor, true, format);
+  const adjustmentMinor = parseAmount(adjustmentText, currency, orderTotalMinor, true, format);
   const uncappedTotalMinor = !blocked && typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
     ? priced.totalMinor + shippingMinor + adjustmentMinor + roundingShareMinor + remainderMinor : undefined;
   const remaining = orderTotalMinor - refundedMinor;

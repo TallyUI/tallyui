@@ -7,6 +7,7 @@ import { I18nProvider } from '../i18n';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
 import { ChargeForm, type ChargeFormProps } from '../sale/charge-form';
 import { DiscountForm, parseDiscount } from '../sale/discount-form';
+import { plus } from './refund-quantity';
 
 vi.mock('react-native', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-native')>()),
@@ -142,6 +143,13 @@ describe('ChargeForm', () => {
     submit();
     refused(over, '1000000000');
   });
+
+  it.each([['D23', `${ISBN}.123`, TOO_LARGE], ['D24', '5.123', DECIMALS]])('%s: a fee of %s is refused', (_, typed, message) => {
+    const form = open();
+    type(typed);
+    submit();
+    refused(form, typed, message);
+  });
 });
 
 describe('DiscountForm', () => {
@@ -237,18 +245,39 @@ describe('RefundForm', () => {
     refused(form, 'shipping', typed, message);
   });
 
-  it('D20: an adjustment within a large order is accepted', async () => {
+  it('D20a: an adjustment within a large order is accepted', async () => {
     const form = open({ orderTotalMinor: LARGE });
     type('adjustment', '11000000');
     await confirms(form, { adjustmentMinor: 1_100_000_000, totalMinor: 1_100_000_000 });
   });
 
-  it('D20: the limit counts what is left of the order, not what it was', () => {
-    const form = open({ orderTotalMinor: LARGE, refundedMinor: 1_000_000_000 });
-    type('adjustment', '20000000');
-    expect(invalid()).toBe(`You can refund at most ${eur(200_000_000)}.`);
-    type('adjustment', '20000001');
-    refused(form, 'adjustment', '20000001');
+  describe('an order of 12,000,000.00 with 500,000.00 left after a refund by amount only', () => {
+    const openMostlyRefunded = () => open({
+      lines: [{ id: 'a', name: 'Shirt', quantity: 1, totalMinor: LARGE, taxMinor: 0 }],
+      orderTotalMinor: LARGE, refundedMinor: 1_150_000_000, refundableShippingMinor: 0,
+    });
+
+    it('D20b: a returned line is brought down to what is left by a negative adjustment', async () => {
+      const form = openMostlyRefunded();
+      plus('a');
+      expect(invalid()).toBe('You can refund at most €500,000.00.');
+      type('adjustment', '-11500000');
+      await confirms(form, {
+        lines: [{ orderLineId: 'a', quantity: 1, restock: true }], adjustmentMinor: -1_150_000_000, totalMinor: 50_000_000,
+      });
+    });
+
+    it('D20c: an adjustment above what is left is still refused', () => {
+      const form = openMostlyRefunded();
+      type('adjustment', '20000000');
+      refused(form, 'adjustment', '20000000', 'You can refund at most €500,000.00.');
+    });
+
+    it.each([ISBN, `-${ISBN}`])('D20d: a scan of %s is still too large', (typed) => {
+      const form = openMostlyRefunded();
+      type('adjustment', typed);
+      refused(form, 'adjustment', typed);
+    });
   });
 
   it('D21: shipping up to a large refundable amount is accepted', async () => {
@@ -265,5 +294,11 @@ describe('RefundForm', () => {
     expect(invalid()).toBe('Choose something to refund.');
     type('shipping', '5');
     await confirms(form, { shippingMinor: 500, adjustmentMinor: 0, totalMinor: 500 });
+  });
+
+  it.each([['D23', `${ISBN}.123`, TOO_LARGE], ['D24', '5.123', DECIMALS]])('%s: an adjustment of %s is refused', (_, typed, message) => {
+    const form = open();
+    type('adjustment', typed);
+    refused(form, 'adjustment', typed, message);
   });
 });
