@@ -1447,6 +1447,20 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(till.result.current.order).toEqual(before);
   });
 
+  it('IM row 13 the payment voided and the sale parked while the switch reads: the new cart is left alone', async () => {
+    const { order, till, ids } = await paidCopy([reader('pending')]), { letIn } = holdRead();
+    let switched!: Promise<string | null>;
+    act(() => { switched = till.result.current.switchSale(null); });
+    await settle();
+    act(() => { expect(till.result.current.voidTender(ids[0])).toBe(true); });
+    await park(till);
+    const { id } = till.result.current.order;
+    await act(async () => { letIn(); await switched; });
+    expect(await switched).toBe(SALE_SAVING);
+    expect(till.result.current).toMatchObject({ error: null, saving: false, switching: false, order: { id, lineItems: [] } });
+    expect(await draftIds()).toEqual([order.id]);
+  });
+
   // No screen writes a locked payment on a sale that is not a store order; this holds the rule's `locked` half.
   it('IM a locked payment in motion does not count: the reader payment is what is asked', async () => {
     const { order, till } = await paidCopy([reader()]);
