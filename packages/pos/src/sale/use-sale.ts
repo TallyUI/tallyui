@@ -143,7 +143,7 @@ export const SALE_FINISHED_ELSEWHERE = 'This sale was already finished as anothe
 export const SALE_FINISHED_ELSEWHERE_PAID = 'This sale was already finished as another order. Give back the payment taken here, then park this sale and resume it to clear it.';
 /** As SALE_FINISHED_ELSEWHERE_PAID, when a payment taken on this copy is one the till cannot give back (`tillCanVoidLeg`). */
 export const SALE_FINISHED_ELSEWHERE_READER = "This sale was already finished as another order. The payment taken here on the card reader can't be given back on this till. Park this sale and ask a manager.";
-/** As SALE_FINISHED_ELSEWHERE, while a payment on this copy is still in motion: voided, never finished. */
+/** As SALE_FINISHED_ELSEWHERE, while a payment on this copy is in motion and the till can void it: voided, never finished. */
 export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.";
 /** A refused order reopens under its own id, so only a reopened sale (never a store order) can have been finished by another copy. */
 function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && sale.payments.some((leg) => leg.reopened === true); }
@@ -155,9 +155,9 @@ async function successorsOf(orders: RxCollection<PosOrder>, saleId: string) {
 }
 /** No live payment but the reopened ones, which the successor holds. */
 function holdsOnlyReopenedMoney(sale: Order) { return sale.payments.filter(isLiveLeg).every((leg) => leg.reopened === true); }
-/** What the cashier is told while the copy holds a payment in motion, or one that its successors do not; null when it holds none. */
+/** What the cashier is told while the copy holds a payment in motion that the till can void, or one that its successors do not hold; null when it holds none. */
 function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string | null {
-  if (paymentInMotion(sale)) return SALE_FINISHED_ELSEWHERE_IN_MOTION;
+  if (sale.payments.some((leg) => !leg.locked && isInMotion(leg) && tillCanVoidLeg(leg))) return SALE_FINISHED_ELSEWHERE_IN_MOTION;
   const taken = paymentsToGiveBack(sale.payments, successors.flatMap((order) => order.payments), paymentMadeFrom);
   if (!taken.length) return null;
   return taken.every(tillCanVoidLeg) ? SALE_FINISHED_ELSEWHERE_PAID : SALE_FINISHED_ELSEWHERE_READER;
@@ -2501,7 +2501,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const successors = await successorsOf(opts.orders, asked.getSnapshot().id).catch(() => []);
         if (builderNow.current !== asked || locked()) return SALE_SAVING;
         if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
-        if (successors.length && paymentInMotion(asked.getSnapshot())) return SALE_FINISHED_ELSEWHERE_IN_MOTION;
+        const sentence = successors.length ? giveBackSentence(asked.getSnapshot(), successors) : null;
+        if (sentence) return sentence;
       }
       startMove();
       try {
