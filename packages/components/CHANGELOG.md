@@ -1,5 +1,109 @@
 # @tallyui/components
 
+## 6.54.0
+
+### Minor Changes
+
+- 3bbf93e: `OrdersList` has a new optional `heldSaleIds`: the ids of every sale the till still holds, the parked sales and the sale in the cart. With it, a refused sale that was reopened and whose parked copy was then discarded offers Reopen again, so a sale whose coupon can no longer be carried can be reopened without it from the list. Leave the cart's sale out and the row could offer a second copy of a sale that is still open. Without the prop nothing changes.
+- 61adeaa: A parked sale that holds a payment taken at the till now opens with the total and tax it was parked with, or not at all. Before this, a change of the store's settings after the sale was parked could open it at another total: a customer who had paid 23.80 for a sale with a fee could be shown a sale of 21.90, or owe money again.
+
+  - `useSale().resume` answers `PARKED_SALE_SETTINGS_CHANGED` when the sale holds a till payment, captured or in motion, and its total or tax would not be the parked one. This matters when prices with or without tax, tax rounding or the tax exemption changed after the sale was parked. The sale stays parked and unchanged. Before, only a sale with a coupon whose figures did not add up was refused.
+  - A sale with a carried coupon (a refused order that was reopened) is refused at `resume` too. Before, it opened and was refused at the payment.
+  - A sale whose card payment is still in motion now keeps its parked prices and tax rates, as a paid sale does.
+  - `OrderManager.resumeOrder` rejects with the same text, and it now keeps the coupons of a sale that holds a payment.
+  - `PARKED_SALE_SETTINGS_CHANGED` has a new text: "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked."
+  - A reopened store order whose payments were all taken by the store still opens at the figures of today, and is then finished with a refund due or the rest to pay. When its total moved, `useSale().error` now says so, for example "The total of this sale was €23.80 when it was parked. It is now €21.90." The new export `parkedTotalChanged(from, to)` builds that sentence, and components have the key `pos_sale.parked_total_changed` for it.
+
+  A parked sale without a payment resumes as before, at the figures of today.
+
+- 392ae46: On a phone, menus and pick lists now slide up from the bottom of the screen, as wide as the screen, with everything behind them dimmed. They are easier to reach and to read, and a tap outside closes only the menu. Tablets and computers look the same as before. A menu inside a menu is laid out flat, under its own small heading.
+
+  For app developers: wrap a native app's root in the new `SheetInsetProvider` so the last row stays above the phone's home indicator. The `Select` primitive's `Content` takes `presentation="sheet"`.
+
+- fed0d05: `PrinterForm`: Find Printers now has a Stop button, and on a network search it can show how many addresses were checked. `onDiscover` gets a second argument, which is new and optional to use. Call its `onProgress` to show progress, and pass its `signal` on to your search so that Stop ends the work. `Progress` now announces its value and scales its bar by `max`.
+- f664b44: PrinterForm lets apps choose which makes to offer, which make a new printer starts on, and whether it starts as the default. The form hides the Connection row when only one connection is available.
+- 69397e8: `ProductEditSheet` now accepts `json` to choose what the JSON tab shows and `copyText` to enable its copy buttons.
+- 22d6ea1: Pass the till's refund records as `refunds` to `OrdersList` and the receipt reprint builders to show amounts still owed and amounts the payment provider has yet to confirm. Pass `paymentMethods` to name each owed method on the receipt. For `OrderDetail`, format the result of `refundPartsOf(refunds, orderId)` and pass the rows as `refundParts`. These rows are for information only. Hosts that omit the new options see no change.
+
+  `OrdersList` shows these amounts on history rows without expanding. Pass `refunds` to `useStoreOrderColumns`, `useStoreOrderListRow` and `SalesCardPanel` to show them on the store orders list and below the Refunds table. The panel counts each order with a refund row in the period once, with everything still owed on it, whatever the refund's date. Its printed report and CSV leave these lines out. Report figures stay the same.
+
+- 7871d21: `RefundForm` shows each line's refund quantity in a box that opens the quantity keypad, in place of the − / + stepper. A quantity above what is left to refund is refused with a message and changes nothing. The keypad needs a `PortalHost` from `@tallyui/primitives`, which the form's confirm step already needed. Tests that pressed the stepper's + must open the box first; `refund-qty-<line id>` still finds it.
+
+### Patch Changes
+
+- b0ce16a: After "Full balance" on a card method and a switch to cash, a typed digit is now added to the amount on the line. With 1.00 on the line, 0 makes it 10.00, not 10.20.
+- e6f01e2: The customer display now tells customers how much they saved. When the sale has a total saving, "You saved $15.00" shows in a green box under the total while the cart is on screen. A store can change the wording with the `you_saved` label.
+- 551f335: Product table: you can type in one field while another field of the same product saves. A field whose own change is waiting or being saved takes no typing. If you typed there anyway, or the store changed the field's value, leave the field and come back to type.
+- cd16813: A 12- or 13-digit barcode scanned into an empty quantity, price or stock count keypad is normally no longer saved as a number; a shorter code still can be. A typed quantity above 999,999, a stock count above 9,999,999, or a price above both 9,999,999.99 and ten times the stored price is now refused whole, with the message "That number is too large. Nothing was changed." The same price limit applies to the cart line's Price form and to the Regular Price in its Edit form. The − and + buttons and the quick discounts have no limit.
+- 669694a: In the quantity, price and stock count keypads, Enter now does what Done or Apply does. Before, it could press − or a control behind the keypad. Moving the keyboard focus out of an open keypad closes it like a press outside, so a typed number is never left behind.
+- Known limits of this version, each with its fix planned:
+
+  - The refund confirm step can change its amount while it is open: when another refund takes the shipping, 13.00 becomes 8.00 with no message. Check the amount before you confirm (#3214).
+  - Cash taken while the store is still pricing a kept coupon is taken at the total before the coupon. For example, 23.90 is taken, the total then becomes 22.71, and the till shows 1.19 change. The sale can't be completed until the price is in (#3222).
+  - A refused sale can be reopened twice and finished once. If a card payment is running on the other copy, that copy says "Finish or void the payment in progress": void that payment, do not finish it. Finishing charges the customer twice, until a person refunds it at the payment provider (#3221).
+
+  For hosts:
+
+  - `RefundForm` and the keypads need a `PortalHost` from `@tallyui/primitives`. No host should wire order pay or WooCommerce refunds yet (#3148, #3172).
+
+- 1afd7b0: When a host's wrapped sale answers a moment after a card reader payment is recorded, the next payment now opens on the amount still to pay, or on the next share of a split. It used to open on 0.00.
+- 073d8b6: Resuming a parked sale that holds a coupon and a payment no longer throws when its figures do not add up under the store's settings of today, for example after the store switched between prices with and without tax. `resume` now answers with the new refusal `PARKED_SALE_SETTINGS_CHANGED`: the sale stays parked and unchanged, and the text says that it can be resumed once the settings are as they were. `ParkedSales` shows the refusals of Park and Resume that have a catalogue text in the app's language; the others stay in English.
+- b44df76: In percent entry, the first digit after a 10, 20, 25 or 50 % chip now starts a new number, so 25 % then 1, 5 is 15 %. Before, the digit was added to the chip's number: most were ignored, and 0 after 10 % gave 100 %. An app that dispatches `set-entry` itself in percent entry gets the same rule: every accepted `set-entry` is read as a chip, so the next digit `key` starts a new number instead of adding to it.
+- 847f2ab: In percent entry, a digit that would take the percent past 100 is now ignored, so typing 1, 2, 5 leaves 12 % instead of offering the whole rest. A percent over 100 that a host sets another way is refused, and is never read as the whole amount.
+- 88e01c9: The quantity, price, tax, customer and variation popovers now open above a dialog and take the presses there.
+- 551f335: When you edit two fields on the same product in quick succession, the till now sends the second change after the first save finishes, even if your sign-in renews during the save, and drops it if your editing session changes. If the first save is unconfirmed, or the screen is hidden, the till stops without sending the second change. If the store refuses both changes, each field shows its own notice.
+
+  In the product table, a value typed before the product's current values have loaded is no longer sent half-typed: going back to a field turns its waiting change into a draft again, and hiding the table drops it.
+
+  An open product edit sheet reads again when the store, cashier or pricing changes.
+
+- f8a68e9: The product edit sheet shows every notice: one for the barcode under its row, one for a field without a row at the top with Dismiss. Reading a product again clears the message of the read that failed before it.
+- dd93d8d: The product edit sheet drops what was typed for one product when it is given another, so it can no longer be saved on the wrong product.
+- e48d1ba: Beside a waiting payment, the tender pane's quick chips now start from what is left to pay, so tapping Exact or Full balance no longer stores change nobody gave. A cash method that gives no change never stores change, and an amount set by the Full balance chip stays an amount to pay after a switch to cash.
+- 39d19aa: When the tender pane is remounted while a card reader is collecting, the next payment now starts at what is left to pay. Before, it kept the percent, the typed amount or the picked units of the payment that had just been recorded.
+- 21e8227: `RefundForm` keeps a refund quantity that is above what is left to refund in the box, shows the message under the line, and blocks the refund until the cashier corrects it. Before, the box went back to the older quantity, and that quantity could be refunded. The same happens when another refund of the order arrives in `refunds` and leaves less than the cashier chose: the confirmation closes and nothing is sent. While a quantity is too high, the refund total is zero and `onSelectionChange` is not called. While a refund is being sent, nothing it shows moves, whatever the order props or `quote` change to, and the confirmation keeps its amount while it closes. In the quantity keypads of `RefundForm`, `QuantityKeypad` and `LinePopover`, a press on − or + that is refused at once keeps the typed number, with − taking one off it and Backspace its last digit; a refusal from a promise still restores the stored count. A number too large for the keypad now shows the keypad's own message under the line.
+- ac0a533: A refused sale that is open in the cart can no longer be reopened a second time. Before, when an app did not tell `OrdersList` which sale was in the cart, or called `reopenRefusedOrder` itself, the till wrote a second copy of a sale that was still open. Both copies could be finished, which made two orders for one paid sale.
+
+  Now `reopenRefusedOrder` refuses a sale that a mounted `useSale` holds, with the new reason `open_in_cart`, and `OrdersList` says "This sale is already open in the cart. Finish it there." Nothing is written. Once the sale has left the cart, `reopenRefusedOrder` works as before. The Reopen button stays beside the sentence, so it can be pressed again then.
+
+  This is a backstop, not a replacement for `heldSaleIds`: a sale screen hidden with React's `Activity` is not counted while it is hidden.
+
+  If your app has its own complete map over `ReopenRefusal`, add a text for `open_in_cart`.
+
+- 06c2827: A refused sale that was reopened twice can no longer be finished twice. A till could hold two copies of one reopened sale, for example when its sale screen was hidden while the sale was reopened from another screen. Finishing both made two orders for one payment.
+
+  With `orders`, `useSale` now looks for an order that already finished the sale. `complete()` then makes no second order: it clears the copy and says "This sale was already finished as another order, which holds its payment. This copy was cleared." `resume` does the same for a parked copy. If a payment was also taken on the copy, `complete()` changes nothing and says to give that payment back first; `resume` opens the sale and says the same. When the till cannot give it back, as with a payment the card reader already took, it says to park the sale and ask a manager.
+
+  A payment taken on such a copy is no longer lost. After a restart, the till keeps a copy whose payment the finished order does not hold, and the register's expected amounts and the Z count that payment. Before, the copy was removed and its payment was in no figure. A payment pre-filled with `setTender` has no time until its order is made: it does not keep a copy after a restart, and no figure counts it.
+
+  `cancelReopenedHold` and `releaseReopenedHold` also look for that order first. If there is one, nothing is sent to the card reader.
+
+  Pass `orders` to `useSale`: without it the check cannot run. The messages are exported as `SALE_FINISHED_ELSEWHERE`, `SALE_FINISHED_ELSEWHERE_PAID` and `SALE_FINISHED_ELSEWHERE_READER`, with catalogue keys `pos_sale.finished_elsewhere`, `pos_sale.finished_elsewhere_paid` and `pos_sale.finished_elsewhere_reader`.
+
+- ab77b15: A barcode scanned after digits already typed no longer leaves part of itself behind as a price or a payment. On the tender pad, a digit that takes the amount past 999,999,999 minor units, or a percent past 100, now refuses the whole entry: it goes to 0, Take is disabled, and the pane shows "That number is too large. Clear it to type an amount." until the entry is cleared or set another way. The Enter that ends such a scan does nothing, so it does not press the payment method that has the focus. `TenderState` carries this as the optional `entryRefused`. On the cart line's price keypad, a price with more decimals than the currency has is refused with "Use at most 2 decimal places." instead of losing the extra digits. A shorter code that fits is still taken as a number.
+- 58102ae: A cash amount the cashier did not type is now how much to pay, so it never shows or stores change: beside a waiting card payment it is what is left to pay, and a planned share that settles a rounded cash rest is the rounded amount due. An amount typed on the keypad or set with a quick-cash chip still counts as cash handed over and gives change as before.
+- Updated dependencies [badc474]
+- Updated dependencies [52aef3c]
+- Updated dependencies
+- Updated dependencies [06dd6fc]
+- Updated dependencies [073d8b6]
+- Updated dependencies [61adeaa]
+- Updated dependencies [b44df76]
+- Updated dependencies [847f2ab]
+- Updated dependencies [392ae46]
+- Updated dependencies [551f335]
+- Updated dependencies [f8a68e9]
+- Updated dependencies [e48d1ba]
+- Updated dependencies [22d6ea1]
+- Updated dependencies [ac0a533]
+- Updated dependencies [06c2827]
+- Updated dependencies [ab77b15]
+- Updated dependencies [58102ae]
+  - @tallyui/pos@6.54.0
+  - @tallyui/primitives@6.54.0
+  - @tallyui/core@6.54.0
+  - @tallyui/theme@6.54.0
+
 ## 6.53.0
 
 ### Minor Changes

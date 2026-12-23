@@ -240,4 +240,34 @@ describe('reopenRefusedOrder while a mounted useSale holds the sale', () => {
     await change((await db.pos_orders.findOne(order.id).exec())!);
     await expectRefusedUnchanged(() => reopen(order.id), reason);
   });
+
+  // Each builds a state where both reasons apply: refused as the first while the sale is in the cart, as the second once it is not.
+  const patchOrder = async (id: string, patch: Partial<PosOrder>) => { await (await db.pos_orders.findOne(id).exec())!.incrementalPatch(patch); };
+  it.each<[string, (order: PosOrder, till: Till) => Promise<unknown>, { withoutCoupons: true }?]>([
+    ['session_closed', async (order) => {
+      await db.register_sessions.insert({ id: 's1', register_id: 'register-1', status: 'closed', opened_at_gmt: '2026-12-23T08:00:00Z', counted_float_minor: 0 });
+      await patchOrder(order.id, { sessionId: 's1' });
+    }],
+    ['session_closed', (order) => patchOrder(order.id, { countedInClosureOf: 's1' })],
+    ['discarded_draft', async (order, till) => {
+      await writeOrderDraft(db.order_drafts, till.result.current.order);
+      const row = (await db.order_drafts.findOne(order.id).exec())!;
+      await row.incrementalPatch({ data: JSON.stringify({ ...JSON.parse(row.data), discarded: { at: '2026-12-23T09:00:00Z', sessionId: 's1', approvedBy: 'manager' } }) });
+    }],
+    ['carried_draft_exists', (_order, till) => writeOrderDraft(db.order_drafts, till.result.current.order), { withoutCoupons: true }],
+  ])('G15 open_in_cart comes before %s', async (second, arrange, options) => {
+    const { order, till } = await reopenedInCart();
+    await arrange(order, till);
+    await expectRefusedUnchanged(() => reopen(order.id, options), 'open_in_cart');
+    till.unmount();
+    await expectRefusedUnchanged(() => reopen(order.id, options), second);
+  });
+
+  it('G16 already_replaced comes before open_in_cart', async () => {
+    const { order, till } = await reopenedInCart();
+    await expectRefusedUnchanged(() => reopen(order.id), 'open_in_cart');
+    await db.pos_orders.insert({ ...order, id: uuidv7(), saleId: order.id, commandId: uuidv7() });
+    expect(till.result.current).toMatchObject({ order: { id: order.id }, stage: { kind: 'cart' } });
+    await expectRefusedUnchanged(() => reopen(order.id), 'already_replaced');
+  });
 });

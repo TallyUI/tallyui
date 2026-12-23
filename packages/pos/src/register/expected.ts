@@ -11,44 +11,57 @@
  */
 import { type CommandError, legMethodId } from '@tallyui/core';
 import { parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
+import { draftWithoutStoredPayments, ownDraftPayments, ownPayments, withoutStoredPayments } from '../order/own-payments';
 import type { CashRounding, Payment } from '../order/types';
 import { sentPayments } from '../pos-order/pay-back';
 import { drawerCountedPayments, paymentsToCheck, zCountedPayments } from '../pos-order/till-payments';
-import type { PosOrder, PosOrderStoreSettlement } from '../pos-order/types';
+import type { PosOrder, PosOrderPayment, PosOrderStoreSettlement } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
 import type { PageRefundRow } from './page-refunds';
 
 /**
  * One sale counts once (U3 (a), Front desk 2026-12-16): its stored order first, then the live sale, then its draft.
  * The sale id joins them: a stored order's `saleId`, the live sale's id and a draft document's `id`. Only stored orders
- * bound to `sessionId` with a string `saleId` take precedence. A draft or a live sale without an id counts as before.
+ * bound to `sessionId` with a string `saleId` take precedence, and only over a sale without a payment of its own (`ownPayments`):
+ * a copy that took money the stored orders do not hold counts, without the payments they do hold and those payments' cash roundings. An order given without `payments` always takes precedence.
+ * A draft or a live sale without an id counts as before.
  * Per the 16 Dec ruling, a parked sale in another currency stays off the session's tender sums.
  */
 export function countEachSaleOnce<D extends { id?: string; data?: unknown }>(input: {
   sessionId: string;
   currency?: string;
-  orders: readonly Pick<PosOrder, 'saleId' | 'sessionId'>[];
+  orders: readonly (Pick<PosOrder, 'saleId' | 'sessionId'> & Partial<Pick<PosOrder, 'payments'>>)[];
   drafts: readonly D[];
   liveSaleId?: string;
   liveLegs: readonly Payment[];
   liveRoundings: readonly CashRounding[];
 }): { drafts: D[]; otherCurrencyDrafts: D[]; liveLegs: Payment[]; liveRoundings: CashRounding[] } {
-  const stored = new Set<string>();
-  for (const order of input.orders) {
-    if (order.sessionId === input.sessionId && typeof order.saleId === 'string') stored.add(order.saleId);
+  // By sale id, the payments its stored orders hold; null when one came without them.
+  const stored = new Map<string, PosOrderPayment[] | null>();
+  for (const { sessionId, saleId, payments } of input.orders) {
+    if (sessionId !== input.sessionId || typeof saleId !== 'string') continue;
+    const held = stored.get(saleId);
+    stored.set(saleId, payments && held !== null ? [...held ?? [], ...payments] : null);
   }
-  const storedLive = typeof input.liveSaleId === 'string' && stored.has(input.liveSaleId);
+  const heldFor = (saleId: string | undefined) => typeof saleId === 'string' ? stored.get(saleId) : undefined;
+  const countedByOrder = (saleId: string | undefined, own: (held: PosOrderPayment[]) => Payment[]) => {
+    const held = heldFor(saleId);
+    return held === null || (held !== undefined && !own(held).length);
+  };
+  const storedLive = countedByOrder(input.liveSaleId, (held) => ownPayments(input.liveLegs, held));
+  const liveLegs = storedLive ? [] : withoutStoredPayments(input.liveLegs, heldFor(input.liveSaleId) ?? []);
+  const leftOut = new Set(input.liveLegs.filter((leg) => !liveLegs.includes(leg)).map((leg) => leg.id));
   const currency = typeof input.currency === 'string' && input.currency.toUpperCase();
   const drafts: D[] = [], otherCurrencyDrafts: D[] = [];
-  for (const draft of input.drafts) {
-    if (typeof draft.id === 'string' && (stored.has(draft.id) || draft.id === input.liveSaleId)) continue;
+  for (const row of input.drafts) {
+    if (typeof row.id === 'string' && (row.id === input.liveSaleId || countedByOrder(row.id, (held) => ownDraftPayments(row.data, held)))) continue;
+    const held = heldFor(row.id), draft = held ? draftWithoutStoredPayments(row, held) : row;
     const draftCurrency = currency && parkedCurrency(draft.data);
     (draftCurrency && draftCurrency.toUpperCase() !== currency ? otherCurrencyDrafts : drafts).push(draft);
   }
   return {
-    drafts, otherCurrencyDrafts,
-    liveLegs: storedLive ? [] : [...input.liveLegs],
-    liveRoundings: storedLive ? [] : [...input.liveRoundings],
+    drafts, otherCurrencyDrafts, liveLegs,
+    liveRoundings: storedLive ? [] : input.liveRoundings.filter((entry) => !leftOut.has(entry.paymentId)),
   };
 }
 

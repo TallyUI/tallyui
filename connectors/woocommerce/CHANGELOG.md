@@ -1,5 +1,16 @@
 # @tallyui/connector-woocommerce
 
+## 6.54.0
+
+### Minor Changes
+
+- 66abcdb: Add a WooCommerce refund builder and transport that require WCPOS Pro. The transport reads the store before resending a refund and recognises its own refund by its key. When a payment provider could have paid a refund the store does not show, the refund stays unknown and is never sent again.
+
+### Patch Changes
+
+- 79602b0: After a lost answer, a WooCommerce refund with another till's key no longer counts as a possible copy of this one. A refund without a key still does.
+  - @tallyui/core@6.54.0
+
 ## 6.53.0
 
 ### Minor Changes
