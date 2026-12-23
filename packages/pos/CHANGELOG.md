@@ -1,5 +1,60 @@
 # @tallyui/pos
 
+## 6.53.0
+
+### Minor Changes
+
+- 08d80a3: Discounted cart lines now show the original total struck through above the amount due. Turn off On Sale under Total to hide it. You can now import `CartChargeLine` to show fees and shipping on a read-only bill.
+- 5de43fa: `useRegisterSession` now returns `lastCountHeldCashMinor`, the cash still held from sales left out of the last closure. When no opening float is configured, `OpenRegisterCard` deducts that cash from the last count so it no longer shows or stores a false opening variance.
+
+  `openSession` takes an optional `lastCountHeldCashMinor`: the amount the expected float was worked out with. If it no longer matches the till's records, `openSession` stores nothing and throws `RegisterHeldCashChangedError`, and the card asks for a recount. Callers that leave it out are not checked.
+
+- 5b305b0: The order outbox flags a pushed sale as stuck after 15 minutes of waiting for payment settlement, excluding offline gaps. Its entry includes the latest reason and the store order number when known.
+- be0b383: A cash payment on a receipt now prints the amount paid, then Tendered and Change under it, on the first print and on reprints; change prints once. This covers the `Receipt` component, the built-in thermal and HTML templates and plain ESC/POS receipts.
+
+  `ReceiptData.payments[]` gains an optional `tender` (`paidMinor`, `tenderedMinor`, `changeMinor`), and the template data gains `tender` on each payment and `changeInLegs`. Existing fields keep their values, so a host's own template prints as before. New export: `changeLeftMinor`.
+
+- 60b7462: Built-in receipts now show the regular unit price and line savings on sale items, plus Total saved when known and positive, on first prints and reprints.
+
+  The new optional fields are `ReceiptLineItem.savings` (`regularUnitPriceMinor`, `savedMinor`), `ReceiptData.totals.totalSavedMinor`, `ReceiptTemplateLine.savings` (`regularPrice`, `saved`) and `ReceiptTemplateData.totalSaved`. A host's own template prints as before.
+
+  A WCPOS-style receipt no longer fails when a line sold in a decimal quantity comes to a fraction of a cent.
+
+- a24e9a8: Built-in thermal templates and plain ESC/POS receipts now print each item's SKU when present. Host templates can use `{{sku}}` inside `{{#lines}}`.
+- ba71f65: The till can record a refund that went back only in part. Only the amount returned lowers the expected drawer balance. The rest appears as "Refunds owed" on the Z and in the live drawer view. No connector sends `owed` yet.
+
+  With a transport that provides `readRefund`, a refund now stays pending when the returned and owed amounts in a send's answer add up to a different total than the till asked for.
+
+- 2d0f44e: A connector must send `pageMethods` for every payment it refunds from the store's own payment page. For each refund key other than `cash` that the till cannot match exactly to a local page payment, it uses this field to put card refunds on the gateway's own Z line and cash refunds against drawer cash. Without the field, the till matches payments as before.
+
+  The Z report also corrects the tax of a refund that is part page payment and part the store's own payment, whether or not the store sends the field: it counts only the tax on the part the till counts, where it counted the whole refund's tax.
+
+- 8168f22: WCPOS-style receipt templates now get the cash applied to the sale in `amount` and the sum of applied payments in `paid_total`. Cash payments now include `tendered` and `change` on the first print too.
+- 33c57d5: The X report and the hand-over slip can print the same line per payment method as the Z would if the session closed at that moment, including money paid on the store's payment page. `useRegisterSession` returns `paymentMethods` in minor units. Pass it to `createClosureContext` for an X report and to `handoverSlip`. A blind hand-over slip carries no payment lines. Leave `paymentMethods` out of an X report printed for a blind cashier. A page payment by card that is not yet booked to the open session is on the Z, which books it first, but not on these lines.
+
+### Patch Changes
+
+- 42fa05f: Reprinted receipts now show your store’s name for cash on delivery while the till still counts the payment as cash.
+- 645caa1: Fix a freeze when printing receipts on ESC/POS printers set to one or two characters per line.
+- bf60e1a: If the store repeatedly asks for sign-in while recording payments on an order it already has, the till now prompts the cashier to sign in again. The sale stays pending and the till keeps trying to record the payments. A refused `pay` outcome can carry `signIn: true` when the store refused the login and not the order.
+
+  A 403 on such a payment never counts as proof that the login works, whatever its code, so it never takes the sign-in prompt down. `pay` outcomes carry `forbidden: true` for it.
+
+- e8971fc: If the cashier's access token takes longer than 15 seconds to load, the till reports that it is offline and lets the cashier try opening the pay link again.
+- 882fa6d: An outbox flush or restart now takes effect even while the previous send is finishing. A stopped outbox no longer raises the sign-in prompt. The prompt clears when the store records the last waiting sale.
+- f2d1f8d: The Z report now adds together late refund amounts that share a payment method. Zero amounts refunded through the store's payment page no longer create empty lines on the Z report or in the live drawer.
+- c62eb37: A percent share that settles a rounded cash rest is taken as the rounded amount due: the tender pane, the stored payment and the receipt no longer show cash handed over and change that never changed hands. `tenderRounding` accepts `share: true` for an entry that is a share of the rest.
+- 7fe1502: `PrinterForm` now requires a `PortalHost` in the app for its Printer Language, Receipt Language, Paper Width and Drawer Connector selects. Paper Width offers 32, 42, 48 or 64 characters per line and a Custom option. A 64-column printer now matches 80 mm thermal templates.
+- 2e0ce36: WCPOS-style receipts show the unit price on returns and exclude returned lines from sale savings. Savings now account for custom items, stored discounts and tax rounding.
+- Updated dependencies [42fa05f]
+- Updated dependencies [3755539]
+- Updated dependencies [bf60e1a]
+- Updated dependencies [ba71f65]
+- Updated dependencies [047b72b]
+- Updated dependencies [2d0f44e]
+- Updated dependencies [c27116b]
+  - @tallyui/core@6.53.0
+
 ## 6.52.0
 
 ### Minor Changes

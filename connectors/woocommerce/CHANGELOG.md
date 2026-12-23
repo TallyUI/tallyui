@@ -1,5 +1,27 @@
 # @tallyui/connector-woocommerce
 
+## 6.53.0
+
+### Minor Changes
+
+- 99cf00d: `productEdit` can now change a product's or variation's stock count and turn stock management on or off. Counts need WCPOS 2.0.8 or later, where a sale made during the edit is kept; the stock management switch needs 2.0.4. A variation that uses its parent's stock shows no count of its own. If stock management is off for the whole store, turning it on for a product is refused with a message. Variable products offer stock but no price.
+
+### Patch Changes
+
+- 42fa05f: Reprinted receipts now show your store’s name for cash on delivery while the till still counts the payment as cash.
+- bf60e1a: If the store repeatedly asks for sign-in while recording payments on an order it already has, the till now prompts the cashier to sign in again. The sale stays pending and the till keeps trying to record the payments. A refused `pay` outcome can carry `signIn: true` when the store refused the login and not the order.
+
+  A 403 on such a payment never counts as proof that the login works, whatever its code, so it never takes the sign-in prompt down. `pay` outcomes carry `forbidden: true` for it.
+
+- Updated dependencies [42fa05f]
+- Updated dependencies [3755539]
+- Updated dependencies [bf60e1a]
+- Updated dependencies [ba71f65]
+- Updated dependencies [047b72b]
+- Updated dependencies [2d0f44e]
+- Updated dependencies [c27116b]
+  - @tallyui/core@6.53.0
+
 ## 6.52.0
 
 ### Minor Changes
