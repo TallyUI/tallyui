@@ -7,7 +7,7 @@ import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { addressPersonName, saleAddresses } from './sale-addresses';
 import { isTakenAt } from './taken-at';
-import type { CashRounding, CashRoundingPart, Order, Payment } from './types';
+import type { CashRounding, CashRoundingPart, LineItem, Order, Payment } from './types';
 
 /** Apps create their drafts collection with this schema. */
 export const orderDraftSchema: RxJsonSchema<{
@@ -307,8 +307,9 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
   for (const entry of rounding) builder.addCashRounding(entry);
 
   // Restore line items and their discounts
+  const rederives = (line: LineItem) => line.taxFromClass === true && !options.keepTaxRates;
+  const onParkedRates = (line: LineItem) => !rederives(line) && taxContext.rounding?.granularity !== 'woocommerce';
   for (const line of saved.lineItems) {
-    const rederive = line.taxFromClass === true && !options.keepTaxRates;
     const lineId = builder.addLine({
       id: line.id,
       productId: line.productId,
@@ -318,7 +319,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       ...(line.virtual ? { virtual: line.virtual } : {}),
       ...(line.downloadable ? { downloadable: line.downloadable } : {}),
       taxStatus: line.taxStatus,
-      ...(rederive || taxContext.rounding?.granularity === 'woocommerce' ? { taxClass: line.taxClass } : {}),
+      ...(onParkedRates(line) ? {} : { taxClass: line.taxClass }),
       variantId: line.variantId,
       ...(line.stockPoolId !== undefined ? { stockPoolId: line.stockPoolId } : {}),
       ...(line.unavailable !== undefined ? { unavailable: line.unavailable } : {}),
@@ -330,7 +331,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       unitPrice: { amount: line.unitPriceMinor, currency, taxInclusive: line.taxInclusive },
       ...(line.regularUnitPriceMinor !== undefined ? { regularUnitPriceMinor: line.regularUnitPriceMinor } : {}),
       quantity: line.quantity,
-      ...(rederive ? {} : { taxRates: line.taxLines.map(({ code, ratePpm }) => ({ code, ratePpm })) }),
+      ...(rederives(line) ? {} : { taxRates: line.taxLines.map(({ code, ratePpm }) => ({ code, ratePpm })) }),
     });
     if (line.catalogueSku !== undefined) builder.updateLine(lineId, { sku: line.sku });
     for (const discount of line.discounts) {
@@ -362,10 +363,15 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
   // Coupons are re-applied by the sale with fresh coupon data (ADR-077 d3), except carried coupons and keepCoupons below.
   if (saved.coupons?.some((c) => c.carried) && !saved.coupons.every((c) => c.carried)) throw new Error('restoreOrderDraft: a draft cannot mix carried and redeemable coupons');
   if (saved.coupons?.length && saved.coupons.every((coupon) => coupon.carried)) {
+    // A line on its parked rates is rebuilt without its class or a mapped rate code: that is the restore's doing, not a
+    // change to the sale, so the basis reads those two fields from the rebuilt line (#3184).
+    const rebuilt = new Map(builder.getSnapshot().lineItems.map((li) => [li.id, li]));
+    const basis = couponPricingBasis({ ...saved, lineItems: saved.lineItems.map((li) => onParkedRates(li)
+      ? { ...li, taxClass: rebuilt.get(li.id)!.taxClass, taxLines: rebuilt.get(li.id)!.taxLines } : li) });
     builder.setCoupons(saved.coupons.map((c) => c.code), { kind: 'store-priced', carried: true,
       priced: new Map(saved.coupons.map((c) => [c.code, { couponId: c.couponId,
         lines: (c.lines ?? []).filter((l) => l.amountMinor !== undefined).map(({ lineId, amountMinor }) => ({ lineId, amountMinor: amountMinor! })) }])),
-      basis: saved.couponPricesStale ? '' : couponPricingBasis(saved) });
+      basis: saved.couponPricesStale ? '' : basis });
     return builder;
   }
   // Kept only with a display row per coupon; a draft parked stale keeps its figures but stays stale (basis '' never matches).

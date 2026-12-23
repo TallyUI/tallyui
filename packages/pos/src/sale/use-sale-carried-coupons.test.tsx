@@ -16,7 +16,7 @@ const currency = 'EUR', code = 'refused-save';
 const taxProps = { pricesIncludeTax: true, ratesPpm: { default: 190000 } };
 const taxContext = createTaxContext(taxProps);
 type SaleOptions = NonNullable<Parameters<typeof useSale>[1]>;
-function draft(options: { taxClass?: string; unpaid?: boolean } = {}): Order {
+function draft(options: { taxClass?: string; unpaid?: boolean; paidMinor?: number } = {}): Order {
   const builder = createOrderBuilder({ currency, taxContext });
   const first = builder.addLine({ productId: 'p1', variantId: 'v1', name: 'Inclusive', taxClass: options.taxClass,
     unitPrice: { amount: 1190, currency, taxInclusive: true } });
@@ -24,7 +24,7 @@ function draft(options: { taxClass?: string; unpaid?: boolean } = {}): Order {
     unitPrice: { amount: 500, currency, taxInclusive: false } });
   builder.setCoupons([code], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
     priced: new Map([[code, { couponId: 'promo_1', lines: [{ lineId: first, amountMinor: 100 }, { lineId: second, amountMinor: 50 }] }]]) });
-  if (!options.unpaid) builder.addPayment({ method: 'cash', status: 'captured', amountMinor: builder.getSnapshot().totalMinor });
+  if (!options.unpaid) builder.addPayment({ method: 'cash', status: 'captured', amountMinor: options.paidMinor ?? builder.getSnapshot().totalMinor });
   return builder.getSnapshot();
 }
 const figures = ({ subtotalMinor, discountMinor, taxMinor, totalMinor, display, coupons }: Order) =>
@@ -129,6 +129,43 @@ describe('useSale carried coupons', () => {
       }
       unmount();
     }
+  });
+
+  // TallyUI#3184: a paid line restores from its parked rates without its class, which is not a change to the sale.
+  function classDraft(paidMinor?: number) {
+    const saved = draft({ taxClass: 'standard', paidMinor });
+    expect(saved.lineItems[0].taxClass).toBe('standard');
+    expect(saved.couponPricesStale).toBeUndefined();
+    return saved;
+  }
+
+  it('U7: a part-paid carried sale with a class line resumes and takes the next tender', async () => {
+    const { result, saved } = await resume(classDraft(500));
+    expect(result.current.order.couponPricesStale).toBeUndefined();
+    expect(figures(result.current.order)).toEqual(figures(saved));
+    await act(async () => { await result.current.startTender('cash'); });
+    expect(result.current.error).toBeNull();
+    expect(result.current.stage.kind).toBe('tender');
+  });
+
+  it('U8: a fully paid carried sale with a class line resumes and completes', async () => {
+    const { result, saved, onSaleCompleted } = await resume(classDraft());
+    await act(async () => { await result.current.complete(); });
+    expect(result.current.error).toBeNull();
+    expect(result.current.stage.kind).toBe('receipt');
+    expect(onSaleCompleted).toHaveBeenCalledTimes(1);
+    const stored = (await db.pos_orders.find().exec())[0].toJSON() as PosOrder;
+    expect(stored.totalMinor).toBe(saved.totalMinor);
+  });
+
+  it('U9: a part-paid carried sale with a class line parked and resumed again is still not stale', async () => {
+    const { result, saved } = await resume(classDraft(500));
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    const parked: Order = JSON.parse((await db.pos_drafts.findOne(saved.id).exec())!.toJSON().data);
+    expect(parked.couponPricesStale).toBeUndefined();
+    await act(async () => { expect(await result.current.resume(saved.id)).toBeNull(); });
+    expect(result.current.order.couponPricesStale).toBeUndefined();
+    expect(figures(result.current.order)).toEqual(figures(saved));
   });
 
   it('retax keeps carried coupons and marks them stale even when the new context has the same rates', async () => {

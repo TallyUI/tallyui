@@ -4,7 +4,8 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { finalizeOrder } from '../pos-order/finalize';
-import type { TaxContext } from '../tax/types';
+import { capturedMinor } from '../tender/payment-legs';
+import type { TaxContext, WooRate } from '../tax/types';
 import { couponPricingBasis, createOrderBuilder } from './order-builder';
 import { orderDraftSchema, restoreOrderDraft, writeOrderDraft } from './order-drafts';
 import type { Order } from './types';
@@ -81,5 +82,119 @@ describe('carried coupon drafts', () => {
     expect(restored.couponPricesStale).toBe(true);
     expect(() => finalizeOrder(restored, { capabilities: { orderCreate: 12 } }))
       .toThrow("finalize: the coupons' prices are out of date; price the coupons again before finalizing");
+  });
+});
+
+// TallyUI#3184: a line rebuilt from its parked rates loses its class; that alone never makes the carried amounts stale.
+describe('carried coupon drafts with a named tax class (#3184)', () => {
+  type Line = Partial<Parameters<ReturnType<typeof createOrderBuilder>['addLine']>[0]>;
+  const net = (ratePpm = 190000, extra: Partial<TaxContext> = {}): TaxContext => ({ pricesIncludeTax: false,
+    getTaxRatePpm: (taxClass) => taxClass === 'standard' ? ratePpm : 70000, ...extra });
+  const woo = (rate = '19.0000'): TaxContext => ({ pricesIncludeTax: false,
+    rounding: { granularity: 'woocommerce', roundAtSubtotal: false },
+    getTaxRatePpm: () => { throw new Error('WooCommerce must use the rate list'); },
+    getTaxRates: (taxClass) => taxClass === 'standard'
+      ? [{ id: 1, code: 'rate-1', label: 'Rate 1', rate, priority: 1, compound: false, shipping: true } satisfies WooRate] : [] });
+
+  /** A class line of 1000 and a plain line of 500 with 100 and 50 carried off them, parked through JSON. */
+  function parked(context: TaxContext, captured: 'none' | 'part' | 'all', line: Line = {}, exempt = false): Order {
+    const builder = createOrderBuilder({ currency, taxContext: context });
+    const first = builder.addLine({ productId: 'p1', name: 'Tea', taxClass: 'standard', unitPrice: { amount: 1000, currency }, ...line });
+    const second = builder.addLine({ productId: 'p2', name: 'Cup', unitPrice: { amount: 500, currency } });
+    builder.setCoupons([code], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
+      priced: new Map([[code, { couponId: 'promo_1', lines: [{ lineId: first, amountMinor: 100 }, { lineId: second, amountMinor: 50 }] }]]) });
+    if (exempt) builder.setTaxExempt(true);
+    if (captured !== 'none') builder.addPayment({ method: 'cash', status: 'captured',
+      amountMinor: captured === 'all' ? builder.getSnapshot().totalMinor : 400 });
+    const saved = JSON.parse(JSON.stringify(builder.getSnapshot())) as Order;
+    expect(saved.couponPricesStale).toBeUndefined();
+    expect((saved.exemptedFrom ?? saved).lineItems[0].taxClass).toBe('standard');
+    return saved;
+  }
+  /** Restores as useSale and OrderManager do: captured money keeps the parked rates. */
+  const restore = (saved: Order, context: TaxContext) =>
+    restoreOrderDraft(saved, { currency, taxContext: context, keepTaxRates: capturedMinor(saved.payments) !== 0 });
+  const totals = ({ subtotalMinor, discountMinor, taxMinor, totalMinor, display, coupons }: Order) => ({ subtotalMinor, discountMinor,
+    taxMinor, totalMinor, coupons, shown: [display.subtotalMinor, display.discountMinor, display.taxMinor, display.totalMinor] });
+  function expectSame(restored: Order, saved: Order) {
+    expect(totals(restored)).toEqual(totals(saved));
+    expect(restored.couponPricesStale).toBeUndefined();
+  }
+
+  it.each(['part', 'all'] as const)('B1/B2: a class line with captured money (%s) is not stale and finalizes', (captured) => {
+    const saved = parked(net(), captured);
+    const builder = restore(saved, net());
+    expectSame(builder.getSnapshot(), saved);
+    const { balanceDueMinor } = builder.getSnapshot();
+    expect(balanceDueMinor > 0).toBe(captured === 'part');
+    if (balanceDueMinor) builder.addPayment({ method: 'cash', status: 'captured', amountMinor: balanceDueMinor });
+    expect(finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 12 } }).totalMinor).toBe(saved.totalMinor);
+  });
+
+  it('B3: a part-paid class line keeps its parked rate when the rate changed, so it is not stale', () => {
+    const saved = parked(net(), 'part');
+    const restored = restore(saved, net(200000)).getSnapshot();
+    expect(restored.lineItems[0].taxLines[0].ratePpm).toBe(190000);
+    expectSame(restored, saved);
+  });
+
+  it('B4: a part-paid untaxed class line that loses its mapped rate code is not stale', () => {
+    const context = net(190000, { getTaxRateCode: (taxClass) => taxClass === 'standard' ? 'STD' : undefined });
+    const saved = parked(context, 'part', { taxStatus: 'none' });
+    expect(saved.lineItems[0].taxLines).toEqual([{ code: 'STD', ratePpm: 0, taxMicros: '0' }]);
+    expectSame(restore(saved, context).getSnapshot(), saved);
+  });
+
+  it('B5: a part-paid custom class line is not stale', () => {
+    const saved = parked(net(), 'part', { custom: true });
+    expectSame(restore(saved, net()).getSnapshot(), saved);
+  });
+
+  it('B6: an unpaid class line on the same rate is not stale', () => {
+    const saved = parked(net(), 'none');
+    expectSame(restore(saved, net()).getSnapshot(), saved);
+  });
+
+  it('B7: an unpaid class line on a changed rate is stale', () => {
+    const restored = restore(parked(net(), 'none'), net(200000)).getSnapshot();
+    expect(restored.lineItems[0].taxLines[0].ratePpm).toBe(200000);
+    expect(restored.couponPricesStale).toBe(true);
+  });
+
+  it('B8: an unpaid custom line with given rates and a class is not stale', () => {
+    const saved = parked(net(), 'none', { custom: true, taxRates: [{ code: 'GIVEN', ratePpm: 190000 }] });
+    expect(saved.lineItems[0].taxFromClass).toBeUndefined();
+    expectSame(restore(saved, net()).getSnapshot(), saved);
+  });
+
+  it('B9: a part-paid class draft parked stale stays stale', () => {
+    const saved = { ...parked(net(), 'part'), couponPricesStale: true as const };
+    expect(restore(saved, net()).getSnapshot().couponPricesStale).toBe(true);
+  });
+
+  it('B10: a part-paid tax-exempt sale with a class line is not stale', () => {
+    const saved = parked(net(), 'part', {}, true);
+    expect(saved.taxExempt).toBe(true);
+    const restored = restore(saved, net()).getSnapshot();
+    expectSame(restored, saved);
+    expectSame(restored.exemptedFrom!, saved.exemptedFrom!);
+  });
+
+  it('B11: a part-paid woo class line on the same rate is not stale', () => {
+    const saved = parked(woo(), 'part');
+    expectSame(restore(saved, woo()).getSnapshot(), saved);
+  });
+
+  it('B12: an unpaid woo class line on a changed rate is stale', () => {
+    const restored = restore(parked(woo(), 'none'), woo('20.0000')).getSnapshot();
+    expect(restored.lineItems[0].taxLines[0].ratePpm).toBe(200000);
+    expect(restored.couponPricesStale).toBe(true);
+  });
+
+  it('B13: a quantity edit after a part-paid restore makes the carried amounts stale', () => {
+    const builder = restore(parked(net(), 'part'), net());
+    expect(builder.getSnapshot().couponPricesStale).toBeUndefined();
+    builder.updateQuantity(builder.getSnapshot().lineItems[0].id, 2);
+    expect(builder.getSnapshot().couponPricesStale).toBe(true);
   });
 });
