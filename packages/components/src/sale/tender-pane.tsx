@@ -420,6 +420,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const entries = remainderEntriesMinor(order);
   const pickTarget = partPick ? roundedPickTarget(target, pickRounding, entries) : target;
   const entry = state.entryDirty && !untouchedCash ? state.entryMinor : pickTarget;
+  // Digits that did not fit: the entry is worth 0 and nothing can be taken, a rest that rounds to nothing included.
+  const entryRefused = state.entryRefused === true;
   const wholeDueMinor = tenderRounding(state, balance, method, entries).roundedDueMinor;
   // A rest that rounds to nothing takes no cash: the amount line keeps the share.
   const shareFigures = (minor: number) => tenderRounding({ entryMinor: minor, entryDirty: minor !== balance, share: wholeDueMinor > 0 }, balance, rounds ? method : null, entries);
@@ -427,7 +429,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // Promotion: a carried pick at the whole-settle due is taken as that settle (addTender), so it meets the settle's 16-entry cap.
   const promoted = partPick && pickRounding !== null && pickTarget === wholeDueMinor;
   // "Rounded from": a pick's own goods when its amount differs from them; a settle's balance.
-  const roundedFrom = promoted ? (pickTarget !== balance ? balance : null) : partPick ? (pickTarget !== target ? target : null) : figures.roundingMinor !== 0 ? balance : null;
+  const roundedFrom = entryRefused ? null : promoted ? (pickTarget !== balance ? balance : null) : partPick ? (pickTarget !== target ? target : null) : figures.roundingMinor !== 0 ? balance : null;
   const cashNotPayable = rounds && pick === null && method !== null && wireMethodOf(method) === 'cash' && method.capture.mode === 'manual' && method.defaults.rounding
     && figures.roundingMinor === 0 && figures.appliedMinor < figures.roundedDueMinor
     ? nearestPayableCash(figures.entryMinor, method.defaults.rounding.incrementMinor) : null;
@@ -457,7 +459,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const noChange = !partPick && method !== null && !givesChange && figures.entryMinor > balance;
   // Take records only dueNow here (pos caps the leg), so the hint names it without blocking.
   const capped = !partPick && method !== null && !givesChange && dueNow > 0 && figures.entryMinor > dueNow;
-  const cannotTake = (figures.appliedMinor <= 0 && !zeroDue) || (partPick && pickTarget === 0) || noChange || pickRefused || cashNotPayable !== null || cashWaits || pickLimit || settleLimit || (!partPick && balance - inMotionMinor(order.payments) <= 0) || percentStale || (percent && share === 0);
+  const cannotTake = entryRefused || (figures.appliedMinor <= 0 && !zeroDue) || (partPick && pickTarget === 0) || noChange || pickRefused || cashNotPayable !== null || cashWaits || pickLimit || settleLimit || (!partPick && balance - inMotionMinor(order.payments) <= 0) || percentStale || (percent && share === 0);
   const changeLeads = !cannotTake && entryChange > 0;
   // v2 tender-pane.tsx:405-410: the caption names the balance only when it differs from the figure shown.
   const balanceInCaption = balance === 0 || figures.entryMinor !== balance;
@@ -493,7 +495,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const [prefill] = unstamped;
   // startTender('external')'s one unstamped card leg for the rest, beside any kept taken or voided legs: its reference is edited in place.
   const cardReference = unstamped.length === 1 && prefill.method === 'external' && legStatus(prefill) === 'captured' && balance === 0;
-  const hint = cashNotPayable ? (cashNotPayable.belowMinor === 0 ? t('pos_checkout.cash_not_payable_above', { above: money(cashNotPayable.aboveMinor) })
+  const hint = entryRefused ? '' : cashNotPayable ? (cashNotPayable.belowMinor === 0 ? t('pos_checkout.cash_not_payable_above', { above: money(cashNotPayable.aboveMinor) })
     : t('pos_checkout.cash_not_payable', { below: money(cashNotPayable.belowMinor), above: money(cashNotPayable.aboveMinor) }))
     : cashWaits ? t('pos_checkout.cash_waits_for_payment')
     : pickLimit ? t('pos_checkout.cash_pick_limit')
@@ -663,7 +665,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     {held && !ledger ? <Text accessibilityRole="alert" testID="tender-terminal-held" className="text-destructive">{t('pos_checkout.server_leg_unknown')}</Text> : null}
     {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding || sendBlocked}
       onPress={take} {...ignoreHeldEnterProps()} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
-      <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(tenderOf(method).method === 'cash' ? cashMinor : externalMinor(method)), method: method.title })}</Text>
+      <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(entryRefused ? 0 : tenderOf(method).method === 'cash' ? cashMinor : externalMinor(method)), method: method.title })}</Text>
     </Pressable> : null}
   </> : null;
   const completion = alternate ? null : <>
@@ -720,6 +722,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         {roundedFrom !== null ? <Text className="text-sm text-muted-foreground">{t('pos_checkout.rounded_from', { amount: money(roundedFrom) })}</Text> : null}
         <Text testID="tender-entry-hint" className={cn('min-h-6 text-center text-sm', noChange || capped || pickRefused || cashWaits || pickLimit || settleLimit ? 'text-warning-text' : 'text-muted-foreground')}>{hint}</Text>
       </>}
+      {entryRefused ? <Text role="alert" testID="tender-entry-refused" className="text-destructive">{t('tender.entry_too_large')}</Text> : null}
     </View> : null}
 
     {ledger ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} drivers={drivers} legNote={legNote} /> : null}
@@ -743,7 +746,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
                 <Pressable key={tile.id} testID={`tender-method-${tile.id}`} accessibilityRole="button" accessibilityState={{ selected: tile.id === state.methodId }}
                   // react-native-web does not render accessibilityState.selected.
                   disabled={pending} aria-selected={tile.id === state.methodId}
-                  onPress={() => send({ type: 'pick-method', methodId: tile.id, prefillMinor: state.view === 'amount' || state.entryMode === 'percent' ? state.entryMinor : thisPaymentMinor, readerId: null })}
+                  onPress={() => send({ type: 'pick-method', methodId: tile.id, prefillMinor: !entryRefused && (state.view === 'amount' || state.entryMode === 'percent') ? state.entryMinor : thisPaymentMinor, readerId: null })}
                   className={cn('min-h-16 items-center justify-center gap-1 rounded-md border bg-card px-2 py-2', selected ? 'border-primary bg-muted' : 'border-border')}>
                   <Icon size={20} testID={`tender-method-${tile.id}-icon`} />
                   <Text numberOfLines={2} className="text-center font-semibold text-foreground">{tile.title}</Text>

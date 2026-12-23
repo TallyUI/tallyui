@@ -27,7 +27,7 @@ Press + or − to write immediately and keep the panel open. On the web, ArrowUp
 
 Type a whole number, including zero, and press Done or outside the panel to save a changed count and close immediately. On the web, Enter does the same, and so does moving the keyboard focus out of the panel; a key reached with Tab keeps its own Enter. Escape discards the typed number. Steps already sent to the store still count.
 
-A typed count above 9,999,999 is refused whole, which stops most 12- and 13-digit barcodes scanned into the open keypad; a shorter code can still be a number under the limit. Done shows "That number is too large. Nothing was changed." and the next digit starts a new number. On a press outside, the message goes to `onRefused`.
+A typed count above 9,999,999 is refused whole: Done shows "That number is too large. Nothing was changed." and the next digit starts a new number. On a press outside, the message goes to `onRefused`. This stops most 12- and 13-digit barcodes scanned into the open keypad; a shorter code can still be a number under the limit.
 
 Return or resolve `null` from `onCommit` after saving, or return a refusal message. If the latest step fails, the panel restores the stored count and shows an alert. An earlier refusal leaves a later step in place. A thrown error or rejected promise uses the general refusal message. After close, refusals go to `onRefused` for the host to show.
 

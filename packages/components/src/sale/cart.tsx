@@ -14,7 +14,7 @@ import { DiscountChips, DiscountForm } from './discount-form';
 import { PriceForm } from './price-form';
 import { LineRecordEditor } from './line-record-editor';
 import { ChargeForm } from './charge-form';
-import { NUMBER_TOO_LARGE } from './entry-limits';
+import { NUMBER_TOO_LARGE, refusesDigits } from './entry-limits';
 import { LinePopover } from './line-popover';
 import { OrderNoteSheet } from './order-note-sheet';
 import { TenderLedger } from './tender-ledger';
@@ -250,10 +250,10 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       columns={columns} sku={line.sku} imageUrl={line.imageUrl} onSplit={readOnly ? undefined : () => split(line.id)} picking={picker !== undefined}
       quantitySlot={picker ? pickable(line) ? <PickStepper picker={picker} id={line.id} name={line.name} unpaid={unpaid(line)}
         currency={order.currency} /> : undefined : !stilled && lineEditor === 'popover' ? <LinePopover kind="quantity" lineName={line.name} currency={order.currency}
-        // A refused write already shows in the cart's sale.error alert. A number over the limit is never sent, so the line shows it until its quantity is written.
+        // A refused write already shows in the cart's sale.error alert. A number refused for its digits is never sent, so the line shows it until its quantity is written.
         value={line.quantity} onApply={(quantity) => {
           const refused = setQuantity(line.id, quantity);
-          if (refused === null) setPriceError((now) => (now?.lineId === line.id && now.message === NUMBER_TOO_LARGE ? null : now));
+          if (refused === null) setPriceError((now) => (now?.lineId === line.id && refusesDigits(now.message) ? null : now));
           return refused;
         }} commit={lineCommit}
         onCloseRefused={(message) => { if (message === NUMBER_TOO_LARGE) setPriceError({ lineId: line.id, message }); }}
