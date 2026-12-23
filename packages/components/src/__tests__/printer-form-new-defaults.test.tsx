@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { PrinterForm, type PrinterFormProps } from '../settings';
@@ -8,13 +8,18 @@ afterEach(cleanup);
 const setup = (props: Partial<PrinterFormProps> = {}) => {
   const onSave = props.onSave ?? vi.fn(() => null);
   const onCancel = props.onCancel ?? vi.fn();
-  render(<><PrinterForm onSave={onSave} onCancel={onCancel} {...props} /><PortalHost /></>);
-  return { onSave, onCancel };
+  const form = (next: Partial<PrinterFormProps> = {}) => <><PrinterForm onSave={onSave} onCancel={onCancel} {...props} {...next} /><PortalHost /></>;
+  const { rerender } = render(form());
+  return { onSave, onCancel, update: (next: Partial<PrinterFormProps>) => rerender(form(next)) };
 };
 const type = (field: string, value: string) => fireEvent.change(screen.getByTestId(`printer-form-${field}`), { target: { value } });
 const press = (button: string) => fireEvent.click(screen.getByTestId(`printer-form-${button}`));
 const validFields = () => { type('name', '  Bar  '); type('address', ' 10.0.0.5 '); };
 const pressed = (button: string) => screen.getByTestId(`printer-form-${button}`).getAttribute('aria-pressed');
+const typedName = () => (screen.getByTestId('printer-form-name') as HTMLInputElement).value;
+/** Presses a choice and lets the autosave it starts settle. */
+const pressAndSave = async (button: string) => { await act(async () => { press(button); }); };
+const connectionLabels = () => screen.queryAllByTestId(/^printer-form-connection-/).map((item) => item.textContent);
 const vendorLabels = () => screen.getAllByTestId(/^printer-form-vendor-/).map((item) => item.textContent);
 
 describe('PrinterForm new printer defaults', () => {
@@ -120,5 +125,71 @@ describe('PrinterForm new printer defaults', () => {
     press('discover');
     expect(onDiscover).toHaveBeenCalledExactlyOnceWith('bluetooth');
     await screen.findByTestId('printer-form-found-empty');
+  });
+
+  it('D1: keeps the selected Network drawn when the host stops offering it', () => {
+    const { onSave, update } = setup();
+    validFields();
+    update({ connections: ['bluetooth'] });
+    expect(connectionLabels()).toEqual(['Network', 'Bluetooth']);
+    expect(pressed('connection-network')).toBe('true');
+    expect(typedName()).toBe('  Bar  ');
+    press('connection-bluetooth');
+    expect(screen.queryByTestId('printer-form-row-connection')).toBeNull();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ connectionType: 'bluetooth' }));
+  });
+
+  it('D2: keeps the selected Print Dialog drawn when the host stops offering it', () => {
+    const { onSave, update } = setup();
+    press('connection-system');
+    update({ connections: ['network'] });
+    expect(connectionLabels()).toEqual(['Network', 'Print Dialog']);
+    expect(pressed('connection-system')).toBe('true');
+    press('connection-network');
+    validFields();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ connectionType: 'network' }));
+  });
+
+  it('D3: keeps the connection an edited printer opened with after an autosave replaces it', async () => {
+    const printer = { id: 'p1', name: 'Bar', connectionType: 'usb', address: '10.0.0.5' } as const;
+    const { update } = setup({ connections: ['network'], onAutosave: () => null, printer });
+    type('name', 'Front');
+    await pressAndSave('connection-network');
+    update({ printer: { ...printer, connectionType: 'network' } });
+    expect(typedName()).toBe('Front');
+    expect(connectionLabels()).toEqual(['Network', 'USB']);
+    expect(pressed('connection-network')).toBe('true');
+    await pressAndSave('connection-usb');
+    expect(pressed('connection-usb')).toBe('true');
+  });
+
+  it('D4: keeps the make an edited printer opened with after an autosave replaces it', async () => {
+    const printer = { id: 'p1', name: 'Bar', connectionType: 'network', address: '10.0.0.5', vendor: 'generic' } as const;
+    const { update } = setup({ vendors: ['epson', 'star'], onAutosave: () => null, printer });
+    type('name', 'Front');
+    await pressAndSave('vendor-epson');
+    update({ printer: { ...printer, vendor: 'epson' } });
+    expect(typedName()).toBe('Front');
+    expect(vendorLabels()).toEqual(['Epson', 'Star', 'Generic']);
+    expect(pressed('vendor-epson')).toBe('true');
+    await pressAndSave('vendor-generic');
+    expect(pressed('vendor-generic')).toBe('true');
+  });
+
+  it('D5: keeps Generic drawn for an edited printer with no stored make', () => {
+    setup({ vendors: ['epson', 'star'], printer: { id: 'p1', name: 'Bar', connectionType: 'network' } });
+    press('vendor-epson');
+    expect(pressed('vendor-epson')).toBe('true');
+    expect(vendorLabels()).toEqual(['Epson', 'Star', 'Generic']);
+  });
+
+  it('D6: hides Connection and saves network when the host offers no connection', () => {
+    const { onSave } = setup({ connections: [] });
+    expect(screen.queryByTestId('printer-form-row-connection')).toBeNull();
+    validFields();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ connectionType: 'network' }));
   });
 });

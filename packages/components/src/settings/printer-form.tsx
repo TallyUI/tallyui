@@ -79,9 +79,11 @@ export interface PrinterFormProps {
   onOpenDrawer?: (draft: PrinterFormDraft) => void;
   /** The host is opening the drawer: Open drawer is disabled and shows a loader. */
   drawerLoading?: boolean;
-  /** Connections offered, drawn as Network, Print Dialog, Bluetooth, USB; an edited printer's own kind is always offered. Default network and system. */
+  /** Connections offered, drawn as Network, Print Dialog, Bluetooth, USB. Default network and system. The one in use is always offered,
+   * as is the one an edited printer opened with. The Connection row is left out when there is only one to offer. */
   connections?: readonly PrinterConnection[];
-  /** Makes offered in Epson, Star, Generic order, plus the edited and selected makes. Defaults to all three. */
+  /** Makes offered, drawn as Epson, Star, Generic. Defaults to all three. The one in use is always offered,
+   * as is the one an edited printer opened with. */
   vendors?: readonly NonNullable<PrinterProfile['vendor']>[];
   /** Starting make for a new printer. Defaults to Generic when offered, otherwise the first make drawn. */
   initialVendor?: NonNullable<PrinterProfile['vendor']>;
@@ -108,9 +110,13 @@ function PrinterFormFields({
   connections = DEFAULT_CONNECTIONS, vendors, initialVendor, initialIsDefault = false, onDiscover, webEndpoint, layout = 'inline', className,
 }: PrinterFormProps): JSX.Element {
   const t = useT();
-  const offered = CONNECTION_LABELS.filter(([kind]) => connections.includes(kind) || printer?.connectionType === kind);
+  /** What an edited printer had when the form opened; it stays offered after an autosave changes the prop. */
+  const [opened] = useState(printer && { connectionType: printer.connectionType, vendor: printer.vendor ?? 'generic' });
   const [name, setName] = useState(printer?.name ?? '');
-  const [connectionType, setConnectionType] = useState<PrinterConnection>(printer?.connectionType ?? offered[0]?.[0] ?? 'network');
+  const [connectionType, setConnectionType] = useState<PrinterConnection>(
+    printer?.connectionType ?? CONNECTION_LABELS.find(([kind]) => connections.includes(kind))?.[0] ?? 'network');
+  const offered = CONNECTION_LABELS.filter(([kind]) =>
+    [...connections, printer?.connectionType, opened?.connectionType, connectionType].includes(kind));
   /** The kind on screen now, read when a search settles so a result for an earlier kind is dropped. */
   const shownKind = useRef(connectionType);
   const [found, setFound] = useState<readonly DiscoveredPrinter[] | null>(null);
@@ -123,7 +129,7 @@ function PrinterFormFields({
     return VENDOR_LABELS.find(([make]) => vendors.includes(make))?.[0] ?? 'generic';
   });
   const offeredVendors = VENDOR_LABELS.filter(([make]) =>
-    !vendors || vendors.includes(make) || printer?.vendor === make || vendor === make);
+    !vendors || [...vendors, printer?.vendor, opened?.vendor, vendor].includes(make));
   const [address, setAddress] = useState(printer?.address ?? '');
   const [port, setPort] = useState(String(printer?.port ?? 9100));
   const [language, setLanguage] = useState(printer?.language ?? 'esc-pos');

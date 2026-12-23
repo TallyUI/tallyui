@@ -52,7 +52,7 @@ Each row has a label in a 128 px column on the left and controls filling the res
 
 | Prop | Type | Description |
 | --- | --- | --- |
-| `printer` | `PrinterProfile` | Optional profile to edit; absent starts a new printer on the first connection drawn. |
+| `printer` | `PrinterProfile` | Optional profile to edit; absent starts a new printer on the first connection offered. |
 | `onSave` | `(draft: PrinterFormDraft) => string \| null \| Promise<string \| null>` | Saves the validated draft; a string is shown inline as a refusal. |
 | `onAutosave` | `(draft: PrinterFormDraft) => string \| null \| Promise<string \| null>` | Optional. Saves each valid edit to an existing printer. |
 | `onCancel` | `() => void` | Called by Cancel or, with autosave, by Close after pending writes finish. |
@@ -60,8 +60,8 @@ Each row has a label in a 128 px column on the left and controls filling the res
 | `testLoading` | `boolean` | Disables Test Print and shows a loader while the host runs a test print. Defaults to `false`. |
 | `onOpenDrawer` | `(draft: PrinterFormDraft) => void` | Optional; shows Open drawer before Test Print and receives the validated current draft, so the host can open the cash drawer once without printing. Shown whether or not Open Cash Drawer is on, and hidden for Print Dialog, which cannot fire a drawer (as `canOpenDrawer` in `@tallyui/pos`). |
 | `drawerLoading` | `boolean` | Disables Open drawer and shows a loader while the host opens the drawer. Defaults to `false`. |
-| `connections` | `readonly PrinterConnection[]` | Optional connections to offer, drawn as Network, Print Dialog, Bluetooth, USB; default `['network', 'system']`. An edited printer's own connection is always offered. The form omits the Connection row when only one connection is offered. |
-| `vendors` | `readonly NonNullable<PrinterProfile['vendor']>[]` | Makes to offer, shown in Epson, Star, Generic order. Defaults to all three. The form always includes the edited printer's own make and the current selection. |
+| `connections` | `readonly PrinterConnection[]` | Optional connections to offer, drawn as Network, Print Dialog, Bluetooth, USB; default `['network', 'system']`. The connection in use is always offered, and so is the one an edited printer opened with. The Connection row is left out when there is only one to offer. |
+| `vendors` | `readonly NonNullable<PrinterProfile['vendor']>[]` | Makes to offer, shown in Epson, Star, Generic order. Defaults to all three. The make in use is always offered, and so is the one an edited printer opened with. |
 | `initialVendor` | `NonNullable<PrinterProfile['vendor']>` | Starting make for a new printer. Defaults to Generic when offered or when the list is empty, otherwise to the first make shown. Ignored when editing. |
 | `initialIsDefault` | `boolean` | Turns on Set as default for a new printer when `true`. Defaults to `false`. Ignored when editing. |
 | `onDiscover` | `(connection: Exclude<PrinterConnection, 'system'>) => Promise<readonly DiscoveredPrinter[]>` | Optional; shows Find Printers under Address and lists what it resolves. |
@@ -85,7 +85,7 @@ Close saves pending edits immediately and waits for the last write before callin
 
 ## Connections and discovery
 
-Pass `connections` with the kinds the host can drive. The form draws them in the order Network, Print Dialog, Bluetooth, USB, whatever order you pass, and a new printer starts on the first one drawn. With `onDiscover`, Find Printers calls it with the chosen connection inside the press, so the Web Bluetooth and WebUSB choosers get the user gesture they need. Choosing a found printer fills Address, Port (network only) and Vendor, and Name when it is empty. An empty result shows `No printers found`; a rejection shows `Could not search for printers`. The browser choosers also reject when the user closes them without picking a device, so to treat a cancel as no result, catch it in `onDiscover` and return `[]`. The app keeps the device it found under the address it returns.
+Pass `connections` with the kinds the host can drive. The form draws them in the order Network, Print Dialog, Bluetooth, USB, whatever order you pass, and a new printer starts on the first one offered. With `onDiscover`, Find Printers calls it with the chosen connection inside the press, so the Web Bluetooth and WebUSB choosers get the user gesture they need. Choosing a found printer fills Address, Port (network only) and Vendor, and Name when it is empty. An empty result shows `No printers found`; a rejection shows `Could not search for printers`. The browser choosers also reject when the user closes them without picking a device, so to treat a cancel as no result, catch it in `onDiscover` and return `[]`. The app keeps the device it found under the address it returns.
 
 ```tsx
 import { PrinterForm } from '@tallyui/components';
