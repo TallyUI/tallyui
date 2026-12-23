@@ -45,6 +45,8 @@ type SheetOptions = {
   readOnlyVariant?: boolean;
   readOnlyStatus?: string;
   doc?: unknown;
+  json?: unknown;
+  copyText?: (text: string) => void;
 };
 const sheet = (edit: ProductEditController, open = true, options?: SheetOptions) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
   <ProductEditSheet doc={doc} edit={edit} traits={medusaProductTraits} open={open} onOpenChange={vi.fn()} {...options} />
@@ -426,6 +428,48 @@ describe('ProductEditSheet', () => {
     ];
     expect([...row].sort()).toEqual([...INSET_ROW].sort());
     expect(renderedProp(byId('tabs-json'), 'contentContainerClassName')).toBe('p-4');
+  });
+
+  it('J1 shows only the supplied record in the JSON tab and keeps the name from doc', async () => {
+    renderSheet({}, product, { json: { color: 'Grey' } });
+    expect(within(byId('readonly-name')).getByText(doc.title)).toBeTruthy();
+    await press('tabs-tab-json');
+    const text = byId('tabs-panel-json').textContent;
+    expect(text).toContain('color');
+    for (const key of Object.keys(doc)) expect(text).not.toContain(key);
+  });
+
+  it('J2 shows doc in the JSON tab when json is undefined', async () => {
+    renderSheet({}, product, { json: undefined });
+    await press('tabs-tab-json');
+    expect(byId('tabs-panel-json').textContent).toContain('categories');
+  });
+
+  it('J3 copies doc from the root when json is omitted', async () => {
+    const copyText = vi.fn();
+    renderSheet({}, product, { copyText });
+    await press('tabs-tab-json');
+    await press('tabs-json-copy-root');
+    expect(copyText).toHaveBeenCalledTimes(1);
+    expect(copyText).toHaveBeenCalledWith(JSON.stringify(doc, null, 2));
+  });
+
+  it('J4 copies the supplied JSON record from the root', async () => {
+    const copyText = vi.fn();
+    const json = { color: 'Grey' };
+    renderSheet({}, product, { json, copyText });
+    await press('tabs-tab-json');
+    await press('tabs-json-copy-root');
+    expect(copyText).toHaveBeenCalledTimes(1);
+    expect(copyText).toHaveBeenCalledWith(JSON.stringify(json, null, 2));
+  });
+
+  it('J5 shows doc without copy buttons by default', async () => {
+    renderSheet({});
+    await press('tabs-tab-json');
+    const panel = byId('tabs-panel-json');
+    expect(panel.textContent).toContain('categories');
+    expect(within(panel).queryAllByTestId(/tabs-json-copy-/)).toHaveLength(0);
   });
 
   it('ES14 disables every Save while the cell is saving', () => {
