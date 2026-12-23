@@ -33,7 +33,7 @@ export interface CartColumnsSetting {
   price?: { show?: boolean; onSale?: boolean };
   regularPrice?: { show?: boolean };
   subtotal?: { show?: boolean };
-  total?: { show?: boolean };
+  total?: { show?: boolean; onSale?: boolean };
   order?: readonly CartColumnId[];
 }
 
@@ -80,7 +80,7 @@ export interface AppSettingDefinition<T> {
 /** Each column's known fields; parseCartColumns keeps only these, and only when boolean. */
 const CART_COLUMN_FIELDS: Record<CartColumnId, readonly string[]> = {
   quantity: ['show', 'split'], image: ['show'], name: ['show', 'sku'], sku: ['show'],
-  price: ['show', 'onSale'], regularPrice: ['show'], subtotal: ['show'], total: ['show'],
+  price: ['show', 'onSale'], regularPrice: ['show'], subtotal: ['show'], total: ['show', 'onSale'],
 };
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

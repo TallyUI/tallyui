@@ -35,7 +35,7 @@ export interface OrderFilterBarProps {
     status?: OrderFilterOption[];
     /** Grouped by kind in this order, with a separator between groups: cash, card, stored_value, bank_transfer, other. */
     paymentMethod?: (OrderFilterOption & { kind?: PaymentKind })[];
-    customer?: OrderFilterOption[];
+    customer?: (OrderFilterOption & { secondaryLabel?: string })[];
     cashier?: OrderFilterOption[];
     register?: OrderFilterOption[];
     store?: OrderFilterOption[];
@@ -44,6 +44,8 @@ export interface OrderFilterBarProps {
   /** The customer and cashier pills search through these when given; otherwise they filter their options locally. */
   onCustomerSearch?(text: string): void;
   onCashierSearch?(text: string): void;
+  /** The host must ignore calls while a page is loading or when there are no more pages. */
+  onCustomerEndReached?(): void;
   /** An app glyph element drawn before a pill's label, TallyUI icons take the label's colour (primary when set), other icon sets keep their own. Null or absent draws none. */
   pillIcon?: (pill: OrderFilterPill) => ReactElement | null;
   /** IANA zone of the store, or 'device'. */
@@ -81,29 +83,30 @@ function Item({ id, option, onPress }: { id: string; option: OrderFilterOption; 
   );
 }
 
-function DatePill({ value, onPick, onClear, timezone, now, icon }: {
+function DatePill({ value, onPick, onClear, timezone, now = () => new Date(), icon }: {
   value?: DayRange; onPick: (range: DayRange) => void; onClear: () => void; timezone: string; now?: () => Date; icon?: ReactNode;
 }) {
   const t = useT();
   const locale = useIntlLocale();
   const id = 'order-filter-date';
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<DayRange | null>(value ?? null);
-  const at = (now ?? (() => new Date()))();
+  const at = now();
   const today = presetRange('today', at, timezone);
+  const [draft, setDraft] = useState(value ?? today);
+  const [calendarKey, setCalendarKey] = useState(0);
   const { width, height } = useWindowDimensions();
   const wide = width >= WIDE_MIN_WIDTH;
-  const selected = value && DATE_PRESETS.find((preset) => sameRange(value, presetRange(preset, at, timezone)));
+  const selected = DATE_PRESETS.find((preset) => sameRange(draft, presetRange(preset, at, timezone)));
   const label = !value ? t('order_filter_bar.date_range')
     : sameRange(value, today) ? t('order_filter_bar.today')
       : sameRange(value, presetRange('yesterday', at, timezone)) ? t('order_filter_bar.yesterday') : rangeLabel(value, locale);
   const openChange = (next: boolean) => {
-    if (next) setDraft(value ?? null);
+    if (next) setDraft(value ?? presetRange('today', now(), timezone));
     setOpen(next);
   };
   const done = () => {
     setOpen(false);
-    if (draft) onPick(draft);
+    onPick(draft);
   };
   return (
     <Popover open={open} onOpenChange={openChange}>
@@ -115,11 +118,11 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
         <View className={cn(wide && 'flex-row')}>
           <DatePresetList testID={id} selected={selected} layout={wide ? 'column' : 'row'} className={wide ? 'p-1 w-40 shrink-0' : 'pb-1'}
             onChoose={(preset) => {
-              setOpen(false);
-              onPick(presetRange(preset, at, timezone));
+              setDraft(presetRange(preset, at, timezone));
+              setCalendarKey((key) => key + 1); // Show the preset's starting month and reset any first tap.
             }} />
           <View className={cn(wide && 'pl-2')}>
-            <Calendar testID={`${id}-calendar`} mode="range" value={draft} onChange={setDraft} today={today.from} max={today.from} locale={locale} />
+            <Calendar key={calendarKey} testID={`${id}-calendar`} mode="range" value={draft} onChange={setDraft} today={today.from} max={today.from} locale={locale} />
           </View>
         </View>
         </ScrollView>
@@ -136,7 +139,7 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
 }
 
 export function OrderFilterBar({
-  value, onChange, fields, initial = {}, options = {}, onCustomerSearch, onCashierSearch, pillIcon, timezone, now,
+  value, onChange, fields, initial = {}, options = {}, onCustomerSearch, onCashierSearch, onCustomerEndReached, pillIcon, timezone, now,
   testID = 'order-filter-bar',
 }: OrderFilterBarProps): JSX.Element {
   const t = useT();
@@ -157,8 +160,9 @@ export function OrderFilterBar({
   const cashiers = options.cashier ?? [];
 
   return (
-    <View testID={testID} className="flex-row items-center gap-2">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1" contentContainerClassName="flex-row items-center gap-2">
+    <View testID={testID} className="flex-row items-center">
+      <ScrollView testID={`${testID}-scroller`} horizontal showsHorizontalScrollIndicator={false}
+        className="flex-1" contentContainerClassName="flex-row items-center gap-2">
         {has('status') && options.status?.length ? (
           <SelectPill id="order-filter-status" offLabel={t('order_filter_bar.status')} selected={option(options.status, value.status)}
             icon={iconFor('status', value.status !== undefined)} onClear={() => set({ status: undefined })}>
@@ -182,6 +186,7 @@ export function OrderFilterBar({
         ) : null}
         {has('customerId') && (customers.length > 0 || onCustomerSearch) ? (
           <ComboboxPill id="order-filter-customer" offLabel={t('order_filter_bar.select_customer')} placeholder={t('common.search_customers')} value={value.customerId}
+            customer onEndReached={onCustomerEndReached}
             options={customers} onSearch={onCustomerSearch} onPick={(v) => set({ customerId: v })} onClear={() => set({ customerId: undefined })}
             icon={iconFor('customer', value.customerId !== undefined)} />
         ) : null}
@@ -218,12 +223,12 @@ export function OrderFilterBar({
           <DatePill value={value.dateRange} onPick={(range) => set({ dateRange: range })} onClear={() => set({ dateRange: undefined })}
             timezone={timezone} now={now} icon={iconFor('date', !!value.dateRange)} />
         ) : null}
+        {changed >= 2 ? (
+          <Button variant="link" size="sm" testID="orders-filter-clear-all" onPress={() => onChange({ ...initial })}>
+            <UIText>{t('order_filter_bar.clear_all')}</UIText>
+          </Button>
+        ) : null}
       </ScrollView>
-      {changed >= 2 ? (
-        <Button variant="link" size="sm" testID="orders-filter-clear-all" onPress={() => onChange({ ...initial })}>
-          <UIText>{t('order_filter_bar.clear_all')}</UIText>
-        </Button>
-      ) : null}
     </View>
   );
 }

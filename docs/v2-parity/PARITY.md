@@ -353,12 +353,13 @@ anchored to its trigger. Read from `packages/components/src/lib/overlay/index.ts
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | gap | visual | `@tallyui/components` | On a phone the shared menus, selects, comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). | shared |
-| medusapos | gap | visual | `@tallyui/components` | On a phone the shared menus, selects, comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). | shared |
-| vendurepos | gap | visual | `@tallyui/components` | On a phone the shared menus, selects, comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). | shared |
+| Tally Woo | gap | visual | `@tallyui/components` | On a phone the shared comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). Selects and dropdown menus open as a bottom sheet from the next `@tallyui/components` release. | shared |
+| medusapos | gap | visual | `@tallyui/components` | On a phone the shared comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). Selects and dropdown menus open as a bottom sheet from the next `@tallyui/components` release. | shared |
+| vendurepos | gap | visual | `@tallyui/components` | On a phone the shared comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). Selects and dropdown menus open as a bottom sheet from the next `@tallyui/components` release. | shared |
 
-**Closes it:** new. A bottom-sheet form of the shared `Select`, `DropdownMenu`,
-`Popover` and `Combobox` on a phone, then the cart line's keypad. Tooltips and the
+**Closes it:** the shared `Select` and `DropdownMenu` are bottom sheets on a phone
+(slice 1); a native app also wraps its root in `SheetInsetProvider`. Still to do: the
+same for `Popover` and `Combobox`, then the cart line's keypad. Tooltips and the
 right-click menu stay as they are, as in v2.
 
 ## Product search and scan
@@ -813,7 +814,7 @@ switch, variations and prices, edited in place.
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | gap | feature | Tally Woo | A read-only products table with search, scan and count, but no inline price, sale price or stock edit and no edit dialog, with fewer columns, sorts and filter chips (rows 160, 161, 162 missing) (code read 23 Nov, rows 159, 160, 161, 162, 163, 164, 165, 166). connector-woocommerce has a `productEdit` for the regular and sale price since #2995 (20 Dec 2026): it refuses a sale price at or above the regular price and writes nothing. No host turns it on until a live proof on a local wp-env store with WCPOS 2.0.4 or later has run (regular and sale edit on a simple product and a variation, the sale-not-below-regular refusal, a stale-revision retry, a store with fewer price decimals than the currency); the result goes here. Stock and manage-stock edits are still to come. | shared |
+| Tally Woo | gap | feature | Tally Woo | A read-only products table with search, scan and count, but no inline price, sale price or stock edit and no edit dialog, with fewer columns, sorts and filter chips (rows 160, 161, 162 missing) (code read 23 Nov, rows 159, 160, 161, 162, 163, 164, 165, 166). connector-woocommerce has a `productEdit` for the regular and sale price since #2995 (20 Dec 2026): it refuses a sale price at or above the regular price and writes nothing. No host turns it on until a live proof on a local wp-env store with WCPOS 2.0.4 or later has run (regular and sale edit on a simple product and a variation, the sale-not-below-regular refusal, a stale-revision retry, a store with fewer price decimals than the currency); the result goes here. Since #3103 (22 Dec 2026) it also edits the stock count and the manage-stock switch, and the same live proof has to cover both (a count, a switch each way, a variation that follows its parent, a store with stock management off). | shared |
 | medusapos | done | feature | | `ProductTable` with the edit sheet; writes go through `connector-medusa`. | - |
 | vendurepos | gap | feature | vendurepos | The same read-only table view. The shared screen is the same. | host |
 

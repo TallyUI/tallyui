@@ -82,8 +82,8 @@ function convertRecorded(
   value: number, taxStatus: string | undefined, inclBasis: boolean, subExcl: number, subIncl: number,
 ): Pair {
   if (taxStatus === 'none' || value === 0) return { incl: value, excl: value };
-  if (inclBasis) return { incl: value, excl: subIncl === 0 ? null : Math.round((value * subExcl) / subIncl) };
-  return { incl: subExcl === 0 ? null : Math.round((value * subIncl) / subExcl), excl: value };
+  if (inclBasis) return { incl: value, excl: subIncl === 0 ? null : (value * subExcl) / subIncl };
+  return { incl: subExcl === 0 ? null : (value * subIncl) / subExcl, excl: value };
 }
 
 function savings(regular: number | null, selling: number | null): number | null {
@@ -91,8 +91,6 @@ function savings(regular: number | null, selling: number | null): number | null 
 }
 
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
-const sumKnown = (values: Array<number | null>): number | null =>
-  values.some((value) => value === null) ? null : sum(values as number[]);
 
 interface LineCalc {
   line: WcposReceiptLine;
@@ -100,6 +98,7 @@ interface LineCalc {
   sub: { incl: number; excl: number };
   discount: { incl: number; excl: number };
   lineSavings: Pair;
+  sellingTotal: Pair;
   savingsInDiscounts: boolean;
 }
 
@@ -135,32 +134,41 @@ export function wcposReceiptData(
     const qty = item.quantity;
     const sub = { incl: item.subtotalMinor + item.subtotalTaxMinor, excl: item.subtotalMinor };
     const total = { incl: item.totalMinor + item.totalTaxMinor, excl: item.totalMinor };
-    // Gap §5.2: the unit price is the unit before discount, as v2's build computes it (its schema says after).
-    const unit = { incl: qty > 0 ? Math.round(sub.incl / qty) : 0, excl: qty > 0 ? Math.round(sub.excl / qty) : 0 };
+    // As in v2, round the unit price first. Adding zero turns -0 on returns into 0.
+    const unit = {
+      incl: qty === 0 ? 0 : Math.round(sub.incl / qty) + 0,
+      excl: qty === 0 ? 0 : Math.round(sub.excl / qty) + 0,
+    };
     const recorded = item.recordedPrice && Number.isFinite(item.recordedPrice.priceMinor)
       && Number.isFinite(item.recordedPrice.regularPriceMinor) ? item.recordedPrice : undefined;
     // The sale's own basis wins over the store setting: a reprint uses the basis the sale was rung up on.
     const inclBasis = source.pricesIncludeTax;
     const convert = (value: number) => convertRecorded(value, recorded?.taxStatus, inclBasis, sub.excl, sub.incl);
-    const selling: Pair = recorded ? convert(recorded.priceMinor) : unit;
+    const price = recorded && convert(recorded.priceMinor);
+    const selling = { incl: price?.incl ?? unit.incl, excl: price?.excl ?? unit.excl };
     const regular: Pair = recorded ? convert(recorded.regularPriceMinor) : { incl: null, excl: null };
-    const unitSavings = { incl: savings(regular.incl, selling.incl), excl: savings(regular.excl, selling.excl) };
-    const times = (pair: Pair): Pair => ({
+    const unitSavings = qty < 0 ? { incl: null, excl: null }
+      : { incl: savings(regular.incl, selling.incl), excl: savings(regular.excl, selling.excl) };
+    const times = (pair: Pair): Pair => qty < 0 ? { incl: null, excl: null } : ({
       incl: pair.incl === null ? null : pair.incl * qty, excl: pair.excl === null ? null : pair.excl * qty,
     });
     const lineSavings = times(unitSavings);
-    // The discount already holds the sale saving when the unit subtotal sits nearer the regular price than the
-    // recorded price, both distances rounded to the minor unit.
-    const basisUnit = qty === 0 ? null : (inclBasis ? sub.incl : sub.excl) / qty;
-    const savingsInDiscounts = !!recorded && basisUnit !== null
-      && Math.round(Math.abs(basisUnit - recorded.regularPriceMinor)) < Math.round(Math.abs(basisUnit - recorded.priceMinor));
+    const regularTotal = times(regular);
+    const sellingTotal = times(selling);
     const discount = { incl: sub.incl - total.incl, excl: sub.excl - total.excl };
+    const basis = inclBasis ? 'incl' : 'excl';
+    const saving = lineSavings[basis];
+    const regularAmount = regularTotal[basis];
+    const sellingAmount = sellingTotal[basis];
+    const savingsInDiscounts = saving !== null && saving > 0 && regularAmount !== null && sellingAmount !== null
+      && Math.round(Math.abs(sub[basis] - regularAmount)) < Math.round(Math.abs(sub[basis] - sellingAmount))
+      && Math.round(Math.max(0, discount[basis])) >= Math.round(saving);
     const sku = item.sku ?? '';
     const meta = (item.meta ?? []).filter((entry) => !entry.key.startsWith('_')).map((entry) => ({
       key: entry.displayKey || entry.key, value: metaText(entry.displayValue ?? entry.value),
     })).filter((entry) => entry.key !== '' && entry.value !== '');
     return {
-      qty, sub, discount, lineSavings, savingsInDiscounts,
+      qty, sub, discount, lineSavings, sellingTotal, savingsInDiscounts,
       line: {
         key: sku || `line-${index}-${item.name.slice(0, 20)}`, name: item.name, sku, qty,
         ...triMinor('unit_price', unit) as { [P in WcposTri<'unit_price'>]: number },
@@ -168,8 +176,8 @@ export function wcposReceiptData(
         ...triMinor('discounts', discount) as { [P in WcposTri<'discounts'>]: number },
         ...triMinor('line_total', total) as { [P in WcposTri<'line_total'>]: number },
         ...triMinor('regular_price', regular), ...triMinor('selling_price', selling),
-        ...triMinor('unit_savings', unitSavings), ...triMinor('line_regular_total', times(regular)),
-        ...triMinor('line_selling_total', times(selling)), ...triMinor('line_savings', lineSavings),
+        ...triMinor('unit_savings', unitSavings), ...triMinor('line_regular_total', regularTotal),
+        ...triMinor('line_selling_total', sellingTotal), ...triMinor('line_savings', lineSavings),
         savings_in_discounts: savingsInDiscounts, meta, taxes: itemTaxes(item.taxes),
       },
     };
@@ -197,15 +205,26 @@ export function wcposReceiptData(
     incl: source.discountTotalMinor !== undefined && source.discountTaxMinor !== undefined
       ? source.discountTotalMinor + source.discountTaxMinor : lineSum((calc) => calc.discount.incl),
   };
-  const saleSavings: Pair = {
-    incl: sumKnown(calcs.map((calc) => calc.lineSavings.incl)),
-    excl: sumKnown(calcs.map((calc) => calc.lineSavings.excl)),
-  };
-  const notInDiscounts = calcs.filter((calc) => !calc.savingsInDiscounts);
-  const totalSaved: Pair = {
-    incl: saleSavings.incl === null ? null : discountTotal.incl + sum(notInDiscounts.map((c) => c.lineSavings.incl ?? 0)),
-    excl: saleSavings.excl === null ? null : discountTotal.excl + sum(notInDiscounts.map((c) => c.lineSavings.excl ?? 0)),
-  };
+  const saleSavings: Pair = { incl: null, excl: null };
+  const totalSaved: Pair = { incl: null, excl: null };
+  for (const basis of ['incl', 'excl'] as const) {
+    let all: number | null = 0;
+    let extra = 0;
+    for (const calc of calcs) {
+      if (calc.qty < 0) continue;
+      const saving = calc.lineSavings[basis];
+      const selling = calc.sellingTotal[basis];
+      if (saving === null || (saving > 0 && !calc.savingsInDiscounts
+        && selling !== null && Math.round(Math.abs(calc.sub[basis] - selling)) >= 1)) {
+        all = null;
+        break;
+      }
+      all += saving;
+      if (!calc.savingsInDiscounts) extra += saving;
+    }
+    saleSavings[basis] = all;
+    totalSaved[basis] = all === null ? null : Math.max(0, discountTotal[basis] + extra);
+  }
 
   const needsPayment = !COMPLETING_STATUSES.includes(source.status) && source.totalMinor > 0;
   // Gap §5.4: one row per tender TallyUI recorded, instead of v2's one row from the order's method.
@@ -284,7 +303,7 @@ export function wcposReceiptData(
       total_saved_complete: (side === 'incl' ? totalSaved.incl : totalSaved.excl) !== null,
       tax_total: major(source.totalTaxMinor),
       ...tri('total', totalIncl, major(source.totalMinor - source.totalTaxMinor)),
-      // Gap §5.4: the tendered sum and the change TallyUI recorded, where v2 defaults to the total and 0.
+      // Gap §5.4: the sum of payment amounts and the change TallyUI recorded, where v2 defaults to the total and 0.
       paid_total: payments.length > 0 ? major(sum(source.payments.map((payment) => payment.amountMinor))) : totalIncl,
       change_total: major(source.changeMinor ?? 0),
       ...(source.refundDueMinor && source.refundDueMinor > 0 ? { refund_due_total: major(source.refundDueMinor) } : {}),

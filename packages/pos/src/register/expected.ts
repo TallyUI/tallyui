@@ -144,6 +144,20 @@ export function terminalRefundsOwedRows(orders: readonly { sessionId?: string; p
   }] : []));
 }
 
+export function refundOwedRows(refunds: readonly RefundRow[]): LedgerRow[] {
+  const rows: LedgerRow[] = [];
+  for (const refund of refunds) {
+    const owed = refund.result?.owed;
+    if (refund.status !== 'applied' || !Array.isArray(owed)) continue;
+    for (const part of owed) {
+      if (!Number.isSafeInteger(part?.totalMinor) || part.totalMinor <= 0) continue;
+      rows.push({ session_id: refundCountingSession(refund), kind: 'other', method_id: part.methodId,
+        status: 'refund_owed', amountMinor: part.totalMinor });
+    }
+  }
+  return rows;
+}
+
 /** S3: the ledger rows of the live sale's taken legs (`useSale`'s `registerView().takenLegs`), each in the session that took it. */
 export function liveLedgerRows(legs: readonly Payment[]): LedgerRow[] {
   return paymentLedgerRows([{ payments: legs }]);
@@ -212,7 +226,7 @@ export interface DrawerTerm { amountMinor: number; count: number }
 export interface DrawerTerms {
   /** Card payments the store may not have captured (#1741 ruling 2): outside expected and every total. Set by deriveDrawerTerms. */
   cardsToCheck?: DrawerTerm;
-  /** Refunds owed on terminal (uvp, ruling Q11): outside expected and every total, apart from cardsToCheck. Set by deriveDrawerTerms. */
+  /** Terminal refunds and parts still owed by the store, outside expected and every total. Set by deriveDrawerTerms. */
   terminalRefundsOwed?: DrawerTerm;
   floatMinor: number;
   cashSales: DrawerTerm;

@@ -122,6 +122,9 @@ export {
   DropdownMenuRadioGroup,
 } from './dropdown-menu';
 
+// Phone sheet (Select and DropdownMenu open as one on a phone)
+export { SheetInsetProvider } from './sheet';
+
 // Context Menu
 export {
   ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem,

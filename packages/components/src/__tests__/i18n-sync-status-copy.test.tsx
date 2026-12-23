@@ -33,6 +33,8 @@ const TABLE: Record<string, string> = {
   'sync_status.backend_missing': "Sales aren't reaching the online store. Keep selling: they're saved on this till and will send by themselves.",
   'sync_status.backend_missing_since': "Sales haven't reached the online store since {time}. Keep selling: they're saved on this till and will send by themselves.",
   'sync_status.backend_missing_since_about': "Sales haven't reached the online store since about {time}. Keep selling: they're saved on this till and will send by themselves.",
+  'sync_status.pushed_one': "{count} sale is on the online store, but its payment isn't recorded there yet. Keep selling: it's saved on this till.",
+  'sync_status.pushed_other': "{count} sales are on the online store, but their payments aren't recorded there yet. Keep selling: they're saved on this till.",
   'sync_status.till_updates_missing': "Till updates aren't reaching the online store. Keep selling: they're saved on this till and will send by themselves.",
   'sync_status.till_updates_missing_since': "Till updates haven't reached the online store since {time}. Keep selling: they're saved on this till and will send by themselves.",
   'sync_status.till_updates_missing_since_about': "Till updates haven't reached the online store since about {time}. Keep selling: they're saved on this till and will send by themselves.",
@@ -97,6 +99,8 @@ const fr = { fr: {
   'sync_status.backend_missing': 'Les ventes ne parviennent pas à la boutique. Elles sont conservées sur cette caisse.',
   'sync_status.backend_missing_since': 'Les ventes ne parviennent plus à la boutique depuis {time}. Continuez à vendre.',
   'sync_status.backend_missing_since_about': 'Les ventes ne parviennent plus à la boutique depuis environ {time}. Continuez à vendre.',
+  'sync_status.pushed_one': '{count} vente figure dans la boutique en ligne, mais son paiement n’y est pas encore enregistré. Continuez à vendre, la vente est sauvegardée sur cette caisse.',
+  'sync_status.pushed_other': '{count} ventes figurent dans la boutique en ligne, mais leurs paiements n’y sont pas encore enregistrés. Continuez à vendre, les ventes sont sauvegardées sur cette caisse.',
   'sync_status.till_updates_missing': 'La boutique ne reçoit pas les mises à jour de caisse. Continuez à vendre.',
   'sync_status.till_updates_missing_since': 'La boutique ne reçoit plus les mises à jour de caisse depuis {time}.',
   'sync_status.till_updates_missing_since_about': 'La boutique ne reçoit plus les mises à jour de caisse depuis environ {time}.',
@@ -194,6 +198,11 @@ describe.each(LOCALES)('$name', ({ locale, wrap, copy }) => {
     const busy = { ...idle, pending: 1, stuck };
     check({ state: kind === 'sales' ? busy : idle, registerState: kind === 'sales' ? undefined : busy },
       joined(waiting(kind === 'sales' ? sales(1) : tills(1)), text(key, { time: shortTime(firstFailedAt ?? since, locale) })));
+  });
+  it.each([1, 2])('counts %i sales on the store awaiting payment recording', (count) => {
+    const orders = Array.from({ length: count }, (_, index) => ({ commandId: `c${index}`, since, reason: 'payment_in_motion', pushed: {} }));
+    check({ state: { ...idle, pending: count, stuck: { commandIds: orders.map((entry) => entry.commandId), since, reason: orders[0].reason, orders } } },
+      joined(waiting(sales(count)), text(count === 1 ? 'pushed_one' : 'pushed_other', { count })));
   });
   it.each([1, 2])('counts %i sales needing a manager', (count) => {
     const orders = Array.from({ length: count }, (_, index) => ({ commandId: `c${index}`, since: 1, reason: 'needs_admin:session_closed' }));

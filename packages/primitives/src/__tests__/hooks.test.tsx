@@ -160,6 +160,17 @@ describe('useRelativePosition', () => {
     expect(withoutInsets.result.current).toMatchObject({ top: 46 });
   });
 
+  it('drops its style when disablePositioningStyle turns true, with nothing else changed', () => {
+    const triggerPosition = { pageX: 1000, pageY: 100, width: 80, height: 40 };
+    const { result, rerender } = renderHook(
+      ({ off }) => useRelativePosition({ ...args, triggerPosition, disablePositioningStyle: off }),
+      { initialProps: { off: false } },
+    );
+    expect(result.current).toMatchObject({ top: 144 });
+    rerender({ off: true });
+    expect(result.current).toEqual({});
+  });
+
   it('is hidden until the trigger and content are measured', () => {
     const { result } = renderHook(() =>
       useRelativePosition({ ...args, triggerPosition: null })

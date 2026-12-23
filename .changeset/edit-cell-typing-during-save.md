@@ -2,4 +2,4 @@
 '@tallyui/components': patch
 ---
 
-Product table: you can keep typing in one field while another field of the same product saves. If the store changed the field you are typing in, its new value is shown and you type again after leaving the field and coming back.
+Product table: you can type in one field while another field of the same product saves. A field whose own change is waiting or being saved takes no typing. If you typed there anyway, or the store changed the field's value, leave the field and come back to type.

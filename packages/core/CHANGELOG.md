@@ -1,5 +1,29 @@
 # @tallyui/core
 
+## 6.53.0
+
+### Minor Changes
+
+- bf60e1a: If the store repeatedly asks for sign-in while recording payments on an order it already has, the till now prompts the cashier to sign in again. The sale stays pending and the till keeps trying to record the payments. A refused `pay` outcome can carry `signIn: true` when the store refused the login and not the order.
+
+  A 403 on such a payment never counts as proof that the login works, whatever its code, so it never takes the sign-in prompt down. `pay` outcomes carry `forbidden: true` for it.
+
+- ba71f65: The till can record a refund that went back only in part. Only the amount returned lowers the expected drawer balance. The rest appears as "Refunds owed" on the Z and in the live drawer view. No connector sends `owed` yet.
+
+  With a transport that provides `readRefund`, a refund now stays pending when the returned and owed amounts in a send's answer add up to a different total than the till asked for.
+
+- 2d0f44e: A connector must send `pageMethods` for every payment it refunds from the store's own payment page. For each refund key other than `cash` that the till cannot match exactly to a local page payment, it uses this field to put card refunds on the gateway's own Z line and cash refunds against drawer cash. Without the field, the till matches payments as before.
+
+  The Z report also corrects the tax of a refund that is part page payment and part the store's own payment, whether or not the store sends the field: it counts only the tax on the part the till counts, where it counted the whole refund's tax.
+
+- c27116b: Call `refreshStock(productIds)` on the stock runner to check selected products without reading the whole catalogue. Medusa implements the new optional `fetchForProducts` adapter method. If reads overlap, each row keeps the result of the read that started later.
+
+### Patch Changes
+
+- 42fa05f: Reprinted receipts now show your store’s name for cash on delivery while the till still counts the payment as cash.
+- 3755539: Filter Medusa order history to orders with no customer by passing `customerId: 'guest'` to `listOrders`. This requires MedusaPOS plugin contract 34 or later.
+- 047b72b: A refund answer with `owed: undefined`, or an owed part with `message: undefined`, reads as if the field were left out. A connector that runs inside the app can hand over such an object, and the till used to refuse the whole answer, which left the refund waiting although the store had made it.
+
 ## 6.52.0
 
 ### Minor Changes

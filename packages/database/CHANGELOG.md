@@ -1,5 +1,22 @@
 # @tallyui/database
 
+## 6.53.0
+
+### Minor Changes
+
+- c27116b: Call `refreshStock(productIds)` on the stock runner to check selected products without reading the whole catalogue. Medusa implements the new optional `fetchForProducts` adapter method. If reads overlap, each row keeps the result of the read that started later.
+
+### Patch Changes
+
+- Updated dependencies [42fa05f]
+- Updated dependencies [3755539]
+- Updated dependencies [bf60e1a]
+- Updated dependencies [ba71f65]
+- Updated dependencies [047b72b]
+- Updated dependencies [2d0f44e]
+- Updated dependencies [c27116b]
+  - @tallyui/core@6.53.0
+
 ## 6.52.0
 
 ### Patch Changes

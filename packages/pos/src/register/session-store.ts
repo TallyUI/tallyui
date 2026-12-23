@@ -23,10 +23,11 @@ import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
-import { countEachSaleOnce, deriveExpected, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
+import { countEachSaleOnce, deriveExpected, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
+import { countedOwnRefunds, escapeKey, paymentMethodTotals, refundMovedMoney } from './closure-payment-methods';
 import { recordRegisterFact } from './facts';
 import { splitPageRefunds } from './page-refunds';
-import { isOwnPaymentOnly, refundOwnPaymentMinor, tillShareOfRefundTax } from './refund-till-share';
+import { refundOwnPaymentMinor, tillShareOfRefundTax } from './refund-till-share';
 import { MAX_REASON_LENGTH } from './movement-input';
 import { minorToDecimal } from './money';
 import { countVariance } from './register-count.helpers';
@@ -606,15 +607,14 @@ export async function writeClosure({
   const toCheck = toCheckLedgerRows(orders.filter((order) => !replaced.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id)))
     .filter((row) => row.session_id === session.id);
   const owed = terminalRefundsOwedRows(orders.filter((order) => !replaced.has(order.id) && order.sessionId === session.id))
+    .concat(refundOwedRows(standing))
     .filter((row) => row.session_id === session.id);
-  // Own refunds: made here and counted here. An own refund stamped as applied in a later session counts there instead.
-  const countedRefunds = standingRefunds.filter((refund) => refund.status === 'applied' && refund.sessionId === session.id
-    && refundCountingSession(refund) === session.id && (pageMinorByRefund.get(refund.id) || !isOwnPaymentOnly(refund)));
+  const countedRefunds = countedOwnRefunds(standingRefunds, pageRefundRows, session.id);
   // #1537, Front desk 30 Nov: "the cash leaves B's drawer, so B counts it." A late refund is in till_expected (deriveExpected
   // counts it) and in breakdowns.late_refunds with its own tax by rate and rounding, but out of this Z's tax_rates,
   // cash_rounding_minor, period_refunds_total_minor and the refund lists, which stay this session's own refunds.
   const lateRefunds = standingRefunds.filter((refund) => refund.status === 'applied' && refund.appliedSessionId === session.id
-    && refund.sessionId !== session.id && (pageMinorByRefund.get(refund.id) || !isOwnPaymentOnly(refund)));
+    && refund.sessionId !== session.id && refundMovedMoney(refund, pageRefundRows));
   // S3: a leg counts in the session that took it, here or on another session's Z, never on both.
   const countedSale = countEachSaleOnce({ sessionId: session.id, currency, orders, drafts: drafts ?? [], liveSaleId, liveLegs: liveLegs ?? [], liveRoundings: liveRoundings ?? [] });
   // Information only: these parked amounts are in no tender sum.
@@ -656,32 +656,8 @@ export async function writeClosure({
     });
   const counts = { cash: counted, ...otherTenders };
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
-  // A Map, so a method id named like an Object.prototype member (`__proto__`) stays an ordinary key.
-  const methodTotals = new Map<string, { sales_minor: number; refunds_minor: number; name?: string }>();
-  for (const row of rows) {
-    const method = row.kind === 'cash' ? 'cash' : row.method_id;
-    methodTotals.set(method, { sales_minor: (methodTotals.get(method)?.sales_minor ?? 0) + row.amountMinor, refunds_minor: 0 });
-  }
-  for (const refund of countedRefunds) {
-    for (const [method, amount] of refundAmounts(refund)) {
-      methodTotals.set(method, { sales_minor: methodTotals.get(method)?.sales_minor ?? 0, refunds_minor: (methodTotals.get(method)?.refunds_minor ?? 0) + amount });
-    }
-  }
-  const escapeKey = (key: string) => key.replace(/[%.[\]\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  for (const row of pageRows) {
-    const method = escapeKey(row.method_id);
-    const total = methodTotals.get(method) ?? { sales_minor: 0, refunds_minor: 0 };
-    methodTotals.set(method, { ...total, sales_minor: total.sales_minor + row.amountMinor, name: row.name });
-  }
-  let pageRefundMinor = 0;
-  for (const row of pageRefundRows) {
-    if (row.session_id !== session.id || row.late) continue;
-    const method = escapeKey(row.method_id);
-    const total = methodTotals.get(method) ?? { sales_minor: 0, refunds_minor: 0 };
-    methodTotals.set(method, { ...total, refunds_minor: total.refunds_minor + row.amountMinor, name: total.name ?? row.name });
-    pageRefundMinor += row.amountMinor;
-  }
-  const payment_methods = Object.fromEntries(methodTotals);
+  const payment_methods = paymentMethodTotals({ sessionId: session.id, rows, pageRows, refunds: standingRefunds, pageRefundRows });
+  const pageRefundMinor = sum(pageRefundRows.filter((row) => row.session_id === session.id && !row.late).map((row) => row.amountMinor));
   // Rows are keyed by code plus rate (desk ruling: "name plus rate"), never merging taxes at the same rate; two WooCommerce
   // rate ids that share a code and a rate, split on the receipt, are one row here. Each line is in the mode
   // its receipt rounded it in (`taxedLinesFor`). Each order is split by the
@@ -754,6 +730,10 @@ export async function writeClosure({
     for (const row of pageRefundRows) {
       if (row.refund_id === refund.id) byMethod.push([escapeKey(row.method_id), row.amountMinor]);
     }
+    const totals = new Map<string, number>();
+    for (const [method, amount] of byMethod) {
+      totals.set(method, (totals.get(method) ?? 0) + amount);
+    }
     const { envelope } = refund;
     // As for an own refund: a v2 envelope's handed-back rounding, sign flipped (ADR-080 amendment 4).
     const rounding = envelope.version >= 2 ? envelope.payload.cashRoundingMinor ?? 0 : 0;
@@ -763,7 +743,7 @@ export async function writeClosure({
     const unassigned = tax ? tax.taxMinor - sum(rates.map((rate) => rate.taxMinor)) : 0;
     return {
       refund_id: refund.id, order_id: refund.orderId, session_id: refund.sessionId,
-      by_method: Object.fromEntries(byMethod),
+      by_method: Object.fromEntries(totals),
       amount_minor: tillMinor,
       ...(tax ? { tax_minor: tax.taxMinor } : {}),
       ...(rates.length > 0 ? { tax_rates: rates.map(({ ratePpm, code, netMinor, taxMinor }) => ({
@@ -851,7 +831,7 @@ export async function writeClosure({
       ...(toCheck.length > 0 ? { cards_to_check: {
         count: toCheck.length, amount_minor: toCheck.reduce((sum, row) => sum + row.amountMinor, 0),
       } } : {}),
-      // uvp, desk ruling Q11 (5 Dec 2026): freeze the terminal refunds still owed at close, apart from cards to check.
+      // Freeze terminal refunds and parts still owed by the store at close, apart from cards to check.
       ...(owed.length > 0 ? { terminal_refunds_owed: { count: owed.length, amount_minor: owed.reduce((sum, row) => sum + row.amountMinor, 0) } } : {}),
       opening_float: {
         expected_minor: session.expected_float_minor ?? null,

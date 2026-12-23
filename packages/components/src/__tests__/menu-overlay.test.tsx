@@ -1,10 +1,16 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { View } from 'react-native';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { ContextMenu, ContextMenuContent } from '../ui/context-menu';
 import { Select, SelectContent } from '../ui/select';
 import { Text } from '../ui/text';
+
+// A phone opens these menus as a bottom sheet (phone-sheet.test.tsx); this file is about the anchored panel.
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
 
 afterEach(cleanup);
 

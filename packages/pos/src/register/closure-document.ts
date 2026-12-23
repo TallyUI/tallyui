@@ -16,6 +16,7 @@
 import { minorUnitDigits } from '@tallyui/core';
 import { DEFAULT_SOFTWARE_NAME } from '../receipt/types';
 import { closureFigures } from './closure-figures';
+import type { PaymentMethodTotals } from './closure-payment-methods';
 import { ENGLISH_CLOSURE_LABELS } from './document-labels';
 import { minorToDecimal, formatDecimalMoney } from './money';
 import type { Closure, RegisterSession } from './schemas';
@@ -61,6 +62,12 @@ export type ClosureContext = {
    * units. Job c's X-report caller, once it exists, converts them before passing this in.
    */
   breakdowns?: Values;
+  /**
+   * `useRegisterSession().paymentMethods`, in minor units: an X report's payment lines, used in place of
+   * `breakdowns.payment_methods`. `buildClosureDocument` ignores it: a Z prints what it froze. These are takings, so a
+   * host leaves it out of an X report printed for a blind cashier.
+   */
+  paymentMethods?: PaymentMethodTotals;
 };
 
 export type CreateClosureContextOptions = {
@@ -81,6 +88,8 @@ export type CreateClosureContextOptions = {
   /** Method id → the till's display name, for tender sections and payment-method rows (#2461). */
   tenderLabels?: Record<string, string>;
   breakdowns?: Record<string, unknown>;
+  /** An X report's payment lines, in minor units (`ClosureContext.paymentMethods`). */
+  paymentMethods?: PaymentMethodTotals;
 };
 
 export function createClosureContext(options: CreateClosureContextOptions): ClosureContext {
@@ -97,6 +106,7 @@ export function createClosureContext(options: CreateClosureContextOptions): Clos
     ...(options.expected !== undefined ? { expected: options.expected } : {}),
     ...(options.tenderLabels !== undefined ? { tenderLabels: options.tenderLabels } : {}),
     ...(options.breakdowns !== undefined ? { breakdowns: options.breakdowns } : {}),
+    ...(options.paymentMethods !== undefined ? { paymentMethods: options.paymentMethods } : {}),
   };
 }
 
@@ -407,6 +417,7 @@ export function buildXReportDocument(session: RegisterSession, context: ClosureC
       variance: decimalMap(varianceMinor, exponent),
       breakdowns: {
         ...context.breakdowns,
+        ...(context.paymentMethods !== undefined ? decimalizeBreakdowns({ payment_methods: context.paymentMethods }, exponent) : {}),
         opening_float: {
           expected: dec(session.expected_float_minor), counted: dec(session.counted_float_minor),
           variance: dec(session.opening_variance_minor),

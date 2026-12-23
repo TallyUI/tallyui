@@ -68,20 +68,22 @@ function useItemContext(): ItemContextType {
 // Root
 // ---------------------------------------------------------------------------
 
-function Root({
-  value: valueProp,
-  defaultValue,
-  onValueChange: onValueChangeProp,
-  open: openProp,
-  defaultOpen,
-  onOpenChange: onOpenChangeProp,
-  disabled,
-  children,
-}: RootProps) {
+function Root(props: RootProps) {
+  const {
+    value: valueProp,
+    defaultValue,
+    onValueChange: onValueChangeProp,
+    open: openProp,
+    defaultOpen,
+    onOpenChange: onOpenChangeProp,
+    disabled,
+    children,
+  } = props;
   const nativeID = React.useId();
 
   const [value, onValueChange] = useControllableState<Option>({
     prop: valueProp,
+    controlled: 'value' in props && (valueProp !== undefined || defaultValue === undefined),
     defaultProp: defaultValue,
     onChange: onValueChangeProp,
   });
@@ -260,6 +262,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     insets,
     style,
     disablePositioningStyle,
+    presentation = 'anchored',
     onLayout: onLayoutProp,
     onEscapeKeyDown,
     ...props
@@ -270,7 +273,9 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     useRootContext();
 
   // A force-mounted, unpositioned inline list never closes on screen, so it isn't a layer for Escape or Android back.
-  const inline = forceMount === true && disablePositioningStyle === true;
+  // A sheet does close, so it stays a layer.
+  const sheet = presentation === 'sheet';
+  const inline = !sheet && forceMount === true && disablePositioningStyle === true;
   useEscapeDismiss(
     open && !inline,
     () => {
@@ -290,7 +295,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     insets,
     sideOffset,
     side,
-    disablePositioningStyle,
+    disablePositioningStyle: disablePositioningStyle || sheet,
   });
 
   const onLayout = React.useCallback(
@@ -312,7 +317,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
       ref={ref}
       role={Platform.OS === 'web' ? 'listbox' : 'list'}
       aria-modal={true}
-      style={[positionStyle, triggerPosition ? { minWidth: triggerPosition.width } : null, style]}
+      style={[positionStyle, triggerPosition && !sheet ? { minWidth: triggerPosition.width } : null, style]}
       onLayout={onLayout}
       {...props}
     />

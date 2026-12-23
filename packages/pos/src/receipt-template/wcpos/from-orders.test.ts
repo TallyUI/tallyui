@@ -32,7 +32,7 @@ function oracle(receipt: ReceiptData) {
   const major = (minor: number) => Math.round(minor) / 10 ** minorUnitDigits(receipt.currency);
   return {
     total: major(receipt.totals.totalMinor), subtotal: major(receipt.totals.subtotalMinor), tax_total: major(receipt.totals.taxMinor),
-    discount_total: major(receipt.totals.discountMinor), paid_total: major(sum(receipt.payments.map((p) => p.amountMinor))),
+    discount_total: major(receipt.totals.discountMinor), paid_total: major(sum(receipt.payments.map((p) => p.tender?.paidMinor ?? p.amountMinor))),
     change_total: major(receipt.changeDueMinor),
   };
 }
@@ -97,6 +97,18 @@ function convertedSale(pricesIncludeTax: boolean) {
 }
 
 describe('WCPOS receipt sources match TallyUI\'s receipt', () => {
+  it.each(['R9', 'R10'])('%s uses the typed custom price as regular alongside a catalogue saving', (row) => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: '1', name: 'Tea', unitPrice: { amount: 1200, currency: 'USD' }, regularUnitPriceMinor: 1500 });
+    builder.addLine({ productId: 'custom:wrap', custom: true, name: 'Gift wrap', unitPrice: { amount: 500, currency: 'USD' } });
+    builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+    const order = builder.getSnapshot();
+    const view = wcpos(row === 'R9' ? wcposSourceFromSentOrder(order, plain) : wcposSourceFromPosOrder(finalize(order), plain));
+    expect(view.lines[0].line_savings).toBe(3);
+    expect(view.lines[1]).toMatchObject({ unit_price: 5, regular_price: 5, line_savings: 0 });
+    expect(view.totals).toMatchObject({ total_saved_complete: true, total_saved: 3 });
+  });
+
   it('a live reopened sale\'s locked surplus is not printed as change', () => {
     const baseOrder = twoRateSale(false);
     const order: Order = {
@@ -191,6 +203,14 @@ const oneRow: StoreOrder = {
 };
 
 describe('a StoreOrder', () => {
+  it('W8 keeps the store cash amount without tender or change', () => {
+    const view = wcpos(wcposSourceFromStoreOrder(twoRows, plain));
+    expect(view.payments).toMatchObject([{ method_id: 'pos_cash', amount: 13.66 }]);
+    expect(view.payments[0]).not.toHaveProperty('tendered');
+    expect(view.payments[0]).not.toHaveProperty('change');
+    expect(view.totals).toMatchObject({ paid_total: 13.66, change_total: 0 });
+  });
+
   it('uses the billing person for a store customer or guest', () => {
     const billingAddress = { firstName: 'Grace', lastName: 'Hopper' };
     const source = wcposSourceFromStoreOrder({ ...oneRow, billingAddress }, plain);
@@ -247,13 +267,56 @@ describe('till orders', () => {
     }
   });
 
-  it.each([false, true])('a cash sale with change: paid - change = total (inclusive: %s)', (inc) => {
+  it.each([
+    { id: 'W1', total: 750, legs: [{ method: 'cash', amountMinor: 1000 }],
+      payments: [{ method_id: 'cash', amount: 7.5, tendered: 10, change: 2.5 }], paid_total: 7.5, change_total: 2.5 },
+    { id: 'W2', total: 750, legs: [{ method: 'cash', amountMinor: 750 }],
+      payments: [{ method_id: 'cash', amount: 7.5, tendered: 7.5, change: 0 }], paid_total: 7.5, change_total: 0 },
+    { id: 'W3', total: 1200, legs: [{ method: 'external', amountMinor: 500 }, { method: 'cash', amountMinor: 1000 }],
+      payments: [{ method_id: 'external', amount: 5 }, { method_id: 'cash', amount: 7, tendered: 10, change: 3 }],
+      paid_total: 12, change_total: 3 },
+    { id: 'W4', total: 750, legs: [{ method: 'external', amountMinor: 1000 }],
+      payments: [{ method_id: 'external', amount: 10 }], paid_total: 10, change_total: 2.5 },
+    { id: 'W5', total: 750, legs: [{ method: 'cash', amountMinor: 500 }, { method: 'cash', amountMinor: 500 }],
+      payments: [{ method_id: 'cash', amount: 5, tendered: 5, change: 0 }, { method_id: 'cash', amount: 2.5, tendered: 5, change: 2.5 }],
+      paid_total: 7.5, change_total: 2.5 },
+  ])('$id prints the amount applied and the cash tender details', ({ id, total, legs, payments, paid_total, change_total }) => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: total, currency: 'USD' } });
+    for (const leg of legs) builder.addPayment(leg);
+    const order = builder.getSnapshot();
+    const views = [wcpos(wcposSourceFromSentOrder(order, plain))];
+    if (id !== 'W4') views.push(wcpos(wcposSourceFromPosOrder(finalize(order), plain)));
+    for (const view of views) {
+      expect(view.payments).toMatchObject(payments);
+      expect(view.totals).toMatchObject({ paid_total, change_total });
+      for (const payment of view.payments) {
+        if (payment.method_id !== 'external') continue;
+        expect(payment).not.toHaveProperty('tendered');
+        expect(payment).not.toHaveProperty('change');
+      }
+    }
+  });
+
+  it('W7 keeps an old stored cash amount without reconstructing tender or change', () => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: 750, currency: 'USD' } });
+    builder.addPayment({ method: 'cash', amountMinor: 750 });
+    const stored = finalize(builder.getSnapshot());
+    const view = wcpos(wcposSourceFromPosOrder({ ...stored, payments: [{ id: 'old', method: 'cash', amountMinor: 750 }] }, plain));
+    expect(view.payments).toMatchObject([{ method_id: 'cash', amount: 7.5 }]);
+    expect(view.payments[0]).not.toHaveProperty('tendered');
+    expect(view.payments[0]).not.toHaveProperty('change');
+    expect(view.totals).toMatchObject({ paid_total: 7.5, change_total: 0 });
+  });
+
+  it.each([false, true])('a cash sale with change: paid = total (inclusive: %s)', (inc) => {
     const order = twoRateSale(inc);
     expect(order.changeDueMinor).toBe(37);
     const { sent, pos } = expectOracle(order);
     for (const view of [sent, pos]) {
       expect(view.totals.change_total).toBe(0.37);
-      expect(Math.round((view.totals.paid_total - view.totals.change_total) * 100)).toBe(Math.round(view.totals.total_incl * 100));
+      expect(view.totals.paid_total).toBe(view.totals.total_incl);
     }
   });
 
@@ -293,9 +356,7 @@ describe('till orders', () => {
     const pos = wcpos(wcposSourceFromPosOrder(posOrder, config), { ...config, fiscal: { reprint_count: 1 } });
     expect(pos.fiscal).toMatchObject({ is_reprint: true, reprint_count: 1 });
     expect(sent.fiscal).toMatchObject({ is_reprint: false, reprint_count: 0 });
-    // A SentOrder cash leg keeps no tendered or change of its own; the stored leg does.
-    const legs = (view: View) => view.payments.map(({ tendered: _t, tendered_display: _td, change: _c, change_display: _cd, ...rest }) => rest);
-    const rest = (view: View) => ({ ...view, fiscal: { ...view.fiscal, is_reprint: false, reprint_count: 0 }, payments: legs(view) });
+    const rest = (view: View) => ({ ...view, fiscal: { ...view.fiscal, is_reprint: false, reprint_count: 0 } });
     expect(rest(pos)).toEqual(rest(sent));
   });
 
@@ -310,8 +371,8 @@ describe('till orders', () => {
     const order = twoRateSale(false);
     const view = wcpos(kind === 'sent' ? wcposSourceFromSentOrder(order, plain) : wcposSourceFromPosOrder(finalize(order), plain));
     expect(view.order).toMatchObject({ wc_status: 'completed', needs_payment: false });
-    expect(view.payments.map((p) => [p.method_title, p.amount])).toEqual([['Card terminal', 5], ['Cash', order.totalMinor / 100 - 5 + 0.37]]);
-    if (kind === 'pos') expect(view.payments[1]).toMatchObject({ tendered: order.totalMinor / 100 - 5 + 0.37, change: 0.37 });
+    expect(view.payments.map((p) => [p.method_title, p.amount])).toEqual([['Card terminal', 5], ['Cash', (order.totalMinor - 500) / 100]]);
+    expect(view.payments[1]).toMatchObject({ tendered: (order.totalMinor - 500 + 37) / 100, change: 0.37 });
   });
 });
 

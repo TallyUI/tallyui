@@ -1,7 +1,7 @@
 // Port of WCPOS v2 (monorepo main) packages/components/src/quantity-keypad/ and price-keypad/ (index.tsx and
 // reducer.ts), lib/decimal-entry.ts and keypad/index.tsx's decimalRow, as the cart cells open them
 // (packages/core/src/screens/main/pos/cart/cells/quantity-keypad.tsx and cells/price.tsx); MIT, WCPOS.
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Animated, Dimensions, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { Popover } from '@tallyui/primitives';
@@ -17,6 +17,7 @@ import { PlusIcon } from '../ui/icon/plus-icon';
 import { TrashIcon } from '../ui/icon/trash-icon';
 import { lessPercent, parsePrice, QuickDiscountKeys, quickKeys } from './price-form';
 import { growFrame } from './grow-frame';
+import type { QuantityKeypadProps } from './quantity-keypad';
 import { saleErrorText } from './sale-error-text';
 
 /** nav-drawer.tsx's focus targets. */
@@ -66,8 +67,16 @@ export interface LinePopoverProps {
  * A cart line's quantity or price that opens v2's keypad: the cashier types (or picks a quick discount),
  * Apply writes through `onApply`, and Cancel, Escape or a press outside close without writing (`commit="close"` differs).
  */
-export function LinePopover({ kind, lineName, currency, value, onApply, quickDiscounts, textClassName, regularValue,
-  actions, commit = 'apply', onRemove, onCloseRefused }: LinePopoverProps) {
+export function LinePopover(props: LinePopoverProps) {
+  return <LinePopoverBody {...props} />;
+}
+
+export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps & { kind: 'count' })) {
+  const { kind, value } = props;
+  const count = props.kind === 'count' ? props : undefined;
+  const { lineName, quickDiscounts, textClassName, regularValue,
+    actions, commit, onRemove, onCloseRefused } =
+    props.kind === 'count' ? { lineName: props.name, commit: 'close' } : props;
   const formatMoney = useFormatMoney();
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -76,35 +85,73 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   // v2's entry: the typed buffer (`.` as its separator), or the lit quick key, a percentage off `value`.
   const [entry, setEntry] = useState<{ buffer: string; percent?: number }>({ buffer: '' });
   const [error, setError] = useState<string | null>(null);
-  const price = kind === 'price';
-  const places = price ? minorUnitDigits(currency) : 0;
-  const format = (amount: number) => price ? formatMoney({ amount, currency }) ?? '—' : String(amount);
+  const price = props.kind === 'price' ? props : undefined;
+  const places = price ? minorUnitDigits(price.currency) : 0;
+  const format = (amount: number) => price ? formatMoney({ amount, currency: price.currency }) ?? '—' : String(amount);
   const keys = price ? quickKeys(quickDiscounts) : [];
   const regular = price && regularValue !== undefined && regularValue > value ? format(regularValue) : null;
   const { buffer, percent } = entry;
-  // A lone `0.` is not typing, so a stray tap never zeroes the line (v2's draftPrice); a typed 0 quantity writes nothing.
+  // A lone `0.` is not typing (v2's draftPrice). Only a stock count accepts a typed 0 quantity.
   const typed = buffer === '0.' ? '' : buffer.replace(/\.$/, '');
-  const draft = !price ? (Number.parseInt(typed, 10) > 0 ? Number.parseInt(typed, 10) : undefined)
-    : percent !== undefined ? lessPercent(value, percent) : typed ? parsePrice(typed, currency) : undefined;
+  const minimum = count ? 0 : 1;
+  const draft = !price ? (Number.parseInt(typed, 10) >= minimum ? Number.parseInt(typed, 10) : undefined)
+    : percent !== undefined ? lessPercent(value, percent) : typed ? parsePrice(typed, price.currency) : undefined;
   const title = price ? t('pos_cart.price_for', { name: lineName }) : t('pos_cart.quantity_for', { name: lineName });
   const rows = decimalRows(t, places);
   const close = commit === 'close';
   const compact = close;
   const steppers = compact && !price;
-  const shown = typeof draft === 'number' ? draft : value;
+  // Each opening owns its steps. A stored value arriving mid-step can belong to an earlier write.
+  const session = useRef<{ pending: number; latest: number } | null>(null);
+  const [stepped, setStepped] = useState<number>();
+  useLayoutEffect(() => () => { session.current = null; }, []);
+  useLayoutEffect(() => {
+    if (session.current?.pending === 0) setStepped(undefined);
+  }, [value]);
+  const shown = typeof draft === 'number' ? draft : stepped ?? value;
+  const downDisabled = shown <= minimum;
   const text = buffer || format(shown);
   // v2's trash: at 1 or less, − removes the line when the host can; without onRemove it stops at 1.
   const trash = shown <= 1 && onRemove !== undefined;
   // Set by Escape and Remove: the close that follows writes nothing.
   const discard = useRef(false);
 
+  async function writeCount(stock: QuantityKeypadProps, to: number) {
+    const owner = session.current;
+    const stepNumber = owner ? ++owner.latest : 0;
+    if (owner) {
+      owner.pending++;
+      setStepped(to);
+      setError(null);
+    }
+    let refused: string | null;
+    try {
+      const result = stock.onCommit(to);
+      refused = result === null || typeof result === 'string' ? result : await result;
+    } catch { refused = t('product_edit.notice_refused'); }
+    if (owner) owner.pending--;
+    if (refused === null) return;
+    if (!owner || session.current !== owner) stock.onRefused?.(saleErrorText(t, refused));
+    else if (owner.latest === stepNumber) {
+      setStepped(undefined);
+      setError(refused);
+    }
+  }
+
   const openChange = (next: boolean) => {
     if (next) {
       if (closeOpenPopover !== closeForAnother) closeOpenPopover?.();
       closeOpenPopover = closeForAnother;
+      if (count) {
+        session.current = { pending: 0, latest: 0 };
+        setStepped(undefined);
+      }
       setEntry({ buffer: '' }); setError(null); discard.current = false;
+    } else if (props.kind === 'count') {
+      session.current = null;
+      if (!discard.current && typeof draft === 'number' && draft !== (stepped ?? value)) void writeCount(props, draft);
     } else if (close && !discard.current && typeof draft === 'number' && draft !== value) {
-      const refused = onApply(draft);
+      const refused = props.onApply(draft);
       if (refused) onCloseRefused?.(refused);
     }
     setOpen(next);
@@ -127,14 +174,16 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
     setError(null);
   };
   function apply() {
+    if (props.kind === 'count') return openChange(false);
     if (draft === undefined || draft === value) return setOpen(false);
-    const refused = typeof draft === 'string' ? draft : onApply(draft);
+    const refused = typeof draft === 'string' ? draft : props.onApply(draft);
     setError(refused);
     if (refused === null) setOpen(false);
   }
-  // A step writes at once; the display then follows `value`, or shows it again after a refusal.
+  // A cart step follows `value` immediately. A stock step holds its number while the store catches up.
   const step = (to: number) => {
-    setError(onApply(to));
+    if (props.kind === 'count') void writeCount(props, to);
+    else setError(props.onApply(to));
     setEntry({ buffer: '' });
   };
   const remove = () => {
@@ -143,25 +192,27 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
     onRemove?.();
   };
   const onKey = (key: string) => {
-    if (key === 'Escape') { discard.current = true; setOpen(false); }
+    if (key === 'Escape') { discard.current = true; session.current = null; setOpen(false); }
+    else if (count && key === 'ArrowUp') step(shown + 1);
+    else if (count && key === 'ArrowDown' && !downDisabled) step(shown - 1);
     else if (/^[0-9]$/.test(key)) press(key);
     else if (key === 'Backspace') press('backspace');
     else if ((key === '.' || key === ',') && places) press('decimal');
   };
 
   // Growing up, the stepper row comes last and still lands on the trigger (v2's GrowKeypad), its hairline above it.
-  const stepRow = (last: boolean) => steppers ? <View testID="quantity-popover-steppers" className={cn('flex-row items-center border-border', last ? 'border-t' : 'border-b')}>
+  const stepRow = (last: boolean) => steppers ? <View testID={`${kind}-popover-steppers`} className={cn('flex-row items-center border-border', last ? 'border-t' : 'border-b')}>
     {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_line')}
       onPress={remove} className={stepCell}><TrashIcon size={20} className="text-destructive" /></Pressable>
-      : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
-        disabled={shown <= 1} accessibilityState={{ disabled: shown <= 1 }} onPress={() => { if (shown > 1) step(shown - 1); }}
-        className={cn(stepCell, shown <= 1 && 'opacity-50')}><MinusIcon size={20} className="text-popover-foreground" /></Pressable>}
+      : <Pressable testID={`${kind}-popover-step-down`} accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
+        disabled={downDisabled} accessibilityState={{ disabled: downDisabled }} onPress={() => { if (!downDisabled) step(shown - 1); }}
+        className={cn(stepCell, downDisabled && 'opacity-50')}><MinusIcon size={20} className="text-popover-foreground" /></Pressable>}
     {/* The quantity shows only between − and + (v2 line-quantity.jpg has no value line). */}
-    <View testID="quantity-popover-qty" className="h-12 min-w-0 flex-1 items-center justify-center overflow-hidden px-0">
-      <Text testID="quantity-popover-qty-value" numberOfLines={1}
+    <View testID={`${kind}-popover-qty`} className="h-12 min-w-0 flex-1 items-center justify-center overflow-hidden px-0">
+      <Text testID={`${kind}-popover-qty-value`} numberOfLines={1}
         className={cn('max-w-full font-semibold tabular-nums text-popover-foreground', qtySize(text))}>{text}</Text>
     </View>
-    <Pressable testID="quantity-popover-step-up" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
+    <Pressable testID={`${kind}-popover-step-up`} accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
       onPress={() => step(shown + 1)} className={stepCell}><PlusIcon size={20} className="text-popover-foreground" /></Pressable>
   </View> : null;
   // The price's value row lands the same way (v2's price keypad: the display row over the price's text).
@@ -175,7 +226,9 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
     {/* The price rests borderless as v2's quiet price cell and the quantity rests in v2's field box. */}
     {/* The Price cell grows to fit the price (minimum 64 px). The trigger's 4 px bleed reaches each edge of the cell. */}
     <Popover.Trigger testID={`${kind}-popover-trigger`} accessibilityLabel={kind === 'price' ? t('pos_cart.edit_price_of', { name: lineName }) : t('pos_cart.edit_quantity_of', { name: lineName })}
-      className={cn(price
+      disabled={count?.disabled}
+      className={count ? cn('h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent',
+        count.disabled && 'opacity-50', count.className) : cn(price
         ? 'min-h-11 justify-center rounded-md px-1 web:transition-colors web:hover:bg-accent active:bg-accent -mx-1 self-stretch items-end'
         : 'h-11 min-w-9 max-w-11 items-center justify-center rounded-lg border border-border bg-card px-0 web:transition-colors web:hover:bg-accent active:bg-accent')}>
       <Text testID={`${kind}-popover-trigger-value`} numberOfLines={1}

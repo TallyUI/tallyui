@@ -1,4 +1,5 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { Dimensions, Platform } from 'react-native';
 import { describe, it, expect, vi } from 'vitest';
 import * as Select from '../select';
@@ -52,6 +53,107 @@ describe('Select', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(remove).toHaveBeenCalled();
+  });
+
+  describe('clearing the selection', () => {
+    const apple = { value: 'apple', label: 'Apple' };
+    const banana = { value: 'banana', label: 'Banana' };
+
+    function Host({ open, onValueChange }: Select.RootProps) {
+      const [value, setValue] = useState<Select.Option>();
+      return (
+        <div>
+          <PortalHost />
+          <button onClick={() => setValue(undefined)}>Clear</button>
+          <Select.Root value={value} defaultOpen open={open} onValueChange={(next) => {
+            setValue(next);
+            onValueChange?.(next);
+          }}>
+            <Select.Trigger testID="trigger">
+              <Select.Value testID="value" placeholder="Pick a fruit" />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content>
+                <Select.Item {...apple} testID="item-apple"><Select.ItemText /></Select.Item>
+                <Select.Item {...banana} testID="item-banana"><Select.ItemText /></Select.Item>
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </div>
+      );
+    }
+
+    it('V1: clears Banana while the menu stays open', () => {
+      render(<Host open />);
+      fireEvent.click(screen.getByTestId('item-banana'));
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByTestId('value').textContent).toBe('Banana');
+      fireEvent.click(screen.getByText('Clear'));
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('false');
+      expect(screen.queryByRole('option', { selected: true })).toBeNull();
+      expect(screen.getByTestId('value').textContent).toBe('Pick a fruit');
+    });
+
+    it('V2: reopens empty after the host clears the pick', () => {
+      const onValueChange = vi.fn();
+      render(<Host onValueChange={onValueChange} />);
+      fireEvent.click(screen.getByTestId('item-banana'));
+      expect(screen.getByTestId('value').textContent).toBe('Banana');
+      fireEvent.click(screen.getByText('Clear'));
+      fireEvent.click(screen.getByTestId('trigger'));
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('false');
+      expect(screen.queryByRole('option', { selected: true })).toBeNull();
+      expect(screen.getByTestId('value').textContent).toBe('Pick a fruit');
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith(banana);
+    });
+
+    it('V3: picks Banana again after clearing', () => {
+      const onValueChange = vi.fn();
+      render(<Host onValueChange={onValueChange} />);
+      fireEvent.click(screen.getByTestId('item-banana'));
+      fireEvent.click(screen.getByText('Clear'));
+      fireEvent.click(screen.getByTestId('trigger'));
+      expect(screen.getByTestId('value').textContent).toBe('Pick a fruit');
+      fireEvent.click(screen.getByTestId('item-banana'));
+      fireEvent.click(screen.getByTestId('trigger'));
+      expect(onValueChange.mock.calls).toEqual([[banana], [banana]]);
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByTestId('value').textContent).toBe('Banana');
+    });
+
+    it('V4: stays empty when the host does not store the pick', () => {
+      const onValueChange = vi.fn();
+      renderSelect({ value: undefined, defaultOpen: true, onValueChange });
+      fireEvent.click(screen.getByTestId('item-banana'));
+      fireEvent.click(screen.getByTestId('trigger'));
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('false');
+      expect(screen.queryByRole('option', { selected: true })).toBeNull();
+      expect(screen.getByTestId('value').textContent).toBe('Pick a fruit');
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith(banana);
+    });
+
+    it('V5: keeps the pick without a value prop, with or without a default', () => {
+      for (const props of [{}, { defaultValue: apple }]) {
+        const onValueChange = vi.fn();
+        const { unmount } = renderSelect({ ...props, defaultOpen: true, onValueChange });
+        fireEvent.click(screen.getByTestId('item-banana'));
+        fireEvent.click(screen.getByTestId('trigger'));
+        expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByTestId('value').textContent).toBe('Banana');
+        expect(onValueChange).toHaveBeenCalledExactlyOnceWith(banana);
+        unmount();
+      }
+    });
+
+    it('V6: starts with the default and keeps the pick when value is undefined', () => {
+      renderSelect({ value: undefined, defaultValue: apple, defaultOpen: true });
+      expect(screen.getByTestId('item-apple').getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByTestId('value').textContent).toBe('Apple');
+      fireEvent.click(screen.getByTestId('item-banana'));
+      fireEvent.click(screen.getByTestId('trigger'));
+      expect(screen.getByTestId('item-banana').getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByTestId('value').textContent).toBe('Banana');
+    });
   });
 
   it('shows placeholder when no value selected', () => {
@@ -187,6 +289,58 @@ describe('Select', () => {
       renderSelect({ defaultOpen: true });
       // RN-web's View class sets min-width 0; the inline style carries none.
       expect(screen.getByTestId('content').style.minWidth).toBe('');
+    });
+  });
+
+  describe('presentation="sheet"', () => {
+    const sheet = { presentation: 'sheet', forceMount: true };
+
+    it('takes no position and no trigger width, also after the window changes size', ({ onTestFinished }) => {
+      let change!: () => void;
+      const listener = vi.spyOn(Dimensions, 'addEventListener').mockImplementation((_type, handler) => {
+        change = () => handler({ window: Dimensions.get('window'), screen: Dimensions.get('screen') });
+        return { remove: vi.fn() } as unknown as ReturnType<typeof Dimensions.addEventListener>;
+      });
+      onTestFinished(() => listener.mockRestore());
+      renderSelect({}, sheet);
+      const trigger = screen.getByTestId('trigger');
+      const measureInWindow = vi.fn((cb: (...box: number[]) => void) => cb(10, 20, 240, 40));
+      Object.assign(trigger, { measureInWindow });
+      fireEvent.click(trigger);
+      act(change);
+      expect(measureInWindow.mock.calls.length).toBeGreaterThan(1);
+      expect(screen.getByTestId('content').getAttribute('style')).toBeNull();
+    });
+
+    it('force-mounted, it closes on Escape while open; an inline list leaves Escape alone', () => {
+      const onOpenChange = vi.fn();
+      const { unmount } = renderSelect({ open: true, onOpenChange }, sheet);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+      unmount();
+      onOpenChange.mockClear();
+      renderSelect({ open: true, onOpenChange }, { forceMount: true, disablePositioningStyle: true });
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it('closed but still mounted, it does not take Escape from an open Dialog', () => {
+      const [onDialog, onSelect] = [vi.fn(), vi.fn()];
+      render(
+        <>
+          <PortalHost />
+          <Dialog.Root open onOpenChange={onDialog}>
+            <Dialog.Portal><Dialog.Content testID="dialog" /></Dialog.Portal>
+          </Dialog.Root>
+          <Select.Root open={false} onOpenChange={onSelect}>
+            <Select.Portal forceMount><Select.Content testID="content" presentation="sheet" forceMount /></Select.Portal>
+          </Select.Root>
+        </>
+      );
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(onDialog).toHaveBeenCalledExactlyOnceWith(false);
     });
   });
 

@@ -77,7 +77,7 @@ With `onOpen`, press the chevron in the table or anywhere on a list row to open 
 const columns = useStoreOrderColumns({ formatDate, onFilterStatus: setStatus, onFilterCustomer: setCustomer });
 ```
 
-For two-line order rows on a phone, pass `useStoreOrderListRow` the same `formatDate` as the columns. Supply `formatDay` to show just the day beside the status badge. Without it, the row uses `formatDate`.
+For two-line order rows on a phone, pass `useStoreOrderListRow` the same `formatDate` as the columns. Supply `formatDay` to show just the day beside the status badge. Without it, the row uses `formatDate`. Pass it the same `refunds` too, so the row shows the same owed and not confirmed amounts.
 
 ```tsx
 const listRow = useStoreOrderListRow({ formatDate, formatDay });
@@ -93,6 +93,7 @@ By default it returns the seven columns in `DEFAULT_STORE_ORDER_COLUMNS`: `statu
 | `onFilterCustomer` | Makes each customer with an id a button that calls it with the order's customer id and name |
 | `registerLabel`, `cashierLabel` | Name a register or cashier id; the id shows when they return nothing |
 | `createdVia` | Supplies an icon and label for a platform's `created_via` word. Every source uses v2's `IconButton` with its label in a tooltip. An unnamed source uses the help glyph and the word as its label. |
+| `refunds` | The till's own refund records (`readonly PosRefund[]`) of this store: under the total, an order shows the amount still owed and the amount the payment provider has not confirmed. The owed part is inside the store's refund amount above it, not on top of it |
 | `visible` | The column ids to return |
 | `locale` | The locale for the totals |
 

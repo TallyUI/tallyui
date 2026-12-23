@@ -1,7 +1,7 @@
 export { OrderStatusBadge, type OrderStatusBadgeProps, type OrderStatus } from './order-status-badge';
 export { OrderCard, type OrderCardProps } from './order-card';
 export { OrderList, type OrderListProps } from './order-list';
-export { OrderDetail, type OrderDetailProps, type OrderDetailLineItem, type OrderDetailTaxLine, type OrderDetailMetaPart } from './order-detail';
+export { OrderDetail, type OrderDetailProps, type OrderDetailLineItem, type OrderDetailFeeLine, type OrderDetailTaxLine, type OrderDetailMetaPart } from './order-detail';
 export { OrderDetailActions, type OrderDetailActionsProps } from './order-detail-actions';
 export {
   OrderEditForm, type OrderEditFormProps, type OrderEditRow, type OrderEditChange, type OrderEditSaveResult, type OrderEditCustomer,
