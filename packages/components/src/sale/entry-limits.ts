@@ -16,3 +16,6 @@ export function limitPrice(parsed: number | string, text: string, currency: stri
   const raw = normalizeMoneyText(text, format).trim().replace(',', '.');
   return /^\d+(\.\d+)?$/.test(raw) && Number(raw) * 10 ** minorUnitDigits(currency) > most ? NUMBER_TOO_LARGE : parsed;
 }
+
+/** Whether `message` refuses a typed number for its digits: too large, or more decimals than the currency has. */
+export const refusesDigits = (message: string) => message === NUMBER_TOO_LARGE || /^Use at most \d+ decimal places\.$/.test(message);
