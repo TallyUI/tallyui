@@ -32,7 +32,7 @@ const F1 = "The new total is €2.82 less than was paid, and that part can't com
 const F2 = (method: string) => `The new total is €2.82 less than was paid, and ${method} can't give a part refund. Discard this sale and pay the customer back, then ring it up again.`;
 const F3 = "The new total is €2.82 less than was paid. The register session it was paid in has closed, and that session's Z report already holds the payment. This sale can't be finished here. Ask a manager.";
 const CAPTURED = "The new total is €2.82 less than was paid, and the card payment on the reader is already taken, so it can't be cancelled. Discard this sale and have the card payment refunded, then ring it up again.";
-const NEW_CASH = 'The new total is €2.82 less than was paid, and more cash was added. Take the new cash off, then finish this sale.';
+const NEW_PAYMENT = 'The new total is €2.82 less than was paid, and a new payment was added. Give the new payment back first.';
 
 let db: RxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection; closures: ClosureCollection }>;
 beforeEach(async () => {
@@ -159,6 +159,7 @@ it.each(codes)('row 1 (%s): a card without part refunds is owed in full after th
     cuts: [{ paymentId: sale.current.order.payments[0].id, minor: 2592, kind: 'terminal_refund_owed' }] });
   const order = await expectDiscarded(sale, row, [owed(2592)]);
   expect(sale.current.paidBack).toMatchObject({ totalMinor: 2592, refunds: [{ minor: 2592, method: 'Bank terminal' }] });
+  expect(sale.current.paidBack?.refunds[0]).not.toHaveProperty('atProvider');
   await expectOwed(order, 2592, 'Bank terminal', whole);
 });
 
@@ -184,7 +185,7 @@ it.each([...codes.map((code) => ({ row: 4, code, reason: 'already_captured' })),
     expect(sale.current.discardPayBack()).toStrictEqual({ totalMinor: 2592,
       cuts: [{ paymentId: row.payments[0].id, minor: 2592, kind: 'terminal_refund_owed', atProvider: true }] });
     const order = await expectDiscarded(sale, row, [owed(2592)]);
-    expect(sale.current.paidBack?.refunds).toEqual([{ minor: 2592, method: 'Bank terminal' }]);
+    expect(sale.current.paidBack?.refunds).toEqual([{ minor: 2592, method: 'Bank terminal', atProvider: true }]);
     await expectOwed(order, 2592, 'Bank terminal');
   });
 
@@ -231,7 +232,7 @@ it.each([{ leg: voucher(2592), name: 'gift-card' }, { leg: card(2592), name: 'ex
   const methods = [paymentMethodOf('cash')], { sale, row } = await reopened({ legs: [leg], methods });
   expect(sale.current.discardPayBack()).toMatchObject({ cuts: [{ minor: 2592, atProvider: true }] });
   const order = await expectDiscarded(sale, row, [owed(2592)]);
-  expect(sale.current.paidBack?.refunds).toEqual([{ minor: 2592, method: name }]);
+  expect(sale.current.paidBack?.refunds).toEqual([{ minor: 2592, method: name, atProvider: true }]);
   await expectOwed(order, 2592, name, methods);
 });
 
@@ -375,11 +376,86 @@ it('row 23: a host adds cash to a sale that pays back: refused in a sentence unt
   await act(async () => { await sale.current.setTender({ method: 'cash', amountMinor: 500 }); });
   expect(sale.current.order.paidMinor).toBe(3092);
   const live = sale.current.order;
-  await expectComplete(sale, NEW_CASH);
+  await expectComplete(sale, NEW_PAYMENT);
   expect(sale.current.order).toBe(live);
   act(() => { sale.current.setTender(null); });
   await act(async () => { await sale.current.complete(); });
   expect(sale.current.stage.kind).toBe('receipt');
   const [order] = await db.pos_orders.find({ selector: { id: { $ne: row.id } } }).exec();
   expect(legsOf(order.toMutableJSON())).toEqual([['cash', 2310, 282, 'cash_returned']]);
+});
+
+// Part 3: the sentence for new money on such a sale. "words row N" is a row of part 3's own table.
+/** A host's cash, taken for a sale that is already paid: no amount handed over. */
+const addCash = (sale: Sale) => act(async () => { await sale.current.setTender({ method: 'cash', amountMinor: 500 }); });
+/** What the ledger's Cancel payment button calls on the newest payment. */
+const giveBack = (sale: Sale) => act(() => { expect(sale.current.voidTender(sale.current.order.payments.at(-1)!.id)).toBe(true); });
+/** The reopened sale, with one more payment in its parked copy. */
+async function resumedWith(fixture: Fixture, leg: Leg, patch: Partial<Order> = {}) {
+  const { draft, row } = await reopened(fixture);
+  cleanup();
+  const payments = [...draft.payments, { id: uuidv7(), ...leg }], paidMinor = payments.reduce((sum, payment) => sum + payment.amountMinor, 0);
+  await writeOrderDraft(db.order_drafts, { ...draft, payments, paidMinor, balanceDueMinor: 0, changeDueMinor: paidMinor - draft.totalMinor, ...patch });
+  return { row, sale: await resume(row.id, fixture.methods) };
+}
+async function expectFinished(sale: Sale, row: PosOrder, legs: LegEnd[]) {
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBeNull();
+  expect(sale.current.stage.kind).toBe('receipt');
+  const [order] = await db.pos_orders.find({ selector: { id: { $ne: row.id } } }).exec();
+  expect(legsOf(order.toMutableJSON())).toEqual(legs);
+}
+
+it.each(codes)('words rows 1 and 2 (%s): new cash is given back first, then the sale finishes with its pay-back', async (code) => {
+  const { sale, row } = await reopened({ legs: [card(2592)], code });
+  await addCash(sale);
+  await expectComplete(sale, NEW_PAYMENT);
+  giveBack(sale);
+  await expectFinished(sale, row, [['external', 2310, 282, 'terminal_refund_owed']]);
+});
+
+it('words row 3: new cash with an amount handed over finishes as before', async () => {
+  const { sale, row } = await resumedWith({ legs: [card(2592)] }, { ...cash(500), tenderedMinor: 1000, changeMinor: 500 });
+  await expectFinished(sale, row, [['external', 1810, 782, 'terminal_refund_owed'], ['cash', 500, 0, undefined]]);
+});
+
+it('words rows 4 and 5: the new cash first, then the discard of a payment that gives no part refund', async () => {
+  const { sale, row } = await reopened({ legs: [card(2592)], methods: whole });
+  await addCash(sale);
+  await expectComplete(sale, NEW_PAYMENT);
+  expectNoOffer(sale);
+  giveBack(sale);
+  await expectComplete(sale, F2('Bank terminal'));
+  await expectDiscarded(sale, row, [owed(2592)]);
+});
+
+it('words rows 6 and 7: the new cash first, then the discard of a reader payment already taken', async () => {
+  const { sale, row } = await reopened({ legs: [reader(2592)] });
+  await cancelAnswers(sale, row, 'already_captured');
+  await addCash(sale);
+  await expectComplete(sale, NEW_PAYMENT);
+  expectNoOffer(sale);
+  giveBack(sale);
+  await expectComplete(sale, CAPTURED);
+  await expectDiscarded(sale, row, [owed(2592)]);
+});
+
+it('words row 8: a reader payment not known to be taken is cancelled first, new cash or not', async () => {
+  const { sale } = await reopened({ legs: [reader(2592)] });
+  await addCash(sale);
+  await expectComplete(sale, F1);
+});
+
+it('words row 9: a new reader payment is not one the till can give back', async () => {
+  const { sale } = await resumedWith({ legs: [card(2592)], methods: whole }, { ...card(500), captureMode: 'server' });
+  await expectComplete(sale, F2('Bank terminal').replace('€2.82', '€7.82'));
+});
+
+it.each([
+  { name: 'pay-back possible', methods: plain, answer: { error: null, stage: 'receipt' } },
+  { name: 'pay-back refused', methods: whole, answer: { error: 'finalize: pay-back refused (leg_not_refundable)', stage: 'cart' } },
+])('words row 10: an unknown_variant sale answers as before: $name', async ({ methods, answer }) => {
+  const { sale } = await resumedWith({ legs: [card(2592)], methods }, { ...cash(500), sessionId }, { reopenedFor: 'unknown_variant' });
+  await act(async () => { await sale.current.complete(); });
+  expect({ error: sale.current.error, stage: sale.current.stage.kind }).toEqual(answer);
 });

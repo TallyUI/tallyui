@@ -27,7 +27,7 @@ import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, changeOverCash, MESSAG
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, UNTAXED_ADDRESS_ORDER_CREATE_VERSION } from '../pos-order/command';
 import { ADDRESS_ZONE_UNKNOWN, addressTenderRefusal } from './address-zone';
 import { goneClearHeld, goneLineWayOut, goneMarksToClear } from './gone-line';
-import { discardedWithPayBack, payBackDescriptor, payBackPlan, planDiscardPayBack, markPayBackCuts, reworkCashRounding, sameRoundings, type PayBackCut } from '../pos-order/pay-back';
+import { discardedWithPayBack, payBackDescriptor, payBackPlan, newPaymentFirst, planDiscardPayBack, markPayBackCuts, reworkCashRounding, sameRoundings, type PayBackCut } from '../pos-order/pay-back';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
 import { recordRegisterFact, stampSession, type RegisterSessionCollection } from '../register';
@@ -50,7 +50,7 @@ export type SaleStage = { kind: 'cart' } | { kind: 'tender'; method: 'cash' | 'e
   | { kind: 'receipt'; order: SentOrder; posOrder: PosOrder };
 /** An event, not a state: seq grows by one on every warning so a host can show each one once. */
 export type SaleWarning = { kind: 'backorder'; name: string; seq: number };
-export type SalePaidBack = { currency: string; totalMinor: number; refunds: { minor: number; method?: string }[]; seq: number };
+export type SalePaidBack = { currency: string; totalMinor: number; refunds: { minor: number; method?: string; atProvider?: true }[]; seq: number };
 /** TallyUI finalizeOrder's refusal below order.create v2 (c19a203), shown when the discount is applied; finalize stays the backstop. */
 export const DISCOUNTS_UNSUPPORTED = 'finalize: discounts are not supported by the server yet (order.create v2)';
 /** Every sale change refuses with this while a completion is pending (see `complete()`). */
@@ -170,9 +170,9 @@ export function overpaidSessionClosed(amount: string): string {
 export function overpaidCaptured(amount: string): string {
   return `The new total is ${amount} less than was paid, and the card payment on the reader is already taken, so it can't be cancelled. Discard this sale and have the card payment refunded, then ring it up again.`;
 }
-/** As overpaidOnReader, when a host added cash with no amount handed over: finalizeOrder can't give change on it beside a pay-back. */
-export function overpaidNewCash(amount: string): string {
-  return `The new total is ${amount} less than was paid, and more cash was added. Take the new cash off, then finish this sale.`;
+/** As overpaidOnReader, when a payment added after the reopen has to be given back first (`newPaymentFirst`). */
+export function overpaidNewPayment(amount: string): string {
+  return `The new total is ${amount} less than was paid, and a new payment was added. Give the new payment back first.`;
 }
 /** #1816: a reopened unknown_variant sale still has a line whose variant the store no longer sells. */
 export const REOPEN_LINE_UNAVAILABLE = "An item on this sale is no longer sold. Remove it to finish the sale. If it can't be removed, ask a manager.";
@@ -2116,10 +2116,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         && (goneVariant || leg.sessionId !== undefined) && leg.sessionId !== session?.id))) {
         setSaving(false); setError(sessionClosed); return;
       }
-      if (payBack && !goneVariant && counted.payments.some((leg) => leg.method === 'cash' && !leg.reopened && !leg.locked
-        && leg.amountMinor > 0 && leg.tenderedMinor === undefined)) {
-        setSaving(false); setError(overpaidNewCash(owedText)); return;
-      }
+      if (newPaymentFirst(snapshot, payBack, readerPaymentTaken())) { setSaving(false); setError(overpaidNewPayment(owedText)); return; }
       if (roundingRefused(snapshot, payBack)) { setSaving(false); setError(REOPEN_ROUNDING_CHANGED); return; }
       if (payBack && 'refusal' in payBack && !goneVariant) {
         const blocked = snapshot.payments.find((leg) => leg.id === payBack.paymentId);
@@ -2488,7 +2485,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (stale) return first;
         captured = { currency, totalMinor: preview.totalMinor, refunds: preview.cuts.filter((cut) => cut.kind === 'terminal_refund_owed').map((cut) => {
           const leg = payments.find((payment) => payment.id === cut.paymentId)!;
-          return { minor: cut.minor, method: payBackDescriptor(methods, leg)?.title?.trim() || (cut.atProvider ? leg.methodId ?? leg.method : undefined) };
+          return { minor: cut.minor, method: payBackDescriptor(methods, leg)?.title?.trim() || (cut.atProvider ? leg.methodId ?? leg.method : undefined),
+            ...(cut.atProvider ? { atProvider: true as const } : {}) };
         }) };
         return null;
       };

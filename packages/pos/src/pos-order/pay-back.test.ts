@@ -2,7 +2,7 @@
 import { defaultPaymentMethods, paymentMethodOf } from '@tallyui/core';
 import { expect, it } from 'vitest';
 import type { Order, Payment } from '../order/types';
-import { discardedWithPayBack, markPayBackCuts, payBackOwedMinor, payBackPlan, planDiscardPayBack, planPayBack, type PayBackCut } from './pay-back';
+import { discardedWithPayBack, markPayBackCuts, newPaymentFirst, payBackOwedMinor, payBackPlan, planDiscardPayBack, planPayBack, type PayBackCut } from './pay-back';
 
 const cash = { id: 'C1', method: 'cash', amountMinor: 100 };
 const cash2 = { ...cash, id: 'C2' };
@@ -148,4 +148,40 @@ it('payBackPlan names what refuses: the reader, or the payment whose method give
   method.capabilities.refunds = { via: 'manual', partial: false };
   expect(payBackPlan(over([kept(server)], 30), methods)).toStrictEqual({ owedMinor: 30, refusal: 'server_leg' });
   expect(payBackPlan(over([kept(external), kept(external2)], 30), [method])).toStrictEqual({ owedMinor: 30, refusal: 'leg_not_refundable', paymentId: 'E2' });
+});
+
+// REOPEN-CHEAPER part 3 (#3215): the rows of its table, each on 100 reopened, 30 of it over the total, and 50 of new money.
+const whole = paymentMethodOf('external');
+whole.capabilities.refunds = { via: 'manual', partial: false };
+const newCash = { ...cash2, amountMinor: 50 }, tendered = { ...newCash, tenderedMinor: 60, changeMinor: 10 };
+const newReader = { ...server, id: 'S2', amountMinor: 50 };
+it.each<[string, Payment[], boolean, { refund?: 'whole'; readerTaken?: boolean; code?: 'unknown_variant' }?]>([
+  ['words row 1: new cash with no amount handed over', [kept(external), newCash], true],
+  ['words row 1: the same beside reopened cash', [kept(cash), newCash], true],
+  ['words row 2: once it is voided', [kept(external), { ...newCash, status: 'voided' }], false],
+  ['words row 3: new cash with an amount handed over', [kept(external), tendered], false],
+  ['words row 3: a new card', [kept(external), { ...external2, amountMinor: 50 }], false],
+  ['words row 4: no part refund', [kept(external), newCash], true, { refund: 'whole' }],
+  ['words row 4: the same with an amount handed over', [kept(external), tendered], true, { refund: 'whole' }],
+  ['words row 4: the same with a new card', [kept(external), { ...external2, amountMinor: 50 }], true, { refund: 'whole' }],
+  ['words row 5: once it is voided', [kept(external), { ...newCash, status: 'voided' }], false, { refund: 'whole' }],
+  ['words row 5: only the reopened payment', [kept(external)], false, { refund: 'whole' }],
+  ['a locked payment is not new', [kept(external), { ...newCash, locked: true }], false, { refund: 'whole' }],
+  ['words row 6: a reader payment already taken', [kept(server), newCash], true, { readerTaken: true }],
+  ['words row 7: only that payment', [kept(server)], false, { readerTaken: true }],
+  ['words row 8: a reader payment that may still be cancelled', [kept(server), newCash], false],
+  ['words row 9: a new reader payment', [kept(external), newReader], false, { refund: 'whole' }],
+  ['words row 10: unknown_variant, pay-back possible', [kept(external), newCash], false, { code: 'unknown_variant' }],
+  ['words row 10: unknown_variant, refused', [kept(external), newCash], false, { code: 'unknown_variant', refund: 'whole' }],
+])('newPaymentFirst, %s', (_name, payments, expected, { refund, readerTaken = false, code } = {}) => {
+  const extra = payments.filter((leg) => !leg.reopened && !leg.locked && leg.status !== 'voided').reduce((sum, leg) => sum + leg.amountMinor, 0);
+  const counting = payments.reduce((sum, leg) => sum + (leg.status === 'voided' ? 0 : leg.amountMinor), 0);
+  const sale = { ...over(payments, 0, { reopenedFor: code }), paidMinor: counting, totalMinor: counting - extra - 30 };
+  const plan = payBackPlan(sale, refund ? [paymentMethodOf('cash'), whole] : methods);
+  expect(plan).not.toBeNull();
+  expect(newPaymentFirst(sale, plan, readerTaken)).toBe(expected);
+});
+
+it('newPaymentFirst: a sale that owes nothing back has no payment to give back first', () => {
+  expect(newPaymentFirst(over([kept(external), newCash], 0), null, true)).toBe(false);
 });

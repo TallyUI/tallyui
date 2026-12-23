@@ -5,7 +5,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
-  addRegisterSessionCollection, createOrderBuilder, createSimulatedDriver, DISCARD_PAY_BACK_DONE, discardLegNotRefundable, finalizeOrder, overpaidCaptured, overpaidOnReader,
+  addRegisterSessionCollection, createOrderBuilder, createSimulatedDriver, DISCARD_PAY_BACK_DONE, discardLegNotRefundable, finalizeOrder, overpaidCaptured, overpaidNewPayment, overpaidNotRefundable, overpaidOnReader,
   orderDraftSchema, posOrderCollection, reopenRefusedOrder, TaxProvider, taxProviderProps, useSale, writeOrderDraft,
   type PosOrder, type RegisterSessionCollection,
 } from '@tallyui/pos';
@@ -207,4 +207,58 @@ it('row 10: a method the till does not know is named by its id', async () => {
   await resumeCheaper({ methodId: 'gift-card' }, [paymentMethodOf('cash')]);
   click(cart);
   expect(screen.getByTestId(`${cart}-dialog`).textContent).toContain(atProvider('gift-card'));
+});
+
+// Part 3 of #3215: "words row N" is a row of that part's own table.
+const refused = () => screen.queryByTestId('tender-pay-back-refused')?.textContent;
+const addCash = () => act(() => { till.setTender({ method: 'cash', amountMinor: 500 }); });
+/** What the ledger's Cancel payment button calls on the newest payment. */
+const giveBack = () => act(() => { expect(till.voidTender(till.order.payments.at(-1)!.id)).toBe(true); });
+async function expectNewPaymentFirst() {
+  const sentence = overpaidNewPayment(money(282)!);
+  expect(refused()).toBe(sentence);
+  expect(screen.queryByTestId('tender-change')).toBeNull();
+  await act(async () => { await till.complete(); });
+  expect(till.error).toBe(sentence);
+  // The pane's one line and the cart's own error alert.
+  expect(screen.getAllByText(sentence)).toHaveLength(2);
+  for (const id of [cart, tender]) expect(screen.queryByTestId(id)).toBeNull();
+}
+
+it('words rows 4 and 5: the new cash goes back first, then the discard is offered', async () => {
+  await resumeCheaper({}, [paymentMethodOf('cash'), bankCard({ partial: false })]);
+  addCash();
+  await expectNewPaymentFirst();
+  giveBack();
+  expect(refused()).toBe(overpaidNotRefundable(money(282)!, 'Bank terminal'));
+  click(tender);
+  expect(screen.getByTestId(`${tender}-dialog`).textContent).toContain(`Refund on Bank terminal: ${money(2592)}. Do this on the terminal.`);
+});
+
+it('words rows 6 and 7: the same beside a reader payment already taken; the toast then says what the dialog said', async () => {
+  await resumeCheaper({ reader: true }, [paymentMethodOf('cash'), bankCard({})]);
+  const driver = { ...createSimulatedDriver(), void: async () => ({ ok: false as const, reason: 'already_captured' }) };
+  await act(async () => { await till.cancelReopenedHold({ legId: till.order.payments[0].id, driver }); });
+  addCash();
+  await expectNewPaymentFirst();
+  giveBack();
+  expect(refused()).toBe(overpaidCaptured(money(282)!));
+  click(tender);
+  expect(screen.getByTestId(`${tender}-dialog`).textContent).toContain(atProvider('Bank terminal'));
+  click(`${tender}-dialog-confirm`);
+  const notice = await screen.findByTestId('paid-back-toast');
+  expect(notice.textContent).toContain(atProvider('Bank terminal'));
+  expect(notice.textContent).not.toContain('terminal now');
+});
+
+it.each([
+  ['a provider refund', [{ minor: 2592, method: 'gift-card', atProvider: true as const }], [atProvider('gift-card')]],
+  ['a terminal refund', [{ minor: 800, method: 'Desk card' }], [`Refund ${money(800)} on the Desk card terminal now.`]],
+  ['one of each', [{ minor: 2592, method: 'gift-card', atProvider: true as const }, { minor: 800, method: 'Desk card' }],
+    [atProvider('gift-card'), `Refund ${money(800)} on the Desk card terminal now.`]],
+])('the toast: %s', (_name, refunds, lines) => {
+  const { rerender } = render(<PaidBackToast paidBack={null} />);
+  rerender(<PaidBackToast paidBack={{ currency, totalMinor: 3392, refunds, seq: 1 }} />);
+  for (const line of lines) expect(within(toast()!).getByText(line)).toBeTruthy();
+  expect(within(toast()!).getAllByText(/^Refund/)).toHaveLength(lines.length);
 });

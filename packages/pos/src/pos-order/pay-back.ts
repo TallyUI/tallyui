@@ -95,6 +95,18 @@ export function payBackCuts(order: PayBackSale, methods: readonly PaymentMethodD
 }
 
 /**
+ * #3215: whether a new payment has to be given back before a cheaper reopened sale can go on: beside a possible pay-back, new cash
+ * with no amount handed over; beside a refused one, any new payment, since it hides the discard. Never while the reader payment that
+ * refuses may still be cancelled (`readerTaken` false): that comes first. A new reader payment is not one the till can give back.
+ */
+export function newPaymentFirst(order: Pick<Order, 'reopenedFor' | 'payments'>, plan: ReturnType<typeof payBackPlan>, readerTaken: boolean): boolean {
+  if (!plan || order.reopenedFor === 'unknown_variant') return false;
+  const added = order.payments.filter((leg) => countsTowardPaid(leg) && !leg.reopened && !leg.locked && leg.captureMode !== 'server' && leg.amountMinor > 0);
+  if ('cuts' in plan) return added.some((leg) => leg.method === 'cash' && leg.tenderedMinor === undefined);
+  return added.length > 0 && (plan.refusal !== 'server_leg' || readerTaken);
+}
+
+/**
  * A reopened sale's cash rounding, worked out again for its current total (uvp1b, desk rulings Q7 and Q13): the total, the
  * entries that make it, and the pay-back they were chosen for. `last_line`: nothing is left to pay for. `rounding_changed`:
  * the till's rounding cannot make the total. A `plan` that refuses says why no payment can pay the difference back.

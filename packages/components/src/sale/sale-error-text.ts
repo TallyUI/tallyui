@@ -12,7 +12,7 @@ import {
   RESTART_PAYMENT_UNCHECKED, RESTART_LEG_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, RESTART_REVERSAL_NOT_RECORDED, RESTART_LOOKUP_FIRST, SERVER_AMOUNT_OVER, RESTART_AMOUNT_NOT_RECORDED, RESTART_CHECK_PAYMENT,
   ACTIVE_SALE_HAS_PAYMENT, ADDRESS_ZONE_UNKNOWN, AFTER_CLOSE_PAYMENTS_CHANGED, COUPONS_NEED_CONNECTION, COUPONS_UNSUPPORTED, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PART_QUANTITY_COUPONS,
   REOPENED_NOT_LOADED, REOPEN_TAX_IDS_DROPPED, SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY, STORE_ORDER_OPEN_HERE, TAX_EXEMPT_REOPEN_REFUSED, TAX_IDS_INVALID, UPDATE_UNSENDABLE_MESSAGE,
-  discardLegNotRefundable, overpaidNotRefundable, overpaidOnReader, overpaidSessionClosed, overpaidCaptured, overpaidNewCash,
+  discardLegNotRefundable, overpaidNotRefundable, overpaidOnReader, overpaidSessionClosed, overpaidCaptured, overpaidNewPayment,
 } from '@tallyui/pos';
 import type { useT } from '../i18n';
 import { NUMBER_TOO_LARGE } from './entry-limits';
@@ -141,7 +141,7 @@ const SLOT = '{}';
 const [OVERPAID_HEAD, READER_TAIL] = overpaidOnReader(SLOT).split(SLOT);
 const tailOf = (sentence: (amount: string) => string) => sentence(SLOT).split(SLOT)[1];
 const OVERPAID_TAILS = [[READER_TAIL, 'pos_sale.overpaid_on_reader'], [tailOf(overpaidSessionClosed), 'pos_sale.overpaid_session_closed'],
-  [tailOf(overpaidCaptured), 'pos_sale.overpaid_captured'], [tailOf(overpaidNewCash), 'pos_sale.overpaid_new_cash'],
+  [tailOf(overpaidCaptured), 'pos_sale.overpaid_captured'], [tailOf(overpaidNewPayment), 'pos_sale.overpaid_new_payment'],
   [tailOf((amount) => overpaidNotRefundable(amount)), 'pos_sale.overpaid_not_refundable']];
 const [, NO_REFUND_MIDDLE, NO_REFUND_END] = overpaidNotRefundable(SLOT, SLOT).split(SLOT);
 function overpaidText(t: ReturnType<typeof useT>, error: string): string | undefined {

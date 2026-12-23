@@ -43,7 +43,7 @@ export function cancelRefusedLeg(order: Order, voidable: Leg[], parts: ReturnTyp
 
 // Row 501: a net leg (with `tenderedMinor`) returns its `amountMinor`; a leg without `tenderedMinor` is netted as finalize nets it.
 // Known limitation (ADR-072 d3, amended 2026-11-22): a pre-#1214 draft's gross leg, voided later, loses its change record.
-// #3215: a reopened coupon_invalid or total_mismatch sale that owes money back can't finish with such a leg (`overpaidNewCash`), so no
+// #3215: a reopened coupon_invalid or total_mismatch sale that owes money back can't finish with such a leg (`overpaidNewPayment`), so no
 // change is netted off it: what the sale owes back is not change, and the new cash goes back in full.
 export function cashToReturnMinor(order: Parameters<typeof payBackOwedMinor>[0] & Pick<Order, 'changeDueMinor'>, leg: Leg): number {
   if (leg.tenderedMinor !== undefined || (order.reopenedFor !== 'unknown_variant' && payBackOwedMinor(order) > 0)) return leg.amountMinor;

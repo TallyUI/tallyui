@@ -11,7 +11,7 @@ import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   goneLineWayOut,
-  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, overpaidCaptured, payBackPlan, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
+  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
   type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderKey, type TenderPlan, type TenderState, type useSale,
 } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -546,9 +546,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // Match uvp2's finalizeOrder pay-back condition term for term.
   const cuts = payBackCuts(order, planMethods);
   const tillChange = tillChangeMinor(order, planMethods);
-  const payBack = order.reopenedFor === 'unknown_variant' ? null : payBackPlan(order, planMethods);
-  const cannotPayBack = payBack && 'refusal' in payBack && payBack.refusal === 'server_leg' && sale.readerPaymentTaken()
-    ? saleErrorText(t, overpaidCaptured(money(payBack.owedMinor))) : payBackRefused(t, money, order, planMethods);
+  const cannotPayBack = payBackRefused(t, money, order, planMethods, () => sale.readerPaymentTaken());
 
   // Cash without change hands over what the sale takes, so no change is stored that the till never shows (#3173).
   const cashMinor = partPick || givesChange ? figures.appliedMinor : Math.min(figures.appliedMinor, dueNow + figures.roundingMinor);
