@@ -37,8 +37,11 @@ let closeOpenPopover: (() => void) | null = null;
 
 /** Closes the open keypad as opening another does, with its write or its refusal. Answers whether one was open. */
 export function closeOpenKeypad(): boolean {
-  if (!closeOpenPopover) return false;
-  closeOpenPopover();
+  const close = closeOpenPopover;
+  if (!close) return false;
+  // Forgotten first: a keypad that never appeared does not close, and must not answer again.
+  closeOpenPopover = null;
+  close();
   return true;
 }
 
@@ -196,6 +199,10 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
       if (closeOpenPopover === closeForAnother) closeOpenPopover = null;
     };
   }, [open, closeForAnother]);
+  // A line gone in the render of its press never commits `open`, so the cleanup above does not run for it.
+  useEffect(() => () => {
+    if (closeOpenPopover === closeForAnother) closeOpenPopover = null;
+  }, [closeForAnother]);
   // Each press gives the focus back to the panel, so the next Enter is Done and not the key just pressed.
   const press = (name: string) => {
     focusPanel(panelRef);

@@ -1,11 +1,12 @@
-import { Activity, Fragment, StrictMode, type ComponentProps, type ComponentType, type ReactNode } from 'react';
+import { Activity, Fragment, StrictMode, Suspense, use, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { formatMoney } from '@tallyui/core';
+import { formatMoney, MoneyFormatProvider } from '@tallyui/core';
 import type { RefundQuote, RefundSelection } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
+import { LinePopover } from '../sale/line-popover';
 import type { Button } from '../ui/button';
 import { quantityBox } from './refund-quantity';
 
@@ -379,3 +380,164 @@ it('rule A: the step keeps the amount of the press while it fades out', async ()
   act(() => end!({ finished: true }));
   closed(form, was(1300, 800));
 });
+
+it.each([['plain', Fragment], ['StrictMode', StrictMode]])('review row 1: a line gone in the render of its press does not swallow the refund button (%s)', (_, Wrap) => {
+  const form = setup({ Wrap });
+  const box = quantityBox('a');
+  act(() => { form.set({ lines: [mug] }); fireEvent.click(box); });
+  expect(screen.queryByTestId('refund-line-a')).toBeNull();
+  expect(keypadOpen()).toBe(false);
+  openStep(500);
+});
+
+it('review row 2: the same with a plain state update and a real click', async () => {
+  let setLines!: (lines: RefundFormProps['lines']) => void;
+  function Host() {
+    const [lines, set] = useState<RefundFormProps['lines']>(fixture.lines);
+    setLines = set;
+    return <RefundForm {...fixture} lines={lines} lineLayout="table" onConfirm={() => {}} onCancel={() => {}} />;
+  }
+  render(<Host />);
+  change('refund-reason', 'Damaged');
+  change('refund-shipping', '5.00');
+  enter('a', '2');
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const box = quantityBox('a');
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    setLines([mug]);
+    box.click();
+    await vi.waitFor(() => expect(text('refund-submit')).toBe(`Refund ${eur(500)} in cash`));
+    expect(keypadOpen()).toBe(false);
+    screen.getByTestId('refund-submit').click();
+    await vi.waitFor(() => expect(text('refund-confirm-text')).toBe(asks(500)));
+  } finally { env.IS_REACT_ACT_ENVIRONMENT = true; }
+});
+
+/** A keypad for Socks beside the form; `leave` makes it go away or suspend in the render of its own press. */
+function besideForm(how: 'gone' | 'suspended') {
+  const never = new Promise<void>(() => {});
+  let setLeft!: (left: boolean) => void;
+  function Waits({ on, children }: { on: boolean; children: ReactNode }) {
+    if (on) use(never);
+    return children;
+  }
+  function Cart() {
+    const [left, set] = useState(false);
+    setLeft = set;
+    if (left && how === 'gone') return null;
+    return <Suspense fallback={null}><Waits on={left}>
+      <LinePopover kind="quantity" lineName="Socks" currency="EUR" value={1} onApply={() => null} />
+    </Waits></Suspense>;
+  }
+  setup({ Wrap: ({ children }: { children: ReactNode }) => <><Cart />{children}</> });
+  const socks = screen.getByRole('button', { name: 'Edit quantity of Socks' });
+  return { leave: () => act(async () => { setLeft(true); fireEvent.click(socks); }) };
+}
+
+it('review row 3: a keypad opened in a tree that suspends costs the refund button one press at most', async () => {
+  await besideForm('suspended').leave();
+  expect(screen.queryByTestId('quantity-popover-overlay')).toBeNull();
+  press();
+  if (!stepOpen()) press();
+  expect(text('refund-confirm-text')).toBe(asks(1300));
+});
+
+it('review row 4: a cart line gone in the render of its press does not swallow the refund button', async () => {
+  await besideForm('gone').leave();
+  expect(screen.queryByTestId('quantity-popover-overlay')).toBeNull();
+  openStep();
+});
+
+it.each<[string, Partial<RefundFormProps>]>([['', {}], [' after another line went away', { lines: [shirt] }]])(
+  'review row 5: the first press writes the typed number and opens no step, the second opens it%s', (_, next) => {
+    const form = setup();
+    type('a', '1');
+    form.set(next);
+    expect(keypadOpen()).toBe(true);
+    press();
+    expect(keypadOpen()).toBe(false);
+    expect(quantityBox('a').textContent).toBe('1');
+    closed(form);
+    openStep(900);
+  });
+
+it.each<[string, Partial<RefundFormProps>]>([
+  ['row 6: another order', { orderReference: '1043' }],
+  ['row 6: another order and total', { orderReference: '1043', ...shippingGone }],
+  ['row 7: another currency', { currency: 'USD' }],
+  ['row 8: another currency and total', { currency: 'USD', ...shippingGone }],
+])('review %s closes the step and names no amounts', async (_, next) => {
+  const form = setup();
+  openStep();
+  confirmButtons.length = 0;
+  form.set(next);
+  await act(async () => { await (confirmButtons[0]!.onPress as unknown as () => Promise<void>)(); });
+  closed(form, CHANGED);
+});
+
+/** The step was open at a quoted 12.90 when the store's figure became 12.50. */
+function requoted() {
+  const form = setup({ quoted: ready(1290) });
+  openStep(1290);
+  form.quote(ready(1250));
+  closed(form, was(1290, 1250));
+  return form;
+}
+
+it('review row 9: the sentence names no amount while the total is an estimate', () => {
+  const form = requoted();
+  form.quote({ status: 'loading' });
+  expect(text('refund-estimate-label')).toBe('Estimate');
+  closed(form, CHANGED);
+  form.quote(ready(1250));
+  closed(form, was(1290, 1250));
+});
+
+it.each([
+  ['refused', 'refund-quote-refused', 'Too late to refund.'], ['failed', 'refund-quote-failed', "Couldn't get the store's figure"],
+] as const)("review row 10: a quote then %s leaves the sentence without amounts beside the store's message", (status, testID, message) => {
+  const form = requoted();
+  form.quote({ status, message: 'Too late to refund.' });
+  closed(form, CHANGED);
+  expect(text(testID)).toBe(message);
+});
+
+it('review row 11: two amounts that read the same are not both named', () => {
+  const form = setup({ shipping: '5', Wrap: ({ children }: { children: ReactNode }) =>
+    <MoneyFormatProvider format={{ decimals: 0, position: 'left', symbol: '€' }}>{children}</MoneyFormatProvider> });
+  press();
+  expect(text('refund-confirm-text')).toBe('Refund €13 for Order #1042?');
+  form.set({ lines: [{ ...shirt, totalMinor: 955 }, mug] });
+  expect(text('refund-total')).toBe('€13');
+  closed(form, CHANGED);
+});
+
+it('review row 12: the sentence cleared by the next press does not come back without a new close', () => {
+  const form = moved();
+  openStep(800);
+  expect(sentence()).toBeUndefined();
+  fireEvent.click(screen.getByTestId('refund-confirm-cancel'));
+  for (const refundableShippingMinor of [500, 0, 500]) {
+    form.set({ refundableShippingMinor });
+    expect(text('refund-total')).toBe(eur(refundableShippingMinor + 800));
+    closed(form);
+  }
+});
+
+it.each<[string, Partial<RefundFormProps>]>([['order', { orderReference: '1043' }], ['currency', { currency: 'USD' }]])(
+  'review row 13: another %s during a send leaves the step until the send ends', async (_, next) => {
+    let resolve!: () => void;
+    const onConfirm = vi.fn(() => new Promise<void>((yes) => { resolve = yes; }));
+    const form = setup({ onConfirm });
+    openStep();
+    await pressConfirm();
+    form.set(next);
+    expect(text('refund-confirm-text')).toBe(asks(1300));
+    expect(confirmDisabled()).toBe(true);
+    expect(sentence()).toBeUndefined();
+    await act(async () => resolve());
+    expect(stepOpen()).toBe(false);
+    expect(sentence()).toBeUndefined();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });

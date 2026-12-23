@@ -161,7 +161,7 @@ export function RefundForm({
   const [confirming, setConfirming] = useState(false);
   const confirmShownAt = useRef(0);
   // What the cashier agreed to: the refund on the screen when the refund button was pressed, and the confirm step's text for it.
-  const [agreed, setAgreed] = useState<{ selectionKey?: string; totalMinor?: number; text: string }>();
+  const [agreed, setAgreed] = useState<{ selectionKey?: string; totalMinor?: number; currency: string; orderReference: string; text: string }>();
   // The confirm step closed because the refund was no longer the agreed one; until the next edit or press.
   const [moved, setMoved] = useState(false);
   // The order and quote as the refund being sent was priced on: its own arrival in the props must not change what is shown for it.
@@ -256,7 +256,11 @@ export function RefundForm({
   // The estimate shown while the store prices the refund is not judged, nor are the local refusals its figure may lift.
   const waiting = estimate && !quoteEnded;
   const unsendable = !!(waiting ? refusal(false) : invalid) || ownPaymentGone || quoteEnded;
-  const changed = agreed !== undefined && (agreed.selectionKey !== selectionKey || agreed.totalMinor !== shownTotalMinor);
+  const sameOrder = agreed !== undefined && agreed.currency === currency && agreed.orderReference === orderReference;
+  const changed = agreed !== undefined && (!sameOrder || agreed.selectionKey !== selectionKey || agreed.totalMinor !== shownTotalMinor);
+  // Both amounts are named only when they are true and read differently: an estimate is not what the refund now is.
+  const namesAmounts = sameOrder && !stockOnly && !estimate && agreed.totalMinor !== shownTotalMinor
+    && fmt(agreed.totalMinor ?? 0) !== fmt(shownTotalMinor ?? 0);
   const closes = confirming && !busy && (unsendable || (changed && !waiting));
   // Closed before paint, also when a late press opens it; taken back, so a correction does not open it again.
   useLayoutEffect(() => {
@@ -270,7 +274,7 @@ export function RefundForm({
     // The keypad's number joins the refund first; the next press asks about the new amount.
     if (closeOpenKeypad()) return;
     confirmShownAt.current = monotonicNow();
-    setAgreed({ selectionKey, totalMinor: shownTotalMinor, text: stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
+    setAgreed({ selectionKey, totalMinor: shownTotalMinor, currency, orderReference, text: stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
       : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference }) });
     setConfirming(true);
   };
@@ -480,8 +484,7 @@ export function RefundForm({
       </View>}
       {!!(error ?? thrown) && <Text testID="refund-error" className="text-destructive">{error ?? thrown}</Text>}
       {moved && changed && Number.isFinite(shownTotalMinor) && <Text role="alert" testID="refund-moved" className="text-destructive">
-        {stockOnly || agreed.totalMinor === shownTotalMinor ? t('refund_form.changed')
-          : t('refund_form.moved', { from: fmt(agreed.totalMinor ?? 0), to: fmt(shownTotalMinor!) })}
+        {namesAmounts ? t('refund_form.moved', { from: fmt(agreed.totalMinor ?? 0), to: fmt(shownTotalMinor!) }) : t('refund_form.changed')}
       </Text>}
       <View className={footerClass}>
         <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
