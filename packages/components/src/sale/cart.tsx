@@ -127,6 +127,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const { order } = sale;
   const formatMoney = useFormatMoney();
   const unavailableKey = { remove: 'pos_cart.line_unavailable', discard: 'pos_cart.line_unavailable_discard', cancel_payment: 'pos_cart.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'];
+  /** In the tender stage the pane says it. */
+  const finishedElsewhere = sale.finishedElsewhere && sale.stage.kind === 'cart' ? sale.finishedElsewhere : null;
   const [noteOpen, setNoteOpen] = useState(false);
   const [taxExemptRefused, setTaxExemptRefused] = useState(false);
   const [metaRefused, setMetaRefused] = useState(false);
@@ -267,7 +269,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         quickDiscounts={quickDiscounts} textClassName="text-right text-base text-muted-foreground" onApply={(amount) => applyPrice(line, amount)}
         commit={lineCommit} onCloseRefused={(message) => setPriceError({ lineId: line.id, message })} /> : undefined} wrapTotal={wrapTotal} />}
     </Strip>
-    {line.unavailable ? <Text testID={`cart-line-${line.id}-unavailable`} className="px-3 text-sm text-destructive">{t(unavailableKey)}</Text> : null}
+    {line.unavailable && !sale.finishedElsewhere ? <Text testID={`cart-line-${line.id}-unavailable`} className="px-3 text-sm text-destructive">{t(unavailableKey)}</Text> : null}
     {splitError?.lineId === line.id ? <Text accessibilityRole="alert" testID="cart-line-split-error"
       className="px-3 text-sm text-destructive">{saleErrorText(t, splitError.message)}</Text> : null}
     {priceError?.lineId === line.id ? <Text accessibilityRole="alert" testID="cart-line-price-error"
@@ -397,7 +399,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         shipping={money(shipping.reduce((sum, row) => sum + row.amountMinor, 0))}
         taxLines={taxRows} taxInclusive={order.taxExempt === true ? undefined : totals.taxInclusive} afterSubtotal={afterSubtotal} showTotal={showTotal} />
       <DiscardPayBack sale={sale} testID="cart-discard-pay-back" />
-      {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+      {finishedElsewhere ? <Text accessibilityRole="alert" testID="cart-finished-elsewhere" className="text-destructive">{saleErrorText(t, finishedElsewhere)}</Text> : null}
+      {sale.error && sale.error !== finishedElsewhere ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
       {reasonAlert && sale.taxExemptReasonMissing ? <>
         <Text accessibilityRole="alert" testID="cart-tax-exempt-reason-alert" className="text-destructive">
           {noteSheet ? t('pos_cart.exempt_reason_in_details') : t('pos_cart.exempt_reason_needed')}

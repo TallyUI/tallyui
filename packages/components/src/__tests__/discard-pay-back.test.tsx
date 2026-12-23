@@ -6,8 +6,8 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   addRegisterSessionCollection, createOrderBuilder, createSimulatedDriver, DISCARD_PAY_BACK_DONE, discardLegNotRefundable, finalizeOrder, overpaidCaptured, overpaidNewPayment, overpaidNotRefundable, overpaidOnReader,
-  orderDraftSchema, posOrderCollection, reopenRefusedOrder, TaxProvider, taxProviderProps, useSale, writeOrderDraft,
-  type PosOrder, type RegisterSessionCollection,
+  orderDraftSchema, posOrderCollection, reopenRefusedOrder, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, TaxProvider, taxProviderProps, useSale, uuidv7, writeOrderDraft,
+  type Order, type PosOrder, type RegisterSessionCollection,
 } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
@@ -18,19 +18,21 @@ import { pricing } from './sale-harness';
 
 type Database = RxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection }>;
 let db: Database | undefined, till: ReturnType<typeof useSale>;
+/** The cart carries the payments ledger with its totals, and the pane has none; reset after each test. */
+let ledgerInCart = false;
 const registerId = 'register-a', sessionId = 'session-a', currency = 'EUR', capabilities = { orderCreate: 12, cashRounding: true };
 const money = (amount: number) => formatMoney({ amount, currency });
 const cart = 'cart-discard-pay-back', tender = 'tender-discard-pay-back';
 const click = (id: string) => fireEvent.click(screen.getByTestId(id));
 const toast = () => screen.queryByTestId('paid-back-toast');
 
-afterEach(async () => { cleanup(); vi.useRealTimers(); await db?.remove(); db = undefined; });
+afterEach(async () => { cleanup(); vi.useRealTimers(); await db?.remove(); db = undefined; ledgerInCart = false; });
 
 function Till({ database, methods }: { database: Database; methods: PaymentMethodDescriptor[] }) {
   till = useSale(pricing, { registerId, cashierRef: 'cashier', capabilities, drafts: database.order_drafts, orders: database.pos_orders,
     paymentMethods: methods, session: { id: sessionId, sessions: database.register_sessions } });
   const state = useTender(till, methods);
-  return <><Cart sale={till} /><Tender sale={till} tender={state} methods={methods} /><PaidBackToast paidBack={till.paidBack} /><PortalHost /></>;
+  return <><Cart sale={till} {...(ledgerInCart ? { tenderLedger: { methods } } : {})} /><Tender sale={till} tender={state} methods={methods} {...(ledgerInCart ? { ledger: false, offline: true } : {})} /><PaidBackToast paidBack={till.paidBack} /><PortalHost /></>;
 }
 
 async function resumeSale({ card, allGone = true }: { card?: 'manual' | 'none'; allGone?: boolean } = {}) {
@@ -150,7 +152,7 @@ it('C8: a toast mounted with an old event only shows the next sequence', () => {
 });
 
 /** A `total_mismatch` sale of 25.92 whose line now costs 23.10: no payment here can give the 2.82 back (#3215). */
-async function resumeCheaper(leg: { methodId?: string; reader?: boolean }, methods: PaymentMethodDescriptor[]) {
+async function resumeCheaper(leg: { method?: 'cash'; methodId?: string; reader?: boolean }, methods: PaymentMethodDescriptor[], added?: Partial<Order['payments'][number]>) {
   const raw: RxDatabase = await createRxDatabase({ name: `cheaperui${Math.random().toString(36).slice(2)}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   await raw.addCollections({ pos_orders: posOrderCollection(), order_drafts: { schema: orderDraftSchema } });
@@ -160,13 +162,18 @@ async function resumeCheaper(leg: { methodId?: string; reader?: boolean }, metho
   const taxContext = { pricesIncludeTax: false, getTaxRatePpm: () => 0 };
   const builder = createOrderBuilder({ currency, taxContext });
   builder.addLine({ productId: 'mug', variantId: 'mug', name: 'Mug', unitPrice: { amount: 2592, currency } });
-  builder.addPayment({ method: 'external', methodId: leg.methodId, amountMinor: 2592, sessionId,
+  builder.addPayment({ method: leg.method ?? 'external', methodId: leg.methodId, amountMinor: 2592, sessionId,
     ...(leg.reader ? { id: '0197a000-0000-7000-8000-000000000001', captureMode: 'server', paymentIntentId: 'intent' } : {}) });
   const row = finalizeOrder(builder.getSnapshot(), { capabilities, registerId });
   await db.pos_orders.insert({ ...row, lines: [{ ...row.lines[0], unitPriceMinor: 2310, netMinor: 2310 }], sessionId,
     syncStatus: 'rejected', error: { code: 'total_mismatch', message: 'x' } });
   const id = await reopenRefusedOrder(row.id, { orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, taxContext,
     variantGone: () => false, capabilities, paymentMethods: methods });
+  if (added) {
+    const draft: Order = JSON.parse((await db.order_drafts.findOne(id).exec())!.get('data')), payments = [...draft.payments, { ...draft.payments[0], id: uuidv7(), reopened: undefined, ...added }];
+    const paidMinor = payments.reduce((sum, payment) => sum + payment.amountMinor, 0);
+    await writeOrderDraft(db.order_drafts, { ...draft, payments, paidMinor, balanceDueMinor: 0, changeDueMinor: paidMinor - draft.totalMinor });
+  }
   const settings = { ...pricing, taxRatesPpm: { default: 0 } };
   render(<TaxProvider {...taxProviderProps(settings)}><Till database={db} methods={methods} /></TaxProvider>);
   await act(async () => { expect(await till.resume(id)).toBeNull(); });
@@ -261,4 +268,139 @@ it.each([
   rerender(<PaidBackToast paidBack={{ currency, totalMinor: 3392, refunds, seq: 1 }} />);
   for (const line of lines) expect(within(toast()!).getByText(line)).toBeTruthy();
   expect(within(toast()!).getAllByText(/^Refund/)).toHaveLength(lines.length);
+});
+
+// FINISHED-ELSEWHERE-MONEY-OUT: another copy of the refused sale is stored as finished (S) and has settled its money. "OUT row N" is a row of
+// that spec's combination table; the rows about the hook's answers are in pos's use-sale-reopen-cheaper-discard.test.tsx.
+const orders = async () => (await db!.pos_orders.find().exec()).map((doc) => doc.toMutableJSON());
+/** Stores S. */
+const finishElsewhere = (id: string) => act(async () => {
+  const { error: _error, ...row } = (await orders()).find((order) => order.id === id)!;
+  await db!.pos_orders.insert({ ...row, id: uuidv7(), commandId: uuidv7(), saleId: id, syncStatus: 'pending' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+});
+const wholeCard = () => [paymentMethodOf('cash'), bankCard({ partial: false })];
+/** The copies of rows 1 and 3. */
+const cheaperCash = () => resumeCheaper({ method: 'cash' }, wholeCard()), cheaperCard = () => resumeCheaper({}, wholeCard());
+const line = (id: string) => screen.queryByTestId(id)?.textContent ?? null;
+const alerts = (sentence: string) => screen.queryAllByText(sentence).map((alert) => [alert.getAttribute('data-testid'), alert.getAttribute('role')]);
+const paneSays = [['tender-finished-elsewhere', 'alert']], cartSays = [['cart-finished-elsewhere', 'alert']];
+/** What the pane, the cart and the ledger's totals say about money to hand out, but the discard and the gone line. */
+const moneyOut = () => ['tender-change', 'tender-pay-back-0', 'tender-refund-due', 'tender-pay-back-refused',
+  'tender-ledger-change', 'tender-ledger-pay-back-0', 'tender-ledger-refund-due'].filter((id) => line(id) !== null);
+const goneText = () => line(`cart-line-${till.order.lineItems[0].id}-unavailable`);
+const offers = () => [cart, tender].filter((id) => line(id) !== null);
+
+it('OUT row 1 cheaper, cash, S stored: the pane shows no pay-back and no headline, only that the sale was finished', async () => {
+  await finishElsewhere(await cheaperCash());
+  expect(moneyOut()).toEqual([]);
+  expect(line('paid-headline')).toBeNull();
+  expect(alerts(SALE_FINISHED_ELSEWHERE_OPEN)).toEqual(paneSays);
+});
+
+it('OUT row 2 the same without S: the pay-back shows', async () => {
+  await cheaperCash();
+  expect(line('tender-pay-back-0')).toBe(`Return ${money(282)} in cash`);
+  expect(line('tender-finished-elsewhere')).toBeNull();
+});
+
+it('OUT row 3 cheaper, a card without part refunds, S stored: no refused pay-back, and no discard in the pane or the cart', async () => {
+  await finishElsewhere(await cheaperCard());
+  expect.soft(offers()).toEqual([]);
+  expect.soft(moneyOut()).toEqual([]);
+  expect(line('paid-headline')).toBeNull();
+  expect(alerts(SALE_FINISHED_ELSEWHERE_OPEN)).toEqual(paneSays);
+});
+
+it('OUT row 4 the same without S: the headline and both buttons', async () => {
+  await cheaperCard();
+  expect(offers()).toEqual([cart, tender]);
+  expect(line('tender-pay-back-refused')).toBe(overpaidNotRefundable(money(282)!, 'Bank terminal'));
+});
+
+it.each([cart, tender])('OUT row 5 S arrives while the dialog of %s is open: the dialog and the button go, and nothing is written', async (button) => {
+  const id = await cheaperCard(), [original] = await orders();
+  click(button);
+  expect(line(`${button}-dialog`)).toContain(money(2592));
+  await finishElsewhere(id);
+  expect(line(`${button}-dialog`)).toBeNull();
+  expect(line(`${button}-dialog-confirm`)).toBeNull();
+  expect(offers()).toEqual([]);
+  expect(await orders()).toHaveLength(2);
+  expect((await orders()).find((order) => order.id === id)).toStrictEqual(original);
+  expect(toast()).toBeNull();
+});
+
+it('OUT row 7 gone, S stored: no discard, and the pane does not say to refund the customer', async () => {
+  const id = await resumeSale();
+  act(() => till.startTender('cash'));
+  await finishElsewhere(id);
+  expect.soft(offers()).toEqual([]);
+  expect.soft(line('tender-line-unavailable')).toBeNull();
+  expect(alerts(SALE_FINISHED_ELSEWHERE_OPEN)).toEqual(paneSays);
+});
+
+it('OUT row 8 gone without S: the discard and the gone line show', async () => {
+  await resumeSale();
+  act(() => till.startTender('cash'));
+  expect(offers()).toEqual([cart, tender]);
+  expect(line('tender-line-unavailable')).toMatch(/Discard this sale and refund the customer\.$/);
+});
+
+it.each([['cash', cheaperCash], ['a card without part refunds', cheaperCard]])('OUT row 11 cheaper, %s, S stored: the ledger totals show no money to hand out', async (_name, copy) => {
+  ledgerInCart = true;
+  const id = await copy(), lead = line('tender-ledger-lead');
+  expect(screen.getByTestId('tender-ledger-totals')).toBeTruthy();
+  await finishElsewhere(id);
+  expect(moneyOut()).toEqual([]);
+  // The remaining line stays as it is.
+  expect(line('tender-ledger-lead')).toBe(lead);
+});
+
+it('OUT row 12 the same without S: the ledger totals show the pay-back', async () => {
+  ledgerInCart = true;
+  await cheaperCash();
+  expect(moneyOut()).toEqual(['tender-pay-back-0', 'tender-ledger-pay-back-0']);
+  expect(line('tender-ledger-pay-back-0')).toBe(`Return ${money(282)} in cash`);
+});
+
+it('OUT row 13 cheaper, with new cash that S does not hold: no money to hand out, and the cancel view lists the new cash', async () => {
+  ledgerInCart = true;
+  const id = await resumeCheaper({}, [paymentMethodOf('cash'), bankCard({})], { method: 'cash', amountMinor: 200, tenderedMinor: 500, changeMinor: 300, takenAt: '2026-12-05T10:00:00.000Z' });
+  expect(moneyOut()).toEqual(['tender-change', 'tender-pay-back-0', 'tender-ledger-change', 'tender-ledger-pay-back-0']);
+  await finishElsewhere(id);
+  expect(moneyOut()).toEqual([]);
+  expect(line('paid-headline')).toBeNull();
+  expect(alerts(SALE_FINISHED_ELSEWHERE_PAID)).toEqual(paneSays);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back' })); });
+  expect(screen.getByTestId('tender-cancel-view')).toBeTruthy();
+  expect(screen.getAllByTestId(/^tender-cancel-leg-/).map((row) => row.getAttribute('data-testid'))).toEqual([`tender-cancel-leg-${till.order.payments[1].id}`]);
+});
+
+/** Rows 3 and 7 in the cart. */
+const inCart = [['cheaper', async () => { const id = await cheaperCard(); act(() => till.cancelTender()); return id; }], ['gone', () => resumeSale()]] as const;
+it.each(inCart)('OUT row 14 %s, S stored, in the cart: the footer says once that the sale was finished, and no line says to refund', async (_name, copy) => {
+  await finishElsewhere(await copy());
+  expect(till.stage.kind).toBe('cart');
+  expect(within(screen.getByTestId('cart-footer')).getByTestId('cart-finished-elsewhere')).toBeTruthy();
+  expect(alerts(SALE_FINISHED_ELSEWHERE_OPEN)).toEqual(cartSays);
+  expect(offers()).toEqual([]);
+  expect(goneText()).toBeNull();
+  act(() => { expect(till.closeSale()).toBe(SALE_FINISHED_ELSEWHERE_OPEN); });
+  // A host puts the refusal in `sale.error`, as newSale() does.
+  act(() => till.newSale());
+  expect(till.error).toBe(SALE_FINISHED_ELSEWHERE_OPEN);
+  expect(alerts(SALE_FINISHED_ELSEWHERE_OPEN)).toEqual(cartSays);
+});
+
+it.each(inCart)('OUT row 15 %s: without S, and in the tender stage with it, the cart says nothing about it', async (name, copy) => {
+  const id = await copy();
+  expect(line('cart-finished-elsewhere')).toBeNull();
+  expect(offers()).toEqual([cart]);
+  if (name === 'gone') expect(goneText()).toMatch(/refund the customer\.$/);
+  await finishElsewhere(id);
+  act(() => till.startTender('cash'));
+  expect(till.stage.kind).toBe('tender');
+  expect(line('cart-finished-elsewhere')).toBeNull();
+  expect(alerts(SALE_FINISHED_ELSEWHERE_OPEN)).toEqual(paneSays);
 });

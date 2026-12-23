@@ -544,11 +544,15 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // A per-item pick rides on the terminal leg as its units (#1702); Send is blocked while the method's driver reports it unavailable (#1703).
   const sendBlocked = device && (!ready || unavailableKey(driver) !== null);
   // ADR-090 gate 36 (desk Q4): changeDueMinor counts locked legs; what they hold beyond the total is the store's refund due, never till change.
-  const refundDue = refundDueMinor(order);
+  const refundDueNow = refundDueMinor(order);
   // Match uvp2's finalizeOrder pay-back condition term for term.
-  const cuts = payBackCuts(order, planMethods);
-  const tillChange = tillChangeMinor(order, planMethods);
-  const cannotPayBack = payBackRefused(t, money, order, planMethods, () => sale.readerPaymentTaken());
+  const cutsNow = payBackCuts(order, planMethods);
+  const changeNow = tillChangeMinor(order, planMethods);
+  const payBackRefusal = payBackRefused(t, money, order, planMethods, () => sale.readerPaymentTaken());
+  const owesNothing = !payBackRefusal && changeNow <= 0 && !cutsNow?.length && refundDueNow === 0;
+  // The order that finished this sale elsewhere has settled its money: no figure here may tell the till to hand it out again.
+  const moneyOut = !sale.finishedElsewhere;
+  const refundDue = moneyOut ? refundDueNow : 0, cuts = moneyOut ? cutsNow : null, tillChange = moneyOut ? changeNow : 0, cannotPayBack = moneyOut ? payBackRefusal : null;
 
   // Cash without change hands over what the sale takes, so no change is stored that the till never shows (#3173).
   const cashMinor = partPick || givesChange ? figures.appliedMinor : Math.min(figures.appliedMinor, dueNow + figures.roundingMinor);
@@ -698,7 +702,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
     </Pressable>
     {/* complete()'s refusal in the headline's own words is not said twice. */}
-    {sale.error && sale.error !== sale.finishedElsewhere && saleErrorText(t, sale.error) !== cannotPayBack ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+    {sale.error && sale.error !== sale.finishedElsewhere && saleErrorText(t, sale.error) !== payBackRefusal ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
     {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
     {sale.canContinue ? <>
       <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
@@ -733,7 +737,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
           headline, and lists a split's counted legs under it; never Paid in full while a pay-back or refund-due line shows:
           money is still owed back. Neither when the pay-back is refused: the sale cannot finish as it stands. */}
       {cannotPayBack ? <Text testID="tender-pay-back-refused" role="alert" className="text-center text-destructive">{cannotPayBack}</Text>
-        : balance === 0 && (tillChange > 0 || (!cuts?.length && refundDue === 0))
+        : balance === 0 && (tillChange > 0 || owesNothing)
         ? <PaidHeadline change={tillChange > 0 ? money(tillChange) : undefined}
           tenders={order.payments.filter(countsTowardPaid).map((leg) => ({ key: leg.id, title: legTitle(methods, leg) ?? leg.methodId ?? leg.method, amount: money(leg.amountMinor) }))} /> : null}
       {order.paidMinor > 0 ? <Text testID="tender-paid" className="text-sm text-muted-foreground">{t('pos_checkout.paid_of_total', { paid: money(order.paidMinor), total: money(order.totalMinor) })}</Text> : null}
@@ -909,7 +913,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         </Pressable>
         : <Text key={leg.id} testID={`tender-leg-${leg.id}-refused-refund`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(tillMethods, leg), false, leg.amountMinor, legTitle(methods, leg))}</Text>)}
     </> : null}
-    {goneLine ? <Text testID="tender-line-unavailable" className="text-destructive">{t({ remove: 'pos_checkout.line_unavailable', discard: 'pos_checkout.line_unavailable_discard', cancel_payment: 'pos_checkout.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'])}</Text> : null}
+    {goneLine && moneyOut ? <Text testID="tender-line-unavailable" className="text-destructive">{t({ remove: 'pos_checkout.line_unavailable', discard: 'pos_checkout.line_unavailable_discard', cancel_payment: 'pos_checkout.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'])}</Text> : null}
     <DiscardPayBack sale={sale} testID="tender-discard-pay-back" />
     {!pinnedAction || balance > 0 ? completion : null}
     {back ? <Pressable accessibilityRole="button" disabled={pending} onPress={pressBack} className={button}><Text className="text-center text-foreground">{t('common.back')}</Text></Pressable> : null}

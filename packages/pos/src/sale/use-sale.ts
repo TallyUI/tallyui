@@ -2209,7 +2209,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (snapshot.payments.some((leg) => leg.captureBarred === true && countsTowardPaid(leg))) { setSaving(false); setError(HOLD_CANCEL_UNFINISHED); return; }
       const addressRefused = tenderZoneRefusal(); if (addressRefused) { setSaving(false); setError(addressRefused); return; } // #1911: finalizing takes the pre-filled leg
       if (snapshot.reopenedFor === 'unknown_variant' && snapshot.lineItems.some((line) => line.unavailable)) {
-        setSaving(false); setError({ remove: REOPEN_LINE_UNAVAILABLE, discard: REOPEN_LINE_UNAVAILABLE_DISCARD, cancel_payment: REOPEN_LINE_UNAVAILABLE_CANCEL }[goneLineWayOut(snapshot) ?? 'remove']); return;
+        setSaving(false); setError(finishedElsewhere ?? { remove: REOPEN_LINE_UNAVAILABLE, discard: REOPEN_LINE_UNAVAILABLE_DISCARD, cancel_payment: REOPEN_LINE_UNAVAILABLE_CANCEL }[goneLineWayOut(snapshot) ?? 'remove']); return;
       }
       // #1899 review: refuse only while the cart still carries a reopened leg the original has paid back or released.
       let refused: { sessionId?: string; lateSessionId?: string } | undefined;
@@ -2586,7 +2586,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return draftId === null ? null : resumeDuringSwitch(draftId);
       } finally { endMove(); }
     },
-    discardPayBack,
+    /** Null while `finishedElsewhere` is set: the order that finished the sale has settled its money. `discardAndPayBack()` refuses that by itself. */
+    discardPayBack: () => finishedElsewhere === null ? discardPayBack() : null,
     readerPaymentTaken,
     /**
      * Pay back every carried leg on the refused original, then discard the live draft.
@@ -2670,7 +2671,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (locked()) return SALE_SAVING;
       const snapshot = builderNow.current.getSnapshot(), { payments } = snapshot;
       if (payments.some(hasUnresolvedPartial)) return PARTIAL_UNRESOLVED;
-      if (stageNow.current.kind !== 'receipt' && (snapshot.reopenedFor === 'unknown_variant' ? payBackDraft() && goneLineWayOut(snapshot) === 'discard' : discardPayBack())) return REOPEN_DISCARD_PAY_BACK;
+      if (finishedElsewhere === null && stageNow.current.kind !== 'receipt' && (snapshot.reopenedFor === 'unknown_variant' ? payBackDraft() && goneLineWayOut(snapshot) === 'discard' : discardPayBack())) return REOPEN_DISCARD_PAY_BACK;
       if (stageNow.current.kind !== 'receipt' && (capturedMinor(payments.filter((payment) => !payment.locked)) > 0 || payments.some(isInMotion))) return finishedElsewhere ?? SALE_PARTLY_PAID;
       if (stageNow.current.kind === 'tender') return SALE_IN_TENDER;
       resetSale();

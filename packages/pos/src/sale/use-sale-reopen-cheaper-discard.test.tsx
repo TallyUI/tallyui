@@ -20,7 +20,8 @@ import { closureSchema, registerSessionCreator } from '../register/schemas';
 import { closeSession, sweepOrphanStamps, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
 import { DISCARD_PAY_BACK_DONE, DISCARD_PAY_BACK_FAILED, DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, REOPEN_DISCARD_PAY_BACK,
-  REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, REOPEN_ROUNDING_CHANGED, REOPEN_SESSION_CLOSED, SALE_PARTLY_PAID, useSale } from './use-sale';
+  REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_ROUNDING_CHANGED, REOPEN_SESSION_CLOSED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_OPEN,
+  SALE_PARTLY_PAID, useSale } from './use-sale';
 
 // The discard as the way out of a cheaper reopened sale that no payment can pay back (REOPEN-CHEAPER part 2, #3215 item 1).
 // Each test names its row of the spec's combination table. 25.92 was paid, the new total is 23.10, unless a row says otherwise.
@@ -699,4 +700,74 @@ it('part 6 row 13: discard: not offered when the price was kept', async () => {
   const { sale } = await reopened({ legs: [cash(2592)], total: 2592, bare: true, onParked: closeA('B') }, onSession('session-b'));
   expect(sale.current.discardPayBack()).toBeNull();
   await expectNothingWritten(sale, REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, () => sale.current.discardAndPayBack());
+});
+
+// FINISHED-ELSEWHERE-MONEY-OUT: S, another copy of the refused sale, is stored as finished and has settled its money. "OUT row N" is a row of
+// that spec's combination table; the rows about the screens are in components' discard-pay-back.test.tsx.
+/** Stores S. */
+const finishElsewhere = (row: PosOrder) => act(async () => {
+  const { error: _error, ...sent } = row;
+  await db.pos_orders.insert({ ...sent, id: uuidv7(), commandId: uuidv7(), saleId: row.id, syncStatus: 'pending' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+});
+const cheaper = (): Fixture => ({ legs: [card(2592)], methods: whole }), gone = (): Fixture => ({ legs: [cash(2592)], code: 'unknown_variant' });
+async function finishedCopy(config: Fixture) {
+  const copy = await reopened(config);
+  expect(copy.sale.current).toMatchObject({ finishedElsewhere: null, discardPayBack: expect.any(Function) });
+  expect(copy.sale.current.discardPayBack()).toMatchObject({ totalMinor: 2592 });
+  await finishElsewhere(copy.row);
+  expect(copy.sale.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN);
+  return copy;
+}
+const closeAnswers = (sale: Sale, sentence: string) => act(() => { expect(sale.current.closeSale()).toBe(sentence); });
+
+it('OUT row 3 cheaper, a card without part refunds, S stored: no discard is offered', async () => {
+  const { sale } = await finishedCopy(cheaper());
+  expect(sale.current.discardPayBack()).toBeNull();
+});
+
+it('OUT row 4 the same without S: the discard is offered and closing asks for it', async () => {
+  const { sale } = await reopened(cheaper());
+  expect(sale.current.discardPayBack()).toMatchObject({ totalMinor: 2592 });
+  closeAnswers(sale, REOPEN_DISCARD_PAY_BACK);
+});
+
+it('OUT row 6 cheaper, S stored: closing answers that the sale was finished', async () => {
+  const { sale } = await finishedCopy(cheaper());
+  closeAnswers(sale, SALE_FINISHED_ELSEWHERE_OPEN);
+});
+
+it('OUT row 7 gone, S stored: no discard; closing and completing answer that the sale was finished', async () => {
+  const { sale } = await finishedCopy(gone()), before = await everything(), live = sale.current.order;
+  expect.soft(sale.current.discardPayBack()).toBeNull();
+  act(() => { expect.soft(sale.current.closeSale()).toBe(SALE_FINISHED_ELSEWHERE_OPEN); });
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current).toMatchObject({ error: SALE_FINISHED_ELSEWHERE_OPEN, saving: false });
+  expect(sale.current.order).toBe(live);
+  expect(await everything()).toStrictEqual(before);
+});
+
+it('OUT row 8 gone without S: the discard, and today\'s answers', async () => {
+  const { sale } = await reopened(gone());
+  expect(sale.current.discardPayBack()).toMatchObject({ totalMinor: 2592 });
+  closeAnswers(sale, REOPEN_DISCARD_PAY_BACK);
+  await expectComplete(sale, REOPEN_LINE_UNAVAILABLE_DISCARD);
+});
+
+it.each([['cheaper', cheaper], ['gone', gone]])('OUT row 9 %s, S stored: after the refused close, park and resume clear the copy', async (_name, config) => {
+  const { sale, row } = await finishedCopy(config()), { orders } = await everything();
+  expect(orders).toHaveLength(2);
+  act(() => { expect.soft(sale.current.closeSale()).toBe(SALE_FINISHED_ELSEWHERE_OPEN); });
+  await act(async () => { expect(await sale.current.park()).toBeNull(); });
+  expect((await everything()).drafts).toMatchObject([{ id: row.id }]);
+  await act(async () => { expect(await sale.current.resume(row.id)).toBe(SALE_FINISHED_ELSEWHERE); });
+  expect(await everything()).toStrictEqual({ orders, drafts: [] });
+  expect(sale.current.order).toMatchObject({ lineItems: [], payments: [] });
+});
+
+it('OUT row 10 cheaper, S stored: a discard called all the same is refused as done, and nothing is written', async () => {
+  const { sale } = await finishedCopy(cheaper()), before = await everything(), live = sale.current.order;
+  await discard(sale, DISCARD_PAY_BACK_DONE);
+  expect(sale.current.order).toBe(live);
+  expect(await everything()).toStrictEqual(before);
 });
