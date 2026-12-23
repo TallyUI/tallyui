@@ -506,9 +506,11 @@ describe('PrinterForm connections and discovery', () => {
   });
 
   it('C3: starts a new printer on the first offered connection', () => {
-    setup({ connections: ['bluetooth'] });
-    expect(connectionIds()).toEqual(['printer-form-connection-bluetooth']);
-    expect(pressed('connection-bluetooth')).toBe('true');
+    const { onSave } = setup({ connections: ['bluetooth'] });
+    expect(screen.queryByTestId('printer-form-row-connection')).toBeNull();
+    type('name', 'Bar');
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ connectionType: 'bluetooth' }));
   });
 
   it("C4: offers an edited printer's own connection when connections is absent", () => {
