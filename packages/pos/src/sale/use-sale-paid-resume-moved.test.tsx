@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -12,8 +13,9 @@ import { posOrderCollection } from '../pos-order';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
+import { catalogueEntries } from './catalogue';
 import { COUPONS_UNSUPPORTED } from './discount-codes';
-import { PARKED_SALE_SETTINGS_CHANGED, saleLogger, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
+import { CUSTOMER_RETAX_REFUSED, PARKED_SALE_SETTINGS_CHANGED, saleLogger, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
 
 // #3203 item 2: a parked sale that holds till money opens at the total and tax it was parked with, or not at all.
 // One that holds only the store's (locked) payments opens at today's, and the cashier is told when the total moved.
@@ -400,6 +402,107 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       const [from, to] = [2380, 2190].map((amount) => formatMoney({ amount, currency: 'EUR' }, 'de-DE')!);
       expect(from).toMatch(/^23,80\s€$/);
       expect(result.current.error).toBe(told(from, to));
+    });
+
+    describe('the sentence while the total moves again', () => {
+      const sentence = told('€23.80', '€21.90');
+      const couponGone = `Coupon save was removed: ${COUPONS_UNSUPPORTED}.`;
+      const withPost: Parked = { ...lockedOnly, fee: false, shipping: true };
+      const more = { name: 'More', amountMinor: 500, taxStatus: 'taxable' } as const;
+      const [cap] = catalogueEntries([{ id: 9, name: 'Cap', price: '5.00' }], traits, { currency: 'EUR' });
+      const opened = (sale: Parked = lockedOnly) => openedRow(NET, GROSS, sale, [2380, 380], [2190, 350]);
+      function expectTotal(result: Sale, totalMinor: number, error: string | null) {
+        expect(result.current.order.totalMinor).toBe(totalMinor);
+        expect(result.current.error).toBe(error);
+      }
+
+      it('U2, U7: another quantity takes it away, and the first quantity brings it back', async () => {
+        const result = await opened(), [{ id }] = result.current.order.lineItems;
+        expectTotal(result, 2190, sentence);
+        act(() => { expect(result.current.setQuantity(id, 2)).toBeNull(); });
+        expectTotal(result, 3380, null);
+        act(() => { expect(result.current.setQuantity(id, 1)).toBeNull(); });
+        expectTotal(result, 2190, sentence);
+      });
+
+      it.each<[string, Parked, (sale: Sale['current']) => unknown, number]>([
+        ['U3: a fee is added', lockedOnly, (sale) => sale.addFee(more), 2690],
+        ['U3: the fee is changed', lockedOnly, (sale) => sale.updateFee(sale.order.fees![0].id, { amountMinor: 1500 }), 2690],
+        ['U3: the fee is removed', lockedOnly, (sale) => sale.removeFee(sale.order.fees![0].id), 1190],
+        ['U3: shipping is added', lockedOnly, (sale) => sale.addShipping(more), 2690],
+        ['U3: shipping is changed', withPost, (sale) => sale.updateShipping(sale.order.shipping![0].id, { amountMinor: 1500 }), 2690],
+        ['U3: shipping is removed', withPost, (sale) => sale.removeShipping(sale.order.shipping![0].id), 1190],
+        ['U4: a unit price is changed', lockedOnly, (sale) => sale.setUnitPrice(sale.order.lineItems[0].id, 1500), 2785],
+      ])('%s: it goes', async (_row, sale, change, totalMinor) => {
+        const result = await opened(sale);
+        expectTotal(result, 2190, sentence);
+        act(() => { change(result.current); });
+        expectTotal(result, totalMinor, null);
+      });
+
+      it('U5: a customer with the same rates leaves the total and the sentence', async () => {
+        const result = await opened();
+        act(() => { result.current.setCustomer({ id: 'customer-2', name: 'Ada' }); });
+        expect(result.current.order.customer?.id).toBe('customer-2');
+        expectTotal(result, 2190, sentence);
+      });
+
+      it('U5: a customer with other rates is refused while the payment is there: the total stays, the refusal is told', async () => {
+        const order = paid(NET, lockedOnly);
+        await writeOrderDraft(db.pos_drafts, order);
+        const [base, other] = [190000, 70000].map((ratePpm) => createTaxContext(taxProviderProps(settingsOf({ ...GROSS, ratePpm }))));
+        const { result } = renderSale(GROSS, { taxContextFor: (customer) => ({ taxContext: customer ? other : base,
+          location: { taxBasedOn: 'base', addressUsed: 'base', location: { country: 'DE', state: '', city: '', postcode: '' } } }) });
+        expect(await resume(result, order.id)).toBeNull();
+        expectTotal(result, 2190, sentence);
+        act(() => { result.current.setCustomer({ id: 'customer-2', name: 'Ada' }); });
+        expect(result.current.order.customer).toBeNull();
+        expectTotal(result, 2190, CUSTOMER_RETAX_REFUSED);
+      });
+
+      it('U6: the message of a coupon dropped on the same resume stays', async () => {
+        const result = await openedRow(NET, NET, { ...lockedOnly, coupon: 'ordinary' }, [2261, 361], [2380, 380]);
+        expectTotal(result, 2380, `${couponGone} ${told('€22.61', '€23.80')}`);
+        act(() => { expect(result.current.setQuantity(result.current.order.lineItems[0].id, 2)).toBeNull(); });
+        expectTotal(result, 3570, couponGone);
+      });
+
+      it.each<[string, Parked, number, string]>([
+        ['the same total, a coupon and its own two totals', { ...lockedOnly, coupon: 'ordinary' }, 2190, `${couponGone} ${told('€22.61', '€21.90')}`],
+        ['another total, its own two totals', { ...lockedOnly, prices: [500] }, 1595, told('€17.85', '€15.95')],
+        ['another total, a coupon and no payment', { ...lineAndFee, prices: [500], coupon: 'ordinary', leg: null }, 1595, couponGone],
+      ])('U8: parked again, the next sale tells its own message whole: %s', async (_row, sale, totalMinor, message) => {
+        const next = paid(NET, sale);
+        await writeOrderDraft(db.pos_drafts, next);
+        const result = await opened();
+        expectTotal(result, 2190, sentence);
+        expect(await act(async () => result.current.switchSale(next.id))).toBeNull();
+        expect(result.current.order.id).toBe(next.id);
+        expectTotal(result, totalMinor, message);
+      });
+
+      it('U9: starting a payment clears it, and it stays away back in the cart', async () => {
+        const result = await opened();
+        act(() => { result.current.startTender('cash'); });
+        expect(result.current.stage.kind).toBe('tender');
+        expectTotal(result, 2190, null);
+        act(() => { result.current.cancelTender(); });
+        expectTotal(result, 2190, null);
+      });
+
+      it('U9: adding a line clears it, and it stays away once the line is removed', async () => {
+        const result = await opened();
+        act(() => { result.current.add(cap, traits); });
+        expectTotal(result, 2690, null);
+        act(() => { result.current.remove(result.current.order.lineItems[1].id); });
+        expectTotal(result, 2190, null);
+      });
+
+      it('U10: the tax rate of the store moved while it was parked: it opens at the parked rate and total and says nothing', async () => {
+        const result = await openedRow(NET, { ...NET, ratePpm: 200000 }, lockedOnly, [2380, 380], [2380, 380]);
+        expect([...result.current.order.lineItems, ...result.current.order.fees!].map((item) => item.taxLines[0].ratePpm)).toEqual([190000, 190000]);
+        expect(result.current.error).toBeNull();
+      });
     });
   });
 

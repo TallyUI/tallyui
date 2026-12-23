@@ -387,7 +387,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [stage, setStage] = useState<SaleStage>({ kind: 'cart' });
   const [restored, setRestored] = useState<{ at: string } | null>(null);
   const [demoted, setDemoted] = useState<readonly { id: string; reason: 'other-session' | 'other-register' | 'card-payment' | 'not-restored' }[]>([]);
-  const [saleError, setError] = useState<string | null>(null);
+  const [storedError, setError] = useState<string | null>(null);
+  // #3203: the last resume message that ends in `parkedTotalChanged`, what it says without it, and the total it names.
+  const [toldTotal, setToldTotal] = useState<{ message: string; others: string | null; totalMinor: number } | null>(null);
+  // While that message is up, its two totals are left out as soon as the sale has another total than the one they name.
+  const saleError = toldTotal && storedError === toldTotal.message && order.totalMinor !== toldTotal.totalMinor ? toldTotal.others : storedError;
   const [warning, setWarning] = useState<SaleWarning | null>(null);
   const warningSeq = useRef(0);
   const [paidBack, setPaidBack] = useState<SalePaidBack | null>(null);
@@ -2288,7 +2292,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         if (storePaidTotalMoved(saved, today)) {
           const [from, to] = [saved, today].map(({ totalMinor: amount }) => formatMoney({ amount, currency: today.currency }) ?? `${amount} ${today.currency}`);
+          const others = messages.join(' ') || null;
           messages.push(parkedTotalChanged(from, to));
+          setToldTotal({ message: messages.join(' '), others, totalMinor: today.totalMinor });
         }
         resetSale(null, builder, restoredTax);
         if (builderNow.current === builder) {
