@@ -191,10 +191,10 @@ it('F25: finalizing the successor replaces the refused row in needs attention', 
 });
 
 it('F0: without the marker, cash still gives change and external cannot cover change', () => {
-  const order = finalizeOrder({ ...draft([cash], 30), reopenedFor: undefined });
+  const order = finalizeOrder({ ...draft([{ ...cash, reopened: undefined }], 30), reopenedFor: undefined });
   expect(order.payments[0]).toStrictEqual({ id: order.payments[0].id, sessionId: 's-1', method: 'cash', amountMinor: 70, tenderedMinor: 100, changeMinor: 30 });
   assertEnvelope(order);
-  expect(() => finalizeOrder({ ...draft([external], 30), reopenedFor: undefined })).toThrow('finalize: change exceeds cash');
+  expect(() => finalizeOrder({ ...draft([{ ...external, reopened: undefined }], 30), reopenedFor: undefined })).toThrow('finalize: change exceeds cash');
 });
 
 it('F0x: an exactly paid marked draft stores the same payments as an unmarked draft', () => {
@@ -213,9 +213,28 @@ it('F0x: an exactly paid marked draft stores the same payments as an unmarked dr
 });
 
 it('E0: the envelope sends an ordinary zero-amount cash leg', () => {
-  const order = finalizeOrder({ ...draft([external, { ...cash, amountMinor: 20 }], 20), reopenedFor: undefined });
+  const order = finalizeOrder({ ...draft([{ ...external, reopened: undefined }, { ...cash, amountMinor: 20, reopened: undefined }], 20), reopenedFor: undefined });
   expect(order.payments[1]).not.toHaveProperty('paidBackMinor');
   expect(toOrderCreateEnvelope(order, 'dev-1').payload.payments).toContainEqual(expect.objectContaining({
     clientPaymentId: order.payments[1].id, method: 'cash', amountMinor: 0,
   }));
+});
+
+it.each<[string, Leg[], string | null]>([
+  ['one session', [cash, external], null],
+  ['no session on any payment', [{ ...external, sessionId: undefined }], null],
+  ['one payment without a session', [{ ...cash, sessionId: undefined, tenderedMinor: 100, changeMinor: 0 }, external], null],
+  ['two sessions', [cash, { ...external, sessionId: 's-2' }], 'finalize: a pay-back leg is not in one session'],
+])('a sale of another code pays back with %s', (_name, legs, refusal) => {
+  const order = { ...draft(legs, 30), reopenedFor: undefined };
+  if (refusal) { expect(() => finalizeOrder(order)).toThrow(refusal); return; }
+  const posOrder = finalizeOrder(order);
+  expect(posOrder.refundDueMinor).toBe(30);
+  expect(posOrder.payments.reduce((sum, leg) => sum + (leg.paidBackMinor ?? 0), 0)).toBe(30);
+  assertEnvelope(posOrder);
+});
+
+it('never sends new cash given back whole as a payment of 0 beside a pay-back', () => {
+  const order = { ...draft([external, { ...cash, amountMinor: 20, reopened: undefined }], 50), reopenedFor: undefined };
+  expect(() => finalizeOrder(order)).toThrow('finalize: change exceeds cash');
 });

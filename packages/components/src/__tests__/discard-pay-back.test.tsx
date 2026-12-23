@@ -5,7 +5,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
-  addRegisterSessionCollection, createOrderBuilder, DISCARD_PAY_BACK_DONE, discardLegNotRefundable, finalizeOrder,
+  addRegisterSessionCollection, createOrderBuilder, createSimulatedDriver, DISCARD_PAY_BACK_DONE, discardLegNotRefundable, finalizeOrder, overpaidCaptured, overpaidNewPayment, overpaidNotRefundable, overpaidOnReader,
   orderDraftSchema, posOrderCollection, reopenRefusedOrder, TaxProvider, taxProviderProps, useSale, writeOrderDraft,
   type PosOrder, type RegisterSessionCollection,
 } from '@tallyui/pos';
@@ -147,4 +147,118 @@ it('C8: a toast mounted with an old event only shows the next sequence', () => {
   expect(toast()).toBeNull();
   rerender(<PaidBackToast paidBack={{ ...event, seq: 2 }} />);
   expect(toast()?.textContent).toContain(`Paid back ${money(2000)}.`);
+});
+
+/** A `total_mismatch` sale of 25.92 whose line now costs 23.10: no payment here can give the 2.82 back (#3215). */
+async function resumeCheaper(leg: { methodId?: string; reader?: boolean }, methods: PaymentMethodDescriptor[]) {
+  const raw: RxDatabase = await createRxDatabase({ name: `cheaperui${Math.random().toString(36).slice(2)}`,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+  await raw.addCollections({ pos_orders: posOrderCollection(), order_drafts: { schema: orderDraftSchema } });
+  await addRegisterSessionCollection(raw);
+  db = raw as unknown as Database;
+  await db.register_sessions.insert({ id: sessionId, register_id: registerId, status: 'open', opened_at_gmt: '2026-12-05T08:00:00Z', counted_float_minor: 200 });
+  const taxContext = { pricesIncludeTax: false, getTaxRatePpm: () => 0 };
+  const builder = createOrderBuilder({ currency, taxContext });
+  builder.addLine({ productId: 'mug', variantId: 'mug', name: 'Mug', unitPrice: { amount: 2592, currency } });
+  builder.addPayment({ method: 'external', methodId: leg.methodId, amountMinor: 2592, sessionId,
+    ...(leg.reader ? { id: '0197a000-0000-7000-8000-000000000001', captureMode: 'server', paymentIntentId: 'intent' } : {}) });
+  const row = finalizeOrder(builder.getSnapshot(), { capabilities, registerId });
+  await db.pos_orders.insert({ ...row, lines: [{ ...row.lines[0], unitPriceMinor: 2310, netMinor: 2310 }], sessionId,
+    syncStatus: 'rejected', error: { code: 'total_mismatch', message: 'x' } });
+  const id = await reopenRefusedOrder(row.id, { orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, taxContext,
+    variantGone: () => false, capabilities, paymentMethods: methods });
+  const settings = { ...pricing, taxRatesPpm: { default: 0 } };
+  render(<TaxProvider {...taxProviderProps(settings)}><Till database={db} methods={methods} /></TaxProvider>);
+  await act(async () => { expect(await till.resume(id)).toBeNull(); });
+  act(() => till.startTender('cash'));
+  return id;
+}
+function bankCard(refunds: Partial<PaymentMethodDescriptor['capabilities']['refunds']>) {
+  const method = paymentMethodOf('external');
+  return { ...method, title: 'Bank terminal', capabilities: { ...method.capabilities, refunds: { ...method.capabilities.refunds, ...refunds } } };
+}
+const atProvider = (method: string) => `Refund ${money(2592)} for ${method} with the payment provider. This till can't do it or check it.`;
+
+it('row 1: a cheaper sale on a card without part refunds is discarded from the cart, with the refund on the terminal', async () => {
+  const id = await resumeCheaper({}, [paymentMethodOf('cash'), bankCard({ partial: false })]);
+  expect(screen.getByTestId(tender).textContent).toBe(`Discard and pay back ${money(2592)}`);
+  click(cart);
+  expect(screen.getByTestId(`${cart}-dialog`).textContent).toContain(`Refund on Bank terminal: ${money(2592)}. Do this on the terminal.`);
+  click(`${cart}-dialog-confirm`);
+  expect(await screen.findByTestId('cart-empty')).toBeTruthy();
+  expect((await db!.pos_orders.findOne(id).exec())!.toJSON().payments).toMatchObject([{ amountMinor: 0, paidBackMinor: 2592, paidBackKind: 'terminal_refund_owed' }]);
+});
+
+it('rows 3 and 4: a reader payment offers the discard only after the provider says it is taken, and names the provider', async () => {
+  await resumeCheaper({ reader: true }, [paymentMethodOf('cash'), bankCard({})]);
+  const refused = () => screen.getByTestId('tender-pay-back-refused').textContent;
+  expect(refused()).toBe(overpaidOnReader(money(282)!));
+  expect(screen.queryByTestId(cart)).toBeNull();
+  const driver = { ...createSimulatedDriver(), void: async () => ({ ok: false as const, reason: 'already_captured' }) };
+  await act(async () => { await till.cancelReopenedHold({ legId: till.order.payments[0].id, driver }); });
+  expect(refused()).toBe(overpaidCaptured(money(282)!));
+  click(tender);
+  const { textContent } = screen.getByTestId(`${tender}-dialog`);
+  expect(textContent).toContain(atProvider('Bank terminal'));
+  expect(textContent).not.toContain('Do this on the terminal');
+});
+
+it('row 10: a method the till does not know is named by its id', async () => {
+  await resumeCheaper({ methodId: 'gift-card' }, [paymentMethodOf('cash')]);
+  click(cart);
+  expect(screen.getByTestId(`${cart}-dialog`).textContent).toContain(atProvider('gift-card'));
+});
+
+// Part 3 of #3215: "words row N" is a row of that part's own table.
+const refused = () => screen.queryByTestId('tender-pay-back-refused')?.textContent;
+const addCash = () => act(() => { till.setTender({ method: 'cash', amountMinor: 500 }); });
+/** What the ledger's Cancel payment button calls on the newest payment. */
+const giveBack = () => act(() => { expect(till.voidTender(till.order.payments.at(-1)!.id)).toBe(true); });
+async function expectNewPaymentFirst() {
+  const sentence = overpaidNewPayment(money(282)!);
+  expect(refused()).toBe(sentence);
+  expect(screen.queryByTestId('tender-change')).toBeNull();
+  await act(async () => { await till.complete(); });
+  expect(till.error).toBe(sentence);
+  // The pane's one line and the cart's own error alert.
+  expect(screen.getAllByText(sentence)).toHaveLength(2);
+  for (const id of [cart, tender]) expect(screen.queryByTestId(id)).toBeNull();
+}
+
+it('words rows 4 and 5: the new cash goes back first, then the discard is offered', async () => {
+  await resumeCheaper({}, [paymentMethodOf('cash'), bankCard({ partial: false })]);
+  addCash();
+  await expectNewPaymentFirst();
+  giveBack();
+  expect(refused()).toBe(overpaidNotRefundable(money(282)!, 'Bank terminal'));
+  click(tender);
+  expect(screen.getByTestId(`${tender}-dialog`).textContent).toContain(`Refund on Bank terminal: ${money(2592)}. Do this on the terminal.`);
+});
+
+it('words rows 6 and 7: the same beside a reader payment already taken; the toast then says what the dialog said', async () => {
+  await resumeCheaper({ reader: true }, [paymentMethodOf('cash'), bankCard({})]);
+  const driver = { ...createSimulatedDriver(), void: async () => ({ ok: false as const, reason: 'already_captured' }) };
+  await act(async () => { await till.cancelReopenedHold({ legId: till.order.payments[0].id, driver }); });
+  addCash();
+  await expectNewPaymentFirst();
+  giveBack();
+  expect(refused()).toBe(overpaidCaptured(money(282)!));
+  click(tender);
+  expect(screen.getByTestId(`${tender}-dialog`).textContent).toContain(atProvider('Bank terminal'));
+  click(`${tender}-dialog-confirm`);
+  const notice = await screen.findByTestId('paid-back-toast');
+  expect(notice.textContent).toContain(atProvider('Bank terminal'));
+  expect(notice.textContent).not.toContain('terminal now');
+});
+
+it.each([
+  ['a provider refund', [{ minor: 2592, method: 'gift-card', atProvider: true as const }], [atProvider('gift-card')]],
+  ['a terminal refund', [{ minor: 800, method: 'Desk card' }], [`Refund ${money(800)} on the Desk card terminal now.`]],
+  ['one of each', [{ minor: 2592, method: 'gift-card', atProvider: true as const }, { minor: 800, method: 'Desk card' }],
+    [atProvider('gift-card'), `Refund ${money(800)} on the Desk card terminal now.`]],
+])('the toast: %s', (_name, refunds, lines) => {
+  const { rerender } = render(<PaidBackToast paidBack={null} />);
+  rerender(<PaidBackToast paidBack={{ currency, totalMinor: 3392, refunds, seq: 1 }} />);
+  for (const line of lines) expect(within(toast()!).getByText(line)).toBeTruthy();
+  expect(within(toast()!).getAllByText(/^Refund/)).toHaveLength(lines.length);
 });

@@ -21,7 +21,9 @@ export function DiscardPayBack({ sale, testID }: { sale: Sale; testID: string })
     const amount = money(cut.minor);
     if (cut.kind === 'cash_returned') return t('pos_checkout.discard_pay_back_cash', { amount });
     const leg = sale.order.payments.find((payment) => payment.id === cut.paymentId)!;
-    const method = payBackDescriptor(sale.paymentMethods, leg)?.title?.trim() || t('pos_checkout.pay_back_method_fallback');
+    const title = payBackDescriptor(sale.paymentMethods, leg)?.title?.trim();
+    if (cut.atProvider) return t('pos_checkout.discard_pay_back_provider', { amount, method: title || leg.methodId || leg.method });
+    const method = title || t('pos_checkout.pay_back_method_fallback');
     return t('pos_checkout.discard_pay_back_terminal', { amount, method });
   }).join('\n');
   return <>

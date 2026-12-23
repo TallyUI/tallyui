@@ -63,7 +63,7 @@ function Attention({ db, carry }: { db: DemoRegisterDb; carry: boolean }) {
   const orderCreate = carry && !storeChanged ? 12 : 3;
   const onReopen = (order: PosOrder, options?: { withoutCoupons: true }) => reopenRefusedOrder(order.id, {
     orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, taxContext, taxContextFor,
-    capabilities: { orderCreate }, now: () => new Date(),
+    capabilities: { orderCreate }, paymentMethods: sale.paymentMethods, now: () => new Date(),
   }, options).then(() => {});
   // A refusal comes back as text and a failed restore throws: both show, until a later resume succeeds.
   const onResume = async (order: PosOrder) => {
@@ -73,7 +73,7 @@ function Attention({ db, carry }: { db: DemoRegisterDb; carry: boolean }) {
   };
   return <View className="flex-1 gap-4">
     <View className="flex-1">
-      <OrdersList orders={orders} onRetry={async () => 0} onReopen={onReopen} onResume={(order) => void onResume(order)}
+      <OrdersList orders={orders} paymentMethods={sale.paymentMethods} onRetry={async () => 0} onReopen={onReopen} onResume={(order) => void onResume(order)}
         // The cart's sale too: a resumed sale has no parked copy, and its row must not offer a second one.
         heldSaleIds={[...parked.map(({ id }) => id), sale.order.id]} />
     </View>

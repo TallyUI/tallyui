@@ -136,6 +136,26 @@ describe('the discard pay-back leg refusal has catalogue keys (#1982 fix1)', () 
   });
 });
 
+describe('the overpaid refusals of a cheaper reopened sale have catalogue keys (#3215)', () => {
+  const withOptions = ((key: string, options?: object) => ({ key, options })) as never;
+  it.each([
+    [pos.overpaidOnReader('€2.82'), 'pos_sale.overpaid_on_reader', { amount: '€2.82' }],
+    [pos.overpaidSessionClosed('€2.82'), 'pos_sale.overpaid_session_closed', { amount: '€2.82' }],
+    [pos.overpaidLateSale('€2.82'), 'pos_sale.overpaid_late_sale', { amount: '€2.82' }],
+    [pos.overpaidCaptured('€2.82'), 'pos_sale.overpaid_captured', { amount: '€2.82' }],
+    [pos.overpaidNewPayment('€2.82'), 'pos_sale.overpaid_new_payment', { amount: '€2.82' }],
+    [pos.overpaidNotRefundable('€2.82'), 'pos_sale.overpaid_not_refundable', { amount: '€2.82' }],
+    [pos.overpaidNotRefundable('2,82 €', 'Visa'), 'pos_sale.overpaid_not_refundable_method', { amount: '2,82 €', method: 'Visa' }],
+  ])('%s', (sentence, key, options) => {
+    expect(saleErrorText(withOptions, sentence)).toEqual({ key, options });
+    const { result } = renderHook(() => useT());
+    expect(saleErrorText(result.current, sentence)).toBe(sentence);
+  });
+  it('leaves another text that starts the same as given', () => {
+    expect(saleErrorText(t, 'The new total is wrong.')).toBe('The new total is wrong.');
+  });
+});
+
 describe('the moved total of a resumed parked sale has a catalogue key (#3203)', () => {
   const moved = parkedTotalChanged('€23.80', '€21.90');
 

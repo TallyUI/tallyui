@@ -5206,6 +5206,18 @@ interface OrderCreatePayload {
         is marked `reopenedFor: 'unknown_variant'`, and on it alone the cashier may take a line off and the till pays
         the overpayment back leg by leg (ADR-090, "Pay-back on a reopened unknown_variant sale"). Neither Retry nor
         `requeue()` resends it.
+      - *Amended 2026-12-23 (Front desk, #3215 item 1):* the pay-back applies to `coupon_invalid` and `total_mismatch`
+        too, without the line-removal rules, when the sale's new total is below what was paid. Cash goes back first,
+        then a payment whose method allows a partial refund, recorded once as "Refund owed" on the receipt, Orders
+        and the Z. ADR-090, "Pay-back on a cheaper reopened sale", has the rules.
+      - *Amended 2026-12-23 (Front desk, #3227):* ruling 3 of that day, a closed session keeps its refusal, extends to
+        late sales (`lateSessionId`, no `sessionId`). The closure does not record whether it counted the payment, and
+        finishing in the open session can count late cash twice when the opening float already holds it. So a late
+        sale that came back cheaper is neither finished nor discarded unless the session it was late for is the open
+        one; `overpaidLateSale` says so. The cash case could be finished before #3227 (the difference went out as
+        change) and no longer can. The way out is #3229: a closure that records which payments it counted.
+      - *Limit (#3230 item 1):* a cheaper sale whose cash difference was handed back, and that the store refuses again,
+        can't be reopened (`paid_back`). Before #3227 that cash was stored as change and the sale reopened.
     - **Q-d4b-5, a closed session.** A refusal that arrives after the order's register session has closed is refused
       by `reopenRefusedOrder` with `session_closed`, and the order stays in Needs attention for a manual settle. The
       closed Z report has counted that cash, so carrying the payments would count it twice and dropping them would
@@ -7116,6 +7128,28 @@ interface OrderCreatePayload {
       - Readers use the stored `refundDueMinor`. `refundDueOf` computes `sum(payments) − total` only for a row without it.
       - On the live receipt, the figure is the locked legs beyond the new total, and it is taken out of `changeDueMinor`. So every reader of the receipt data (template, ESC/POS, customer display) stops showing it as change.
       - Their own refund-due rows, and the tender pane, are a separate PR that gates phase e wiring (desk Q4, 2026-11-17).
+    - **Pay-back on a cheaper reopened sale (Front desk, 2026-12-23, #3215 item 1).** A `coupon_invalid` or
+      `total_mismatch` sale whose new total is below what was paid finishes under the rules of the next entry (order of
+      pay-back, sessions, the stored sale, the register), with these differences.
+      - **No line comes off.** A reopen without the coupon re-works the sale's cash rounding for the lower total. For
+        that it needs `deps.paymentMethods`; when it can't re-work it, `complete()` refuses `REOPEN_ROUNDING_CHANGED`.
+      - **When no payment can take it back**, `complete()` and the tender pane refuse in one sentence with the amount
+        and the way out: cancel the reader payment (`overpaidOnReader`), or discard the sale
+        (`overpaidNotRefundable`; `overpaidCaptured` once a cancel answered that the reader payment is already taken).
+        A payment added after the reopen comes off first (`overpaidNewPayment`).
+      - **A closed session** keeps the Q8 refusal. `overpaidSessionClosed` names the amount and says that the closed Z
+        already holds the payment. A late sale gets `overpaidLateSale` instead, because that closure may not hold it.
+        A reopened payment without a session of its own is judged by the session of its refused order; a reopen now
+        writes that session on the copied payment, for `unknown_variant` too, so the session that took the money
+        counts it whichever session finishes the sale.
+      - **No session.** A payment that no register session took needs none: the sale finishes, and the discard and the
+        reader payment's cancel and release work, with no session open or another one open. A payment of a session is
+        given back in that session only, while it is open. An `unknown_variant` sale still needs its session.
+      - **The discard** is offered only when the sale can't be finished. For these two codes it may record a captured
+        reader payment, or a method the till can't refund, once as "Refund owed". The dialog names the method and the
+        amount. This widens D1 and D3 of 2026-12-06 for these two codes only.
+      - **Named limit.** A person with access to the payment provider makes that refund. The till does not check that it
+        happened, and nothing in the till clears the record: the receipt, Orders and the Z go on showing it as owed.
     - **Pay-back on a reopened unknown_variant sale (desk ruling, 2026-12-05).** The ruling, quoted:
       "Q1 yes: refundDue for display plus per-leg paidBackMinor with a kind. Kinds in this version are only cash_returned and terminal_refund_owed. No terminal_refund_done and no state machine: an owed refund is recorded once, a reprint shows it as owed, and nothing ever prompts a second payout."
       - **Scope.** A till sale refused with `unknown_variant` and reopened (`reopenedFor`). Never a store reopen

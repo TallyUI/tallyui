@@ -32,8 +32,9 @@ export function PaidBackToast({ paidBack, testID = 'paid-back-toast' }: PaidBack
   }, [shown]);
 
   const title = shown && t('pos_checkout.paid_back', { total: formatMoney({ amount: shown.totalMinor, currency: shown.currency }) ?? '' });
-  const descriptions = shown?.refunds.map(({ minor, method }) => {
+  const descriptions = shown?.refunds.map(({ minor, method, atProvider }) => {
     const amount = formatMoney({ amount: minor, currency: shown.currency }) ?? '';
+    if (atProvider) return t('pos_checkout.discard_pay_back_provider', { amount, method: method ?? t('pos_checkout.pay_back_method_fallback') });
     return method ? t('pos_checkout.paid_back_refund', { amount, method }) : t('pos_checkout.paid_back_refund_fallback', { amount });
   }) ?? [];
   const announcement = [title, ...descriptions].join(' ');

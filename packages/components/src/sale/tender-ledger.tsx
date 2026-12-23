@@ -14,7 +14,7 @@ import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
 import { legRecordedAt, RestartReleaseDialog } from './restart-release-dialog';
 import { shortTime } from './since-text';
-import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
+import { payBackCuts, payBackLine, payBackRefused, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
 import { cancelRefusals, setCompleteArm } from './complete-arm';
@@ -95,7 +95,9 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   };
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
   const balance = order.balanceDueMinor;
-  const settled = order.payments.some(countsTowardPaid);
+  // A sale that owes money it can't pay back is not paid in full: the Tender pane says why.
+  const cannotPayBack = payBackRefused(t, money, order, sale.paymentMethods) !== null;
+  const settled = order.payments.some(countsTowardPaid) && !cannotPayBack;
   /** v2's paid_in_full_at: the time of the last settled leg (settled.at(-1)); plain Paid in full when it has none. */
   const paidAt = order.payments.filter(countsTowardPaid).at(-1)?.takenAt;
   const paidInFull = paidAt ? t('pos_checkout.paid_in_full_at', { time: shortTime(paidAt, locale) }) : t('pos_checkout.paid_in_full');
@@ -363,12 +365,12 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       {tillChange > 0 ? <View testID="tender-ledger-change">{row(t('pos_checkout.change'), tillChange)}</View> : null}
       {payBackCuts(order, sale.paymentMethods)?.map((cut, index) => <Text key={cut.paymentId} testID={`tender-ledger-pay-back-${index}`} className="text-sm text-foreground">{payBackLine(t, money, cut, order, sale.paymentMethods)}</Text>)}
       {refundDueMinor(order) > 0 ? <Text testID="tender-ledger-refund-due" className="text-sm text-foreground">{t('pos_checkout.refund_due', { amount: money(refundDueMinor(order)) })}</Text> : null}
-      <View testID="tender-ledger-lead" className="mt-1.5 flex-row justify-between border-t border-border pt-2">
+      {cannotPayBack ? null : <View testID="tender-ledger-lead" className="mt-1.5 flex-row justify-between border-t border-border pt-2">
         {balance === 0 && settled ? <Text className="font-semibold text-success">{paidInFull}</Text> : <>
           <Text className="font-semibold text-foreground">{t('pos_checkout.remaining')}</Text>
           <Text testID="tender-ledger-remaining" className="font-semibold text-foreground">{money(order.balanceDueMinor)}</Text>
         </>}
-      </View>
+      </View>}
     </View>
   </View>;
 }

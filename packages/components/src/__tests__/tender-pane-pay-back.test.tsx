@@ -4,7 +4,7 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { createOrderBuilder, orderDraftSchema, planPayBack, writeOrderDraft } from '@tallyui/pos';
+import { createOrderBuilder, orderDraftSchema, planPayBack, uuidv7, writeOrderDraft } from '@tallyui/pos';
 import { Cart } from '../sale/cart';
 import { Tender } from '../sale/tender';
 import { tillChangeMinor } from '../sale/till-change';
@@ -29,7 +29,7 @@ async function openDraft(legs: Leg[], overpaid: number, title: string, kind: 'pa
   } : {}) });
   const total = legs.reduce((sum, leg) => sum + leg.amountMinor, 0) - overpaid;
   builder.addLine({ productId: 'coffee', name: 'Coffee', unitPrice: { amount: total, currency: 'EUR' } });
-  for (const leg of legs) builder.addPayment({ ...leg, ...(kind === 'ordinary' ? {} : kind === 'store' ? { locked: true, storePaymentId: 'store-leg' } : { reopened: true }) });
+  for (const leg of legs) builder.addPayment({ ...leg, ...(kind === 'ordinary' ? {} : kind === 'store' ? { locked: true, storePaymentId: 'store-leg' } : { reopened: 'reopened' in leg ? leg.reopened : true }) });
   const draft = { ...builder.getSnapshot(), ...(kind === 'pay-back' ? { reopenedFor: 'unknown_variant' as const } : {}) };
   await writeOrderDraft(db.pos_drafts, draft);
   render(<SaleHarness settings={settings} drafts={db.pos_drafts} paymentMethods={methods}>{(live) => cart ? <>
@@ -152,4 +152,106 @@ it('P9 V1: the non-closing ledger does not repeat the pay-back', async () => {
   await openDraft([cash], 400, 'Card');
   expect(screen.queryAllByTestId(/^tender-ledger-pay-back-/)).toEqual([]);
   expect(screen.queryByTestId('tender-ledger-refund-due')).toBeNull();
+});
+
+// REOPEN-CHEAPER (#3215): a coupon_invalid or total_mismatch sale, reopened with a lower total than was paid.
+const reopenedCard = { ...card, sessionId: 's-1' }, reopenedCash = { ...cash, sessionId: 's-1' };
+const paidInFull = () => screen.queryAllByText(/Paid in full/);
+
+it.each<[string, Leg[], number, string[]]>([
+  ['a card', [reopenedCard], 400, ['Refund €4.00 to Card']],
+  ['cash a session counted', [reopenedCash], 400, ['Return €4.00 in cash']],
+  ['cash first, then the card', [reopenedCard, { ...reopenedCash, amountMinor: 200 }], 600, ['Return €2.00 in cash', 'Refund €4.00 to Card']],
+])('G: %s shows its pay-back, never Paid in full or Change', async (_name, legs, overpaid, labels) => {
+  await openDraft(legs, overpaid, 'Card', 'resend');
+  expect(screen.getAllByTestId(/^tender-pay-back-\d/).map((row) => row.textContent)).toEqual(labels);
+  expect(screen.queryByTestId('tender-change')).toBeNull();
+  expect(screen.queryByTestId('tender-pay-back-refused')).toBeNull();
+  expect(tillChangeMinor(sale.order, sale.paymentMethods)).toBe(0);
+});
+
+const newCash: Leg = { ...cash, amountMinor: 300, reopened: undefined }, tenderedCash: Leg = { ...newCash, tenderedMinor: 500, changeMinor: 200 };
+const newPaymentSentence = (minor: number) => `The new total is ${money(minor)} less than was paid, and a new payment was added. Give the new payment back first.`;
+/** "Bank card", whose method gives no part refund. */
+function wholeOnly() {
+  const method = paymentMethodOf('external');
+  return [paymentMethodOf('cash'), { ...method, id: 'reader', title: 'Bank card', capabilities: { ...method.capabilities, refunds: { via: 'manual' as const, partial: false } } }];
+}
+function expectNoChange() {
+  for (const id of ['tender-change', 'tender-ledger-change', 'tender-ledger-lead']) expect(screen.queryByTestId(id)).toBeNull();
+  expect(paidInFull()).toEqual([]);
+  expect(screen.queryByText(/^Change/)).toBeNull();
+  expect(tillChangeMinor(sale.order, sale.paymentMethods)).toBe(0);
+}
+it.each<[string, Leg, number, PaymentMethodDescriptor[] | undefined]>([
+  ['words row 1: new cash beside a possible pay-back', newCash, 400, undefined],
+  ['words row 4: new cash beside a payment without part refunds', newCash, 400, wholeOnly()],
+  ['words row 4: the same with an amount handed over', tenderedCash, 700, wholeOnly()],
+])('%s: the pane says what complete() says, once, and shows no change', async (_name, added, owed, methods) => {
+  await openDraft([card, added], 700, 'Card', 'resend', methods, methods, true);
+  expect(screen.getByTestId('tender-pay-back-refused').textContent).toBe(newPaymentSentence(owed));
+  expectNoChange();
+  await act(async () => { await sale.complete(); });
+  expect(sale.error).toBe(newPaymentSentence(owed));
+  // The pane's one line and the cart's own error alert.
+  expect(screen.getAllByText(newPaymentSentence(owed))).toHaveLength(2);
+  expectNoChange();
+});
+
+it('words row 4, the cart ledger: a refused pay-back never says Paid in full there', async () => {
+  await openDraft([card], 400, 'Bank card', 'resend', wholeOnly());
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(screen.getAllByTestId(/^tender-leg-/).length).toBeGreaterThan(0);
+  expect(paidInFull()).toEqual([]);
+});
+it('words row 3: new cash with an amount handed over keeps its change beside the pay-back', async () => {
+  await openDraft([reopenedCard, tenderedCash], 700, 'Card', 'resend');
+  expect(screen.queryByTestId('tender-pay-back-refused')).toBeNull();
+  expect(tillChangeMinor(sale.order, sale.paymentMethods)).toBe(200);
+  expect(screen.getByTestId('tender-change').textContent).toBe('Change €2.00');
+  expect(screen.getAllByTestId(/^tender-pay-back-\d/).map((row) => row.textContent)).toEqual(['Refund €7.00 to Card']);
+});
+
+it('words row 8: a reader payment that may still be cancelled keeps its own sentence, with no change for the new cash', async () => {
+  await openDraft([{ ...reopenedCard, id: uuidv7(), captureMode: 'server', paymentIntentId: 'intent' }, newCash], 700, 'Card', 'resend', undefined, undefined, true);
+  expect(screen.getByTestId('tender-pay-back-refused').textContent)
+    .toBe("The new total is €4.00 less than was paid, and that part can't come off a card payment on the reader. Cancel the card payment, then take the new total.");
+  expectNoChange();
+});
+
+it('words row 9: a new reader payment keeps the sentence of the payment that blocks', async () => {
+  await openDraft([reopenedCard, { ...card, amountMinor: 300, id: uuidv7(), captureMode: 'server', reopened: undefined }], 700, 'Card', 'resend', wholeOnly(), wholeOnly(), true);
+  expect(screen.getByTestId('tender-pay-back-refused').textContent)
+    .toBe("The new total is €7.00 less than was paid, and Bank card can't give a part refund. Discard this sale and pay the customer back, then ring it up again.");
+  expectNoChange();
+});
+
+it.each<[string, PaymentMethodDescriptor[] | undefined, string[], string]>([
+  ['possible', undefined, ['Return €3.00 in cash', 'Refund €4.00 to Card'], ''],
+  ['refused', wholeOnly(), [], 'Change €7.00'],
+])('words row 10: an unknown_variant sale with new cash is shown as before: pay-back %s', async (_name, methods, lines, change) => {
+  await openDraft([reopenedCard, newCash], 700, 'Card', 'pay-back', methods, methods);
+  expect(screen.queryByTestId('tender-pay-back-refused')).toBeNull();
+  expect(screen.queryAllByTestId(/^tender-pay-back-\d/).map((row) => row.textContent)).toEqual(lines);
+  expect(screen.queryByTestId('tender-change')?.textContent ?? '').toBe(change);
+});
+
+it.each<[string, Leg[], boolean, string]>([
+  ['the reader holds the payment', [{ ...card, id: uuidv7(), captureMode: 'server', paymentIntentId: 'intent' }], true,
+    "The new total is €4.00 less than was paid, and that part can't come off a card payment on the reader. Cancel the card payment, then take the new total."],
+  ['the method gives no part refund', [card], false,
+    "The new total is €4.00 less than was paid, and Bank card can't give a part refund. Discard this sale and pay the customer back, then ring it up again."],
+])('G: %s: the pane shows the refusal once, with neither Paid in full nor Change', async (_name, legs, partial, sentence) => {
+  const method = paymentMethodOf('external');
+  const methods = [paymentMethodOf('cash'), { ...method, id: 'reader', title: 'Bank card', capabilities: { ...method.capabilities, refunds: { via: 'manual' as const, partial } } }];
+  await openDraft(legs, 400, 'Bank card', 'resend', methods, methods, true);
+  const refusal = screen.getByTestId('tender-pay-back-refused');
+  expect(refusal.textContent).toBe(sentence);
+  expect(refusal.getAttribute('role')).toBe('alert');
+  expect(paidInFull()).toEqual([]);
+  for (const id of ['tender-change', 'tender-ledger-change', 'tender-ledger-lead']) expect(screen.queryByTestId(id)).toBeNull();
+  await act(async () => { await sale.complete(); });
+  expect(sale.error).toBe(sentence);
+  // The pane's one line and the cart's own error alert: the pane does not repeat it under Complete.
+  expect(screen.getAllByText(sentence)).toHaveLength(2);
 });

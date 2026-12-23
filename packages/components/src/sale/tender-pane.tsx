@@ -28,7 +28,7 @@ import { heldTillLeg } from './held-leg';
 import { CancelPaymentView, cancelLegs, legDescriptor, voidableLeg } from './cancel-payment-view';
 import { cancelLine, legTitle, TenderLedger } from './tender-ledger';
 import { PaidHeadline } from './paid-headline';
-import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
+import { payBackCuts, payBackLine, payBackRefused, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimTake, releaseTake, useTakeInFlight } from './take-in-flight';
 import { readCompleteArm, refuseCancel, setCompleteArm, useCompleteArm } from './complete-arm';
 import { leaveTakenEntry, takeTakenEntry, useTakenEntry } from './taken-entry';
@@ -546,6 +546,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // Match uvp2's finalizeOrder pay-back condition term for term.
   const cuts = payBackCuts(order, planMethods);
   const tillChange = tillChangeMinor(order, planMethods);
+  const cannotPayBack = payBackRefused(t, money, order, planMethods, () => sale.readerPaymentTaken());
 
   // Cash without change hands over what the sale takes, so no change is stored that the till never shows (#3173).
   const cashMinor = partPick || givesChange ? figures.appliedMinor : Math.min(figures.appliedMinor, dueNow + figures.roundingMinor);
@@ -694,7 +695,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
       <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
     </Pressable>
-    {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+    {/* complete()'s refusal in the headline's own words is not said twice. */}
+    {sale.error && saleErrorText(t, sale.error) !== cannotPayBack ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
     {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
     {sale.canContinue ? <>
       <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
@@ -723,8 +725,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </View>
       {/* #1955 Q2/Q3: paid, not yet completed: PaidHeadline makes the change (or Paid in full) the hero, as v2's paid screen
           headline, and lists a split's counted legs under it; never Paid in full while a pay-back or refund-due line shows:
-          money is still owed back. */}
-      {balance === 0 && (tillChange > 0 || (!cuts?.length && refundDue === 0))
+          money is still owed back. Neither when the pay-back is refused: the sale cannot finish as it stands. */}
+      {cannotPayBack ? <Text testID="tender-pay-back-refused" role="alert" className="text-center text-destructive">{cannotPayBack}</Text>
+        : balance === 0 && (tillChange > 0 || (!cuts?.length && refundDue === 0))
         ? <PaidHeadline change={tillChange > 0 ? money(tillChange) : undefined}
           tenders={order.payments.filter(countsTowardPaid).map((leg) => ({ key: leg.id, title: legTitle(methods, leg) ?? leg.methodId ?? leg.method, amount: money(leg.amountMinor) }))} /> : null}
       {order.paidMinor > 0 ? <Text testID="tender-paid" className="text-sm text-muted-foreground">{t('pos_checkout.paid_of_total', { paid: money(order.paidMinor), total: money(order.totalMinor) })}</Text> : null}
