@@ -38,6 +38,16 @@ function shows(id: string, quantity: number) {
   expect(screen.getByTestId(`refund-line-amount-${id}`).textContent).toBe((quantity * (id === 'a' ? 4 : 6)).toFixed(2));
 }
 
+/** A refused quantity stays in the box, is worth nothing and blocks the refund. */
+function refuses(id: string, quantity: number, message: string) {
+  expect(quantityBox(id).textContent).toBe(String(quantity));
+  expect(screen.getByTestId(`refund-line-amount-${id}`).textContent).toBe('0.00');
+  expect(lineError(id)).toBe(message);
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  expect(screen.queryByTestId('refund-confirm')).toBeNull();
+}
+
 function setup(left = 3, chosen = 0, lineLayout: RefundFormProps['lineLayout'] = 'table') {
   const onConfirm = vi.fn();
   const form = (now: number) => <RefundForm {...fixture} {...leaving(now)} lineLayout={lineLayout} onConfirm={onConfirm} onCancel={vi.fn()} />;
@@ -109,17 +119,16 @@ it('Q5: plus at the limit is refused in the open keypad', () => {
   expect(lineError('a')).toBeUndefined();
 });
 
-it.each(layouts)('Q6: a typed quantity above the limit is refused under the line and never sent (%s)', async (layout) => {
+it.each(layouts)('Q6: a typed quantity above the limit is refused under the line and never sent (%s)', (layout) => {
   const { onConfirm } = setup(3, 1, layout);
   enter('a', '5');
-  shows('a', 1);
-  expect(lineError('a')).toBe('Only 3 left to refund.');
+  refuses('a', 5, 'Only 3 left to refund.');
   const error = screen.getByTestId('refund-qty-error-a');
   expect(error.getAttribute('role')).toBe('alert');
   const row = screen.getByTestId('refund-line-a');
   if (layout === 'table') expect(row.nextElementSibling).toBe(error);
   else expect(row.lastElementChild).toBe(error);
-  expect(await sent(onConfirm)).toStrictEqual(payload({ a: 1 }, 400));
+  expect(onConfirm).not.toHaveBeenCalled();
 });
 
 it('Q7: a typed zero takes the line off the refund', () => {
@@ -147,16 +156,15 @@ it('Q9: a line with nothing left has a disabled box that opens nothing', () => {
   expect(lineError('a')).toBeUndefined();
 });
 
-it("Q10: another till's refund lowers the chosen quantity to what is left", () => {
+it("Q10: another till's refund leaves the chosen quantity in the box and refuses it", () => {
   const { setLeft } = setup(3, 3);
   setLeft(1);
-  shows('a', 1);
-  expect(lineError('a')).toBeUndefined();
+  refuses('a', 3, 'Only 1 left to refund.');
 });
 
 it.each([
   ['a typed quantity', () => enter('a', '2'), 2],
-  ['a step', () => { open('a'); click('step-up'); }, 2],
+  ['a step', () => { open('a'); click('step-down'); click('step-down'); }, 3],
   ['zero', () => enter('a', '0'), 0],
 ] as const)('Q11: %s that is accepted clears the refusal', (_, change, quantity) => {
   setup(3, 1);
@@ -173,8 +181,7 @@ it('Q12: the limit is the one at the commit, not at the opening', () => {
   type('2');
   setLeft(1);
   done();
-  shows('a', 1);
-  expect(lineError('a')).toBe('Only 1 left to refund.');
+  refuses('a', 2, 'Only 1 left to refund.');
 });
 
 it('Q13: a quantity on one line leaves the other line alone', async () => {
@@ -187,12 +194,11 @@ it('Q13: a quantity on one line leaves the other line alone', async () => {
   expect(await sent(onConfirm)).toStrictEqual(payload({ a: 1, b: 2 }, 1600));
 });
 
-it('Q14: typing the unchanged quantity keeps the refusal', () => {
+it('Q14: typing the refused quantity again keeps the refusal', () => {
   setup(3, 1);
   enter('a', '5');
-  enter('a', '1');
-  shows('a', 1);
-  expect(lineError('a')).toBe('Only 3 left to refund.');
+  enter('a', '5');
+  refuses('a', 5, 'Only 3 left to refund.');
   expect(lineError('b')).toBeUndefined();
 });
 
@@ -200,9 +206,8 @@ it("Q15: a quantity accepted on one line keeps the other line's refusal", () => 
   setup(3, 1);
   enter('a', '5');
   enter('b', '2');
-  shows('a', 1);
+  refuses('a', 5, 'Only 3 left to refund.');
   shows('b', 2);
-  expect(lineError('a')).toBe('Only 3 left to refund.');
   expect(lineError('b')).toBeUndefined();
 });
 
@@ -249,12 +254,13 @@ it('T4: a number typed on the keyboard counts when the focus moves on to the ref
   expect(onConfirm.mock.calls[0]![0]).toEqual(payload({ a: 2 }, 800));
 });
 
-it.each([['2', 2, undefined], ['5', 1, 'Only 3 left to refund.']])('T5: %s and Enter on the keyboard gives %s', (digit, quantity, message) => {
+it.each([['2', 2, undefined], ['5', 5, 'Only 3 left to refund.']])('T5: %s and Enter on the keyboard gives %s', (digit, quantity, message) => {
   setup(3, 1);
   open('a');
   fireEvent.keyDown(document.activeElement!, { key: digit });
   fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
   expect(isOpen()).toBe(false);
-  shows('a', quantity);
+  if (message) refuses('a', quantity, message);
+  else shows('a', quantity);
   expect(lineError('a')).toBe(message);
 });

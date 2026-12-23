@@ -7,7 +7,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps, type RefundFormValue } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
 import { renderedClasses } from './fiber';
-import { plus } from './refund-quantity';
+import { minus, plus } from './refund-quantity';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
@@ -130,9 +130,9 @@ it("shows each line's refundable quantity and clamps the stepper at it", () => {
   expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe('8.00');
   expect(screen.getByTestId('refund-total').textContent).toBe(eur(800));
   rerender(<RefundForm {...props} refunds={[{ lines: [{ orderLineId: 'line-a', quantity: 2 }] }]} />);
-  expect(stepped()).toBe('1');
+  expect(stepped()).toBe('2');
   expect(screen.getByTestId('refund-remaining-line-a').textContent).toBe('1');
-  expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe('4.00');
+  expect(screen.getByTestId('refund-line-amount-line-a').textContent).toBe('0.00');
 });
 
 it('D3: shows the ready quote line amount as a plain decimal', () => {
@@ -600,6 +600,8 @@ describe('versioned cash rounding', () => {
     const first = await confirmed(form);
     const props = { ...form.props, refunds: [{ lines: first.lines }], refundedMinor: first.totalMinor };
     form.rerender(<RefundForm {...props} />);
+    // The form stays mounted: the refunded quantity is still in the box and none is left, so the cashier takes it off.
+    minus('a');
     plus('b');
     expect(await confirmed({ props, onConfirm: form.onConfirm })).toMatchObject({ adjustmentMinor: 0, cashRoundingMinor: -2, totalMinor: 49 });
   });
@@ -955,6 +957,7 @@ it('a final partial refund that completes the order also carries the rounding', 
   expect(screen.queryByTestId('refund-rounding')).toBeNull();
   const refunds = [{ lines: [{ orderLineId: 'a', quantity: 1 }] }];
   rerender(<RefundForm {...props} refunds={refunds} refundedMinor={51} />);
+  minus('a');
   plus('b');
   fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
   expect.soft(screen.queryByTestId('refund-invalid')?.textContent ?? null).toBeNull();

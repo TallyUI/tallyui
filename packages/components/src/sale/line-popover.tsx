@@ -130,7 +130,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   const overlayRef = useRef<View>(null);
   const shut = () => { closed.current = true; setOpen(false); };
 
-  async function writeCount(stock: QuantityKeypadProps, to: number) {
+  async function writeCount(stock: QuantityKeypadProps, to: number, onRefusal?: (message: string) => void) {
     const owner = session.current;
     const stepNumber = owner ? ++owner.latest : 0;
     if (owner) {
@@ -145,6 +145,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     } catch { refused = t('product_edit.notice_refused'); }
     if (owner) owner.pending--;
     if (refused === null) return;
+    onRefusal?.(refused);
     if (!owner || session.current !== owner) stock.onRefused?.(saleErrorText(t, refused));
     else if (owner.latest === stepNumber) {
       setStepped(undefined);
@@ -189,7 +190,8 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   // Each press gives the focus back to the panel, so the next Enter is Done and not the key just pressed.
   const press = (name: string) => {
     focusPanel(panelRef);
-    setEntry((now) => ({ buffer: typeDecimal(now.percent === undefined ? now.buffer : '', name, places) }));
+    // Backspace edits the number a refused step kept; a digit starts a new one.
+    setEntry((now) => ({ buffer: typeDecimal(now.percent === undefined || name === 'backspace' ? now.buffer : '', name, places) }));
     setError(null);
   };
   const quick = (key: number) => {
@@ -217,9 +219,12 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   const step = (to: number) => {
     if (draft === NUMBER_TOO_LARGE) return refuse();
     focusPanel(panelRef);
-    if (props.kind === 'count') void writeCount(props, to);
-    else setError(props.onApply(to));
-    setEntry({ buffer: '' });
+    // Refused at once (a promise's refusal comes after this step has ended): + leaves the typed number and − takes one off it, still unsaved.
+    // `percent` makes the next digit start a new number, as after a quick key.
+    let refused: string | null = null;
+    if (props.kind === 'count') void writeCount(props, to, (message) => { refused = message; });
+    else setError(refused = props.onApply(to));
+    setEntry(refused !== null && typeof draft === 'number' ? { buffer: String(Math.min(draft, to)), percent: 0 } : { buffer: '' });
   };
   const remove = () => {
     discard.current = true;
