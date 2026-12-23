@@ -8,6 +8,7 @@ import { errorText } from '../lib/error-text';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { moneyInputText } from '../lib/money-input';
 import { useIsPhone } from '../lib/use-is-phone';
+import { limitPrice } from '../sale/entry-limits';
 import { closeOpenKeypad } from '../sale/line-popover';
 import { parsePrice } from '../sale/price-form';
 import { QuantityKeypad } from '../sale/quantity-keypad';
@@ -128,11 +129,13 @@ export interface RefundFormProps {
   onCancel: () => void;
 }
 
-function parseAmount(text: string, currency: string, signed = false, format?: MoneyFormat): number | string {
+/** `storedMinor` is the most the amount can really be; ten times it raises limitPrice's limit. */
+function parseAmount(text: string, currency: string, storedMinor: number, signed = false, format?: MoneyFormat): number | string {
   const trimmed = text.trim();
   if (!trimmed) return 0;
   const negative = signed && trimmed.startsWith('-');
-  const parsed = parsePrice(negative ? trimmed.slice(1) : trimmed, currency, format);
+  const unsigned = negative ? trimmed.slice(1) : trimmed;
+  const parsed = limitPrice(parsePrice(unsigned, currency, format), unsigned, currency, storedMinor, format);
   return negative && typeof parsed === 'number' && parsed !== 0 ? -parsed : parsed;
 }
 
@@ -206,8 +209,8 @@ export function RefundForm({
   const ownPaymentOnly = originalMethod?.only === true;
   const roundingShareMinor = emptiesLines && !ownPaymentOnly ? cashRoundingMinor : 0;
   const remainderMinor = emptiesLines && ownPaymentOnly && Number.isSafeInteger(remainderShareMinor) ? remainderShareMinor : 0;
-  const shippingMinor = refundableShippingMinor > 0 ? parseAmount(shippingText, currency, false, format) : 0;
-  const adjustmentMinor = parseAmount(adjustmentText, currency, true, format);
+  const shippingMinor = refundableShippingMinor > 0 ? parseAmount(shippingText, currency, refundableShippingMinor, false, format) : 0;
+  const adjustmentMinor = parseAmount(adjustmentText, currency, orderTotalMinor - refundedMinor, true, format);
   const uncappedTotalMinor = !blocked && typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
     ? priced.totalMinor + shippingMinor + adjustmentMinor + roundingShareMinor + remainderMinor : undefined;
   const remaining = orderTotalMinor - refundedMinor;

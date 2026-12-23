@@ -20,7 +20,7 @@ import { DiscountForm } from '@tallyui/components';
 />
 ```
 
-Renders a title, percentage or fixed-amount selector, discount input, and Apply and Cancel buttons. Parsing errors and refusals from `onApply` appear inline; a successful application closes the form through `onClose`.
+Renders a title, percentage or fixed-amount selector, discount input, and Apply and Cancel buttons. Parsing errors and refusals from `onApply` appear inline; a successful application closes the form through `onClose`. A fixed amount above 9,999,999.99 (999,999,999 minor units) is refused whole with "That number is too large. Nothing was changed.", which stops most 12- and 13-digit barcodes scanned into the field.
 
 ### Dialog layout
 
