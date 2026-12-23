@@ -231,13 +231,13 @@ describe('useSale carried coupons', () => {
     await expectRefused(till, data);
   }
 
-  it.each([['M1', 2261, 'complete'], ['M2', 500, 'startTender']] as const)('%s: a paid sale of %i without a class refuses %s once prices include tax', async (_name, paidMinor, _step) => {
+  it.each([['M1', 2261], ['M2', 500]] as const)('%s: a paid sale of %i without a class is refused at resume once prices include tax', async (_name, paidMinor) => {
     const saved = feeDraft(paidMinor, { taxRates: [{ ratePpm: 190000 }] });
     expect(saved.lineItems[0].taxClass).toBeUndefined();
     await expectRefused(await resume(saved, {}, PARKED_SALE_SETTINGS_CHANGED));
   });
 
-  it.each([['M6', 2261, 'complete'], ['M7', 500, 'startTender']] as const)('%s: a paid class sale of %i parked twice refuses %s once prices include tax', async (_name, paidMinor, _step) => {
+  it.each([['M6', 2261], ['M7', 500]] as const)('%s: a paid class sale of %i parked twice is refused at resume once prices include tax', async (_name, paidMinor) => {
     const store = priceSetting();
     const till = await resume(feeDraft(paidMinor), store.options);
     expect(till.result.current.order.couponPricesStale).toBeUndefined();
@@ -265,7 +265,7 @@ describe('useSale carried coupons', () => {
     return draft;
   }
 
-  it('M9: a reopened exempt sale parked twice refuses the next payment once prices include tax and the exemption goes', async () => {
+  it('M9: a reopened exempt sale parked twice is refused at resume once prices include tax and the exemption goes', async () => {
     const store = priceSetting();
     const till = await resume(await reopenedExempt(store.net), { ...store.options,
       capabilities: { orderCreate: 12, coupons: true, taxExempt: true, taxExemptCoupons: true } });
