@@ -39,6 +39,9 @@ import { usePointer } from '../scale/use-pointer';
 
 // ProductTable's add column (product-table.tsx ACTION_WIDTH), so a variant row's + sits under its parent row's +.
 const VARIANT_ADD_WIDTH = 56;
+// zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer, as the menus' overlay (dropdown-menu): without it the
+// overlay stacks under an open Dialog, which then takes the press.
+const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 // Reports kept for the query prop's echo check; a host that never echoes cannot grow the list past this.
 const MAX_UNECHOED_QUERIES = 32;
@@ -1013,7 +1016,7 @@ export function Catalogue<Doc>({ products, noResults, traits, currency, onSelect
               <Popover.Trigger asChild>{tile}</Popover.Trigger>
               <Popover.Portal>
                 {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
-                <Popover.Overlay testID="variation-popover-overlay" style={StyleSheet.absoluteFill}
+                <Popover.Overlay testID="variation-popover-overlay" style={overlayStyle}
                   tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
                 <Popover.Content align="center" sideOffset={4}
                   className="z-50 w-auto max-w-80 rounded-lg border border-border bg-popover p-2 outline-none">
