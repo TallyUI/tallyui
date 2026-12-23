@@ -55,7 +55,7 @@ function targetKey(target: ProductEditTarget | null) {
   return JSON.stringify([target?.productId, target?.variantId]);
 }
 
-function useCellTyping(cell: ProductEditCell | null, typedDuringRead: boolean, unchanged: (old: ProductEditSnapshot) => boolean,
+function useCellTyping(cell: ProductEditCell | null, commitQueued: boolean, setCommitQueued: (queued: boolean) => void, typedDuringRead: boolean, unchanged: (old: ProductEditSnapshot) => boolean,
   applySnapshot: (keep: boolean) => void, field?: ProductEditField, format?: ReturnType<typeof useMoneyFormat>) {
   const phase = cell?.phase, snapshot = cell?.snapshot;
   const state = useRef({ focused: false, unsent: false, sent: false, closed: false, dropped: false });
@@ -95,12 +95,14 @@ function useCellTyping(cell: ProductEditCell | null, typedDuringRead: boolean, u
       state.current.focused = focused;
       state.current.closed = false;
       if (!focused) state.current.unsent = false;
+      // Back in the cell before the queued commit was sent: the text is a draft again, sent on the next leave or Enter.
+      else if (commitQueued) { state.current.unsent = true; setCommitQueued(false); }
     },
     sent() { state.current.sent = true; state.current.unsent = false; },
     type() {
       const draft = state.current;
       const allowed = phase === 'open' || phase === 'reading' || (phase === 'saving' && draft.focused && !draft.sent);
-      if (allowed && !draft.closed) { draft.unsent = true; draft.dropped = false; }
+      if (allowed && !draft.closed) { draft.unsent = true; draft.dropped = false; setCommitQueued(false); }
       return allowed && !draft.closed;
     },
   };
@@ -125,7 +127,7 @@ function BarcodeCell({ doc, edit, traits, target }: BarcodeCellProps & { target:
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ keepTyped, commit, snapshot });
   useEffect(() => { latest.current = { keepTyped, commit, snapshot }; });
-  const typing = useCellTyping(cell, keepTyped, old => !typedDuringRead && old.barcode?.value === snapshot?.barcode?.value, keep => {
+  const typing = useCellTyping(cell, commitQueued, setCommitQueued, keepTyped, old => !typedDuringRead && old.barcode?.value === snapshot?.barcode?.value, keep => {
     setReadDisplay(null);
     if (keep) return;
     setCommitQueued(false);
@@ -213,7 +215,7 @@ function NameCell({ doc, edit, traits, numberOfLines, target }: NameCellProps & 
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
-  const typing = useCellTyping(cell, typedDuringRead, old => old.name?.value === name?.value, keep => {
+  const typing = useCellTyping(cell, commitQueued, setCommitQueued, typedDuringRead, old => old.name?.value === name?.value, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
     if (keep) return;
     setCommitQueued(false);
@@ -331,7 +333,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', ta
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
-  const typing = useCellTyping(cell, typedDuringRead, old => old[field]?.amount === price?.amount &&
+  const typing = useCellTyping(cell, commitQueued, setCommitQueued, typedDuringRead, old => old[field]?.amount === price?.amount &&
     old[field]?.currency === price?.currency && old[field]?.taxInclusive === price?.taxInclusive, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
     if (keep) return;
@@ -405,7 +407,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
-  const typing = useCellTyping(cell, typedDuringRead, old => old.stockOnHand?.quantity === stock?.quantity &&
+  const typing = useCellTyping(cell, commitQueued, setCommitQueued, typedDuringRead, old => old.stockOnHand?.quantity === stock?.quantity &&
     old.stockOnHand?.location?.id === stock?.location?.id, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
     if (keep) return;

@@ -64,13 +64,18 @@ function setup(boundary: Boundary = 'Activity') {
   };
   const typeIn = (label: string, value: string) => { enter(label); type(box(label), value); };
   const leave = (label: string) => fireEvent.blur(box(label));
+  /** Press Enter and keep the focus: react-native-web would blur the input just after it. */
+  const submit = (label: string) => {
+    vi.spyOn(box(label), 'blur').mockImplementation(() => {});
+    fireEvent.keyDown(box(label), { key: 'Enter' });
+  };
   const shown = (label: string) => {
     if (label !== 'Name') return box(label).value;
     const cell = row().getByTestId<HTMLTextAreaElement>('product-edit-name');
     return cell.value || cell.textContent;
   };
   return {
-    box, enter, typeIn, leave, shown, resolve: () => resolve(snapshot),
+    box, enter, typeIn, leave, submit, shown, resolve: () => resolve(snapshot),
     show: (visible: boolean) => act(async () => rerender(tree(!visible))),
     showNow: (visible: boolean) => flushSync(() => rerender(tree(!visible))),
     showSoon: () => rerender(tree(false)),
@@ -184,7 +189,7 @@ describe.each<Boundary>(['Activity', 'Suspense'])('a change typed during the rea
   });
 });
 
-it.each(cells)('D5 $label: a change left during the read is sent once when nothing is hidden', async ({ label, typed, change }) => {
+it.each(cells)('D5 R8 $label: a change left during the read is sent once when nothing is hidden', async ({ label, typed, change }) => {
   const edit = setup();
   edit.typeIn(label, typed);
   edit.leave(label);
@@ -215,4 +220,89 @@ it.each([
   edit.leave(label);
   await edit.answer();
   expect(edit.sent()).toEqual([priceChange, change]);
+});
+
+// #3107: a value is sent only on leaving the cell or pressing Enter in it, also when the cashier comes back during the read.
+describe('coming back to a cell during the read', () => {
+  it.each(cells)('R1 R2 $label: a new value is not sent when the read lands, and is sent once on leaving', async ({ label, typed, change }) => {
+    const edit = setup();
+    edit.typeIn(label, '1');
+    edit.leave(label);
+    edit.typeIn(label, typed);
+    await edit.land();
+    expect(edit.sent()).toEqual([]);
+    expect(edit.shown(label)).toBe(typed);
+    edit.leave(label);
+    expect(edit.sent()).toEqual([change]);
+    await edit.answer();
+    expect(edit.sent()).toEqual([change]);
+  });
+
+  it.each(cells)('R3 R4 $label: the first value is not sent when the read lands, and is sent once on leaving', async ({ label, typed, change }) => {
+    const edit = setup();
+    edit.typeIn(label, typed);
+    edit.leave(label);
+    edit.enter(label);
+    await edit.land();
+    expect(edit.sent()).toEqual([]);
+    expect(edit.shown(label)).toBe(typed);
+    edit.leave(label);
+    expect(edit.sent()).toEqual([change]);
+    await edit.answer();
+    expect(edit.sent()).toEqual([change]);
+  });
+
+  it.each(cells.slice(1))('R3 R4 $label: the first value survives the save of another cell', async ({ label, typed, change }) => {
+    const edit = setup();
+    edit.typeIn('Regular price', '99');
+    edit.leave('Regular price');
+    edit.typeIn(label, typed);
+    edit.leave(label);
+    edit.enter(label);
+    await edit.land();
+    expect(edit.sent()).toEqual([priceChange]);
+    await edit.answer();
+    expect(edit.sent()).toEqual([priceChange]);
+    expect(edit.shown(label)).toBe(typed);
+    edit.leave(label);
+    expect(edit.sent()).toEqual([priceChange, change]);
+  });
+
+  it.each(cells)('R5 $label: a new value that is left again is sent once when the read lands', async ({ label, typed, change }) => {
+    const edit = setup();
+    edit.typeIn(label, '1');
+    edit.leave(label);
+    edit.typeIn(label, typed);
+    edit.leave(label);
+    expect(edit.sent()).toEqual([]);
+    await edit.land();
+    expect(edit.sent()).toEqual([change]);
+    await edit.answer();
+    expect(edit.sent()).toEqual([change]);
+  });
+
+  it.each(cells)('R6 $label: a value typed after Enter is not sent when the read lands, and is sent once on leaving', async ({ label, typed, change }) => {
+    const edit = setup();
+    edit.typeIn(label, '1');
+    edit.submit(label);
+    type(edit.box(label), typed);
+    await edit.land();
+    expect(edit.sent()).toEqual([]);
+    expect(edit.shown(label)).toBe(typed);
+    edit.leave(label);
+    expect(edit.sent()).toEqual([change]);
+    await edit.answer();
+    expect(edit.sent()).toEqual([change]);
+  });
+
+  it.each(cells)('R7 $label: a value confirmed with Enter is sent once when the read lands', async ({ label, typed, change }) => {
+    const edit = setup();
+    edit.typeIn(label, typed);
+    edit.submit(label);
+    expect(edit.sent()).toEqual([]);
+    await edit.land();
+    expect(edit.sent()).toEqual([change]);
+    await edit.answer();
+    expect(edit.sent()).toEqual([change]);
+  });
 });
