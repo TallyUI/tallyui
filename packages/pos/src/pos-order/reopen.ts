@@ -7,6 +7,7 @@ import { isTakenAt } from '../order/taken-at';
 import type { Order, SaleTaxInput } from '../order/types';
 import { readSession, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
+import { mountedSales } from '../sale/mounted-sales';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from './command';
 import { sameCharges, sameTaxes } from './finalize';
@@ -14,7 +15,7 @@ import type { PosOrder } from './types';
 
 export const REOPENABLE_CODES: readonly string[] = ['coupon_invalid', 'total_mismatch', 'unknown_variant'];
 export type ReopenRefusal = 'not_found' | 'store_order' | 'not_rejected' | 'code_not_reopenable' | 'already_replaced' | 'session_closed'
-  | 'coupon_carry_inexact' | 'carried_draft_exists' | 'discarded_draft' | 'paid_back';
+  | 'coupon_carry_inexact' | 'carried_draft_exists' | 'discarded_draft' | 'paid_back' | 'open_in_cart';
 export class ReopenRefusedOrderError extends Error {
   constructor(readonly orderId: string, readonly reason: ReopenRefusal, readonly toCollectMinor?: number) {
     super(`Cannot reopen order ${orderId}: ${reason}`);
@@ -37,6 +38,7 @@ function sameFigures(draft: Order, order: PosOrder): boolean {
  * `{ withoutCoupons: true }` is the explicit drop: the sale reopens without its coupons and the cashier collects the difference.
  * It refuses `carried_draft_exists` when the parked draft already carries a coupon, rather than return that draft.
  * It refuses `discarded_draft` when this till discarded its parked draft with approval: a fresh draft would drop its taken money from the Z.
+ * It refuses `open_in_cart`, whatever the options, while a mounted `useSale` holds the sale: a second copy could be completed too.
  */
 export async function reopenRefusedOrder(orderId: string, deps: {
   orders: RxCollection<PosOrder>;
@@ -70,6 +72,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   if (order.payments.some((p) => (p.paidBackMinor ?? 0) > 0 || (p.holdCancelledMinor ?? 0) > 0)) throw new ReopenRefusedOrderError(orderId, 'paid_back');
   const successors = await readFresh(deps.orders, { selector: { saleId: orderId } });
   if (successors.some((successor) => successor.id !== orderId)) throw new ReopenRefusedOrderError(orderId, 'already_replaced');
+  const refuseOpenInCart = () => { if (mountedSales.has(orderId)) throw new ReopenRefusedOrderError(orderId, 'open_in_cart'); };
+  refuseOpenInCart();
   // A successor already counted in a frozen closure: a manager settles it in Needs attention (ADR-077).
   if (order.countedInClosureOf !== undefined) throw new ReopenRefusedOrderError(orderId, 'session_closed');
   let afterClose: Order['afterClose'];
@@ -206,8 +210,10 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       builder.setCoupons(coupons.map((coupon) => coupon.code), { kind: 'store-priced', carried: true, priced, basis: couponPricingBasis(dropped) });
       const carried = builder.getSnapshot();
       if (!sameFigures(carried, order)) throw inexact();
+      refuseOpenInCart(); // again, with no await before the write: a cart may have taken the sale during the reads
       await writeOrderDraft(deps.drafts, { ...carried, ...notice });
     } else {
+      refuseOpenInCart(); // again, with no await before the write: a cart may have taken the sale during the reads
       await writeOrderDraft(deps.drafts, { ...dropped, ...notice });
     }
   }

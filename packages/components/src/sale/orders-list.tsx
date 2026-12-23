@@ -57,6 +57,7 @@ const REOPEN_REFUSAL_KEY_BY_REASON: Record<ReopenRefusal, string> = {
   carried_draft_exists: 'orders.reopen_refused_carried_draft_exists',
   discarded_draft: 'orders.reopen_refused_discarded_draft',
   coupon_carry_inexact: 'orders.reopen_refused_coupon_carry_inexact',
+  open_in_cart: 'orders.reopen_refused_open_in_cart',
 };
 /** Looked up through a Map, so a stray code such as 'toString' never reaches Object.prototype; any other reason shows the generic line, never the code. */
 const REOPEN_REFUSAL_KEYS = new Map<string, string>(Object.entries(REOPEN_REFUSAL_KEY_BY_REASON));
