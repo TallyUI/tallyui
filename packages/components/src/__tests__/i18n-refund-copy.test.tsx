@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ConnectorProvider, formatMoney, type TallyConnector } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
@@ -6,6 +6,7 @@ import { I18nProvider } from '../i18n';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
 import { RefundNeedsAdminNotice } from '../order/refund-needs-admin-notice';
+import { plus } from './refund-quantity';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
@@ -71,7 +72,6 @@ const fixture = {
   currency: 'EUR', orderReference: '1042', orderTotalMinor: 1800, refundedMinor: 400,
 };
 const eur = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
-const plus = (id: string) => fireEvent.click(within(screen.getByTestId(`refund-qty-${id}`)).getByText('+'));
 
 afterEach(cleanup);
 
@@ -249,6 +249,7 @@ it('translates the update-plugin refusal', () => {
     <ConnectorProvider connector={{ lineTotalsShrinkOnReturn: true } as unknown as TallyConnector}>
       <RefundForm {...fixture} lines={[fixture.lines[0]!]} refunds={[]} refundedMinor={0} onConfirm={vi.fn()} onCancel={vi.fn()} />
     </ConnectorProvider>
+    <PortalHost />
   </I18nProvider>);
   plus('line-a');
   expect(screen.getByTestId('refund-invalid').textContent).toBe('Mettez à jour l’extension de la boutique pour rembourser une partie de Shirt.');

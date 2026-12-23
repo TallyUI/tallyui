@@ -1,9 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
 import { fiberPath, type Fiber } from './fiber';
+import { plus } from './refund-quantity';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
@@ -11,6 +12,7 @@ vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now +
 // #2736: the snapshots in __snapshots__ were written from main 13028cc34, before RefundForm took a quote.
 // #3006 changed two things: the open confirmation is a dialog, and each class tree gains the closed dialog's one line. Regenerate only for an intended change, and read the whole diff.
 // HOST-ASKS-REFUND-FORM changed the line columns, the reason field and the modal's width.
+// REFUND-QUANTITY-FIELD changed the quantity cell only: v2's quantity box instead of the stepper.
 const fixture = {
   lines: [
     { id: 'line-a', name: 'Shirt', quantity: 3, totalMinor: 1000, taxMinor: 200, taxLines: [{ code: 'VAT', ratePpm: 200000, amountMinor: 200 }] },
@@ -33,7 +35,6 @@ function classTree(node: Element): string {
   visit(path[path.length - 1]!, 0);
   return out.join('\n');
 }
-const plus = (id: string) => fireEvent.click(within(screen.getByTestId(`refund-qty-${id}`)).getByText('+'));
 
 afterEach(() => cleanup());
 
@@ -77,6 +78,7 @@ it('renders a filled form, its confirm step and its payload as on main', async (
 });
 
 it('renders the emptying refund and an over-cap refusal as on main', () => {
+  render(<PortalHost />);
   const { container } = render(<RefundForm {...fixture} lineLayout="table" orderTotalMinor={1500} cashRoundingMinor={-3}
     onConfirm={vi.fn()} onCancel={vi.fn()} />);
   plus('line-a');
