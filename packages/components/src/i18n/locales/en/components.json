@@ -592,6 +592,8 @@
 	"refund_form.submit_method": "Refund {amount} to the original method",
 	"refund_form.confirm_title": "Confirm Refund",
 	"refund_form.confirm_text": "Refund {amount} for Order #{reference}?",
+	"refund_form.moved": "The refund was {from} when you pressed Refund. It is now {to}. Check it, then refund again.",
+	"refund_form.changed": "This refund changed while you were confirming it. Check it, then refund again.",
 	"refund_form.refunding": "Refunding…",
 	"refund_form.shipping_up_to": "Up to {amount}",
 	"refund_form.estimate": "Estimate",

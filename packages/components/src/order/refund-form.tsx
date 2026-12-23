@@ -8,6 +8,7 @@ import { errorText } from '../lib/error-text';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { moneyInputText } from '../lib/money-input';
 import { useIsPhone } from '../lib/use-is-phone';
+import { closeOpenKeypad } from '../sale/line-popover';
 import { parsePrice } from '../sale/price-form';
 import { QuantityKeypad } from '../sale/quantity-keypad';
 import { saleErrorText } from '../sale/sale-error-text';
@@ -159,6 +160,10 @@ export function RefundForm({
   const [picked, setPicked] = useState<'original_method' | 'cash' | null>(null);
   const [confirming, setConfirming] = useState(false);
   const confirmShownAt = useRef(0);
+  // What the cashier agreed to: the refund on the screen when the refund button was pressed, and the confirm step's text for it.
+  const [agreed, setAgreed] = useState<{ selectionKey?: string; totalMinor?: number; currency: string; orderReference: string; text: string }>();
+  // The confirm step closed because the refund was no longer the agreed one; until the next edit or press.
+  const [moved, setMoved] = useState(false);
   // The order and quote as the refund being sent was priced on: its own arrival in the props must not change what is shown for it.
   const [sending, setSending] = useState<typeof orderNow | null>(null);
   const busy = sending !== null;
@@ -222,24 +227,15 @@ export function RefundForm({
     const { selection: current, onSelectionChange: notify } = selectionChange.current;
     if (current) notify?.(current);
   }, [selectionKey]);
-  // Closed before paint while a line is over its limit, also when a late press opens it; taken back, so the corrected quantity does not open it again.
-  useLayoutEffect(() => { if (blocked) setConfirming(false); }, [blocked, confirming]);
   const matching = quote !== undefined && selectionKey !== undefined && quote.selectionKey === selectionKey ? quote : undefined;
   const ready = matching?.status === 'ready' && Number.isSafeInteger(matching.totalMinor) ? matching : undefined;
   const estimate = quote !== undefined && ready === undefined;
   const stockOnly = ready !== undefined && ready.totalMinor === 0 && ready.lines !== undefined && ready.lines.length > 0
     && ready.lines.every((line) => line.stockOnly);
   const shownTotalMinor = ready !== undefined ? ready.totalMinor as number : totalMinor;
-  // Kept while the step closes, so it never shows a 0.00 refund on its way out.
-  const confirmText = useRef('');
-  if (confirming && !blocked) {
-    confirmText.current = stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
-      : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference });
-  }
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof shownTotalMinor === 'number' && shownTotalMinor > 0 && shownTotalMinor % cashIncrementMinor! !== 0;
   // #2744: with a matching ready quote the store is the pricer, so the local pricer's own refusals give way to its figure.
-  const localPricing = ready === undefined;
-  const invalid = overLimit ? t('refund_form.invalid_quantity', { left: overLimit.refundableQuantity, name: lines.find((line) => line.id === overLimit.orderLineId)!.name })
+  const refusal = (localPricing: boolean) => overLimit ? t('refund_form.invalid_quantity', { left: overLimit.refundableQuantity, name: lines.find((line) => line.id === overLimit.orderLineId)!.name })
     : localPricing && basisRefused ? t('refund_form.invalid_basis')
     : localPricing && unroundedBasis !== undefined && remainderMinor !== 0 ? t('refund_form.invalid_basis')
     : ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')
@@ -249,14 +245,42 @@ export function RefundForm({
     : localPricing && missingSoldFigures ? t('refund_form.invalid_update_plugin', { name: lines.find((line) => line.id === missingSoldFigures.orderLineId)!.name })
     : shippingMinor > refundableShippingMinor ? t('refund_form.invalid_shipping_max', { amount: fmt(refundableShippingMinor) })
     : priced.lines.length === 0 && shippingMinor === 0 && adjustmentMinor === 0 ? t('refund_form.invalid_nothing')
-    : !stockOnly && shownTotalMinor! <= 0 ? t('refund_form.invalid_not_positive')
+    : !stockOnly && (localPricing || ready !== undefined) && shownTotalMinor! <= 0 ? t('refund_form.invalid_not_positive')
     : quote === undefined && totalMinor! > orderTotalMinor - refundedMinor ? t('refund_form.invalid_too_much', { amount: fmt(orderTotalMinor - refundedMinor) })
     : reason.trim() === '' ? t('refund_form.invalid_reason') : null;
-  const refundReady = !invalid && (!ownPaymentOnly || originalMethod!.available) && !estimate;
+  const invalid = refusal(ready === undefined);
+  const ownPaymentGone = ownPaymentOnly && !originalMethod!.available;
+  const refundReady = !invalid && !ownPaymentGone && !estimate;
   const disabled = !refundReady || online === false || busy;
+  const quoteEnded = matching?.status === 'refused' || matching?.status === 'failed';
+  // The estimate shown while the store prices the refund is not judged, nor are the local refusals its figure may lift.
+  const waiting = estimate && !quoteEnded;
+  const unsendable = !!(waiting ? refusal(false) : invalid) || ownPaymentGone || quoteEnded;
+  const sameOrder = agreed !== undefined && agreed.currency === currency && agreed.orderReference === orderReference;
+  const changed = agreed !== undefined && (!sameOrder || agreed.selectionKey !== selectionKey || agreed.totalMinor !== shownTotalMinor);
+  // Both amounts are named only when they are true and read differently: an estimate is not what the refund now is.
+  const namesAmounts = sameOrder && !stockOnly && !estimate && agreed.totalMinor !== shownTotalMinor
+    && fmt(agreed.totalMinor ?? 0) !== fmt(shownTotalMinor ?? 0);
+  const closes = confirming && !busy && (unsendable || (changed && !waiting));
+  // Closed before paint, also when a late press opens it; taken back, so a correction does not open it again.
+  useLayoutEffect(() => {
+    if (!closes) return;
+    setConfirming(false);
+    setMoved(!unsendable);
+  }, [closes, unsendable]);
+  const openConfirm = () => {
+    Keyboard.dismiss();
+    setMoved(false);
+    // The keypad's number joins the refund first; the next press asks about the new amount.
+    if (closeOpenKeypad()) return;
+    confirmShownAt.current = monotonicNow();
+    setAgreed({ selectionKey, totalMinor: shownTotalMinor, currency, orderReference, text: stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
+      : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference }) });
+    setConfirming(true);
+  };
   const confirm = async () => {
     if (!confirming || monotonicNow() - confirmShownAt.current < CONFIRM_PRESS_GUARD_MS) return;
-    if (invalid || online === false || busyRef.current || (ownPaymentOnly && !originalMethod!.available) || estimate) return;
+    if (closes || invalid || online === false || busyRef.current || ownPaymentGone || estimate) return;
     busyRef.current = true;
     setSending(orderNow);
     setThrown('');
@@ -333,6 +357,7 @@ export function RefundForm({
           const limitText = t('refund_form.qty_max', { left: refundableQuantity });
           const chosen = quantities[id] ?? 0;
           const keep = (next: number) => {
+            setMoved(false);
             setQuantities((current) => ({ ...current, [id]: next }));
             setKeypadErrors((current) => ({ ...current, [id]: '' }));
           };
@@ -362,7 +387,7 @@ export function RefundForm({
           </Text>;
           const checkbox = <Checkbox testID={`refund-restock-${id}`} accessibilityLabel={t('refund_form.restock_line', { name })}
             checked={restock[id] ?? defaultRestock}
-            onCheckedChange={(checked) => setRestock((current) => ({ ...current, [id]: checked }))} />;
+            onCheckedChange={(checked) => { setMoved(false); setRestock((current) => ({ ...current, [id]: checked })); }} />;
           if (stacked) return <View key={id} testID={`refund-line-${id}`} className="gap-1 border-b border-border py-2">
             <View className="flex-row items-center gap-2">
               <Text className="min-w-0 flex-1">{name}</Text>
@@ -399,14 +424,14 @@ export function RefundForm({
           <Label nativeID="refund-shipping-label" className="text-muted-foreground">{t('common.shipping')}</Label>
           <Input><Input.Field testID="refund-shipping" accessibilityLabel={t('common.shipping')}
             accessibilityLabelledBy="refund-shipping-label" keyboardType="decimal-pad" placeholder={plain(0)} className="text-right"
-            value={shippingText} onChangeText={setShippingText} /></Input>
+            value={shippingText} onChangeText={(text) => { setMoved(false); setShippingText(text); }} /></Input>
           <Text className="text-muted-foreground">{t('refund_form.shipping_up_to', { amount: fmt(refundableShippingMinor) })}</Text>
         </View>}
         <View className="gap-2">
           <Label nativeID="refund-adjustment-label" className="text-muted-foreground">{t('refund_form.adjustment')}</Label>
           <Input><Input.Field testID="refund-adjustment" accessibilityLabel={t('refund_form.adjustment')}
             accessibilityLabelledBy="refund-adjustment-label" placeholder={plain(0)} className="text-right"
-            value={adjustmentText} onChangeText={setAdjustmentText} /></Input>
+            value={adjustmentText} onChangeText={(text) => { setMoved(false); setAdjustmentText(text); }} /></Input>
           <Text className="text-muted-foreground">{t('refund_form.adjustment_hint')}</Text>
         </View>
         <View className="gap-2">
@@ -423,7 +448,7 @@ export function RefundForm({
               testID={`refund-destination-${option}`} accessibilityRole="button"
               // v2 Chip: a toggle button is aria-pressed on web (aria-selected is not allowed on role button); accessibilityState.selected is the native announcement.
               accessibilityState={{ selected: destination === option }} aria-pressed={destination === option}
-              disabled={option === 'original_method' && !originalMethod.available} onPress={() => setPicked(option)}
+              disabled={option === 'original_method' && !originalMethod.available} onPress={() => { if (option !== destination) setMoved(false); setPicked(option); }}
               className={`rounded-md border border-border px-3 py-2 min-h-11 ${destination === option ? 'bg-primary' : 'bg-card'}`}>
               <Text className={destination === option ? 'text-primary-foreground' : 'text-foreground'}>
                 {option === 'original_method' ? t('refund_form.to_method', { method: originalMethod.title }) : t('refund_form.via_cash')}
@@ -458,9 +483,12 @@ export function RefundForm({
         {onRetry && <Button testID="refund-quote-retry" variant="outline" size="sm" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>}
       </View>}
       {!!(error ?? thrown) && <Text testID="refund-error" className="text-destructive">{error ?? thrown}</Text>}
+      {moved && changed && Number.isFinite(shownTotalMinor) && <Text role="alert" testID="refund-moved" className="text-destructive">
+        {namesAmounts ? t('refund_form.moved', { from: fmt(agreed.totalMinor ?? 0), to: fmt(shownTotalMinor!) }) : t('refund_form.changed')}
+      </Text>}
       <View className={footerClass}>
         <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
-        <Button testID="refund-submit" disabled={disabled} onPress={() => { Keyboard.dismiss(); confirmShownAt.current = monotonicNow(); setConfirming(true); }}>
+        <Button testID="refund-submit" disabled={disabled} onPress={openConfirm}>
           <Text>{!refundReady ? t('refund_form.process')
             : stockOnly ? t('refund_form.submit_stock_only')
             : t(destination === 'cash' ? 'refund_form.submit_cash' : 'refund_form.submit_method', { amount: fmt(shownTotalMinor ?? 0) })}</Text>
@@ -471,14 +499,14 @@ export function RefundForm({
           <AlertDialogHeader>
             <AlertDialogTitle>{t('refund_form.confirm_title')}</AlertDialogTitle>
             <AlertDialogDescription testID="refund-confirm-text">
-              {confirmText.current}
+              {agreed?.text}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
             <AlertDialogCancel asChild>
               <Button testID="refund-confirm-cancel" variant="outline" className="min-h-11" disabled={busy}><Text>{t('common.cancel')}</Text></Button>
             </AlertDialogCancel>
-            <Button testID="refund-confirm" variant="destructive" className="min-h-11" disabled={disabled} onPress={confirm} {...ignoreHeldEnterProps()}>
+            <Button testID="refund-confirm" variant="destructive" className="min-h-11" disabled={disabled || closes} onPress={confirm} {...ignoreHeldEnterProps()}>
               <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
             </Button>
           </AlertDialogFooter>
