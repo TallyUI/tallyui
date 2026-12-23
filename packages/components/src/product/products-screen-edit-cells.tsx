@@ -6,6 +6,7 @@ import { ProductEditPricesChangedError, resolvePrice, useFormatMoney, useMoneyFo
 import type { ProductEditCell, ProductEditController, ProductEditNotice } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { moneyInputText } from '../lib/money-input';
+import { limitPrice, MAX_COUNT } from '../sale/entry-limits';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
 import { Button, HStack, Switch, Text, Textarea, Toast, ToastClose, ToastDescription, VStack } from '../ui';
@@ -358,7 +359,10 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', ta
   function commit() {
     if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !price) return;
     if (restored.current && draft === undefined) return;
-    const amount = field === 'salePrice' && !text.trim() ? null : parsePrice(text, price.currency, format);
+    // A product with no sale price yet has only its regular price to compare a new one with.
+    const stored = Math.max(price.amount ?? 0, snapshot?.basePrice?.amount ?? 0);
+    const amount = field === 'salePrice' && !text.trim() ? null
+      : limitPrice(parsePrice(text, price.currency, format), text, price.currency, stored, format);
     if (typeof amount === 'string') setError(amount);
     else { if (amount !== price.amount) typing.sent(); edit.commit(target, field, amount); }
   }
@@ -431,8 +435,11 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
     if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !stock) return;
     if (restored.current && text === String(stock.quantity ?? '')) return;
     if (text.trim() === '' && stock.quantity === null) return;
+    const count = Number(text.trim());
     if (!/^-?\d+$/.test(text.trim())) setError(t('product_edit.whole_number'));
-    else { const count = Number(text.trim()); if (count !== stock.quantity) typing.sent(); edit.commit(target, 'stockOnHand', count); }
+    // A count already over the limit in the store can still be corrected, up to its own size.
+    else if (Math.abs(count) > Math.max(MAX_COUNT, Math.abs(stock.quantity ?? 0))) setError(t('pos_cart.number_too_large'));
+    else { if (count !== stock.quantity) typing.sent(); edit.commit(target, 'stockOnHand', count); }
   }
   const describe: Describe = (field, fresh) => {
     if (field === 'stockOnHand' && fresh.stockOnHand) return String(fresh.stockOnHand.quantity ?? t('product_edit.no_count'));
