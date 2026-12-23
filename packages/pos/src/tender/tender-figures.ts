@@ -62,7 +62,7 @@ export function tenderFigures(facts: TenderFacts) {
     balanceMinor,
     dueMinor: roundedDueMinor,
   }) ? roundedDueMinor - balanceMinor : 0;
-  // A share, percent or planned, names no notes, so one that settles gives no change.
+  // A share, percent or planned, names no notes, so one that settles gives no change. An untouched planned share whose rest rounds to 0 answers 0 here, where the pane keeps the share.
   const entryMinor = (percent || !state.entryDirty) && roundingMinor !== 0 ? roundedDueMinor : enteredMinor;
   const enteredLegMinor = legOf(entryMinor);
   const entryAppliedMinor = roundingMinor !== 0 ? roundedDueMinor : enteredLegMinor;

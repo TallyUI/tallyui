@@ -613,3 +613,36 @@ describe('tender-recorded clears a plan with no legs left (#2050)', () => {
     expect(unpicked.splitView).toBe(false);
   });
 });
+
+describe('an entry set by the chip of a method without change (#3173)', () => {
+  const marked = tenderReducer({ ...initialTenderState, view: 'amount', methodId: 'external' }, { type: 'set-entry', minor: 1000, share: true });
+
+  it('is marked as an amount to pay', () => {
+    expect(marked).toMatchObject({ entryMinor: 1000, entryDirty: true, entryShare: true });
+  });
+
+  it.each<TenderAction>([
+    { type: 'pick-method', methodId: 'cash', prefillMinor: 500, readerId: null },
+    { type: 'pick-transport', transport: 'usb' },
+    { type: 'pick-reader', readerId: 'reader-1' },
+  ])('$type keeps the mark and the entry', (action) => {
+    expect(tenderReducer(marked, action)).toMatchObject({ entryMinor: 1000, entryShare: true });
+  });
+
+  it.each<TenderAction>([
+    { type: 'key', key: '5' },
+    { type: 'key', key: 'backspace' },
+    { type: 'key', key: 'clear' },
+    { type: 'set-entry', minor: 1000 },
+    { type: 'set-entry-mode', mode: 'percent' },
+    { type: 'tender-started' },
+    { type: 'tender-recorded', rowsSinceFrom: [], balanceMinor: 1000 },
+    { type: 'set-plan', plan: { kind: 'even', ways: 2, from: 0 }, balanceMinor: 1000 },
+    { type: 'clear-plan', balanceMinor: 1000 },
+    { type: 'arm-custom' },
+    { type: 'back' },
+    { type: 'reset' },
+  ])('$type $key clears the mark', (action) => {
+    expect(tenderReducer(marked, action).entryShare).toBeUndefined();
+  });
+});
