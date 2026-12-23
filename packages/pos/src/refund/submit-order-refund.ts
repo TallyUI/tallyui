@@ -10,7 +10,7 @@ export interface OrderRefundTransport extends CommandTransport<OrderRefundEnvelo
   /** `envelope` is the stored one. The till stamps `lastSentAt` just before its last send, or when a `needs_admin` answer to it arrives.
    * The store may receive that send later, by up to the send's own timeout.
    * The read must settle (give it a timeout) because every refund of the order waits for it.
-   * Never answer `found` while a part of the refund is still owed: the till cannot tell from a leg's `state`. */
+   * The store may answer `found` with `owed` listing every part still owed. */
   readRefund?(attempt: { envelope: OrderRefundEnvelope; lastSentAt: string }): Promise<OrderRefundReading>;
 }
 
@@ -163,17 +163,19 @@ async function submitOnce({ refunds, transport, envelope, wire, tax, openSession
       try {
         const { refund } = parseCommandResult({ id: envelope.id, status: 'duplicate', refund: reading.refund });
         if (!refund) return { outcome: { kind: 'unknown', reason: 'bad_result' }, record };
-        // A record cannot yet say that part of a refund is still owed.
-        if (refund.totalMinor !== record.envelope.payload.totalMinor) {
-          return { outcome: { kind: 'unknown', reason: 'refund_total_differs' }, record };
-        }
         readOutcome = { kind: 'applied', refund, duplicate: true };
       } catch {
         return { outcome: { kind: 'unknown', reason: 'bad_result' }, record };
       }
     }
   }
-  const outcome = readOutcome ?? await sendOrderRefund(transport, toSend);
+  let outcome = readOutcome ?? await sendOrderRefund(transport, toSend);
+  if (outcome.kind === 'applied' && (transport.readRefund || outcome.refund.owed)) {
+    const { totalMinor, owed = [] } = outcome.refund;
+    if (owed.reduce((sum, part) => sum + part.totalMinor, totalMinor) !== record.envelope.payload.totalMinor) {
+      outcome = { kind: 'unknown', reason: 'refund_total_differs' };
+    }
+  }
   // #1537: the session open when the applied answer lands is the one whose drawer hands the money over.
   // #1537: an app's open-session lookup that throws (no session open) must not lose the store's applied answer.
   const open = outcome.kind === 'applied' && openSessionId ? await Promise.resolve().then(openSessionId).catch(() => undefined) : undefined;

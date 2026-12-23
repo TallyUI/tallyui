@@ -56,7 +56,7 @@ export { parkedFor, openCartCounts } from './order';
 export { salesRangeQuery, useOrderEdit, useStoreOrdersInRange, useStoreRefundsInRange } from './store-orders';
 export type { OrderDownloadProgress, OrderEditFormRows, OrderEditRowProps, OrderEditSaveOutcome, OrderEditView, OtherCurrencyRefunds, StoreOrdersInRange, StoreOrdersRangeQuery, StoreRefundsInRange, StoreRefundsRangeQuery, UseOrderEditOptions, UseOrderEditResult } from './store-orders';
 export type { BasketLine } from './order';
-export { couponPricingBasis, displayLineTotalMinor } from './order';
+export { couponPricingBasis, displayLineOriginalMinor, displayLineTotalMinor } from './order';
 export { hasUnresolvedPartial } from './order/types';
 export { QUANTITY_PLACES, isValidQuantity, lineGrossMinor, addQuantities } from './order/quantity';
 export type { OrderBuilder, OrderBuilderOptions, OrderCouponContext, StorePricedCoupon, StorePricedCouponContext } from './order';
@@ -86,6 +86,7 @@ export type {
 
 // Receipt
 export { buildReceiptData, buildReceiptDataFromPosOrder, buildReceiptDataFromStoreOrder, RECEIPT_SCHEMA_VERSION, isCarriedCouponLabel } from './receipt';
+export { changeLeftMinor } from './receipt/cash-tender';
 export type { ReceiptData, ReceiptLineItem, ReceiptConfig, ReceiptSoftware, ReceiptRegister, ReceiptFiscal } from './receipt';
 
 // Receipt templates

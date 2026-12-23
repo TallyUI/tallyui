@@ -47,16 +47,91 @@ describe('wcposReceiptData', () => {
     expect(data.totals).toMatchObject({ ...totalValues, total_incl: 24, total_excl: 20, tax_total: 4, line_count: 1 });
   });
 
-  it('§3.2 keeps a refund line (qty -2) negative, with unit price 0', () => {
+  const returned = line({
+    quantity: -2, subtotalMinor: -3000, subtotalTaxMinor: 0, totalMinor: -3000, totalTaxMinor: 0,
+    recordedPrice: { priceMinor: 1500, regularPriceMinor: 1800, taxStatus: 'none' },
+  });
+  const sold = line({
+    subtotalMinor: 1200, subtotalTaxMinor: 0, totalMinor: 1200, totalTaxMinor: 0,
+    recordedPrice: { priceMinor: 1200, regularPriceMinor: 1500, taxStatus: 'none' },
+  });
+
+  it('R1 keeps the returned unit prices and omits savings and price totals', () => {
+    const data = build(sale({
+      lines: [returned], discountTotalMinor: undefined, discountTaxMinor: undefined,
+    }), exclStore);
+    expect(data.lines[0]).toMatchObject({
+      unit_price: 15, regular_price: 18, selling_price: 15, unit_savings: null, line_savings: null,
+      line_regular_total: null, line_selling_total: null, savings_in_discounts: false,
+    });
+    expect(data.totals).toMatchObject({
+      total_qty: -2, sale_savings_total: 0, total_saved: 0, total_saved_complete: true,
+    });
+  });
+
+  it('R2 counts only the sold line in savings', () => {
+    const data = build(sale({
+      lines: [sold, returned], discountTotalMinor: undefined, discountTaxMinor: undefined,
+    }), exclStore);
+    expect(data.totals).toMatchObject({ sale_savings_total: 3, total_saved: 3, total_saved_complete: true });
+  });
+
+  it('R3 keeps savings complete when a return has no recorded price', () => {
+    const data = build(sale({
+      lines: [sold, line({ ...returned, recordedPrice: undefined })], discountTotalMinor: undefined, discountTaxMinor: undefined,
+    }), exclStore);
+    expect(data.totals).toMatchObject({ sale_savings_total: 3, total_saved: 3, total_saved_complete: true });
+  });
+
+  it('R4 keeps the negative return discount and floors total saved at zero', () => {
+    const data = build(sale({
+      lines: [line({ quantity: -1, subtotalMinor: -1000, subtotalTaxMinor: 0, totalMinor: -900, totalTaxMinor: 0 })],
+      discountTotalMinor: undefined, discountTaxMinor: undefined,
+    }), exclStore);
+    expect(data.lines[0].discounts).toBe(-1);
+    expect(data.totals.total_saved).toBe(0);
+  });
+
+  it('R5 leaves totals unknown when the subtotal is regular but no discount was stored', () => {
+    const data = build(sale({
+      lines: [line({ ...sold, subtotalMinor: 1500, totalMinor: 1500 })],
+      discountTotalMinor: undefined, discountTaxMinor: undefined,
+    }), exclStore);
+    expect(data.lines[0]).toMatchObject({ savings_in_discounts: false, line_savings: 3 });
+    expect(data.totals).toMatchObject({ sale_savings_total: null, total_saved: null, total_saved_complete: false });
+  });
+
+  it('R7 rounds converted savings after multiplying by quantity', () => {
     const data = build(sale({
       lines: [line({
-        quantity: -2, subtotalMinor: -3000, subtotalTaxMinor: 0, totalMinor: -3000, totalTaxMinor: 0,
-        recordedPrice: { priceMinor: 1500, regularPriceMinor: 1800, taxStatus: 'none' },
+        quantity: 3, subtotalMinor: 999, subtotalTaxMinor: 100, totalMinor: 999, totalTaxMinor: 100,
+        recordedPrice: { priceMinor: 333, regularPriceMinor: 400, taxStatus: 'taxable' },
       })],
       discountTotalMinor: undefined, discountTaxMinor: undefined,
     }), exclStore);
-    expect(data.lines[0]).toMatchObject({ unit_price: 0, line_regular_total: -36, line_savings: -6 });
-    expect(data.totals).toMatchObject({ total_qty: -2, sale_savings_total: -6 });
+    expect(data.lines[0]).toMatchObject({ line_savings_excl: 2.01, unit_savings_incl: 0.74, line_savings_incl: 2.21 });
+    expect(data.totals.total_saved_incl).toBe(2.21);
+  });
+
+  it('R11 gives a zero quantity a zero unit price', () => {
+    expect(build(sale({ lines: [line({ quantity: 0 })] })).lines[0].unit_price).toBe(0);
+  });
+
+  it('R12 uses the rounded unit price for the selling total when no price was recorded', () => {
+    const data = build(sale({
+      lines: [line({ quantity: 3, subtotalMinor: 1000, subtotalTaxMinor: 0, totalMinor: 1000, totalTaxMinor: 0 })],
+      totalMinor: 1000, totalTaxMinor: 0, discountTotalMinor: 0, discountTaxMinor: 0,
+    }), exclStore);
+    expect(data.lines[0]).toMatchObject({ unit_price: 3.33, selling_price: 3.33, line_selling_total: 9.99 });
+  });
+
+  it('R13 gives a free return a positive zero unit price', () => {
+    const data = build(sale({
+      lines: [line({ quantity: -1, subtotalMinor: 0, subtotalTaxMinor: 0, totalMinor: 0, totalTaxMinor: 0 })],
+      totalMinor: 0, totalTaxMinor: 0, discountTotalMinor: 0, discountTaxMinor: 0,
+    }));
+    expect(data.lines[0].unit_price).toBe(0);
+    expect(Object.is(data.lines[0].unit_price, -0)).toBe(false);
   });
 
   it('§3.2 keeps a negative fee negative on both bases', () => {

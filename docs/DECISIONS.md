@@ -2765,8 +2765,7 @@ interface OrderCreatePayload {
     of this rule.
 - **Amendment 10. Refresh stock when a cashier opens a product
   (2026-12-22).** The stock runner's `refreshStock(productIds)` calls the
-  adapter's optional `fetchForProducts`. Medusa implements it. Vendure
-  does not yet.
+  adapter's optional `fetchForProducts`. Medusa and Vendure implement it.
   - **For each row, the read that started later wins.** A refresh can
     run alongside a full pass or another refresh. Stamp each page and
     refresh when requested so a slow reply cannot undo a newer count.
@@ -5862,7 +5861,9 @@ interface OrderCreatePayload {
     nets to 0 and the drawer returns to the float. A refund counted in a later session puts −R on that session's
     Z. The identity Σ `tax_rates` net = (`period_sales_total_minor` − `period_refunds_total_minor`) − Σ
     `tax_rates` tax − `cash_rounding_minor` holds on the refunding session's Z when refund tax is all by rate.
-    Under v1 it is off by R, as before. It is not a property of every Z: a sale whose legs span two sessions
+    Under v1 it is off by R, as before. For a part-owed refund (ADR-105) it is off by the owed amount: the full
+    net, tax and rounding come off, but `period_refunds_total_minor` counts only what the store returned. It is
+    not a property of every Z: a sale whose legs span two sessions
     already leaves offsetting differences on their two Zs (ADR-094), and this change neither causes nor fixes
     them. A v2 refund still pending at close and applied later counts on the session that pays it out, with its R
     and tax listed on that session's Z as a late refund (amendment 5, TallyUI#1537). The sales report is
@@ -5935,10 +5936,10 @@ interface OrderCreatePayload {
     others of its order also read `absent`; the till never settles one refund from another's call. No connector
     is in that position today.
   - The read must settle, so a connector gives it a timeout: every refund of that order waits for it.
-  - **A refund paid back only in part is not recorded yet.** Nothing in `OrderRefundResult` or the record can say
-    that a leg is still owed, so a `found` refund with another total stays `pending` (TallyUI#3003).
-    - The till compares totals only on a `found` reading. It does not know what a leg's `state` means. So a connector
-      never answers `found`, `applied` or `duplicate` while a leg is owed.
+  - **A refund paid back only in part carries `owed`.** The returned and owed parts must add up to what the till
+    asked for, both on a `found` reading and on a send's answer (ADR-105, TallyUI#3003).
+    - A connector never answers `found`, `applied` or `duplicate` without naming every part still owed in `owed`.
+      The till cannot tell what a leg's `state` means.
     - A store that reprices the refund (a store-unit `wire`, as Vendure's) can return a complete refund with another
       total, which `found` would hold for good. Such a connector needs another comparison before it gets a read.
   - No schema change: the statuses are those of amendment 1.

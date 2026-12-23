@@ -145,7 +145,7 @@ describe('DEFAULT_RECEIPT_HTML_TEMPLATE', () => {
     expect(text(html)).toContain('Corner Shop');
     expect(text(html)).toContain('Mug');
     const printed = rows(html);
-    for (const row of [['Subtotal', '$20.00'], ['Total', '$22.00'], ['Cash', '$25.00'], ['Change', '$3.00']]) {
+    for (const row of [['Subtotal', '$20.00'], ['Total', '$22.00'], ['Cash', '$22.00'], ['Tendered', '$25.00'], ['Change', '$3.00']]) {
       expect(printed).toContainEqual(row);
     }
   });

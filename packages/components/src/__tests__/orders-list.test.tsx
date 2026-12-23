@@ -370,6 +370,45 @@ describe('OrdersList', () => {
   const stuckTime = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const stuckLine = (at: number) => `Hasn't reached the online store since about ${stuckTime(at)}.`;
 
+  it('Pushed notice N1 names the store order once and explains the waiting payment without a code', () => {
+    const firstFailedAt = new Date(2026, 8, 29, 9, 15).getTime();
+    const since = new Date(2026, 8, 29, 13, 40).getTime();
+    const processing = 'The store is still processing a payment on it.';
+    for (const displayId of ['804', '#804']) {
+      for (const [reason, explanation] of [
+        ['payment_in_motion', processing], ['wcpos_payment_locked', processing], ['status_403', "Check it in the store's admin."],
+      ]) {
+        const entry = { commandId: 'command-s', since, firstFailedAt, reason, pushed: { displayId } };
+        const { container } = render(<OrdersList orders={[order('s')]} onRetry={async () => 0}
+          stuck={{ commandIds: ['command-s'], since, firstFailedAt, reason, orders: [entry] }} />);
+        expect(screen.getAllByText(`Order #804 is on the online store. Its payment has been waiting there since ${stuckTime(firstFailedAt)}. ${explanation}`)).toHaveLength(2);
+        expect(container.textContent).not.toContain(reason);
+        expect(container.textContent).not.toContain('reached the online store');
+        cleanup();
+      }
+    }
+  });
+
+  it('Pushed notice N2 uses about and the since time when the first failure is unknown', () => {
+    const since = new Date(2026, 8, 29, 13, 40).getTime();
+    const entry = { commandId: 'command-s', since, reason: 'payment_in_motion', pushed: { displayId: '804' } };
+    render(<OrdersList orders={[order('s')]} onRetry={async () => 0}
+      stuck={{ commandIds: ['command-s'], since, reason: entry.reason, orders: [entry] }} />);
+    expect(screen.getAllByText(`Order #804 is on the online store. Its payment has been waiting there since about ${stuckTime(since)}. The store is still processing a payment on it.`)).toHaveLength(2);
+  });
+
+  it('Pushed notice N3 says this sale without a store number for both exact and approximate times', () => {
+    const since = new Date(2026, 8, 29, 13, 40).getTime();
+    const failed = new Date(2026, 8, 29, 9, 15).getTime();
+    for (const [firstFailedAt, time] of [[failed, stuckTime(failed)], [undefined, `about ${stuckTime(since)}`]] as const) {
+      const entry = { commandId: 'command-s', since, firstFailedAt, reason: 'status_403', pushed: {} };
+      render(<OrdersList orders={[order('s')]} onRetry={async () => 0}
+        stuck={{ commandIds: ['command-s'], since, firstFailedAt, reason: entry.reason, orders: [entry] }} />);
+      expect(screen.getAllByText(`This sale is on the online store. Its payment has been waiting there since ${time}. Check it in the store's admin.`)).toHaveLength(2);
+      cleanup();
+    }
+  });
+
   it('shows the wall-clock first failure, else says about the virtual since', () => {
     const firstFailedAt = new Date(2026, 8, 29, 9, 15).getTime();
     const since = new Date(2026, 8, 29, 13, 40).getTime();

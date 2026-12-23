@@ -65,9 +65,13 @@ const page = await connector.listOrders?.(context, orderFiltersQuery(filters, 'A
 
 **Store and Created via share one pill.** Its menu has a Created via group and a Store group, each shown only when its field is supported and has options, with a separator when both show. Picking a store clears `createdVia`, and picking a Created via option clears `storeId`.
 
-**Customer and Cashier search.** Each is a searchable combobox. With `onCustomerSearch` (or `onCashierSearch`) the pill calls it with the typed text and shows its options as given, so the host does the searching. Without it, the pill filters its options locally by label, ignoring case.
+**Customer and Cashier search.** Pass a customer's email as `secondaryLabel` to show it under the name in the menu. Screen readers announce both, and the chip shows just the name. By default, search matches names and customer emails, ignoring case. With `onCustomerSearch` or `onCashierSearch`, the corresponding pill sends the typed text to the host and shows the options it receives.
 
-**Date range.** The pill opens WCPOS v2's presets (Today, Yesterday, This Week, Last Week, This Month and Last Month, worked out in `timezone` with weeks starting Monday) beside a range calendar that stops at today. Choosing a preset sets its range at once and closes the pill, and the preset matching the set range is marked. In the calendar, Done sets the range, and closing without Done changes nothing. On screens narrower than 768 px the presets are one horizontally scrolling row of chips above the calendar. The popover is capped at 92% of the window height: the presets and calendar scroll, and Done stays in view. A set range reads Today or Yesterday when it is that store day in `timezone`, and otherwise the range itself.
+To load more customers, pass `onCustomerEndReached`. The menu calls it when the remaining scroll distance is within 10% of the list's visible height. It also calls it without scrolling if the rows leave the list short or just fill it. An empty list makes no request. The host must ignore calls while a page is loading or when there are no more pages.
+
+**Date range.** The calendar opens on the current range or on Today if no date is set. Choose Today, Yesterday, This Week, Last Week, This Month or Last Month to fill in the draft range. You can also pick dates in the calendar. The matching preset stays marked as you edit. Only Done applies the range. Closing without Done discards the draft.
+
+Dates use `timezone`, weeks start on Monday and the calendar stops at today. Presets sit beside the calendar or in a scrolling row above it on screens narrower than 768 px. The popover is capped at 92% of the window height. The presets and calendar scroll while Done stays in view. The chip shows Today or Yesterday for those store days and the date range otherwise.
 
 **A set pill.** It is highlighted, shows the picked option's label (or the raw value when it is not in the options), and has a Remove button that clears its field. Remove on the store pill clears both `storeId` and `createdVia`.
 
@@ -87,6 +91,7 @@ const page = await connector.listOrders?.(context, orderFiltersQuery(filters, 'A
 | `initial` | `OrderFilterValue` | `{}` | What Clear all resets to and counts against |
 | `options` | `object`, see below | `{}` | The option list for each pill |
 | `onCustomerSearch` | `(text: string) => void` | — | Search customers on the host instead of filtering `options.customer` locally |
+| `onCustomerEndReached` | `() => void` | — | Load more customers when the list is short or the user scrolls near the end |
 | `onCashierSearch` | `(text: string) => void` | — | Search cashiers on the host instead of filtering `options.cashier` locally |
 | `pillIcon` | `(pill: OrderFilterPill) => ReactElement \| null` | — | An app glyph drawn before a pill's label. See Pill icons |
 | `timezone` | `string` | required | IANA zone of the store, or `'device'`. Used for the Today and Yesterday labels and the calendar's today |
@@ -99,7 +104,7 @@ const page = await connector.listOrders?.(context, orderFiltersQuery(filters, 'A
 interface OrderFilterBarOptions {
   status?: OrderFilterOption[];
   paymentMethod?: (OrderFilterOption & { kind?: PaymentKind })[];
-  customer?: OrderFilterOption[];
+  customer?: (OrderFilterOption & { secondaryLabel?: string })[];
   cashier?: OrderFilterOption[];
   register?: OrderFilterOption[];
   store?: OrderFilterOption[];

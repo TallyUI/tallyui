@@ -13,7 +13,7 @@ import { escposMoney, foldText, resolveCodePage } from './code-page';
 import { printerCommands, type PrinterLanguage } from './commands';
 
 export interface EncodeEscPosOptions extends ReceiptTemplateOptions {
-  /** Characters per line: 32 for 58 mm, 42 or 48 for 80 mm. */
+  /** Characters per line: 32 for 58 mm, 42, 48 or 64 for 80 mm. ESC/POS jobs always select Font A. */
   columns: number;
   /** `cp437` (the default, also for an unknown name), `cp858`, `cp866` or `cp737`. */
   codePage?: string;
@@ -114,9 +114,14 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   out.bold(false);
   rule('=');
   for (const payment of data.payments) {
-    pair(payment.reference ? `${payment.method} ${payment.reference}` : payment.method, payment.amount);
+    pair(payment.reference ? `${payment.method} ${payment.reference}` : payment.method, payment.tender?.paid ?? payment.amount);
+    if (payment.tender) {
+      pair('Tendered', payment.tender.tendered, '  ');
+      if (payment.tender.change) pair('Change', payment.tender.change, '  ');
+    }
   }
-  if (data.change) pair('Change', data.change);
+  const change = data.changeInLegs?.left ?? data.change;
+  if (change) pair('Change', change);
   for (const row of data.paidBack ?? []) pair(row.label, row.amount);
   if (data.refundDue && !data.paidBack?.length) pair('Refund due', data.refundDue);
   if (data.note) {

@@ -6,6 +6,7 @@ import { lockedRefundDueMinor, terminalRefundOwedMinor } from '../pos-order/refu
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import { carriedRows } from './carried-rows';
+import { cashTenders } from './cash-tender';
 import { receiptCustomerTaxIds } from './customer-tax-ids';
 import { receiptCustomerName } from './receipt-customer';
 import type { ReceiptConfig, ReceiptData } from './types';
@@ -77,6 +78,8 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored
   const customerTaxIds = receiptCustomerTaxIds(order.customer?.taxIds);
   const payBack = stored?.payments && receiptPayBack(stored, config);
   const refundDueMinor = payBack?.refundDueMinor ?? lockedRefundDueMinor(order);
+  const unrecordedChangeMinor = order.changeDueMinor - refundDueMinor;
+  const tenders = payBack ? [] : cashTenders(order.payments, unrecordedChangeMinor);
   const exempt = order.taxExempt === true && order.display.taxMinor === 0;
 
   return {
@@ -130,17 +133,18 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored
       taxMinor: order.display.taxMinor,
       totalMinor: order.display.totalMinor,
     },
-    payments: (payBack?.payments ?? order.payments).map((p) => {
+    payments: (payBack?.payments ?? order.payments).map((p, i) => {
       const title = receiptMethodTitle(config.paymentMethods, p);
       return {
         method: p.method,
         amountMinor: p.tenderedMinor ?? p.amountMinor,
+        ...(tenders[i] && { tender: tenders[i] }),
         ...(p.changeMinor !== undefined ? { changeMinor: p.changeMinor } : {}),
         reference: p.reference,
         ...(title ? { methodTitle: title } : {}),
       };
     }),
-    changeDueMinor: payBack?.changeDueMinor ?? order.changeDueMinor - refundDueMinor + order.payments.reduce((sum, p) => sum + (p.changeMinor ?? 0), 0),
+    changeDueMinor: payBack?.changeDueMinor ?? unrecordedChangeMinor + order.payments.reduce((sum, p) => sum + (p.changeMinor ?? 0), 0),
     ...(payBack && { paidBack: payBack.paidBack }),
     ...(refundDueMinor > 0 ? { refundDueMinor } : {}),
     footer: {
