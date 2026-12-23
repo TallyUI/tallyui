@@ -15,11 +15,12 @@ import { ensureRegister } from '../register/register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from '../register/schemas';
 import type { CashMovementCollection, ClosureCollection, RegisterSessionCollection } from '../register/session-store';
 import { useRegisterSession } from '../register/use-register-session';
-import { createSimulatedDriver } from '../payment-driver';
+import { defaultPaymentMethods } from '@tallyui/core';
+import { createSimulatedDriver, type CollectResult } from '../payment-driver';
 import { createTaxContext, TaxProvider } from '../tax';
 import { COUPONS_UNSUPPORTED } from './discount-codes';
 import { paymentMadeFrom } from './mounted-sales';
-import { DISCARD_PAY_BACK_DONE, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
+import { DISCARD_PAY_BACK_DONE, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
 
 // A refused order O is reopened under its own id; the order S that finishes it is stored with O's id as `saleId`.
 // Two copies of one reopened sale must not both finish.
@@ -1056,12 +1057,13 @@ describe('a payment the copy took itself (part 2)', () => {
   });
 
   it.each(['pending', 'authorized'] as const)('Q7 a parked copy with a card payment still %s: resume says what Complete says', async (status) => {
+    const sentence = status === 'pending' ? VOID_IT : FINISHED_READER;
     const { order, till, ids } = await paidCopy([reader(status)]);
     await park(till);
     await resume(till, order.id);
-    expect(till.result.current).toMatchObject({ error: IN_MOTION, order: { payments: [{ reopened: true }, { id: ids[0], status }] } });
+    expect(till.result.current).toMatchObject({ error: sentence, order: { payments: [{ reopened: true }, { id: ids[0], status }] } });
     await complete(till);
-    expect(till.result.current).toMatchObject({ error: IN_MOTION, saving: false });
+    expect(till.result.current).toMatchObject({ error: sentence, saving: false });
     expect(await finished(order.id)).toHaveLength(1);
   });
 
@@ -1111,5 +1113,362 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(onSaleCompleted).not.toHaveBeenCalled();
     await complete(till);
     expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'receipt' } });
+  });
+
+  const VOID_IT = "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.";
+  const PARTLY_PAID = 'This sale is partly paid. Take the rest of the payment or void the paid legs first.';
+  const moving = ['pending', 'authorized'] as const;
+  /** The next read of the stored orders stops until `letIn`. */
+  function holdRead() {
+    let letIn!: () => void;
+    const held = new Promise<void>((resolve) => { letIn = resolve; }), storage = db.pos_orders.storageInstance, query = storage.query.bind(storage);
+    const asked = vi.spyOn(storage, 'query').mockImplementationOnce(async (prepared) => { await held; return query(prepared); });
+    return { letIn, asked };
+  }
+  const press = (till: Till) => act(() => { void till.result.current.complete(); });
+  /** Refused with this sentence: the cart, its payments and the stored orders as they were. */
+  async function expectRefused({ order, till, onSaleCompleted }: Omit<Copy, 'till'> & { till: Till }, error: string, before: Sale['order'], orders = 1) {
+    expect(till.result.current).toMatchObject({ error, saving: false });
+    expect(till.result.current.order).toEqual(before);
+    expect(await finished(order.id)).toHaveLength(orders);
+    expect(onSaleCompleted).not.toHaveBeenCalled();
+  }
+  /** O reopened with no finished order, and this payment on it. */
+  async function noSuccessor(status: 'pending' | 'authorized' = 'pending', options: Options = {}) {
+    const order = await refused(), onSaleCompleted = vi.fn(async () => {}), till = mount({ onSaleCompleted, ...options });
+    await reopen(order.id, { withoutCoupons: true });
+    await resume(till, order.id);
+    await act(async () => { await till.result.current.startTender('cash'); });
+    let id!: string;
+    act(() => { id = till.result.current.addTender(reader(status))!; });
+    await settle();
+    expect(till.result.current.order.payments).toMatchObject([{ reopened: true }, { id, status }]);
+    return { order, till, onSaleCompleted, id };
+  }
+
+  it('IM the sentence for a payment in progress', () => { expect(SALE_FINISHED_ELSEWHERE_IN_MOTION).toBe(VOID_IT); });
+
+  const switchAway = async (till: Till, to: string | null = null) => {
+    let answer: string | null | undefined;
+    await act(async () => { answer = await till.result.current.switchSale(to); });
+    return answer;
+  };
+  /** Complete, switching away and a park with its resume all answer this, and change nothing. */
+  async function expectAnswer(copy: Copy, sentence: string) {
+    const { order, till } = copy, before = till.result.current.order;
+    await complete(till);
+    await expectRefused(copy, sentence, before);
+    expect(till.result.current.stage).toMatchObject({ kind: 'tender' });
+    expect(await switchAway(till)).toBe(sentence);
+    expect(till.result.current).toMatchObject({ switching: false, saving: false, stage: { kind: 'tender' } });
+    expect(till.result.current.order).toEqual(before);
+    await park(till);
+    await resume(till, order.id);
+    expect(till.result.current.error).toBe(sentence);
+    const kept = (sale: Sale['order']) => sale.payments.map(({ id, status, amountMinor }) => ({ id, status, amountMinor }));
+    expect(kept(till.result.current.order)).toEqual(kept(before));
+    expect(await finished(order.id)).toHaveLength(1);
+  }
+
+  it('IM row A1: a reader payment pending: void it, at Complete, switch and resume', async () => {
+    const copy = await paidCopy([reader('pending')]);
+    expect(copy.till.result.current.voidRefusal(copy.ids[0])).toBeUndefined();
+    await expectAnswer(copy, VOID_IT);
+  });
+
+  it('IM row A2: a reader payment authorized, which this till cannot void: a manager, at Complete, switch and resume', async () => {
+    const copy = await paidCopy([reader('authorized')]);
+    expect(copy.till.result.current.voidRefusal(copy.ids[0])).toBe('not_voidable');
+    await expectAnswer(copy, FINISHED_READER);
+  });
+
+  it('IM row A3: one reader payment authorized and one pending: void the pending one, then a manager', async () => {
+    const copy = await paidCopy([reader('authorized', 100), reader('pending', 44)]), { till, ids } = copy;
+    await expectAnswer(copy, VOID_IT);
+    act(() => { expect(till.result.current.voidTender(ids[1])).toBe(true); });
+    await act(async () => { await till.result.current.startTender('cash'); });
+    await expectAnswer(copy, FINISHED_READER);
+  });
+
+  it('IM row A4: a reader payment authorized and cash taken: a manager, at Complete, switch and resume', async () => {
+    await expectAnswer(await paidCopy([reader('authorized', 100), { method: 'cash', amountMinor: 44 }]), FINISHED_READER);
+  });
+
+  it('IM row A5: no finished order, a reader payment authorized: Complete, switch and resume as before', async () => {
+    const copy = await noSuccessor('authorized'), { order, till, id } = copy, before = till.result.current.order;
+    await complete(till);
+    await expectRefused(copy, IN_MOTION, before, 0);
+    expect(await switchAway(till)).toBe(PARTLY_PAID);
+    expect(till.result.current.order).toEqual(before);
+    await park(till);
+    await resume(till, order.id);
+    expect(till.result.current).toMatchObject({ error: null, order: { payments: [{ reopened: true }, { id, status: 'authorized' }] } });
+  });
+
+  it.each(['cancel', 'release'] as const)('IM row A6: %s a hold with another reader payment authorized: a manager, nothing sent', async (how) => {
+    const copy = await holdCopy(how, [reader('authorized')]), before = copy.till.result.current.order;
+    expect(await copy.end()).toEqual({ outcome: 'refused', error: FINISHED_READER });
+    await copy.unchanged();
+    await expectRefused(copy, FINISHED_READER, before);
+  });
+
+  it.each(['Complete', 'switch'])('IM row A7: a pending reader payment is authorized while %s reads: a manager', async (how) => {
+    const copy = await paidCopy([reader('pending')]), { till, ids } = copy, { letIn, asked } = holdRead();
+    let answer!: Promise<string | null | void>;
+    act(() => { answer = how === 'Complete' ? till.result.current.complete() : till.result.current.switchSale(null); });
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(1);
+    act(() => { expect(till.result.current.setTenderStatus(ids[0], 'authorized')).toBe(true); });
+    const before = till.result.current.order;
+    await act(async () => { letIn(); await answer; });
+    if (how === 'Complete') await expectRefused(copy, FINISHED_READER, before);
+    else expect(await answer).toBe(FINISHED_READER);
+    expect(till.result.current).toMatchObject({ saving: false, switching: false });
+    expect(till.result.current.order).toEqual(before);
+  });
+
+  it('IM row 3 cash taken and a card payment pending: void it first, then give the cash back', async () => {
+    const copy = await paidCopy([{ method: 'cash', amountMinor: 44 }, reader('pending', 100)]), { order, till, ids } = copy, before = till.result.current.order;
+    await complete(till);
+    await expectRefused(copy, VOID_IT, before);
+    await park(till);
+    await resume(till, order.id);
+    expect(till.result.current.error).toBe(VOID_IT);
+    act(() => { expect(till.result.current.voidTender(ids[1])).toBe(true); });
+    await complete(till);
+    await expectRefused(copy, FINISHED_PAID, till.result.current.order);
+  });
+
+  it.each(['Complete', 'park and resume'])('IM row 4 the pending payment is voided, then %s: the copy cleared, one order', async (how) => {
+    const copy = await paidCopy([reader('pending')]), { order, till, ids } = copy;
+    await complete(till);
+    expect(till.result.current.error).toBe(VOID_IT);
+    expect(till.result.current.voidRefusal(ids[0])).toBeUndefined();
+    act(() => { expect(till.result.current.voidTender(ids[0])).toBe(true); });
+    if (how === 'Complete') { await complete(till); expect(till.result.current.error).toBe(FINISHED); }
+    else { await park(till); await resume(till, order.id, FINISHED); }
+    await expectCleared(copy);
+    await sellNext(till);
+  });
+
+  it('IM row 5 the reader finishes the payment anyway: a manager, at Complete and at the resume, no second order', async () => {
+    const copy = await paidCopy([reader('pending')]), { order, till, ids } = copy;
+    await complete(till);
+    expect(till.result.current.error).toBe(VOID_IT);
+    act(() => { expect(till.result.current.setTenderStatus(ids[0], 'captured')).toBe(true); });
+    await complete(till);
+    await expectRefused(copy, FINISHED_READER, till.result.current.order);
+    await park(till);
+    await resume(till, order.id);
+    expect(till.result.current).toMatchObject({ error: FINISHED_READER, order: { payments: [{ reopened: true }, { id: ids[0], status: 'captured' }] } });
+  });
+
+  it.each(moving)('IM row 6 no finished order, a card payment %s: Complete as before, the resume says nothing', async (status) => {
+    const copy = await noSuccessor(status), { order, till, id } = copy;
+    await complete(till);
+    await expectRefused(copy, IN_MOTION, till.result.current.order, 0);
+    await park(till);
+    await resume(till, order.id);
+    expect(till.result.current).toMatchObject({ error: null, order: { payments: [{ reopened: true }, { id, status }] } });
+  });
+
+  it('IM row 7 a sale that was never reopened: answered in the same tick, the orders not asked', async () => {
+    const till = await ordinarySale('cash', [reader('pending', 360)]);
+    await storeSuccessor(till.result.current.order.id);
+    await settle();
+    const asked = ordersAsked();
+    press(till);
+    expect(till.result.current).toMatchObject({ error: IN_MOTION, saving: false });
+    await settle();
+    expect(till.result.current).toMatchObject({ error: IN_MOTION, saving: false, order: { payments: [{ status: 'pending' }] } });
+    expect(asked()).toBe(0);
+  });
+
+  // As S14: the second row is written by hand to hold the storeOrder half.
+  it.each([['as the till opens it', {}], ['with a payment marked reopened', { reopened: true as const }]])('IM row 8 a store order %s: answered in the same tick, the orders not asked', async (_name, mark) => {
+    const builder = createOrderBuilder({ currency, taxContext, storeOrder: { id: '41', revision: 'sha256:e9770195141c0459c5c766e9094d71e66766563f967c134c3a5449243749e298' } });
+    builder.addLine({ productId: 'p1', variantId: 'v1', name: 'Shirt', unitPrice: { amount: 1000, currency } });
+    builder.addPayment({ method: 'external', amountMinor: 1000, reference: 'Cash', storePaymentId: 'p1', locked: true, ...mark });
+    builder.addPayment(reader('pending', 200));
+    const { id } = builder.getSnapshot();
+    await writeOrderDraft(db.order_drafts, builder.getSnapshot());
+    await storeSuccessor(id);
+    const till = mount({ capabilities: { orderCreate: 12, orderUpdate: 12 } as Options['capabilities'] }), asked = ordersAsked();
+    await resume(till, id);
+    expect(till.result.current.error).toBeNull();
+    press(till);
+    expect(till.result.current).toMatchObject({ error: IN_MOTION, saving: false });
+    await settle();
+    expect(asked()).toBe(0);
+  });
+
+  it('IM row 9 no orders option: answered in the same tick, the orders not asked', async () => {
+    const copy = await paidCopy([reader('pending')], { options: { orders: undefined } }), { till } = copy, before = till.result.current.order, asked = ordersAsked();
+    press(till);
+    expect(till.result.current).toMatchObject({ error: IN_MOTION, saving: false });
+    await settle();
+    expect(asked()).toBe(0);
+    await expectRefused(copy, IN_MOTION, before);
+  });
+
+  it('IM row 10 the read fails: said, nothing changed, and the next press works', async () => {
+    const copy = await paidCopy([reader('pending')]), { order, till } = copy, before = till.result.current.order;
+    vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
+    await complete(till);
+    await expectRefused(copy, 'The sale could not be saved: disk gone', before);
+    await complete(till);
+    await expectRefused(copy, VOID_IT, before);
+    await park(till);
+    vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
+    await act(async () => { await expect(till.result.current.resume(order.id)).rejects.toThrow('disk gone'); });
+    expect(await draftIds()).toEqual([order.id]);
+    await resume(till, order.id);
+    expect(till.result.current.error).toBe(VOID_IT);
+  });
+
+  /** The copy with a card payment the reader still works on; `answer` is what the reader says, returned as `collectTerminalLeg` reports it. */
+  async function collecting(successor: boolean) {
+    const copy = successor ? { ...await paidCopy([]) } : await (async () => {
+      const order = await refused(), onSaleCompleted = vi.fn(async () => {}), till = mount({ onSaleCompleted });
+      await reopen(order.id, { withoutCoupons: true });
+      await resume(till, order.id);
+      await act(async () => { await till.result.current.startTender('cash'); });
+      return { order, till, onSaleCompleted };
+    })();
+    let say!: (result: CollectResult) => void, result!: ReturnType<Sale['collectTerminalLeg']>;
+    const driver = { ...createSimulatedDriver(), collect: () => new Promise<CollectResult>((resolve) => { say = resolve; }) };
+    const [cash] = defaultPaymentMethods(), method = { ...cash, id: 'card', kind: 'card', capture: { ...cash.capture, mode: 'server' } } as typeof cash;
+    act(() => { result = copy.till.result.current.collectTerminalLeg({ driver, method, amountMinor: REST, transport: 'bluetooth' }); });
+    await settle();
+    expect(copy.till.result.current.order.payments).toMatchObject([{ reopened: true }, { method: 'external', captureMode: 'server', status: 'pending', amountMinor: REST }]);
+    const answer = async (outcome: 'captured' | 'declined') => {
+      let told!: Awaited<typeof result>;
+      await act(async () => { say({ outcome, amountMinor: outcome === 'captured' ? REST : null, providerRefs: { paymentIntentId: 'pi_new' }, receipt: {}, transport: 'bluetooth' }); told = await result; });
+      return told;
+    };
+    return { ...copy, answer };
+  }
+
+  it.each([['a finished order', true], ['no finished order', false]] as const)('IM row 11 %s: the reader answers while Complete reads: recorded, and the sentence fits the sale after it', async (_name, successor) => {
+    const copy = await collecting(successor), { order, till, answer } = copy, { letIn, asked } = holdRead();
+    let first!: Promise<void>, second!: Promise<void>;
+    act(() => { first = till.result.current.complete(); second = till.result.current.complete(); });
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(await answer('captured')).toMatchObject({ outcome: 'captured' });
+    expect(till.result.current.order.payments[1]).toMatchObject({ status: 'captured', paymentIntentId: 'pi_new', takenAt: expect.any(String) });
+    let third!: Promise<void>;
+    act(() => { third = till.result.current.complete(); });
+    const before = till.result.current.order;
+    await act(async () => { letIn(); await Promise.all([first, second, third]); });
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(till.result.current).toMatchObject({ error: successor ? FINISHED_READER : null, saving: false, stage: { kind: 'tender' }, order: before });
+    expect(await finished(order.id)).toHaveLength(successor ? 1 : 0);
+    expect(copy.onSaleCompleted).not.toHaveBeenCalled();
+    if (successor) return;
+    await complete(till);
+    expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'receipt' } });
+    expect(copy.onSaleCompleted).toHaveBeenCalledTimes(1);
+  });
+
+  it('IM row 11 the reader declines while Complete reads: recorded, and the copy is cleared under the lock', async () => {
+    const copy = await collecting(true), { till, answer } = copy, { letIn } = holdRead();
+    press(till);
+    await settle();
+    expect(await answer('declined')).toMatchObject({ outcome: 'failed' });
+    expect(till.result.current.order.payments[1].status).toBe('failed');
+    await act(async () => { letIn(); });
+    await settle();
+    expect(till.result.current.error).toBe(FINISHED);
+    await expectCleared(copy);
+    await sellNext(till);
+  });
+
+  it.each(['voided', 'left pending'])('IM row 11 the payment %s and the sale parked while Complete reads: the late answer changes nothing', async (how) => {
+    const { order, till, ids } = await paidCopy([reader('pending')]), { letIn } = holdRead();
+    press(till);
+    await settle();
+    if (how === 'voided') act(() => { expect(till.result.current.voidTender(ids[0])).toBe(true); });
+    await park(till);
+    const { id } = till.result.current.order;
+    await act(async () => { letIn(); });
+    await settle();
+    expect(till.result.current).toMatchObject({ error: null, saving: false, order: { id, lineItems: [] } });
+    expect(await draftIds()).toEqual([order.id]);
+  });
+
+  it.each(['cancel', 'release'] as const)('IM row 12 %s a hold with another card payment pending: void it, nothing sent', async (how) => {
+    const copy = await holdCopy(how, [reader('pending')]), before = copy.till.result.current.order;
+    expect(await copy.end()).toEqual({ outcome: 'refused', error: VOID_IT });
+    await copy.unchanged();
+    await expectRefused(copy, VOID_IT, before);
+  });
+
+  /** The copy after its reopened hold was cancelled there, so nothing on it is paid, with a card payment for all of it. */
+  async function unpaidCopy() {
+    const copy = await holdCopy('cancel'), { till, driver } = copy;
+    await beforeSuccessor(copy.order.id, () => act(async () => { await till.result.current.cancelReopenedHold({ legId: holdId, driver }); }));
+    await act(async () => { await till.result.current.startTender('cash'); });
+    act(() => { till.result.current.addTender(reader('pending', till.result.current.order.totalMinor)); });
+    await settle();
+    expect(till.result.current.order).toMatchObject({ paidMinor: 0, payments: [{ id: holdId, status: 'voided' }, { status: 'pending' }] });
+    return copy;
+  }
+
+  it.each([['partly paid by the reopened payment', () => paidCopy([reader('pending')])], ['with nothing paid', unpaidCopy]] as [string, () => Promise<Copy>][])(
+    'IM row 13 switching away from the copy %s: void it, nothing changed', async (_name, make) => {
+      const copy = await make(), before = copy.till.result.current.order;
+      expect(await switchAway(copy.till)).toBe(VOID_IT);
+      expect(copy.till.result.current).toMatchObject({ switching: false, saving: false, order: before });
+      expect(await finished(copy.order.id)).toHaveLength(1);
+    });
+
+  it('IM row 13 the read fails, or there is no finished order: refused as before', async () => {
+    const copy = await unpaidCopy(), before = copy.till.result.current.order;
+    vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
+    expect(await switchAway(copy.till)).toBe(IN_MOTION);
+    await beforeSuccessor(copy.order.id, async () => { expect(await switchAway(copy.till)).toBe(IN_MOTION); });
+    expect(copy.till.result.current.order).toEqual(before);
+  });
+
+  it('IM row 13 a reopened sale that no order finished: the partly paid refusal, as before', async () => {
+    expect(await switchAway((await noSuccessor()).till)).toBe(PARTLY_PAID);
+  });
+
+  it('IM row 13 the reader answers while the switch reads: recorded', async () => {
+    const { till, answer } = await collecting(true), { letIn } = holdRead();
+    let switched!: Promise<string | null>;
+    act(() => { switched = till.result.current.switchSale(null); });
+    await settle();
+    expect(await answer('captured')).toMatchObject({ outcome: 'captured' });
+    const before = till.result.current.order;
+    await act(async () => { letIn(); await switched; });
+    expect(await switched).toBe(FINISHED_READER);
+    expect(till.result.current.order).toEqual(before);
+  });
+
+  it('IM row 13 the payment voided and the sale parked while the switch reads: the new cart is left alone', async () => {
+    const { order, till, ids } = await paidCopy([reader('pending')]), { letIn } = holdRead();
+    let switched!: Promise<string | null>;
+    act(() => { switched = till.result.current.switchSale(null); });
+    await settle();
+    act(() => { expect(till.result.current.voidTender(ids[0])).toBe(true); });
+    await park(till);
+    const { id } = till.result.current.order;
+    await act(async () => { letIn(); await switched; });
+    expect(await switched).toBe(SALE_SAVING);
+    expect(till.result.current).toMatchObject({ error: null, saving: false, switching: false, order: { id, lineItems: [] } });
+    expect(await draftIds()).toEqual([order.id]);
+  });
+
+  // No screen writes a locked payment on a sale that is not a store order; this holds the rule's `locked` half.
+  it('IM a locked payment in motion does not count: the reader payment is what is asked', async () => {
+    const { order, till } = await paidCopy([reader()]);
+    await park(till);
+    const doc = (await db.order_drafts.findOne(order.id).exec())!, saved = JSON.parse(doc.get('data'));
+    await doc.incrementalPatch({ data: JSON.stringify({ ...saved, payments: [...saved.payments, { ...reader('pending', 1), id: uuidv7(), locked: true }] }) });
+    await resume(till, order.id);
+    expect(till.result.current.order.payments).toMatchObject([{ reopened: true }, reader(), { locked: true, status: 'pending' }]);
+    expect(till.result.current.error).toBe(FINISHED_READER);
   });
 });

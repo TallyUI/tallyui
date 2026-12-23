@@ -5339,6 +5339,13 @@ interface OrderCreatePayload {
           send anything.
           Still open: the other order's insert has not ended when the copy asks; an `OrderManager`, or a `useSale` without
           `orders`; and a draft from before the `reopened` mark.
+        - *2026-12-23 (Front desk, a payment in motion on such a copy, #3221 item 14):* when another order finished the
+          sale, `complete()`, `resume` and `switchSale` no longer say to finish the payment in progress, because the
+          customer would pay twice. While the till can void it, the sentence is `SALE_FINISHED_ELSEWHERE_IN_MOTION`: void
+          it, then park the sale and resume it to clear it. A card reader payment that is already authorized cannot be
+          voided at the till, so it is answered as a captured one: `SALE_FINISHED_ELSEWHERE_READER`. With no finished
+          order, `PAYMENT_IN_MOTION` stays. `complete()` asks without its lock, because a lock refuses the reader's
+          answer, and the sentence fits the sale as it is after that answer.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.
