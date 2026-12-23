@@ -182,3 +182,17 @@ it('S4: a state that already holds 125 % takes nothing and says why', () => {
   press('tender-take');
   expect(sale.order.payments).toEqual([]);
 });
+
+// In cash the pane sends the amount on the line before a key that follows a Full balance chip (#3181). In percent entry the
+// line's money is not the entry: 25 % of 2.00 is 0.50, and that 50 must not be read as a percent.
+it.each<[string, string[], number]>([
+  ['a digit', ['1', '5'], 15],
+  ['a backspace', ['backspace'], 2],
+])('in cash, %s after a percent chip changes the percent, not the money it makes', (_name, keys, percent) => {
+  start(200, { method: 'cash' });
+  openPercent();
+  press('tender-percent-25');
+  expect(text('tender-entry-amount')).toBe(money(50));
+  keys.forEach(key);
+  expect(tender.state.entryMinor).toBe(percent);
+});
