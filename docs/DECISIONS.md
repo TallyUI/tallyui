@@ -5324,11 +5324,14 @@ interface OrderCreatePayload {
           (`SALE_FINISHED_ELSEWHERE_PAID`), so the cashier can give it back. `resume` clears a copy of the first kind and
           opens one of the second, with the sentence `complete()` would give. A failed read finalizes nothing.
           A payment taken on the copy is the copy's own when that order does not hold it: a server payment is matched by
-          its id, any other by its method and `takenAt`. One without a time, such as a pre-filled payment, is matched one for
-          one by method and amount, never with a card reader payment, and does not keep a draft at start-up. When the till cannot give an own payment back, the sentence is
-          `SALE_FINISHED_ELSEWHERE_READER`: park the sale and ask a manager. The start-up scan keeps a reopened sale's
-          draft with an own payment, and `countEachSaleOnce` counts a copy's payments that no stored order holds, so each payment is in the
-          drawer and on the Z once. `cancelReopenedHold` and `releaseReopenedHold` ask for the finished order before they
+          its id, any other by its method and `takenAt`. A pre-filled payment has no time on the copy. While the app runs,
+          `complete()` remembers which cart payment each payment of the order was made from, and that alone decides. For
+          an order it does not know, after an app restart or from another till, the payment is matched one for one by
+          method and amount, never with a card reader payment. A payment without a time does not keep a draft at start-up
+          and is in no register figure until its order is stored. When the till cannot give an own payment back, the
+          sentence is `SALE_FINISHED_ELSEWHERE_READER`: park the sale and ask a manager. The start-up scan keeps a
+          reopened sale's draft with an own payment that has a time or is a server payment, and `countEachSaleOnce` counts
+          such a payment while no stored order holds it, so it is in the drawer and on the Z once. `cancelReopenedHold` and `releaseReopenedHold` ask for the finished order before they
           send anything.
           Still open: the other order's insert has not ended when the copy asks; an `OrderManager`, or a `useSale` without
           `orders`; and a draft from before the `reopened` mark.
