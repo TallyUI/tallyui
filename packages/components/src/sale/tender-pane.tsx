@@ -17,6 +17,7 @@ import {
 import { cn } from '@tallyui/theme';
 import { QUICK_CASH_STEPS } from '../checkout/cash-tendered';
 import { useT } from '../i18n';
+import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { useIsPhone } from '../lib/use-is-phone';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
@@ -627,12 +628,12 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     {/* When the pane renders its own ledger, the ledger's line says it, so the pane says nothing more. */}
     {held && !ledger ? <Text accessibilityRole="alert" testID="tender-terminal-held" className="text-destructive">{t('pos_checkout.server_leg_unknown')}</Text> : null}
     {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding || sendBlocked}
-      onPress={take} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
+      onPress={take} {...ignoreHeldEnterProps()} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
       <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(tenderOf(method).method === 'cash' ? figures.appliedMinor : externalMinor(method)), method: method.title })}</Text>
     </Pressable> : null}
   </> : null;
   const completion = alternate ? null : <>
-    <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={() => trackComplete(sale.complete)}
+    <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={() => trackComplete(sale.complete)} {...ignoreHeldEnterProps()}
       className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
       <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
     </Pressable>
