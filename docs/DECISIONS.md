@@ -5315,6 +5315,15 @@ interface OrderCreatePayload {
         - *2026-12-23 (#3216):* closed for a sale held by a mounted `useSale`, which is refused as `open_in_cart`.
           Still open for a sale held by an `OrderManager`, for a sale screen hidden with React's `Activity`, and for a
           screen closed while its finished order is still being saved. An app names the cart's sale in `heldSaleIds`.
+        - *2026-12-23 (Front desk, the successor check):* closed where the second order is made, for a `useSale` that has
+          `orders`. Before it finalizes a sale with a `reopened` payment that is not a store order, `complete()` asks
+          `pos_orders` for an order with this `saleId` and an id of its own. If there is one, no order is made. When the
+          copy holds only reopened payments, which that order holds, the copy and its draft are cleared
+          (`SALE_FINISHED_ELSEWHERE`). When a payment was taken on the copy, nothing changes
+          (`SALE_FINISHED_ELSEWHERE_PAID`), so the cashier can give it back. `resume` clears a copy of the first kind and
+          opens one of the second. A failed read finalizes nothing.
+          Still open: the other order's insert has not ended when the copy asks; an `OrderManager`, or a `useSale` without
+          `orders`; and a draft from before the `reopened` mark.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.
