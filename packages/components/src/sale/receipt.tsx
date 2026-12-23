@@ -148,6 +148,10 @@ export function Receipt(props: ReceiptProps) {
     {receipt.paidBack ? receipt.paidBack.map((entry, index) => row(entry.kind === 'cash_returned' ? t('customer_display.cash_returned')
       : t('customer_display.refund_owed', { method: entry.methodTitle ?? t('customer_display.refund_owed_method_fallback') }),
       money(entry.amountMinor), false, index, `receipt-paid-back-${index}`)) : receipt.refundDueMinor ? row(t('customer_display.refund_due'), money(receipt.refundDueMinor)) : null}
+    {receipt.refundsOwed?.map((entry, index) => row(t('customer_display.refund_owed', {
+      method: entry.methodTitle ?? t('customer_display.refund_owed_method_fallback'),
+    }), money(entry.amountMinor), false, index))}
+    {receipt.refundsUnconfirmedMinor ? row(t('receipt.refund_not_confirmed'), money(receipt.refundsUnconfirmedMinor)) : null}
     {receipt.footer.note ? <View testID="receipt-note" className="gap-1">
       <Text className="text-foreground">{receipt.footer.note}</Text>
       {/* ADR-083 condition 2: for the cashier, so it is not printed. */}

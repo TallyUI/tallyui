@@ -45,6 +45,7 @@ export interface ReceiptTemplateData {
   paidBack?: ReceiptTemplateRow[];
   /** What the store owes back on a reopened sale (ADR-090), present when above 0. Never shown as change. The default templates hide it when paidBack is present (paidBack names the same money per leg); kept for templates that predate paidBack. */
   refundDue?: string;
+  refundParts?: ReceiptTemplateRow[];
   note: string;
   qrPayload: string;
 }
@@ -92,6 +93,10 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     sale: 'Receipt', refund: 'Refund', void: 'Void', cancellation: 'Cancellation', closure: 'Z report', x_report: 'X report',
   };
   const { header, fiscal, totals } = receipt;
+  const refundParts = (receipt.refundsOwed ?? []).map((entry) => ({
+    label: `Refund owed to ${entry.methodTitle ?? 'this payment method'}`, amount: money(entry.amountMinor),
+  }));
+  if (receipt.refundsUnconfirmedMinor) refundParts.push({ label: 'Refund not confirmed', amount: money(receipt.refundsUnconfirmedMinor) });
   const left = changeLeftMinor(receipt);
   const lineDiscountMinor = totals.discountMinor - receipt.orderDiscountMinor;
   const exempt = totals.taxExempt === true && totals.taxMinor === 0;
@@ -149,6 +154,7 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
       amount: money(entry.amountMinor),
     })) } : {}),
     ...(receipt.refundDueMinor && receipt.refundDueMinor > 0 ? { refundDue: money(receipt.refundDueMinor) } : {}),
+    ...(refundParts.length ? { refundParts } : {}),
     note: receipt.footer.note ?? '',
     qrPayload: fiscal.qr_payload,
   };

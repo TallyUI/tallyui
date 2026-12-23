@@ -129,6 +129,7 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   if (change) pair('Change', change);
   for (const row of data.paidBack ?? []) pair(row.label, row.amount);
   if (data.refundDue && !data.paidBack?.length) pair('Refund due', data.refundDue);
+  for (const row of data.refundParts ?? []) pair(row.label, row.amount);
   if (data.note) {
     out.feed(1);
     print(block(data.note));

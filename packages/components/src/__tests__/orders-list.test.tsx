@@ -8,8 +8,8 @@
 // OrdersList). Every other test here is TallyUI's own, written from OrdersList's code.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorProvider, formatMoney, type TallyConnector } from '@tallyui/core';
-import { UPDATE_UNSENDABLE_MESSAGE, type PosOrder } from '@tallyui/pos';
+import { ConnectorProvider, formatMoney, MoneyFormatProvider, type TallyConnector } from '@tallyui/core';
+import { UPDATE_UNSENDABLE_MESSAGE, type PosOrder, type PosRefund } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { OrdersList, type OrderHistoryRow } from '../sale/orders-list';
 import { orderReference } from '../sale/order-reference';
@@ -37,6 +37,36 @@ const formatDate = (iso: string) => `date:${iso.slice(0, 10)}`;
 const headers = () => screen.getAllByRole('heading').map((heading) => heading.textContent);
 
 describe('OrdersList refund-due', () => {
+  it.each([1, 2, 9, 13])('row %i shows applied refund parts only on expansion, separately from pay-back', (row) => {
+    const sale = order('local', { serverRefs: { orderId: 'store', totalMinor: 1200 } });
+    if (row === 13) sale.payments = [{ id: 'card', method: 'external', amountMinor: 1200,
+      paidBackMinor: 150, paidBackKind: 'terminal_refund_owed' }];
+    const refund: PosRefund = {
+      id: 'r', commandId: 'cmd', sessionId: 'session', registerId: 'till', envelope: {} as PosRefund['envelope'],
+      createdAt: sale.createdAt, updatedAt: sale.createdAt, orderId: 'store', status: 'applied',
+      result: {
+        totalMinor: 600, byMethod: { card: 600 }, owed: [{ paymentId: 'p', methodId: 'card', totalMinor: 400 }],
+        refunds: [{ id: 'r', paymentId: 'p', state: row === 9 ? 'pending' : 'succeeded', totalMinor: 600 }],
+      },
+    };
+    const props = { orders: [sale], onRetry: async () => 0 };
+    const { rerender } = render(<OrdersList {...props} refunds={row === 1 ? undefined : [refund]} />);
+    expect(screen.queryByTestId(/order-refund-parts/)).toBeNull();
+    const buttons = screen.getAllByRole('button').length;
+    fireEvent.click(screen.getByTestId('order-row-local'));
+    const eur = (amount: number) => formatMoney({ amount, currency: 'EUR' });
+    const detail = within(screen.getByTestId('order-detail-local'));
+    expect(detail.queryByTestId('order-refund-parts-owed-local')?.textContent).toBe(row === 1 ? undefined : `Refund owed ${eur(400)}`);
+    expect(detail.queryByTestId('order-refund-parts-unconfirmed-local')?.textContent).toBe(row === 9 ? `Refund not confirmed ${eur(600)}` : undefined);
+    expect(detail.queryByTestId('order-refund-owed-local')?.textContent).toBe(row === 13 ? `Refund owed ${eur(150)}` : undefined);
+    expect(screen.getAllByRole('button')).toHaveLength(buttons);
+    const gift = { ...refund, result: { ...refund.result!, owed: [{ paymentId: 'g', methodId: 'gift', totalMinor: 200 }] } };
+    rerender(<OrdersList {...props} refunds={[refund, gift]} />);
+    expect(screen.getByTestId('order-refund-parts-owed-local').textContent).toBe(`Refund owed ${eur(600)}`);
+    rerender(<OrdersList orders={[order('local')]} onRetry={props.onRetry} refunds={[{ ...refund, orderId: 'local' }]} />);
+    expect(screen.queryByTestId(/order-refund-parts/)).toBeNull();
+  });
+
   it.each(['cash', 'card', 'both'])('shows only what is still owed after %s pay-back', (kind) => {
     const payments: PosOrder['payments'] = [
       ...(kind === 'card' ? [] : [{ id: 'cash', method: 'cash' as const, amountMinor: kind === 'cash' ? 1200 : 0, paidBackMinor: 200, paidBackKind: 'cash_returned' as const }]),
@@ -858,6 +888,32 @@ describe('OrdersList history loading', () => {
 });
 
 describe('OrdersList history rows (ADR-052 amendment 1)', () => {
+  it.each([
+    ['S1', undefined, undefined],
+    ['S5', undefined, undefined],
+    ['S6', 'Refund owed $4.00', undefined],
+    ['S7', undefined, 'Refund not confirmed $10.00'],
+  ] as const)('%s: history shows refund parts below the summary without expanding', (row, owed, pending) => {
+    const history = [historyRow('h1', { currency: 'USD' })];
+    const totalMinor = row === 'S7' ? 1000 : 600;
+    const refund: PosRefund = {
+      id: 'r', commandId: 'cmd', sessionId: 'session', registerId: 'till', envelope: {} as PosRefund['envelope'],
+      createdAt: history[0]!.placedAt, updatedAt: history[0]!.placedAt,
+      orderId: row === 'S5' ? 'other' : 'h1', status: 'applied', result: {
+        totalMinor, byMethod: { card: totalMinor },
+        refunds: [{ id: 'r', paymentId: 'p', state: row === 'S7' ? 'pending' : 'succeeded', totalMinor }],
+        owed: row === 'S7' ? [] : [{ paymentId: 'p', methodId: 'card', totalMinor: 400 }],
+      },
+    };
+    render(<MoneyFormatProvider locale="en-US">
+      <OrdersList orders={[]} history={history} refunds={row === 'S1' ? undefined : [refund]} onRetry={async () => 0} formatDate={formatDate} />
+    </MoneyFormatProvider>);
+    const historyRowEl = screen.getByTestId('history-row-h1');
+    expect(historyRowEl.textContent).toBe('Order R-h1 · 3 itemsdate:2026-09-25 · $15.00 · Delivered' + (owed ?? '') + (pending ?? ''));
+    expect(within(historyRowEl).queryByTestId('history-refund-owed-h1')?.textContent).toBe(owed);
+    expect(within(historyRowEl).queryByTestId('history-refund-unconfirmed-h1')?.textContent).toBe(pending);
+  });
+
   it('shows a history row read-only with its reference, item count, date, total and state label as given', () => {
     render(<OrdersList orders={[]} history={[historyRow('h1')]} onRetry={async () => 0} formatDate={formatDate} />);
     expect(headers()).toEqual(['Recent']);

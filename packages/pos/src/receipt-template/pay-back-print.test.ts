@@ -180,6 +180,25 @@ const LF = '\n';
 const bytes = (data: ReceiptData, columns: number, extra = {}) => Array.from(encodeEscPos(data, { columns, ...format, ...extra }));
 const textLines = (encoded: number[]) => String.fromCharCode(...encoded).split(LF);
 
+it.each([1, 2, 9])('prints refund parts after pay-back on thermal templates and plain ESC/POS, row %i', (row) => {
+  const receipt = buildReceiptDataFromPosOrder(payBackSale(f2t).stored, config);
+  const expected = ['Cash returned | USD 0.10'];
+  if (row !== 1) {
+    receipt.refundsOwed = [{ method: 'card', amountMinor: 400, methodTitle: 'Card' }];
+    expected.push('Refund owed to Card | USD 4.00');
+  }
+  if (row === 9) {
+    receipt.refundsUnconfirmedMinor = 600;
+    expected.push('Refund not confirmed | USD 6.00');
+  }
+  for (const paper of ['58mm', '80mm'] as const) {
+    const printed = rows(renderReceiptHtml(receipt, { ...format, paper }));
+    expect(printed.filter((line) => /^(Cash returned|Refund)/.test(line))).toStrictEqual(expected);
+  }
+  const lines = textLines(bytes(receipt, 48)).filter((line) => /^(Cash returned|Refund)/.test(line));
+  expect(lines.map((line) => line.replace(/\s+USD /, ' | USD '))).toStrictEqual(expected);
+});
+
 it('keeps Refund due for older templates but prints only the per-leg refund on default receipts', () => {
   const { stored } = payBackSale(v5);
   const sale = { kind: 'pos', order: stored } as const;

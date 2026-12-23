@@ -71,7 +71,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // the refund form (plan unit 20, ADR-080 amendment 2): the pure refundable-quantity, refund pricing and refund tax (ADR-097) the form shows and sends, never a hook or the store.
   'refundableLines', 'priceRefund', 'refundTaxOf', 'refundSelectionKey',
   // the parked needs_admin outcome (#1280): the pure refund lead line and retry-reason parse, never a hook or the store.
-  'refundNeedsAdminLine', 'needsAdminReasonOf',
+  'refundNeedsAdminLine', 'refundPartsOf', 'needsAdminReasonOf',
   // the sale note (ADR-083 condition 2): the one pure test of whether a till order's note reached the store, never a hook or the store.
   'noteDelivery',
   // the sale's extras (ADR-092 condition 1): the one pure test of which tax ids, meta and edited SKUs a downgrade did not send, never a hook or the store.

@@ -97,6 +97,9 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
   <row><col width="*">Refund due</col><col width="${amountWidth}" fit="content" align="right">{{refundDue}}</col></row>
   {{/refundDue}}
   {{/paidBack}}
+  {{#refundParts}}
+  <row><col width="*">{{label}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
+  {{/refundParts}}
   {{#note}}
   <feed lines="1" />
   <text>{{note}}</text>
@@ -172,6 +175,9 @@ export const DEFAULT_RECEIPT_HTML_TEMPLATE: string = `<article style="font-famil
       {{#changeInLegs}}{{#left}}<tr><td>Change</td><td style="text-align: right; white-space: nowrap;">{{left}}</td></tr>{{/left}}{{/changeInLegs}}
       {{#paidBack}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/paidBack}}
       {{^paidBack}}{{#refundDue}}<tr><td>Refund due</td><td style="text-align: right; white-space: nowrap;">{{refundDue}}</td></tr>{{/refundDue}}{{/paidBack}}
+      {{#refundParts}}
+      <tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>
+      {{/refundParts}}
     </tbody>
   </table>
   {{#note}}<p style="white-space: pre-line;">{{note}}</p>{{/note}}
