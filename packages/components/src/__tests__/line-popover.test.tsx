@@ -379,7 +379,7 @@ it('commit="close": the quantity sits as plain text between − and +', () => {
   expect(ids).toEqual(['quantity-popover-step-down', 'quantity-popover-qty', 'quantity-popover-step-up']);
 });
 
-it('commit="close": a 13-digit quantity stays one clipped line in its cell, and Done still writes all of it', () => {
+it('commit="close": a 13-digit quantity stays one clipped line in its cell, and Done writes none of it', () => {
   const onApply = open({ kind: 'quantity', value: 3, commit: 'close' });
   physical(...'1234567890123'.split(''));
   const text = screen.getByTestId('quantity-popover-qty-value');
@@ -387,7 +387,7 @@ it('commit="close": a 13-digit quantity stays one clipped line in its cell, and 
   expect(getComputedStyle(text).whiteSpace).toBe('nowrap');
   expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
   fireEvent.click(screen.getByTestId('quantity-popover-done'));
-  expect(onApply).toHaveBeenCalledExactlyOnceWith(1234567890123);
+  expect(onApply).not.toHaveBeenCalled();
 });
 
 it('commit="close": both keypads grow from their trigger with collisions off (quantity centred, price right-aligned); apply placements stay', () => {

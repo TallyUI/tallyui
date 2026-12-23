@@ -922,6 +922,7 @@
 	"pos_cart.sku_too_long": "Use at most {max} characters for the SKU.",
 	"pos_cart.name_too_long": "Use at most {max} characters for the name.",
 	"pos_cart.whole_amount": "Use a whole amount.",
+	"pos_cart.number_too_large": "That number is too large. Nothing was changed.",
 	"pos_cart.enter_discount": "Enter a discount.",
 	"pos_cart.enter_discount_min": "Enter a discount above 0.",
 	"pos_cart.percentage_max": "A percentage can be at most 100.",

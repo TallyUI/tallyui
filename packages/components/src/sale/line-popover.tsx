@@ -16,6 +16,7 @@ import { CheckIcon } from '../ui/icon/check-icon';
 import { MinusIcon } from '../ui/icon/minus-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { TrashIcon } from '../ui/icon/trash-icon';
+import { limitPrice, MAX_COUNT, MAX_QUANTITY, NUMBER_TOO_LARGE } from './entry-limits';
 import { lessPercent, parsePrice, QuickDiscountKeys, quickKeys } from './price-form';
 import { growFrame } from './grow-frame';
 import type { QuantityKeypadProps } from './quantity-keypad';
@@ -96,8 +97,10 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   // A lone `0.` is not typing (v2's draftPrice). Only a stock count accepts a typed 0 quantity.
   const typed = buffer === '0.' ? '' : buffer.replace(/\.$/, '');
   const minimum = count ? 0 : 1;
-  const draft = !price ? (Number.parseInt(typed, 10) >= minimum ? Number.parseInt(typed, 10) : undefined)
-    : percent !== undefined ? lessPercent(value, percent) : typed ? parsePrice(typed, price.currency) : undefined;
+  const whole = Number.parseInt(typed, 10);
+  const draft = !price ? (whole > (count ? MAX_COUNT : MAX_QUANTITY) ? NUMBER_TOO_LARGE : whole >= minimum ? whole : undefined)
+    : percent !== undefined ? lessPercent(value, percent)
+      : typed ? limitPrice(parsePrice(typed, price.currency), typed, price.currency, value) : undefined;
   const title = price ? t('pos_cart.price_for', { name: lineName }) : t('pos_cart.quantity_for', { name: lineName });
   const rows = decimalRows(t, places);
   const close = commit === 'close';
@@ -165,7 +168,10 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     shut();
     if (props.kind === 'count') {
       session.current = null;
+      if (!discard.current && draft === NUMBER_TOO_LARGE) props.onRefused?.(saleErrorText(t, draft));
       if (!discard.current && typeof draft === 'number' && draft !== (stepped ?? value)) void writeCount(props, draft);
+    } else if (close && !discard.current && draft === NUMBER_TOO_LARGE) {
+      onCloseRefused?.(draft);
     } else if (close && !discard.current && typeof draft === 'number' && draft !== value) {
       const refused = props.onApply(draft);
       if (refused) onCloseRefused?.(refused);
@@ -191,7 +197,10 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     setEntry((now) => (now.percent === key ? { buffer: '' } : { buffer: '', percent: key }));
     setError(null);
   };
+  // Over the limit: the typed digits go too, so the next digit starts a new number.
+  const refuse = () => { focusPanel(panelRef); setEntry({ buffer: '' }); setError(NUMBER_TOO_LARGE); };
   function apply() {
+    if (draft === NUMBER_TOO_LARGE && !closed.current) return refuse();
     if (props.kind === 'count') return openChange(false);
     if (closed.current) return;
     if (draft === undefined || draft === value) return shut();
@@ -206,6 +215,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   }
   // A cart step follows `value` immediately. A stock step holds its number while the store catches up.
   const step = (to: number) => {
+    if (draft === NUMBER_TOO_LARGE) return refuse();
     focusPanel(panelRef);
     if (props.kind === 'count') void writeCount(props, to);
     else setError(props.onApply(to));

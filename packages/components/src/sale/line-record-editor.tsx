@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { moneyInputText } from '../lib/money-input';
 import { Label } from '../ui/label';
+import { limitPrice } from './entry-limits';
 import { parsePrice } from './price-form';
 import { saleErrorText } from './sale-error-text';
 
@@ -46,7 +47,7 @@ export function LineRecordEditor({ line, currency, canEditPrice, skuMaxLength, o
       if (price.trim() === '') {
         if (line.regularUnitPriceMinor !== undefined) patch.regularUnitPriceMinor = null;
       } else {
-        const parsed = parsePrice(price, currency, format);
+        const parsed = limitPrice(parsePrice(price, currency, format), price, currency, line.regularUnitPriceMinor, format);
         if (typeof parsed === 'string') return setError(parsed);
         if (parsed !== line.regularUnitPriceMinor) patch.regularUnitPriceMinor = parsed;
       }

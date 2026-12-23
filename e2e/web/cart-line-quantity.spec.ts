@@ -3,17 +3,17 @@ import { test, expect } from '@playwright/test';
 const SUBPIXEL = 1;
 
 for (const { width, height } of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-  test(`a 13-digit quantity stays inside the cart line's quantity cell at ${width}x${height}`, async ({ page }) => {
+  test(`the largest typed quantity stays inside the cart line's quantity cell at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/pos/sale-charges?editor=popover&commit=close');
     await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
     const trigger = page.getByTestId('quantity-popover-trigger');
     await trigger.click();
     await expect(page.getByTestId('quantity-popover')).toBeVisible();
-    await page.keyboard.type('1234567890123');
+    await page.keyboard.type('999999');
     await page.getByTestId('quantity-popover-done').click();
     await expect(page.getByTestId('quantity-popover')).toBeHidden();
-    await expect(page.getByTestId('quantity-popover-trigger-value')).toHaveText('1234567890123');
+    await expect(page.getByTestId('quantity-popover-trigger-value')).toHaveText('999999');
 
     const box = (await trigger.boundingBox())!;
     const cell = (await page.getByTestId('cart-line-quantity').boundingBox())!;

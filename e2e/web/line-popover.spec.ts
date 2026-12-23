@@ -191,7 +191,8 @@ test.describe('Line quantity keypad, commit="close"', () => {
       }).toBeLessThanOrEqual(SUBPIXEL);
       const text = (await value.boundingBox())!;
       const cell = (await page.getByTestId('quantity-popover-qty').boundingBox())!;
-      const down = (await page.getByTestId('quantity-popover-step-down').boundingBox())!;
+      // Over the limit the row stays the stored quantity's: at 1 its left key is Remove.
+      const down = (await page.getByTestId('quantity-popover-remove').boundingBox())!;
       const up = (await page.getByTestId('quantity-popover-step-up').boundingBox())!;
       expect(text.x).toBeGreaterThanOrEqual(cell.x - SUBPIXEL);
       expect(text.x + text.width).toBeLessThanOrEqual(cell.x + cell.width + SUBPIXEL);
