@@ -196,6 +196,16 @@ it('Q14: typing the unchanged quantity keeps the refusal', () => {
   expect(lineError('b')).toBeUndefined();
 });
 
+it("Q15: a quantity accepted on one line keeps the other line's refusal", () => {
+  setup(3, 1);
+  enter('a', '5');
+  enter('b', '2');
+  shows('a', 1);
+  shows('b', 2);
+  expect(lineError('a')).toBe('Only 3 left to refund.');
+  expect(lineError('b')).toBeUndefined();
+});
+
 it('T1: Escape in the refund modal closes the keypad and leaves the modal open', () => {
   const onOpenChange = vi.fn();
   render(<RefundModal {...fixture} {...leaving(3)} open onOpenChange={onOpenChange} onConfirm={vi.fn()} />);
