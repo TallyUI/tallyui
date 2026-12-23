@@ -14,6 +14,7 @@ import {
   type TenderAction,
 } from './tender-state';
 import { paidUnitsByLine } from './split-units';
+import { tenderFigures } from './tender-figures';
 
 it.each([
   [18250, 25, 4563],
@@ -667,5 +668,61 @@ describe('an entry set by the chip of a method without change (#3173)', () => {
     { type: 'reset' },
   ])('$type $key clears the mark', (action) => {
     expect(tenderReducer(marked, action).entryShare).toBeUndefined();
+  });
+});
+
+describe('an entry set by a percent chip (#3189)', () => {
+  const percent = tenderReducer({ ...initialTenderState, view: 'amount', methodId: 'external' }, { type: 'set-entry-mode', mode: 'percent' });
+  const chip = tenderReducer(percent, { type: 'set-entry', minor: 25 });
+
+  it.each([undefined, false, true])('is marked in percent entry with share %s', (share) => {
+    expect(tenderReducer(percent, { type: 'set-entry', minor: 25, share })).toMatchObject({ entryMinor: 25, entryDirty: true, entryShare: true });
+  });
+
+  it('is not marked in money entry without share', () => {
+    const money = tenderReducer({ ...initialTenderState, view: 'amount' }, { type: 'set-entry', minor: 25 });
+    expect(money.entryMinor).toBe(25);
+    expect(money.entryShare).toBeUndefined();
+  });
+
+  it('the first digit replaces the number, the next one is added', () => {
+    const first = tenderReducer(chip, { type: 'key', key: '1' });
+    expect(first).toMatchObject({ entryMode: 'percent', entryMinor: 1, entryDirty: true });
+    expect(first.entryShare).toBeUndefined();
+    expect(tenderReducer(first, { type: 'key', key: '5' }).entryMinor).toBe(15);
+  });
+
+  it('a digit on a marked money entry is added', () => {
+    const money = tenderReducer({ ...initialTenderState, view: 'amount' }, { type: 'set-entry', minor: 952, share: true });
+    expect(money.entryShare).toBe(true);
+    expect(tenderReducer(money, { type: 'key', key: '5' }).entryMinor).toBe(9525);
+  });
+
+  it('another method keeps the number and the mark', () => {
+    expect(tenderReducer(chip, { type: 'pick-method', methodId: 'cash', prefillMinor: 952, readerId: null }))
+      .toMatchObject({ entryMode: 'percent', entryMinor: 25, entryShare: true });
+  });
+
+  it.each<TenderAction>([
+    { type: 'key', key: '5' },
+    { type: 'key', key: 'backspace' },
+    { type: 'key', key: 'clear' },
+    { type: 'set-entry-mode', mode: 'money' },
+    { type: 'set-entry-mode', mode: 'percent' },
+    { type: 'tender-started' },
+    { type: 'tender-recorded', rowsSinceFrom: [], balanceMinor: 1000 },
+    { type: 'set-plan', plan: { kind: 'even', ways: 2, from: 0 }, balanceMinor: 1000 },
+    { type: 'clear-plan', balanceMinor: 1000 },
+    { type: 'arm-custom' },
+    { type: 'back' },
+    { type: 'reset' },
+  ])('$type $key $mode clears the mark', (action) => {
+    expect(chip.entryShare).toBe(true);
+    expect(tenderReducer(chip, action).entryShare).toBeUndefined();
+  });
+
+  it('counts as entered, so the rest of 9.52 after 25 % is 7.14', () => {
+    const figures = tenderFigures({ dp: 2, balanceMinor: 952, payments: [], rowsSinceFrom: [], method: null, state: chip });
+    expect(figures).toMatchObject({ entryMinor: 238, typed: true, restMinor: 714 });
   });
 });
