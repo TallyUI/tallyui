@@ -8,6 +8,8 @@ afterEach(cleanup);
 
 const fr = { fr: {
   'common.name': 'Nom', 'common.cancel': 'Annuler', 'common.save': 'Enregistrer',
+  'common.close': 'Fermer',
+  'printer_form.not_saved': 'Non enregistré',
   'printer_form.connection': 'Connexion',
   'printer_form.connection_network': 'Réseau',
   'printer_form.connection_system': 'Boîte de dialogue d’impression',
@@ -19,6 +21,9 @@ const fr = { fr: {
   'printer_form.find_printers': 'Rechercher des imprimantes',
   'printer_form.no_printers_found': 'Aucune imprimante trouvée',
   'printer_form.found_label': '{name} – {address}',
+  'printer_form.found_label_with_endpoint': '{name} – {address} ({endpoint})',
+  'printer_form.web_endpoint': 'Point de terminaison pour l’impression web',
+  'printer_form.web_endpoint_will_use': 'L’impression web utilisera {url}',
   'printer_form.port': 'Port (fr)',
   'printer_form.printer_language': 'Langage de l’imprimante',
   'printer_form.receipt_language': 'Langue du reçu',
@@ -106,6 +111,19 @@ describe('PrinterForm catalogue copy', () => {
     }
   });
 
+  it('translates Close and a failed autosave in the current locale', async () => {
+    const { setLocale } = setup({
+      printer: { id: 'p1', name: 'Bar', connectionType: 'network', vendor: 'generic', address: '10.0.0.5' },
+      onAutosave: vi.fn().mockRejectedValue(new Error('offline')),
+    });
+    expect(screen.getByRole('button', { name: 'Fermer' }).textContent).toBe('Fermer');
+    press('auto-cut');
+    await waitFor(() => expect(error()).toBe('Non enregistré'));
+    setLocale('en');
+    expect(screen.getByRole('button', { name: 'Close' }).textContent).toBe('Close');
+    expect(error()).toBe('Not saved');
+  });
+
   it('translates the drawer warning when vendor and language do not match', () => {
     setup();
     press('vendor-star');
@@ -152,6 +170,20 @@ describe('PrinterForm catalogue copy', () => {
     press('discover');
     const row = await screen.findByTestId('printer-form-found-0');
     expect(row.getAttribute('aria-label')).toBe('Front – 10.0.0.7');
+  });
+
+  it('translates the web endpoint title, found printer line and accessible name', async () => {
+    setup({
+      onDiscover: async () => [{ name: 'Front', address: '10.0.0.7' }],
+      webEndpoint: ({ address }) => ({ url: `https://${address}`, explanation: 'HTTPS requis' }),
+    });
+    validFields();
+    expect(screen.getByText('Point de terminaison pour l’impression web')).toBeTruthy();
+    expect(screen.getByTestId('printer-form-endpoint-explanation').textContent).toBe('HTTPS requis');
+    press('discover');
+    const row = await screen.findByTestId('printer-form-found-0');
+    expect(within(row).getByText('L’impression web utilisera https://10.0.0.7')).toBeTruthy();
+    expect(row.getAttribute('aria-label')).toBe('Front – 10.0.0.7 (L’impression web utilisera https://10.0.0.7)');
   });
 
   it('translates discovery failures and clears them on a new search', async () => {

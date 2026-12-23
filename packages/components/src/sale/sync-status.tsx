@@ -68,6 +68,13 @@ export function SyncStatus({ state, registerState, pluginName, pullNotice }:
   const { stuck } = state;
   const needsAdmin = stuck?.orders.filter((entry) => needsAdminReasonOf(entry.reason) !== undefined).length ?? 0;
   const backendMissing = state.backendMissing ?? registerState?.backendMissing;
+  const ordinary = stuck?.orders.filter((entry) => !entry.pushed) ?? [];
+  const pushed = (stuck?.orders.length ?? 0) - ordinary.length;
+  const salesStuck = !pushed ? stuck : !ordinary.length ? undefined : {
+    since: Math.min(...ordinary.map((entry) => entry.since)),
+    firstFailedAt: ordinary.every((entry) => entry.firstFailedAt !== undefined)
+      ? Math.min(...ordinary.map((entry) => entry.firstFailedAt!)) : undefined,
+  };
   const tillStuck = registerState?.stuck;
   // The line the cashier reads while the store keeps answering 404 (OutboxState.backendMissing) and no order is stuck.
   // The same line once an order is stuck, with the store missing or not; {time} is the real first failure or about the virtual since.
@@ -77,9 +84,9 @@ export function SyncStatus({ state, registerState, pluginName, pullNotice }:
     ? !tillStuck ? t('sync_status.till_updates_missing') : tillStuck.firstFailedAt === undefined
       ? t('sync_status.till_updates_missing_since_about', { time: shortTime(tillStuck.since, locale) })
       : t('sync_status.till_updates_missing_since', { time: shortTime(tillStuck.firstFailedAt, locale) })
-    : !stuck ? t('sync_status.backend_missing') : stuck.firstFailedAt === undefined
-      ? t('sync_status.backend_missing_since_about', { time: shortTime(stuck.since, locale) })
-      : t('sync_status.backend_missing_since', { time: shortTime(stuck.firstFailedAt, locale) });
+    : !salesStuck ? t('sync_status.backend_missing') : salesStuck.firstFailedAt === undefined
+      ? t('sync_status.backend_missing_since_about', { time: shortTime(salesStuck.since, locale) })
+      : t('sync_status.backend_missing_since', { time: shortTime(salesStuck.firstFailedAt, locale) });
   const upToDate = state.pending === 0 && updates === 0;
   // The sentence shows with the store missing, or once the waiting sales (with none waiting, the till updates) are stuck, then as
   // its "since" variant, unless a parked sale needs a manager; no reason code is shown.
@@ -92,6 +99,7 @@ export function SyncStatus({ state, registerState, pluginName, pullNotice }:
   const sentence = outbox.refused ? t(outbox === state ? 'sync_status.sales_refused' : 'sync_status.till_updates_refused')
     // #1280: parked sales keep retrying while a manager finishes them in the store admin.
     : outbox === state && needsAdmin > 0 ? t('sync_status.needs_admin', { count: needsAdmin })
+    : outbox === state && pushed > 0 && !salesStuck && !backendMissing ? t('sync_status.pushed', { count: pushed })
     : backendMissing || (state.pending === 0 && updates > 0 ? tillStuck : stuck) ? backendMissingText : '';
   // The live region holds only the substance (counts and the sentence), so it is announced when that changes and never as sending
   // or retrying flips or the countdown ticks: those are a short line of their own below it, outside any live region.

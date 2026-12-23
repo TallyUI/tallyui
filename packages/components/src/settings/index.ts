@@ -6,7 +6,7 @@ export { TaxCalculationSettings, type TaxCalculationSettingsProps } from './tax-
 export { CustomerDisplaySettings, type CustomerDisplaySettingsProps } from './customer-display-settings';
 export { PrintingSettings, type PrintingSettingsProps } from './printing-settings';
 export {
-  PrinterForm, type PrinterFormProps, type PrinterFormDraft, type PrinterConnection, type DiscoveredPrinter,
+  PrinterForm, type PrinterFormProps, type PrinterFormDraft, type PrinterConnection, type DiscoveredPrinter, type PrinterWebEndpoint,
 } from './printer-form';
 export {
   BarcodeScanningSettings, type BarcodeScanningSettingsProps, type BarcodeScanningValues,

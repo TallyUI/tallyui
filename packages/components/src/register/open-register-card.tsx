@@ -10,6 +10,7 @@ import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { monotonicNow } from '../lib/clock';
 import { errorText } from '../lib/error-text';
+import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
 import { useHeroFieldFit } from '../scale/hero-figure';
 import { useRowChevronSize } from '../scale/sort-icon-size';
@@ -196,7 +197,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         </Text>
       )}
       {!!error?.text && <Text className="text-destructive">{error.text}</Text>}
-      <Button testID="open-register-button" size="lg" disabled={busy || !valid} onPress={open}>
+      <Button testID="open-register-button" size="lg" disabled={busy || !valid} onPress={open} {...ignoreHeldEnterProps()}>
         <Text>{busy ? t('register.opening') : refusal?.label ?? t('register.open_register')}</Text>
       </Button>
       {lastClosure && (onLastClosure ? (
