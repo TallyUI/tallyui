@@ -218,6 +218,35 @@ describe('useProductEdit', () => {
     expect(cell.notice?.kind === 'unconfirmed' && cell.notice.error).toBe(error);
   });
 
+  it.each([
+    ['K1', 'read_failed'],
+    ['K2', 'not_found'],
+  ])('%s clears a %s read notice as soon as the next read starts', async (_, outcome) => {
+    const edit = setup();
+    edit.open();
+    await act(async () => {
+      if (outcome === 'read_failed') edit.reading.reject(new Error('offline'));
+      else edit.reading.resolve(null);
+    });
+    expect(edit.state().notice).toMatchObject(outcome === 'read_failed' ? { kind: 'read_failed' } : { kind: 'refused', code: 'not_found' });
+    const next = deferred<ProductEditSnapshot>();
+    edit.read.mockReturnValueOnce(next.promise);
+    edit.open();
+    expect(edit.state()).toEqual({ ...idle, phase: 'reading' });
+    await act(async () => next.resolve(fresh));
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: fresh, notice: null });
+  });
+
+  it('K3 shows the second error when both reads fail', async () => {
+    const edit = setup();
+    edit.open();
+    await act(async () => edit.reading.reject(new Error('first')));
+    const error = new Error('second');
+    edit.read.mockRejectedValueOnce(error);
+    await act(async () => { edit.open(); });
+    expect(edit.state()).toEqual({ ...idle, notice: { kind: 'read_failed', field: 'basePrice', error } });
+  });
+
   it('P14 ignores duplicate opens while reading, then reopens and keeps the notice', async () => {
     const edit = setup();
     act(() => {
@@ -581,10 +610,10 @@ describe('useProductEdit commits during a save', () => {
   const priceRefusal = { kind: 'refused', field: 'basePrice', code: 'forbidden' };
   const nameRefusal = { kind: 'refused', field: 'name', code: 'invalid' };
   const twoNotices = { notice: nameRefusal, earlierNotices: [priceRefusal] };
-  async function bothRefused() {
+  async function bothRefused(code: 'invalid' | 'not_found' = 'invalid') {
     const edit = await both();
     await edit.answer(0, refused);
-    await edit.answer(1, { status: 'refused', code: 'invalid' });
+    await edit.answer(1, { status: 'refused', code });
     return edit;
   }
 
@@ -769,6 +798,28 @@ describe('useProductEdit commits during a save', () => {
     if (dismiss) act(() => edit.result.current?.dismiss(target, edit.state().earlierNotices?.[0]));
     await act(async () => next.resolve(priced));
     expect(edit.state()).toStrictEqual({ phase: 'open', snapshot: priced, ...(dismiss ? { notice: nameRefusal } : twoNotices) });
+  });
+
+  it('K4 keeps a not_found save refusal and the earlier refusal across a good read', async () => {
+    const edit = await bothRefused('not_found');
+    const notice = { kind: 'refused', field: 'name', code: 'not_found' };
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: catalogue, notice, earlierNotices: [priceRefusal] });
+    edit.read.mockResolvedValueOnce(priced);
+    await act(async () => { edit.open(); });
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: priced, notice, earlierNotices: [priceRefusal] });
+  });
+
+  it('K5 keeps an unconfirmed save across a good read', async () => {
+    const edit = setup();
+    await edit.opened();
+    edit.commit('basePrice', 2000);
+    const error = new Error('offline');
+    await act(async () => edit.saving.reject(error));
+    const notice = { kind: 'unconfirmed', field: 'basePrice', error };
+    expect(edit.state()).toEqual({ ...idle, notice });
+    edit.read.mockResolvedValueOnce(fresh);
+    await act(async () => { edit.open(); });
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: fresh, notice });
   });
 
   it.each([savedPrice, refused])('H10 ignores another price while the name runs after a $status price', async (result) => {

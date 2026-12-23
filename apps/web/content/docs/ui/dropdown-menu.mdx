@@ -41,13 +41,35 @@ import {
 
 DropdownMenu wraps the `DropdownMenu` primitive from `@tallyui/primitives` with default styling. The content renders through a portal, so you need a `PortalHost` in your native layout. See the [DropdownMenu primitive](/docs/primitives/dropdown-menu) for behavior and accessibility details.
 
+## On a phone
+
+On a phone (a window under 768 wide or under 480 high) the menu opens as a sheet from the bottom edge, as wide as the window and at most 92% of its height, over a dimmed screen. A long menu scrolls. `align`, `side`, `sideOffset`, `overlay` and any width you pass have no effect there: the dimmed layer is always drawn, and a press on it closes the menu only.
+
+Labels become small captions. A sub-menu lies flat: `DropdownMenuSubTrigger` is a caption that cannot be pressed, and the rows of its `DropdownMenuSubContent` follow it. A `disabled` sub trigger therefore hides nothing on a phone, so to disable a sub-menu, disable its rows too.
+
+### SheetInsetProvider
+
+Every native app needs this step. A sheet touches the bottom edge of the window, where a phone keeps its home indicator. Wrap the app's root, its `PortalHost` included, in `SheetInsetProvider` and pass the bottom safe area; every menu and [Select](/docs/ui/select) sheet then keeps its last row above it. Without the provider the inset is `0`.
+
+```tsx
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SheetInsetProvider } from '@tallyui/components';
+
+const { bottom } = useSafeAreaInsets();
+
+<SheetInsetProvider bottom={bottom}>
+  <App />
+  <PortalHost />
+</SheetInsetProvider>
+```
+
 ## Components
 
 `DropdownMenuPortal` renders children into the default `PortalHost` or the one named by `hostName`. Use it for custom menu layers; `DropdownMenuContent` already includes a portal. It must sit inside `DropdownMenu`, whose context it reads, and it renders nothing while the menu is closed unless it has `forceMount`.
 
 ### DropdownMenuContent
 
-The floating panel containing menu items. Default `sideOffset` is `4`.
+The panel containing menu items: anchored to the trigger, or a [sheet on a phone](#on-a-phone). Default `sideOffset` is `4`.
 
 | Classes |
 |---------|
@@ -120,7 +142,7 @@ A visual divider between sections.
 
 ### DropdownMenuSubTrigger
 
-An item that opens a sub-menu on hover or press.
+An item that opens a sub-menu on hover or press. On a phone it is a caption above the sub-menu's rows.
 
 | Classes |
 |---------|
