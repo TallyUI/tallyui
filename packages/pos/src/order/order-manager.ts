@@ -1,10 +1,10 @@
 import { BehaviorSubject, type Observable } from 'rxjs';
 import type { RxCollection } from 'rxdb';
 import type { TaxContext } from '../tax/types';
-import { createOrderBuilder, type OrderBuilder } from './order-builder';
+import { createOrderBuilder, DisplayFiguresError, type OrderBuilder } from './order-builder';
 import type { Order } from './types';
 import { capturedMinor, isInMotion } from '../tender/payment-legs';
-import { writeOrderDraft, restoreOrderDraft, discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
+import { writeOrderDraft, restoreOrderDraft, draftKeeps, paidDraftMoved, discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
 
 export type { ParkedOrderSummary } from './order-drafts';
 
@@ -66,7 +66,10 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
       if (discardedRecord(json.data)) throw new Error(PARKED_SALE_DISCARDED);
       const savedOrder: Order = JSON.parse(json.data);
 
-      const builder = restoreOrderDraft(savedOrder, { currency, taxContext, keepTaxRates: capturedMinor(savedOrder.payments ?? []) !== 0 });
+      let builder: OrderBuilder;
+      try { builder = restoreOrderDraft(savedOrder, { currency, taxContext, ...draftKeeps(savedOrder) }); }
+      catch (error) { throw error instanceof DisplayFiguresError ? new Error(PARKED_SALE_SETTINGS_CHANGED) : error; }
+      if (paidDraftMoved(savedOrder, builder.getSnapshot())) throw new Error(PARKED_SALE_SETTINGS_CHANGED);
 
       await doc.remove();
 

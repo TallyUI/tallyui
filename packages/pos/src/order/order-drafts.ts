@@ -63,6 +63,8 @@ export interface ParkedDiscardApproval { sessionId: string; approvedBy: string; 
 export interface ParkedDiscardRecord extends ParkedDiscardApproval { at: string }
 export const PARKED_DISCARD_NEEDS_APPROVAL = 'This parked sale holds a payment. Discarding it needs a manager approval, and it stays on the register report.';
 export const PARKED_SALE_DISCARDED = 'That parked sale was discarded';
+/** #3202, #3203: a resume's refusal of a draft whose figures do not add up under today's settings, or that holds money and would open at another total or tax; the draft stays parked, unchanged. */
+export const PARKED_SALE_SETTINGS_CHANGED = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked.";
 
 /** U3 (b): the autosave record on a live sale's draft, a top-level `live` key of its `data` JSON (as T10's `parkedBy`). */
 export interface LiveRecord { sessionId: string; registerId?: string; at: string }
@@ -237,6 +239,20 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
 }
 
 const holdsMoney = (leg: Payment) => countsTowardPaid(leg) || isInMotion(leg);
+
+/**
+ * What a resume of `source` holds as parked. A payment, captured or in motion, holds the tax rates (and in `useSale` the prices) it was
+ * taken against (u19, #3203). A live leg holds the parked coupons, given a display row per coupon (ADR-077 d3, amended 2026-11-19).
+ */
+export function draftKeeps(source: Order): { keepTaxRates: boolean; keepCoupons: boolean } {
+  const { coupons, display, payments = [] } = source;
+  const keepCoupons = !!coupons?.length && !coupons.every((coupon) => coupon.carried) && display.coupons?.length === coupons.length && payments.some(isLiveLeg);
+  return { keepTaxRates: payments.some(holdsMoney), keepCoupons };
+}
+
+/** #3203: the parked sale holds money, and `order`, rebuilt from it, has another total or tax than the parked record. */
+export const paidDraftMoved = (saved: Order, order: Order) => (saved.payments ?? []).some(holdsMoney)
+  && (order.totalMinor !== saved.totalMinor || order.taxMinor !== saved.taxMinor);
 
 function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: Parameters<typeof restoreOrderDraft>[1]): OrderBuilder {
   if (saved.taxExempt) {
