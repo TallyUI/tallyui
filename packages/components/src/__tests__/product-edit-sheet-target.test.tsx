@@ -31,8 +31,9 @@ function renderSheet(initial: Doc = mug) {
     ['mug/blue', { phase: 'open', notice: null, snapshot: { sku: { value: 'BLUE' } } }],
   ]);
   const edit = {
-    targetOf(doc: unknown): ProductEditTarget {
+    targetOf(doc: unknown): ProductEditTarget | null {
       const { id, variantId } = doc as Doc;
+      if (id === 'none') return null;
       return variantId ? { productId: id, variantId } : { productId: id };
     },
     stateOf: ({ productId, variantId }) => cells.get(variantId ? `${productId}/${variantId}` : productId)!,
@@ -122,4 +123,39 @@ it('T8 drops the status confirmation without saving when the product changes', a
   show(bowl);
   expect(screen.queryByTestId('product-edit-sheet-status-confirm')).toBeNull();
   expect(edit.commit).not.toHaveBeenCalled();
+});
+
+const IDLE: ProductEditCell = { phase: 'idle', snapshot: null, notice: null };
+
+it('T9 drops the typed name and custom field when the product and the session change in one render', () => {
+  const { edit, cells, show } = renderSheet();
+  type('input-name', 'Cup');
+  type('meta-add-key', 'colour');
+  cells.set('mug', IDLE);
+  cells.set('bowl', IDLE);
+  show(bowl);
+  expect(edit.open).toHaveBeenCalledTimes(2);
+  expect(edit.open).toHaveBeenLastCalledWith({ productId: 'bowl' }, 'name');
+  cells.set('bowl', openCell(bowl));
+  show(bowl);
+  expect(valueOf('input-name')).toBe('Bowl');
+  expect(byId('save-name').getAttribute('aria-disabled')).toBe('true');
+  expect(valueOf('meta-add-key')).toBe('');
+  expect(edit.open).toHaveBeenCalledTimes(2);
+});
+
+it('T10 drops them when the target goes for a moment and comes back in another session', () => {
+  const { edit, cells, show } = renderSheet();
+  type('input-name', 'Cup');
+  type('meta-add-key', 'colour');
+  cells.set('mug', IDLE);
+  show({ ...mug, id: 'none' });
+  show(mug);
+  expect(edit.open).toHaveBeenCalledTimes(2);
+  cells.set('mug', openCell(mug));
+  show(mug);
+  expect(valueOf('input-name')).toBe('Mug');
+  expect(byId('save-name').getAttribute('aria-disabled')).toBe('true');
+  expect(valueOf('meta-add-key')).toBe('');
+  expect(edit.open).toHaveBeenCalledTimes(2);
 });
