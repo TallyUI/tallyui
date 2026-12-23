@@ -1,11 +1,15 @@
 import * as React from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, type PressableStateCallbackType } from 'react-native';
 import { DropdownMenu as DropdownMenuPrimitive, TextClassContext, useControllableState } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useSubMenuHover } from '../../lib/sub-menu-hover';
 import { useShortcutBlock } from '../../shell/shortcuts';
 import { CheckIcon } from '../icon/check-icon';
 import { ChevronRightIcon } from '../icon/chevron-right-icon';
+import {
+  SHEET_CAPTION_CLASS, SHEET_LABEL_ROW_CLASS, SHEET_OVERLAY_PROPS, SHEET_PANEL_CLASS, SHEET_SEPARATOR_CLASS,
+  SheetContext, SheetPanel, SheetScrim, useSheet,
+} from '../sheet';
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
@@ -28,29 +32,31 @@ const DropdownMenuContent = React.forwardRef<
 >(function DropdownMenuContent({ className, sideOffset = 4, overlay = true, overlayTestID, ...props }, ref) {
   const { open } = DropdownMenuPrimitive.useRootContext();
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
-  const contentRef = React.useRef<HTMLElement | null>(null);
-  // The portal host mounts the node after the menu opens.
-  const [mounted, setMounted] = React.useState(false);
-  const setContentRef = React.useCallback((node: React.ComponentRef<typeof DropdownMenuPrimitive.Content> | null) => {
-    contentRef.current = node as unknown as HTMLElement | null;
-    setMounted(node !== null);
-    if (typeof ref === 'function') ref(node);
-    else if (ref) ref.current = node;
+  const sheet = useSheet(open);
+  const { scrimRef } = sheet;
+  // The node itself, not a flag: a window that crosses the phone line while the menu is open mounts another one, and
+  // focus follows it. The portal host mounts it after the menu opens.
+  const [node, setNode] = React.useState<HTMLElement | null>(null);
+  const setContentRef = React.useCallback((next: React.ComponentRef<typeof DropdownMenuPrimitive.Content> | null) => {
+    setNode(next as unknown as HTMLElement | null);
+    if (typeof ref === 'function') ref(next);
+    else if (ref) ref.current = next;
   }, [ref]);
 
   React.useEffect(() => {
-    const node = contentRef.current;
-    if (Platform.OS !== 'web' || !open || !mounted || !node) return;
+    if (Platform.OS !== 'web' || !open || !node) return;
     const returnTarget = document.activeElement;
+    // A mouse press on the scrim focuses it.
+    const scrim = scrimRef.current as unknown as HTMLElement | null;
     node.focus({ preventScroll: true });
     return () => {
       const active = document.activeElement;
       if (returnTarget instanceof HTMLElement && returnTarget.isConnected &&
-          (active === document.body || !active || node.contains(active))) {
+          (active === document.body || !active || node.contains(active) || scrim?.contains(active))) {
         returnTarget.focus({ preventScroll: true });
       }
     };
-  }, [open, mounted]);
+  }, [open, node, scrimRef]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
@@ -76,6 +82,26 @@ const DropdownMenuContent = React.forwardRef<
     // The Menu key's contextmenu can arrive after focus moves into our menu. Keep the browser's menu from opening over it.
     event.preventDefault();
   };
+  if (sheet.phone) {
+    if (!sheet.mounted) return null;
+    const { children, ...rest } = props;
+    return (
+      <DropdownMenuPrimitive.Portal forceMount>
+        <SheetScrim sheet={sheet}><DropdownMenuPrimitive.Overlay {...SHEET_OVERLAY_PROPS} testID={overlayTestID} /></SheetScrim>
+        <DropdownMenuPrimitive.Content
+          {...rest}
+          ref={Platform.OS === 'web' ? setContentRef : ref}
+          forceMount
+          asChild
+          disablePositioningStyle
+          className={cn(className, SHEET_PANEL_CLASS)}
+          {...(Platform.OS === 'web' && { tabIndex: -1 as const, onKeyDown, onContextMenu })}
+        >
+          <SheetPanel sheet={sheet}>{children}</SheetPanel>
+        </DropdownMenuPrimitive.Content>
+      </DropdownMenuPrimitive.Portal>
+    );
+  }
   return (
     <DropdownMenuPrimitive.Portal>
       {overlay ? (
@@ -190,6 +216,13 @@ const DropdownMenuLabel = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Label>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Label> & { inset?: boolean }
 >(function DropdownMenuLabel({ className, inset, ...props }, ref) {
+  if (React.useContext(SheetContext)) {
+    return (
+      <View className={cn(className, SHEET_LABEL_ROW_CLASS, inset && 'pl-8')}>
+        <DropdownMenuPrimitive.Label ref={ref} className={SHEET_CAPTION_CLASS} {...props} />
+      </View>
+    );
+  }
   return (
     <DropdownMenuPrimitive.Label
       ref={ref}
@@ -204,8 +237,9 @@ const DropdownMenuSeparator = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Separator>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Separator>
 >(function DropdownMenuSeparator({ className, ...props }, ref) {
+  const base = React.useContext(SheetContext) ? SHEET_SEPARATOR_CLASS : '-mx-1.5 my-1 h-px bg-border';
   return (
-    <DropdownMenuPrimitive.Separator ref={ref} className={cn('-mx-1.5 my-1 h-px bg-border', className)} {...props} />
+    <DropdownMenuPrimitive.Separator ref={ref} className={cn(base, className)} {...props} />
   );
 });
 DropdownMenuSeparator.displayName = 'DropdownMenuSeparator';
@@ -217,7 +251,7 @@ const SubFocusContext = React.createContext<{
   mousePress: React.MutableRefObject<boolean>;
 } | null>(null);
 
-function DropdownMenuSub(props: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
+function AnchoredSub(props: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
   const trigger = React.useRef<HTMLElement | null>(null);
   const content = React.useRef<HTMLElement | null>(null);
   const focusFirst = React.useRef(false);
@@ -238,6 +272,11 @@ function DropdownMenuSub(props: React.ComponentProps<typeof DropdownMenuPrimitiv
     </SubFocusContext.Provider>
   );
 }
+
+// v2 lays a sub menu flat in a phone's sheet: its trigger becomes a caption and its rows follow.
+function DropdownMenuSub(props: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
+  return React.useContext(SheetContext) ? <>{props.children}</> : <AnchoredSub {...props} />;
+}
 DropdownMenuSub.displayName = 'DropdownMenuSub';
 
 function firstItem(menu: HTMLElement): HTMLElement | undefined {
@@ -246,10 +285,10 @@ function firstItem(menu: HTMLElement): HTMLElement | undefined {
 }
 
 // ArrowRight opens a sub menu into its first item and ArrowLeft closes it back to its trigger, the WAI-ARIA menu pattern v2's Radix menu follows.
-const DropdownMenuSubTrigger = React.forwardRef<
-  React.ComponentRef<typeof DropdownMenuPrimitive.SubTrigger>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubTrigger> & { inset?: boolean }
->(function DropdownMenuSubTrigger({ className, inset, children, ...props }, ref) {
+type SubTriggerProps = React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubTrigger> & { inset?: boolean };
+const AnchoredSubTrigger = React.forwardRef<
+  React.ComponentRef<typeof DropdownMenuPrimitive.SubTrigger>, SubTriggerProps
+>(function AnchoredSubTrigger({ className, inset, children, ...props }, ref) {
   const { trigger, content, focusFirst, mousePress } = React.useContext(SubFocusContext)!;
   const { open, onOpenChange } = DropdownMenuPrimitive.useSubContext();
   const hover = useSubMenuHover({ trigger, content, open, onOpenChange, disabled: !!props.disabled, mousePress });
@@ -314,12 +353,28 @@ const DropdownMenuSubTrigger = React.forwardRef<
     </TextClassContext.Provider>
   );
 });
+
+const RESTING = { pressed: false, hovered: false, focused: false } as PressableStateCallbackType;
+
+const DropdownMenuSubTrigger = React.forwardRef<
+  React.ComponentRef<typeof DropdownMenuPrimitive.SubTrigger>, SubTriggerProps
+>(function DropdownMenuSubTrigger(props, ref) {
+  if (!React.useContext(SheetContext)) return <AnchoredSubTrigger ref={ref} {...props} />;
+  const { children, className, inset, testID } = props;
+  return (
+    <TextClassContext.Provider value={SHEET_CAPTION_CLASS}>
+      <View ref={ref} testID={testID} className={cn(className, 'h-9 flex-row items-center gap-2 px-2', inset && 'pl-8')}>
+        {typeof children === 'function' ? children(RESTING) : children}
+      </View>
+    </TextClassContext.Provider>
+  );
+});
 DropdownMenuSubTrigger.displayName = 'DropdownMenuSubTrigger';
 
-const DropdownMenuSubContent = React.forwardRef<
-  React.ComponentRef<typeof DropdownMenuPrimitive.SubContent>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>
->(function DropdownMenuSubContent({ className, ...props }, ref) {
+type SubContentProps = React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>;
+const AnchoredSubContent = React.forwardRef<
+  React.ComponentRef<typeof DropdownMenuPrimitive.SubContent>, SubContentProps
+>(function AnchoredSubContent({ className, ...props }, ref) {
   const { trigger, content, focusFirst } = React.useContext(SubFocusContext)!;
   const { open, onOpenChange } = DropdownMenuPrimitive.useSubContext();
   const setContentRef = React.useCallback((node: View | null) => {
@@ -365,6 +420,13 @@ const DropdownMenuSubContent = React.forwardRef<
       {...(Platform.OS === 'web' && { onKeyDown })}
     />
   );
+});
+
+const DropdownMenuSubContent = React.forwardRef<
+  React.ComponentRef<typeof DropdownMenuPrimitive.SubContent>, SubContentProps
+>(function DropdownMenuSubContent(props, ref) {
+  if (!React.useContext(SheetContext)) return <AnchoredSubContent ref={ref} {...props} />;
+  return <View ref={ref} testID={props.testID} className={props.className}>{props.children}</View>;
 });
 DropdownMenuSubContent.displayName = 'DropdownMenuSubContent';
 

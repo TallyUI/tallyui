@@ -72,6 +72,7 @@ export function useRelativePosition({
     contentLayout,
     dimensions.width,
     dimensions.height,
+    disablePositioningStyle,
   ]);
 }
 

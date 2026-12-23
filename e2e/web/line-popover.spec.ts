@@ -111,6 +111,52 @@ test.describe('Line price keypad over the till', () => {
 
 test.describe('Line quantity keypad, commit="close"', () => {
   const SUBPIXEL = 1;
+
+  test.describe('from the keyboard', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/pos/sale-charges?editor=popover&commit=close');
+      await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+      await page.getByTestId('quantity-popover-trigger').focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('quantity-popover')).toBeVisible();
+      // The panel itself has the focus, not a key in it.
+      await expect(page.getByTestId('quantity-popover-panel').locator(':scope > *')).toBeFocused();
+    });
+
+    test('E1: a typed number and Enter is Done, and the keypad stays closed', async ({ page }) => {
+      await page.keyboard.type('5');
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('quantity-popover')).toHaveCount(0);
+      await expect(page.getByTestId('quantity-popover-trigger-value')).toHaveText('5');
+      await expect(page.getByTestId('quantity-popover-trigger')).toBeFocused();
+      await page.waitForTimeout(300);
+      await expect(page.getByTestId('quantity-popover')).toHaveCount(0);
+      await expect(page.getByTestId('quantity-popover-trigger-value')).toHaveText('5');
+    });
+
+    test('E2: Tab to + and Enter adds one, and the keypad stays open', async ({ page }) => {
+      // At 1 the first key is Remove, the second +.
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      await expect(page.getByTestId('quantity-popover-step-up')).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('quantity-popover-qty-value')).toHaveText('2');
+      await expect(page.getByTestId('quantity-popover-trigger-value')).toHaveText('2');
+      await page.waitForTimeout(300);
+      await expect(page.getByTestId('quantity-popover')).toBeVisible();
+      await expect(page.getByTestId('quantity-popover-qty-value')).toHaveText('2');
+    });
+
+    test('E3: a typed number and Shift+Tab out of the keypad writes it and closes', async ({ page }) => {
+      await page.keyboard.type('5');
+      await page.keyboard.press('Shift+Tab');
+      await expect(page.getByTestId('quantity-popover')).toHaveCount(0);
+      await expect(page.getByTestId('quantity-popover-trigger-value')).toHaveText('5');
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+    });
+  });
+
   test("an edge cell's keyboard focus ring is drawn inside the compact panel", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/pos/sale-charges?editor=popover&commit=close');

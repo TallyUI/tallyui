@@ -1,6 +1,3 @@
-/** The product edit sheet (ADR-095 d9): v2's product edit modal as a right-hand sheet. Each row saves on its own
- * explicit Save through `edit.commit`, one field per call; the sheet itself writes nothing. Rows, verbs and re-reads
- * follow OrderEditForm (ADR-100): each row keeps `{ seen, base, draft }`, and a dirty draft survives a re-read. */
 import { useEffect, useRef, useState, type Dispatch, type JSX, type ReactNode, type SetStateAction } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import type { ProductEditField, ProductEditSnapshot, ProductTraits, TraitContext } from '@tallyui/core';
@@ -8,6 +5,7 @@ import type { ProductEditCell, ProductEditController, ProductEditNotice } from '
 import { useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { useIsPhone } from '../lib/use-is-phone';
+import type { JsonTreeProps } from '../record/json-tree';
 import { RecordTabs } from '../record/record-tabs';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -20,8 +18,12 @@ import { Text } from '../ui/text';
 import { EditablePriceCell, EditableStockCell, noticeFor, productEditNoticeText } from './products-screen-edit-cells';
 
 export interface ProductEditSheetProps {
-  /** The stored product or variant document. The JSON tab shows it, and read-only rows read it through `traits`. */
+  /** The product or variant document. Read-only rows read it through `traits`. The JSON tab shows it by default. */
   doc: unknown;
+  /** What the JSON tab shows, such as a variant's own record. Defaults to `doc`. */
+  json?: unknown;
+  /** Copies text to the host's clipboard. Omit to hide the JSON tab's copy buttons. */
+  copyText?: JsonTreeProps['copyText'];
   /** From `useProductEdit` in `@tallyui/pos`. The sheet edits `edit.targetOf(doc)`; `null` makes every row read-only. */
   edit: ProductEditController;
   traits: ProductTraits;
@@ -87,8 +89,17 @@ function Verb({ id, label, disabled, busy, onPress }: { id: string; label: strin
   </Button>;
 }
 
-export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, taxClasses, footer,
-  readOnlyVariant, readOnlyStatus, testID = 'product-edit-sheet' }: ProductEditSheetProps): JSX.Element {
+/** The product edit sheet (ADR-095 d9): v2's product edit modal as a right-hand sheet. Each row saves on its own
+ * explicit Save through `edit.commit`, one field per call; the sheet itself writes nothing. Rows, verbs and re-reads
+ * follow OrderEditForm (ADR-100): each row keeps `{ seen, base, draft }`, and a dirty draft survives a re-read. */
+export function ProductEditSheet(props: ProductEditSheetProps): JSX.Element {
+  // A draft belongs to one target, so remount the sheet when its product or variant changes.
+  const target = props.edit.targetOf(props.doc);
+  return <TargetSheet key={target ? JSON.stringify([target.productId, target.variantId]) : 'no-target'} {...props} />;
+}
+
+function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, taxClasses, footer,
+  readOnlyVariant, readOnlyStatus, json = doc, copyText, testID = 'product-edit-sheet' }: ProductEditSheetProps): JSX.Element {
   const t = useT();
   const phone = useIsPhone();
   const target = edit.targetOf(doc);
@@ -388,7 +399,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
         ? <Notice key={item.field + (item.key ?? '')} tone="bad" testID={id('read-notice')} className="mx-4" title={productEditNoticeText(t, item, describe(item.key))}
           actions={index === topNotices.length - 1 ? [{ label: t('product_edit.read_again'), testID: id('read-again'), primary: true, onPress: () => edit.open(target, 'name') }] : undefined} />
         : dismissibleNotice(item, 'mx-4'))}
-      <RecordTabs testID={id('tabs')} json={doc} tabs={[{
+      <RecordTabs testID={id('tabs')} json={json} copyText={copyText} tabs={[{
         value: 'edit', label: t('common.edit'),
         content: <ScrollView className="flex-1" contentContainerClassName="px-4 pb-6">{rows}</ScrollView>,
       }]} />
