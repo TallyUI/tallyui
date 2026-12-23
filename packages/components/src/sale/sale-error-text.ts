@@ -12,7 +12,7 @@ import {
   RESTART_PAYMENT_UNCHECKED, RESTART_LEG_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, RESTART_REVERSAL_NOT_RECORDED, RESTART_LOOKUP_FIRST, SERVER_AMOUNT_OVER, RESTART_AMOUNT_NOT_RECORDED, RESTART_CHECK_PAYMENT,
   ACTIVE_SALE_HAS_PAYMENT, ADDRESS_ZONE_UNKNOWN, AFTER_CLOSE_PAYMENTS_CHANGED, COUPONS_NEED_CONNECTION, COUPONS_UNSUPPORTED, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PART_QUANTITY_COUPONS,
   REOPENED_NOT_LOADED, REOPEN_TAX_IDS_DROPPED, SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY, STORE_ORDER_OPEN_HERE, TAX_EXEMPT_REOPEN_REFUSED, TAX_IDS_INVALID, UPDATE_UNSENDABLE_MESSAGE,
-  discardLegNotRefundable, overpaidNotRefundable, overpaidOnReader, overpaidSessionClosed, overpaidCaptured, overpaidNewPayment,
+  discardLegNotRefundable, overpaidNotRefundable, overpaidOnReader, overpaidSessionClosed, overpaidCaptured, overpaidNewPayment, parkedTotalChanged,
 } from '@tallyui/pos';
 import type { useT } from '../i18n';
 import { NUMBER_TOO_LARGE } from './entry-limits';
@@ -135,6 +135,8 @@ const LEG_TAIL = REOPEN_LEG_NOT_REFUNDABLE.slice('This payment method'.length);
 /** The discard pay-back's no-label leg refusal (`discardLegNotRefundable()`), and the text after its default label. */
 const DISCARD_LEG_NOT_REFUNDABLE = discardLegNotRefundable();
 const DISCARD_TAIL = DISCARD_LEG_NOT_REFUNDABLE.slice('This payment method'.length);
+/** The fixed text of `parkedTotalChanged`: before, between and after its two amounts. */
+const [TOTAL_HEAD, TOTAL_MIDDLE, TOTAL_TAIL] = parkedTotalChanged('\0', '\0').split('\0');
 
 /** The overpaid refusals (#3215) around their amount and method: each starts with OVERPAID_HEAD and the amount. */
 const SLOT = '{}';
@@ -165,5 +167,10 @@ export function saleErrorText(t: ReturnType<typeof useT>, error: string): string
   if (error === DISCARD_LEG_NOT_REFUNDABLE) return t('pos_sale.discard_leg_not_refundable');
   if (error.endsWith(LEG_TAIL)) return t('pos_sale.reopen_leg_not_refundable_method', { method: error.slice(0, -LEG_TAIL.length) });
   if (error.endsWith(DISCARD_TAIL)) return t('pos_sale.discard_leg_not_refundable_method', { method: error.slice(0, -DISCARD_TAIL.length) });
+  // Behind another message the sentence does not start the text, so the whole shows as given.
+  if (error.startsWith(TOTAL_HEAD) && error.endsWith(TOTAL_TAIL)) {
+    const [from, to] = error.slice(TOTAL_HEAD.length, -TOTAL_TAIL.length).split(TOTAL_MIDDLE);
+    if (to !== undefined) return t('pos_sale.parked_total_changed', { from, to });
+  }
   return overpaidText(t, error) ?? error;
 }

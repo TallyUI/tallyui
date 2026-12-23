@@ -370,7 +370,7 @@ describe('useSale autosave without a payment', () => {
     await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
     vi.spyOn(discountCodes, 'find').mockResolvedValue({ refusal: COUPONS_NEED_CONNECTION, transient: true });
     act(() => { result.current.removeTender(payments[0].id); });
-    await waitFor(() => expect(result.current.error).toBe(COUPONS_NEED_CONNECTION));
+    await waitFor(() => expect(result.current.error).toBe(`${COUPONS_NEED_CONNECTION}. The total of this sale was €9.00 when it was parked. It is now €10.00.`));
     expect(result.current.order.coupons).toBeUndefined();
     await waitFor(async () => {
       const saved = JSON.parse(await data(id));

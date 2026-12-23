@@ -5,8 +5,8 @@ import { RxDBDevModePlugin } from 'rxdb/plugins/dev-mode';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderManager } from './order-manager';
-import { createOrderBuilder } from './order-builder';
-import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_DISCARDED, stampDiscarded, writeOrderDraft } from './order-drafts';
+import { couponPricingBasis, createOrderBuilder } from './order-builder';
+import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { ProductTraits } from '@tallyui/core';
 import type { TaxContext } from '../tax/types';
 import type { DisplayTotals } from './types';
@@ -122,6 +122,75 @@ describe('OrderManager', () => {
     const resumed = (await mgr.resumeOrder(parked.id)).getSnapshot();
     expect(resumed).toMatchObject({ taxMinor: 200, totalMinor: 2200, paidMinor: 500 });
     expect(resumed.lineItems[0].taxLines[0].ratePpm).toBe(100000);
+  });
+
+  /** Parks a paid sale of 10.00 with a fee of 10.00 while prices are without tax; `lockedMinor` of it, when given, was paid in the store. */
+  async function parkPaid(coupon = false, lockedMinor = 0) {
+    const at = (pricesIncludeTax: boolean): TaxContext => ({ pricesIncludeTax, getTaxRatePpm: () => 190000 });
+    const parking = createOrderManager({ currency: 'EUR', taxContext: at(false), draftsCollection: db.pos_drafts });
+    const builder = await firstValueFrom(parking.activeOrder$);
+    const lineId = builder.addLine({ productId: 'p1', name: 'Tea', unitPrice: { amount: 1000, currency: 'EUR' } });
+    builder.addFee({ name: 'Bag', amountMinor: 1000, taxStatus: 'taxable' });
+    if (coupon) builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
+      priced: new Map([['save', { couponId: 'c1', lines: [{ lineId, amountMinor: 100 }] }]]) });
+    if (lockedMinor) builder.addPayment({ method: 'external', reference: 'Cash', storePaymentId: 's1', locked: true, amountMinor: lockedMinor });
+    const { balanceDueMinor } = builder.getSnapshot();
+    if (balanceDueMinor > 0) builder.addPayment({ method: 'cash', amountMinor: balanceDueMinor });
+    const parked = builder.getSnapshot();
+    await parking.parkCurrentOrder();
+    return { at, parked };
+  }
+
+  it('T23: resumeOrder rejects a paid sale whose total would move, and keeps the draft and the active order (#3203)', async () => {
+    const { at, parked } = await parkPaid();
+    expect(parked).toMatchObject({ totalMinor: 2380, taxMinor: 380 });
+    const before = (await db.pos_drafts.findOne(parked.id).exec()).toJSON();
+    const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
+    const active = await firstValueFrom(mgr.activeOrder$);
+    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED);
+    expect((await db.pos_drafts.findOne(parked.id).exec()).toJSON()).toEqual(before);
+    expect(await firstValueFrom(mgr.activeOrder$)).toBe(active);
+    expect(active.getSnapshot()).toMatchObject({ lineItems: [], payments: [], totalMinor: 0 });
+  });
+
+  it('T23: resumeOrder rejects with the same text when the figures do not add up at all (#3203)', async () => {
+    const { at, parked } = await parkPaid(true);
+    const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
+    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED);
+    expect(await db.pos_drafts.findOne(parked.id).exec()).not.toBeNull();
+  });
+
+  it('L19: resumeOrder opens a sale only the store took money for at the total of today; its summary has the parked total (#3203)', async () => {
+    const { at, parked } = await parkPaid(false, 2380);
+    expect(parked.payments).toMatchObject([{ locked: true, amountMinor: 2380 }]);
+    const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
+    expect(await firstValueFrom(mgr.parkedOrders$)).toMatchObject([{ id: parked.id, totalMinor: 2380 }]);
+    const resumed = await mgr.resumeOrder(parked.id);
+    expect(resumed.getSnapshot()).toMatchObject({ id: parked.id, totalMinor: 2190, taxMinor: 350, paidMinor: 2380 });
+    expect(resumed.getSnapshot().payments).toEqual(parked.payments);
+    expect(await firstValueFrom(mgr.activeOrder$)).toBe(resumed);
+    expect(await db.pos_drafts.findOne(parked.id).exec()).toBeNull();
+  });
+
+  it('L19: resumeOrder rejects it once a till payment is beside the locked one, the draft kept (#3203)', async () => {
+    const { at, parked } = await parkPaid(false, 500);
+    expect(parked.payments).toMatchObject([{ locked: true, amountMinor: 500 }, { method: 'cash', amountMinor: 1880 }]);
+    const before = (await db.pos_drafts.findOne(parked.id).exec()).toJSON();
+    const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
+    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED);
+    expect((await db.pos_drafts.findOne(parked.id).exec()).toJSON()).toEqual(before);
+  });
+
+  it('T24: resumeOrder keeps the coupon and the figures of a paid sale under the settings it was parked under (#3203)', async () => {
+    const { at, parked } = await parkPaid(true);
+    expect(parked).toMatchObject({ totalMinor: 2261, taxMinor: 361, balanceDueMinor: 0 });
+    const mgr = createOrderManager({ currency: 'EUR', taxContext: at(false), draftsCollection: db.pos_drafts });
+    const resumed = (await mgr.resumeOrder(parked.id)).getSnapshot();
+    expect(resumed.coupons).toEqual(parked.coupons);
+    expect(resumed.couponPricesStale).toBeUndefined();
+    expect(resumed).toMatchObject({ totalMinor: 2261, taxMinor: 361, paidMinor: 2261, balanceDueMinor: 0 });
+    expect(resumed.display.coupons).toEqual(parked.display.coupons);
+    expect(await db.pos_drafts.findOne(parked.id).exec()).toBeNull();
   });
 
   it('preserves two lines, their taxes, discounts and payments through JSON park/resume', async () => {

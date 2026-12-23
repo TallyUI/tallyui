@@ -5043,6 +5043,7 @@ interface OrderCreatePayload {
       them: (d3c)'s sale re-applies the codes with fresh coupon data, so an expired or changed coupon is refused
       then, not replayed from the draft.
       - **Amended 2026-11-19 (Front desk):** a draft with a live or captured leg keeps its parked coupon amounts on resume, as it keeps its parked prices; no re-price until the legs are voided, after which the normal automatic re-price applies. A reopened draft whose legs are all locked re-prices on resume as before.
+      - **Amended 2026-12-23 (Front desk, #3203):** one rule for the money on a parked sale. A sale that holds money the till took or has in motion (a leg that is not locked and is captured, pending or authorized) opens with the total and the tax it was parked with, or not at all: `resume` and `OrderManager.resumeOrder` refuse with `PARKED_SALE_SETTINGS_CHANGED` and the draft stays parked. This covers coupons carried by a reopened refused order and an exemption the store no longer offers. The exception of 2026-11-19 stands: a reopened store order whose payments are all locked by the store re-prices on resume and finishes as refund due or rest to pay. One till payment on it ends the exception. When the total of such a sale moved, the cashier is told the old and the new total (`parkedTotalChanged`) before paying. A move of the tax alone is not told. *Added 2026-12-23 (Front desk, #3222):* the same is told when the hold ends. The parked rates are held while a payment from the parked sale is captured or in motion; when the last one ends and the total moves, the cashier is told the old and the new total, in the same sentence. Products keep their parked price then, while fees and shipping take today's rate. Product lines keep their parked rate too, except under WooCommerce granularity, where they take today's. While a coupon cannot be priced again yet, the total on screen is told, and the total after pricing is told when it is priced.
       - **Amended 2026-11-22 (Front desk):** the draft's lines keep their parked tax rates, under every granularity (fees and shipping: row 497).
       - Built 2026-11-22 (row 497): `restoreOrderDraft` holds the parked tax lines of Woo lines, and of fees and shipping in every granularity, and the hold ends when no parked leg is still captured or in motion: the next build then re-derives today's rates. A fresh Woo coupon replay (`woocommerceCouponReplay`) over a held line keeps the line's parked rate (pinned under exclusive prices); the coupon's own figures, its tax split under inclusive prices included, are a separate row.
       - Built 2026-11-22 (row 498): a Woo coupon replayed over a held line re-prices at that line's parked rates (rates keyed per line in woocommerceCouponReplay), so in an inclusive store the total, and in every store the coupon's discount tax, hold under taken money. Row 497's H8 covers an exclusive store only; before this row an inclusive store's replay moved a captured 990 total to 999 (a 10% line resumed under 20%), so the line above was not proven for inclusive stores until R1.
@@ -5321,12 +5322,16 @@ interface OrderCreatePayload {
           copy holds only reopened payments, which that order holds, the copy and its draft are cleared
           (`SALE_FINISHED_ELSEWHERE`). When a payment was taken on the copy, nothing changes
           (`SALE_FINISHED_ELSEWHERE_PAID`), so the cashier can give it back. `resume` clears a copy of the first kind and
-          opens one of the second. A failed read finalizes nothing.
+          opens one of the second, with the sentence `complete()` would give. A failed read finalizes nothing.
           A payment taken on the copy is the copy's own when that order does not hold it: a server payment is matched by
-          its id, any other by its method and `takenAt`. When the till cannot give an own payment back, the sentence is
-          `SALE_FINISHED_ELSEWHERE_READER`: park the sale and ask a manager. The start-up scan keeps a draft with an own
-          payment, and `countEachSaleOnce` counts a copy's payments that no stored order holds, so each payment is in the
-          drawer and on the Z once. `cancelReopenedHold` and `releaseReopenedHold` ask for the finished order before they
+          its id, any other by its method and `takenAt`. A pre-filled payment has no time on the copy. While the app runs,
+          `complete()` remembers which cart payment each payment of the order was made from, and that alone decides. For
+          an order it does not know, after an app restart or from another till, the payment is matched one for one by
+          method and amount, never with a card reader payment. A payment without a time does not keep a draft at start-up
+          and is in no register figure until its order is stored. When the till cannot give an own payment back, the
+          sentence is `SALE_FINISHED_ELSEWHERE_READER`: park the sale and ask a manager. The start-up scan keeps a
+          reopened sale's draft with an own payment that has a time or is a server payment, and `countEachSaleOnce` counts
+          such a payment while no stored order holds it, so it is in the drawer and on the Z once. `cancelReopenedHold` and `releaseReopenedHold` ask for the finished order before they
           send anything.
           Still open: the other order's insert has not ended when the copy asks; an `OrderManager`, or a `useSale` without
           `orders`; and a draft from before the `reopened` mark.
