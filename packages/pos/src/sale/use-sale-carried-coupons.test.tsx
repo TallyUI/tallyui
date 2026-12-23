@@ -168,6 +168,47 @@ describe('useSale carried coupons', () => {
     expect(figures(result.current.order)).toEqual(figures(saved));
   });
 
+  // The review of #3187: parked while prices were without tax; the TaxProvider's prices include it, which moves the fee's tax.
+  function feeDraft(paidMinor: number): Order {
+    const builder = createOrderBuilder({ currency, taxContext: createTaxContext({ ...taxProps, pricesIncludeTax: false }) });
+    const line = builder.addLine({ productId: 'p1', variantId: 'v1', name: 'Tea', taxClass: 'standard', unitPrice: { amount: 1000, currency } });
+    builder.addFee({ name: 'Bag', amountMinor: 1000 });
+    builder.setCoupons([code], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
+      priced: new Map([[code, { couponId: 'promo_1', lines: [{ lineId: line, amountMinor: 100 }] }]]) });
+    builder.addPayment({ method: 'cash', status: 'captured', amountMinor: paidMinor });
+    expect(builder.getSnapshot().totalMinor).toBe(2261);
+    return builder.getSnapshot();
+  }
+
+  it('P1: a part-paid carried sale resumed under a changed price setting refuses the next payment', async () => {
+    const { result } = await resume(feeDraft(500));
+    expect(result.current.order.totalMinor).toBe(2071);
+    expect(result.current.order.couponPricesStale).toBe(true);
+    await act(async () => { await result.current.startTender('cash'); });
+    expect(result.current.error).toBe(COUPON_CARRY_STALE);
+    expect(result.current.stage).toEqual({ kind: 'cart' });
+  });
+
+  it('P2: a paid carried sale resumed under a changed price setting is refused and stores no payment', async () => {
+    const { result, onSaleCompleted } = await resume(feeDraft(2261));
+    await act(async () => { await result.current.complete(); });
+    expect(result.current.error).toBe(COUPON_CARRY_STALE);
+    expect(onSaleCompleted).not.toHaveBeenCalled();
+    expect(await db.pos_orders.find().exec()).toHaveLength(0);
+    expect(result.current.order.payments.map((payment) => payment.amountMinor)).toEqual([2261]);
+  });
+
+  it('P2: the same sale under the unchanged setting completes and stores what was captured', async () => {
+    const { result } = await resume(feeDraft(2261), {
+      taxContextFor: () => ({ taxContext: createTaxContext({ ...taxProps, pricesIncludeTax: false }),
+        location: { taxBasedOn: 'base', addressUsed: 'base', location: { country: 'DE', state: '', city: '', postcode: '' } } }),
+    });
+    await act(async () => { await result.current.complete(); });
+    expect(result.current.error).toBeNull();
+    const stored = (await db.pos_orders.find().exec())[0].toJSON() as PosOrder;
+    expect([stored.totalMinor, ...stored.payments.map((payment) => payment.amountMinor)]).toEqual([2261, 2261]);
+  });
+
   it('retax keeps carried coupons and marks them stale even when the new context has the same rates', async () => {
     const nextTax = createTaxContext(taxProps);
     const { result, saved, find, price } = await resume(draft(), {

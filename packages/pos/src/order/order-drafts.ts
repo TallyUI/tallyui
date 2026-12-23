@@ -320,7 +320,8 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       ...(line.virtual ? { virtual: line.virtual } : {}),
       ...(line.downloadable ? { downloadable: line.downloadable } : {}),
       taxStatus: line.taxStatus,
-      ...(onParkedRates(line) ? {} : { taxClass: line.taxClass }),
+      // A custom line keeps its class beside its parked rates: the store reads a missing one as the standard class.
+      ...(onParkedRates(line) && !line.custom ? {} : { taxClass: line.taxClass }),
       variantId: line.variantId,
       ...(line.stockPoolId !== undefined ? { stockPoolId: line.stockPoolId } : {}),
       ...(line.unavailable !== undefined ? { unavailable: line.unavailable } : {}),
@@ -364,12 +365,15 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
   // Coupons are re-applied by the sale with fresh coupon data (ADR-077 d3), except carried coupons and keepCoupons below.
   if (saved.coupons?.some((c) => c.carried) && !saved.coupons.every((c) => c.carried)) throw new Error('restoreOrderDraft: a draft cannot mix carried and redeemable coupons');
   if (saved.coupons?.length && saved.coupons.every((coupon) => coupon.carried)) {
-    // A line on its parked rates is rebuilt without its class or a mapped rate code: that is the restore's doing, not a
-    // change to the sale, so the basis reads those two fields from the rebuilt line (#3184). Not under another rounding
-    // strategy than the parked one: that can move the total, so such a sale is still refused.
-    const sameRounding = JSON.stringify(saved.taxRounding ?? DEFAULT_TAX_ROUNDING) === JSON.stringify(taxContext.rounding ?? DEFAULT_TAX_ROUNDING);
+    // A line on its parked rates is rebuilt without its class (a custom line keeps it) or a mapped rate code: that is the
+    // restore's doing, not a change to the sale, so the basis reads those two fields from the rebuilt line (#3184).
+    // The store's price mode or rounding strategy changed since the park: that can move the total, so a sale with a class
+    // on such a line is marked stale here (basis '' never matches), and any other sale is compared exactly as it was saved.
+    const sameSettings = saved.pricesIncludeTax === taxContext.pricesIncludeTax
+      && JSON.stringify(saved.taxRounding ?? DEFAULT_TAX_ROUNDING) === JSON.stringify(taxContext.rounding ?? DEFAULT_TAX_ROUNDING);
+    const staleBySettings = !sameSettings && saved.lineItems.some((li) => onParkedRates(li) && li.taxClass !== undefined);
     const rebuilt = new Map(builder.getSnapshot().lineItems.map((li) => [li.id, li]));
-    const basis = couponPricingBasis({ ...saved, lineItems: saved.lineItems.map((li) => sameRounding && onParkedRates(li)
+    const basis = staleBySettings ? '' : couponPricingBasis({ ...saved, lineItems: saved.lineItems.map((li) => sameSettings && onParkedRates(li)
       ? { ...li, taxClass: rebuilt.get(li.id)!.taxClass, taxLines: rebuilt.get(li.id)!.taxLines } : li) });
     builder.setCoupons(saved.coupons.map((c) => c.code), { kind: 'store-priced', carried: true,
       priced: new Map(saved.coupons.map((c) => [c.code, { couponId: c.couponId,

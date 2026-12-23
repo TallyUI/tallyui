@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { toOrderCreateEnvelope } from '../pos-order/command';
 import { finalizeOrder } from '../pos-order/finalize';
 import { capturedMinor } from '../tender/payment-legs';
 import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
@@ -227,5 +228,117 @@ describe('carried coupon drafts with a named tax class (#3184)', () => {
     const saved = parked(net(190000, { rounding: DEFAULT_TAX_ROUNDING }), 'part');
     const restored = restore(saved, net(190000, { rounding: { granularity: 'per_order', mode: 'half_up' } })).getSnapshot();
     expect(restored.couponPricesStale).toBe(true);
+  });
+
+  // The review of #3187: a fee or shipping charge without its own mode is read in the store's mode of today, so a changed
+  // price setting moves the total; and a custom line keeps the class the store needs.
+  describe('a changed price setting, and the class of a custom line (#3187)', () => {
+    const at = (pricesIncludeTax: boolean, extra: Partial<TaxContext> = {}): TaxContext => ({ pricesIncludeTax,
+      getTaxRatePpm: (taxClass) => taxClass === 'reduced' ? 70000 : 190000, ...extra });
+    const perLine = { granularity: 'per_line_items', mode: 'half_away_from_zero' } as const;
+    const tea: Line = { productId: 'p1', variantId: 'v1', name: 'Tea' };
+    const classed: Line = { ...tea, taxClass: 'standard' };
+    const repair: Line = { productId: 'custom', custom: true, name: 'Repair', taxClass: 'reduced' };
+    const given: Line = { ...repair, taxRates: [{ ratePpm: 70000 }] };
+    type Sale = { lines: Line[]; charge?: 'fee' | 'shipping'; paid?: 'part' | 'all'; exempt?: true };
+
+    /** Lines of 10.00, a coupon of 1.00 carried off the first, and a charge of 10.00 without its own mode; never parked. */
+    function neverParked(context: TaxContext, { lines, charge, paid = 'part', exempt }: Sale): Order {
+      const builder = createOrderBuilder({ currency, taxContext: context });
+      const [first] = lines.map((line) => builder.addLine({ productId: 'p1', name: 'Tea', unitPrice: { amount: 1000, currency }, ...line }));
+      if (charge === 'fee') builder.addFee({ name: 'Bag', amountMinor: 1000 });
+      if (charge === 'shipping') builder.addShipping({ name: 'Post', amountMinor: 1000 });
+      builder.setCoupons([code], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
+        priced: new Map([[code, { couponId: 'promo_1', lines: [{ lineId: first, amountMinor: 100 }] }]]) });
+      if (exempt) builder.setTaxExempt(true);
+      builder.addPayment({ method: 'cash', status: 'captured', amountMinor: paid === 'all' ? builder.getSnapshot().totalMinor : 500 });
+      expect(builder.getSnapshot().couponPricesStale).toBeUndefined();
+      return builder.getSnapshot();
+    }
+    const park = (order: Order) => JSON.parse(JSON.stringify(order)) as Order;
+
+    it.each([
+      ['P1: a class line and a fee, prices now with tax', false, { lines: [classed], charge: 'fee' }, 2261, 2071],
+      ['P2: the same, fully paid', false, { lines: [classed], charge: 'fee', paid: 'all' }, 2261, 2071],
+      ['P3: a class line and a fee, prices now without tax', true, { lines: [classed], charge: 'fee' }, 1900, 2090],
+      ['P4: a class line and shipping, prices now with tax', false, { lines: [classed], charge: 'shipping' }, 2261, 2071],
+      ['P7: a custom class line with given rates and a fee', false, { lines: [given], charge: 'fee' }, 2153, 1963],
+      ['P10: a line without a class, a custom class line and a fee', false, { lines: [tea, given], charge: 'fee' }, 3331, 3141],
+    ] satisfies [string, boolean, Sale, number, number][])('%s: the total moves, so it is stale and finalize refuses it', (_name, before, sale, parkedTotal, movedTotal) => {
+      const saved = park(neverParked(at(before), sale));
+      const restored = restore(saved, at(!before)).getSnapshot();
+      expect([saved.totalMinor, restored.totalMinor]).toEqual([parkedTotal, movedTotal]);
+      expect(restored.couponPricesStale).toBe(true);
+      expect(() => finalizeOrder(restored, { capabilities: { orderCreate: 12 } })).toThrow("the coupons' prices are out of date");
+    });
+
+    it('P5: a class line and a fee under unchanged settings are not stale', () => {
+      const order = neverParked(at(false), { lines: [classed], charge: 'fee' });
+      const restored = restore(park(order), at(false)).getSnapshot();
+      expect(restored.totalMinor).toBe(2261);
+      expectSame(restored, park(order));
+    });
+
+    it('P6: a sale in which no line has a class is not marked under a changed price setting (#3188)', () => {
+      const saved = park(neverParked(at(false), { lines: [{ ...tea, taxRates: [{ ratePpm: 190000 }] }], charge: 'fee' }));
+      expect(saved.lineItems[0].taxClass).toBeUndefined();
+      expect(restore(saved, at(true)).getSnapshot().couponPricesStale).toBeUndefined();
+    });
+
+    it('P8: a custom class line with given rates and a fee is stale under another rounding strategy', () => {
+      const saved = park(neverParked(at(false, { rounding: DEFAULT_TAX_ROUNDING }), { lines: [given], charge: 'fee' }));
+      expect(restore(saved, at(false, { rounding: perLine })).getSnapshot().couponPricesStale).toBe(true);
+    });
+
+    it('P9: a custom class line with given rates and a fee under unchanged settings are not stale', () => {
+      const order = neverParked(at(false), { lines: [given], charge: 'fee' });
+      const restored = restore(park(order), at(false)).getSnapshot();
+      expect(restored.totalMinor).toBe(order.totalMinor);
+      expectSame(restored, park(order));
+    });
+
+    it('P11: a tax-exempt sale with a class line and a fee is stale under another rounding strategy', () => {
+      const saved = park(neverParked(at(false, { rounding: DEFAULT_TAX_ROUNDING }), { lines: [classed], charge: 'fee', exempt: true }));
+      expect(saved.taxExempt).toBe(true);
+      const restored = restore(saved, at(false, { rounding: perLine })).getSnapshot();
+      expect(restored.taxExempt).toBe(true);
+      expect(restored.couponPricesStale).toBe(true);
+    });
+
+    it('K3: a part-paid untaxed custom line keeps its class and its status', () => {
+      const saved = park(neverParked(at(false), { lines: [{ ...repair, taxStatus: 'none' }] }));
+      const restored = restore(saved, at(false)).getSnapshot();
+      expect(restored.lineItems[0]).toMatchObject({ custom: true, taxClass: 'reduced', taxStatus: 'none' });
+      expect(restored.taxMinor).toBe(0);
+      expectSame(restored, saved);
+    });
+
+    it('K4: a part-paid custom line without a class gets no class, on the line or in the command', () => {
+      const saved = park(neverParked(at(false), { lines: [{ ...repair, taxClass: undefined }] }));
+      const builder = restore(saved, at(false));
+      expect(builder.getSnapshot().lineItems[0].custom).toBe(true);
+      expect(builder.getSnapshot().lineItems[0]).not.toHaveProperty('taxClass');
+      builder.addPayment({ method: 'cash', status: 'captured', amountMinor: builder.getSnapshot().balanceDueMinor });
+      const stored = finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 12 } });
+      expect(toOrderCreateEnvelope(stored, 'device', 1, { maxVersion: 12 }).payload.lines[0].custom).toStrictEqual({ name: 'Repair', taxStatus: 'taxable' });
+    });
+
+    it('K5: a part-paid catalogue class line is rebuilt without its class', () => {
+      const saved = park(neverParked(at(false), { lines: [classed] }));
+      expect(saved.lineItems[0].taxClass).toBe('standard');
+      const restored = restore(saved, at(false)).getSnapshot();
+      expect(restored.lineItems[0]).not.toHaveProperty('taxClass');
+      expectSame(restored, saved);
+    });
+
+    it('K6: a part-paid custom line whose class has another rate now keeps its parked rate, its total and its class', () => {
+      const saved = park(neverParked(at(false), { lines: [repair] }));
+      expect(saved.lineItems[0].taxFromClass).toBe(true);
+      const restored = restore(saved, at(false, { getTaxRatePpm: () => 100000 })).getSnapshot();
+      expect(restored.lineItems[0].taxLines[0].ratePpm).toBe(70000);
+      expect(restored.totalMinor).toBe(963);
+      expect(restored.lineItems[0].taxClass).toBe('reduced');
+      expectSame(restored, saved);
+    });
   });
 });

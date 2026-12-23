@@ -2,4 +2,6 @@
 '@tallyui/pos': patch
 ---
 
-A part-paid or paid sale that the store refused, reopened with its coupon amounts carried, can now be parked, resumed and finished when a product has a named tax class. Before, the till said the sale had changed and refused the rest of the payment.
+A part-paid or paid sale that the store refused, reopened with its coupon amounts carried, can now be parked, resumed and finished when a product or a custom item has a named tax class, as long as the store's tax settings are still the ones it was parked under. Before, the till said the sale had changed and refused the rest of the payment.
+
+A custom item with a tax class now keeps that class when its sale is parked and resumed, so the store is sent the same class as the first time.
