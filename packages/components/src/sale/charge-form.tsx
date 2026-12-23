@@ -11,6 +11,7 @@ import { DialogFooter } from '../ui/dialog';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Switch } from '../ui/switch';
+import { limitPrice } from './entry-limits';
 import { KeyRow } from './key-row';
 import { parsePrice } from './price-form';
 import { saleErrorText } from './sale-error-text';
@@ -132,7 +133,8 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     const number = Number(text.trim().replace(',', '.'));
     // The money amount is read in the store format first, so a COMMA '-1.234,50' is a negative fee too.
     const negative = (percentMode ? number : Number(normalizeMoneyText(text, format).trim().replace(',', '.'))) < 0;
-    const price = percentMode ? (Number.isNaN(number) ? 0 : number) : parsePrice(text, currency, format);
+    const price = percentMode ? (Number.isNaN(number) ? 0 : number)
+      : limitPrice(parsePrice(text, currency, format), text, currency, initial?.amountMinor, format);
     const parsed = kind === 'fee' && negative ? t('pos_cart.fee_amount_negative')
       : kind === 'fee' && price === 0 ? t('pos_cart.discount_amount_invalid') : price;
     // A control that is not shown keeps the edited charge's own value. The new keys go only when they carry a value,

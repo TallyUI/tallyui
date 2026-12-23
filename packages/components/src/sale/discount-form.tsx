@@ -17,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
 import { Text as UIText } from '../ui/text';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
+import { limitPrice } from './entry-limits';
 import { KeyRow } from './key-row';
 import { saleErrorText } from './sale-error-text';
 import { couponRefusalText } from './coupon-refusal-text';
@@ -35,8 +36,8 @@ export function parseDiscount(type: Discount['type'], text: string, currency: st
   const digits = type === 'percentage' ? 2 : minorUnitDigits(currency);
   if ((trimmed.split('.')[1]?.length ?? 0) > digits) return digits ? `Use at most ${digits} decimal places.` : 'Use a whole amount.';
   if (type === 'percentage') return value > 100 ? 'A percentage can be at most 100.' : { type, value };
-  const money = moneyFromDecimalString(trimmed, currency);
-  return money ? { type, value: money.amount } : 'Enter a number.';
+  const amount = limitPrice(moneyFromDecimalString(trimmed, currency)?.amount ?? 'Enter a number.', trimmed, currency);
+  return typeof amount === 'number' ? { type, value: amount } : amount;
 }
 
 /** "10%", or a fixed discount's amount as it actually comes off (amountMinor), never the amount requested. */
