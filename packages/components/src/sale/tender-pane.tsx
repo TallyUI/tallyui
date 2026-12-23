@@ -296,16 +296,30 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const keypadKeys = useRef<{ send: (key: TenderKey) => void; root: { current: unknown } } | null>(null);
   keypadKeys.current = null;
   const paneRoot = useRef<View>(null);
+  // The last key other than Enter was a digit from the physical keyboard.
+  const digitLast = useRef(false);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const inField = (target: EventTarget | null) => target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
+      || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'));
+    // A scan ends in Enter, which would press the focused tile or chip and lift the refusal. In capture: Pressable stops Enter.
+    const onKeyDownCapture = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter') {
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock)$/.test(event.key)) digitLast.current = false;
+        return;
+      }
+      const root = keypadKeys.current?.root.current as Node | null | undefined;
+      if (!digitLast.current || !latest.current.state.entryRefused || !root?.contains(event.target as Node) || inField(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       const live = keypadKeys.current;
       if (!live) return;
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target;
-      if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
-        || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'))) return;
+      if (inField(target)) return;
       const root = live.root.current as Node | null;
       if (!root) return;
       if (!(target instanceof Node) || !root.contains(target)) return;
@@ -318,9 +332,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       else return;
       event.preventDefault();
       live.send(key);
+      digitLast.current = key !== 'backspace' && key !== 'clear';
     };
+    document.addEventListener('keydown', onKeyDownCapture, true);
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDownCapture, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
   const previousRequest = useRef(backRequest);
   useEffect(() => {

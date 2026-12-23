@@ -22,20 +22,20 @@ const methods = [rounded, paymentMethodOf('external'), reader];
 
 let tender: ReturnType<typeof useTender>;
 const beforeTake = vi.fn(() => true);
-function Pane({ drivers }: { drivers: ReturnType<typeof createPaymentDriverRegistry> }) {
+function Pane({ drivers, physicalKeys }: { drivers: ReturnType<typeof createPaymentDriverRegistry>; physicalKeys?: boolean }) {
   tender = useTender(sale, methods);
-  return <Tender sale={sale} methods={methods} tender={tender} drivers={drivers} percentSplit beforeTake={beforeTake} />;
+  return <Tender sale={sale} methods={methods} tender={tender} drivers={drivers} percentSplit beforeTake={beforeTake} physicalKeys={physicalKeys} />;
 }
 
 type Method = 'cash' | 'external' | 'reader';
 /** A sale of `total` opened on `method`, with a card reader connected. */
-async function start(total: number, method: Method = 'cash', units = 1) {
+async function start(total: number, method: Method = 'cash', units = 1, physicalKeys?: boolean) {
   beforeTake.mockClear();
   const driver = createSimulatedDriver({ timing: { connectMs: 0, decisionMs: 0, readWindowMs: 0 } });
   const drivers = createPaymentDriverRegistry();
   drivers.register(driver);
   render(<SaleHarness settings={{ ...pricing, taxRatesPpm: { default: 0 } }} capabilities={{ orderCreate: 12, cashRounding: true }}>
-    {() => <Pane drivers={drivers} />}
+    {() => <Pane drivers={drivers} physicalKeys={physicalKeys} />}
   </SaleHarness>);
   act(() => sale.add(blue, traits));
   act(() => sale.setUnitPrice(sale.order.lineItems[0].id, total / units));
@@ -212,4 +212,166 @@ it.each<Method>(['cash', 'external'])('a picked item on %s is not taken while re
   act(() => tender.picker!.onPick(sale.order.lineItems[0].id, 1));
   tap(SCAN);
   await expectRefused();
+});
+
+describe("the Enter that ends a scan, on the control that has the focus", () => {
+  const focus = (id: string) => act(() => screen.getByTestId(id).focus());
+  /** A pointer press focuses the button first. */
+  const point = (id: string) => { focus(id); press(id); };
+  /** A key goes to what has the focus. The browser turns an Enter nothing prevented into a press of a button; jsdom does not. */
+  const key = (name: string) => {
+    const target = document.activeElement!;
+    const allowed = fireEvent.keyDown(target, { key: name });
+    if (allowed && name === 'Enter') fireEvent.click(target);
+    return allowed;
+  };
+  const type = (keys: string) => [...keys].forEach(key);
+  /** Digits that are refused, then Enter: the refusal stands, and so do the method, the split and the plan. */
+  async function expectEnterDoesNothing(digits = SCAN, enters = 1) {
+    type(digits);
+    expect(message()).toBe(MESSAGE);
+    const before = tender.state;
+    for (let i = 0; i < enters; i++) expect(key('Enter')).toBe(false);
+    expect(tender.state).toEqual(before);
+    await expectRefused();
+  }
+
+  it('the helper presses: without refused digits, Enter on a tile picks it', async () => {
+    await start(4295);
+    focus('tender-method-external');
+    key('Enter');
+    expect(tender.state.methodId).toBe('external');
+  });
+
+  it.each<[string, Method, string]>([
+    ['E1', 'cash', 'tender-method-cash'],
+    ['E1', 'external', 'tender-method-external'],
+    ['E1', 'reader', 'tender-method-reader'],
+    ['E1: another tile', 'cash', 'tender-method-external'],
+    ['E3', 'cash', 'tender-quick-5000'],
+    ['E3', 'external', 'tender-quick-balance'],
+    ['E5', 'cash', 'tender-split-chip'],
+    ['E5', 'external', 'tender-split-chip'],
+    ['E6', 'cash', 'tender-keypad-key-clear'],
+    ['E6', 'external', 'tender-keypad-key-clear'],
+    ['E6', 'cash', 'tender-keypad-key-backspace'],
+    ['E6', 'external', 'tender-keypad-key-backspace'],
+    ['E7', 'cash', 'tender-take'],
+    ['E7', 'external', 'tender-take'],
+    ['E7', 'cash', 'tender-keypad-key-5'],
+    ['E7', 'external', 'tender-keypad-key-5'],
+  ])('%s: on %s, focus on %s', async (_row, method, id) => {
+    await start(4295, method);
+    // Take would record the payment, and another tile would change the method.
+    if (id === 'tender-take' || !id.endsWith(method) && id.startsWith('tender-method-')) focus(id); else point(id);
+    await expectEnterDoesNothing();
+    expect(tender.state.methodId).toBe(method);
+  });
+
+  it.each<Method>(['cash', 'external'])('E2: 10.00 typed, then the %s tile pressed', async (method) => {
+    await start(4295, method);
+    focus(`tender-method-${method}`);
+    type('1000');
+    point(`tender-method-${method}`);
+    expectEntry(1000);
+    await expectEnterDoesNothing();
+  });
+
+  it.each([['E4', SCAN], ['E14', '999']])('%s: the 50 percent chip, then %s', async (_row, digits) => {
+    await start(4295);
+    openPercent();
+    point('tender-percent-50');
+    await expectEnterDoesNothing(digits);
+    expect(tender.state.entryMode).toBe('percent');
+  });
+
+  it('E8: a second Enter (CR and LF) does nothing either, and neither reaches the tile', async () => {
+    await start(4295);
+    point('tender-method-cash');
+    const seen = vi.fn();
+    screen.getByTestId('tender-method-cash').addEventListener('keydown', ({ key: name }) => { if (name === 'Enter') seen(); });
+    await expectEnterDoesNothing(SCAN, 2);
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('E9: Tab to a tile, then Enter picks it', async () => {
+    await start(4295);
+    point('tender-method-external');
+    type(SCAN);
+    key('Tab');
+    focus('tender-method-cash');
+    key('Enter');
+    expect(tender.state.methodId).toBe('cash');
+    expectEntry(4295);
+  });
+
+  it.each([' ', 'ArrowRight'])('E10: after the key "%s", Enter on a chip sets its amount', async (other) => {
+    await start(4295);
+    focus('tender-quick-5000');
+    type(SCAN);
+    expect(message()).toBe(MESSAGE);
+    key(other);
+    key('Enter');
+    expectEntry(5000);
+  });
+
+  it('E11: refused on the on-screen keypad, Enter on a tile picks it', async () => {
+    await start(4295);
+    tap(SCAN);
+    await expectRefused();
+    focus('tender-method-cash');
+    key('Enter');
+    expectEntry(4295);
+  });
+
+  it('E12: with physicalKeys={false}, Enter on a tile picks it', async () => {
+    await start(4295, 'cash', 1, false);
+    tap(SCAN);
+    focus('tender-method-cash');
+    type(SCAN);
+    expect(message()).toBe(MESSAGE);
+    key('Enter');
+    expectEntry(4295);
+  });
+
+  it('E13: after a number that fits, Enter on the tile keeps the typed amount', async () => {
+    await start(4295);
+    focus('tender-method-cash');
+    type('1000');
+    expect(key('Enter')).toBe(true);
+    expectEntry(1000);
+    expect(takeDisabled()).toBe(false);
+  });
+
+  it.each(['Shift', 'Control', 'CapsLock'])('E15: %s alone does not end it', async (modifier) => {
+    await start(4295);
+    point('tender-method-cash');
+    type(SCAN);
+    key(modifier);
+    await expectEnterDoesNothing('');
+  });
+
+  it('Enter in the reference field and outside the pane is left alone', async () => {
+    await start(4295, 'external');
+    render(<button data-testid="outside" />);
+    point('tender-method-external');
+    type(SCAN);
+    expect(fireEvent.keyDown(screen.getByLabelText('Terminal reference'), { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByTestId('outside'), { key: 'Enter' })).toBe(true);
+    await expectEnterDoesNothing('');
+  });
+
+  it('both listeners are removed on unmount', async () => {
+    const live = new Set<unknown>();
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    await start(4295);
+    cleanup();
+    const keydowns = (calls: unknown[][]) => calls.filter(([name]) => name === 'keydown');
+    for (const [, listener] of keydowns(added.mock.calls)) live.add(listener);
+    expect(live.size).toBeGreaterThanOrEqual(2);
+    expect(keydowns(removed.mock.calls)).toEqual(expect.arrayContaining(keydowns(added.mock.calls)));
+    added.mockRestore();
+    removed.mockRestore();
+  });
 });
