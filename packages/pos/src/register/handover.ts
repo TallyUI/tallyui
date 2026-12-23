@@ -7,6 +7,7 @@
 import type { Cashier } from '@tallyui/core';
 import type { OutboxHealth } from '../outbox/outbox-health';
 import { buildXReportDocument, type ClosureContext } from './closure-document';
+import type { PaymentMethodTotals } from './closure-payment-methods';
 import type { RegisterSession } from './schemas';
 
 export type SwitchKind = 'cashier' | 'register' | 'signOut';
@@ -61,7 +62,9 @@ export interface HandoverSlipInput {
   salesCount: number;
   /** `useRegisterSession().expected`, minor units per tender. */
   expected: Record<string, number>;
-  /** `useRegisterSession().blind`: no expected figures on the slip. */
+  /** `useRegisterSession().paymentMethods`, minor units: the X report's payment lines. It wins over `context.paymentMethods`. */
+  paymentMethods?: PaymentMethodTotals;
+  /** `useRegisterSession().blind`: no expected figures and no payment lines on the slip. */
   blind: boolean;
   outbox: Pick<OutboxHealth, 'sales' | 'tillUpdates'>;
   context: ClosureContext;
@@ -84,11 +87,13 @@ export interface HandoverSlipData {
 
 /** The hand-over slip's data and its printable envelope. Pure. */
 export function handoverSlip({
-  session, cashier, registerName, openedByName = '', salesCount, expected, blind, outbox, context,
+  session, cashier, registerName, openedByName = '', salesCount, expected, paymentMethods, blind, outbox, context,
 }: HandoverSlipInput): HandoverSlipData {
   const doc = buildXReportDocument(session, {
     ...context,
     expected: blind ? {} : expected,
+    // An empty map also replaces any lines in `context.breakdowns`.
+    paymentMethods: blind ? {} : paymentMethods ?? context.paymentMethods,
     breakdowns: {
       ...context.breakdowns, register_name: registerName, cashier_name: cashier.name, opened_by_name: openedByName,
       transaction_count: salesCount,

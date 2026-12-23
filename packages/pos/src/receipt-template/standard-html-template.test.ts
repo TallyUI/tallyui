@@ -62,6 +62,15 @@ const FULL_ROWS: string[][] = [
 ];
 
 describe('DEFAULT_RECEIPT_HTML_TEMPLATE', () => {
+  it('prints only the supplied refund parts immediately after pay-back', () => {
+    const owed = { label: 'Refund owed to Card', amount: '€4.00' };
+    const pending = { label: 'Refund not confirmed', amount: '€6.00' };
+    expect(rows(render(full))).toStrictEqual(FULL_ROWS);
+    expect(rows(render({ ...full, refundParts: [owed] }))).toStrictEqual([...FULL_ROWS, [owed.label, owed.amount]]);
+    expect(rows(render({ ...full, refundParts: [owed, pending] })))
+      .toStrictEqual([...FULL_ROWS, [owed.label, owed.amount], [pending.label, pending.amount]]);
+  });
+
   it('SH1 prints every string of the data except the QR payload', () => {
     function strings(value: unknown): string[] {
       if (typeof value === 'string') return value ? [value] : [];
@@ -145,7 +154,7 @@ describe('DEFAULT_RECEIPT_HTML_TEMPLATE', () => {
     expect(text(html)).toContain('Corner Shop');
     expect(text(html)).toContain('Mug');
     const printed = rows(html);
-    for (const row of [['Subtotal', '$20.00'], ['Total', '$22.00'], ['Cash', '$25.00'], ['Change', '$3.00']]) {
+    for (const row of [['Subtotal', '$20.00'], ['Total', '$22.00'], ['Cash', '$22.00'], ['Tendered', '$25.00'], ['Change', '$3.00']]) {
       expect(printed).toContainEqual(row);
     }
   });

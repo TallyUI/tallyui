@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatMoney } from '@tallyui/core';
+import { formatMoney, MoneyFormatProvider } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
-import { csvFromCells, salesFigures, type ReportOrder, type ReportRefund, type ReportTable, type SalesFigures } from '@tallyui/pos';
+import { csvFromCells, salesFigures, type PosRefund, type ReportOrder, type ReportRefund, type ReportTable, type SalesFigures } from '@tallyui/pos';
 import { SalesCardPanel, SalesCards, type SalesCardPanelProps, type SalesPanelId } from '../reports';
 import { ScaleProvider } from '../scale/scale-provider';
 
@@ -608,6 +608,39 @@ describe('refunds panel', () => {
   ];
   const figures = salesFigures({ orders: refundOrders, refunds, range: day, timezone: 'UTC' });
 
+  it.each([
+    ['S1', '$6.00', '$6.00', undefined, undefined],
+    ['S5', '$6.00', '$6.00', undefined, undefined],
+    ['S8', '$6.00', '$6.00', 'Refund owed $4.00', undefined],
+    ['S9', '$6.00', '$7.00', 'Refund owed $4.00', undefined],
+    ['S10', '$6.00', '$6.00', undefined, undefined],
+    ['S11', '$10.00', '$10.00', undefined, 'Refund not confirmed $10.00'],
+  ] as const)('%s: refund parts below the table count each order in the period once', (row, amount, total, owed, pending) => {
+    const totalMinor = row === 'S11' ? 1000 : 600;
+    const rows = [{ id: 'r1', orderId: 'o1', at, amountMinor: totalMinor }];
+    if (row === 'S9') rows.push({ id: 'r2', orderId: 'o1', at, amountMinor: 100 });
+    if (row === 'S10') rows.push({ id: 'r3', orderId: 'o2', at: '2026-11-10T10:00:00Z', amountMinor: 600 });
+    const period = salesFigures({ orders: refundOrders, refunds: rows, range: day, timezone: 'UTC' });
+    const refund: PosRefund = {
+      id: 'r', commandId: 'cmd', sessionId: 'session', registerId: 'till', envelope: {} as PosRefund['envelope'],
+      createdAt: at, updatedAt: at,
+      orderId: row === 'S5' ? 'other' : row === 'S10' ? 'o2' : 'o1', status: 'applied', result: {
+        totalMinor, byMethod: { card: totalMinor },
+        refunds: [{ id: 'r', paymentId: 'p', state: row === 'S11' ? 'pending' : 'succeeded', totalMinor }],
+        owed: row === 'S11' ? [] : [{ paymentId: 'p', methodId: 'card', totalMinor: 400 }],
+      },
+    };
+    render(<MoneyFormatProvider locale="en-US">
+      <SalesCardPanel card="refunds" figures={period} currency="USD" orders={refundOrders} refunds={row === 'S1' ? undefined : [refund]} onClose={vi.fn()} />
+      <PortalHost />
+    </MoneyFormatProvider>);
+    expect(cells('detail-panel-row-0')[3]).toBe(amount);
+    expect(cells('detail-panel-total')).toEqual(['Refunded', '', '', total]);
+    expect(screen.queryByTestId('refunds-panel-owed')?.textContent).toBe(owed);
+    expect(screen.queryByTestId('refunds-panel-unconfirmed')?.textContent).toBe(pending);
+    if (owed || pending) expect(screen.getByTestId('detail-panel-table').nextElementSibling?.textContent).toBe(owed ?? pending);
+  });
+
   it('C1: Refunds title and head; Order is the order\'s #reference, its local number, else #orderId', () => {
     setup('refunds', figures, { orders: refundOrders, orderReference: (o) => (o.id === 'o2' ? '#L7' : '') });
     expect(screen.getByText('Refunds')).toBeTruthy();
@@ -653,6 +686,32 @@ describe('refunds panel', () => {
     setup('payments', payments);
     expect(rightAligned()).toEqual([false, true, true, true]);
     expect(rightAligned('detail-panel-row-0')).toEqual([false, true, true, true]);
+  });
+
+  it.each([
+    ['payments', false],
+    ['refunds', true],
+  ] as const)('S12: refund parts stay hidden on the %s card with refundsLoading %s', (card, refundsLoading) => {
+    const period = salesFigures({ orders: refundOrders, refunds: [{ id: 'r1', orderId: 'o1', at, amountMinor: 600 }], range: day, timezone: 'UTC' });
+    const refund: PosRefund = {
+      id: 'r', commandId: 'cmd', sessionId: 'session', registerId: 'till', envelope: {} as PosRefund['envelope'],
+      createdAt: at, updatedAt: at, orderId: 'o1', status: 'applied', result: {
+        totalMinor: 600, byMethod: { card: 600 },
+        refunds: [{ id: 'r', paymentId: 'p', state: 'pending', totalMinor: 600 }],
+        owed: [{ paymentId: 'p', methodId: 'card', totalMinor: 400 }],
+      },
+    };
+    const panel = (shown: 'payments' | 'refunds', loading: boolean) => render(<MoneyFormatProvider locale="en-US">
+      <SalesCardPanel card={shown} figures={period} currency="USD" orders={refundOrders} refunds={[refund]} refundsLoading={loading} onClose={vi.fn()} />
+      <PortalHost />
+    </MoneyFormatProvider>);
+    panel('refunds', false);
+    expect(screen.getByTestId('refunds-panel-owed')).toBeTruthy();
+    expect(screen.getByTestId('refunds-panel-unconfirmed')).toBeTruthy();
+    cleanup();
+    panel(card, refundsLoading);
+    expect(screen.queryByTestId('refunds-panel-owed')).toBeNull();
+    expect(screen.queryByTestId('refunds-panel-unconfirmed')).toBeNull();
   });
 
   it('C4: figures a host built with no rows key render no rows and do not throw', () => {

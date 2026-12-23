@@ -161,6 +161,8 @@ export { createWooRefunds, toWooStoreRefund } from './refunds';
 export { wooRecordMethods } from './commands/money-body';
 export { createWooCommandTransport, toWooOrderPayload, type WooCommandTransportOptions } from './commands/transport';
 export { createWooRegisterTransport, wooApproveSession, type WooRegisterTransportOptions } from './commands/register-transport';
+export { wooRefundToStore, WooRefundBuildError } from './commands/refund-wire';
+export { createWooRefundTransport, type WooRefundTransportOptions } from './commands/refund-transport';
 export type { ApproverCredentials } from '@tallyui/core';
 export { ConnectorUnauthorizedError } from '@tallyui/core';
 export { wooProductSchema } from './schemas/products';

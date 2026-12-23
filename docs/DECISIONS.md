@@ -2763,6 +2763,14 @@ interface OrderCreatePayload {
     while online.**
   - Local-only collections (`stock_levels`, `pos_orders`) are never part
     of this rule.
+- **Amendment 10. Refresh stock when a cashier opens a product
+  (2026-12-22).** The stock runner's `refreshStock(productIds)` calls the
+  adapter's optional `fetchForProducts`. Medusa and Vendure implement it.
+  - **For each row, the read that started later wins.** A refresh can
+    run alongside a full pass or another refresh. Stamp each page and
+    refresh when requested so a slow reply cannot undo a newer count.
+  - A refresh never removes rows or updates `last-pass`. Reading selected
+    products says nothing about the rest of the catalogue.
 
 ## ADR-061 TallyUI databases are single-instance; web storage is RxDB Premium SQLite-wasm
 
@@ -5853,7 +5861,9 @@ interface OrderCreatePayload {
     nets to 0 and the drawer returns to the float. A refund counted in a later session puts −R on that session's
     Z. The identity Σ `tax_rates` net = (`period_sales_total_minor` − `period_refunds_total_minor`) − Σ
     `tax_rates` tax − `cash_rounding_minor` holds on the refunding session's Z when refund tax is all by rate.
-    Under v1 it is off by R, as before. It is not a property of every Z: a sale whose legs span two sessions
+    Under v1 it is off by R, as before. For a part-owed refund (ADR-105) it is off by the owed amount: the full
+    net, tax and rounding come off, but `period_refunds_total_minor` counts only what the store returned. It is
+    not a property of every Z: a sale whose legs span two sessions
     already leaves offsetting differences on their two Zs (ADR-094), and this change neither causes nor fixes
     them. A v2 refund still pending at close and applied later counts on the session that pays it out, with its R
     and tax listed on that session's Z as a late refund (amendment 5, TallyUI#1537). The sales report is
@@ -5926,10 +5936,10 @@ interface OrderCreatePayload {
     others of its order also read `absent`; the till never settles one refund from another's call. No connector
     is in that position today.
   - The read must settle, so a connector gives it a timeout: every refund of that order waits for it.
-  - **A refund paid back only in part is not recorded yet.** Nothing in `OrderRefundResult` or the record can say
-    that a leg is still owed, so a `found` refund with another total stays `pending` (TallyUI#3003).
-    - The till compares totals only on a `found` reading. It does not know what a leg's `state` means. So a connector
-      never answers `found`, `applied` or `duplicate` while a leg is owed.
+  - **A refund paid back only in part carries `owed`.** The returned and owed parts must add up to what the till
+    asked for, both on a `found` reading and on a send's answer (ADR-105, TallyUI#3003).
+    - A connector never answers `found`, `applied` or `duplicate` without naming every part still owed in `owed`.
+      The till cannot tell what a leg's `state` means.
     - A store that reprices the refund (a store-unit `wire`, as Vendure's) can return a complete refund with another
       total, which `found` would hold for good. Such a connector needs another comparison before it gets a read.
   - No schema change: the statuses are those of amendment 1.
@@ -5946,7 +5956,7 @@ interface OrderCreatePayload {
     Page cash lowers drawer cash and other page refunds appear on the gateway's own Z line.
   - A server must remove page methods from `byMethod` before calling `deriveSessionFigures` because that helper
     treats every key as a till tender.
-  - No connector sends this field yet. TallyUI#3058 stays open until the WooCommerce refund write sends it.
+  - The WooCommerce refund transport sends this field (TallyUI#3058). No other connector does yet.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
@@ -8343,6 +8353,19 @@ interface OrderCreatePayload {
   - An order keeps saying a part is still owed after someone has returned it by hand.
   - If a `pending` leg later fails, this version of the till is not told.
   - A refund under C can hold the order's refunds until the store shows the provider's result.
+- **Amendment 1 (front desk ruling, 2026-12-23): C also covers an order with a payment ledger.**
+  - **Why.** A gateway can pay a refund and then time out. WCPOS Pro then deletes the WooCommerce refund and gives the
+    key back, ledger or not, so the store keeps no trace. The key's stored answer is a WordPress transient, so clearing
+    the object cache can lose it before its 24 hours are over.
+  - **The ruling:** "Paying a customer twice is the worst outcome [...] Where a provider could have paid the refund, the
+    read stays unknown and the till never resends or releases."
+  - **When a provider could have paid it.** The refund goes to the original method, and a payment that held money when
+    the refund was built, or holds money in the order's record now, names a `provider` or is neither cash nor taken by
+    hand (`capture_mode: manual`). An order without a ledger stays under C as it was. Till cash, till card, cash on
+    delivery and a refund paid out in cash can still read `absent` and `released`.
+  - **The cost.** A refund that never reached the store is held too, and holds the order's other refunds.
+  - **Before any host is wired** (TallyUI#3172): "a stuck refund needs a way out, by a person who has checked the
+    provider, with an audit record" and "the stuck state must say plainly on the till what to check and where."
 
 ## ADR-106 Paying a POS order on the store's order-pay page (WOO-ORDER-PAY)
 

@@ -1,12 +1,14 @@
-import { useRef, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { View } from 'react-native';
 import type { EscPosCodePageName, PrinterProfile } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { Button } from '../ui/button';
+import { DialogBody, DialogFooter } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { ListRow } from '../ui/list-row';
 import { Loader } from '../ui/loader';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Switch } from '../ui/switch';
 import { Text } from '../ui/text';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
@@ -17,13 +19,45 @@ export type PrinterFormDraft = Omit<PrinterProfile, 'id'>;
 /** Receipt Language choices, labelled by language as in WCPOS v2. A Record over the encoder's pages, so a new page fails typecheck until it has a label. */
 const CODE_PAGE_KEYS: Record<EscPosCodePageName, string> = { cp437: 'printer_form.code_page_cp437', cp858: 'printer_form.code_page_cp858', cp866: 'printer_form.code_page_cp866', cp737: 'printer_form.code_page_cp737' };
 
+/** WCPOS v2's text widths. Each one must be in resolve-printer.ts's templateColumns, or no template picks that printer. */
+const PRINTER_TEXT_WIDTHS = [32, 42, 48, 64] as const;
+
+function FormSelect({ id, label, options, value, placeholder, onChange }: {
+  id: string; label: string; options: { value: string; label: string }[];
+  value: string; placeholder: string; onChange: (value: string) => void;
+}) {
+  return (
+    <View testID={`printer-form-row-${id}`} className={cn('gap-1 sm:flex-row sm:items-center sm:gap-2', id === 'drawer-connector' && 'pl-4')}>
+      <Text className="shrink-0 text-base text-foreground sm:w-32">{label}</Text>
+      <View className="min-w-0 gap-1 sm:flex-1">
+        <Select value={options.find((option) => option.value === value)}
+          onValueChange={(option) => { if (option.value !== value) onChange(option.value); }}>
+          <SelectTrigger testID={`printer-form-${id}`} accessibilityLabel={label} className="h-11 w-full gap-2">
+            <SelectValue placeholder={placeholder} className="shrink text-base text-foreground" numberOfLines={1} />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((option) => (
+              <SelectItem key={option.value} value={option.value} label={option.label}
+                testID={`printer-form-${id}-${option.value}`} className="min-h-11">
+                <Text className="text-base">{option.label}</Text>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </View>
+    </View>
+  );
+}
+
 /** A way the host can reach a printer. */
 export type PrinterConnection = PrinterProfile['connectionType'];
 /** A printer the host found for a connection; choosing it fills the form. */
 export interface DiscoveredPrinter { name: string; address: string; vendor?: PrinterProfile['vendor']; port?: number }
+export interface PrinterWebEndpoint { url: string; explanation?: string }
 
 /** Connection choices in the order they are drawn, whatever order the app passes; Network and Print Dialog stay first. */
 const CONNECTION_LABELS = [['network', 'printer_form.connection_network'], ['system', 'printer_form.connection_system'], ['bluetooth', 'printer_form.connection_bluetooth'], ['usb', 'printer_form.connection_usb']] as const;
+const VENDOR_LABELS = [['epson', 'Epson'], ['star', 'Star'], ['generic', 'printer_form.vendor_generic']] as const;
 const DEFAULT_CONNECTIONS: readonly PrinterConnection[] = ['network', 'system'];
 const DISCOVER_FAILED = 'printer_form.discover_failed';
 type FormError = { key: string } | { text: string };
@@ -33,42 +67,87 @@ export interface PrinterFormProps {
   printer?: PrinterProfile;
   /** Returns an inline refusal, or null once saved. A promise disables Save while pending. */
   onSave: (draft: PrinterFormDraft) => string | null | Promise<string | null>;
+  /** With printer, saves edits one at a time. A refusal shows the returned text and a rejection
+   * shows "Not saved". Close waits for pending writes before calling onCancel. */
+  onAutosave?: (draft: PrinterFormDraft) => string | null | Promise<string | null>;
   onCancel: () => void;
   /** Given, a Test Print button passes the current draft. */
   onTest?: (draft: PrinterFormDraft) => void;
+  /** The host's test print is running: Test Print is disabled and shows a loader. */
+  testLoading?: boolean;
   /** Given, an Open drawer button passes the current draft, for a drawer kick without printing (v2's Open drawer). */
   onOpenDrawer?: (draft: PrinterFormDraft) => void;
-  /** Connections offered, drawn as Network, Print Dialog, Bluetooth, USB; an edited printer's own kind is always offered. Default network and system. */
+  /** The host is opening the drawer: Open drawer is disabled and shows a loader. */
+  drawerLoading?: boolean;
+  /** Connections offered, drawn as Network, Print Dialog, Bluetooth, USB. Default network and system. The one in use is always offered,
+   * as is the one an edited printer opened with. The Connection row is left out when there is only one to offer. */
   connections?: readonly PrinterConnection[];
+  /** Makes offered, drawn as Epson, Star, Generic. Defaults to all three. The one in use is always offered,
+   * as is the one an edited printer opened with. */
+  vendors?: readonly NonNullable<PrinterProfile['vendor']>[];
+  /** Starting make for a new printer. Defaults to Generic when offered, otherwise the first make drawn. */
+  initialVendor?: NonNullable<PrinterProfile['vendor']>;
+  /** Whether a new printer starts as the default. Defaults to false. */
+  initialIsDefault?: boolean;
   /** Given, Find Printers searches the chosen connection; called synchronously in the press so Web Bluetooth and WebUSB see the gesture. */
   onDiscover?: (connection: Exclude<PrinterConnection, 'system'>) => Promise<readonly DiscoveredPrinter[]>;
+  /** Called while drawing network printers, so it must be quick and have no side effects. The host supplies its own already translated explanation. */
+  webEndpoint?: (printer: {
+    vendor: NonNullable<PrinterProfile['vendor']>; address: string; port?: number;
+  }) => PrinterWebEndpoint | undefined;
+  /** Defaults to inline. In dialog mode the host caps the dialog's height and must not wrap the form in its own ScrollView. */
+  layout?: 'inline' | 'dialog';
   className?: string;
 }
 
-export function PrinterForm({
-  printer, onSave, onCancel, onTest, onOpenDrawer, connections = DEFAULT_CONNECTIONS, onDiscover, className,
+export function PrinterForm(props: PrinterFormProps): JSX.Element {
+  // One printer's edits must never be saved under another.
+  return <PrinterFormFields key={props.printer ? `printer:${props.printer.id}` : 'new'} {...props} />;
+}
+
+function PrinterFormFields({
+  printer, onSave, onAutosave, onCancel, onTest, testLoading = false, onOpenDrawer, drawerLoading = false,
+  connections = DEFAULT_CONNECTIONS, vendors, initialVendor, initialIsDefault = false, onDiscover, webEndpoint, layout = 'inline', className,
 }: PrinterFormProps): JSX.Element {
   const t = useT();
-  const offered = CONNECTION_LABELS.filter(([kind]) => connections.includes(kind) || printer?.connectionType === kind);
+  /** What an edited printer had when the form opened; it stays offered after an autosave changes the prop. */
+  const [opened] = useState(printer && { connectionType: printer.connectionType, vendor: printer.vendor ?? 'generic' });
   const [name, setName] = useState(printer?.name ?? '');
-  const [connectionType, setConnectionType] = useState<PrinterConnection>(printer?.connectionType ?? offered[0]?.[0] ?? 'network');
+  const [connectionType, setConnectionType] = useState<PrinterConnection>(
+    printer?.connectionType ?? CONNECTION_LABELS.find(([kind]) => connections.includes(kind))?.[0] ?? 'network');
+  const offered = CONNECTION_LABELS.filter(([kind]) =>
+    [...connections, printer?.connectionType, opened?.connectionType, connectionType].includes(kind));
   /** The kind on screen now, read when a search settles so a result for an earlier kind is dropped. */
   const shownKind = useRef(connectionType);
   const [found, setFound] = useState<readonly DiscoveredPrinter[] | null>(null);
   /** The kind whose search is pending; Find Printers is busy only while that kind is shown. */
   const [searchingKind, setSearchingKind] = useState<PrinterConnection | null>(null);
-  const [vendor, setVendor] = useState(printer?.vendor ?? 'generic');
+  const [vendor, setVendor] = useState<NonNullable<PrinterProfile['vendor']>>(() => {
+    if (printer) return printer.vendor ?? 'generic';
+    if (initialVendor) return initialVendor;
+    if (!vendors || vendors.includes('generic')) return 'generic';
+    return VENDOR_LABELS.find(([make]) => vendors.includes(make))?.[0] ?? 'generic';
+  });
+  const offeredVendors = VENDOR_LABELS.filter(([make]) =>
+    !vendors || [...vendors, printer?.vendor, opened?.vendor, vendor].includes(make));
   const [address, setAddress] = useState(printer?.address ?? '');
   const [port, setPort] = useState(String(printer?.port ?? 9100));
   const [language, setLanguage] = useState(printer?.language ?? 'esc-pos');
   const [codePage, setCodePage] = useState(printer?.codePage);
   const [columns, setColumns] = useState(String(printer?.columns ?? 42));
+  const [customWidth, setCustomWidth] = useState(() => !PRINTER_TEXT_WIDTHS.some((width) => String(width) === columns));
   const [autoCut, setAutoCut] = useState(printer?.autoCut ?? true);
   const [autoOpenDrawer, setAutoOpenDrawer] = useState(printer?.autoOpenDrawer ?? false);
   const [drawerConnector, setDrawerConnector] = useState(printer?.drawerConnector ?? 'pin2');
-  const [isDefault, setIsDefault] = useState(printer?.isDefault ?? false);
+  const [isDefault, setIsDefault] = useState(printer ? printer.isDefault ?? false : initialIsDefault);
   const [error, setError] = useState<FormError | null>(null);
   const [saving, setSaving] = useState(false);
+  const [refusal, setRefusal] = useState<FormError | null>(null);
+  const autosave = printer && onAutosave;
+  const message = error ?? (autosave ? refusal : null);
+  const mounted = useRef(true);
+  const writes = useRef<Promise<boolean> | null>(null);
+  const pending = useRef<{ key: string; timer: ReturnType<typeof setTimeout>; run: () => void } | null>(null);
 
   const draft = (): PrinterFormDraft | null => {
     const key = !name.trim() ? 'printer_form.name_required'
@@ -101,6 +180,65 @@ export function PrinterForm({
     } else setError(result === null ? null : { text: result });
   };
 
+  const choices = JSON.stringify([connectionType, vendor, language, codePage, autoCut, autoOpenDrawer, drawerConnector, isDefault]);
+  const key = JSON.stringify([choices, name, address, port, columns]);
+  const handled = useRef({ key, choices, columns });
+  useEffect(() => {
+    // Keep the original deadline and callback when only the host props change.
+    if (autosave && pending.current?.key === key) return;
+    if (pending.current) {
+      clearTimeout(pending.current.timer);
+      pending.current = null;
+    }
+    if (!autosave) {
+      handled.current = { key, choices, columns };
+      return;
+    }
+    if (handled.current.key === key) return;
+    const run = () => {
+      if (pending.current) clearTimeout(pending.current.timer);
+      pending.current = null;
+      handled.current = { key, choices, columns };
+      const value = draft();
+      if (!value) return;
+      const write = async () => {
+        let failure: FormError | null;
+        try {
+          const text = await autosave(value);
+          failure = text === null ? null : { text };
+        } catch { failure = { key: 'printer_form.not_saved' }; }
+        setRefusal(failure);
+        return failure === null;
+      };
+      const tail = writes.current ? writes.current.then(write) : write();
+      writes.current = tail;
+      tail.then(() => { if (writes.current === tail) writes.current = null; });
+    };
+    // A paper preset changes columns through a select. Only Custom takes typed columns.
+    if (choices !== handled.current.choices || (!customWidth && columns !== handled.current.columns)) run();
+    else pending.current = { key, timer: setTimeout(run, 300), run };
+  });
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      pending.current?.run();
+    };
+  }, []);
+
+  const close = async () => {
+    if (saving) return;
+    pending.current?.run();
+    let saved = true;
+    while (writes.current) {
+      setSaving(true);
+      saved = await writes.current;
+      pending.current?.run();
+    }
+    setSaving(false);
+    if (saved && mounted.current) onCancel();
+  };
+
   const changeConnection = (kind: PrinterConnection) => {
     shownKind.current = kind;
     setConnectionType(kind);
@@ -126,32 +264,57 @@ export function PrinterForm({
     setFound(null);
   };
 
-  return (
-    <View testID="printer-form" className={cn('gap-3', className)}>
+  const portNumber = Number(port);
+  const endpointPort = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535 ? portNumber : undefined;
+  const endpoint = connectionType === 'network' && address.trim()
+    ? webEndpoint?.({ vendor, address: address.trim(), port: endpointPort }) : undefined;
+
+  const fields = (
+    <>
       <View testID="printer-form-row-name" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('common.name')}</Text>
         <View className="min-w-0 gap-1 sm:flex-1"><Input><Input.Field testID="printer-form-name" accessibilityLabel={t('common.name')} value={name} onChangeText={setName} /></Input></View>
       </View>
       {/* v2's printer Connection and Vendor are full-width SegmentedControls. Below sm the label stacks above the control as in v2's PropertyRow on a phone. */}
-      <View testID="printer-form-row-connection" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.connection')}</Text>
+      {offered.length >= 2 && <View testID="printer-form-row-connection" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.connection')}</Text>
         <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" attached value={connectionType} aria-label={t('printer_form.connection')}
           onValueChange={(value) => { if (value) changeConnection(value as PrinterConnection); }}>
           {offered.map(([value, labelKey]) => (
             <ToggleGroupItem key={value} value={value} testID={`printer-form-connection-${value}`}><Text>{t(labelKey)}</Text></ToggleGroupItem>
           ))}
         </ToggleGroup></View>
-      </View>
+      </View>}
       <View testID="printer-form-row-vendor" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.vendor')}</Text>
         <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" attached value={vendor} aria-label={t('printer_form.vendor')}
           onValueChange={(value) => { if (value) setVendor(value as typeof vendor); }}>
-          {([['epson', 'Epson'], ['star', 'Star'], ['generic', t('printer_form.vendor_generic')]] as const).map(([value, label]) => (
-            <ToggleGroupItem key={value} value={value} testID={`printer-form-vendor-${value}`}><Text>{label}</Text></ToggleGroupItem>
+          {offeredVendors.map(([value, label]) => (
+            <ToggleGroupItem key={value} value={value} testID={`printer-form-vendor-${value}`}><Text>{value === 'generic' ? t(label) : label}</Text></ToggleGroupItem>
           ))}
         </ToggleGroup></View>
       </View>
       {connectionType !== 'system' && <View testID="printer-form-row-address" className="gap-1 sm:flex-row sm:items-start sm:gap-2">
         <Text className="shrink-0 text-base text-foreground sm:w-32 sm:pt-2">{t('printer_form.address')}</Text>
         <View className="min-w-0 gap-1 sm:flex-1">
-          <Input><Input.Field testID="printer-form-address" accessibilityLabel={t('printer_form.address')} value={address} onChangeText={setAddress} /></Input>
+          <View testID="printer-form-network-line" className="flex-row items-center gap-3">
+            <View className="min-w-0 flex-1">
+              <Input><Input.Field testID="printer-form-address" accessibilityLabel={t('printer_form.address')} value={address} onChangeText={setAddress} /></Input>
+            </View>
+            {connectionType === 'network' && (
+              <View testID="printer-form-port-field" className="flex-row items-center gap-2">
+                <Text className="text-xs text-muted-foreground">{t('printer_form.port')}</Text>
+                <View className="w-20"><Input><Input.Field testID="printer-form-port" accessibilityLabel={t('printer_form.port')} keyboardType="number-pad"
+                  value={port} onChangeText={(text) => setPort(text.replace(/\D/g, ''))} /></Input></View>
+              </View>
+            )}
+          </View>
+          {endpoint && (
+            <View testID="printer-form-endpoint" className="min-w-0 bg-muted/50 gap-0.5 rounded-md p-2">
+              <Text className="text-muted-foreground text-xs font-medium">{t('printer_form.web_endpoint')}</Text>
+              <Text className="min-w-0 wrap-anywhere text-xs">{endpoint.url}</Text>
+              {endpoint.explanation && (
+                <Text testID="printer-form-endpoint-explanation" className="text-muted-foreground text-xs">{endpoint.explanation}</Text>
+              )}
+            </View>
+          )}
           {onDiscover && (
             <Button variant="outline" size="sm" testID="printer-form-discover" className="self-start" onPress={discover}
               disabled={searchingKind === connectionType} aria-busy={searchingKind === connectionType}>
@@ -164,55 +327,48 @@ export function PrinterForm({
           )}
           {found !== null && found.length > 0 && (
             <View testID="printer-form-found" className="gap-1">
-              {found.map((result, index) => (
-                <ListRow key={index} size="sm" testID={`printer-form-found-${index}`}
-                  accessibilityLabel={t('printer_form.found_label', { name: result.name, address: result.address })} onPress={() => choose(result)}>
-                  <Text>{result.name}</Text>
-                  <Text className="text-sm text-muted-foreground">{result.address}</Text>
-                </ListRow>
-              ))}
+              {found.map((result, index) => {
+                const foundEndpoint = connectionType === 'network' && result.address.trim()
+                  ? webEndpoint?.({ vendor: result.vendor ?? vendor, address: result.address.trim(), port: result.port ?? endpointPort }) : undefined;
+                const line = foundEndpoint ? t('printer_form.web_endpoint_will_use', { url: foundEndpoint.url }) : undefined;
+                const label = { name: result.name, address: result.address };
+                return (
+                  <ListRow key={index} size="sm" testID={`printer-form-found-${index}`}
+                    accessibilityLabel={line ? t('printer_form.found_label_with_endpoint', { ...label, endpoint: line }) : t('printer_form.found_label', label)}
+                    onPress={() => choose(result)}>
+                    <Text>{result.name}</Text>
+                    <Text className="text-sm text-muted-foreground">{result.address}</Text>
+                    {line && <Text testID={`printer-form-found-${index}-endpoint`} className="min-w-0 wrap-anywhere text-muted-foreground text-xs">{line}</Text>}
+                  </ListRow>
+                );
+              })}
             </View>
           )}
         </View>
       </View>}
-      {connectionType === 'network' && (
-        <View testID="printer-form-row-port" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.port')}</Text>
-          <View className="min-w-0 gap-1 sm:flex-1"><Input><Input.Field testID="printer-form-port" accessibilityLabel={t('printer_form.port')} keyboardType="number-pad"
-            value={port} onChangeText={(text) => setPort(text.replace(/\D/g, ''))} /></Input></View>
-        </View>
-      )}
-      <View testID="printer-form-row-language" className="gap-1 sm:flex-row sm:items-start sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32 sm:pt-2">{t('printer_form.printer_language')}</Text>
-        <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" variant="outline" value={language} aria-label={t('printer_form.printer_language')} className="flex-wrap justify-start"
-          onValueChange={(value) => { if (value) setLanguage(value as typeof language); }}>
-          {([['esc-pos', 'ESC/POS'], ['star-prnt', 'StarPRNT'], ['star-line', 'Star Line']] as const).map(([value, label]) => (
-            <ToggleGroupItem key={value} value={value} testID={`printer-form-language-${value}`}><Text>{label}</Text></ToggleGroupItem>
-          ))}
-        </ToggleGroup></View>
-      </View>
+      <FormSelect id="language" label={t('printer_form.printer_language')} placeholder={t('printer_form.select_language')}
+        value={language} onChange={(value) => setLanguage(value as typeof language)}
+        options={[{ value: 'esc-pos', label: 'ESC/POS' }, { value: 'star-prnt', label: 'StarPRNT' }, { value: 'star-line', label: 'Star Line' }]} />
       {language === 'esc-pos' && (
-        <View testID="printer-form-row-code-page" className="gap-1 sm:flex-row sm:items-start sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32 sm:pt-2">{t('printer_form.receipt_language')}</Text>
-          <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" variant="outline" value={codePage ?? 'auto'} aria-label={t('printer_form.receipt_language')} className="flex-wrap justify-start"
-            onValueChange={(value) => { if (value) setCodePage(value === 'auto' ? undefined : value); }}>
-            <ToggleGroupItem value="auto" testID="printer-form-code-page-auto"><Text>{t('printer_form.automatic')}</Text></ToggleGroupItem>
-            {Object.entries(CODE_PAGE_KEYS).map(([value, labelKey]) => (
-              <ToggleGroupItem key={value} value={value} testID={`printer-form-code-page-${value}`}><Text>{t(labelKey)}</Text></ToggleGroupItem>
-            ))}
-          </ToggleGroup></View>
-        </View>
+        <FormSelect id="code-page" label={t('printer_form.receipt_language')} placeholder={t('printer_form.select_receipt_language')}
+          value={codePage === 'auto' ? '' : codePage ?? 'auto'} onChange={(value) => setCodePage(value === 'auto' ? undefined : value)}
+          options={[{ value: 'auto', label: t('printer_form.automatic') },
+            ...Object.entries(CODE_PAGE_KEYS).map(([value, key]) => ({ value, label: t(key) }))]} />
       )}
-      <View testID="printer-form-row-paper" className="gap-1 sm:flex-row sm:items-start sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32 sm:pt-2">{t('printer_form.paper_width')}</Text><View className="min-w-0 gap-1 sm:flex-1">
-        {/* Match the 32 / 42 / 48 values in resolve-printer.ts's templateColumns. */}
-        <ToggleGroup type="single" variant="outline" value={columns === '32' ? '58' : columns === '42' || columns === '48' ? '80' : ''} aria-label={t('printer_form.paper_width')} className="flex-wrap justify-start"
-          onValueChange={(value) => { if (value) setColumns(value === '58' ? '32' : '42'); }}>
-          {['58', '80'].map((value) => (
-            <ToggleGroupItem key={value} value={value} testID={`printer-form-paper-${value}`}><Text>{value} mm</Text></ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </View></View>
-      <View testID="printer-form-row-columns" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.characters_per_line')}</Text>
+      <FormSelect id="paper" label={t('printer_form.paper_width')} placeholder={t('printer_form.select_paper_width')}
+        value={customWidth ? 'custom' : columns} onChange={(value) => {
+          setCustomWidth(value === 'custom');
+          if (value !== 'custom') setColumns(value);
+        }}
+        options={[...PRINTER_TEXT_WIDTHS.map((width) => ({ value: String(width), label: t(`printer_form.width_${width}`) })),
+          { value: 'custom', label: t('printer_form.width_custom') }]} />
+      {customWidth && <View testID="printer-form-row-columns" className="gap-1 sm:flex-row sm:items-center sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32">{t('printer_form.characters_per_line')}</Text>
         <View className="min-w-0 gap-1 sm:flex-1"><Input><Input.Field testID="printer-form-columns" accessibilityLabel={t('printer_form.characters_per_line')} keyboardType="number-pad"
           value={columns} onChangeText={(text) => setColumns(text.replace(/\D/g, ''))} /></Input></View>
-      </View>
+      </View>}
+      {connectionType !== 'system' && (vendor === 'star' ? language === 'esc-pos' : language !== 'esc-pos') && (
+        <Text testID="printer-form-drawer-warning" className="text-xs text-warning-text">{t('printer_form.drawer_warning')}</Text>
+      )}
       <View className="flex-row items-center justify-between">
         <Text>{t('printer_form.auto_cut')}</Text>
         <Switch testID="printer-form-auto-cut" accessibilityLabel={t('printer_form.auto_cut')} checked={autoCut} onCheckedChange={setAutoCut} />
@@ -222,37 +378,48 @@ export function PrinterForm({
         <Switch testID="printer-form-open-drawer" accessibilityLabel={t('printer_form.open_cash_drawer')} checked={autoOpenDrawer} onCheckedChange={setAutoOpenDrawer} />
       </View>
       {autoOpenDrawer && (
-        <View testID="printer-form-row-drawer-connector" className="gap-1 sm:flex-row sm:items-start sm:gap-2"><Text className="shrink-0 text-base text-foreground sm:w-32 sm:pt-2">{t('printer_form.drawer_connector')}</Text>
-          <View className="min-w-0 gap-1 sm:flex-1"><ToggleGroup type="single" variant="outline" value={drawerConnector} aria-label={t('printer_form.drawer_connector')} className="flex-wrap justify-start"
-            onValueChange={(value) => { if (value) setDrawerConnector(value as typeof drawerConnector); }}>
-            <ToggleGroupItem value="pin2" testID="printer-form-drawer-pin2"><Text>{t('printer_form.drawer_pin', { pin: 2 })}</Text></ToggleGroupItem>
-            <ToggleGroupItem value="pin5" testID="printer-form-drawer-pin5"><Text>{t('printer_form.drawer_pin', { pin: 5 })}</Text></ToggleGroupItem>
-          </ToggleGroup></View>
-        </View>
+        <FormSelect id="drawer-connector" label={t('printer_form.drawer_connector')} placeholder={t('printer_form.select_drawer_connector')}
+          value={drawerConnector} onChange={(value) => setDrawerConnector(value as typeof drawerConnector)}
+          options={[{ value: 'pin2', label: t('printer_form.drawer_pin2') }, { value: 'pin5', label: t('printer_form.drawer_pin5') }]} />
       )}
       <View className="flex-row items-center justify-between">
         <Text>{t('printer_form.set_as_default')}</Text>
         <Switch testID="printer-form-default" accessibilityLabel={t('printer_form.set_as_default')} checked={isDefault} onCheckedChange={setIsDefault} />
       </View>
-      {error !== null && <Text role="alert" testID="printer-form-error" className="text-destructive">{'key' in error ? t(error.key) : error.text}</Text>}
-      <View className="flex-row justify-end gap-2">
-        <Button variant="outline" testID="printer-form-cancel" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
+    </>
+  );
+  const buttons = (
+      <>
+        {!autosave && <Button variant="outline" testID="printer-form-cancel" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>}
         {/* As @tallyui/pos canOpenDrawer: the system print dialog cannot fire a drawer. */}
         {onOpenDrawer && connectionType !== 'system' && (
-          <Button variant="outline" testID="printer-form-drawer-kick" onPress={() => { const value = draft(); if (value) onOpenDrawer(value); }}>
+          <Button variant="outline" testID="printer-form-drawer-kick" onPress={() => { const value = draft(); if (value) onOpenDrawer(value); }}
+            disabled={drawerLoading} aria-busy={drawerLoading}>
+            {drawerLoading && <Loader size="sm" />}
             <Text>{t('printer_form.open_drawer_now')}</Text>
           </Button>
         )}
         {onTest && (
-          <Button variant="outline" testID="printer-form-test" onPress={() => { const value = draft(); if (value) onTest(value); }}>
+          <Button variant="outline" testID="printer-form-test" onPress={() => { const value = draft(); if (value) onTest(value); }}
+            disabled={testLoading} aria-busy={testLoading}>
+            {testLoading && <Loader size="sm" />}
             <Text>{t('printer_form.test_print')}</Text>
           </Button>
         )}
-        <Button testID="printer-form-save" onPress={save} disabled={saving} aria-busy={saving}>
+        <Button testID={autosave ? 'printer-form-close' : 'printer-form-save'} onPress={autosave ? close : save} disabled={saving} aria-busy={saving}>
           {saving && <Loader size="sm" />}
-          <Text>{t('common.save')}</Text>
+          <Text>{autosave ? t('common.close') : t('common.save')}</Text>
         </Button>
-      </View>
+      </>
+  );
+  const dialog = layout === 'dialog';
+  return (
+    <View testID="printer-form" className={cn('gap-3', dialog && 'min-h-0 shrink', className)}>
+      {dialog ? <DialogBody testID="printer-form-body" contentContainerClassName="gap-3">{fields}</DialogBody> : fields}
+      {message !== null && <Text role="alert" testID="printer-form-error" className="text-destructive">{'key' in message ? t(message.key) : message.text}</Text>}
+      {dialog ? (
+        <DialogFooter bordered testID="printer-form-footer" className="flex-row flex-wrap justify-end gap-2">{buttons}</DialogFooter>
+      ) : <View className="flex-row justify-end gap-2">{buttons}</View>}
     </View>
   );
 }

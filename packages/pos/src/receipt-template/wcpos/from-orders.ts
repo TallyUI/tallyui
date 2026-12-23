@@ -1,6 +1,6 @@
 // TallyUI's three printable orders as a WcposReceiptSource. The field-by-field mapping is the #698 part B mapping;
 // every figure stays in integer minor units, and nothing the order does not carry is invented.
-import { type CustomerTaxId, paymentMethodOf, type StoreOrder } from '@tallyui/core';
+import { type CustomerTaxId, lineGrossMinor, paymentMethodOf, type StoreOrder } from '@tallyui/core';
 import type { ChargeLine, SentOrder } from '../../order/types';
 import type { PosOrder } from '../../pos-order/types';
 import { buildReceiptData, handedOverLegs } from '../../receipt/build-receipt-data';
@@ -36,6 +36,7 @@ const itemTaxes = (rates: MicrosRate[], key: RateKey): WcposItemTaxSource[] =>
 /** A till line, its tax mode and WooCommerce gross already resolved by the order's adapter. */
 interface TillLine {
   name: string; sku: string; quantity: number; unitPriceMinor: number; regularUnitPriceMinor?: number;
+  custom?: unknown;
   taxStatus?: 'taxable' | 'none'; attributes?: Record<string, string>; netMinor: number; taxLines: MicrosRate[];
   /** The price's own tax mode, and whether it differs from the order's. */
   inclusive: boolean; converted: boolean;
@@ -52,7 +53,7 @@ function tillLine(line: TillLine, key: RateKey): WcposLineSource {
   // its own mode even under WooCommerce, so that mode converts it. A converted line takes TallyUI's display amount, in
   // the order's mode, so the subtotals add up to its receipt's rather than a cent off by the residue.
   const display = line.converted && line.displayAmountMinor !== undefined;
-  const gross = display ? line.displayAmountMinor! : line.unitPriceMinor * line.quantity;
+  const gross = display ? line.displayAmountMinor! : lineGrossMinor(line.unitPriceMinor, line.quantity);
   const grossInclusive = display ? !line.inclusive : line.inclusive;
   const ratePpm = line.taxLines.reduce((total, rate) => total + rate.ratePpm, 0);
   const subtotalTaxMinor = roundMicrosToMinor(taxMicros(gross, ratePpm, grossInclusive));
@@ -68,14 +69,15 @@ function tillLine(line: TillLine, key: RateKey): WcposLineSource {
     totalTaxMinor = share ?? sumTax(line.taxLines);
     totalMinor = line.inclusive ? line.netMinor - totalTaxMinor : line.netMinor;
   }
+  const regularPriceMinor = line.regularUnitPriceMinor ?? (line.custom ? line.unitPriceMinor : undefined);
   return {
     name: line.name, sku: line.sku, quantity: line.quantity,
     subtotalMinor: grossInclusive ? gross - subtotalTaxMinor : gross, subtotalTaxMinor, totalMinor, totalTaxMinor,
     meta: Object.entries(line.attributes ?? {}).map(([name, value]) => ({ key: name, value })),
     // The recorded prices are in the line's own mode, which build.ts reads as the sale's: kept only when they agree.
-    ...(!line.converted && line.regularUnitPriceMinor !== undefined ? {
+    ...(!line.converted && regularPriceMinor !== undefined ? {
       recordedPrice: {
-        priceMinor: line.unitPriceMinor, regularPriceMinor: line.regularUnitPriceMinor,
+        priceMinor: line.unitPriceMinor, regularPriceMinor,
         ...(line.taxStatus ? { taxStatus: line.taxStatus } : {}),
       },
     } : {}),
@@ -147,6 +149,20 @@ function tillSource(order: TillOrder, receipt: ReceiptData, lines: TillLine[], a
 
 const methodTitle = (method: string) => (method === 'cash' || method === 'external' ? paymentMethodOf(method).title : method);
 
+/** Cash shows the amount applied alongside the tender and change. Pay-back legs keep the amounts handed over. */
+function tillPayments(payments: SentOrder['payments'] | PosOrder['payments'], receipt: ReceiptData) {
+  return payments.map((p, i) => {
+    const tender = receipt.paidBack?.length ? undefined : receipt.payments[i].tender;
+    const { tenderedMinor, changeMinor } = tender ?? p;
+    return {
+      methodId: p.method, methodTitle: methodTitle(p.method), amountMinor: tender?.paidMinor ?? p.tenderedMinor ?? p.amountMinor,
+      ...(p.reference !== undefined ? { transactionId: p.reference } : {}),
+      ...(tenderedMinor !== undefined ? { tenderedMinor } : {}),
+      ...(changeMinor !== undefined ? { changeMinor } : {}),
+    };
+  });
+}
+
 function payBackTender(stored: Pick<PosOrder, 'payments'>, receipt: ReceiptData) {
   if (!receipt.paidBack?.length) return;
   return {
@@ -171,13 +187,7 @@ export function wcposSourceFromSentOrder(order: SentOrder, config: ReceiptConfig
   return {
     id: order.id, number: order.id, createdAt: order.createdAt, customerNote: order.note,
     ...tillSource(order, receipt, lines, order.addresses ?? order.customer),
-    // Cash records the full tender; the change is the order's.
-    payments: (payBack?.payments ?? order.payments).map((p) => ({
-      methodId: p.method, methodTitle: methodTitle(p.method), amountMinor: p.tenderedMinor ?? p.amountMinor,
-      ...(p.reference !== undefined ? { transactionId: p.reference } : {}),
-      ...(p.tenderedMinor !== undefined ? { tenderedMinor: p.tenderedMinor } : {}),
-      ...(p.changeMinor !== undefined ? { changeMinor: p.changeMinor } : {}),
-    })),
+    payments: tillPayments(payBack?.payments ?? order.payments, receipt),
     changeMinor: payBack?.changeMinor ?? receipt.changeDueMinor,
     ...(receipt.refundDueMinor ? { refundDueMinor: receipt.refundDueMinor } : {}),
   };
@@ -198,13 +208,7 @@ export function wcposSourceFromPosOrder(order: PosOrder, config: ReceiptConfig):
   return {
     id: order.id, number: order.serverRefs?.displayId || order.id, createdAt: order.createdAt, customerNote: order.note ?? '',
     ...tillSource(order, receipt, lines, order.customer),
-    // A stored cash leg is net of change: the tender is what was handed over.
-    payments: (payBack?.payments ?? order.payments).map((p) => ({
-      methodId: p.method, methodTitle: methodTitle(p.method), amountMinor: p.tenderedMinor ?? p.amountMinor,
-      ...(p.reference !== undefined ? { transactionId: p.reference } : {}),
-      ...(p.tenderedMinor !== undefined ? { tenderedMinor: p.tenderedMinor } : {}),
-      ...(p.changeMinor !== undefined ? { changeMinor: p.changeMinor } : {}),
-    })),
+    payments: tillPayments(payBack?.payments ?? order.payments, receipt),
     changeMinor: payBack?.changeMinor ?? order.payments.reduce((total, p) => total + (p.changeMinor ?? 0), 0),
     ...(receipt.refundDueMinor ? { refundDueMinor: receipt.refundDueMinor } : {}),
     ...(order.registerId !== undefined ? { registerId: order.registerId } : {}),

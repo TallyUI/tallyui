@@ -56,7 +56,7 @@ export { parkedFor, openCartCounts } from './order';
 export { salesRangeQuery, useOrderEdit, useStoreOrdersInRange, useStoreRefundsInRange } from './store-orders';
 export type { OrderDownloadProgress, OrderEditFormRows, OrderEditRowProps, OrderEditSaveOutcome, OrderEditView, OtherCurrencyRefunds, StoreOrdersInRange, StoreOrdersRangeQuery, StoreRefundsInRange, StoreRefundsRangeQuery, UseOrderEditOptions, UseOrderEditResult } from './store-orders';
 export type { BasketLine } from './order';
-export { couponPricingBasis, displayLineTotalMinor } from './order';
+export { couponPricingBasis, displayLineOriginalMinor, displayLineTotalMinor } from './order';
 export { hasUnresolvedPartial } from './order/types';
 export { QUANTITY_PLACES, isValidQuantity, lineGrossMinor, addQuantities } from './order/quantity';
 export type { OrderBuilder, OrderBuilderOptions, OrderCouponContext, StorePricedCoupon, StorePricedCouponContext } from './order';
@@ -86,6 +86,7 @@ export type {
 
 // Receipt
 export { buildReceiptData, buildReceiptDataFromPosOrder, buildReceiptDataFromStoreOrder, RECEIPT_SCHEMA_VERSION, isCarriedCouponLabel } from './receipt';
+export { changeLeftMinor } from './receipt/cash-tender';
 export type { ReceiptData, ReceiptLineItem, ReceiptConfig, ReceiptSoftware, ReceiptRegister, ReceiptFiscal } from './receipt';
 
 // Receipt templates
@@ -197,6 +198,7 @@ export type { BackendNotFound } from './outbox/backend-not-found';
 export type { HttpTransportOptions, OrderOutboxOptions, OrderOutbox, TransportOutcome, CommandTransport, OrderTransportContext, OutboxState, UseOrderOutboxOptions, UseOrderOutboxResult } from './outbox';
 export { sendOrderRefund, type OrderRefundOutcome, posRefundSchema, posRefundCollection, posRefundCreator, addPosRefundCollection, PosRefundOpenClosedError, posRefundsLogger, POS_REFUND_MIGRATION_CLOSE_WAIT_MS, submitOrderRefund, RefundAnswerPendingError, type OrderRefundTransport, type PosRefund, type PosRefundStatus, type PosRefundCollection, refundableLines, priceRefund } from './refund';
 export { refundNeedsAdminLine } from './refund';
+export { refundPartsOf, type RefundParts } from './refund';
 export { refundTaxOf, type PosRefundTax, type PosRefundTaxRate } from './refund';
 export { refundSelectionKey, type RefundSelection, type RefundQuote, type RefundQuoteLine } from './refund';
 export { sendOrderReopen, isOrderReopenInFlight, isReopenOffered, orderEditLock, type OrderEditLock, type OrderReopenOutcome, storeOrderForReopen, ReopenEntryError, TAX_EXEMPT_REOPEN_REFUSED, REOPEN_REFUSED_STATUSES, type ReopenEntryReason, reopenStoreOrder, REOPENED_NOT_LOADED, STORE_ORDER_OPEN_HERE, REOPEN_TAX_IDS_DROPPED, type ReopenStoreOrderOutcome } from './reopen';

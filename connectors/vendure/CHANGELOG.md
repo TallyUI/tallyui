@@ -1,5 +1,22 @@
 # @tallyui/connector-vendure
 
+## 6.53.0
+
+### Minor Changes
+
+- 45e041f: `refreshStock(productIds)` on the stock runner now works with Vendure: it re-reads the stock of just those products' variants.
+
+### Patch Changes
+
+- Updated dependencies [42fa05f]
+- Updated dependencies [3755539]
+- Updated dependencies [bf60e1a]
+- Updated dependencies [ba71f65]
+- Updated dependencies [047b72b]
+- Updated dependencies [2d0f44e]
+- Updated dependencies [c27116b]
+  - @tallyui/core@6.53.0
+
 ## 6.52.0
 
 ### Patch Changes

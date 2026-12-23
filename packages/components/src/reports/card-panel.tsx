@@ -6,8 +6,8 @@
 import { useState, type JSX } from 'react';
 import { ScrollView } from 'react-native';
 import { minorUnitDigits, useFormatMoney } from '@tallyui/core';
-import type { ReportOrder, ReportRefund, ReportTable } from '@tallyui/pos';
-import { csvFromCells, type GroupRow, type Margin, type SalesFigures } from '@tallyui/pos';
+import type { PosRefund, ReportOrder, ReportRefund, ReportTable } from '@tallyui/pos';
+import { csvFromCells, refundPartsOf, type GroupRow, type Margin, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -37,6 +37,8 @@ export interface SalesCardPanelProps {
   orderReference?: (order: ReportOrder) => string;
   /** Formats the refund's local time in the store zone, e.g. 14:05. */
   refundTime?: (refund: ReportRefund) => string;
+  /** Till refund records for the orders with refunds in this period. */
+  refunds?: readonly PosRefund[];
   /** The orders are still loading. */
   loading?: boolean;
   /** The period's refunds are still being read: the Refunds panel waits (v2 "Still loading refunds for this range"). */
@@ -224,6 +226,15 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
   const panel = card === null ? null : panelCells(card, props, money, t);
   const cells = panel?.table;
   const waiting = (card === 'orders' && props.loading) || (card === 'refunds' && props.refundsLoading);
+  let owedMinor = 0;
+  let unconfirmedMinor = 0;
+  if (card === 'refunds' && !waiting && props.refunds) {
+    for (const orderId of new Set(figures.refunds.rows?.map((row) => row.orderId))) {
+      const parts = refundPartsOf(props.refunds, orderId);
+      for (const part of parts.owed) owedMinor += part.amountMinor;
+      unconfirmedMinor += parts.unconfirmedMinor;
+    }
+  }
   const excluded = card === 'orders' ? cells?.rows.filter(({ key }) => leftOut?.has(String(key))).length ?? 0 : 0;
   const lines = cells ? [cells.head, ...cells.rows.map((row) => row.cells), cells.total] : [];
   const widths = card === 'orders' ? [] : (cells?.head ?? []).map((_, i) => columnWidth(Math.max(...lines.map((line) => line[i]?.length ?? 0))));
@@ -257,6 +268,10 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
             </ScrollView>
             <TableFooter><TableRow testID="detail-panel-total" className="border-0"><Cells cells={cells.total} widths={widths} align={cells.align} /></TableRow></TableFooter>
           </Table>}
+          {owedMinor > 0 && <Text testID="refunds-panel-owed" className="text-sm text-muted-foreground">
+            {t('orders.refund_owed_amount', { amount: money(owedMinor) })}</Text>}
+          {unconfirmedMinor > 0 && <Text testID="refunds-panel-unconfirmed" className="text-sm text-muted-foreground">
+            {t('orders.refund_not_confirmed_amount', { amount: money(unconfirmedMinor) })}</Text>}
           {onPrint && printState.status === 'error' && <Text testID="detail-panel-error" className="text-destructive text-sm">{t('card_panel.print_failed')}</Text>}
           <DialogFooter testID="detail-panel-footer" className="flex-row items-center gap-2">
             <Text testID="detail-panel-status" className="flex-1 text-sm text-muted-foreground">

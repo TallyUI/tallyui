@@ -6,6 +6,8 @@ import { useT } from '../i18n';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { monotonicNow } from '../lib/clock';
 import { errorText } from '../lib/error-text';
+import { ignoreHeldEnterProps } from '../lib/held-enter';
+import { moneyInputText } from '../lib/money-input';
 import { useIsPhone } from '../lib/use-is-phone';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
@@ -89,6 +91,8 @@ export interface RefundFormProps {
   originalMethod?: { title: string; available: boolean; only?: boolean };
   /** Each line's restock starting value; default true. */
   defaultRestock?: boolean;
+  /** Show the Price column's unit price with tax (default) or without it. Pass the store's cart display setting. Refund amounts always include tax. */
+  priceTax?: 'incl' | 'excl';
   /** Refunds are online only (ADR-080); false disables confirming. Default true. */
   online?: boolean;
   /** In 'dialog' the footer rule runs the full width of a host panel padded 24 px; inline it stays inside the form. */
@@ -134,7 +138,7 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
   refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
-  layout = 'inline', lineLayout = 'auto',
+  priceTax = 'incl', layout = 'inline', lineLayout = 'auto',
   refundVersion = 1,
   error, onSelectionChange, quote, onRetry, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
@@ -156,6 +160,7 @@ export function RefundForm({
   const busyRef = useRef(false);
   const [thrown, setThrown] = useState('');
   const fmt = (amount: number) => formatMoney({ amount, currency }) ?? '';
+  const plain = (amount: number) => moneyInputText(amount, currency, format);
   const available = refundableLines(lines, refunds);
   const request = available.map(({ orderLineId, refundableQuantity }) => ({
     orderLineId,
@@ -227,7 +232,8 @@ export function RefundForm({
     : !stockOnly && shownTotalMinor! <= 0 ? t('refund_form.invalid_not_positive')
     : quote === undefined && totalMinor! > orderTotalMinor - refundedMinor ? t('refund_form.invalid_too_much', { amount: fmt(orderTotalMinor - refundedMinor) })
     : reason.trim() === '' ? t('refund_form.invalid_reason') : null;
-  const disabled = !!invalid || online === false || busy || (ownPaymentOnly && !originalMethod!.available) || estimate;
+  const refundReady = !invalid && (!ownPaymentOnly || originalMethod!.available) && !estimate;
+  const disabled = !refundReady || online === false || busy;
   const confirm = async () => {
     if (!confirming || monotonicNow() - confirmShownAt.current < CONFIRM_PRESS_GUARD_MS) return;
     if (invalid || online === false || busyRef.current || (ownPaymentOnly && !originalMethod!.available) || estimate) return;
@@ -297,17 +303,18 @@ export function RefundForm({
         {lines.map(({ id, name, quantity, totalMinor, taxMinor, soldTotalMinor, soldTaxMinor }, index) => {
           const { refundableQuantity } = available[index];
           const quoteLine = ready?.lines?.find((line) => line.orderLineId === id);
-          // Unit price with tax, like v2's formatRefundUnitPrice; sold figures win because live totals can shrink on return.
+          // Sold figures win because live totals can shrink on return.
+          const priceTaxMinor = priceTax === 'excl' ? 0 : soldTaxMinor ?? taxMinor;
           const unitMinor = quantity > 0
-            ? Number(roundRatio(BigInt((soldTotalMinor ?? totalMinor) + (soldTaxMinor ?? taxMinor)), BigInt(quantity), 'half_up')) : 0;
+            ? Number(roundRatio(BigInt((soldTotalMinor ?? totalMinor) + priceTaxMinor), BigInt(quantity), 'half_up')) : 0;
           const muted = stacked ? 'text-muted-foreground' : undefined;
-          const price = <Text testID={`refund-line-price-${id}`} className={muted}>{fmt(unitMinor)}</Text>;
+          const price = <Text testID={`refund-line-price-${id}`} className={muted}>{plain(unitMinor)}</Text>;
           const remaining = <Text testID={`refund-remaining-${id}`} className={muted}>{refundableQuantity}</Text>;
           const stepper = <QuantityStepper testID={`refund-qty-${id}`} min={0} max={refundableQuantity}
             quantity={Math.min(quantities[id] ?? 0, refundableQuantity)}
             onChangeQuantity={(quantity) => setQuantities((current) => ({ ...current, [id]: quantity }))} />;
           const amount = <Text testID={`refund-line-amount-${id}`} className={estimate ? 'text-muted-foreground' : undefined}>
-            {fmt(ready !== undefined ? (quoteLine ? quoteLine.netMinor + quoteLine.taxMinor : 0)
+            {plain(ready !== undefined ? (quoteLine ? quoteLine.netMinor + quoteLine.taxMinor : 0)
               : priced.priced.find((line) => line.orderLineId === id)?.totalMinor ?? 0)}
           </Text>;
           const checkbox = <Checkbox testID={`refund-restock-${id}`} accessibilityLabel={t('refund_form.restock_line', { name })}
@@ -344,14 +351,14 @@ export function RefundForm({
         {refundableShippingMinor > 0 && <View className="gap-2">
           <Label nativeID="refund-shipping-label" className="text-muted-foreground">{t('common.shipping')}</Label>
           <Input><Input.Field testID="refund-shipping" accessibilityLabel={t('common.shipping')}
-            accessibilityLabelledBy="refund-shipping-label" keyboardType="decimal-pad" placeholder={fmt(0)}
+            accessibilityLabelledBy="refund-shipping-label" keyboardType="decimal-pad" placeholder={plain(0)} className="text-right"
             value={shippingText} onChangeText={setShippingText} /></Input>
           <Text className="text-muted-foreground">{t('refund_form.shipping_up_to', { amount: fmt(refundableShippingMinor) })}</Text>
         </View>}
         <View className="gap-2">
           <Label nativeID="refund-adjustment-label" className="text-muted-foreground">{t('refund_form.adjustment')}</Label>
           <Input><Input.Field testID="refund-adjustment" accessibilityLabel={t('refund_form.adjustment')}
-            accessibilityLabelledBy="refund-adjustment-label" placeholder={fmt(0)}
+            accessibilityLabelledBy="refund-adjustment-label" placeholder={plain(0)} className="text-right"
             value={adjustmentText} onChangeText={setAdjustmentText} /></Input>
           <Text className="text-muted-foreground">{t('refund_form.adjustment_hint')}</Text>
         </View>
@@ -407,7 +414,7 @@ export function RefundForm({
       <View className={footerClass}>
         <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
         <Button testID="refund-submit" disabled={disabled} onPress={() => { Keyboard.dismiss(); confirmShownAt.current = monotonicNow(); setConfirming(true); }}>
-          <Text>{disabled ? t('refund_form.process')
+          <Text>{!refundReady ? t('refund_form.process')
             : stockOnly ? t('refund_form.submit_stock_only')
             : t(destination === 'cash' ? 'refund_form.submit_cash' : 'refund_form.submit_method', { amount: fmt(shownTotalMinor ?? 0) })}</Text>
         </Button>
@@ -425,7 +432,7 @@ export function RefundForm({
             <AlertDialogCancel asChild>
               <Button testID="refund-confirm-cancel" variant="outline" className="min-h-11" disabled={busy}><Text>{t('common.cancel')}</Text></Button>
             </AlertDialogCancel>
-            <Button testID="refund-confirm" variant="destructive" className="min-h-11" disabled={disabled} onPress={confirm}>
+            <Button testID="refund-confirm" variant="destructive" className="min-h-11" disabled={disabled} onPress={confirm} {...ignoreHeldEnterProps()}>
               <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
             </Button>
           </AlertDialogFooter>

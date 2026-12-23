@@ -14,6 +14,7 @@ const pageCard = { methodId: 'stripe', name: 'Card (Stripe)', cash: false }
 const refund = { totalMinor: 1200, byMethod: { cash: 700, external: 500 }, refunds: [
   refundEntry, { ...refundEntry, id: 'refund-2', paymentId: 'payment-2', totalMinor: 500 },
 ] }
+const owed = { paymentId: 'B', methodId: 'card', totalMinor: 400 }
 
 const thrown = (value: unknown): unknown => {
   try {
@@ -127,6 +128,38 @@ it('parses an applied refund without serverRefs and drops undeclared refund fiel
   expect(parsed).not.toBe(refund)
   expect(parsed.byMethod).not.toBe(refund.byMethod)
   expect(parsed.refunds[0]).not.toBe(refundEntry)
+})
+
+it('keeps only the declared fields of each owed part outside the returned total', () => {
+  const second = { paymentId: 'C', methodId: 'stripe', totalMinor: 200, message: 'Declined' }
+  const parsed = parseCommandResult({ ...applied, refund: { ...refund, ownPaymentMinor: 0,
+    owed: [{ ...owed, extra: true }, { ...second, extra: true }] } })
+  expect(parsed.refund).toStrictEqual({ ...refund, ownPaymentMinor: 0, owed: [owed, second] })
+})
+
+it('reads an undefined refund.owed as absent', () => {
+  expect(parseCommandResult({ ...applied, refund: { ...refund, owed: undefined } }).refund).toStrictEqual(refund)
+})
+
+it('reads an undefined message of an owed part as absent', () => {
+  const parsed = parseCommandResult({ ...applied, refund: { ...refund, owed: [{ ...owed, message: undefined }] } })
+  expect(parsed.refund).toStrictEqual({ ...refund, owed: [owed] })
+})
+
+it.each([
+  { owed: null }, { owed }, { owed: [] }, { owed: [null] }, { owed: [[]] },
+  { owed: [Object.assign(Object.create({}), owed)] },
+  { owed: [{ ...owed, paymentId: '' }] }, { owed: [{ ...owed, paymentId: 1 }] },
+  { owed: [{ ...owed, methodId: '' }] }, { owed: [{ ...owed, methodId: 1 }] },
+  ...[0, -1, 0.5, '400', Number.MAX_SAFE_INTEGER + 1].map(totalMinor => ({ owed: [{ ...owed, totalMinor }] })),
+  { owed: [{ ...owed, message: null }] },
+  { owed: [owed], byMethod: { cash: 700 }, ownPaymentMinor: 500 },
+  { owed: [owed], totalMinor: 0, byMethod: {}, refunds: [] },
+  { owed: [{ ...owed, totalMinor: Number.MAX_SAFE_INTEGER - refund.totalMinor }, owed] },
+])('rejects invalid refund.owed %j', fields => {
+  const error = thrown({ ...applied, refund: { ...refund, ...fields } })
+  expect(error).toBeInstanceOf(CommandResultError)
+  expect(error).toHaveProperty('message', 'Invalid refund.owed')
 })
 
 it('copies page methods and keeps only the declared fields', () => {

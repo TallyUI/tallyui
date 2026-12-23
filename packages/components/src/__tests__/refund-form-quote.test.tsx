@@ -118,7 +118,7 @@ it("pin 3: sends the ready quote's total and tax, not priceRefund's", async () =
   fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
   quote(ready);
   expect(screen.getByTestId('refund-total').textContent).toBe(eur(117));
-  expect(screen.getByTestId('refund-line-amount-l').textContent).toBe(eur(117));
+  expect(screen.getByTestId('refund-line-amount-l').textContent).toBe('1.17');
   expect(screen.getByTestId('refund-submit').textContent).toBe(`Refund ${eur(117)} in cash`);
   fireEvent.click(screen.getByTestId('refund-submit'));
   await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
@@ -126,6 +126,28 @@ it("pin 3: sends the ready quote's total and tax, not priceRefund's", async () =
     lines: [{ orderLineId: 'l', quantity: 1, restock: true }],
     shippingMinor: 0, adjustmentMinor: 0, totalMinor: 117, destination: 'cash', reason: 'Damaged',
   }, { tax: storeTax }]]);
+});
+
+it('L4 keeps the stock-only label offline for a ready quote', () => {
+  const { quote } = setup({ online: false });
+  plus('l');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  quote({ status: 'ready', totalMinor: 0, lines: [{ orderLineId: 'l', quantity: 1, netMinor: 0, taxMinor: 0, stockOnly: true }] });
+  const submit = screen.getByTestId('refund-submit') as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  expect(submit.textContent).toBe('Return to stock');
+});
+
+it('L6 keeps the generic label offline while the quote is loading', () => {
+  const { quote } = setup({ online: false });
+  plus('l');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  quote({ status: 'loading' });
+  expect(screen.getByTestId('refund-estimate-label').textContent).toBe('Estimate');
+  expect(screen.queryByTestId('refund-invalid')).toBeNull();
+  const submit = screen.getByTestId('refund-submit') as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  expect(submit.textContent).toBe('Process Refund');
 });
 
 it('pin 4: a stock-only ready quote at 0 confirms and says no money goes back', async () => {

@@ -62,6 +62,9 @@ export interface OrderRefundResult {
   pageMethods?: Record<string, { methodId: string; name: string; cash: boolean }>;
   /** #1914: the part of totalMinor refunded to a payment the store took itself (e.g. a web order paid online), outside every till tender. Never a byMethod key and never in drawer figures (expected per tender, refund totals); Σ byMethod + ownPaymentMinor = totalMinor. Absent when the store sends none. */
   ownPaymentMinor?: number;
+  /** Parts the store could not return, outside totalMinor, byMethod and refunds. Absent when nothing is owed.
+   * Never present together with ownPaymentMinor above 0. */
+  owed?: Array<{ paymentId: string; methodId: string; totalMinor: number; message?: string }>;
   /** The platform refunds created, summing to totalMinor. Empty only for a stock-only return: totalMinor 0 and byMethod {} (ADR-080, #1330). */
   refunds: Array<{ id: string; paymentId: string; totalMinor: number; state: string }>;
 }

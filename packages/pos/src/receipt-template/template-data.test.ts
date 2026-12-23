@@ -30,9 +30,28 @@ function sale() {
   return buildReceiptData(builder.getSnapshot(), { storeName: 'Shop' });
 }
 const eur = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
+
+it('omits empty refund parts and formats owed methods before unconfirmed money', () => {
+  expect(receiptTemplateData(sale())).not.toHaveProperty('refundParts');
+  const refundsOwed = [{ method: 'card', amountMinor: 400, methodTitle: 'Card' }];
+  const card = { label: 'Refund owed to Card', amount: eur(400) };
+  expect(receiptTemplateData({ ...sale(), refundsOwed }).refundParts).toStrictEqual([card]);
+  expect(receiptTemplateData({ ...sale(), refundsOwed, refundsUnconfirmedMinor: 600 }).refundParts)
+    .toStrictEqual([card, { label: 'Refund not confirmed', amount: eur(600) }]);
+  expect(receiptTemplateData({ ...sale(), refundsOwed: [{ method: 'gift', amountMinor: 200 }] }).refundParts)
+    .toStrictEqual([{ label: 'Refund owed to this payment method', amount: eur(200) }]);
+});
+
 const withPayments = (payments: ReceiptData['payments']) => ({ ...sale(), payments });
 const withTax = (totals: Partial<ReceiptData['totals']>) => { const receipt = sale(); return { ...receipt, totals: { ...receipt.totals, ...totals } }; };
 const rate = (label: string, amountMinor: number) => ({ label, ratePpm: 100000, amountMinor });
+
+it('K6: each template line carries its SKU or an empty string', () => {
+  const receipt = sale();
+  expect(receiptTemplateData(receipt).lines[0]!.sku).toBe('');
+  const item = { ...receipt.lineItems[0]!, sku: 'ESP' };
+  expect(receiptTemplateData({ ...receipt, lineItems: [item] }).lines[0]!.sku).toBe('ESP');
+});
 
 it('formats the date with the requested locale, the device fallback or a custom formatter', () => {
   const receipt = sale();
@@ -44,6 +63,11 @@ it('formats the date with the requested locale, the device fallback or a custom 
   expect(receiptTemplateData(receipt, { locale: 'not a locale!!' }).order.date)
     .toBe(new Intl.DateTimeFormat(undefined, styles).format(date));
   expect(receiptTemplateData(receipt, { locale: 'fr_FR', formatDate: (iso) => iso }).order.date).toBe(receipt.header.date);
+});
+
+it('Cod title T1 labels the payment exactly as printed', () => {
+  const data = receiptTemplateData(withPayments([{ method: 'Cash on delivery', amountMinor: 1000 }]));
+  expect(data.payments.map((p) => p.method)).toStrictEqual(['Cash on delivery']);
 });
 
 it('TD-G2a: cash and external legs are Cash and Card terminal, even with a methodTitle', () => {

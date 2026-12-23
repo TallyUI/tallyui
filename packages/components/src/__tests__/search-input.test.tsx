@@ -71,6 +71,39 @@ describe('SearchInput', () => {
     expect(onChangeText).toHaveBeenCalledWith('latte');
   });
 
+  it('I1: pressing the magnifier focuses the searchbox', () => {
+    render(<SearchInput testID="find" value="" onChangeText={() => {}} />);
+    fireEvent.click(screen.getByTestId('find-icon'));
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+  });
+
+  it('I2: the magnifier stays out of the tab order and accessibility tree', () => {
+    render(<SearchInput testID="find" value="" onChangeText={() => {}} />);
+    const icon = screen.getByTestId('find-icon');
+    expect(icon.getAttribute('tabindex')).toBe('-1');
+    expect(icon.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(icon.querySelector('svg')).not.toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('I3: pressing the magnifier leaves a read-only field unfocused', () => {
+    render(<SearchInput testID="find" value="" editable={false} onChangeText={() => {}} />);
+    fireEvent.click(screen.getByTestId('find-icon'));
+    expect(document.activeElement).not.toBe(screen.getByRole('searchbox'));
+  });
+
+  it('I4: pressing the magnifier does not change the search text', () => {
+    const onChangeText = vi.fn();
+    render(<SearchInput testID="find" value="mug" onChangeText={onChangeText} />);
+    fireEvent.click(screen.getByTestId('find-icon'));
+    expect(onChangeText).not.toHaveBeenCalled();
+  });
+
+  it('I5: the magnifier has no testID when the field has none', () => {
+    render(<SearchInput value="" onChangeText={() => {}} />);
+    expect(screen.queryByTestId(/-icon$/)).toBeNull();
+  });
+
   it('SC1: no clear button while the field is empty', () => {
     render(<SearchInput value="" onChangeText={() => {}} />);
     expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();

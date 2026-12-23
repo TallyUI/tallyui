@@ -133,7 +133,7 @@ export interface TenderRounding {
   roundedDueMinor: number;
   /** `roundedDueMinor - balanceMinor` when the entry settles at the rounded due, else 0. Signed. */
   roundingMinor: number;
-  /** The entry as the cashier sees it: an untouched prefill of the balance shows the rounded due. */
+  /** The entry as the cashier sees it: an untouched prefill of the balance, or a share that settles, shows the rounded due. */
   entryMinor: number;
   /** What the entry applies to the order: the rounded due when rounding applies, else the capped entry. */
   appliedMinor: number;
@@ -141,7 +141,8 @@ export interface TenderRounding {
 
 /** Figure the displayed entry and applied amount, rounding only a leg that settles at the due. */
 export function tenderRounding(
-  state: Pick<TenderState, 'entryMinor' | 'entryDirty'>,
+  /** `share`: the entry says how much of the rest to pay, not the cash handed over. */
+  state: Pick<TenderState, 'entryMinor' | 'entryDirty'> & { share?: boolean },
   balanceMinor: number,
   method: PaymentMethodDescriptor | null,
   /** The sum of the order's live cashRoundings, already counted in the balance. */
@@ -156,5 +157,7 @@ export function tenderRounding(
     balanceMinor,
     dueMinor: roundedDueMinor,
   }) ? roundedDueMinor - balanceMinor : 0;
-  return { roundedDueMinor, roundingMinor, entryMinor, appliedMinor: roundingMinor !== 0 ? roundedDueMinor : legMinor };
+  const settled = roundingMinor !== 0;
+  // A share names no notes, so one that settles gives no change.
+  return { roundedDueMinor, roundingMinor, entryMinor: settled && state.share ? roundedDueMinor : entryMinor, appliedMinor: settled ? roundedDueMinor : legMinor };
 }

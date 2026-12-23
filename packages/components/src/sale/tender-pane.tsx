@@ -17,6 +17,7 @@ import {
 import { cn } from '@tallyui/theme';
 import { QUICK_CASH_STEPS } from '../checkout/cash-tendered';
 import { useT } from '../i18n';
+import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { useIsPhone } from '../lib/use-is-phone';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
@@ -30,6 +31,7 @@ import { PaidHeadline } from './paid-headline';
 import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimTake, releaseTake, useTakeInFlight } from './take-in-flight';
 import { readCompleteArm, refuseCancel, setCompleteArm, useCompleteArm } from './complete-arm';
+import { leaveTakenEntry, takeTakenEntry, useTakenEntry } from './taken-entry';
 import { ReaderConnection } from './reader-connection';
 import { TerminalLegView, type TerminalLegPhase } from './terminal-leg-view';
 import { useDriverStatus } from './use-driver-status';
@@ -39,6 +41,7 @@ import { BackspaceIcon } from '../ui/icon/backspace-icon';
 import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { CreditCardIcon } from '../ui/icon/credit-card-icon';
+import { XIcon } from '../ui/icon/x-icon';
 
 type Sale = ReturnType<typeof useSale>;
 type Leg = Sale['order']['payments'][number];
@@ -91,6 +94,8 @@ export interface TenderPaneProps {
   pickList?: ReactNode;
   /** On the web, a physical keyboard works the keypad while focus is inside the pane (default true). Pass false when the host takes keys itself, e.g. a barcode scanner whose first digit would otherwise reach the entry. */
   physicalKeys?: boolean;
+  /** Keeps Take or Complete sale below the scrolling content. The host gives the pane a bounded height and does not wrap it in a ScrollView. Default false. */
+  pinnedAction?: boolean;
 }
 
 /** order.create's bound on `payments[].reference`, in UTF-16 units. */
@@ -178,7 +183,7 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
     .map((leg) => ({ title: leg.method, amountMinor: leg.amountMinor }));
 };
 
-export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList, physicalKeys = true }: TenderPaneProps): JSX.Element | null {
+export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList, physicalKeys = true, pinnedAction = false }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const phone = useIsPhone();
   const [gridWidth, setGridWidth] = useState<number | undefined>();
@@ -250,6 +255,16 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
   }, [order.payments, dueNow, balance, state.entryDirty, state.plan, percentHeld, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
+  // An earlier pane's Send was recorded after it unmounted. A layout effect, so no key or Send meets the old entry.
+  const takenEntry = useTakenEntry(stage, order.id);
+  useLayoutEffect(() => {
+    const note = takeTakenEntry(stage, order.id);
+    if (!note) return;
+    dispatch({ type: 'tender-started', paymentId: note.paymentId, units: note.units });
+    // The pre-type above may have run for this payment already, so the next one is pre-typed here.
+    const rowsSinceFrom = rowsSince(order.payments, state.plan);
+    dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
+  }, [takenEntry, stage, order.id, order.payments, state.plan, dueNow, balance, dispatch]);
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
   useEffect(() => { setRefusal(false); setUnrecorded(false); setHeld(false); }, [legsKey]);
   useLayoutEffect(() => { setSaleChanged(false); }, [legsKey]);
@@ -383,6 +398,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const percent = percentHeld && !percentStale;
   const percentRest = Math.max(0, balance - inMotionMinor(order.payments));
   const share = percent ? percentOfMinor(percentRest, state.entryMinor) : 0;
+  // Cash nobody typed is how much to pay, not notes handed over: at most what can be paid now, and no change (#3165, #3163).
+  const untouchedCash = !percent && !state.entryDirty && method !== null && wireMethodOf(method) === 'cash';
+  const payMinor = percent ? share : untouchedCash ? Math.min(state.entryMinor, percentRest) : null;
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
   // ADR-072: change comes only from cash, so a non-cash method's `change: true` gives none (take() records no change for it).
   const givesChange = method !== null && wireMethodOf(method) === 'cash' && method.capabilities.change === true;
@@ -399,9 +417,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const entries = remainderEntriesMinor(order);
   const pickTarget = partPick ? roundedPickTarget(target, pickRounding, entries) : target;
   const entry = state.entryDirty ? state.entryMinor : pickTarget;
-  const figures = partPick ? tenderRounding({ entryMinor: entry, entryDirty: state.entryDirty }, pickTarget, null) : tenderRounding(percent ? { entryMinor: share, entryDirty: share !== balance } : state, balance, rounds ? method : null, entries);
+  const wholeDueMinor = tenderRounding(state, balance, method, entries).roundedDueMinor;
+  // A rest that rounds to nothing takes no cash: the amount line keeps the share.
+  const figures = partPick ? tenderRounding({ entryMinor: entry, entryDirty: state.entryDirty }, pickTarget, null) : tenderRounding(payMinor !== null ? { entryMinor: payMinor, entryDirty: payMinor !== balance, share: wholeDueMinor > 0 } : state, balance, rounds ? method : null, entries);
   // Promotion: a carried pick at the whole-settle due is taken as that settle (addTender), so it meets the settle's 16-entry cap.
-  const promoted = partPick && pickRounding !== null && pickTarget === tenderRounding(state, balance, method, entries).roundedDueMinor;
+  const promoted = partPick && pickRounding !== null && pickTarget === wholeDueMinor;
   // "Rounded from": a pick's own goods when its amount differs from them; a settle's balance.
   const roundedFrom = promoted ? (pickTarget !== balance ? balance : null) : partPick ? (pickTarget !== target ? target : null) : figures.roundingMinor !== 0 ? balance : null;
   const cashNotPayable = rounds && pick === null && method !== null && wireMethodOf(method) === 'cash' && method.capture.mode === 'manual' && method.defaults.rounding
@@ -516,21 +536,28 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
 
   /** Send: one pending leg through sale.collectTerminalLeg, which owns every write to it; the take claim holds until the collect settles, even past an unmount. */
   async function collect(deviceMethod: PaymentMethodDescriptor, retry?: Terminal) {
-    if (retry) {
-      const { amountMinor, units } = retry;
-      if (amountMinor > dueNow) { setRefusal(true); return; }
-      if (units) {
-        const current = hasReturn ? null : pickFigure(order, units);
-        if (!current || Object.entries(units).some(([id, n]) => current.picks[id] !== n) || Math.min(current.minor, dueNow) !== amountMinor) {
-          setRefusal(true);
-          return;
-        }
-      }
+    function retryFits(currentOrder: Sale['order'], { amountMinor, units }: Terminal) {
+      const due = Math.max(0, currentOrder.balanceDueMinor - inMotionMinor(currentOrder.payments));
+      if (amountMinor > due) return false;
+      if (!units) return true;
+      if (currentOrder.lineItems.some((line) => line.unitPriceMinor < 0)) return false;
+      const current = pickFigure(currentOrder, units);
+      return current !== null && Object.entries(units).every(([id, n]) => current.picks[id] === n) && Math.min(current.minor, due) === amountMinor;
     }
+    if (retry && !retryFits(order, retry)) { setRefusal(true); return; }
     const reader = driverStatus.reader;
     if (!driver || !ready || !reader || pending || voiding) return;
     const orderId = order.id;
     const { amountMinor, units: sent } = retry ?? takeInput(deviceMethod);
+    const picked = retry ? state.pickedUnits : sent;
+    function putPickBack() {
+      if (!sent || !picked) return;
+      for (const lineId of Object.keys(sent)) {
+        if (!Object.hasOwn(picked, lineId)) continue;
+        const units = picked[lineId];
+        dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
+      }
+    }
     // The view shows the recorded, capped amount.
     const shownMinor = retry?.amountMinor ?? externalMinor(deviceMethod);
     const frozen = beforeTake ? snapshot() : '';
@@ -544,26 +571,30 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         try { answer = await beforeTake({ methodId: deviceMethod.id, amountMinor: shownMinor }); } catch { answer = false; }
         if (answer !== true || !mounted.current) return;
         if (snapshot() !== frozen) { setSaleChanged(true); return; }
+        if (retry && !retryFits(latest.current.sale.order, retry)) { setRefusal(true); return; }
       }
       setTerminal({ phase: 'collecting', amountMinor: shownMinor, ...(sent ? { units: sent } : {}), outcome: null, failureReason: null, method: deviceMethod, driver });
       let result: Awaited<ReturnType<Sale['collectTerminalLeg']>>;
       try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport, ...(sent ? { units: sent } : {}) }); }
       catch {
         // collectTerminalLeg never throws, but a host's wrapped sale can: end on the failed view so the cashier has a way out, and put the pick back as on a decline (#1702).
-        if (mounted.current && sent) for (const [lineId, units] of Object.entries(sent)) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
+        if (mounted.current) putPickBack();
         if (mounted.current) setTerminal((current) => current && { ...current, phase: 'final', outcome: 'failed', failureReason: null });
         return;
       }
       // The leg is already written by the core; an unmounted pane only drops its view.
       const recorded = result.outcome === 'captured' || result.outcome === 'authorized';
       if (recorded && latest.current.completeOnPaid) setCompleteArm(stage, orderId, result.legId);
-      if (!mounted.current) return;
+      if (!mounted.current) {
+        if (recorded && result.legId !== null) leaveTakenEntry(stage, { orderId, paymentId: result.legId, units: sent ?? {} });
+        return;
+      }
       // The leg is reported to onTaken even if the stage changed meanwhile: the money was taken on the reader.
       if (recorded) { setTerminal(null); takenNow.current(result.legId, sent ?? {}); }
       else if (result.outcome === 'failed' || result.outcome === 'voided') {
         const outcome = result.outcome;
         // Put the pick back for Choose another way (#1702). Try again uses the original units even if the pick changes.
-        if (sent) for (const [lineId, units] of Object.entries(sent)) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
+        putPickBack();
         setTerminal((current) => current && { ...current, phase: 'final', outcome, failureReason: result.failureReason });
       } else if (result.outcome === 'refused') { setTerminal(null); setRefusal(true); }
       else if (result.outcome === 'held') { setTerminal(null); setHeld(true); }
@@ -594,7 +625,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     })();
   }
 
-  if (terminal) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
+  const alternate = terminal ?
     <TerminalLegView amountMinor={terminal.amountMinor} currency={order.currency} phase={terminal.phase} outcome={terminal.outcome} failureReason={terminal.failureReason}
       method={terminal.method} driver={terminal.driver} onChooseAnother={() => setTerminal(null)}
       onCancel={() => {
@@ -602,19 +633,39 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         // The collect's own cancelled result ends it; collectTerminalLeg voids the leg.
         void terminal.driver.cancel?.().catch(() => { /* the reader's own result still settles the collect */ });
       }}
-      onRetry={() => { setTerminal(null); void collect(terminal.method, terminal); }} />
-  </View>;
-
-  if (cancelling) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
+      onRetry={() => { setTerminal(null); void collect(terminal.method, terminal); }} /> : cancelling ?
     <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} onRefused={() => {
       const current = latest.current.sale;
       refuseCancel(current.stage, current.order.id);
       setCancelling(false);
-    }} />
-  </View>;
+    }} /> : null;
 
-  if (physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
-  return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="grow gap-4 bg-card p-4">
+  if (!alternate && physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
+  const takeBlock = !alternate && balance > 0 && (method || refusal || unrecorded || (held && !ledger)) ? <>
+    {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
+    {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
+    {/* When the pane renders its own ledger, the ledger's line says it, so the pane says nothing more. */}
+    {held && !ledger ? <Text accessibilityRole="alert" testID="tender-terminal-held" className="text-destructive">{t('pos_checkout.server_leg_unknown')}</Text> : null}
+    {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding || sendBlocked}
+      onPress={take} {...ignoreHeldEnterProps()} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
+      <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(tenderOf(method).method === 'cash' ? figures.appliedMinor : externalMinor(method)), method: method.title })}</Text>
+    </Pressable> : null}
+  </> : null;
+  const completion = alternate ? null : <>
+    <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={() => trackComplete(sale.complete)} {...ignoreHeldEnterProps()}
+      className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
+      <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
+    </Pressable>
+    {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+    {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
+    {sale.canContinue ? <>
+      <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
+      <Pressable accessibilityRole="button" onPress={() => sale.continueSale()} className="rounded-md bg-primary px-4 py-3">
+        <Text className="text-center font-semibold text-primary-foreground">{t('tender.continue')}</Text>
+      </Pressable>
+    </> : null}
+  </>;
+  const content = alternate ?? <>
     <View testID="tender-headline" className="items-center gap-1">
       <View className="flex-row flex-wrap items-center justify-center gap-2">
         <Text testID="tender-caption" className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -757,7 +808,23 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </> : null}
       {pickView ? <>{readerLine}<View testID="tender-pick-list">{pickList}</View></> : <>
       {/* v2's quick chips carry no on-state (v2 tender-pane.tsx:937-964). */}
-      {chips.length || balanceChip !== null || cashNotPayable ? <View testID="tender-quick" className="flex-row flex-wrap justify-center gap-2">
+      {chips.length || balanceChip !== null || cashNotPayable || pick !== null ? <View testID="tender-quick" className="flex-row flex-wrap justify-center gap-2">
+        {pick !== null ? order.lineItems.map((line) => {
+          const lineId = line.id;
+          if (!Object.hasOwn(pick.picks, lineId)) return null;
+          const units = pick.picks[lineId];
+          return <View key={lineId} testID={`tender-picked-${lineId}`} className={cn(chip(false), 'min-h-[46px] max-w-full gap-2 pr-0')}>
+            <Text className={cn(chipText(false), 'min-w-0 shrink')} numberOfLines={1}>{t('pos_checkout.units_of_name', { units, name: line.name })}</Text>
+            <Pressable testID={`tender-picked-${lineId}-remove`} accessibilityRole="button" accessibilityLabel={t('common.remove')} disabled={pending}
+              onPress={() => send({ type: 'set-split-units', lineId, units: 0, unpaidUnits: 0 })}
+              className="min-h-11 min-w-11 items-center justify-center border-l border-border">
+              <XIcon size={16} className="text-foreground" />
+            </Pressable>
+          </View>;
+        }) : null}
+        {pick !== null && order.display.discountMinor > 0 ? <Text testID="tender-discount-note" className="w-full text-center text-xs text-muted-foreground">
+          {t('pos_checkout.prices_include_discount')}
+        </Text> : null}
         {cashNotPayable ? [cashNotPayable.belowMinor, cashNotPayable.aboveMinor].filter((minor) => minor !== 0).map((minor) => <Pressable key={minor}
           testID={minor === cashNotPayable.belowMinor ? 'tender-payable-below' : 'tender-payable-above'} accessibilityRole="button" onPress={() => {
             if (percent) send({ type: 'set-entry-mode', mode: 'money' });
@@ -781,14 +848,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         <Keypad testID="tender-keypad" fit="shrink" rows={keypadRows(t)} onPress={(name) => send({ type: 'key', key: name as TenderKey })} />
       </View>
       </>}
-      {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
-      {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
-      {/* When the pane renders its own ledger, the ledger's line says it, so the pane says nothing more. */}
-      {held && !ledger ? <Text accessibilityRole="alert" testID="tender-terminal-held" className="text-destructive">{t('pos_checkout.server_leg_unknown')}</Text> : null}
-      {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding || sendBlocked}
-        onPress={take} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
-        <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(tenderOf(method).method === 'cash' ? figures.appliedMinor : externalMinor(method)), method: method.title })}</Text>
-      </Pressable> : null}
+      {!pinnedAction ? takeBlock : null}
     </View> : null}
 
     {saleChanged ? <Text accessibilityRole="alert" testID="tender-sale-changed" className="text-destructive">{t('tender.sale_changed')}</Text> : null}
@@ -803,18 +863,18 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     </> : null}
     {goneLine ? <Text testID="tender-line-unavailable" className="text-destructive">{t({ remove: 'pos_checkout.line_unavailable', discard: 'pos_checkout.line_unavailable_discard', cancel_payment: 'pos_checkout.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'])}</Text> : null}
     <DiscardPayBack sale={sale} testID="tender-discard-pay-back" />
-    <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={() => trackComplete(sale.complete)}
-      className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
-      <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
-    </Pressable>
-    {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
-    {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
-    {sale.canContinue ? <>
-      <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
-      <Pressable accessibilityRole="button" onPress={() => sale.continueSale()} className="rounded-md bg-primary px-4 py-3">
-        <Text className="text-center font-semibold text-primary-foreground">{t('tender.continue')}</Text>
-      </Pressable>
-    </> : null}
+    {!pinnedAction || balance > 0 ? completion : null}
     {back ? <Pressable accessibilityRole="button" disabled={pending} onPress={pressBack} className={button}><Text className="text-center text-foreground">{t('common.back')}</Text></Pressable> : null}
+  </>;
+
+  if (!pinnedAction) return <View ref={alternate ? undefined : paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane"
+    className={alternate ? 'gap-4 bg-card p-4' : 'grow gap-4 bg-card p-4'}>{content}</View>;
+
+  const pinned = balance > 0 ? takeBlock : completion;
+  return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="flex-1 min-h-0 bg-card">
+    <ScrollView testID="tender-scroll" className="flex-1" contentContainerClassName="grow gap-4 p-4" keyboardShouldPersistTaps="handled">
+      {content}
+    </ScrollView>
+    {pinned ? <View testID="tender-pinned" className="gap-3 px-4 pb-4 pt-2">{pinned}</View> : null}
   </View>;
 }

@@ -1,4 +1,4 @@
-import { ConnectorUnauthorizedError, type RefusedOrderSettlement, type SettlePayResult, type SyncContext } from '@tallyui/core';
+import { ConnectorUnauthorizedError, neutralFailureClass, type RefusedOrderSettlement, type SettlePayResult, type SyncContext } from '@tallyui/core';
 import type { OrderOutboxOptions } from '../outbox/order-outbox';
 import { sentPayments } from '../pos-order/pay-back';
 import type { OrderPayJournal, OrderPayLinkReader, OrderPayLinkWriter } from './types';
@@ -24,18 +24,22 @@ export function createPushedSettler(deps: {
     attached: () => count > 0,
     pushedRecordIds: () => links.pushedRecordIds(),
     async settlePushed(order) {
-      if (order.saleId === undefined) return { status: 'retry', reason: 'order_pay_link' };
+      const local: { status: 'retry'; local: true; displayId?: string } = { status: 'retry', local: true };
+      if (order.saleId === undefined) return { ...local, reason: 'order_pay_link' };
       let link;
       try {
         link = await links.get(order.saleId);
-        if (link?.state !== 'pushed' || link.recordId !== order.id || link.storeOrderId === undefined || link.totalMinor === undefined) {
-          return { status: 'retry', reason: 'order_pay_link' };
+        if (link?.recordId !== order.id) return { ...local, reason: 'order_pay_link' };
+        const number = link.displayId ?? link.storeOrderId;
+        if (number !== undefined) local.displayId = number;
+        if (link.state !== 'pushed' || link.storeOrderId === undefined || link.totalMinor === undefined) {
+          return { ...local, reason: 'order_pay_link' };
         }
         if ((await journal.get(order.saleId))?.storeOrderId === link.storeOrderId) {
-          return { status: 'retry', reason: 'order_pay_attempt' };
+          return { ...local, reason: 'order_pay_attempt' };
         }
-      } catch { return { status: 'retry', reason: 'order_pay_links' }; }
-      if (!settle.pay) return { status: 'retry', reason: 'unsupported' };
+      } catch { return { ...local, reason: 'order_pay_links' }; }
+      if (!settle.pay) return { ...local, reason: 'unsupported' };
       const { storeOrderId, totalMinor } = link;
       const displayId = link.displayId ?? storeOrderId;
       const payments = sentPayments(order.payments).map(({ id, method, amountMinor, methodId, tenderedMinor }) => ({
@@ -46,11 +50,15 @@ export function createPushedSettler(deps: {
       try {
         answer = await settle.pay(context, { storeOrderId, clientOrderId: order.id, attemptId: order.commandId, currency: order.currency, payments, waitForGateway: true });
       } catch (error) {
-        return { status: 'retry', reason: error instanceof ConnectorUnauthorizedError ? 'unauthorized' : 'order_pay_pushed' };
+        if (error instanceof ConnectorUnauthorizedError) return { status: 'retry', reason: 'unauthorized', displayId };
+        if (neutralFailureClass(error) === 'offline') return { status: 'retry', reason: 'network', displayId };
+        return { ...local, reason: 'order_pay_pushed' };
       }
       const { outcome } = answer;
-      if (outcome.kind === 'retry') return { status: 'retry', reason: outcome.reason };
-      if (outcome.kind === 'refused' && !READ_REFUSALS.has(outcome.code)) return { status: 'retry', reason: outcome.code };
+      const forbidden = (outcome.kind === 'retry' || outcome.kind === 'refused') && outcome.forbidden ? { forbidden: true as const } : {};
+      if (outcome.kind === 'retry') return { status: 'retry', reason: outcome.reason, displayId, ...forbidden };
+      if (outcome.kind === 'refused' && outcome.signIn) return { status: 'retry', reason: 'unauthorized', displayId };
+      if (outcome.kind === 'refused' && !READ_REFUSALS.has(outcome.code)) return { status: 'retry', reason: outcome.code, displayId, ...forbidden };
       if (outcome.kind === 'done') return { status: 'applied', serverRefs: { orderId: storeOrderId, displayId, totalMinor } };
       let recorded = 0;
       for (const payment of payments) {
@@ -59,7 +67,7 @@ export function createPushedSettler(deps: {
       }
       const data = { orderId: storeOrderId, displayId, recorded };
       const name = `The store order #${displayId.replace(/^#/, '')}`;
-      if (outcome.kind === 'refused') return { status: 'rejected', error: { code: 'store_refused', message: outcome.message, data } };
+      if (outcome.kind === 'refused') return { status: 'rejected', error: { code: 'store_refused', message: outcome.message, data }, ...forbidden };
       if (outcome.kind === 'gone') return { status: 'rejected', error: {
         code: 'store_order_gone', message: `${name} is not on the store any more.`, data } };
       return { status: 'rejected', error: outcome.paid
