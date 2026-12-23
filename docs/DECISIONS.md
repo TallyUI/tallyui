@@ -5350,7 +5350,9 @@ interface OrderCreatePayload {
           the pane still takes a payment, and `complete()`, `resume` and `switchSale` read the orders again and answer for
           themselves. It is null while this till saves, after a failed save and on the receipt, because the stored order
           may then be this till's own. A payment in motion that the finished order itself holds is no longer answered
-          with "Void it", at any of these places.
+          with "Void it", at any of these places. `resume` clears a parked copy whenever the finished orders hold all its
+          live payments, as `complete()` does. Before, it cleared only a copy that held no payment but the reopened
+          ones, so "park this sale and resume it to clear it" did not always work.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.

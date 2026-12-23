@@ -7,4 +7,4 @@ The tender pane now tells the cashier when a reopened sale was already finished 
 
 `useSale` returns the sentence as `finishedElsewhere`, or `null`; it needs `orders`. The new message is exported as `SALE_FINISHED_ELSEWHERE_OPEN`, with the catalogue key `pos_sale.finished_elsewhere_open`. The reader's text has the key `tender.finished_elsewhere_cancel`.
 
-A payment still in progress on the reopened sale that the other order already holds no longer makes the till say "Void it": that payment is part of the order that finished the sale.
+A payment still in progress on the reopened sale that the other order already holds no longer makes the till say "Void it": that payment is part of the order that finished the sale. Resuming such a parked copy now clears it, also when the other order holds every payment taken on the copy. Until now only a copy with no payment of its own was cleared.

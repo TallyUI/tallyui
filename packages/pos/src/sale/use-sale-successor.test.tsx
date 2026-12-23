@@ -1596,6 +1596,14 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(seen.map((row) => row.told)).toEqual(seen.map(() => null));
   });
 
+  it('FE row 10 the refused order stored with its own id as saleId is not another order: nothing told', async () => {
+    const { order, till } = await noSuccessor();
+    await act(async () => { await db.pos_orders.findOne(order.id).exec().then((doc) => doc!.incrementalPatch({ saleId: order.id })); });
+    await settle();
+    expect(told(till)).toBeNull();
+    expect(seen.map((row) => row.told)).toEqual(seen.map(() => null));
+  });
+
   it('FE row 11 S arrives while the reader works: told without a call on the sale, and the reader answer is recorded', async () => {
     const { order, till, answer } = await collecting(false), before = till.result.current.order;
     expect(told(till)).toBeNull();
