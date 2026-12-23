@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { minorUnitDigits } from '@tallyui/core';
+import { SALE_SAVING } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
 import { LinePopover } from '../sale/line-popover';
@@ -289,6 +290,21 @@ describe('in the cart', () => {
     fireEvent.click(byId('price-popover-overlay'));
     expect(sale.order.lineItems[0].unitPriceMinor).toBe(1250);
     expect(alerts()).toEqual([TOO_LARGE]);
+  });
+
+  it('D25: a written quantity leaves a price refusal of another kind on its line', () => {
+    // The harness's real sale refuses only while saving, so Cart gets the sale with setUnitPrice wrapped to refuse.
+    render(<><SaleHarness>{(sale) => <Cart sale={{ ...sale, setUnitPrice: () => SALE_SAVING }} canEditPrice lineEditor="popover" lineCommit="close" />}</SaleHarness><PortalHost /></>);
+    act(() => { sale.add(blue, traits); });
+    click('Edit price of Shirt');
+    type('9');
+    fireEvent.click(byId('price-popover-overlay'));
+    expect(alerts()).toEqual([SALE_SAVING]);
+    click('Edit quantity of Shirt');
+    type('2');
+    press('Enter');
+    expect(sale.order.lineItems[0].quantity).toBe(2);
+    expect(alerts()).toEqual([SALE_SAVING]);
   });
 
   it('D26: a stock refusal on a press outside still shows once', () => {

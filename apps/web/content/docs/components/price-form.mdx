@@ -21,7 +21,7 @@ import { PriceForm } from '@tallyui/components';
 />
 ```
 
-Renders the line's current price, a new price input, an optional reason, and Apply and Cancel buttons. Prices are parsed into minor units, including zero; parsing errors and application refusals appear inline. A typed price above 9,999,999.99 (999,999,999 minor units) and above ten times `currentMinor` is refused with "That number is too large. Nothing was changed.", so a scanned barcode is never applied.
+Renders the line's current price, a new price input, an optional reason, and Apply and Cancel buttons. Prices are parsed into minor units, including zero; parsing errors and application refusals appear inline. A typed price above 9,999,999.99 (999,999,999 minor units) and above ten times `currentMinor` is refused with "That number is too large. Nothing was changed.", which stops most scanned 12- and 13-digit barcodes.
 
 With `quickDiscounts`, the first three valid percentages appear as keys (`−5%`, `−10%`, `−15%`), as on WCPOS v2's price keypad. A key lights and previews the current price less that percentage, rounded half up to the minor unit; pressing it again or typing a price clears it, and Apply passes the previewed price to `onApply`.
 
