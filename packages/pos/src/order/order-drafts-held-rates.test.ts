@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { woocommerceCoupons } from '@tallyui/core';
 import type { TaxContext, WooRate } from '../tax/types';
 import { createOrderBuilder, type OrderBuilder, type OrderCouponContext } from './order-builder';
-import { restoreOrderDraft } from './order-drafts';
+import { draftKeeps, restoreOrderDraft } from './order-drafts';
 import { capturedMinor } from '../tender/payment-legs';
 import type { Order, Payment } from './types';
 
@@ -83,6 +83,13 @@ describe('restoreOrderDraft holds a paid draft\'s parked rates (row 497)', () =>
     expect(saved.payments[0].locked).toBe(true);
     const restored = restoreOrderDraft(saved, { currency: 'EUR', taxContext: woo([rate(1, '20.0000')]), keepTaxRates: true }).getSnapshot();
     expect(rates(restored)).toEqual([[100000], [100000], [100000]]);
+  });
+
+  it('H11: the store\'s (locked) payment alone holds the parked rates of the sale it is on, through draftKeeps (#3222)', () => {
+    const saved = park(at(190000), true, { locked: true }, [500, 1000, 0]);
+    const restored = restoreOrderDraft(saved, { currency: 'EUR', taxContext: at(200000), ...draftKeeps(saved) }).getSnapshot();
+    expect(rates(restored)).toEqual(rates(saved));
+    expect(figures(restored)).toEqual({ taxMinor: 380, totalMinor: 2380 });
   });
 
   it('H10: a void\'s release is not undone by a new leg', () => {
