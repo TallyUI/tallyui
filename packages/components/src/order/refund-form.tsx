@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type JSX } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { Keyboard, Pressable, ScrollView, View } from 'react-native';
 import { roundRatio, useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
 import { priceRefund, refundableLines, refundSelectionKey, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine, type RefundQuote, type RefundSelection, type UnroundedRefundBasis } from '@tallyui/pos';
@@ -103,7 +103,8 @@ export interface RefundFormProps {
   error?: string;
   /**
    * Called with the cashier's selection on mount and whenever its selectionKey changes: quantities, restock, shipping, adjustment,
-   * the emptying refund's cash rounding or destination. Not called while the shipping or adjustment text does not parse.
+   * the emptying refund's cash rounding or destination. Not called while the shipping or adjustment text does not parse
+   * or a line asks for more than is left.
    * The caller prices the selection through the store and passes the result back as `quote` (#2736).
    */
   onSelectionChange?: (selection: RefundSelection) => void;
@@ -136,8 +137,8 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 
 /** Ports WCPOS v2 form.tsx, monorepo main 5ac185b0e; the till never prices lines itself (priceRefund). */
 export function RefundForm({
-  lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
-  refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
+  lines: linesNow, refunds: refundsNow, currency, orderReference, orderTotalMinor, refundedMinor: refundedNow = 0,
+  refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis: basisNow, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
   priceTax = 'incl', layout = 'inline', lineLayout = 'auto',
   refundVersion = 1,
   error, onSelectionChange, quote, onRetry, onConfirm, onCancel,
@@ -148,9 +149,12 @@ export function RefundForm({
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
   const lineTotalsShrinkOnReturn = useOptionalConnector()?.lineTotalsShrinkOnReturn === true;
+  // What the cashier typed or stepped to, whatever is left: a number above the limit stays and blocks the refund.
   const [quantities, setQuantities] = useState<Record<string, number>>({});
-  // The lines whose last typed quantity was refused as above what is left; the message reads the current limit.
-  const [overLimit, setOverLimit] = useState<Record<string, boolean>>({});
+  // onRefused brings only the message, so the number a keypad was refused waits here.
+  const refusedQuantity = useRef(0);
+  // The keypad's own refusal (a number too large to be a count) per line, until a quantity is accepted.
+  const [keypadErrors, setKeypadErrors] = useState<Record<string, string>>({});
   const [restock, setRestock] = useState<Record<string, boolean>>({});
   const [shippingText, setShippingText] = useState('');
   const [adjustmentText, setAdjustmentText] = useState('');
@@ -158,15 +162,21 @@ export function RefundForm({
   const [picked, setPicked] = useState<'original_method' | 'cash' | null>(null);
   const [confirming, setConfirming] = useState(false);
   const confirmShownAt = useRef(0);
-  const [busy, setBusy] = useState(false);
+  // The order as the refund being sent was priced on: its own arrival in `refunds` must not change the amount shown for it.
+  const orderNow = { lines: linesNow, refunds: refundsNow, refundedMinor: refundedNow, unroundedBasis: basisNow };
+  const [sending, setSending] = useState<typeof orderNow | null>(null);
+  const busy = sending !== null;
+  const { lines, refunds, refundedMinor, unroundedBasis } = sending ?? orderNow;
   const busyRef = useRef(false);
   const [thrown, setThrown] = useState('');
   const fmt = (amount: number) => formatMoney({ amount, currency }) ?? '';
   const plain = (amount: number) => moneyInputText(amount, currency, format);
   const available = refundableLines(lines, refunds);
+  const overLimit = available.find(({ orderLineId, refundableQuantity }) => (quantities[orderLineId] ?? 0) > refundableQuantity);
+  const blocked = overLimit !== undefined;
   const request = available.map(({ orderLineId, refundableQuantity }) => ({
     orderLineId,
-    quantity: Math.min(quantities[orderLineId] ?? 0, refundableQuantity),
+    quantity: (quantities[orderLineId] ?? 0) > refundableQuantity ? 0 : quantities[orderLineId] ?? 0,
     restock: restock[orderLineId] ?? defaultRestock,
   })).filter(({ quantity }) => quantity > 0);
   const missingSoldFigures = lineTotalsShrinkOnReturn && request.find(({ orderLineId, quantity }) => {
@@ -188,13 +198,13 @@ export function RefundForm({
       priced = priceRefund(lines, refunds, request);
     }
   }
-  const emptiesLines = priced.lines.length > 0 && available.every(({ orderLineId, refundableQuantity }) => (request.find((line) => line.orderLineId === orderLineId)?.quantity ?? 0) === refundableQuantity);
+  const emptiesLines = !blocked && priced.lines.length > 0 && available.every(({ orderLineId, refundableQuantity }) => (request.find((line) => line.orderLineId === orderLineId)?.quantity ?? 0) === refundableQuantity);
   const ownPaymentOnly = originalMethod?.only === true;
   const roundingShareMinor = emptiesLines && !ownPaymentOnly ? cashRoundingMinor : 0;
   const remainderMinor = emptiesLines && ownPaymentOnly && Number.isSafeInteger(remainderShareMinor) ? remainderShareMinor : 0;
   const shippingMinor = refundableShippingMinor > 0 ? parseAmount(shippingText, currency, false, format) : 0;
   const adjustmentMinor = parseAmount(adjustmentText, currency, true, format);
-  const uncappedTotalMinor = typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
+  const uncappedTotalMinor = !blocked && typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
     ? priced.totalMinor + shippingMinor + adjustmentMinor + roundingShareMinor + remainderMinor : undefined;
   const remaining = orderTotalMinor - refundedMinor;
   // The order total is what the store holds; line figures rounded to the currency can add to a minor unit more per line (#2331).
@@ -203,7 +213,7 @@ export function RefundForm({
     && uncappedTotalMinor > remaining && uncappedTotalMinor - remaining <= priced.lines.length
     ? remaining : uncappedTotalMinor;
   const destination = ownPaymentOnly ? 'original_method' : originalMethod?.available ? (picked ?? 'original_method') : 'cash';
-  const selectionFields = typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
+  const selectionFields = !blocked && typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
     ? { lines: request, shippingMinor, adjustmentMinor, cashRoundingMinor: roundingShareMinor, destination } : undefined;
   const selection: RefundSelection | undefined = selectionFields && { selectionKey: refundSelectionKey(selectionFields), ...selectionFields };
   const selectionKey = selection?.selectionKey;
@@ -213,6 +223,8 @@ export function RefundForm({
     const { selection: current, onSelectionChange: notify } = selectionChange.current;
     if (current) notify?.(current);
   }, [selectionKey]);
+  // Before paint, so the step never shows a 0.00 refund; taken back, so the corrected quantity does not open it again.
+  useLayoutEffect(() => { if (blocked) setConfirming(false); }, [blocked]);
   const matching = quote !== undefined && selectionKey !== undefined && quote.selectionKey === selectionKey ? quote : undefined;
   const ready = matching?.status === 'ready' && Number.isSafeInteger(matching.totalMinor) ? matching : undefined;
   const estimate = quote !== undefined && ready === undefined;
@@ -222,7 +234,8 @@ export function RefundForm({
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof shownTotalMinor === 'number' && shownTotalMinor > 0 && shownTotalMinor % cashIncrementMinor! !== 0;
   // #2744: with a matching ready quote the store is the pricer, so the local pricer's own refusals give way to its figure.
   const localPricing = ready === undefined;
-  const invalid = localPricing && basisRefused ? t('refund_form.invalid_basis')
+  const invalid = overLimit ? t('refund_form.invalid_quantity', { left: overLimit.refundableQuantity, name: lines.find((line) => line.id === overLimit.orderLineId)!.name })
+    : localPricing && basisRefused ? t('refund_form.invalid_basis')
     : localPricing && unroundedBasis !== undefined && remainderMinor !== 0 ? t('refund_form.invalid_basis')
     : ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')
     : localPricing && ownPaymentOnly && !Number.isSafeInteger(remainderShareMinor) ? t('refund_form.invalid_remainder')
@@ -240,7 +253,7 @@ export function RefundForm({
     if (!confirming || monotonicNow() - confirmShownAt.current < CONFIRM_PRESS_GUARD_MS) return;
     if (invalid || online === false || busyRef.current || (ownPaymentOnly && !originalMethod!.available) || estimate) return;
     busyRef.current = true;
-    setBusy(true);
+    setSending(orderNow);
     setThrown('');
     // The parse errors above prevent confirmation until all three amounts are numbers.
     const value: RefundFormValue = {
@@ -266,7 +279,7 @@ export function RefundForm({
       setThrown(errorText(t, e));
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      setSending(null);
       setConfirming(false);
     }
   };
@@ -313,19 +326,31 @@ export function RefundForm({
           const price = <Text testID={`refund-line-price-${id}`} className={muted}>{plain(unitMinor)}</Text>;
           const remaining = <Text testID={`refund-remaining-${id}`} className={muted}>{refundableQuantity}</Text>;
           const limitText = t('refund_form.qty_max', { left: refundableQuantity });
-          // The row keeps the box at its own width. The keypad knows no maximum: this commit is the limit.
+          const chosen = quantities[id] ?? 0;
+          const keep = (next: number) => {
+            setQuantities((current) => ({ ...current, [id]: next }));
+            setKeypadErrors((current) => ({ ...current, [id]: '' }));
+          };
+          // The row keeps the box at its own width. The keypad knows no maximum: a higher number above the limit is refused
+          // while the keypad is open (a press on +), and kept once it has closed. A lower one is always kept.
           const quantityBox = <View testID={`refund-qty-${id}`} className="flex-row">
-            <QuantityKeypad name={name} value={Math.min(quantities[id] ?? 0, refundableQuantity)} disabled={refundableQuantity === 0}
+            <QuantityKeypad name={name} value={chosen} disabled={refundableQuantity === 0 && chosen === 0}
               onCommit={(next) => {
-                if (next > refundableQuantity) return limitText;
-                setQuantities((current) => ({ ...current, [id]: next }));
-                setOverLimit((current) => ({ ...current, [id]: false }));
+                if (next > refundableQuantity && next > chosen) {
+                  refusedQuantity.current = next;
+                  return limitText;
+                }
+                keep(next);
                 return null;
               }}
-              onRefused={() => setOverLimit((current) => ({ ...current, [id]: true }))} />
+              onRefused={(message) => {
+                if (message === limitText) keep(refusedQuantity.current);
+                else setKeypadErrors((current) => ({ ...current, [id]: message }));
+              }} />
           </View>;
-          const limitMessage = overLimit[id]
-            ? <Text role="alert" testID={`refund-qty-error-${id}`} className="text-destructive">{limitText}</Text> : null;
+          const quantityError = chosen > refundableQuantity ? limitText : keypadErrors[id];
+          const limitMessage = quantityError
+            ? <Text role="alert" testID={`refund-qty-error-${id}`} className="text-destructive">{quantityError}</Text> : null;
           const amount = <Text testID={`refund-line-amount-${id}`} className={estimate ? 'text-muted-foreground' : undefined}>
             {plain(ready !== undefined ? (quoteLine ? quoteLine.netMinor + quoteLine.taxMinor : 0)
               : priced.priced.find((line) => line.orderLineId === id)?.totalMinor ?? 0)}
