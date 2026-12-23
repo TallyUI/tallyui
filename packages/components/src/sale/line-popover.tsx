@@ -29,6 +29,9 @@ const insetFocus = 'web:focus-visible:outline-none web:focus-visible:ring-2 web:
 const stepCell = `h-12 flex-1 items-center justify-center px-0 web:hover:bg-accent active:bg-accent ${insetFocus}`;
 // In v2's quantity-keypad/index.tsx, sizeFor steps down after five characters.
 const qtySize = (display: string) => (display.length <= 5 ? 'text-base' : 'text-xs');
+// zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer, as the menus' overlay (dropdown-menu): without it the
+// overlay stacks under an open Dialog, which then takes the press.
+const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 let closeOpenPopover: (() => void) | null = null;
 
@@ -238,14 +241,14 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     </Popover.Trigger>
     {mounted ? <Popover.Portal forceMount>
       {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
-      <Popover.Overlay testID={`${kind}-popover-overlay`} style={StyleSheet.absoluteFill}
+      <Popover.Overlay testID={`${kind}-popover-overlay`} style={overlayStyle}
         tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
       {/* commit="close": v2's GrowKeypad, its first row landing on the trigger; the quantity centred on it, the price right-aligned. */}
       <GrowFrame active={compact}>{(frame) =>
       <Popover.Content forceMount testID={`${kind}-popover`} align={frame ? (price ? 'end' : 'center') : price ? 'end' : 'start'}
         side={frame?.grow === 'up' ? 'top' : 'bottom'} sideOffset={frame?.offset ?? 4} avoidCollisions={!frame}
         aria-label={title} aria-labelledby={undefined} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
-        pointerEvents={open ? 'auto' : 'none'}>
+        pointerEvents={open ? 'auto' : 'none'} className="z-50">
         <Animated.View testID={`${kind}-popover-panel`}
           className={compact ? cn('overflow-hidden rounded-lg border border-border bg-popover', price ? 'w-[194px]' : 'w-[146px]')
             : 'w-64 rounded-lg border border-border bg-popover p-4'}
