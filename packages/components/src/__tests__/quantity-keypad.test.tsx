@@ -253,6 +253,33 @@ it('Q19: reopening with a step in flight shows the stored value', async () => {
   expect(onRefused.mock.calls).toEqual([['Refused']]);
 });
 
+it('S12: a step refused by a promise restores the stored count, also after typing', async () => {
+  const write = deferred();
+  const { check } = setup(10, () => write.promise);
+  type('5');
+  click('step-up');
+  check(6, 10, [6]);
+  await write.settle('Refused');
+  check(10, 10, [6]);
+  expect(screen.getByRole('alert').textContent).toBe('Refused');
+  click('done');
+  check(null, 10, [6]);
+});
+
+it.each([
+  ['returned', () => 'Refused', 'Refused'],
+  ['thrown', () => { throw new Error('Offline'); }, 'The store refused this value. Nothing was saved.'],
+])('a refusal %s at once leaves the typed count, less one after −', (_, commit, message) => {
+  const { check } = setup(10, commit);
+  type('5');
+  click('step-up');
+  check(5, 10, [6]);
+  expect(screen.getByRole('alert').textContent).toBe(message);
+  click('step-down');
+  check(4, 10, [6, 4]);
+  expect(screen.getByRole('alert').textContent).toBe(message);
+});
+
 it('LinePopover and QuantityKeypad close each other when opened together', () => {
   const onApply = vi.fn(() => null);
   const onCommit = vi.fn(() => null);

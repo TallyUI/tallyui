@@ -47,7 +47,7 @@ async function seed(db: DemoRegisterDb) {
   ]);
 }
 
-function Attention({ db, orderCreate }: { db: DemoRegisterDb; orderCreate: number }) {
+function Attention({ db, carry }: { db: DemoRegisterDb; carry: boolean }) {
   const taxContext = useTax();
   const [orders, setOrders] = useState<PosOrder[]>([]);
   useEffect(() => {
@@ -58,6 +58,9 @@ function Attention({ db, orderCreate }: { db: DemoRegisterDb; orderCreate: numbe
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', drafts: db.order_drafts, taxContextFor });
   const [resumed, setResumed] = useState(false);
   const [resumeError, setResumeError] = useState('');
+  // The store changes after the first reopen, so the coupon that was carried no longer can be.
+  const [storeChanged, setStoreChanged] = useState(false);
+  const orderCreate = carry && !storeChanged ? 12 : 3;
   const onReopen = (order: PosOrder, options?: { withoutCoupons: true }) => reopenRefusedOrder(order.id, {
     orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, taxContext, taxContextFor,
     capabilities: { orderCreate }, now: () => new Date(),
@@ -70,23 +73,27 @@ function Attention({ db, orderCreate }: { db: DemoRegisterDb; orderCreate: numbe
   };
   return <View className="flex-1 gap-4">
     <View className="flex-1">
-      <OrdersList orders={orders} onRetry={async () => 0} onReopen={onReopen} onResume={(order) => void onResume(order)} />
+      <OrdersList orders={orders} onRetry={async () => 0} onReopen={onReopen} onResume={(order) => void onResume(order)}
+        // The cart's sale too: a resumed sale has no parked copy, and its row must not offer a second one.
+        heldSaleIds={[...parked.map(({ id }) => id), sale.order.id]} />
     </View>
     <View className="gap-2 px-4">
       <Text className="text-lg font-semibold text-foreground">Parked</Text>
       {resumeError ? <Text role="alert" testID="resume-error" className="text-destructive">{resumeError}</Text> : null}
       {parked.map(({ id, totalMinor }) => {
-        const order = orders.find((row) => row.id === id && row.syncStatus === 'rejected' && !!row.coupons?.length);
         return <View key={id} testID={`parked-${id}`} className="gap-2 rounded-md border border-border bg-card p-3">
           <Text className="text-foreground">{`${id}: ${formatMoney({ amount: totalMinor, currency })}`}</Text>
-          {/* A stale carried draft: the app discards it, then reopens without the coupon; there is no pos helper (desk 2026-11-21). */}
-          {order ? <Pressable accessibilityRole="button" testID={`parked-${id}-discard-reopen`}
-            onPress={async () => { await discard(id); await onReopen(order, { withoutCoupons: true }); }}
+          {/* Once it is discarded, the sale's row in the list offers Reopen again. */}
+          <Pressable accessibilityRole="button" testID={`parked-${id}-discard`} onPress={() => void discard(id)}
             className="rounded-md border border-border px-4 py-2">
-            <Text className="text-center font-semibold text-foreground">Discard and reopen without the coupon</Text>
-          </Pressable> : null}
+            <Text className="text-center font-semibold text-foreground">Discard</Text>
+          </Pressable>
         </View>;
       })}
+      {carry && !storeChanged ? <Pressable accessibilityRole="button" testID="store-stops-carry" onPress={() => setStoreChanged(true)}
+        className="rounded-md border border-border px-4 py-2">
+        <Text className="text-center font-semibold text-foreground">Store stops carrying coupons</Text>
+      </Pressable> : null}
       {resumed ? <>
         <Text testID="resumed-total" className="text-foreground">{formatMoney({ amount: sale.order.totalMinor, currency })}</Text>
         <Text testID="resumed-due" className="text-foreground">{formatMoney({ amount: sale.order.balanceDueMinor, currency })}</Text>
@@ -103,7 +110,7 @@ export default function NeedsAttentionScreen() {
     <View className="flex-1 bg-background" testID="needs-attention-screen">
       <Stack.Screen options={{ title: 'Needs attention' }} />
       {!db ? <Text>Loading…</Text> : <TaxProvider {...taxProviderProps(settings)}>
-        <Attention db={db} orderCreate={carry === '12' ? 12 : 3} />
+        <Attention db={db} carry={carry === '12'} />
       </TaxProvider>}
     </View>
   );
