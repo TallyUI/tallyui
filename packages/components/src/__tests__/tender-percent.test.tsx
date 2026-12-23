@@ -41,23 +41,23 @@ it.each<[string, number, number, number, boolean, number | null, number | null]>
   ['P3', 1001, 25, 250, true, null, null],
   ['P4', 1001, 50, 501, false, 500, 505],
   ['P5', 1001, 0, 0, false, null, null],
-  ['P6', 1001, 150, 1000, true, null, null],
+  ['P6', 1001, 100, 1000, true, null, null],
   ['P7', 3, 10, 0, false, null, null],
   ['P8', 3, 20, 1, false, null, 5],
   ['P8', 3, 25, 1, false, null, 5],
   ['P8', 3, 50, 2, false, null, 5],
   ['P9', 3, 0, 0, false, null, null],
-  ['P10', 3, 150, 5, true, null, null],
+  ['P10', 3, 100, 5, true, null, null],
   ['P11', 7, 10, 1, false, null, 5],
   ['P11', 7, 20, 1, false, null, 5],
   ['P11', 7, 25, 2, false, null, 5],
   ['P11', 7, 50, 4, false, null, 5],
   ['P12', 7, 0, 0, false, null, null],
-  ['P13', 7, 150, 5, true, null, null],
+  ['P13', 7, 100, 5, true, null, null],
 ])('%s: rest %i, input %i %%', (row, rest, value, entry, enabled, below, above) => {
   start(rest);
   openPercent();
-  const typed = value === 0 || value === 150;
+  const typed = value === 0 || value === 100;
   const chip = `tender-percent-${typed ? 'type' : value}`;
   press(chip);
   if (typed) enter(value);
@@ -67,7 +67,7 @@ it.each<[string, number, number, number, boolean, number | null, number | null]>
   expect(takeDisabled()).toBe(!enabled);
   if (enabled) expect(text('tender-take')).toBe(`Take ${money(entry)} in Cash`);
   const hint = above !== null ? `Cash cannot pay that exactly. Take ${below !== null ? `${money(below)} or ` : ''}${money(above)}.`
-    : entry === 0 ? nothing(value, rest) : `${Math.min(value, 100)} % of ${money(rest)}${value >= 100 ? '' : ' · type another share'}`;
+    : entry === 0 ? nothing(value, rest) : `${value} % of ${money(rest)}${value === 100 ? '' : ' · type another share'}`;
   expect(text('tender-entry-hint')).toBe(hint);
   for (const [id, amount] of [['below', below], ['above', above]] as const) {
     if (amount === null) expect(screen.queryByTestId(`tender-payable-${id}`)).toBeNull();
@@ -299,7 +299,7 @@ it.each([['P21', 1000], ['P22', 400]] as const)('%s: a card share of the whole r
   press('tender-method-external');
   openPercent();
   press('tender-percent-type');
-  enter(150);
+  enter(100);
   expect(text('tender-entry-amount')).toBe(money(rest));
   expect(takeDisabled()).toBe(false);
   expect(text('tender-take')).toBe(`Take ${money(rest)} in Card terminal`);

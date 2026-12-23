@@ -28,10 +28,21 @@ for (const [width, height] of [[1280, 800], [390, 844]] as const) {
       await longPress(page, 'filter-chip-inStock');
       const menu = page.getByTestId('chip-menu-inStock');
       await expect(menu).toBeVisible();
-      // The hidden trigger sits at the chip's bottom-left: DropdownMenuContent's sideOffset 4, align start.
-      const [menuBox, chipBox] = [(await menu.boundingBox())!, (await chip.boundingBox())!];
-      expect(Math.abs(menuBox.y - (chipBox.y + chipBox.height + 4))).toBeLessThanOrEqual(1.5);
-      expect(Math.abs(menuBox.x - chipBox.x)).toBeLessThanOrEqual(1.5);
+      if (width === 1280) {
+        // The hidden trigger sits at the chip's bottom-left: DropdownMenuContent's sideOffset 4, align start.
+        const [menuBox, chipBox] = [(await menu.boundingBox())!, (await chip.boundingBox())!];
+        expect(Math.abs(menuBox.y - (chipBox.y + chipBox.height + 4))).toBeLessThanOrEqual(1.5);
+        expect(Math.abs(menuBox.x - chipBox.x)).toBeLessThanOrEqual(1.5);
+      } else {
+        // On a phone the menu is a bottom sheet, which slides up for 250 ms.
+        await expect.poll(async () => {
+          const box = (await menu.boundingBox())!;
+          return Math.abs(box.y + box.height - height);
+        }).toBeLessThanOrEqual(1);
+        const menuBox = (await menu.boundingBox())!;
+        expect(Math.abs(menuBox.width - width)).toBeLessThanOrEqual(1);
+        expect(menuBox.height).toBeLessThanOrEqual(height * 0.92 + 1);
+      }
       await expect(chip).toHaveAttribute('aria-pressed', pressed!);
       await page.getByTestId('chip-menu-inStock-hide').click();
       await expect(page.getByTestId('filter-chip-inStock')).toHaveCount(0);
