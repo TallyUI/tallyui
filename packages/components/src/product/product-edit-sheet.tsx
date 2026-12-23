@@ -1,6 +1,3 @@
-/** The product edit sheet (ADR-095 d9): v2's product edit modal as a right-hand sheet. Each row saves on its own
- * explicit Save through `edit.commit`, one field per call; the sheet itself writes nothing. Rows, verbs and re-reads
- * follow OrderEditForm (ADR-100): each row keeps `{ seen, base, draft }`, and a dirty draft survives a re-read. */
 import { useEffect, useRef, useState, type Dispatch, type JSX, type ReactNode, type SetStateAction } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import type { ProductEditField, ProductEditSnapshot, ProductTraits, TraitContext } from '@tallyui/core';
@@ -87,7 +84,16 @@ function Verb({ id, label, disabled, busy, onPress }: { id: string; label: strin
   </Button>;
 }
 
-export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, taxClasses, footer,
+/** The product edit sheet (ADR-095 d9): v2's product edit modal as a right-hand sheet. Each row saves on its own
+ * explicit Save through `edit.commit`, one field per call; the sheet itself writes nothing. Rows, verbs and re-reads
+ * follow OrderEditForm (ADR-100): each row keeps `{ seen, base, draft }`, and a dirty draft survives a re-read. */
+export function ProductEditSheet(props: ProductEditSheetProps): JSX.Element {
+  // A draft belongs to one target, so remount the sheet when its product or variant changes.
+  const target = props.edit.targetOf(props.doc);
+  return <TargetSheet key={target ? JSON.stringify([target.productId, target.variantId]) : 'no-target'} {...props} />;
+}
+
+function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, taxClasses, footer,
   readOnlyVariant, readOnlyStatus, testID = 'product-edit-sheet' }: ProductEditSheetProps): JSX.Element {
   const t = useT();
   const phone = useIsPhone();
