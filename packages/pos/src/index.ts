@@ -86,6 +86,7 @@ export type {
 
 // Receipt
 export { buildReceiptData, buildReceiptDataFromPosOrder, buildReceiptDataFromStoreOrder, RECEIPT_SCHEMA_VERSION, isCarriedCouponLabel } from './receipt';
+export { changeLeftMinor } from './receipt/cash-tender';
 export type { ReceiptData, ReceiptLineItem, ReceiptConfig, ReceiptSoftware, ReceiptRegister, ReceiptFiscal } from './receipt';
 
 // Receipt templates

@@ -1,5 +1,6 @@
 import { formatMoney } from '@tallyui/core';
 import { escposMoney, resolveCodePage } from '../print/escpos/code-page';
+import { changeLeftMinor } from '../receipt/cash-tender';
 import type { ReceiptData } from '../receipt/types';
 
 export interface ReceiptTemplateRow { label: string; amount: string }
@@ -35,8 +36,9 @@ export interface ReceiptTemplateData {
   taxTotal?: ReceiptTemplateRow;
   taxes: ReceiptTemplateRow[];
   total: string;
-  payments: { method: string; amount: string; reference: string }[];
+  payments: { method: string; amount: string; reference: string; tender?: { paid: string; tendered: string; change: string } }[];
   change: string;
+  changeInLegs?: { left: string };
   /** uvp: one row per leg a reopened unknown_variant sale paid back ("Cash returned", or "Refund owed to <method>"); present only when the sale paid back. */
   paidBack?: ReceiptTemplateRow[];
   /** What the store owes back on a reopened sale (ADR-090), present when above 0. Never shown as change. The default templates hide it when paidBack is present (paidBack names the same money per leg); kept for templates that predate paidBack. */
@@ -88,6 +90,7 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     sale: 'Receipt', refund: 'Refund', void: 'Void', cancellation: 'Cancellation', closure: 'Z report', x_report: 'X report',
   };
   const { header, fiscal, totals } = receipt;
+  const left = changeLeftMinor(receipt);
   const lineDiscountMinor = totals.discountMinor - receipt.orderDiscountMinor;
   const exempt = totals.taxExempt === true && totals.taxMinor === 0;
   const charged = totals.taxLines.filter((tax) => tax.amountMinor !== 0);
@@ -128,8 +131,13 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     total: money(totals.totalMinor),
     payments: receipt.payments.map((payment) => ({
       method: paymentLabel(payment), amount: money(payment.amountMinor), reference: payment.reference ?? '',
+      ...(payment.tender && { tender: {
+        paid: money(payment.tender.paidMinor), tendered: money(payment.tender.tenderedMinor),
+        change: payment.tender.changeMinor > 0 ? money(payment.tender.changeMinor) : '',
+      } }),
     })),
     change: receipt.changeDueMinor > 0 ? money(receipt.changeDueMinor) : '',
+    ...(receipt.payments.some((p) => p.tender) && { changeInLegs: { left: left > 0 ? money(left) : '' } }),
     ...(receipt.paidBack?.length ? { paidBack: receipt.paidBack.map((entry) => ({
       label: entry.kind === 'cash_returned' ? 'Cash returned' : `Refund owed to ${entry.methodTitle ?? 'this payment method'}`,
       amount: money(entry.amountMinor),
