@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Cashier, ProductEdit, ProductEditChange, ProductEditField, ProductEditSnapshot, ProductEditTarget, SyncContext } from '@tallyui/core';
 import { can } from '../cashier/can';
 
@@ -15,6 +15,7 @@ export interface ProductEditCell {
   phase: ProductEditPhase;
   snapshot: ProductEditSnapshot | null;
   notice: ProductEditNotice | null;
+  earlierNotices?: readonly ProductEditNotice[];
 }
 
 /** The value a commit asks for. Prices: minor units (`null` clears a sale price). Stock: a count. Manage stock: `'on'` or `'off'`. Name and status: a string. Sku and barcode: a string, or `null` to clear it. Categories: the full id list. Meta: one key and its new value (`null` deletes it). */
@@ -25,7 +26,7 @@ export interface ProductEditController {
   stateOf(target: ProductEditTarget): ProductEditCell;
   open(target: ProductEditTarget, field: ProductEditField): void;
   commit(target: ProductEditTarget, field: ProductEditField, to: ProductEditValue): void;
-  dismiss(target: ProductEditTarget): void;
+  dismiss(target: ProductEditTarget, notice?: ProductEditNotice): void;
 }
 
 export interface UseProductEditOptions {
@@ -137,23 +138,49 @@ function changeFrom(snapshot: ProductEditSnapshot, field: ProductEditField, to: 
 }
 
 export function useProductEdit({ productEdit, context, cashier, targetOf }: UseProductEditOptions): ProductEditController | null {
-  const [entries, setEntries] = useState<Record<string, Entry>>({});
-  const latest = useRef(entries);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
+  const { connectorId, baseUrl, pricingContext } = context ?? {};
+  const pricing = pricingContext && JSON.stringify(pricingContext, Object.keys(pricingContext).sort());
+  const cashierId = cashier?.id;
+  const mayEdit = can(cashier, 'editProducts');
+  // Returning to the same store after a switch starts a distinct session.
+  const session = useMemo(() => ({ connectorId, baseUrl, pricing, cashierId, mayEdit }),
+    [connectorId, baseUrl, pricing, cashierId, mayEdit]);
+  const [state, setState] = useState<{ session: typeof session; entries: Record<string, Entry> }>({ session, entries: {} });
+  const latest = useRef(state.entries);
+  const saves = useRef(new Map<string, { changes: ProductEditChange[]; next: number }>());
+  const owner = useRef(session);
+  const active = useRef<typeof session | null>(null);
+  const source = useRef<{ productEdit: ProductEdit; context: SyncContext } | null>(null);
+  useLayoutEffect(() => {
+    source.current = productEdit && context ? { productEdit, context } : null;
+  });
+  useLayoutEffect(() => {
+    const queues = saves.current;
+    if (owner.current !== session) {
+      owner.current = session;
+      latest.current = {};
+      queues.clear();
+    }
+    active.current = session;
+    return () => {
+      active.current = null;
+      // A hidden editor can return to the same session. Keep only changes already sent.
+      for (const queue of queues.values()) queue.changes.length = queue.next;
+    };
+  }, [session]);
 
   return useMemo<ProductEditController | null>(() => {
-    if (!productEdit || !context || !can(cashier, 'editProducts')) return null;
+    if (!productEdit || !context || !mayEdit) return null;
+    const entries = state.session === session ? state.entries : {};
 
-    function put(key: string, entry: Entry) {
+    function put(key: string, entry: Entry, current = active.current) {
+      if (current !== session) return;
       latest.current = { ...latest.current, [key]: entry };
-      setEntries(latest.current);
+      setState({ session, entries: latest.current });
     }
 
-    async function settle(key: string, pending: Entry, failure: 'read_failed' | 'unconfirmed', run: () => Promise<ProductEditCell>) {
+    async function settle(key: string, pending: Entry, failure: 'read_failed' | 'unconfirmed', run: () => Promise<ProductEditCell>,
+      save?: (change: ProductEditChange, previous: ProductEditCell) => void, previous?: ProductEditCell) {
       put(key, pending);
       let cell: ProductEditCell;
       try {
@@ -162,7 +189,17 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         const tag = pending.key === undefined ? {} : { key: pending.key };
         cell = { phase: 'idle', snapshot: null, notice: { kind: failure, field: pending.field, ...tag, error } };
       }
-      if (mounted.current) put(key, { ...pending, ...cell });
+      if (owner.current !== session) return;
+      if (previous?.notice) {
+        if (cell.notice) cell.earlierNotices = [...(previous.earlierNotices ?? []), previous.notice];
+        else cell = { ...previous, snapshot: cell.snapshot };
+      }
+      const queue = saves.current.get(key);
+      if (active.current === session && cell.phase === 'open' && queue && queue.next < queue.changes.length && save && source.current) {
+        return save(queue.changes[queue.next++], cell);
+      }
+      saves.current.delete(key);
+      put(key, { field: pending.field, ...cell }, owner.current);
     }
 
     return {
@@ -171,48 +208,82 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         const entry = entries[keyOf(target)];
         if (!entry) return { phase: 'idle', snapshot: null, notice: null };
         const { phase, snapshot, notice } = entry;
+        if (entry.earlierNotices) return { phase, snapshot, notice, earlierNotices: entry.earlierNotices };
         return { phase, snapshot, notice };
       },
       open(target, field) {
+        if (active.current !== session || !source.current) return;
+        const { productEdit, context } = source.current;
         const key = keyOf(target);
         const entry = latest.current[key];
         if (entry?.phase === 'reading' || entry?.phase === 'saving') return;
 
         const notice = entry?.notice ?? null;
-        void settle(key, { phase: 'reading', snapshot: entry?.snapshot ?? null, notice, field }, 'read_failed', async () => {
+        void settle(key, { ...entry, phase: 'reading', snapshot: entry?.snapshot ?? null, notice, field }, 'read_failed', async () => {
           const snapshot = await productEdit.read(context, target);
-          return snapshot ? { phase: 'open', snapshot, notice: latest.current[key].notice } : {
+          return snapshot ? { ...latest.current[key], phase: 'open', snapshot } : {
             phase: 'idle', snapshot: null, notice: { kind: 'refused', field, code: 'not_found' },
           };
         });
       },
       commit(target, field, to) {
+        if (active.current !== session || !source.current) return;
         const key = keyOf(target);
         const entry = latest.current[key];
-        if (entry?.phase !== 'open' || !entry.snapshot) return;
+        if ((entry?.phase !== 'open' && entry?.phase !== 'saving') || !entry.snapshot) return;
         const change = changeFrom(entry.snapshot, field, to);
-        if (!change) return;
-
-        // Only a meta commit carries its key, so a key never outlives its own commit's notices.
-        const tag = change.field === 'meta' ? { key: change.key } : {};
-        void settle(key, { phase: 'saving', snapshot: entry.snapshot, notice: null, field, ...tag }, 'unconfirmed', async () => {
-          const result = await productEdit.update(context, target, change);
-          if (result.status === 'refused') {
-            return { phase: 'open', snapshot: entry.snapshot, notice: {
-              kind: 'refused', field, ...tag, code: result.code,
-              ...(result.message !== undefined ? { message: result.message } : {}),
-              ...(result.reason !== undefined ? { reason: result.reason } : {}),
-            } };
+        const shown = entries[key]?.snapshot;
+        if (!change || !shown) return;
+        if (shown !== entry.snapshot) {
+          if (change.field === 'categories') {
+            // Reuse the set comparison against the newest ids.
+            if (!shown.categories || changeFrom(shown, field, change.from)) return;
+          } else {
+            const rendered = changeFrom(shown, field, to);
+            if (!rendered || rendered.field !== change.field || rendered.from !== change.from || rendered.to !== change.to) return;
+            if ('basis' in change && (!('basis' in rendered) || rendered.basis.currency !== change.basis.currency ||
+              rendered.basis.taxInclusive !== change.basis.taxInclusive)) return;
+            if ('locationId' in change && (!('locationId' in rendered) || rendered.locationId !== change.locationId)) return;
+            if ('key' in change && (!('key' in rendered) || rendered.key !== change.key)) return;
           }
-          const { status, snapshot } = result;
-          return { phase: 'open', snapshot, notice: status === 'saved' ? null : { kind: status, field, ...tag, snapshot } };
-        });
+        }
+
+        // Keep finished changes too, so each field or meta key is sent only once per run.
+        const run = saves.current.get(key);
+        if (entry.phase === 'saving' && !run) return;
+        const queue = run?.changes ?? [];
+        if (queue.some((other) => other.field === field && (change.field !== 'meta' ||
+          (other.field === 'meta' && other.key === change.key)))) return;
+        queue.push(change);
+        if (queue.length > 1) return;
+        saves.current.set(key, { changes: queue, next: 1 });
+        const save = (change: ProductEditChange, previous: ProductEditCell) => {
+          const { productEdit, context } = source.current!;
+          const { field } = change;
+          const tag = change.field === 'meta' ? { key: change.key } : {};
+          void settle(key, { phase: 'saving', snapshot: entry.snapshot, notice: null, field, ...tag }, 'unconfirmed', async () => {
+            const result = await productEdit.update(context, target, change);
+            if (result.status === 'refused') {
+              return { phase: 'open', snapshot: previous.snapshot, notice: {
+                kind: 'refused', field, ...tag, code: result.code,
+                ...(result.message !== undefined ? { message: result.message } : {}),
+                ...(result.reason !== undefined ? { reason: result.reason } : {}),
+              } };
+            }
+            const { status, snapshot } = result;
+            return { phase: 'open', snapshot, notice: status === 'saved' ? null : { kind: status, field, ...tag, snapshot } };
+          }, save, previous);
+        };
+        save(change, { ...entry, notice: null });
       },
-      dismiss(target) {
+      dismiss(target, notice) {
         const key = keyOf(target);
         const entry = latest.current[key];
-        if (entry?.notice) put(key, { ...entry, notice: null });
+        if (!entry?.notice) return;
+        const { earlierNotices = [], ...rest } = entry;
+        const kept = notice ? [...earlierNotices, entry.notice].filter((item) => item !== notice) : [];
+        put(key, { ...rest, notice: kept.pop() ?? null, ...(kept.length ? { earlierNotices: kept } : {}) });
       },
     };
-  }, [entries, productEdit, context, cashier, targetOf]);
+  }, [state, session, productEdit, context, mayEdit, targetOf]);
 }
