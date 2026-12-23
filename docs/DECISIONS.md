@@ -5956,7 +5956,7 @@ interface OrderCreatePayload {
     Page cash lowers drawer cash and other page refunds appear on the gateway's own Z line.
   - A server must remove page methods from `byMethod` before calling `deriveSessionFigures` because that helper
     treats every key as a till tender.
-  - No connector sends this field yet. TallyUI#3058 stays open until the WooCommerce refund write sends it.
+  - The WooCommerce refund transport sends this field (TallyUI#3058). No other connector does yet.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
@@ -8353,6 +8353,19 @@ interface OrderCreatePayload {
   - An order keeps saying a part is still owed after someone has returned it by hand.
   - If a `pending` leg later fails, this version of the till is not told.
   - A refund under C can hold the order's refunds until the store shows the provider's result.
+- **Amendment 1 (front desk ruling, 2026-12-23): C also covers an order with a payment ledger.**
+  - **Why.** A gateway can pay a refund and then time out. WCPOS Pro then deletes the WooCommerce refund and gives the
+    key back, ledger or not, so the store keeps no trace. The key's stored answer is a WordPress transient, so clearing
+    the object cache can lose it before its 24 hours are over.
+  - **The ruling:** "Paying a customer twice is the worst outcome [...] Where a provider could have paid the refund, the
+    read stays unknown and the till never resends or releases."
+  - **When a provider could have paid it.** The refund goes to the original method, and a payment that held money when
+    the refund was built, or holds money in the order's record now, names a `provider` or is neither cash nor taken by
+    hand (`capture_mode: manual`). An order without a ledger stays under C as it was. Till cash, till card, cash on
+    delivery and a refund paid out in cash can still read `absent` and `released`.
+  - **The cost.** A refund that never reached the store is held too, and holds the order's other refunds.
+  - **Before any host is wired** (TallyUI#3172): "a stuck refund needs a way out, by a person who has checked the
+    provider, with an audit record" and "the stuck state must say plainly on the till what to check and where."
 
 ## ADR-106 Paying a POS order on the store's order-pay page (WOO-ORDER-PAY)
 

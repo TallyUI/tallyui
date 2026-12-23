@@ -1,0 +1,229 @@
+import { expect, it } from 'vitest';
+import type { OrderRefundPayload } from '@tallyui/core';
+import { wooRefundToStore, WooRefundBuildError } from '../index';
+
+const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
+const registerId = '019965af-0000-7000-8000-000000000001', sessionId = '019965af-0000-7000-8000-000000000002';
+const item = { orderLineId: '41', quantity: 1, restock: true };
+const payload: OrderRefundPayload = {
+  orderId: '11', clientRefundId: 'refund', createdAt: '2026-12-22T10:00:00Z', registerId, sessionId,
+  lines: [item], shippingMinor: 0, adjustmentMinor: 0, totalMinor: 1200, destination: 'original_method', reason: 'Damaged',
+};
+const line = { id: 41, quantity: 1, subtotal: '10', subtotal_tax: '2', total: '10.000000', total_tax: '2.000000',
+  taxes: [{ id: 9, total: '2.000000' }] };
+const order = { id: 11, currency: 'USD', date_created_gmt: '2026-12-20T10:00:00', total: '12', total_tax: '2',
+  discount_total: '0', discount_tax: '0', line_items: [line], refunds: [], payment_method: 'pos_card', payment_method_title: 'Card' };
+const orders = 'orders?include=11&per_page=1&dp=6';
+const refunds = (n: number) => `refunds?parent=11&per_page=100&dp=6&page=${n}`;
+
+async function build(change: Partial<OrderRefundPayload> = {}, raw: unknown = order, pages: Response[] = [Response.json([])], currency = 'USD', date?: string) {
+  const calls: string[] = [];
+  const expected = raw === false ? [] : [orders, ...pages.map((_, i) => refunds(i + 1))];
+  const fetch: typeof globalThis.fetch = async (url, init) => {
+    const n = calls.push(`${init?.method} ${url}`) - 1;
+    if (calls[n] !== `GET ${baseUrl}/${expected[n]}` || n >= expected.length) throw Error('Unexpected request');
+    return n === 0 ? Response.json(raw ? [raw] : [], { headers: date ? { Date: date } : {} }) : pages[n - 1];
+  };
+  try {
+    return await wooRefundToStore({ connectorId: 'woocommerce', baseUrl, headers: {}, fetch }, { ...payload, ...change }, { currency });
+  } finally {
+    expect(calls).toEqual(expected.map(route => `GET ${baseUrl}/${route}`));
+  }
+}
+
+it('B1 builds the exact ordered body for a whole line with one rate', async () => {
+  const wire = await build();
+  expect(wire).toMatchObject({ format: 'woo-refund-1', orderId: '11', currency: 'USD', totalMinor: 1200, payments: [],
+    gateway: { methodId: 'pos_card', name: 'Card', cash: false } });
+  expect(JSON.stringify(wire.body)).toBe(JSON.stringify({
+    amount: '12.00', reason: 'Damaged', refund_destination: 'original_method', api_refund: true, api_restock: true,
+    line_items: [{ id: 41, quantity: 1, refund_total: '10.00', refund_tax: [{ id: 9, refund_total: '2.00' }] }],
+    meta_data: [{ key: '_wcpos_register', value: registerId }, { key: '_wcpos_session', value: sessionId }],
+  }));
+});
+
+const previous = (id: number, value: unknown = 41, quantity = -1) => ({ id, parent_id: 11, amount: '4.000000',
+  line_items: [{ quantity, meta_data: [{ key: '_refunded_item_id', value }] }] });
+const past = [previous(50), previous(51, '41')];
+const three = { ...order, line_items: [{ ...line, quantity: 3 }] };
+const summaries = past.map(({ id }) => ({ id, total: '-4.000000' }));
+
+it('keeps the known refund ids and store time outside the request body', async () => {
+  const date = 'Tue, 22 Dec 2026 09:59:00 GMT';
+  const wire = await build({ totalMinor: 400 }, { ...three, refunds: summaries }, [Response.json(past)], 'USD', date);
+  expect(wire.knownRefundIds).toStrictEqual(['50', '51']);
+  expect(wire.storeTime).toBe(Date.parse(date));
+  expect(wire.body).not.toHaveProperty('knownRefundIds');
+  expect(wire.body).not.toHaveProperty('storeTime');
+});
+
+it.each([undefined, 'bad'])('omits a missing or unreadable store date %s', async date => {
+  expect(await build({}, order, [Response.json([])], 'USD', date)).not.toHaveProperty('storeTime');
+});
+
+it.each([
+  ['B2', 0, '3.33', '0.67'],
+  ['B3', 1, '3.34', '0.66'],
+  ['B4', 2, '3.33', '0.67'],
+] as const)('%s prices the next third after %i earlier returns', async (_, count, net, tax) => {
+  const wire = await build({ totalMinor: 400 }, { ...three, refunds: summaries.slice(0, count) }, [Response.json(past.slice(0, count))]);
+  expect(wire.body).toMatchObject({ amount: '4.00',
+    line_items: [{ id: 41, quantity: 1, refund_total: net, refund_tax: [{ id: 9, refund_total: tax }] }] });
+});
+
+it.each([
+  ['0.505000', '0.505000', '0.51', '0.50'],
+  ['0.504999', '0.505001', '0.50', '0.51'],
+  ['0.252500', '0.757500', '0.25', '0.76'],
+])('B5 splits 101 by largest remainder in rate order for %s and %s', async (first, second, a, b) => {
+  const taxes = [{ id: 9, total: first }, { id: 3, total: second }, { id: 7, total: '0' }];
+  const wire = await build({ totalMinor: 1101 }, { ...order, total: '11.01', line_items: [{ ...line, total_tax: '1.01', taxes }] });
+  expect(wire.body).toMatchObject({ line_items: [{ refund_tax: [{ id: 9, refund_total: a }, { id: 3, refund_total: b }] }] });
+});
+
+const untaxed = { ...line, total_tax: '0', taxes: [] };
+it('B6 omits tax shares for an untaxed item and omits invalid UUIDs', async () => {
+  const wire = await build({ totalMinor: 1000, sessionId: 'desk', registerId: '1', destination: 'cash' }, { ...order, line_items: [untaxed] });
+  expect(wire.body).toMatchObject({ line_items: [{ refund_tax: [] }], meta_data: [], refund_destination: 'cash', api_refund: false });
+});
+
+it.each([[], [{ id: 1, total: '0' }], [...line.taxes, { id: 1, total: '-0.000001' }], [{ id: 1, total: '?' }]].map(taxes => ({ taxes })))(
+  'B7 refuses missing, zero, negative or unreadable weights $taxes', async ({ taxes }) => {
+    await expect(build({}, { ...order, line_items: [{ ...line, taxes }] })).rejects.toBeInstanceOf(WooRefundBuildError);
+  });
+
+it.each([['JPY', '1200', '1000', '200'], ['KWD', '1.200', '1.000', '0.200']])('B8 uses the digits of %s', async (currency, total, net, tax) => {
+  const wire = await build({}, { ...order, currency, total, line_items: [{ ...line, total: net, total_tax: tax, taxes: [{ id: 1, total: tax }] }] },
+    [Response.json([])], currency);
+  expect(wire.body).toMatchObject({ amount: total, line_items: [{ refund_total: net, refund_tax: [{ id: 1, refund_total: tax }] }] });
+});
+
+const over = { ...untaxed, total: '10.01' };
+const rounded = { ...order, total: '10', line_items: [over] };
+it('B9 caps the last refund at the order remainder and preserves the line', async () => {
+  expect((await build({ totalMinor: 1000 }, rounded)).body).toMatchObject({ amount: '10.00', line_items: [{ refund_total: '10.01' }] });
+});
+
+it.each([
+  { ...rounded, line_items: [over, { ...untaxed, id: 42, total: '0' }] },
+  { ...rounded, total: '10.01' },
+  { ...rounded, line_items: [{ ...over, total: '10.02' }] },
+])('B10 refuses an open line, a non-final amount or an excessive gap %#', async raw => {
+  await expect(build({ totalMinor: 1000 }, raw)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
+});
+
+it.each([399, 401])('B11 refuses a partial refund off by one at %i', async totalMinor => {
+  await expect(build({ totalMinor }, three)).rejects.toMatchObject({ field: 'totalMinor' });
+});
+
+it('B12 counts an earlier refund even when its line has zero quantity', async () => {
+  const raw = { ...order, refunds: [summaries[0]] };
+  await expect(build({}, raw, [Response.json([previous(50, null, 0)])])).rejects.toMatchObject({ field: 'totalMinor' });
+});
+
+it.each([
+  ['shippingMinor', 1], ['adjustmentMinor', -1], ['cashRoundingMinor', 1], ['totalMinor', 0], ['lines', []],
+] as const)('B13 refuses %s by field', async (field, value) => {
+  await expect(build({ [field]: value }, false)).rejects.toMatchObject({ name: 'WooRefundBuildError', field });
+});
+
+const second = { ...item, orderLineId: '42' };
+it('B14 explains how to split mixed restocking', async () => {
+  await expect(build({ lines: [item, { ...second, restock: false }] }, false)).rejects.toThrow(/restocked.*not restocked.*separately/i);
+});
+
+it.each([true, false])('B15 sends the common restock choice %s', async restock => {
+  const raw = { ...order, total: '24', line_items: [line, { ...line, id: 42 }] };
+  const wire = await build({ lines: [item, second].map(row => ({ ...row, restock })), totalMinor: 2400, cashRoundingMinor: 0 }, raw);
+  expect(wire.body).toMatchObject({ api_restock: restock });
+});
+
+it.each([
+  { lines: [{ ...item, quantity: 2 }] }, { lines: [second] }, { lines: [item, item] }, { lines: [{ ...item, quantity: 0.5 }] },
+])('B16 refuses excess, unknown, repeated or fractional items %#', async change => {
+  await expect(build(change)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'lines' });
+});
+
+it('B17 refuses missing orders, invalid ids without a read and a currency mismatch', async () => {
+  await expect(build({}, null, [])).rejects.toMatchObject({ field: 'orderId' });
+  await expect(build({ orderId: '1/1' }, false)).rejects.toMatchObject({ field: 'orderId' });
+  await expect(build({}, order, [], 'EUR')).rejects.toMatchObject({ field: 'currency' });
+});
+
+it('B18 reads both pages and counts both earlier quantities', async () => {
+  const pages = () => past.map(row => Response.json([row], { headers: { 'X-WP-TotalPages': '2' } }));
+  const raw = { ...three, total: '20', refunds: summaries };
+  expect((await build({ totalMinor: 400 }, raw, pages())).body).toMatchObject({ line_items: [{ refund_total: '3.33' }] });
+  await expect(build({ totalMinor: 800, lines: [{ ...item, quantity: 2 }] }, raw, pages())).rejects.toMatchObject({ field: 'lines' });
+});
+
+it.each([null, 'many'])('B19 refuses a full page with total pages %s despite matching ids', async header => {
+  const rows = Array.from({ length: 100 }, (_, i) => ({ ...previous(i + 1, 41, 0), amount: '0' }));
+  const raw = { ...order, refunds: rows.map(({ id }) => ({ id, total: '0' })) };
+  const page = Response.json(rows, header ? { headers: { 'X-WP-TotalPages': header } } : {});
+  await expect(build({}, raw, [page])).rejects.toMatchObject({ field: 'refunds' });
+});
+
+it.each([[], [previous(51)], [previous(50, '9')], [previous(50, null)], [previous(50), previous(50)], [{}]].map(rows => ({ rows })))(
+  'B19 refuses inconsistent ids or untraceable lines %#', async ({ rows }) => {
+    await expect(build({ totalMinor: 400 }, { ...three, refunds: [summaries[0]] }, [Response.json(rows)])).rejects.toMatchObject({ field: 'refunds' });
+  });
+
+it('B19 refuses an unreadable ledger and propagates a failed store read', async () => {
+  const raw = { ...order, meta_data: [{ key: '_wcpos_payments', value: { schema: 2, payments: [] } }] };
+  await expect(build({}, raw, [])).rejects.toMatchObject({ field: 'payments' });
+  await expect(build({}, order, [new Response(null, { status: 500 })])).rejects.toMatchObject({ message: 'HTTP 500' });
+});
+
+it('B1 stores every ledger method with the title, capture mode and cash classification decided once', async () => {
+  const payments = [
+    { id: 'a', method_id: 'cod', capture_mode: 'webview', status: 'captured', amount: '6' },
+    { id: 'b', method_id: 'pos_cash', kind: 'external', capture_mode: 'manual', status: 'captured', amount: '6' },
+    { id: 'c', method_id: 'pos_card', kind: 'cash', capture_mode: 'manual', status: 'failed', amount: '12' },
+    { id: 'd', method_id: 'pos_cash', kind: 'cash', capture_mode: 'manual', provider: 'acme', status: 'captured', amount: '6' },
+  ];
+  const raw = { ...order, meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments } }] };
+  const wire = await build({ registerId: 'desk' }, raw);
+  expect(wire.payments).toStrictEqual([
+    { id: 'a', methodId: 'cod', name: 'cod', cash: true, page: true, provider: false, held: true },
+    { id: 'b', methodId: 'pos_cash', name: 'pos_cash', cash: false, page: false, provider: false, held: true },
+    { id: 'c', methodId: 'pos_card', name: 'Card', cash: true, page: false, provider: false, held: false },
+    { id: 'd', methodId: 'pos_cash', name: 'pos_cash', cash: true, page: false, provider: true, held: true },
+  ]);
+  expect(wire.body).toMatchObject({ meta_data: [{ key: '_wcpos_session', value: sessionId }] });
+});
+
+it('B9 allows one minor unit per line when every remaining item is returned', async () => {
+  const raw = { ...order, total: '24', refunds: [summaries[0]], line_items: [over, { ...over, id: 42 }] };
+  const wire = await build({ lines: [item, second], totalMinor: 2000 }, raw, [Response.json([previous(50, 41, 0)])]);
+  expect(wire.body).toMatchObject({ amount: '20.00', line_items: [{ refund_total: '10.01' }, { refund_total: '10.01' }] });
+});
+
+it('stores whether a page took each payment, a provider could refund it and it held money', async () => {
+  const modes = ['webview', 'gateway', 'device', 'server', undefined, 'manual'];
+  const payments = modes.map((capture_mode, i) => ({ id: String(i), method_id: 'stripe', capture_mode, status: i ? 'captured' : 'voided', amount: '12' }));
+  const wire = await build({}, { ...order, meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments } }] });
+  expect((wire.payments as Record<string, unknown>[]).map(({ page, provider, held }) => [page, provider, held])).toEqual([
+    [true, true, false], [true, true, true], [false, true, true], [false, true, true], [false, true, true], [false, false, true]]);
+});
+
+it.each([
+  ['V16 an untaxed item with a blank rate total', untaxed, [{ id: 9, total: '' }], 1000, []],
+  ['V17 a taxed item with one blank rate total', line, [...line.taxes, { id: 3, total: '' }], 1200, [{ id: 9, refund_total: '2.00' }]],
+] as const)('%s', async (_title, source, taxes, totalMinor, refund_tax) => {
+  const wire = await build({ totalMinor }, { ...order, line_items: [{ ...source, taxes }] });
+  expect(wire.body).toMatchObject({ line_items: [{ refund_tax }] });
+});
+
+it.each([
+  ['V18 a taxed item with only a blank rate total', line, '', 1200],
+  ['V19 an untaxed item with an unreadable rate total', untaxed, '?', 1000],
+] as const)('%s is refused', async (_title, source, total, totalMinor) => {
+  const raw = { ...order, line_items: [{ ...source, taxes: [{ id: 9, total }] }] };
+  await expect(build({ totalMinor }, raw)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'refund_tax' });
+});
+
+it('V20 refuses the shipping amount on top of a whole returned item', async () => {
+  const raw = { ...order, total: '16', shipping_total: '4', shipping_tax: '0' };
+  await expect(build({ totalMinor: 1600 }, raw)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
+});
