@@ -296,7 +296,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const keypadKeys = useRef<{ send: (key: TenderKey) => void; root: { current: unknown } } | null>(null);
   keypadKeys.current = null;
   const paneRoot = useRef<View>(null);
-  // The last key other than Enter was a digit from the physical keyboard.
+  // A digit from the physical keyboard reached the keypad, and since then only characters other than Space were typed: a
+  // scanned code may end in a letter or a sign.
   const digitLast = useRef(false);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -305,7 +306,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     // A scan ends in Enter, which would press the focused tile or chip and lift the refusal. In capture: Pressable stops Enter.
     const onKeyDownCapture = (event: KeyboardEvent) => {
       if (event.key !== 'Enter') {
-        if (!event.ctrlKey && !event.metaKey && !event.altKey && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock)$/.test(event.key)) digitLast.current = false;
+        const character = event.key.length === 1 && event.key !== ' ';
+        if (!character && !event.ctrlKey && !event.metaKey && !event.altKey && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock)$/.test(event.key)) digitLast.current = false;
         return;
       }
       const root = keypadKeys.current?.root.current as Node | null | undefined;

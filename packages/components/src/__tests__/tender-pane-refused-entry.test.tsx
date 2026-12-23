@@ -361,6 +361,82 @@ describe("the Enter that ends a scan, on the control that has the focus", () => 
     await expectEnterDoesNothing('');
   });
 
+  it.each([
+    ['X1', `${SCAN}X`],
+    ['X2', '020137962X'],
+    ['X3', `${SCAN}-`],
+    ['X4', `https://x.io/${SCAN}/ab`],
+  ])('%s: %s after a typed 10.00, focus on the Cash tile', async (_row, code) => {
+    await start(4295);
+    point('tender-method-cash');
+    type('1000');
+    expectEntry(1000);
+    await expectEnterDoesNothing(code);
+  });
+
+  it.each(['tender-quick-5000', 'tender-quick-exact'])('X5: a code that ends in a letter, focus on %s', async (id) => {
+    await start(4295);
+    focus(id);
+    await expectEnterDoesNothing(`${SCAN}X`);
+  });
+
+  it('X6: after a code that ends in a letter, Tab to a tile, then Enter picks it', async () => {
+    await start(4295);
+    point('tender-method-external');
+    type(`${SCAN}X`);
+    expect(message()).toBe(MESSAGE);
+    key('Tab');
+    focus('tender-method-cash');
+    key('Enter');
+    expect(tender.state.methodId).toBe('cash');
+    expectEntry(4295);
+  });
+
+  it.each([' ', 'ArrowRight'])('X7: after a code that ends in a letter and the key "%s", Enter on a chip sets its amount', async (other) => {
+    await start(4295);
+    focus('tender-quick-5000');
+    type(`${SCAN}X`);
+    expect(message()).toBe(MESSAGE);
+    key(other);
+    key('Enter');
+    expectEntry(5000);
+  });
+
+  it('X8: refused on the on-screen keypad, letters alone do not stop Enter on a tile', async () => {
+    await start(4295);
+    tap(SCAN);
+    await expectRefused();
+    focus('tender-method-cash');
+    type('abc');
+    expect(message()).toBe(MESSAGE);
+    expect(key('Enter')).toBe(true);
+    expectEntry(4295);
+  });
+
+  it('X9: a letter after a typed 50.00 that fits, then Enter on Take records it', async () => {
+    await start(4295);
+    focus('tender-method-cash');
+    type('5000x');
+    expectEntry(5000);
+    focus('tender-take');
+    await act(async () => { key('Enter'); });
+    expect(sale.order.payments).toMatchObject([{ method: 'cash', amountMinor: 4295, tenderedMinor: 5000, changeMinor: 705 }]);
+  });
+
+  it('X10: a code that ends in a letter in the reference field keeps its Enter, also while the entry is refused', async () => {
+    await start(4295, 'external');
+    act(() => screen.getByLabelText('Terminal reference').focus());
+    type(`${SCAN}X`);
+    expectEntry(4295);
+    expect(key('Enter')).toBe(true);
+    point('tender-method-external');
+    type(`${SCAN}X`);
+    expect(message()).toBe(MESSAGE);
+    act(() => screen.getByLabelText('Terminal reference').focus());
+    type(`${SCAN}X`);
+    expect(key('Enter')).toBe(true);
+  });
+
   it('both listeners are removed on unmount', async () => {
     const live = new Set<unknown>();
     const added = vi.spyOn(document, 'addEventListener');
