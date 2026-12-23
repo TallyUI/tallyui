@@ -330,6 +330,7 @@
 	"customer_display.tendered": "Tendered",
 	"customer_display.label_amount": "{label} {amount}",
 	"customer_display.rounding": "Rounding",
+	"customer_display.you_saved": "You saved",
 	"common.code": "Code",
 	"common.status_offline": "Offline",
 	"customer_display.pair_error_claim_refused": "That code didn't work. Check it on the till and try again.",
