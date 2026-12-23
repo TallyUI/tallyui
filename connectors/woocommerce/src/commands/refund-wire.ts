@@ -27,7 +27,9 @@ export class WooRefundBuildError extends Error {
 /** Classifies a payment record row for both the build and the read. */
 export function paymentFacts(row: Record<string, unknown>, method: string): PaymentFacts {
   const cash = ('kind' in row ? row.kind : PAYMENT_KINDS[method]) === 'cash';
-  return { cash, provider: !cash && row.capture_mode !== 'manual', held: !LEDGER_NO_MONEY_STATUSES.has(row.status as string) };
+  // A provider can handle its own manual or cash payments.
+  const named = row.provider != null && row.provider !== '';
+  return { cash, provider: named || (!cash && row.capture_mode !== 'manual'), held: !LEDGER_NO_MONEY_STATUSES.has(row.status as string) };
 }
 
 async function earlierRefunds(context: SyncContext, order: StoreOrder) {

@@ -180,6 +180,7 @@ it('B1 stores every ledger method with the title, capture mode and cash classifi
     { id: 'a', method_id: 'cod', capture_mode: 'webview', status: 'captured', amount: '6' },
     { id: 'b', method_id: 'pos_cash', kind: 'external', capture_mode: 'manual', status: 'captured', amount: '6' },
     { id: 'c', method_id: 'pos_card', kind: 'cash', capture_mode: 'manual', status: 'failed', amount: '12' },
+    { id: 'd', method_id: 'pos_cash', kind: 'cash', capture_mode: 'manual', provider: 'acme', status: 'captured', amount: '6' },
   ];
   const raw = { ...order, meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments } }] };
   const wire = await build({ registerId: 'desk' }, raw);
@@ -187,6 +188,7 @@ it('B1 stores every ledger method with the title, capture mode and cash classifi
     { id: 'a', methodId: 'cod', name: 'cod', cash: true, page: true, provider: false, held: true },
     { id: 'b', methodId: 'pos_cash', name: 'pos_cash', cash: false, page: false, provider: false, held: true },
     { id: 'c', methodId: 'pos_card', name: 'Card', cash: true, page: false, provider: false, held: false },
+    { id: 'd', methodId: 'pos_cash', name: 'pos_cash', cash: true, page: false, provider: true, held: true },
   ]);
   expect(wire.body).toMatchObject({ meta_data: [{ key: '_wcpos_session', value: sessionId }] });
 });

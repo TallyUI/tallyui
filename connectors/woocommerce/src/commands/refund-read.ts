@@ -93,14 +93,16 @@ export async function readWooRefund(
     const original = wire.body.refund_destination === 'original_method';
     if (!own && original && (!wire.payments.length || !payments?.length)) return unknown('gateway');
     const sources: Pick<WooRefundData['payments'][number], 'provider' | 'held'>[] = [...wire.payments];
-    const paymentIds = new Set<string>();
+    const paymentIds = new Set<string>(), heldNow = new Set<string>();
     const allocations: { payment_id: string; method_id: string; amount: string; status: string }[] = [];
     let allocated = 0;
     for (const payment of payments ?? []) {
       if (!isRow(payment) || typeof payment.id !== 'string' || !payment.id || paymentIds.has(payment.id)
         || typeof payment.method_id !== 'string' || !payment.method_id) return unknown('payment');
       paymentIds.add(payment.id);
-      sources.push(paymentFacts(payment, payment.method_id));
+      const facts = paymentFacts(payment, payment.method_id);
+      sources.push(facts);
+      if (facts.held) heldNow.add(payment.id);
       if (!('refunds' in payment)) continue;
       if (!Array.isArray(payment.refunds)) return unknown('payment_refunds');
       for (const entry of payment.refunds) {
@@ -127,7 +129,8 @@ export async function readWooRefund(
       if (allocations.length && allocations.every(leg => leg.status === 'failed')) return unknown('failed_refund');
       if (original && !allocations.length && own.hasAllocations) return unknown('owed_payment');
       if (original && allocations.length && allocated < totalMinor) {
-        const missing = wire.payments.filter(payment => payment.held && !allocations.some(leg => leg.payment_id === payment.id));
+        const missing = wire.payments.filter(payment => (payment.held || heldNow.has(payment.id))
+          && !allocations.some(leg => leg.payment_id === payment.id));
         if (missing.length !== 1) return unknown('owed_payment');
         allocations.push({ payment_id: missing[0].id, method_id: missing[0].methodId,
           amount: wooDecimal(totalMinor - allocated, minorUnitDigits(currency)), status: 'failed' });

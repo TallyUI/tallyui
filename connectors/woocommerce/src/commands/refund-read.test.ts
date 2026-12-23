@@ -15,7 +15,7 @@ const unknown = { kind: 'unknown', reason: expect.stringMatching(/^[a-z]+(_[a-z]
 const released = { kind: 'released', error: { code: 'refund_released',
   message: 'The store has no record of this refund. Check the order in WooCommerce, then start a new refund.' } };
 
-type Payment = { id: string; method_id: string; amount: string; status: string; capture_mode?: string; kind?: string };
+type Payment = { id: string; method_id: string; amount: string; status: string; capture_mode?: string; kind?: string; provider?: unknown };
 const payment: Payment = { id: 'p1', method_id: 'pos_card', amount: '12.00', status: 'captured', capture_mode: 'manual' };
 const stripe: Payment = { ...payment, method_id: 'stripe', capture_mode: 'webview' };
 const ledger = (payments: unknown) => [{ key: '_wcpos_payments', value: { schema: 1, payments } }];
@@ -353,6 +353,9 @@ it.each([
   ...['failed', 'voided'].map(status => [`V11 V12 an older ${status} payment is not owed`, 'original_method',
     [first, stripeFive, { ...older, status }], [credited(first), stripeFive, { ...older, status }],
     [leg(first), leg(stripeFive, 'failed')], stripeOwed] as const),
+  ['Q10 a captured payment added since the build is not owed', 'original_method', [first, stripeFive, { ...older, status: 'failed' }],
+    [credited(first), stripeFive, { ...older, status: 'failed' }, { ...older, id: 'p4' }],
+    [leg(first), leg(stripeFive, 'failed')], stripeOwed],
 ] as const)('%s reads the same refund as send', async (_title, destination, payments, current, allocations, expected) => {
   const gateway_id = payments[0].method_id;
   const row = { ...ours, meta_data: [key, { ...destinationMeta, value: destination }, { ...gateway, value: gateway_id }] };
@@ -451,6 +454,7 @@ it('V1 a gateway timeout after a payout is never resent or released', async () =
 
 const cash = { ...second, amount: '12.00' }, codKind = { ...cod, kind: 'cash' };
 const modes = ['gateway', 'device', 'server', undefined].map(capture_mode => ({ ...stripe, capture_mode }));
+const acme = { ...payment, provider: 'acme' }, acmeCash = { ...cash, kind: 'cash', provider: 'acme' };
 const failed = { ...stripeFive, status: 'failed' }, voided = { ...stripeFive, status: 'voided' };
 describe.each([['one hour', early, absent], ['over 25 hours', late, released]] as const)('without our key after %s', (_after, at, clear) => {
   // title, payments at the build, payments at the read, expected
@@ -467,12 +471,19 @@ describe.each([['one hour', early, absent], ['over 25 hours', late, released]] a
     ['V8 voided, now captured', [payment, voided], [payment, stripeFive], blocked],
     ['V8 captured, now voided', [payment, stripeFive], [payment, voided], blocked],
     ['V9 not there, now captured', [payment], [payment, stripeFive], blocked],
+    ['Q1 card naming a provider', [acme], [acme], blocked],
+    ['Q2 cash naming a provider', [acmeCash], [acmeCash], blocked],
+    ...[null, '', undefined].map(provider => ({ ...payment, provider })).map(p =>
+      [`Q3 card with provider ${JSON.stringify(p.provider)}`, [p], [p], clear] as const),
+    ['Q4 COD with a null provider', [{ ...codKind, provider: null }], [{ ...codKind, provider: null }], clear],
+    ['Q5 a provider that is not a string', [{ ...acme, provider: 7 }], [{ ...acme, provider: 7 }], blocked],
+    ['Q7 a provider named since the build', [payment], [acme], blocked],
   ] as const)('%s', async (_title, payments, current, expected) => {
     expect((await read(at, { payments, order: { meta_data: ledger(current) } })).result).toEqual(expected);
   });
 
-  it('V4 cash destination', async () => {
-    const options = { payments: [stripe], order: { meta_data: ledger([stripe]) }, destination: 'cash' as const };
+  it.each([['V4', stripe], ['Q6', acme]] as const)('%s cash destination', async (_title, p) => {
+    const options = { payments: [p], order: { meta_data: ledger([p]) }, destination: 'cash' as const };
     expect((await read(at, options)).result).toEqual(clear);
   });
 });
@@ -486,6 +497,12 @@ it.each(['failed', 'voided'])('V13 never names a %s payment as owed', async stat
   const without = { ...stripeFive, status };
   const order = { meta_data: ledger([credited(first), without]) };
   expect((await read(early, { rows: [ours], payments: [first, without], order })).result).toEqual({ kind: 'unknown', reason: 'owed_payment' });
+});
+
+it('Q8 a payment captured since the build could also be owed', async () => {
+  const order = { meta_data: ledger([credited(first), stripeFive, older]) };
+  const payments = [first, stripeFive, { ...older, status: 'failed' }];
+  expect((await read(early, { rows: [ours], payments, order })).result).toEqual({ kind: 'unknown', reason: 'owed_payment' });
 });
 
 it('V23 a cash refund whose every entry failed', async () => {
