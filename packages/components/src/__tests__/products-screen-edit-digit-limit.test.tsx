@@ -214,6 +214,15 @@ describe('a number typed into a product cell that is too large to be meant', () 
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it('C17 stock: the limit is that of the last read, not of a larger count read before', () => {
+    const { commit, answerRead } = open(stocked(12_000_000));
+    answerRead(stocked(52));
+    type('stockOnHand', '11999990');
+    leaveBy.Enter('stockOnHand');
+    expectRefused('stockOnHand', '11999990');
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   describe.each([
     { field: 'stockOnHand', shown: '52', saving: 'basePrice', typed: '99', to: 9900, answer: { ...regular(9900), ...stocked(52) } },
     { field: 'basePrice', shown: '17.50', saving: 'stockOnHand', typed: '7', to: 7, answer: { ...regular(1750), ...stocked(7) } },
