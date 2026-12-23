@@ -126,6 +126,43 @@ describe('Medusa order history', () => {
     });
   });
 
+  describe('order tax row labels', () => {
+    const raw = L[0];
+    const DE19 = { code: 'DE19', rate: 19 };
+    const named = (description: string, total: number, tax: object = DE19) => ({ ...tax, description, total });
+    const unnamed = (total: number, tax: object = DE19) => ({ ...tax, total });
+    const row = (label: string, amountMinor: number) => ({ label, code: 'DE19', ratePpm: 190000, amountMinor });
+    const uncoded = { rate: 25 };
+
+    it.each([
+      { name: 'T1 one shared name', items: [named('DE VAT', 1.9), named('DE VAT', 3.8)], expected: [row('DE VAT', 570)] },
+      { name: 'T2 two names, the second on shipping', items: [named('DE VAT', 1.9)], shipping: [named('Shipping VAT', 0.95)], expected: [row('DE19', 285)] },
+      {
+        name: 'T3 two names without a code', items: [named('DE VAT', 2.5, uncoded), named('Shipping VAT', 1.25, uncoded)],
+        expected: [{ label: '25%', ratePpm: 250000, amountMinor: 375 }],
+      },
+      { name: 'T4 a name, then none', items: [named('DE VAT', 1.9), unnamed(3.8)], expected: [row('DE19', 570)] },
+      {
+        name: 'T5 none, then a name, without a code', items: [unnamed(2.5, uncoded), named('DE VAT', 1.25, uncoded)],
+        expected: [{ label: '25%', ratePpm: 250000, amountMinor: 375 }],
+      },
+      { name: 'T6 no name at all', items: [unnamed(1.9), named('', 3.8)], expected: [row('DE19', 570)] },
+      { name: 'T9 only empty names', items: [named('', 1.9), named('', 3.8)], expected: [row('DE19', 570)] },
+      { name: 'T7 the first name comes back', items: [named('A', 1.9), named('B', 3.8), named('A', 0.95)], expected: [row('DE19', 665)] },
+      {
+        name: 'T8 one code at two rates', items: [named('DE VAT', 1.9), named('DE VAT reduced', 0.7, { code: 'DE19', rate: 7 })],
+        expected: [row('DE VAT', 190), { label: 'DE VAT reduced', code: 'DE19', ratePpm: 70000, amountMinor: 70 }],
+      },
+    ])('$name', ({ items, shipping = [], expected }) => {
+      const order = toMedusaStoreOrder({
+        ...raw,
+        items: items.map((taxLine) => ({ ...raw.items[0]!, tax_lines: [taxLine] })),
+        shipping_methods: shipping.map((taxLine) => ({ ...raw.shipping_methods[0]!, tax_lines: [taxLine] })),
+      });
+      expect(order.taxLines).toStrictEqual(expected);
+    });
+  });
+
   describe('customer tax IDs (metadata.tally_customer_tax_ids)', () => {
     const valid = { type: 'VAT', value: ' DE123 ', country: 'de' };
 

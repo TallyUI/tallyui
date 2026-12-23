@@ -89,13 +89,16 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
   const billingAddress = address(raw.billing_address);
   const shippingAddress = address(raw.shipping_address);
 
-  const taxGroups = new Map<string, { label: string; code?: string; rate: number; totals: unknown[] }>();
+  const taxGroups = new Map<string, { description?: string; code?: string; rate: number; totals: unknown[] }>();
   for (const taxLine of [...items, ...shippingMethods].flatMap((owner) => rows(owner.tax_lines))) {
     const { rate } = taxLine;
     if (typeof rate !== 'number' || !Number.isFinite(rate)) throw unexpected();
     const code = nonEmpty(taxLine.code);
     const key = JSON.stringify([code ?? null, rate]);
-    const group = taxGroups.get(key) ?? { label: nonEmpty(taxLine.description) ?? code ?? `${rate}%`, code, rate, totals: [] };
+    const description = nonEmpty(taxLine.description);
+    const group = taxGroups.get(key) ?? { description, code, rate, totals: [] };
+    // A name that only some of the row's lines carry is wrong for the rest: the row falls back to its code or rate.
+    if (group.description !== description) group.description = undefined;
     group.totals.push(taxLine.total);
     taxGroups.set(key, group);
   }
@@ -144,8 +147,8 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
     }),
     coupons: medusaCoupons([...items, ...shippingMethods], currency),
     // Each rate's tax lines summed exactly, then rounded once.
-    taxLines: [...taxGroups.values()].map(({ label, code, rate, totals }) => ({
-      label, ...(code ? { code } : {}), ratePpm: Math.round(rate * 10000), amountMinor: medusaSumMinor(currency, totals),
+    taxLines: [...taxGroups.values()].map(({ description, code, rate, totals }) => ({
+      label: description ?? code ?? `${rate}%`, ...(code ? { code } : {}), ratePpm: Math.round(rate * 10000), amountMinor: medusaSumMinor(currency, totals),
     })),
     discountMinor: discount.totalMinor,
     discountTaxMinor: discount.taxMinor,
