@@ -12,7 +12,7 @@ import {
   RESTART_PAYMENT_UNCHECKED, RESTART_LEG_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, RESTART_REVERSAL_NOT_RECORDED, RESTART_LOOKUP_FIRST, SERVER_AMOUNT_OVER, RESTART_AMOUNT_NOT_RECORDED, RESTART_CHECK_PAYMENT,
   ACTIVE_SALE_HAS_PAYMENT, ADDRESS_ZONE_UNKNOWN, AFTER_CLOSE_PAYMENTS_CHANGED, COUPONS_NEED_CONNECTION, COUPONS_UNSUPPORTED, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PART_QUANTITY_COUPONS,
   REOPENED_NOT_LOADED, REOPEN_TAX_IDS_DROPPED, SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY, STORE_ORDER_OPEN_HERE, TAX_EXEMPT_REOPEN_REFUSED, TAX_IDS_INVALID, UPDATE_UNSENDABLE_MESSAGE,
-  discardLegNotRefundable, parkedTotalChanged,
+  discardLegNotRefundable, overpaidNotRefundable, overpaidOnReader, overpaidSessionClosed, overpaidLateSale, overpaidCaptured, overpaidNewPayment, parkedTotalChanged,
 } from '@tallyui/pos';
 import type { useT } from '../i18n';
 import { NUMBER_TOO_LARGE } from './entry-limits';
@@ -140,6 +140,26 @@ const DISCARD_TAIL = DISCARD_LEG_NOT_REFUNDABLE.slice('This payment method'.leng
 /** The fixed text of `parkedTotalChanged`: before, between and after its two amounts. */
 const [TOTAL_HEAD, TOTAL_MIDDLE, TOTAL_TAIL] = parkedTotalChanged('\0', '\0').split('\0');
 
+/** The overpaid refusals (#3215) around their amount and method: each starts with OVERPAID_HEAD and the amount. */
+const SLOT = '{}';
+const [OVERPAID_HEAD, READER_TAIL] = overpaidOnReader(SLOT).split(SLOT);
+const tailOf = (sentence: (amount: string) => string) => sentence(SLOT).split(SLOT)[1];
+const OVERPAID_TAILS = [[READER_TAIL, 'pos_sale.overpaid_on_reader'], [tailOf(overpaidSessionClosed), 'pos_sale.overpaid_session_closed'],
+  [tailOf(overpaidLateSale), 'pos_sale.overpaid_late_sale'],
+  [tailOf(overpaidCaptured), 'pos_sale.overpaid_captured'], [tailOf(overpaidNewPayment), 'pos_sale.overpaid_new_payment'],
+  [tailOf((amount) => overpaidNotRefundable(amount)), 'pos_sale.overpaid_not_refundable']];
+const [, NO_REFUND_MIDDLE, NO_REFUND_END] = overpaidNotRefundable(SLOT, SLOT).split(SLOT);
+function overpaidText(t: ReturnType<typeof useT>, error: string): string | undefined {
+  if (!error.startsWith(OVERPAID_HEAD)) return undefined;
+  const rest = error.slice(OVERPAID_HEAD.length);
+  for (const [tail, key] of OVERPAID_TAILS) {
+    if (rest.endsWith(tail)) return t(key, { amount: rest.slice(0, -tail.length) });
+  }
+  const middle = rest.indexOf(NO_REFUND_MIDDLE);
+  return middle >= 0 && rest.endsWith(NO_REFUND_END)
+    ? t('pos_sale.overpaid_not_refundable_method', { amount: rest.slice(0, middle), method: rest.slice(middle + NO_REFUND_MIDDLE.length, -NO_REFUND_END.length) }) : undefined;
+}
+
 /** The sale's error as the cashier reads it: a core refusal with a catalogue key is translated; any other shows as given. */
 export function saleErrorText(t: ReturnType<typeof useT>, error: string): string {
   // Each no-label leg refusal matches exactly before its labelled tail; the two tails differ, so no text matches both.
@@ -155,5 +175,5 @@ export function saleErrorText(t: ReturnType<typeof useT>, error: string): string
     const [from, to] = error.slice(TOTAL_HEAD.length, -TOTAL_TAIL.length).split(TOTAL_MIDDLE);
     if (to !== undefined) return t('pos_sale.parked_total_changed', { from, to });
   }
-  return error;
+  return overpaidText(t, error) ?? error;
 }

@@ -12,7 +12,7 @@ import { taxedLinesFor } from '../tax/taxed-lines';
 import { outboxLogger } from '../outbox/logger';
 import { cutText, DECIMAL_QUANTITY_ORDER_CREATE_VERSION, PAYLOAD_STRING_MAX, REVISION_MAX, sendable, sendsTaxExemptReason, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, UnsupportedOrderVersionError } from './command';
 import type { PosOrder, PosOrderLocalWarning, PosOrderPayment } from './types';
-import { planPayBack, type PayBackCut } from './pay-back';
+import { payBackOwedMinor, payBackPlan, type PayBackCut } from './pay-back';
 import { isUuid, uuidv7 } from './uuidv7';
 
 export interface FinalizeOptions {
@@ -220,8 +220,8 @@ function changeParts(order: Order) {
   const reopened = order.storeOrder !== undefined;
   const lockedMinor = order.payments.reduce((sum, p) => sum + (p.locked ? p.amountMinor : 0), 0);
   const heldByStore = reopened && lockedMinor >= order.totalMinor;
-  const payBack = order.reopenedFor === 'unknown_variant' && !order.storeOrder && !order.afterClose && order.paidMinor > order.totalMinor;
-  const change = heldByStore || payBack ? 0 : order.paidMinor - order.totalMinor;
+  const owedMinor = payBackOwedMinor(order), payBack = owedMinor > 0;
+  const change = heldByStore ? 0 : order.paidMinor - order.totalMinor - owedMinor;
   const cash = order.payments.reduce((sum, p) => sum + (p.method === 'cash' && !p.locked && p.tenderedMinor === undefined ? p.amountMinor : 0), 0);
   return { reopened, lockedMinor, heldByStore, payBack, change, cash };
 }
@@ -351,14 +351,17 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   if (options.forPush !== true && order.paidMinor < order.totalMinor) throw new Error('finalize: underpaid');
   let cuts: PayBackCut[] = [];
   if (payBack) {
-    const legs = order.payments.filter(countsTowardPaid);
-    if (legs.some((leg) => !leg.sessionId || leg.sessionId !== legs[0].sessionId)) throw new Error('finalize: a pay-back leg is not in one session');
-    const plan = planPayBack(order.payments, order.paidMinor - order.totalMinor, options.paymentMethods ?? defaultPaymentMethods());
-    if ('refusal' in plan) throw new Error(`finalize: pay-back refused (${plan.refusal})`);
-    cuts = plan.cuts;
+    // An unknown_variant pay-back needs every payment in one session; the other codes also pay back on a host without sessions.
+    const sessions = new Set(order.payments.filter(countsTowardPaid).map((leg) => leg.sessionId || undefined));
+    if (order.reopenedFor !== 'unknown_variant') sessions.delete(undefined);
+    if (sessions.size > 1 || sessions.has(undefined)) throw new Error('finalize: a pay-back leg is not in one session');
+    const plan = payBackPlan(order, options.paymentMethods ?? defaultPaymentMethods());
+    if (plan && 'refusal' in plan) throw new Error(`finalize: pay-back refused (${plan.refusal})`);
+    cuts = plan?.cuts ?? [];
   }
   let change = initialChange;
-  if (change > cash) throw new Error('finalize: change exceeds cash');
+  // Change beside a pay-back is always the whole of the new cash (`payBackOwedMinor`), which would be sent as a payment of 0.
+  if (change > cash || (payBack && change > 0)) throw new Error('finalize: change exceeds cash');
   // Refused before any id is minted, so such a value never reaches the stored order or the outbox.
   // v3 also sends each line discount's id and each tax code (as taxByRate's codes); an id is never clamped.
   const v3 = (options.capabilities?.orderCreate ?? 1) >= 3;

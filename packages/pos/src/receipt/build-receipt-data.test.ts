@@ -174,6 +174,14 @@ describe('live receipt refund-due', () => {
     expect(receipt.changeDueMinor).toBe(0);
   });
 
+  it('a payment whose method the till does not know is named by its methodId, else its method, live and reprint (#3215)', () => {
+    const { order, stored } = payBackSale([card, { ...card, id: 'card2', methodId: undefined }]);
+    const known = { ...config, paymentMethods: [paymentMethodOf('cash')] };
+    for (const receipt of [buildReceiptData(order, known, stored), buildReceiptDataFromPosOrder(stored, known)]) {
+      expect(receipt.paidBack?.map((cut) => cut.methodTitle)).toStrictEqual(['reader', 'external']);
+    }
+  });
+
   it.each(['ordinary', 'store', 'resend'])('V0: no cut leaves the %s receipt byte for byte unchanged', (kind) => {
     const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false },
       ...(kind === 'store' ? { storeOrder: { id: '41', revision: 'r1' } } : {}) });

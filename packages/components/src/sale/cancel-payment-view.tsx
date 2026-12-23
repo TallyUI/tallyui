@@ -6,7 +6,7 @@
 import { useEffect, useState, type ComponentProps, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { canVoidLeg, cashVoidRefusal, countsTowardPaid, lockedRefundDueMinor, type Order, type useSale } from '@tallyui/pos';
+import { canVoidLeg, cashVoidRefusal, countsTowardPaid, lockedRefundDueMinor, payBackOwedMinor, type Order, type useSale } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
@@ -43,8 +43,10 @@ export function cancelRefusedLeg(order: Order, voidable: Leg[], parts: ReturnTyp
 
 // Row 501: a net leg (with `tenderedMinor`) returns its `amountMinor`; a leg without `tenderedMinor` is netted as finalize nets it.
 // Known limitation (ADR-072 d3, amended 2026-11-22): a pre-#1214 draft's gross leg, voided later, loses its change record.
-export function cashToReturnMinor(order: Pick<Order, 'payments' | 'changeDueMinor' | 'totalMinor'>, leg: Leg): number {
-  if (leg.tenderedMinor !== undefined) return leg.amountMinor;
+// #3215: a reopened coupon_invalid or total_mismatch sale that owes money back can't finish with such a leg (`overpaidNewPayment`), so no
+// change is netted off it: what the sale owes back is not change, and the new cash goes back in full.
+export function cashToReturnMinor(order: Parameters<typeof payBackOwedMinor>[0] & Pick<Order, 'changeDueMinor'>, leg: Leg): number {
+  if (leg.tenderedMinor !== undefined || (order.reopenedFor !== 'unknown_variant' && payBackOwedMinor(order) > 0)) return leg.amountMinor;
   let change = order.changeDueMinor - Math.min(order.changeDueMinor, lockedRefundDueMinor(order));
   for (const gross of order.payments.filter(countsTowardPaid).reverse()) {
     if (gross.method !== 'cash' || gross.tenderedMinor !== undefined) continue;

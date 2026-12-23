@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { type PosRefund, refundPartsOf, terminalRefundOwedMinor } from '@tallyui/pos';
-import { useFormatMoney, useOptionalConnector, knownWarnings, type SettleOutcome } from '@tallyui/core';
+import { type PosRefund, payBackDescriptor, refundPartsOf, terminalRefundOwedMinor } from '@tallyui/pos';
+import { useFormatMoney, useOptionalConnector, knownWarnings, type PaymentMethodDescriptor, type SettleOutcome } from '@tallyui/core';
 import { adminRejected, canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
 import { orderReference } from './order-reference';
 import { shortTime } from './since-text';
@@ -264,9 +264,11 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
  * the store (`canPayRestOnStore`, #1101 slice 3), asked in a confirm dialog naming each leg to record (no money is taken):
  * the app wires `useOrderOutbox`'s `payRestOnStore`. A pay still `sending` is finished with no dialog. With it, a row
  * with money recorded on the store offers no Retry. */
-export function OrdersList({ orders, refunds, onRetry, formatDate: formatDateProp, footer, stuck, history, historyLoading = false, onOpen, onReopen, onResume, heldSaleIds, onCancelOnStore, onPayRestOnStore, onReverseOnStore, openSessionId }: {
+export function OrdersList({ orders, refunds, paymentMethods, onRetry, formatDate: formatDateProp, footer, stuck, history, historyLoading = false, onOpen, onReopen, onResume, heldSaleIds, onCancelOnStore, onPayRestOnStore, onReverseOnStore, openSessionId }: {
   orders: PosOrder[]; onRetry(orderIds: string[]): Promise<number>; formatDate?: (iso: string) => string; footer?: ReactNode;
   refunds?: readonly PosRefund[];
+  /** The till's payment methods. With them, an owed refund whose method is not one of them says which method it is for. */
+  paymentMethods?: readonly PaymentMethodDescriptor[];
   stuck?: OutboxState['stuck'];
   history?: OrderHistoryRow[];
   /** The app is still fetching the store's order history; while Recent is empty it draws skeleton rows instead of the empty line. */
@@ -289,10 +291,10 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
   const hintId = useId();
   const retrying = useRef(new Set<string>());
   const [retryingIds, setRetryingIds] = useState(new Set<string>());
-  /** Each row's Reopen: in flight, the inexact refusal's amount to collect, or the reason it was refused (null: none given). */
+  /** Each row's Reopen: in flight, the inexact refusal's amount to collect or to give back, or the reason it was refused (null: none given). */
   const reopening = useRef(new Set<string>());
-  const [reopens, setReopens] = useState(new Map<string, { busy?: true; toCollectMinor?: number; failed?: string | null }>());
-  const setReopen = (id: string, state?: { busy?: true; toCollectMinor?: number; failed?: string | null }) => setReopens((current) => {
+  const [reopens, setReopens] = useState(new Map<string, { busy?: true; toCollectMinor?: number; toGiveBackMinor?: number; failed?: string | null }>());
+  const setReopen = (id: string, state?: { busy?: true; toCollectMinor?: number; toGiveBackMinor?: number; failed?: string | null }) => setReopens((current) => {
     const next = new Map(current);
     if (state) next.set(id, state); else next.delete(id);
     return next;
@@ -306,8 +308,8 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
       setReopen(order.id);
     } catch (error) {
       const reason = (error as { reason?: unknown } | undefined)?.reason;
-      const toCollectMinor = (error as { toCollectMinor?: unknown } | undefined)?.toCollectMinor;
-      setReopen(order.id, reason === 'coupon_carry_inexact' && typeof toCollectMinor === 'number' ? { toCollectMinor }
+      const { toCollectMinor, toGiveBackMinor } = (error ?? {}) as { toCollectMinor?: unknown; toGiveBackMinor?: unknown };
+      setReopen(order.id, reason === 'coupon_carry_inexact' && typeof toCollectMinor === 'number' ? { toCollectMinor, ...(typeof toGiveBackMinor === 'number' ? { toGiveBackMinor } : {}) }
         : { failed: typeof reason === 'string' ? reason : null });
     } finally {
       reopening.current.delete(order.id);
@@ -431,6 +433,9 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
           const count = order.lines.reduce((sum, line) => sum + line.quantity, 0);
           const paidBack = order.payments.some((leg) => (leg.paidBackMinor ?? 0) > 0);
           const refundDueMinor = paidBack ? terminalRefundOwedMinor(order) : refundDueOf(order);
+          const owedOn = paymentMethods ? order.payments.filter((leg) => leg.paidBackKind === 'terminal_refund_owed' && (leg.paidBackMinor ?? 0) > 0) : [];
+          const titles = owedOn.map((leg) => payBackDescriptor(paymentMethods!, leg)?.title?.trim());
+          const owedMethod = titles.includes(undefined) ? [...new Set(titles.map((title, index) => title || (owedOn[index].methodId ?? owedOn[index].method)))].join(', ') : undefined;
           const key = `${section.id}:${order.id}`;
           const isExpanded = expanded.has(key);
           const parts = isExpanded && refunds && order.serverRefs?.orderId ? refundPartsOf(refunds, order.serverRefs.orderId) : undefined;
@@ -484,7 +489,7 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
                 </Text>;
               })}
               {refundDueMinor > 0 ? <Text testID={`order-refund-${paidBack ? 'owed' : 'due'}-${order.id}`} className="text-foreground">
-                {t(paidBack ? 'orders.refund_owed_amount' : 'orders.refund_due_amount', { amount: formatMoney({ amount: refundDueMinor, currency: order.currency }) })}</Text> : null}
+                {t(owedMethod ? 'orders.refund_owed_method' : paidBack ? 'orders.refund_owed_amount' : 'orders.refund_due_amount', { amount: formatMoney({ amount: refundDueMinor, currency: order.currency }), ...(owedMethod ? { method: owedMethod } : {}) })}</Text> : null}
               {owedMinor > 0 ? <Text testID={`order-refund-parts-owed-${order.id}`} className="text-foreground">
                 {t('orders.refund_owed_amount', { amount: formatMoney({ amount: owedMinor, currency: order.currency }) })}</Text> : null}
               {parts?.unconfirmedMinor ? <Text testID={`order-refund-parts-unconfirmed-${order.id}`} className="text-foreground">
@@ -549,11 +554,12 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
                 disabled={reopenState?.busy} onPress={() => reopen(order)} className="rounded-md bg-primary px-4 py-2">
                 <Text className="text-center font-semibold text-primary-foreground">{t('orders.reopen')}</Text>
               </Pressable>
-              {/* The inexact carry's choice is offered, never taken (desk 2026-11-21): its amount is the refusal's toCollectMinor. */}
+              {/* The inexact carry's choice is offered, never taken (desk 2026-11-21): its amount is the refusal's toGiveBackMinor, else its toCollectMinor. */}
               {reopenState?.toCollectMinor !== undefined ? <Pressable accessibilityRole="button" testID={`order-${order.id}-reopen-without-coupon`}
                 disabled={reopenState.busy} onPress={() => reopen(order, { withoutCoupons: true })} className="rounded-md border border-border px-4 py-2">
                 <Text className="text-center font-semibold text-foreground">
-                  {t('orders.reopen_without_coupon', { amount: formatMoney({ amount: reopenState.toCollectMinor, currency: order.currency }) })}
+                  {reopenState.toGiveBackMinor ? t('orders.reopen_without_coupon_give_back', { amount: formatMoney({ amount: reopenState.toGiveBackMinor, currency: order.currency }) })
+                    : t('orders.reopen_without_coupon', { amount: formatMoney({ amount: reopenState.toCollectMinor, currency: order.currency }) })}
                 </Text>
               </Pressable> : null}
             </> : null}

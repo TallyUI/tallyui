@@ -180,6 +180,15 @@ const LF = '\n';
 const bytes = (data: ReceiptData, columns: number, extra = {}) => Array.from(encodeEscPos(data, { columns, ...format, ...extra }));
 const textLines = (encoded: number[]) => String.fromCharCode(...encoded).split(LF);
 
+it('names the owed payment by its methodId when the till does not know the method, on HTML and ESC/POS (#3215)', () => {
+  const { stored } = payBackSale([card]);
+  const receipt = buildReceiptDataFromPosOrder(stored, { ...config, paymentMethods: [paymentMethodOf('cash')] });
+  for (const text of [renderReceiptHtml(receipt, format), textLines(bytes(receipt, 48)).join(LF)]) {
+    expect(text).toContain('Refund owed to reader');
+    expect(text).not.toContain(owed);
+  }
+});
+
 it.each([1, 2, 9])('prints refund parts after pay-back on thermal templates and plain ESC/POS, row %i', (row) => {
   const receipt = buildReceiptDataFromPosOrder(payBackSale(f2t).stored, config);
   const expected = ['Cash returned | USD 0.10'];

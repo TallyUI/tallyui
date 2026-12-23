@@ -47,7 +47,9 @@ export function receiptPayBack(stored: Pick<PosOrder, 'payments'>, config: Recei
   const payments = handedOverLegs(stored.payments).map((leg) => leg.method === 'cash' && leg.paidBackKind === 'cash_returned' ? { ...leg, changeMinor: (leg.changeMinor ?? 0) - leg.paidBackMinor! } : leg);
   const changeDueMinor = stored.payments.reduce((total, leg) => total + (leg.changeMinor ?? 0) - (cutInChange(leg) ? leg.paidBackMinor ?? 0 : 0), 0);
   const paidBack = cuts.map((leg) => {
-    const title = leg.paidBackKind === 'terminal_refund_owed' && config.paymentMethods ? payBackDescriptor(config.paymentMethods, leg)?.title?.trim() : undefined;
+    // #3215: a method the till no longer has is named by its id, so a person can find the payment to refund.
+    const descriptor = config.paymentMethods && payBackDescriptor(config.paymentMethods, leg);
+    const title = leg.paidBackKind === 'terminal_refund_owed' && config.paymentMethods ? (descriptor ? descriptor.title?.trim() : leg.methodId ?? leg.method) : undefined;
     return { method: leg.method, amountMinor: leg.paidBackMinor!, kind: leg.paidBackKind!, ...(title ? { methodTitle: title } : {}) };
   });
   return { payments, changeDueMinor, paidBack, refundDueMinor: terminalRefundOwedMinor(stored) };

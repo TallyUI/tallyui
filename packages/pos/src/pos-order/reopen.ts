@@ -1,4 +1,4 @@
-import type { ServerCapabilities } from '@tallyui/core';
+import { defaultPaymentMethods, type PaymentMethodDescriptor, type ServerCapabilities } from '@tallyui/core';
 import type { RxCollection } from 'rxdb';
 import { couponPricingBasis, createOrderBuilder, type StorePricedCoupon } from '../order/order-builder';
 import { discardedRecord, writeOrderDraft } from '../order/order-drafts';
@@ -11,13 +11,15 @@ import { mountedSales } from '../sale/mounted-sales';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from './command';
 import { sameCharges, sameTaxes } from './finalize';
+import { reworkCashRounding } from './pay-back';
 import type { PosOrder } from './types';
 
 export const REOPENABLE_CODES: readonly string[] = ['coupon_invalid', 'total_mismatch', 'unknown_variant'];
 export type ReopenRefusal = 'not_found' | 'store_order' | 'not_rejected' | 'code_not_reopenable' | 'already_replaced' | 'session_closed'
   | 'coupon_carry_inexact' | 'carried_draft_exists' | 'discarded_draft' | 'paid_back' | 'open_in_cart';
 export class ReopenRefusedOrderError extends Error {
-  constructor(readonly orderId: string, readonly reason: ReopenRefusal, readonly toCollectMinor?: number) {
+  /** `toCollectMinor` and `toGiveBackMinor`: what the sale is short of its total without its coupons, or holds beyond it. */
+  constructor(readonly orderId: string, readonly reason: ReopenRefusal, readonly toCollectMinor?: number, readonly toGiveBackMinor?: number) {
     super(`Cannot reopen order ${orderId}: ${reason}`);
     this.name = 'ReopenRefusedOrderError';
   }
@@ -34,7 +36,8 @@ function sameFigures(draft: Order, order: PosOrder): boolean {
 
 /**
  * Reopens a refused sale as a draft; a coupon sale reopens with its coupons carried at the amounts the store charged.
- * When that carry is not exact it refuses `coupon_carry_inexact`, with `toCollectMinor` the amount still to collect without them.
+ * When that carry is not exact it refuses `coupon_carry_inexact`, with `toCollectMinor` the amount still to collect without them,
+ * or `toGiveBackMinor` what was paid beyond the total without them.
  * `{ withoutCoupons: true }` is the explicit drop: the sale reopens without its coupons and the cashier collects the difference.
  * It refuses `carried_draft_exists` when the parked draft already carries a coupon, rather than return that draft.
  * It refuses `discarded_draft` when this till discarded its parked draft with approval: a fresh draft would drop its taken money from the Z.
@@ -60,6 +63,9 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   now?: () => Date;
   /** The store's capabilities: a coupon carry needs `orderCreate` 4 or more; absent counts as 1, as in finalize. */
   capabilities?: ServerCapabilities;
+  /** The methods the till offers; pass the same as useSale's `paymentMethods`. Their cash rounding re-works the rounding of a sale
+   * that comes back cheaper than it was paid. Absent is defaultPaymentMethods(). */
+  paymentMethods?: readonly PaymentMethodDescriptor[];
   /** The frozen closures: a carried sale whose closed session's closure lists it reopens after close (ADR-077, Front desk 2026-11-21). */
   closures?: ClosureCollection;
 }, options?: { withoutCoupons?: true }): Promise<string> {
@@ -167,7 +173,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       ...(payment.reference !== undefined ? { reference: payment.reference } : {}),
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
-      ...(payment.sessionId !== undefined ? { sessionId: payment.sessionId } : {}),
+      // A payment without its own session was taken in the order's, so the copy keeps it there whatever session finishes it.
+      ...(payment.sessionId ?? order.sessionId ? { sessionId: payment.sessionId ?? order.sessionId } : {}),
     }));
     // ADR-094: each entry follows its leg's new id; an entry whose stored leg is not found is dropped.
     for (const entry of order.cashRoundings ?? []) {
@@ -185,12 +192,16 @@ export async function reopenRefusedOrder(orderId: string, deps: {
     }
     const notice = order.taxExempt && deps.taxContext.pricesIncludeTax ? { taxExemptDropped: true as const } : {};
     const dropped = builder.getSnapshot();
+    // A cash rounding of the old total must not decide a lower one. A refused re-work keeps the entries, and complete() refuses the sale.
+    const reworked = order.error?.code !== 'unknown_variant' && !afterClose && dropped.paidMinor > dropped.totalMinor
+      ? reworkCashRounding(dropped, deps.paymentMethods ?? defaultPaymentMethods(), deps.capabilities?.cashRounding === true) : undefined;
+    const rounding = reworked && 'entries' in reworked ? reworked : undefined;
     if (carry) {
       const coupons = order.coupons!;
-      const toCollectMinor = Math.max(0, dropped.totalMinor - order.payments.reduce((sum, payment) => sum + payment.amountMinor, 0));
+      const overMinor = order.payments.reduce((sum, payment) => sum + payment.amountMinor, 0) - (rounding?.totalMinor ?? dropped.totalMinor);
       // After close no drop is offered: an inexact carry stays refused for a manager (Front desk, 2026-11-21).
       const inexact = () => afterClose ? new ReopenRefusedOrderError(orderId, 'session_closed')
-        : new ReopenRefusedOrderError(orderId, 'coupon_carry_inexact', toCollectMinor);
+        : new ReopenRefusedOrderError(orderId, 'coupon_carry_inexact', Math.max(0, -overMinor), Math.max(0, overMinor));
       const index = new Map(order.lines.map((line, i) => [line.id, i]));
       if ((deps.capabilities?.orderCreate ?? 1) < 4 || coupons.some((coupon) => !coupon.lines
         || coupon.lines.some(({ lineId }) => !index.has(lineId)))) throw inexact();
@@ -213,8 +224,9 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       refuseOpenInCart(); // again, with no await before the write: a cart may have taken the sale during the reads
       await writeOrderDraft(deps.drafts, { ...carried, ...notice });
     } else {
+      if (rounding) builder.setCashRoundings(rounding.entries);
       refuseOpenInCart(); // again, with no await before the write: a cart may have taken the sale during the reads
-      await writeOrderDraft(deps.drafts, { ...dropped, ...notice });
+      await writeOrderDraft(deps.drafts, { ...builder.getSnapshot(), ...notice });
     }
   }
   const document = await deps.orders.findOne(orderId).exec();

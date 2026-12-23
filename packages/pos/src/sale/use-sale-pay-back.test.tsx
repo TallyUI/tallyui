@@ -552,7 +552,14 @@ it.each([undefined, 'session-b'])('U21/U42: park, close the session, resume with
 });
 
 it('U41: even a legacy leg with no session stamp blocks completion', async () => {
-  const sale = await reopened({ legs: [cash(50), { ...external(50), sessionId: undefined }], gone: 'item-1' });
+  const config: Fixture = { legs: [cash(50), { ...external(50), sessionId: undefined }], gone: 'item-1' };
+  const id = await reopenRefusedOrder((await refused(config)).id, deps(config));
+  // #3215: a reopen gives such a leg its order's session; a copy parked before that still has none.
+  const draft: Order = JSON.parse((await db.order_drafts.findOne(id).exec())!.data);
+  await writeOrderDraft(db.order_drafts, { ...draft, payments: draft.payments.map(({ sessionId: own, ...leg }) =>
+    leg.method === 'cash' ? { ...leg, sessionId: own } : leg) });
+  const sale = (await resume(id, config)).result;
+  expect(sale.current.order.payments.map((leg) => leg.sessionId)).toEqual([sessionId, undefined]);
   remove(sale);
   await expectSessionRefusal(sale);
 });
