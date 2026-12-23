@@ -1,5 +1,80 @@
 # @tallyui/pos
 
+## 6.54.0
+
+### Minor Changes
+
+- 61adeaa: A parked sale that holds a payment taken at the till now opens with the total and tax it was parked with, or not at all. Before this, a change of the store's settings after the sale was parked could open it at another total: a customer who had paid 23.80 for a sale with a fee could be shown a sale of 21.90, or owe money again.
+
+  - `useSale().resume` answers `PARKED_SALE_SETTINGS_CHANGED` when the sale holds a till payment, captured or in motion, and its total or tax would not be the parked one. This matters when prices with or without tax, tax rounding or the tax exemption changed after the sale was parked. The sale stays parked and unchanged. Before, only a sale with a coupon whose figures did not add up was refused.
+  - A sale with a carried coupon (a refused order that was reopened) is refused at `resume` too. Before, it opened and was refused at the payment.
+  - A sale whose card payment is still in motion now keeps its parked prices and tax rates, as a paid sale does.
+  - `OrderManager.resumeOrder` rejects with the same text, and it now keeps the coupons of a sale that holds a payment.
+  - `PARKED_SALE_SETTINGS_CHANGED` has a new text: "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked."
+  - A reopened store order whose payments were all taken by the store still opens at the figures of today, and is then finished with a refund due or the rest to pay. When its total moved, `useSale().error` now says so, for example "The total of this sale was €23.80 when it was parked. It is now €21.90." The new export `parkedTotalChanged(from, to)` builds that sentence, and components have the key `pos_sale.parked_total_changed` for it.
+
+  A parked sale without a payment resumes as before, at the figures of today.
+
+- 22d6ea1: Pass the till's refund records as `refunds` to `OrdersList` and the receipt reprint builders to show amounts still owed and amounts the payment provider has yet to confirm. Pass `paymentMethods` to name each owed method on the receipt. For `OrderDetail`, format the result of `refundPartsOf(refunds, orderId)` and pass the rows as `refundParts`. These rows are for information only. Hosts that omit the new options see no change.
+
+  `OrdersList` shows these amounts on history rows without expanding. Pass `refunds` to `useStoreOrderColumns`, `useStoreOrderListRow` and `SalesCardPanel` to show them on the store orders list and below the Refunds table. The panel counts each order with a refund row in the period once, with everything still owed on it, whatever the refund's date. Its printed report and CSV leave these lines out. Report figures stay the same.
+
+- ac0a533: A refused sale that is open in the cart can no longer be reopened a second time. Before, when an app did not tell `OrdersList` which sale was in the cart, or called `reopenRefusedOrder` itself, the till wrote a second copy of a sale that was still open. Both copies could be finished, which made two orders for one paid sale.
+
+  Now `reopenRefusedOrder` refuses a sale that a mounted `useSale` holds, with the new reason `open_in_cart`, and `OrdersList` says "This sale is already open in the cart. Finish it there." Nothing is written. Once the sale has left the cart, `reopenRefusedOrder` works as before. The Reopen button stays beside the sentence, so it can be pressed again then.
+
+  This is a backstop, not a replacement for `heldSaleIds`: a sale screen hidden with React's `Activity` is not counted while it is hidden.
+
+  If your app has its own complete map over `ReopenRefusal`, add a text for `open_in_cart`.
+
+- 06c2827: A refused sale that was reopened twice can no longer be finished twice. A till could hold two copies of one reopened sale, for example when its sale screen was hidden while the sale was reopened from another screen. Finishing both made two orders for one payment.
+
+  With `orders`, `useSale` now looks for an order that already finished the sale. `complete()` then makes no second order: it clears the copy and says "This sale was already finished as another order, which holds its payment. This copy was cleared." `resume` does the same for a parked copy. If a payment was also taken on the copy, `complete()` changes nothing and says to give that payment back first; `resume` opens the sale and says the same. When the till cannot give it back, as with a payment the card reader already took, it says to park the sale and ask a manager.
+
+  A payment taken on such a copy is no longer lost. After a restart, the till keeps a copy whose payment the finished order does not hold, and the register's expected amounts and the Z count that payment. Before, the copy was removed and its payment was in no figure. A payment pre-filled with `setTender` has no time until its order is made: it does not keep a copy after a restart, and no figure counts it.
+
+  `cancelReopenedHold` and `releaseReopenedHold` also look for that order first. If there is one, nothing is sent to the card reader.
+
+  Pass `orders` to `useSale`: without it the check cannot run. The messages are exported as `SALE_FINISHED_ELSEWHERE`, `SALE_FINISHED_ELSEWHERE_PAID` and `SALE_FINISHED_ELSEWHERE_READER`, with catalogue keys `pos_sale.finished_elsewhere`, `pos_sale.finished_elsewhere_paid` and `pos_sale.finished_elsewhere_reader`.
+
+### Patch Changes
+
+- badc474: A part-paid or paid sale that the store refused, reopened with its coupon amounts carried, can now be parked, resumed and finished when a product or a custom item has a named tax class, as long as the store's tax settings are still the ones it was parked under. Before, the till said the sale had changed and refused the rest of the payment.
+
+  A custom item with a tax class now keeps that class when its sale is parked and resumed, so the store is sent the same class as the first time.
+
+  When such a sale already holds money and its total or its tax would be different after a resume, for example because the store switched to prices with tax, it is not opened and stays parked. It can be resumed once the settings are as they were when it was parked.
+
+- 52aef3c: A parked sale that opened with a payment keeps its parked tax rates only while that payment stands. When the payment was then voided or declined, the total could move to the store's rates of today without a word. Now `useSale().error` names both totals, for example "The total of this sale was €23.80 when it was parked. It is now €23.90."
+
+  It is said for every way such a payment ends, once the last one has ended, and only when the total moved. A message of the action itself comes first. With a coupon that cannot be priced again yet, the total on screen is named first, and the final one when the coupon is priced. The sentence goes when the sale has another total, a product is added from the catalogue or a payment is started. No total changes.
+
+- Known limits of this version, each with its fix planned:
+
+  - The refund confirm step can change its amount while it is open: when another refund takes the shipping, 13.00 becomes 8.00 with no message. Check the amount before you confirm (#3214).
+  - Cash taken while the store is still pricing a kept coupon is taken at the total before the coupon. For example, 23.90 is taken, the total then becomes 22.71, and the till shows 1.19 change. The sale can't be completed until the price is in (#3222).
+  - A refused sale can be reopened twice and finished once. If a card payment is running on the other copy, that copy says "Finish or void the payment in progress": void that payment, do not finish it. Finishing charges the customer twice, until a person refunds it at the payment provider (#3221).
+
+  For hosts:
+
+  - `RefundForm` and the keypads need a `PortalHost` from `@tallyui/primitives`. No host should wire order pay or WooCommerce refunds yet (#3148, #3172).
+
+- 06dd6fc: A sale or register command requeued while the outbox is sending now goes out without another flush. Stopping and starting an outbox while it is sending no longer leaves a command waiting. A flush made while another one is starting joins it, so nothing is sent twice.
+- 073d8b6: Resuming a parked sale that holds a coupon and a payment no longer throws when its figures do not add up under the store's settings of today, for example after the store switched between prices with and without tax. `resume` now answers with the new refusal `PARKED_SALE_SETTINGS_CHANGED`: the sale stays parked and unchanged, and the text says that it can be resumed once the settings are as they were. `ParkedSales` shows the refusals of Park and Resume that have a catalogue text in the app's language; the others stay in English.
+- b44df76: In percent entry, the first digit after a 10, 20, 25 or 50 % chip now starts a new number, so 25 % then 1, 5 is 15 %. Before, the digit was added to the chip's number: most were ignored, and 0 after 10 % gave 100 %. An app that dispatches `set-entry` itself in percent entry gets the same rule: every accepted `set-entry` is read as a chip, so the next digit `key` starts a new number instead of adding to it.
+- 847f2ab: In percent entry, a digit that would take the percent past 100 is now ignored, so typing 1, 2, 5 leaves 12 % instead of offering the whole rest. A percent over 100 that a host sets another way is refused, and is never read as the whole amount.
+- 551f335: When you edit two fields on the same product in quick succession, the till now sends the second change after the first save finishes, even if your sign-in renews during the save, and drops it if your editing session changes. If the first save is unconfirmed, or the screen is hidden, the till stops without sending the second change. If the store refuses both changes, each field shows its own notice.
+
+  In the product table, a value typed before the product's current values have loaded is no longer sent half-typed: going back to a field turns its waiting change into a draft again, and hiding the table drops it.
+
+  An open product edit sheet reads again when the store, cashier or pricing changes.
+
+- f8a68e9: The product edit sheet shows every notice: one for the barcode under its row, one for a field without a row at the top with Dismiss. Reading a product again clears the message of the read that failed before it.
+- e48d1ba: Beside a waiting payment, the tender pane's quick chips now start from what is left to pay, so tapping Exact or Full balance no longer stores change nobody gave. A cash method that gives no change never stores change, and an amount set by the Full balance chip stays an amount to pay after a switch to cash.
+- ab77b15: A barcode scanned after digits already typed no longer leaves part of itself behind as a price or a payment. On the tender pad, a digit that takes the amount past 999,999,999 minor units, or a percent past 100, now refuses the whole entry: it goes to 0, Take is disabled, and the pane shows "That number is too large. Clear it to type an amount." until the entry is cleared or set another way. The Enter that ends such a scan does nothing, so it does not press the payment method that has the focus. `TenderState` carries this as the optional `entryRefused`. On the cart line's price keypad, a price with more decimals than the currency has is refused with "Use at most 2 decimal places." instead of losing the extra digits. A shorter code that fits is still taken as a number.
+- 58102ae: A cash amount the cashier did not type is now how much to pay, so it never shows or stores change: beside a waiting card payment it is what is left to pay, and a planned share that settles a rounded cash rest is the rounded amount due. An amount typed on the keypad or set with a quick-cash chip still counts as cash handed over and gives change as before.
+  - @tallyui/core@6.54.0
+
 ## 6.53.0
 
 ### Minor Changes
