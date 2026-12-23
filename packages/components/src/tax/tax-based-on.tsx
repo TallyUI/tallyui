@@ -43,6 +43,9 @@ const BEAD: Record<StepState, string> = {
 /** v2's TABLE_HEAD_TEXT, as cart-columns' heads draw it. */
 const CAPTION = 'text-xs font-medium uppercase tracking-wide text-muted-foreground';
 const FIELDS = [['country', 'common.country'], ['state', 'common.state'], ['city', 'common.city'], ['postcode', 'common.postcode']] as const;
+// zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer, as the menus' overlay (dropdown-menu): without it the
+// overlay stacks under an open Dialog, which then takes the press.
+const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 function intlCountryName(code: string): string {
   try {
@@ -131,11 +134,11 @@ export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countr
       </Popover.Trigger>
       <Popover.Portal>
         {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
-        <Popover.Overlay testID="tax-based-on-overlay" style={StyleSheet.absoluteFill}
+        <Popover.Overlay testID="tax-based-on-overlay" style={overlayStyle}
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
         <Popover.Content testID="tax-based-on-content" side="top" align="start" sideOffset={4}
           aria-label={t('tax_based_on.title')} aria-labelledby={undefined} aria-describedby={undefined}
-          className="max-h-full w-96 max-w-full rounded-lg border border-border bg-popover p-2">
+          className="z-50 max-h-full w-96 max-w-full rounded-lg border border-border bg-popover p-2">
           <ScrollView className="min-h-0 shrink" contentContainerClassName="p-2">
             <Step n={1} state="fact" label={t('tax_based_on.calculated_from')} title={setting}>
               {onChangeSetting ? (

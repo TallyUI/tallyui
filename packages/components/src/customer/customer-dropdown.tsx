@@ -20,6 +20,9 @@ import { nearListEnd, useCustomerPages } from './use-customer-pages';
 /** line-popover.tsx's focus targets: here the search field and the rows. */
 const FOCUSABLE = 'button, [href], input, [tabindex]:not([tabindex="-1"])';
 const row = 'min-h-11 flex-row gap-2 rounded-md px-2 py-1.5 web:hover:bg-primary/10 web:focus:bg-primary/10';
+// zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer, as the menus' overlay (dropdown-menu): without it the
+// overlay stacks under an open Dialog, which then takes the press.
+const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 export interface CustomerDropdownProps {
   /** The connector's searchCustomers, bound to its context by the app. `page` (1-based) asks for the next 50 when the cashier reaches the end of the list; absent means the first page. */
@@ -112,7 +115,7 @@ export function CustomerDropdown({ search, browse, selected, addresses, onSelect
       </View> : trigger}
       <Popover.Portal>
         {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
-        <Popover.Overlay testID="customer-dropdown-overlay" style={StyleSheet.absoluteFill}
+        <Popover.Overlay testID="customer-dropdown-overlay" style={overlayStyle}
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
         {/* v2 centres the panel under the chip (ComboboxContent sets no align). Collision handling keeps it on screen. */}
         <Popover.Content testID="customer-dropdown" align="center" sideOffset={4} className="z-50 w-80 rounded-lg border border-border bg-popover p-2 outline-none">
