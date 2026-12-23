@@ -36,6 +36,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
+import { mountedSales } from './mounted-sales';
 import { stockRefusal, stockWarning } from './stock-guard';
 import { productCategories } from '../product/categories';
 import { asCouponRefusal, COUPONS_UNSUPPORTED, type CouponRefusal, type SaleDiscountCodes, type SaleDiscountState } from './discount-codes';
@@ -231,8 +232,6 @@ const REFERENCE_DROPPED = "The terminal's payment reference couldn't be kept";
 const RESUME_SCREEN_CLOSED = 'The sale screen closed while the sale was being resumed; resume it again';
 // A paid draft's code in `applied`, kept as parked with no `find` at resume: never passed to codes.apply; a re-price replaces it.
 const KEPT = Symbol('kept coupon');
-/** U3 (b): sale ids held by mounted useSale hooks in this tab (single instance), each with its holder count. */
-const mountedSales = new Map<string, number>();
 /**
  * How often a hung save re-asks `isStored`, while the order is built and its save is still in flight
  * and unconfirmed: an app whose tender has no New sale control while saving (the Front desk,

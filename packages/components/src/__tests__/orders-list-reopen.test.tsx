@@ -159,6 +159,7 @@ describe('OrdersList Reopen (desk 2026-11-21)', () => {
     ['session_closed', "This sale's register session is no longer open, so a manager settles it in Needs attention."],
     ['carried_draft_exists', "A parked sale already carries this sale's coupons. Resume it, or discard it and reopen without the coupon."],
     ['coupon_carry_inexact', "This sale's coupons can't be carried exactly, so it can't be reopened here."],
+    ['open_in_cart', 'This sale is already open in the cart. Finish it there.'],
   ])('RR1 %s shows its sentence and offers no drop', async (reason, sentence) => {
     const order = await refused();
     const onReopen = vi.fn(async () => { throw Object.assign(new Error('x'), { reason }); });
@@ -229,7 +230,7 @@ describe('OrdersList heldSaleIds: a reopened sale the till no longer holds', () 
   let till: { parked: ReturnType<typeof useParkedSales>; sale: ReturnType<typeof useSale> };
 
   /** An app wired as the docs say: the parked sales and the cart's sale are held, onReopen and onResume are the real ones. */
-  function Till({ onReopen }: { onReopen: ReturnType<typeof wired> }) {
+  function Till({ onReopen, nameCart = true }: { onReopen: ReturnType<typeof wired>; nameCart?: boolean }) {
     const [orders, setOrders] = useState<PosOrder[]>([]);
     useEffect(() => {
       const subscription = db.pos_orders.find().$.subscribe((docs) => setOrders(docs.map((doc) => doc.toJSON() as PosOrder)));
@@ -239,11 +240,11 @@ describe('OrdersList heldSaleIds: a reopened sale the till no longer holds', () 
     const sale = useSale({ currency }, { registerId: 'register-1', cashierRef: 'cashier', capabilities: { orderCreate: 12 }, drafts: db.order_drafts });
     till = { parked, sale };
     return <OrdersList orders={orders} onRetry={async () => 0} onReopen={onReopen} onResume={(order) => void sale.resume(order.id)}
-      heldSaleIds={[...parked.parked.map(({ id }) => id), sale.order.id]} />;
+      heldSaleIds={[...parked.parked.map(({ id }) => id), ...(nameCart ? [sale.order.id] : [])]} />;
   }
   async function settle() { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); }
-  async function mount(onReopen: ReturnType<typeof wired>) {
-    const view = render(<TaxProvider {...taxProps}><Till onReopen={onReopen} /></TaxProvider>);
+  async function mount(onReopen: ReturnType<typeof wired>, nameCart?: boolean) {
+    const view = render(<TaxProvider {...taxProps}><Till onReopen={onReopen} nameCart={nameCart} /></TaxProvider>);
     await settle();
     return view;
   }
@@ -289,6 +290,19 @@ describe('OrdersList heldSaleIds: a reopened sale the till no longer holds', () 
     expect(await drafts()).toEqual([]);
     expect(till.parked.parked).toEqual([]);
     expectReopened(order.id);
+  });
+
+  it('C1 a host that leaves the cart out of heldSaleIds: Reopen on the resumed sale is refused with its sentence, no draft', async () => {
+    const order = await refused();
+    await mount(wired(12), false);
+    await reopenOnRow(order.id);
+    await press(`order-${order.id}-resume`);
+    await settle();
+    expect(till.sale.order.id).toBe(order.id);
+    expectOffered(order.id);
+    await reopenOnRow(order.id);
+    expect(screen.getByTestId(`order-${order.id}-reopen-error`).textContent).toBe('This sale is already open in the cart. Finish it there.');
+    expect(await drafts()).toEqual([]);
   });
 
   it('L4 reopened, parked, the price setting changes, discarded: reopened without the coupon as one draft with its payment once', async () => {

@@ -28,6 +28,7 @@ const TABLE: Record<string, string> = {
   'orders.reopen_refused_session_closed': "This sale's register session is no longer open, so a manager settles it in Needs attention.",
   'orders.reopen_refused_carried_draft_exists': "A parked sale already carries this sale's coupons. Resume it, or discard it and reopen without the coupon.",
   'orders.reopen_refused_coupon_carry_inexact': "This sale's coupons can't be carried exactly, so it can't be reopened here.",
+  'orders.reopen_refused_open_in_cart': 'This sale is already open in the cart. Finish it there.',
 };
 const SOURCE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'sale/orders-list.tsx'), 'utf8');
 const esc = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -68,6 +69,7 @@ const fr = { fr: {
   'orders.reopen_refused_session_closed': 'La session de cette vente est close.',
   'orders.reopen_refused_carried_draft_exists': 'Une vente en attente porte déjà ces coupons.',
   'orders.reopen_refused_coupon_carry_inexact': 'Impossible de reprendre exactement ces coupons.',
+  'orders.reopen_refused_open_in_cart': 'Cette vente est déjà ouverte dans le panier.',
   'orders.reverse_dialog_stops': 'La boutique annule la commande et ne compte plus les paiements.',
   'orders.reverse_dialog_hand_back': 'Rendez l’argent après confirmation de l’annulation.',
 } };
@@ -115,7 +117,7 @@ describe.each(LOCALES)('$name', ({ wrap, copy }) => {
     expect(within(byId(`${id}-dialog`)).getByText((_content, node) => node?.textContent === description && node.children.length === 0)).toBeTruthy();
   });
   it.each(['not_found', 'store_order', 'not_rejected', 'code_not_reopenable', 'paid_back', 'already_replaced', 'session_closed',
-    'carried_draft_exists', 'coupon_carry_inexact', 'mystery_code', 'toString'])('shows the reopen refusal for %s', async (reason) => {
+    'carried_draft_exists', 'coupon_carry_inexact', 'open_in_cart', 'mystery_code', 'toString'])('shows the reopen refusal for %s', async (reason) => {
     show({ ...refused, error: { code: 'coupon_invalid', message: 'x' } }, { onReopen: async () => { throw Object.assign(new Error('x'), { reason }); } });
     await press('order-sale-reopen');
     expect(byId('order-sale-reopen-error').textContent).toBe(text(reason === 'mystery_code' || reason === 'toString' ? 'reopen_refused' : `reopen_refused_${reason}`));

@@ -5281,7 +5281,9 @@ interface OrderCreatePayload {
       - `session_closed`, when the order's `sessionId` names a session that is not `open` or is missing. A late
         association (`lateSessionId`) does not block.
       - `coupon_carry_inexact`, with `toCollectMinor` (ADR-077 coupon amendment above);
-      - `carried_draft_exists` (same amendment).
+      - `carried_draft_exists` (same amendment);
+      - `open_in_cart` (2026-12-23, #3216), when a mounted `useSale` holds the sale. It comes right after
+        `already_replaced`, and is asked again directly before a draft is written.
     - **The parked sale.**
       - **Its id is the refused order's id.** A second call returns the draft already written, unchanged (except
         `withoutCoupons` against a carried draft; see the coupon amendment). When the sale is finalized, its `saleId`
@@ -5311,6 +5313,9 @@ interface OrderCreatePayload {
       - **Open.** `reopenRefusedOrder` sees only parked drafts. Resuming the draft deletes it, so a second reopen
         while the sale is in the cart writes a second draft with the same payments, and two finalized successors
         would both count. Phase (e) must not offer or run Reopen while the live sale's id is the refused order's id.
+        - *2026-12-23 (#3216):* closed for a sale held by a mounted `useSale`, which is refused as `open_in_cart`.
+          Still open for a sale held by an `OrderManager`, for a sale screen hidden with React's `Activity`, and for a
+          screen closed while its finished order is still being saved. An app names the cart's sale in `heldSaleIds`.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.
