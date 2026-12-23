@@ -31,7 +31,7 @@ function EditProduct() {
 }
 ```
 
-Pass the controller from [useProductEdit](/docs/pos#product-editing). The sheet edits `edit.targetOf(doc)`. Each time it opens, it reads the store once; every row then shows the store's value, and each row has its own Save, which sends that one field with `edit.commit`. Nothing saves on its own, and nothing is written locally: the change reaches the till at the next sync. Unsaved changes in a row survive a re-read; a row you have not touched follows the store.
+Pass the controller from [useProductEdit](/docs/pos#product-editing). The sheet edits `edit.targetOf(doc)`. Each time it opens, it reads the store once; every row then shows the store's value, and each row has its own Save, which sends that one field with `edit.commit`. Nothing saves on its own, and nothing is written locally: the change reaches the till at the next sync. Unsaved changes in a row survive a re-read; a row you have not touched follows the store. When the store, cashier or pricing changes, an open sheet reads again and drops unsaved text.
 
 The layout follows WCPOS v2's product edit dialog: the rows in v2's order, the custom fields below them, and a JSON tab after Edit. A field the store does not offer is shown read-only with the connector's reason, or "Not editable from the till." when it gives none. While a read or a save is in flight a spinner shows in the header and every Save is disabled. A failed read, or a save the store did not confirm, shows a notice at the top with Read again; every other outcome shows as a notice under its own row, worded as on [productsScreenColumns](/docs/components/products-screen-columns#editing).
 

@@ -1596,6 +1596,101 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
 
   const adminRejection = { syncStatus: 'rejected', error: { code: 'platform_error', message: 'x', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } } as const;
 
+  describe('refunds with a part still owed', () => {
+    const owed = { paymentId: 'B', methodId: 'card', totalMinor: 400 };
+    let order: PosOrder;
+    let made: PosRefund;
+    beforeEach(async () => {
+      const { id } = await open();
+      order = sale(id, 0);
+      made = refund(order, id, 2);
+      made.envelope.payload.totalMinor = 1000;
+      made.envelope.payload.destination = 'original_method';
+      made.result = { totalMinor: 600, byMethod: { card: 600 }, owed: [owed],
+        refunds: [{ id: made.id, paymentId: 'A', totalMinor: 600, state: 'applied' }] };
+    });
+
+    it('counts a full card refund without an owed line', async () => {
+      made.result = { totalMinor: 1000, byMethod: { card: 1000 }, refunds: [{ ...made.result!.refunds[0], totalMinor: 1000 }] };
+      const closure = await close(made.sessionId, [], [made]);
+      expect(closure.till_expected).toEqual({ cash: float, card: -1000 });
+      expect(closure.breakdowns).not.toHaveProperty('terminal_refunds_owed');
+    });
+
+    it('lowers card expected by the returned part and lists the rest as owed', async () => {
+      const closure = await close(made.sessionId, [], [made]);
+      expect(closure.till_expected).toEqual({ cash: float, card: -600 });
+      expect(closure.breakdowns.terminal_refunds_owed).toEqual({ count: 1, amount_minor: 400 });
+    });
+
+    it('counts each owed payment separately', async () => {
+      made.result = { totalMinor: 500, byMethod: { card: 500 }, refunds: [{ ...made.result!.refunds[0], totalMinor: 500 }],
+        owed: [{ ...owed, totalMinor: 300 }, { ...owed, paymentId: 'C', totalMinor: 200 }] };
+      const closure = await close(made.sessionId, [], [made]);
+      expect(closure.till_expected).toEqual({ cash: float, card: -500 });
+      expect(closure.breakdowns.terminal_refunds_owed).toEqual({ count: 2, amount_minor: 500 });
+    });
+
+    it('puts both amounts only on the session that paid the late refund', async () => {
+      const earlier = await close(made.sessionId, [], [{ ...made, status: 'pending' }]);
+      expect(earlier.till_expected).toEqual({ cash: float });
+      expect(earlier.breakdowns).not.toHaveProperty('terminal_refunds_owed');
+      const later = await open();
+      const closure = await close(later.id, [], [{ ...made, appliedSessionId: later.id }]);
+      expect(closure.till_expected).toEqual({ cash: float, card: -600 });
+      expect(closure.breakdowns.late_refunds).toMatchObject([{ by_method: { card: 600 }, amount_minor: 600 }]);
+      expect(closure.breakdowns.terminal_refunds_owed).toEqual({ count: 1, amount_minor: 400 });
+    });
+
+    it('counts the full rounded cash refund without an owed line', async () => {
+      const cash = refund(order, made.sessionId, 2);
+      cash.envelope.payload.cashRoundingMinor = 2;
+      const closure = await close(made.sessionId, [], [cash], float - 1002);
+      expect(closure.till_expected).toEqual({ cash: float - 1002 });
+      expect(closure.period_refunds_total_minor).toBe(1002);
+      expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+      expect(closure.breakdowns).not.toHaveProperty('terminal_refunds_owed');
+    });
+
+    it('deducts the full tax and net but only the amount returned from the drawer', async () => {
+      made.tax = { taxMinor: 200, rates: [{ ratePpm: 250_000, netMinor: 800, taxMinor: 200 }] };
+      const closure = await close(made.sessionId, [], [made]);
+      expect(closure.breakdowns.tax_rates).toMatchObject({ '250000:': { net_minor: -800, tax_minor: -200 } });
+      expect(closure.breakdowns.refunds_tax_minor).toBe(200);
+      expect(closure.period_refunds_total_minor).toBe(600);
+      expect(closure.breakdowns.terminal_refunds_owed).toEqual({ count: 1, amount_minor: 400 });
+    });
+
+    it('keeps the page refund on its gateway line and the owed part outside expected', async () => {
+      made.result = { ...made.result!, byMethod: { stripe: 600 }, owed: [{ ...owed, methodId: 'stripe' }],
+        pageMethods: { stripe: { methodId: 'stripe', name: 'Stripe', cash: false } } };
+      const closure = await close(made.sessionId, [], [made]);
+      expect(closure.breakdowns.payment_methods).toEqual({ 'external:stripe': { sales_minor: 0, refunds_minor: 600, name: 'Stripe' } });
+      expect(closure.till_expected).toEqual({ cash: float });
+      expect(closure.breakdowns.terminal_refunds_owed).toEqual({ count: 1, amount_minor: 400 });
+    });
+
+    it('adds the terminal refund owed on the same sale', async () => {
+      order.payments = [{ id: 'terminal', method: 'external', amountMinor: 1150, paidBackMinor: 150, paidBackKind: 'terminal_refund_owed' }];
+      const closure = await close(made.sessionId, [order], [made]);
+      expect(closure.till_expected.card).toBe(-600);
+      expect(closure.breakdowns.terminal_refunds_owed).toEqual({ count: 2, amount_minor: 550 });
+    });
+
+    it('excludes the returned and owed parts of an admin-rejected sale', async () => {
+      const closure = await close(made.sessionId, [{ ...order, ...adminRejection }], [made]);
+      expect(closure.till_expected).toEqual({ cash: float });
+      expect(closure.period_refunds_total_minor).toBe(0);
+      expect(closure.breakdowns).not.toHaveProperty('terminal_refunds_owed');
+    });
+
+    it('closes with malformed stored owed entries and counts only the valid amount', async () => {
+      Object.assign(made.result!, { owed: [null, { ...owed, totalMinor: -100 }, owed] });
+      const closure = await close(made.sessionId, [], [made]);
+      expect(closure.breakdowns.terminal_refunds_owed).toEqual({ count: 1, amount_minor: 400 });
+    });
+  });
+
   it.each(['AR7: orderId', 'AR8: clientOrderId'])('%s links an own refund to the rejected sale and removes both from the Z', async (link) => {
     const session = await open();
     const order = { ...sale(session.id, 2), ...adminRejection };

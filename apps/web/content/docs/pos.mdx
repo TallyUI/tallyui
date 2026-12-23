@@ -411,7 +411,7 @@ function setBasePrice(edit: ProductEditController, target: ProductEditTarget, mi
 }
 ```
 
-An editing session lasts while the connector ID, store base URL, pricing context values, cashier ID and permission to edit products stay the same, even if the sign-in headers change.
+An editing session lasts while the connector ID, store base URL, pricing context values, cashier ID and permission to edit products stay the same, even if the sign-in headers change. A sales channel chosen only by a request header, such as Vendure's `vendure-token`, is not part of the session: mount the editing screen again when you switch it.
 
 The controller keeps one cell per product or variant:
 
@@ -419,7 +419,7 @@ The controller keeps one cell per product or variant:
 |--------|--------------|
 | `stateOf(target)` | Returns the cell's `phase`, `snapshot` and newest `notice`. If the same run produced other notices, `earlierNotices` lists them oldest first. Otherwise the property is absent. A target never opened is `idle`, with no snapshot and no notice. |
 | `open(target, field)` | Reads the store's current values with `productEdit.read`. The cell is `reading`, then `open` with the fresh `snapshot`. The whole snapshot is read: `field` only names the field on a read notice, and an open cell commits any field its snapshot offers. It is ignored while the cell is `reading` or `saving`. The last notice stays until `dismiss` or a commit. |
-| `commit(target, field, to)` | Writes one field against the open snapshot with `productEdit.update`. While a save runs, the till ignores repeat commits of the same field or meta key and sends changes to other fields or keys in order after the save finishes. If the running save ends `unconfirmed`, the till sends none of the waiting changes. The till also drops waiting changes when the screen is hidden or closed. When the session changes, the till drops waiting changes, ignores late answers and resets cells to `idle`. `to` is minor units for a price (`null` clears a sale price), a count for stock, `'on'` or `'off'` for manage stock, a string for name or status, a string or `null` (clears it) for sku, the full id list for categories, or `{ key, value }` for one meta key (`value: null` deletes it). Values are sent as given, never trimmed. Categories compare as sets, so the same ids in another order send nothing. A meta key that is empty, in `meta.locked` or starts with an entry of `meta.lockedPrefixes` is never sent, and a key missing from `meta.values` compares as `null`. Nothing is sent when the field or meta key has changed since this controller rendered, when the value equals the snapshot's, when the snapshot does not offer the field, or when `to` is the wrong kind for it. The cell is `saving`, then `open` again. |
+| `commit(target, field, to)` | Writes one field against the open snapshot with `productEdit.update`. While a save of that target runs, this controller ignores repeat commits of the same field or meta key and sends changes to other fields or keys, in the order they were committed, after the save finishes. A second controller does not wait for it. If the running save ends `unconfirmed`, the till sends none of the waiting changes. The till also drops waiting changes, without a notice, when the screen is hidden or unmounted. When the session changes, the till drops waiting changes, ignores late answers and resets cells to `idle`. `to` is minor units for a price (`null` clears a sale price), a count for stock, `'on'` or `'off'` for manage stock, a string for name or status, a string or `null` (clears it) for sku, the full id list for categories, or `{ key, value }` for one meta key (`value: null` deletes it). Values are sent as given, never trimmed. Categories compare as sets, so the same ids in another order send nothing. A meta key that is empty, in `meta.locked` or starts with an entry of `meta.lockedPrefixes` is never sent, and a key missing from `meta.values` compares as `null`. Nothing is sent when the field or meta key has changed since this controller rendered, when the value equals the snapshot's, when the snapshot does not offer the field, or when `to` is the wrong kind for it. The cell is `saving`, then `open` again. |
 | `dismiss(target, notice?)` | Pass a notice object to clear just that notice. Omit it to clear all notices for the target. |
 | `targetOf(doc)` | The `targetOf` you passed. |
 
@@ -544,6 +544,18 @@ const receipt = buildReceiptData(order, {
 The `taxLabels` config maps tax rates in ppm (100000 = 10%) to human-readable labels. If a rate doesn't have a label, it falls back to "Tax X%" formatting.
 
 Set `awaitingStore: true` when the store has not confirmed the sale yet, for example an offline tender still waiting to send. The receipt then carries `awaitingStore: true`, and every print path starts with "Awaiting store · not yet confirmed", as v2 does: `renderReceiptHtml` and `renderStoreReceiptTemplate` put it above the template, and `encodeEscPos` prints it above the store name, followed by a rule. `encodeThermalTemplate` and `renderEscpos` print a template's own bytes and never see the receipt, so pass the receipt's flag as their `awaitingStore` option to print the same line and rule before the template. On these print paths the line is always in English, like `encodeEscPos`'s other labels. The on-screen `Receipt` translates it (`receipt.awaiting_store`). `buildReceiptDataFromPosOrder` and `buildReceiptDataFromStoreOrder` take the same flag for a reprint. The app decides when a sale counts as unconfirmed. Leave the flag out, or set it to `false`, and nothing is printed.
+
+### Refund parts on reprints
+
+`refundPartsOf(refunds, orderId)` returns `RefundParts` for applied records matching the store order id. Its `owed` array sums `amountMinor` by `methodId` in first-seen order. Its `unconfirmedMinor` counts pending legs up to each refund's non-cash total. That amount already counts as returned.
+
+Pass the till's `readonly PosRefund[]` as `ReceiptConfig.refunds` to `buildReceiptDataFromPosOrder` or `buildReceiptDataFromStoreOrder`. The former matches `serverRefs.orderId` when available and the latter matches `id`. Pass `paymentMethods` to name the methods on the receipt.
+
+The reprint includes `refundsOwed` only when parts remain owed and `refundsUnconfirmedMinor` only when positive. The default templates print the `refundParts` rows after any reopened-sale refund, one “Refund owed to …” per method followed by “Refund not confirmed” when applicable. These rows leave payments, change and totals unchanged. Omitting `refunds` keeps the existing output. The first print ignores this option.
+
+Pass the records of the order's own store only: a record carries no store, so another store's order with the same id would match.
+
+Both lines show what was recorded when the refund was made, and nothing updates them later. "Refund not confirmed" stays after the provider confirms the payment, and "Refund owed to …" stays after someone returns that part by hand.
 
 ## Receipt printers
 

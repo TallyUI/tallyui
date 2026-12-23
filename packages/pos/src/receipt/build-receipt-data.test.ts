@@ -99,8 +99,8 @@ it('D2: live receipt rows show picked cash tender and change, with no change key
   builder.addPayment({ method: 'cash', amountMinor: 600 });
   const receipt = buildReceiptData(builder.getSnapshot(), config);
   expect(receipt.payments).toEqual([
-    { method: 'cash', amountMinor: 2000, changeMinor: 1500, reference: undefined },
-    { method: 'cash', amountMinor: 600, reference: undefined },
+    { method: 'cash', amountMinor: 2000, changeMinor: 1500, reference: undefined, tender: { paidMinor: 500, tenderedMinor: 2000, changeMinor: 1500 } },
+    { method: 'cash', amountMinor: 600, reference: undefined, tender: { paidMinor: 600, tenderedMinor: 600, changeMinor: 0 } },
   ]);
   expect(receipt.payments[1]).not.toHaveProperty('changeMinor');
 });
@@ -464,7 +464,7 @@ describe('buildReceiptData', () => {
   it('maps payments', () => {
     const receipt = buildReceiptData(baseOrder, config);
     expect(receipt.payments).toHaveLength(1);
-    expect(receipt.payments[0]).toEqual({ method: 'cash', amountMinor: 1500 });
+    expect(receipt.payments[0]).toEqual({ method: 'cash', amountMinor: 1500, tender: { paidMinor: 1205, tenderedMinor: 1500, changeMinor: 295 } });
   });
 
   it('includes change due and footer', () => {

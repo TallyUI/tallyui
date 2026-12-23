@@ -2,12 +2,15 @@ import type { CustomerTaxId, StoreOrder } from '@tallyui/core';
 import { noteDelivery } from '../pos-order/note-delivery';
 import { refundDueOf } from '../pos-order/refund-due';
 import type { PosOrder } from '../pos-order/types';
+import { refundPartsOf } from '../refund/refund-parts';
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import { receiptMethodTitle, receiptPayBack, receiptRounding } from './build-receipt-data';
 import { carriedRows } from './carried-rows';
+import { cashTenders } from './cash-tender';
 import { receiptCustomerTaxIds } from './customer-tax-ids';
 import { type ReceiptAddresses, receiptCustomerName } from './receipt-customer';
+import { receiptSavings } from './savings';
 import type { ReceiptConfig, ReceiptData, ReceiptLineItem } from './types';
 import { DEFAULT_SOFTWARE_NAME, RECEIPT_SCHEMA_VERSION } from './types';
 import { wooGrossMinor } from './woo-gross';
@@ -17,10 +20,16 @@ import { wooGrossMinor } from './woo-gross';
  * at 1: the app passes `fiscal: { reprint_count: n }` for its n-th reprint.
  */
 function reprintBlocks(config: ReceiptConfig, customer: { name?: string; email?: string; taxIds?: readonly CustomerTaxId[] } | null,
-  addresses: ReceiptAddresses | null | undefined) {
+  addresses: ReceiptAddresses | null | undefined, orderId: string | undefined) {
   const name = receiptCustomerName(customer, addresses);
   const customerTaxIds = receiptCustomerTaxIds(customer?.taxIds);
+  const parts = config.refunds && orderId ? refundPartsOf(config.refunds, orderId) : undefined;
   return {
+    ...(parts?.owed.length ? { refundsOwed: parts.owed.map(({ methodId, amountMinor }) => {
+      const methodTitle = config.paymentMethods?.find((method) => method.id === methodId)?.title?.trim();
+      return { method: methodId, amountMinor, ...(methodTitle ? { methodTitle } : {}) };
+    }) } : {}),
+    ...(parts?.unconfirmedMinor ? { refundsUnconfirmedMinor: parts.unconfirmedMinor } : {}),
     schemaVersion: RECEIPT_SCHEMA_VERSION,
     ...(config.awaitingStore === true ? { awaitingStore: true as const } : {}),
     software: { name: DEFAULT_SOFTWARE_NAME, plugin_version: '', app_version: '', app_build: '', platform: '', ...config.software },
@@ -41,10 +50,14 @@ const sum = (amounts: number[]) => amounts.reduce((total, amount) => total + amo
  * is one row, `Order discount`, in the display mode when lines were converted. Without `display`, a converted line's discount is in its own mode.
  */
 export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptConfig): ReceiptData {
-  const { header, ...blocks } = reprintBlocks(config, order.customer, order.customer);
+  const { header, ...blocks } = reprintBlocks(config, order.customer, order.customer, order.serverRefs?.orderId);
   const { display, taxRounding: rounding } = order;
+  const discountMinor = display ? display.discountMinor : sum(order.lines.map((line) => line.discountMinor));
+  const { lineSavings, totalSavedMinor } = receiptSavings(
+    order.lines.map((line) => ({ ...line, converted: line.taxInclusive !== undefined })), discountMinor);
   const exempt = order.taxExempt === true && (display ? display.taxMinor : order.taxMinor) === 0;
   const payBack = receiptPayBack(order, config);
+  const tenders = payBack ? [] : cashTenders(order.payments);
   const refundDueMinor = payBack?.refundDueMinor ?? refundDueOf(order);
   const lineTaxMicros = (line: PosOrder['lines'][number]) => line.taxLines.reduce((total, row) => total + BigInt(row.taxMicros), 0n);
   let taxSoFar = order.pricesIncludeTax ? 0n : order.lines.reduce((total, line) => line.taxInclusive === undefined ? total + lineTaxMicros(line) : total, 0n);
@@ -70,6 +83,7 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
       sku: line.sku,
       quantity: line.quantity,
       unitPriceMinor: line.unitPriceMinor,
+      ...(lineSavings[index] && { savings: lineSavings[index] }),
       lineTotalMinor: lineTotals[index]!,
       ...(line.discountMinor > 0 ? { discountMinor: line.discountMinor } : {}),
       displayAmountMinor,
@@ -98,19 +112,22 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
     totals: display
       ? {
         ...(exempt ? { taxExempt: true as const } : {}),
-        taxInclusive: display.taxInclusive, subtotalMinor: display.subtotalMinor, discountMinor: display.discountMinor,
+        taxInclusive: display.taxInclusive, subtotalMinor: display.subtotalMinor, discountMinor,
+        ...(totalSavedMinor && { totalSavedMinor }),
         taxLines, taxMinor: display.taxMinor, totalMinor: display.totalMinor,
       }
       : {
         ...(exempt ? { taxExempt: true as const } : {}),
         taxInclusive: order.pricesIncludeTax,
         subtotalMinor: sum(lineItems.map((line) => line.displayAmountMinor)),
-        discountMinor: sum(order.lines.map((line) => line.discountMinor)),
+        discountMinor,
+        ...(totalSavedMinor && { totalSavedMinor }),
         taxLines, taxMinor: order.taxMinor, totalMinor: order.totalMinor,
       },
-    payments: (payBack?.payments ?? order.payments).map((p) => {
+    payments: (payBack?.payments ?? order.payments).map((p, i) => {
       const title = receiptMethodTitle(config.paymentMethods, p);
-      return { method: p.method, amountMinor: p.tenderedMinor ?? p.amountMinor, reference: p.reference, ...(title ? { methodTitle: title } : {}) };
+      return { method: p.method, amountMinor: p.tenderedMinor ?? p.amountMinor, reference: p.reference,
+        ...(tenders[i] && { tender: tenders[i] }), ...(title ? { methodTitle: title } : {}) };
     }),
     changeDueMinor: payBack?.changeDueMinor ?? sum(order.payments.map((p) => p.changeMinor ?? 0)),
     ...(payBack && { paidBack: payBack.paidBack }),
@@ -124,7 +141,7 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
 export function buildReceiptDataFromStoreOrder(order: StoreOrder, config: ReceiptConfig): ReceiptData {
   const { header, ...blocks } = reprintBlocks(config, order.customer, {
     billing: order.billingAddress, shipping: order.shippingAddress,
-  });
+  }, order.id);
   const exempt = order.taxExempt === true && order.taxMinor === 0 && order.taxLines.every((line) => line.amountMinor === 0);
   const gross = (net: number, tax: number) => order.pricesIncludeTax ? net + tax : net;
   const lineItems = order.lines.map((line): ReceiptLineItem => {
@@ -161,7 +178,9 @@ export function buildReceiptDataFromStoreOrder(order: StoreOrder, config: Receip
       taxLines: order.taxLines.map(({ label, code, ratePpm, amountMinor }) => ({ label, ...(code !== undefined ? { code } : {}), ratePpm, amountMinor })),
       taxMinor: order.taxMinor, totalMinor: order.totalMinor,
     },
-    payments: order.payments.map((p) => ({ method: p.kind ?? p.title ?? p.method, amountMinor: p.amountMinor })),
+    payments: order.payments.map((p) => ({
+      method: p.printTitle && p.title ? p.title : p.kind ?? p.title ?? p.method, amountMinor: p.amountMinor,
+    })),
     changeDueMinor: 0,
     footer: { barcode: order.reference },
     currency: order.currency,

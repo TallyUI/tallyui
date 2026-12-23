@@ -24,7 +24,7 @@ export interface PrinterProfile {
   port?: number;
   /** Default `esc-pos`. */
   language?: PrinterLanguage;
-  /** Characters per line: 32 for 58 mm, 42 or 48 for 80 mm. Default 42. */
+  /** Characters per line: 32 for 58 mm, 42, 48 or 64 for 80 mm. Default 42. */
   columns?: number;
   /** The encoder's code page name, e.g. `cp437`; absent lets the encoder choose. */
   codePage?: string;

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import type { StoreOrder } from '@tallyui/core';
+import type { PosRefund } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderTable, type OrderTableProps } from '../order/order-table';
 import {
@@ -40,8 +41,8 @@ const all = ['status', 'number', 'customer', 'billing', 'date_created', 'date_pa
 afterEach(() => cleanup());
 
 describe('useStoreOrderListRow', () => {
-  function List({ items, formatDay }: { items: StoreOrder[]; formatDay?: StoreOrderListRowOptions['formatDay'] }) {
-    const listRow = useStoreOrderListRow({ ...baseOptions, formatDay });
+  function List({ items, formatDay, refunds }: { items: StoreOrder[] } & Pick<StoreOrderListRowOptions, 'formatDay' | 'refunds'>) {
+    const listRow = useStoreOrderListRow({ ...baseOptions, formatDay, refunds });
     return <Table items={items} layout="list" listRow={listRow} />;
   }
 
@@ -75,6 +76,33 @@ describe('useStoreOrderListRow', () => {
     render(<List items={[order({ id: 'a', refunds: [{ id: 'r1', amountMinor: 500 }] })]} />);
     expect(screen.getByText('$10.00').parentElement!.textContent).toBe('$10.00−$5.00');
     expect(screen.getByText('−$5.00')).toBeDefined();
+  });
+
+  it.each([
+    ['S1', 600, '−$6.00', undefined, undefined],
+    ['S2', 600, '−$6.00', 'Refund owed $4.00', undefined],
+    ['S3', 1000, '−$10.00', undefined, 'Refund not confirmed $10.00'],
+    ['S4', 600, '−$6.00', 'Refund owed $4.00', 'Refund not confirmed $6.00'],
+    ['S5', 600, '−$6.00', undefined, undefined],
+  ] as const)('%s: refund lines below the refunded amount in the total cell and phone row', (row, totalMinor, refunded, owed, pending) => {
+    const items = [order({ id: 'a', refunds: [{ id: 'r', amountMinor: totalMinor }] })];
+    const refund: PosRefund = {
+      id: 'r', commandId: 'cmd', sessionId: 'session', registerId: 'till', envelope: {} as PosRefund['envelope'],
+      createdAt: items[0]!.placedAt, updatedAt: items[0]!.placedAt,
+      orderId: row === 'S5' ? 'other' : 'a', status: 'applied', result: {
+        totalMinor, byMethod: { card: totalMinor },
+        refunds: [{ id: 'r', paymentId: 'p', state: row === 'S3' || row === 'S4' ? 'pending' : 'succeeded', totalMinor }],
+        owed: row === 'S3' ? [] : [{ paymentId: 'p', methodId: 'card', totalMinor: 300 }, { paymentId: 'g', methodId: 'gift', totalMinor: 100 }],
+      },
+    };
+    const refunds = row === 'S1' ? undefined : [refund];
+    for (const view of [<Table key="table" items={items} options={{ visible: ['total'], refunds }} />, <List key="phone" items={items} refunds={refunds} />]) {
+      const { unmount } = render(view);
+      expect(screen.getByText('$10.00').parentElement!.textContent).toBe('$10.00' + refunded + (owed ?? '') + (pending ?? ''));
+      expect(screen.queryByTestId('store-order-refund-owed-a')?.textContent).toBe(owed);
+      expect(screen.queryByTestId('store-order-refund-unconfirmed-a')?.textContent).toBe(pending);
+      unmount();
+    }
   });
 });
 

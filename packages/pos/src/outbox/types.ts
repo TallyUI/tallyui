@@ -32,18 +32,22 @@ export interface OutboxState {
   sending: boolean;
   lastRetryReason?: string;
   nextAttemptAt?: number;
-  /** Set after 3 consecutive 401s; the app should ask the cashier to sign in, then call flush(). */
+  /** After 3 sign-in failures, ask the cashier to sign in, then call flush().
+   * Ordinary sends pause. Pushed sales count failures separately, once per run, and keep retrying. */
   authRequired?: boolean;
-  /** Set when the server refused a whole batch (HTTP 400, 403, 413, 415, 422). No order is changed; sending pauses until the next flush(). */
+  /** Set when the server refused a whole batch (HTTP 400, 403, 413, 415, 422). No order is changed; sending pauses until the next flush(),
+   * or, while a pushed sale waits, until its retry. */
   refused?: { status: number; reason: string };
   /** Set while the store (not offline) has kept failing some orders for 15 minutes, each on its own clock. Those
    * orders stay pending and keep retrying. `orders` has each order's own entry: its `since` is when its clock
    * would have started had there been no offline gaps (now minus its answered time; while offline, as of the
    * moment the clock paused), and its latest `reason`. `since` is the earliest of theirs, virtual for the threshold;
    * `reason` the latest. `firstFailedAt` is the earliest real wall-clock first failure, only when every stuck clock
-   * has one. Each order entry has its own real wall-clock `firstFailedAt`. Both are in memory only, absent after restart. */
+   * has one. Each order entry has its own real wall-clock `firstFailedAt`. Both are in memory only, absent after restart.
+   * `pushed` marks a latest failure from `settlePushed`, with the store order number when known. A restored clock
+   * has no `pushed` until the row's first settle after restart. */
   stuck?: { commandIds: string[]; since: number; firstFailedAt?: number; reason: string;
-    orders: { commandId: string; since: number; firstFailedAt?: number; reason: string }[] };
+    orders: { commandId: string; since: number; firstFailedAt?: number; reason: string; pushed?: { displayId?: string } }[] };
   /** Set after 3 consecutive 404 answers (counted across the outboxes sharing one BackendNotFound): the store address
    * may be wrong, or the store's plugin isn't installed or is switched off. The outbox keeps retrying; the next answer
    * that isn't a 404 clears it (offline changes nothing). `since` is when the first of those 404s arrived. */

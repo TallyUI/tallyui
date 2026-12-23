@@ -82,6 +82,8 @@ const RadioItemContext = React.createContext<{ itemValue: string } | null>(null)
 
 const SubContext = React.createContext<{
   nativeID: string;
+  triggerId: string | undefined;
+  setTriggerId: (id: string | undefined) => void;
   open: boolean;
   onOpenChange: (value: boolean) => void;
 } | null>(null);
@@ -616,9 +618,10 @@ function Sub({ open: openProp, defaultOpen, onOpenChange: onOpenChangeProp, chil
     defaultProp: defaultOpen,
     onChange: onOpenChangeProp,
   });
+  const [triggerId, setTriggerId] = React.useState<string>();
 
   return (
-    <SubContext.Provider value={{ nativeID, open, onOpenChange }}>
+    <SubContext.Provider value={{ nativeID, triggerId, setTriggerId, open, onOpenChange }}>
       {children}
     </SubContext.Provider>
   );
@@ -634,7 +637,15 @@ const SubTrigger = React.forwardRef<View, SubTriggerProps>(function SubTrigger(
   { asChild, textValue, onPress: onPressProp, disabled, ...props },
   ref
 ) {
-  const { open, onOpenChange } = useSubContext();
+  const { open, onOpenChange, nativeID, setTriggerId } = useSubContext();
+  const child =
+    asChild && React.isValidElement<SubTriggerProps>(props.children) ? props.children.props : undefined;
+  const triggerId = child?.id ?? child?.nativeID ?? props.id ?? props.nativeID ?? nativeID;
+
+  React.useEffect(() => {
+    setTriggerId(triggerId);
+    return () => setTriggerId(undefined);
+  }, [setTriggerId, triggerId]);
 
   const onPress = React.useCallback(
     (ev: GestureResponderEvent) => {
@@ -657,6 +668,7 @@ const SubTrigger = React.forwardRef<View, SubTriggerProps>(function SubTrigger(
       onPress={onPress}
       disabled={disabled || undefined}
       {...props}
+      id={triggerId}
       {...spacePressProps(onPress, disabled, props.onKeyDown)}
     />
   );
@@ -668,11 +680,24 @@ SubTrigger.displayName = 'ContextMenuSubTrigger';
 // SubContent
 // ---------------------------------------------------------------------------
 
+function hasContentLabel(asChild: boolean | undefined, props: SubContentProps) {
+  const labels =
+    asChild && React.isValidElement<SubContentProps>(props.children)
+      ? { ...props, ...props.children.props }
+      : props;
+  return (
+    labels['aria-label'] != null ||
+    labels.accessibilityLabel != null ||
+    labels['aria-labelledby'] != null ||
+    labels.accessibilityLabelledBy != null
+  );
+}
+
 const SubContent = React.forwardRef<View, SubContentProps>(function SubContent(
   { asChild, forceMount, ...props },
   ref
 ) {
-  const { open, nativeID, onOpenChange } = useSubContext();
+  const { open, triggerId, onOpenChange } = useSubContext();
 
   const layer = useEscapeDismiss(open, () => onOpenChange(false));
 
@@ -681,10 +706,11 @@ const SubContent = React.forwardRef<View, SubContentProps>(function SubContent(
   }
 
   const Component = asChild ? Slot : View;
+  const hasLabel = hasContentLabel(asChild, props);
 
   return (
     <LayerParentContext.Provider value={layer}>
-      <Component ref={ref} role="menu" aria-labelledby={nativeID} {...props} />
+      <Component ref={ref} role="menu" aria-labelledby={hasLabel ? undefined : triggerId} {...props} />
     </LayerParentContext.Provider>
   );
 });

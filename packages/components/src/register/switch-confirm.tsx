@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import type { SwitchKind, SwitchWarnings } from '@tallyui/pos';
 
 import { useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { Button } from '../ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { Text } from '../ui/text';
@@ -19,6 +21,8 @@ export interface SwitchConfirmProps {
   targetName?: string;
   /** The bound register's name, for the descriptions and the sign-out title. */
   registerName?: string;
+  /** The host's translated sentence about the outgoing cashier, before the drawer sentence. */
+  handoverDescription?: string;
   /** A formatted expected cash amount for the sign-out title; omit while blind. */
   amount?: string;
   onConfirm: () => void;
@@ -27,8 +31,13 @@ export interface SwitchConfirmProps {
   onCloseRegister?: () => void;
   /** Cashier switch: renders "Print hand-over slip", which calls this. */
   onPrintHandover?: () => void;
+  /** Why the cashier's hand-over slip did not print. Clear before the next print. */
+  handoverPrintError?: string;
+  /** What the switch leaves behind, shown above the warnings for every kind. */
+  summary?: ReactNode;
   /** `'stack'` (default): full-width buttons. `'footer'`: WCPOS v2's `AlertDialogFooter`, a column on a phone
-   * (primary, alternative, Cancel) and from `sm` up a row aligned to the end (Cancel, alternative, primary). */
+   * (primary, alternative, Cancel) and from `sm` up a row aligned to the end (Cancel, alternative, primary).
+   * The footer layout caps the dialog at 420 px wide with 16 px padding and 44 px high buttons. */
   layout?: 'stack' | 'footer';
 }
 
@@ -40,8 +49,8 @@ export interface SwitchConfirmProps {
  * "anyway" to the confirm, and till updates, parked sales and a partly paid sale are listed too.
  */
 export function SwitchConfirm({
-  kind, warnings, targetName = '', registerName, amount, onConfirm, onCancel, onCloseRegister, onPrintHandover,
-  layout = 'stack',
+  kind, warnings, targetName = '', registerName, handoverDescription, amount, onConfirm, onCancel, onCloseRegister, onPrintHandover,
+  handoverPrintError, summary, layout = 'stack',
 }: SwitchConfirmProps) {
   const t = useT();
   const anyway = warnings.unsentSales > 0;
@@ -50,7 +59,10 @@ export function SwitchConfirm({
   let confirm: string;
   if (kind === 'cashier') {
     title = t('switch_confirm.handover_title', { name: targetName });
-    if (registerName) description = t('switch_confirm.handover_description', { register: registerName });
+    description = [
+      handoverDescription,
+      registerName && t('switch_confirm.handover_description', { register: registerName }),
+    ].filter(Boolean).join(' ');
     confirm = t(anyway ? 'switch_confirm.handover_confirm_anyway' : 'switch_confirm.handover_confirm', { name: targetName });
   } else if (kind === 'register') {
     title = t('switch_confirm.switch_title', { name: targetName });
@@ -72,34 +84,42 @@ export function SwitchConfirm({
     w.code === 'openSession' ? [] : [{ code: w.code, text: w.code === 'partlyPaidSale'
       ? t('switch_confirm.partly_paid') : t(WARNING_KEYS[w.code], { count: 'count' in w ? w.count : 0 }) }],
   );
+  const hasSummary = draws(summary);
+  const printError = kind === 'cashier' && !!handoverPrintError && (
+    <Text testID="switch-confirm-handover-error" role="alert" className="text-destructive">
+      {handoverPrintError}
+    </Text>
+  );
   const closeFirst = kind === 'signOut' && warnings.sessionOpen && !!onCloseRegister;
+  const buttonClass = layout === 'footer' ? 'h-11' : 'min-h-14';
   const confirmButton = (
-    <Button testID="switch-confirm-confirm" variant={closeFirst ? 'outline' : 'default'} className="min-h-14" onPress={onConfirm}>
+    <Button testID="switch-confirm-confirm" variant={closeFirst ? 'outline' : 'default'} className={buttonClass} onPress={onConfirm}>
       <Text>{confirm}</Text>
     </Button>
   );
   const closeButton = closeFirst && (
-    <Button testID="switch-confirm-close-register" className="min-h-14" onPress={onCloseRegister}>
+    <Button testID="switch-confirm-close-register" className={buttonClass} onPress={onCloseRegister}>
       <Text>{t('common.close_register')}</Text>
     </Button>
   );
   const handoverButton = kind === 'cashier' && !!onPrintHandover && (
-    <Button testID="switch-confirm-handover" variant="outline" className="min-h-14" onPress={onPrintHandover}>
+    <Button testID="switch-confirm-handover" variant="outline" className={buttonClass} onPress={onPrintHandover}>
       <Text>{t('switch_confirm.print_handover')}</Text>
     </Button>
   );
   const cancelButton = (
-    <Button testID="switch-confirm-cancel" variant={layout === 'footer' ? 'outline' : 'ghost'} className="min-h-14" onPress={onCancel}>
+    <Button testID="switch-confirm-cancel" variant={layout === 'footer' ? 'outline' : 'ghost'} className={buttonClass} onPress={onCancel}>
       <Text>{t('common.cancel')}</Text>
     </Button>
   );
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
-      <DialogContent testID="switch-confirm">
+      <DialogContent testID="switch-confirm" className={layout === 'footer' ? 'max-w-[420px] p-4' : undefined}>
         <DialogTitle testID="switch-confirm-title">{title}</DialogTitle>
-        {(layout === 'stack' || !!description || lines.length > 0) && (
+        {(layout === 'stack' || !!description || hasSummary || lines.length > 0) && (
           <DialogBody testID="switch-confirm-body">
             {!!description && <DialogDescription testID="switch-confirm-description">{description}</DialogDescription>}
+            {hasSummary && <View testID="switch-confirm-summary">{summary}</View>}
             {lines.length > 0 && (
               <View testID="switch-confirm-warnings" className="gap-1">
                 {lines.map((line) => (
@@ -107,9 +127,10 @@ export function SwitchConfirm({
                 ))}
               </View>
             )}
-            {layout === 'stack' && <>{confirmButton}{closeButton}{handoverButton}{cancelButton}</>}
+            {layout === 'stack' && <>{printError}{confirmButton}{closeButton}{handoverButton}{cancelButton}</>}
           </DialogBody>
         )}
+        {layout === 'footer' && printError}
         {layout === 'footer' && (
           <View testID="switch-confirm-footer" className="flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
             {cancelButton}{closeFirst ? confirmButton : handoverButton}{closeFirst ? closeButton : confirmButton}

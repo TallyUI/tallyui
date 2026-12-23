@@ -2,7 +2,7 @@
  * Which printer prints a template: the cashier's pick for this print, else the device's per-template override,
  * else the first match by paper (the default printer first). Ported from WCPOS v2
  * `packages/printer/src/resolve-printer.ts` (monorepo main). A thermal template matches a non-dialog printer whose
- * columns fit its paper (58mm -> 32; 80mm or unset -> 42 or 48); an html template matches the print dialog.
+ * columns fit its paper (58mm -> 32; 80mm or unset -> 42, 48 or 64); an html template matches the print dialog.
  */
 import type { ReceiptTemplate } from '@tallyui/core';
 import type { PrinterProfile } from './printer-profiles';
@@ -19,9 +19,9 @@ export interface ResolvePrinterOptions {
 /** `PrinterProfile.columns` when absent. */
 const DEFAULT_COLUMNS = 42;
 
-/** The column counts a thermal template's paper fits: 58mm -> [32]; 80mm or unset -> [42, 48]. */
+/** The column counts a thermal template's paper fits: 58mm -> [32]; 80mm or unset -> [42, 48, 64]. */
 export function templateColumns(paper: ReceiptTemplate['paper']): readonly number[] {
-  return paper === '58mm' ? [32] : [42, 48];
+  return paper === '58mm' ? [32] : [42, 48, 64];
 }
 
 export function resolvePrinter(options: ResolvePrinterOptions): PrinterProfile | null {

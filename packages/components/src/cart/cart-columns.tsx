@@ -39,7 +39,7 @@ export function cartShowsPrice({ cartWidth, phone }: { cartWidth?: number; phone
 /**
  * v2's Cart Settings › Columns: each column's `show` switch, display options and order. Every field is optional; the
  * defaults are today's look and v2's: Qty, Item, Price and Total show, in v2's order (Qty, Image, Item, SKU, Price,
- * Regular Price, Subtotal, Total), with `price.onSale` on; Image, SKU, Regular Price, Subtotal, `quantity.split` and `name.sku` are off.
+ * Regular Price, Subtotal, Total), with `price.onSale` and `total.onSale` on. Image, SKU, Regular Price, Subtotal, `quantity.split` and `name.sku` are off.
  */
 export interface CartColumnSettings {
   /** `split`: a Split link under a quantity above 1. */
@@ -56,7 +56,8 @@ export interface CartColumnSettings {
   regularPrice?: { show?: boolean };
   /** Quantity × unit price before discounts and coupons, read-only (v2's Subtotal column); off by default. */
   subtotal?: { show?: boolean };
-  total?: { show?: boolean };
+  /** `onSale` (default true) strikes the original total above the discounted total. */
+  total?: { show?: boolean; onSale?: boolean };
   /** Known ids keep their saved order without repeats; missing ids go before their listed default successor or at the end in default order. */
   order?: readonly CartColumnId[];
 }
