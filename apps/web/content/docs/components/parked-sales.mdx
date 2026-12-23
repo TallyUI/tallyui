@@ -38,9 +38,15 @@ A parked sale that holds a payment taken at the till opens with the total and ta
 The cashier can do one of two things:
 
 - Put the store's settings back as they were when the sale was parked, then resume it.
-- Discard the sale and pay the money back by hand. The discard needs a manager approval, except when it was reopened after the store refused it and no payment was taken since. A sale with a card payment in progress cannot be discarded, so put the settings back and resume that one.
+- Discard the sale and pay the money back by hand. The discard needs a manager approval, except when it was reopened after the store refused it and no payment was taken since, or when its payments were taken without a register session. A sale with a card payment in progress cannot be discarded, so put the settings back and resume that one.
 
-A reopened store order is different when the store took every payment on it. It opens at the figures of today. When its total is not the one it was parked with, the sale's message says both amounts: "The total of this sale was €23.80 when it was parked. It is now €21.90." The cashier then finishes it with a refund due or takes the rest. The message goes as soon as the sale has another total, and when an item is added or a payment is started. One till payment on such an order, taken or in progress, puts it under the first rule.
+A reopened store order is different when the store took every payment on it. It opens at the figures of today. When its total is not the one it was parked with, the sale's message says both amounts: "The total of this sale was €23.80 when it was parked. It is now €21.90." The cashier then finishes it with a refund due or takes the rest. The message is hidden while the sale has another total, and goes when an item is added or a payment is started. One till payment on such an order, taken or in progress, puts it under the first rule.
+
+## When the payment on a resumed sale ends
+
+A sale that was parked with a payment keeps its parked tax rates while that payment stands. If the payment is voided or declined afterwards, and no other one from the parked sale stands, the sale takes the tax rates of today. When that moves the total, the cashier reads the same message with both amounts, before the next payment is taken.
+
+Products keep the price and the tax rate they were parked with, while a fee or shipping takes the rate of today. To ring up the whole sale at the figures of today, start a new sale.
 
 ## Props
 

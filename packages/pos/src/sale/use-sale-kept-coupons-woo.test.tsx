@@ -119,7 +119,7 @@ describe('useSale kept coupons on a paid resume (Woo and generic inclusive)', ()
 
     await voidLeg(result);
     expect(result.current.order.coupons).toBeUndefined();
-    expect(result.current.error).toBe('Coupon ten was removed: Coupon ten does not exist.');
+    expect(result.current.error).toBe('Coupon ten was removed: Coupon ten does not exist. The total of this sale was £9.00 when it was parked. It is now £10.00.');
   });
 
   it('T7: generic inclusive rounding, two codes over two lines and a taxed fee: a paid resume keeps the parked coupons, display and totals', async () => {

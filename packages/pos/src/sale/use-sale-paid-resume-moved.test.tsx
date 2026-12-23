@@ -1,21 +1,23 @@
-import type { ReactNode } from 'react';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { Activity, StrictMode, type ReactNode } from 'react';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { formatMoney, MoneyFormatProvider, type StoreSettings, type TaxRounding } from '@tallyui/core';
+import { formatMoney, MoneyFormatProvider, paymentMethodOf, type StoreSettings, type TaxRounding } from '@tallyui/core';
 import type { LogEntry } from '../logging';
 import { couponPricingBasis, createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order, type Payment } from '../order';
 import type { CashRoundingPart } from '../order/types';
+import type { PaymentDriver } from '../payment-driver';
 import { posOrderCollection } from '../pos-order';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
-import { COUPONS_UNSUPPORTED } from './discount-codes';
-import { CUSTOMER_RETAX_REFUSED, PARKED_SALE_SETTINGS_CHANGED, saleLogger, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
+import { COUPONS_NEED_CONNECTION, COUPONS_UNSUPPORTED } from './discount-codes';
+import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
+import { CUSTOMER_RETAX_REFUSED, PARTIAL_UNRESOLVED, PARKED_SALE_SETTINGS_CHANGED, saleLogger, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
 
 // #3203 item 2: a parked sale that holds till money opens at the total and tax it was parked with, or not at all.
 // One that holds only the store's (locked) payments opens at today's, and the cashier is told when the total moved.
@@ -508,5 +510,249 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
 
   it('L7: an authorized card payment and no other: refused', async () => {
     await refusedRow(NET, GROSS, { ...lineAndFee, leg: { ...pendingCard, status: 'authorized' } }, [2380, 380], [2190, 350]);
+  });
+
+  describe('when the last payment that holds the parked rates ends (#3222)', () => {
+    const NET20: Shop = { ...NET, ratePpm: 200000 };
+    const cash5 = { method: 'cash', amountMinor: 500 } as const;
+    const moved = told('€23.80', '€23.90');
+    const card: Parked = { ...lineAndFee, leg: { ...pendingCard, amountMinor: 1880 } };
+    const [cap] = catalogueEntries([{ id: 9, name: 'Cap', price: '5.00' }], traits, { currency: 'EUR' });
+    /** Parks `sale` at 19 % and resumes it in `to`: it opens as it was parked and says nothing. */
+    async function held(sale: Parked, to = NET20, options?: Options) {
+      const builder = build(NET, sale), order = builder.getSnapshot();
+      await writeOrderDraft(db.pos_drafts, order, builder.getCashRoundingParts());
+      const hook = renderSale(to, options);
+      await expectOpened(hook.result, order, await resume(hook.result, order.id));
+      return hook;
+    }
+    const endLeg = (result: Sale, index = 0) => act(() => { expect(result.current.voidTender(result.current.order.payments[index].id)).toBe(true); });
+    function expectTold(result: Sale, totalMinor: number, error: string | null) {
+      expect(result.current.order.totalMinor).toBe(totalMinor);
+      expect(result.current.error).toBe(error);
+    }
+    const settled = (outcome: 'cancelled' | 'declined') => (sale: Sale['current'], legId: string) => {
+      const settle = async (input: { amountMinor: number }) => ({ outcome, amountMinor: input.amountMinor, providerRefs: {}, receipt: {}, transport: 'network' });
+      return sale.settleTerminalLeg({ legId, driver: { capabilities: {}, settle } as unknown as PaymentDriver, method: paymentMethodOf('external'), transport: 'network' });
+    };
+
+    it.each<[string, Leg, (sale: Sale['current'], id: string) => unknown, 'voided' | 'failed']>([
+      ['E1: a pending card is voided', card.leg!, (sale, id) => sale.voidTender(id), 'voided'],
+      ['E2: an authorized card is declined', { ...pendingCard, status: 'authorized' }, (sale, id) => sale.setTenderStatus(id, 'failed'), 'failed'],
+      ['E2: a pending card is declined by the driver', card.leg!, settled('declined'), 'failed'],
+      ['E3: captured cash is voided', cash5, (sale, id) => sale.voidTender(id), 'voided'],
+      ['E3: a captured manual card is voided', { method: 'external', amountMinor: 500 }, (sale, id) => sale.voidTender(id), 'voided'],
+      ['E4: a reader payment is cancelled through the driver', card.leg!, settled('cancelled'), 'voided'],
+      ['E4: a reader payment charged in part is voided at the reader', { ...pendingCard, partial: { chargedMinor: 900, status: 'captured', providerRefs: {} } },
+        (sale, id) => sale.resolvePartialTender(id, 'voided'), 'voided'],
+    ])('%s: the total before and the total now are told', async (_row, leg, end, status) => {
+      const { result } = await held({ ...lineAndFee, leg });
+      await act(async () => { await end(result.current, result.current.order.payments[0].id); });
+      expect(result.current.order.payments).toMatchObject([{ status }]);
+      expectTold(result, 2390, moved);
+    });
+
+    it('E5, E6: another parked payment keeps the hold; the message comes with the last one', async () => {
+      const { result } = await held({ ...card, also: cash5 });
+      endLeg(result);
+      expectTold(result, 2380, null);
+      endLeg(result, 1);
+      expectTold(result, 2390, moved);
+    });
+
+    it('E7: at the rate it was parked at it says nothing', async () => {
+      const { result } = await held(card, NET);
+      endLeg(result);
+      expectTold(result, 2380, null);
+    });
+
+    it.each([['a sale that was never parked says nothing', false], ['a parked one tells it', true]] as const)('E8: the rate changes and the way back to the cart taxes it again: %s', async (_row, parked) => {
+      const contexts = [190000, 200000].map((ratePpm) => createTaxContext(taxProviderProps(settingsOf({ ...NET, ratePpm }))));
+      let today = 0;
+      const options: Options = { taxContextFor: () => ({ taxContext: contexts[today],
+        location: { taxBasedOn: 'base', addressUsed: 'base', location: { country: 'DE', state: '', city: '', postcode: '' } } }) };
+      const { result } = parked ? await held(card, NET, options) : renderSale(NET, options);
+      if (!parked) {
+        act(() => { result.current.add(cap, traits); });
+        act(() => { result.current.setUnitPrice(result.current.order.lineItems[0].id, 2000); });
+      }
+      act(() => { result.current.startTender('cash'); });
+      if (!parked) act(() => { result.current.addTender({ method: 'external', amountMinor: 1880, status: 'pending' }); });
+      expectTold(result, 2380, null);
+      today = 1;
+      act(() => {
+        expect(result.current.voidTender(result.current.order.payments[0].id)).toBe(true);
+        result.current.cancelTender();
+      });
+      // A line restored under a payment keeps its parked rate when it is taxed again; the fee does not.
+      expectTold(result, parked ? 2390 : 2400, parked ? moved : null);
+    });
+
+    it.each([
+      ['E9: the same rate, so only the rounding goes: nothing', NET, -1, 1001, 2380, 2381, null],
+      ['E10: another rate: the two totals the screen showed', NET20, -1, 1001, 2380, 2391, told('€23.80', '€23.91')],
+      ['another rate, and the rounding that goes hides it: the screen shows one total, so nothing', NET20, 10, 1000, 2390, 2390, null],
+    ] as const)('cash with a cash rounding, %s', async (_row, to, minor, price, before, now, message) => {
+      const { result } = await held({ prices: [price], fee: true, rounding: { kind: 'settle', minor } }, to, { capabilities: { orderCreate: 12, cashRounding: true } });
+      expectTold(result, before, null);
+      endLeg(result);
+      expectTold(result, now, message);
+    });
+
+    it('E11: a kept coupon nothing can price goes with the payment: its message first, the total last', async () => {
+      const { result } = await held({ ...card, coupon: 'ordinary' });
+      endLeg(result);
+      expect(result.current.order).not.toHaveProperty('coupons');
+      expectTold(result, 2390, `${COUPONS_UNSUPPORTED}. ${told('€22.61', '€23.90')}`);
+    });
+
+    it.each([
+      ['to another total: the total told is the one after it', 100, 2271, told('€22.61', '€22.71')],
+      ['to the total it had: nothing', 108, 2261, null],
+    ] as const)('E11: a kept coupon priced again %s', async (_row, amountMinor, totalMinor, message) => {
+      let answer = () => {};
+      const price = vi.fn(async (_codes: readonly string[], { order }: { order: Order }) => {
+        await new Promise<void>((resolve) => { answer = resolve; });
+        return { priced: new Map([['save', { couponId: 'c1', lines: [{ lineId: order.lineItems[0].id, amountMinor }] }]]) };
+      });
+      const { result } = await held({ ...card, coupon: 'ordinary' }, NET20, { discountCodes: createStorePricedDiscountCodes({ price }) });
+      endLeg(result);
+      await waitFor(() => expect(price).toHaveBeenCalledTimes(1));
+      expect(result.current.order.couponPricesStale).toBe(true);
+      expect(result.current.error).toBeNull(); // the store has not answered, so the total can still move
+      await act(async () => { answer(); });
+      await waitFor(() => expect(result.current.couponsRepricing).toBe(false));
+      expect(result.current.order.couponPricesStale).toBeUndefined();
+      expectTold(result, totalMinor, message);
+    });
+
+    it('E11: an item added while the coupon is priced again takes the message away before it came', async () => {
+      let answer = () => {};
+      const price = async (_codes: readonly string[], { order }: { order: Order }) => {
+        await new Promise<void>((resolve) => { answer = resolve; });
+        return { priced: new Map([['save', { couponId: 'c1', lines: [{ lineId: order.lineItems[0].id, amountMinor: 100 }] }]]) };
+      };
+      const { result } = await held({ ...card, coupon: 'ordinary' }, NET20, { discountCodes: createStorePricedDiscountCodes({ price }) });
+      endLeg(result);
+      act(() => { result.current.add(cap, traits); });
+      await waitFor(async () => { await act(async () => { answer(); }); expect(result.current.order.couponPricesStale).toBeUndefined(); });
+      expect(result.current.error).toBeNull();
+    });
+
+    it('E11: a store that cannot price the coupon now: its refusal and the total are both there', async () => {
+      const discountCodes = createStorePricedDiscountCodes({ price: async () => { throw new Error('The store is offline'); } });
+      const { result } = await held({ ...card, coupon: 'ordinary' }, NET20, { discountCodes });
+      endLeg(result);
+      await waitFor(() => expect(result.current.error).not.toBeNull());
+      await waitFor(() => expect(result.current.couponsRepricing).toBe(false));
+      const now = formatMoney({ amount: result.current.order.totalMinor, currency: 'EUR' })!;
+      expect(result.current.order.totalMinor).not.toBe(2261);
+      expect(result.current.error).toContain(COUPONS_NEED_CONNECTION);
+      expect(result.current.error!.endsWith(`. ${told('€22.61', now)}`)).toBe(true);
+    });
+
+    it('E12: an added item takes it away, and it stays away once the item is removed', async () => {
+      const { result } = await held(card);
+      endLeg(result);
+      expectTold(result, 2390, moved);
+      act(() => { result.current.add(cap, traits); });
+      expect(result.current.error).toBeNull();
+      act(() => { result.current.remove(result.current.order.lineItems[1].id); });
+      expectTold(result, 2390, null);
+    });
+
+    it('E12: another quantity takes it away', async () => {
+      const { result } = await held(card);
+      endLeg(result);
+      expectTold(result, 2390, moved);
+      act(() => { expect(result.current.setQuantity(result.current.order.lineItems[0].id, 2)).toBeNull(); });
+      expect(result.current.error).toBeNull();
+    });
+
+    it('E13: a started cash payment takes it away and is for the total of now', async () => {
+      const { result } = await held(card);
+      endLeg(result);
+      expectTold(result, 2390, moved);
+      act(() => { result.current.startTender('cash'); });
+      expectTold(result, 2390, null);
+      act(() => { result.current.addTender({ method: 'cash', amountMinor: result.current.order.balanceDueMinor }); });
+      expect(result.current.order.payments).toMatchObject([{ status: 'voided' }, { method: 'cash', amountMinor: 2390 }]);
+      expect(result.current.order.balanceDueMinor).toBe(0);
+    });
+
+    it('E13: voided in the tender stage it stays until the next payment there', async () => {
+      const { result } = await held(card);
+      act(() => { result.current.startTender('cash'); });
+      endLeg(result);
+      expectTold(result, 2390, moved);
+      act(() => { result.current.addTender({ method: 'cash', amountMinor: 1000 }); });
+      expectTold(result, 2390, null);
+    });
+
+    it('E14: another parked sale opens without it', async () => {
+      const next = paid(NET20, { ...lineAndFee, leg: null, prices: [992] });
+      expect(next.totalMinor).toBe(2390); // the total the message names, on another sale
+      await writeOrderDraft(db.pos_drafts, next);
+      const { result } = await held(card);
+      endLeg(result);
+      expectTold(result, 2390, moved);
+      expect(await act(async () => result.current.switchSale(next.id))).toBeNull();
+      expect(result.current.order.id).toBe(next.id);
+      expectTold(result, 2390, null);
+    });
+
+    it('the rest of a cancel does not clear it: a second void and the way back to the cart', async () => {
+      const { result } = await held(card);
+      act(() => { result.current.startTender('cash'); });
+      act(() => { result.current.addTender({ method: 'external', amountMinor: 100, status: 'pending' }); });
+      endLeg(result);
+      expectTold(result, 2390, moved);
+      endLeg(result, 1);
+      act(() => { result.current.cancelTender(); });
+      expect(result.current.stage.kind).toBe('cart');
+      expectTold(result, 2390, moved);
+    });
+
+    it('a refusal the same action sets is told first, the total last', async () => {
+      const { result } = await held(card);
+      act(() => {
+        const id = result.current.addTender({ method: 'external', amountMinor: 100, status: 'pending' })!;
+        expect(result.current.markPartialTender(id, { chargedMinor: 90, status: 'captured', providerRefs: {} })).toBe(true);
+      });
+      act(() => { expect(result.current.order.payments.map(({ id }) => result.current.voidTender(id))).toEqual([true, false]); });
+      expectTold(result, 2390, `${PARTIAL_UNRESOLVED} ${moved}`);
+    });
+
+    it('a sale recovered at start-up tells it too', async () => {
+      const order = paid(NET, card);
+      await writeOrderDraft(db.pos_drafts, order, undefined, { live: { sessionId: 's1', registerId: 'register-1', at } });
+      const { result } = renderSale(NET20, { orders: db.pos_orders, session: { id: 's1', sessions: {} as RegisterSessionCollection } });
+      await waitFor(() => expect(result.current.restored).not.toBeNull());
+      expectTold(result, 2380, null);
+      endLeg(result);
+      expectTold(result, 2390, moved);
+    });
+
+    it('told once: a hidden and shown screen in StrictMode keeps it, and does not bring back one that went', async () => {
+      const order = paid(NET, card), settings = settingsOf(NET20), result = {} as Sale;
+      await writeOrderDraft(db.pos_drafts, order);
+      function Screen() {
+        result.current = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12 }, drafts: db.pos_drafts, autosave: false });
+        return null;
+      }
+      const tree = (mode: 'visible' | 'hidden') => <StrictMode><TaxProvider {...taxProviderProps(settings)}><Activity mode={mode}><Screen /></Activity></TaxProvider></StrictMode>;
+      const { rerender } = render(tree('visible'));
+      const hideAndShow = () => { rerender(tree('hidden')); rerender(tree('visible')); };
+      expect(await resume(result, order.id)).toBeNull();
+      hideAndShow();
+      expectTold(result, 2380, null);
+      endLeg(result);
+      hideAndShow();
+      expectTold(result, 2390, moved);
+      act(() => { result.current.startTender('cash'); });
+      act(() => { result.current.cancelTender(); });
+      hideAndShow();
+      expectTold(result, 2390, null);
+    });
   });
 });

@@ -345,7 +345,7 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
     expect(result.current.order.totalMinor).toBe(PARKED_TOTAL);
     await voidLeg(result);
     expect(result.current.order.coupons).toBeUndefined();
-    expect(result.current.error).toBe(COUPONS_UNSUPPORTED);
+    expect(result.current.error).toBe(`${COUPONS_UNSUPPORTED}. The total of this sale was £10.80 when it was parked. It is now £12.00.`);
   });
 
   it('T11: after the void, a re-price stopped by a transient refusal holds removeCoupon and applyCoupon; Retry re-prices', async () => {
