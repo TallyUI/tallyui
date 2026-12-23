@@ -192,7 +192,7 @@ describe('useSale carried coupons', () => {
     expect((await db.pos_drafts.findOne(saved.id).exec())?.toJSON().data).toBe(data);
   }
 
-  it('P1: a part-paid carried sale resumed under a changed price setting refuses the next payment', async () => {
+  it('P1: a part-paid carried sale resumed under a changed price setting is refused at resume', async () => {
     await expectRefused(await resume(feeDraft(500), {}, PARKED_SALE_SETTINGS_CHANGED));
   });
 
@@ -275,7 +275,7 @@ describe('useSale carried coupons', () => {
     await parkAndExpectRefused(till);
   });
 
-  it('N9: a reopened exempt sale whose exemption is no longer offered is taxed again with its notice, and not stale', async () => {
+  it('N9: a reopened exempt sale whose exemption is no longer offered is refused at resume and shows no notice', async () => {
     const store = priceSetting();
     // #3203: taxed again it would owe 22.61 where 19.00 was paid, so it is refused now and shows no notice.
     await expectRefused(await resume(await reopenedExempt(store.net), store.options, PARKED_SALE_SETTINGS_CHANGED));

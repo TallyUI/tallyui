@@ -212,7 +212,7 @@ manager.parkedOrders$.subscribe((parked) => {
 
 // Resume a parked order (restores all line items, discounts, payments)
 // Rejects with ACTIVE_SALE_HAS_PAYMENT while the active sale holds money
-// Rejects with PARKED_SALE_SETTINGS_CHANGED when the parked sale holds a payment
+// Rejects with PARKED_SALE_SETTINGS_CHANGED when the parked sale holds a till payment
 // and its total or tax would differ under today's settings; it stays parked
 const builder = await manager.resumeOrder(parkedId);
 
@@ -286,7 +286,7 @@ manager.newOrder();
 | Cart | `removeShipping(id)` | Removes shipping; returns a refusal or `null`. Refuses with `SALE_HAS_PAYMENT` while a payment is taken or in motion and with `SALE_FINISHED` on the receipt. |
 | Cart | `addCustomLine(input)` | Adds a distinct custom line with `name`, `priceMinor` and optional `quantity`, `taxClass`, `taxStatus`, `sku`, and optional `virtual` and `downloadable` (order.create 14, refused with `CUSTOM_FACT_REFUSED` unless the store lists the fact); returns `{ id }` or a refusal. Refuses with `SALE_HAS_PAYMENT` while a payment is taken or in motion and with `SALE_FINISHED` on the receipt. |
 | Cart | `park()` | Stores the cart in `drafts` and starts a new sale; resolves to a refusal or `null`. |
-| Cart | `resume(draftId, options?)` | Restores a draft into an empty cart, rechecks coupons and optionally keeps parked prices with `keepParkedPrices`; resolves to a refusal or `null`. Refuses with `SALE_PARTLY_PAID` while the live sale holds a captured taken payment. A sale holding a payment, captured or in motion, keeps its parked prices and tax rates. When its total or tax would still differ under the store's settings of today, or its figures do not add up under them, `resume` refuses with `PARKED_SALE_SETTINGS_CHANGED`; the draft stays parked as it was. |
+| Cart | `resume(draftId, options?)` | Restores a draft into an empty cart, rechecks coupons and optionally keeps parked prices with `keepParkedPrices`; resolves to a refusal or `null`. Refuses with `SALE_PARTLY_PAID` while the live sale holds a captured taken payment. A sale holding a payment, captured or in motion, keeps its parked prices and tax rates. When its total or tax would still differ under the store's settings of today, or its figures do not add up under them, `resume` refuses with `PARKED_SALE_SETTINGS_CHANGED`; the draft stays parked as it was. A reopened store order whose payments are all the store's own opens at the figures of today instead, and `error` then holds `parkedTotalChanged(from, to)` when its total moved. |
 | Cart | `switchSale(draftId)` | Parks the current cart and opens a draft, or a new sale for `null`; refuses while saving, partly paid, payment in motion or in tender. Refuses with `SALE_PARTLY_PAID` for an empty sale that holds a captured taken payment. |
 | Cart | `closeSale()` | Discards the current sale and starts an empty one; refuses while saving, with money on an unfinished sale or in tender (`SALE_PARTLY_PAID`, `SALE_IN_TENDER`), or when a discard requires paying the customer back (`REOPEN_DISCARD_PAY_BACK`). |
 | Cart | `discardPayBack()` | Previews the full pay-back: `null` when not offered, `{ refusal }` when blocked, or `{ cuts, totalMinor }` with the amount to return for each payment. |
