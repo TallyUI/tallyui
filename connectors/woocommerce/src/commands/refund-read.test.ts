@@ -356,6 +356,8 @@ it.each([
   ['Q10 a captured payment added since the build is not owed', 'original_method', [first, stripeFive, { ...older, status: 'failed' }],
     [credited(first), stripeFive, { ...older, status: 'failed' }, { ...older, id: 'p4' }],
     [leg(first), leg(stripeFive, 'failed')], stripeOwed],
+  ['Q11 a payment captured at the build and voided now is still owed', 'original_method', [first, stripeFive],
+    [credited(first), { ...stripeFive, status: 'voided' }], [leg(first), leg(stripeFive, 'failed')], stripeOwed],
 ] as const)('%s reads the same refund as send', async (_title, destination, payments, current, allocations, expected) => {
   const gateway_id = payments[0].method_id;
   const row = { ...ours, meta_data: [key, { ...destinationMeta, value: destination }, { ...gateway, value: gateway_id }] };
