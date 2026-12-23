@@ -18,9 +18,10 @@ import { paidUnitsByLine } from './split-units';
 it.each([
   [18250, 25, 4563],
   [18250, -1, 0],
-  [18250, 120, 18250],
+  [18250, 100, 18250],
+  [18250, 120, 0],
   [0, 25, 0],
-])('rounds and clamps %i minor × %i percent to %i', (balance, percent, want) => {
+])('S3: rounds %i minor × %i percent to %i, and a percent outside 0 to 100 to nothing', (balance, percent, want) => {
   expect(percentOfMinor(balance, percent)).toBe(want);
 });
 
@@ -70,6 +71,28 @@ it.each([
     { type: 'set-plan', plan: { kind: 'even', ways: 2, from: 0 }, balanceMinor: 1000 },
   );
   expect(next).toMatchObject({ entryMode: 'money', entryMinor: wantMinor, entryDirty: wantDirty });
+});
+
+describe('a percent stops at 100', () => {
+  const percent = { ...initialTenderState, view: 'amount' as const, methodId: 'cash', entryMode: 'percent' as const, entryMinor: 12, entryDirty: true };
+
+  it('a digit that would pass 100 returns the same state', () => {
+    expect(tenderReducer(percent, { type: 'key', key: '5' })).toBe(percent);
+    expect(tenderReducer({ ...percent, entryMinor: 10 }, { type: 'key', key: '0' }).entryMinor).toBe(100);
+  });
+
+  it('S1: set-entry over 100 returns the same state in percent entry only', () => {
+    expect(tenderReducer(percent, { type: 'set-entry', minor: 125 })).toBe(percent);
+    expect(tenderReducer(percent, { type: 'set-entry', minor: 101 })).toBe(percent);
+    expect(tenderReducer(percent, { type: 'set-entry', minor: 100 })).toMatchObject({ entryMinor: 100, entryDirty: true });
+    expect(tenderReducer({ ...percent, entryMode: 'money' }, { type: 'set-entry', minor: 125 })).toMatchObject({ entryMinor: 125, entryDirty: true });
+  });
+
+  it.each([['percent', 0], ['money', 952]] as const)('S2: pick-method with nothing typed in %s entry holds %i', (entryMode, want) => {
+    const untouched = { ...percent, entryMode, entryMinor: 0, entryDirty: false };
+    expect(tenderReducer(untouched, { type: 'pick-method', methodId: 'external', prefillMinor: 952, readerId: null }))
+      .toMatchObject({ methodId: 'external', entryMode, entryMinor: want, entryDirty: false });
+  });
 });
 
 describe('tenderReducer', () => {
