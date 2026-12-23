@@ -23,7 +23,7 @@ const doc = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{
 const target = { productId: doc.id };
 const targetOf = () => target;
 const money = (amount: number, currency = 'EUR') => ({ amount, currency, taxInclusive: false });
-const stocked = (quantity: number): ProductEditSnapshot => ({ stockOnHand: { quantity } });
+const stocked = (quantity: number | null): ProductEditSnapshot => ({ stockOnHand: { quantity } });
 const regular = (amount: number, currency?: string): ProductEditSnapshot => ({ basePrice: money(amount, currency) });
 /** 12,000,000.00: ten times this is above the limit every price has. */
 const LARGE = 1_200_000_000;
@@ -149,6 +149,44 @@ describe('a number typed into a product cell that is too large to be meant', () 
   });
 
   it.each([
+    { row: 1, stored: 12_000_000, typed: '11999990', outcome: 'sent', writes: [['stockOnHand', 11_999_990]] },
+    { row: 2, stored: 12_000_000, typed: '12000000', outcome: 'nothing to send', writes: [] },
+    { row: 7, stored: -12_000_000, typed: '-11999990', outcome: 'sent', writes: [['stockOnHand', -11_999_990]] },
+  ])('L$row: with $stored in stock, $typed is $outcome, without a message', async ({ stored, typed, writes }) => {
+    const store = await openStore(stocked(stored));
+    await store.enter('stockOnHand');
+    type('stockOnHand', '1');
+    type('stockOnHand', typed);
+    await store.leave('stockOnHand', 'Enter');
+    expect(store.writes()).toEqual(writes);
+    expect(cellOf('stockOnHand').queryByTestId('product-edit-error')).toBeNull();
+  });
+
+  it.each([
+    { row: 3, stored: 12_000_000, typed: '12000001' },
+    { row: 4, stored: 12_000_000, typed: ISBN },
+    { row: 8, stored: null, typed: '10000000' },
+  ])('L$row: with $stored in stock, $typed is refused', async ({ stored, typed }) => {
+    const store = await openStore(stocked(stored));
+    await store.enter('stockOnHand');
+    type('stockOnHand', typed);
+    await store.leave('stockOnHand', 'Enter');
+    expectRefused('stockOnHand', typed);
+    expect(store.writes()).toEqual([]);
+  });
+
+  it('a price in JPY, which has no decimals: 8 digits are written, a 13-digit scan is refused', () => {
+    const { commit } = open(regular(1750, 'JPY'));
+    type('basePrice', ISBN);
+    leaveBy.Enter('basePrice');
+    expectRefused('basePrice', ISBN);
+    expect(commit).not.toHaveBeenCalled();
+    type('basePrice', '40170725');
+    leaveBy.Enter('basePrice');
+    expect(commit).toHaveBeenCalledExactlyOnceWith(target, 'basePrice', 40_170_725);
+  });
+
+  it.each([
     { field: 'stockOnHand', stored: stocked(52), to: 5 },
     { field: 'basePrice', stored: regular(1750), to: 500 },
   ] as const)('C16 $field: a number typed after a refusal clears the message and is written once', ({ field, stored, to }) => {
@@ -176,21 +214,39 @@ describe('a number typed into a product cell that is too large to be meant', () 
     expect(commit).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { field: 'stockOnHand', saving: 'basePrice', typed: '99', to: 9900, answer: { ...regular(9900), ...stocked(52) } },
-    { field: 'basePrice', saving: 'stockOnHand', typed: '7', to: 7, answer: { ...regular(1750), ...stocked(7) } },
-  ] as const)('C18 $field: a scan while $saving saves is refused, and stays refused when the save is answered', async ({ field, saving, typed, to, answer }) => {
-    const store = await openStore({ ...regular(1750), ...stocked(52) });
-    await store.enter(saving);
-    type(saving, typed);
-    await store.leave(saving, 'blur');
-    await store.enter(field);
-    type(field, ISBN);
-    await store.leave(field, 'Enter');
-    expectRefused(field, ISBN);
-    await store.answer(answer);
-    expectRefused(field, ISBN);
-    expect(store.writes()).toEqual([[saving, to]]);
+  describe.each([
+    { field: 'stockOnHand', shown: '52', saving: 'basePrice', typed: '99', to: 9900, answer: { ...regular(9900), ...stocked(52) } },
+    { field: 'basePrice', shown: '17.50', saving: 'stockOnHand', typed: '7', to: 7, answer: { ...regular(1750), ...stocked(7) } },
+  ] as const)('C18 $field', ({ field, shown, saving, typed, to, answer }) => {
+    async function scanWhileSaving() {
+      const store = await openStore({ ...regular(1750), ...stocked(52) });
+      await store.enter(saving);
+      type(saving, typed);
+      await store.leave(saving, 'blur');
+      await store.enter(field);
+      type(field, ISBN);
+      await store.leave(field, 'Enter');
+      expectRefused(field, ISBN);
+      return store;
+    }
+
+    it(`a scan is refused while ${saving} is saving`, async () => {
+      const store = await scanWhileSaving();
+      await store.answer(answer);
+      expectRefused(field, ISBN);
+      expect(store.writes()).toEqual([[saving, to]]);
+    });
+
+    // react-native-web blurs a single-line input after Enter.
+    it(`after the blur that follows Enter, the answer to the ${saving} save puts the stored value back and clears the message`, async () => {
+      const store = await scanWhileSaving();
+      await store.leave(field, 'blur');
+      expectRefused(field, ISBN);
+      await store.answer(answer);
+      expect(input(field).value).toBe(shown);
+      expect(cellOf(field).queryByTestId('product-edit-error')).toBeNull();
+      expect(store.writes()).toEqual([[saving, to]]);
+    });
   });
 
   it.each([

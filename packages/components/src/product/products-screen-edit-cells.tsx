@@ -437,8 +437,8 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
     if (text.trim() === '' && stock.quantity === null) return;
     const count = Number(text.trim());
     if (!/^-?\d+$/.test(text.trim())) setError(t('product_edit.whole_number'));
-    // A count already over the limit in the store may stay as it is.
-    else if (count !== stock.quantity && Math.abs(count) > MAX_COUNT) setError(t('pos_cart.number_too_large'));
+    // A count already over the limit in the store can still be corrected, up to its own size.
+    else if (Math.abs(count) > Math.max(MAX_COUNT, Math.abs(stock.quantity ?? 0))) setError(t('pos_cart.number_too_large'));
     else { if (count !== stock.quantity) typing.sent(); edit.commit(target, 'stockOnHand', count); }
   }
   const describe: Describe = (field, fresh) => {
