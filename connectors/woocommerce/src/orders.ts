@@ -53,7 +53,7 @@ const metaText = (metaData: unknown, key: string) => nonEmpty(rows(metaData).fin
 const wpId = (value: string | undefined) => (value && /^\d+$/.test(value) && value !== '0' ? value : undefined);
 
 // COD is cash the cashier holds (desk ruling 21 Dec (a), ADR-106).
-const PAYMENT_KINDS: Record<string, PaymentMethodKind> = { pos_cash: 'cash', pos_card: 'external', cod: 'cash' };
+export const PAYMENT_KINDS: Record<string, PaymentMethodKind> = { pos_cash: 'cash', pos_card: 'external', cod: 'cash' };
 const paymentTitle = (method: string, title: string | undefined) =>
   title ? { title, ...(method === 'cod' ? { printTitle: true as const } : {}) } : {};
 
