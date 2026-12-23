@@ -189,6 +189,13 @@ it('D10: resuming a stale draft cannot pay back the original twice', async () =>
   expect(await stored(stale.id)).toStrictEqual(original);
 });
 
+it('D10b: a sale another order already finished is not paid back, and stays in the cart', async () => {
+  const { sale, row } = await reopened(mixed);
+  await db.pos_orders.insert({ ...row, id: uuidv7(), commandId: uuidv7(), saleId: row.id, syncStatus: 'pending', error: undefined });
+  expect(sale.current.discardPayBack()).toMatchObject({ totalMinor: 100 });
+  await expectRefused(sale, DISCARD_PAY_BACK_DONE);
+});
+
 it('D11: a throwing original write leaves both the stored order and live draft unchanged', async () => {
   const { sale } = await reopened(mixed);
   const failWrite = vi.fn(() => { throw new Error('pay-back write failed'); });
