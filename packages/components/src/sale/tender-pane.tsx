@@ -28,7 +28,7 @@ import { heldTillLeg } from './held-leg';
 import { CancelPaymentView, cancelLegs, legDescriptor, voidableLeg } from './cancel-payment-view';
 import { cancelLine, legTitle, TenderLedger } from './tender-ledger';
 import { PaidHeadline } from './paid-headline';
-import { payBackCuts, payBackLine, payBackRefused, refundDueMinor, tillChangeMinor } from './till-change';
+import { copyChangeMinor, payBackCuts, payBackLine, payBackRefused, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimTake, releaseTake, useTakeInFlight } from './take-in-flight';
 import { readCompleteArm, refuseCancel, setCompleteArm, useCompleteArm } from './complete-arm';
 import { leaveTakenEntry, takeTakenEntry, useTakenEntry } from './taken-entry';
@@ -550,9 +550,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const changeNow = tillChangeMinor(order, planMethods);
   const payBackRefusal = payBackRefused(t, money, order, planMethods, () => sale.readerPaymentTaken());
   const owesNothing = !payBackRefusal && changeNow <= 0 && !cutsNow?.length && refundDueNow === 0;
-  // The order that finished this sale elsewhere has settled its money: no figure here may tell the till to hand it out again.
+  // The order that finished this sale elsewhere has settled the payments it holds: no figure here may tell the till to hand that money out again.
+  // Cash taken here that it does not hold is not settled, so its change still shows.
   const moneyOut = !sale.finishedElsewhere;
-  const refundDue = moneyOut ? refundDueNow : 0, cuts = moneyOut ? cutsNow : null, tillChange = moneyOut ? changeNow : 0, cannotPayBack = moneyOut ? payBackRefusal : null;
+  const refundDue = moneyOut ? refundDueNow : 0, cuts = moneyOut ? cutsNow : null, tillChange = moneyOut ? changeNow : copyChangeMinor(order, sale.heldElsewhere), cannotPayBack = moneyOut ? payBackRefusal : null;
 
   // Cash without change hands over what the sale takes, so no change is stored that the till never shows (#3173).
   const cashMinor = partPick || givesChange ? figures.appliedMinor : Math.min(figures.appliedMinor, dueNow + figures.roundingMinor);
@@ -735,13 +736,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </View>
       {/* #1955 Q2/Q3: paid, not yet completed: PaidHeadline makes the change (or Paid in full) the hero, as v2's paid screen
           headline, and lists a split's counted legs under it; never Paid in full while a pay-back or refund-due line shows:
-          money is still owed back. Neither when the pay-back is refused: the sale cannot finish as it stands. */}
+          money is still owed back. Neither when the pay-back is refused: the sale cannot finish as it stands. On a sale finished
+          elsewhere the change is the line below, never the headline. */}
       {cannotPayBack ? <Text testID="tender-pay-back-refused" role="alert" className="text-center text-destructive">{cannotPayBack}</Text>
-        : balance === 0 && (tillChange > 0 || owesNothing)
-        ? <PaidHeadline change={tillChange > 0 ? money(tillChange) : undefined}
+        : balance === 0 && ((moneyOut && tillChange > 0) || owesNothing)
+        ? <PaidHeadline change={moneyOut && tillChange > 0 ? money(tillChange) : undefined}
           tenders={order.payments.filter(countsTowardPaid).map((leg) => ({ key: leg.id, title: legTitle(methods, leg) ?? leg.methodId ?? leg.method, amount: money(leg.amountMinor) }))} /> : null}
       {order.paidMinor > 0 ? <Text testID="tender-paid" className="text-sm text-muted-foreground">{t('pos_checkout.paid_of_total', { paid: money(order.paidMinor), total: money(order.totalMinor) })}</Text> : null}
-      {balance > 0 && tillChange > 0 ? <Text testID="tender-change" className="text-lg font-semibold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
+      {(balance > 0 || !moneyOut) && tillChange > 0 ? <Text testID="tender-change" className="text-lg font-semibold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
       {cuts?.map((cut, index) => <Text key={cut.paymentId} testID={`tender-pay-back-${index}`} className="text-lg font-semibold text-foreground">{payBackLine(t, money, cut, order, planMethods)}</Text>)}
       {refundDue > 0 ? <Text testID="tender-refund-due" className="text-lg font-semibold text-foreground">{t('pos_checkout.refund_due', { amount: money(refundDue) })}</Text> : null}
     </View>

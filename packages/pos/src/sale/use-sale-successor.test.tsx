@@ -1928,4 +1928,28 @@ describe('a payment the copy took itself (part 2)', () => {
     await settle();
     expect(till.result.current).toMatchObject({ finishedElsewhere: OPEN, heldElsewhere: ids });
   });
+
+  it('CHG resume: two orders finished the sale and each holds one of the two cash payments: parked and resumed, the copy is cleared', async () => {
+    // paidCopy() settles before the second payment, so the two have different times.
+    const copy = await paidCopy([partCash]), { order, till, ids } = copy;
+    act(() => { ids.push(till.result.current.addTender({ method: 'cash', amountMinor: 30 })!); });
+    const taken = till.result.current.order.payments.slice(1);
+    expect(new Set(taken.map((leg) => leg.takenAt)).size).toBe(2);
+    await holdToo(copy, [ids[0]]);
+    const first = (await finished(order.id))[0].id;
+    let second!: string;
+    await act(async () => { second = await storeSuccessor(order.id); });
+    const doc = (await db.pos_orders.findOne(second).exec())!;
+    await act(async () => { await doc.incrementalModify((data) => { data.payments = [...data.payments, { ...data.payments[0], id: uuidv7(), method: 'cash', amountMinor: 30, takenAt: taken[1].takenAt }]; return data; }); });
+    await settle();
+    expect(till.result.current).toMatchObject({ finishedElsewhere: OPEN, heldElsewhere: ids });
+    const before = await finished(order.id);
+    expect(before.map((row) => row.id)).toEqual([first, second]);
+    await park(till);
+    expect(await draftIds()).toEqual([order.id]);
+    await resume(till, order.id, FINISHED);
+    expect(await draftIds()).toEqual([]);
+    expect(await finished(order.id)).toEqual(before);
+    expect(till.result.current.order).toMatchObject({ lineItems: [], payments: [] });
+  });
 });

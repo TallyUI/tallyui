@@ -12,6 +12,7 @@ import {
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
 import { Tender } from '../sale/tender';
+import { copyChangeMinor } from '../sale/till-change';
 import { useTender } from '../sale/use-tender';
 import { PaidBackToast } from '../shell/paid-back-toast';
 import { pricing } from './sale-harness';
@@ -151,8 +152,8 @@ it('C8: a toast mounted with an old event only shows the next sequence', () => {
   expect(toast()?.textContent).toContain(`Paid back ${money(2000)}.`);
 });
 
-/** A `total_mismatch` sale of 25.92 whose line now costs 23.10: no payment here can give the 2.82 back (#3215). */
-async function resumeCheaper(leg: { method?: 'cash'; methodId?: string; reader?: boolean }, methods: PaymentMethodDescriptor[], added?: Partial<Order['payments'][number]>) {
+/** A `total_mismatch` sale of 25.92 whose line now costs 23.10: no payment here can give the 2.82 back (#3215). `added`: payments taken on the copy. */
+async function resumeCheaper(leg: { method?: 'cash'; methodId?: string; reader?: boolean }, methods: PaymentMethodDescriptor[], added: Partial<Order['payments'][number]>[] = [], priceMinor = 2310) {
   const raw: RxDatabase = await createRxDatabase({ name: `cheaperui${Math.random().toString(36).slice(2)}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   await raw.addCollections({ pos_orders: posOrderCollection(), order_drafts: { schema: orderDraftSchema } });
@@ -165,14 +166,14 @@ async function resumeCheaper(leg: { method?: 'cash'; methodId?: string; reader?:
   builder.addPayment({ method: leg.method ?? 'external', methodId: leg.methodId, amountMinor: 2592, sessionId,
     ...(leg.reader ? { id: '0197a000-0000-7000-8000-000000000001', captureMode: 'server', paymentIntentId: 'intent' } : {}) });
   const row = finalizeOrder(builder.getSnapshot(), { capabilities, registerId });
-  await db.pos_orders.insert({ ...row, lines: [{ ...row.lines[0], unitPriceMinor: 2310, netMinor: 2310 }], sessionId,
+  await db.pos_orders.insert({ ...row, lines: [{ ...row.lines[0], unitPriceMinor: priceMinor, netMinor: priceMinor }], sessionId,
     syncStatus: 'rejected', error: { code: 'total_mismatch', message: 'x' } });
   const id = await reopenRefusedOrder(row.id, { orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, taxContext,
     variantGone: () => false, capabilities, paymentMethods: methods });
-  if (added) {
-    const draft: Order = JSON.parse((await db.order_drafts.findOne(id).exec())!.get('data')), payments = [...draft.payments, { ...draft.payments[0], id: uuidv7(), reopened: undefined, ...added }];
+  if (added.length) {
+    const draft: Order = JSON.parse((await db.order_drafts.findOne(id).exec())!.get('data')), payments = [...draft.payments, ...added.map((payment) => ({ ...draft.payments[0], id: uuidv7(), reopened: undefined, ...payment }))];
     const paidMinor = payments.reduce((sum, payment) => sum + payment.amountMinor, 0);
-    await writeOrderDraft(db.order_drafts, { ...draft, payments, paidMinor, balanceDueMinor: 0, changeDueMinor: paidMinor - draft.totalMinor });
+    await writeOrderDraft(db.order_drafts, { ...draft, payments, paidMinor, balanceDueMinor: Math.max(0, draft.totalMinor - paidMinor), changeDueMinor: Math.max(0, paidMinor - draft.totalMinor) });
   }
   const settings = { ...pricing, taxRatesPpm: { default: 0 } };
   render(<TaxProvider {...taxProviderProps(settings)}><Till database={db} methods={methods} /></TaxProvider>);
@@ -273,10 +274,11 @@ it.each([
 // FINISHED-ELSEWHERE-MONEY-OUT: another copy of the refused sale is stored as finished (S) and has settled its money. "OUT row N" is a row of
 // that spec's combination table; the rows about the hook's answers are in pos's use-sale-reopen-cheaper-discard.test.tsx.
 const orders = async () => (await db!.pos_orders.find().exec()).map((doc) => doc.toMutableJSON());
-/** Stores S. */
-const finishElsewhere = (id: string) => act(async () => {
+/** Stores S. `held`: the cash of the copy that S holds too, stored as finalize does: a new id, the same time. */
+const finishElsewhere = (id: string, held: Order['payments'] = []) => act(async () => {
   const { error: _error, ...row } = (await orders()).find((order) => order.id === id)!;
-  await db!.pos_orders.insert({ ...row, id: uuidv7(), commandId: uuidv7(), saleId: id, syncStatus: 'pending' });
+  await db!.pos_orders.insert({ ...row, id: uuidv7(), commandId: uuidv7(), saleId: id, syncStatus: 'pending',
+    payments: [...row.payments, ...held.map(({ amountMinor, takenAt }) => ({ ...row.payments[0], id: uuidv7(), method: 'cash' as const, amountMinor, takenAt }))] });
   await new Promise((resolve) => setTimeout(resolve, 20));
 });
 const wholeCard = () => [paymentMethodOf('cash'), bankCard({ partial: false })];
@@ -364,17 +366,83 @@ it('OUT row 12 the same without S: the ledger totals show the pay-back', async (
   expect(line('tender-ledger-pay-back-0')).toBe(`Return ${money(282)} in cash`);
 });
 
-it('OUT row 13 cheaper, with new cash that S does not hold: no money to hand out, and the cancel view lists the new cash', async () => {
+// FINISHED-ELSEWHERE-CHANGE: "CHG row N" is a row of that spec's table. The change of cash taken here that S does not hold is still owed.
+const noteCash = { method: 'cash' as const, amountMinor: 200, tenderedMinor: 500, changeMinor: 300, takenAt: '2026-12-05T10:00:00.000Z' };
+const laterCash = { ...noteCash, amountMinor: 100, changeMinor: 400, takenAt: '2026-12-05T10:01:00.000Z' };
+/** A copy with this new cash, its ledger in the cart. */
+const copyWith = (added: Partial<Order['payments'][number]>[], priceMinor?: number) => {
   ledgerInCart = true;
-  const id = await resumeCheaper({}, [paymentMethodOf('cash'), bankCard({})], { method: 'cash', amountMinor: 200, tenderedMinor: 500, changeMinor: 300, takenAt: '2026-12-05T10:00:00.000Z' });
-  expect(moneyOut()).toEqual(['tender-change', 'tender-pay-back-0', 'tender-ledger-change', 'tender-ledger-pay-back-0']);
-  await finishElsewhere(id);
-  expect(moneyOut()).toEqual([]);
+  return resumeCheaper({}, [paymentMethodOf('cash'), bankCard({})], added, priceMinor);
+};
+/** The pane and the ledger show this change, and nothing else to hand out; null: no change either. */
+function expectOnlyChange(minor: number | null) {
+  expect.soft(moneyOut()).toEqual(minor === null ? [] : ['tender-change', 'tender-ledger-change']);
+  expect.soft(line('tender-change')).toBe(minor === null ? null : `Change ${money(minor)}`);
+  expect.soft(line('tender-ledger-change')).toBe(minor === null ? null : `Change${money(minor)}`);
   expect(line('paid-headline')).toBeNull();
+}
+
+it('CHG row 1 cheaper, with new cash that S does not hold: its change and nothing else to hand out, and the cancel view lists the new cash', async () => {
+  const id = await copyWith([noteCash]);
+  await finishElsewhere(id);
+  expectOnlyChange(300);
   expect(alerts(SALE_FINISHED_ELSEWHERE_PAID)).toEqual(paneSays);
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back' })); });
   expect(screen.getByTestId('tender-cancel-view')).toBeTruthy();
   expect(screen.getAllByTestId(/^tender-cancel-leg-/).map((row) => row.getAttribute('data-testid'))).toEqual([`tender-cancel-leg-${till.order.payments[1].id}`]);
+});
+
+it('CHG row 2 the same cash, and S holds it too: nothing to hand out', async () => {
+  const id = await copyWith([noteCash]);
+  await finishElsewhere(id, [till.order.payments[1]]);
+  expect(till.heldElsewhere).toEqual([till.order.payments[1].id]);
+  expect(alerts(SALE_FINISHED_ELSEWHERE_OPEN)).toEqual(paneSays);
+  expectOnlyChange(null);
+});
+
+it('CHG row 3 the same cash without S: the change and the pay-back', async () => {
+  await copyWith([noteCash]);
+  expect(moneyOut()).toEqual(['tender-change', 'tender-pay-back-0', 'tender-ledger-change', 'tender-ledger-pay-back-0']);
+  expect(line('tender-ledger-change')).toBe(`Change${money(300)}`);
+});
+
+it('CHG row 4 cheaper, no new payment, S stored: nothing to hand out', async () => {
+  await finishElsewhere(await copyWith([]));
+  expect(alerts(SALE_FINISHED_ELSEWHERE_OPEN)).toEqual(paneSays);
+  expectOnlyChange(null);
+});
+
+it('CHG row 5 dearer, new cash for a part of it that S does not hold: its change, with an amount left', async () => {
+  const id = await copyWith([laterCash], 3000);
+  await finishElsewhere(id);
+  expect(till.order.balanceDueMinor).toBe(308);
+  expect(alerts(SALE_FINISHED_ELSEWHERE_PAID)).toEqual(paneSays);
+  expectOnlyChange(400);
+});
+
+it('CHG row 6 two new cash payments, and S holds the first only: the change of the second', async () => {
+  const id = await copyWith([noteCash, laterCash]);
+  await finishElsewhere(id, [till.order.payments[1]]);
+  expect(till.heldElsewhere).toEqual([till.order.payments[1].id]);
+  expectOnlyChange(400);
+});
+
+it('CHG row 7 row 1, then the cash is voided: no change', async () => {
+  await finishElsewhere(await copyWith([noteCash]));
+  giveBack();
+  expect(till.order.payments[1]).toMatchObject({ status: 'voided', changeMinor: 300 });
+  expect(alerts(SALE_FINISHED_ELSEWHERE_OPEN)).toEqual(paneSays);
+  expectOnlyChange(null);
+});
+
+it('CHG row 8 the change of the reopened payment itself is not shown', async () => {
+  await copyWith([noteCash]);
+  const [reopened, cash] = till.order.payments, order = { ...till.order, payments: [{ ...reopened, changeMinor: 700 }, cash] };
+  expect(reopened.reopened).toBe(true);
+  expect(copyChangeMinor(order, [])).toBe(300);
+  expect(copyChangeMinor(order, [cash.id])).toBe(0);
+  expect(copyChangeMinor(order, undefined)).toBe(300);
+  expect(copyChangeMinor({ ...order, payments: [{ ...cash, locked: true }] }, [])).toBe(0);
 });
 
 /** Rows 3 and 7 in the cart. */

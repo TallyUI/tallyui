@@ -14,7 +14,7 @@ import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
 import { legRecordedAt, RestartReleaseDialog } from './restart-release-dialog';
 import { shortTime } from './since-text';
-import { payBackCuts, payBackLine, payBackRefused, refundDueMinor, tillChangeMinor } from './till-change';
+import { copyChangeMinor, payBackCuts, payBackLine, payBackRefused, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
 import { cancelRefusals, setCompleteArm } from './complete-arm';
@@ -352,9 +352,9 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   </View>;
   if (!closing) return legs;
 
-  // As TenderPane: a sale finished elsewhere has no money to hand out here.
+  // As TenderPane: on a sale finished elsewhere, only the change of cash taken here that the finished order does not hold.
   const moneyOut = !sale.finishedElsewhere;
-  const tillChange = moneyOut ? tillChangeMinor(order, sale.paymentMethods) : 0, cuts = moneyOut ? payBackCuts(order, sale.paymentMethods) : null, refundDue = moneyOut ? refundDueMinor(order) : 0;
+  const tillChange = moneyOut ? tillChangeMinor(order, sale.paymentMethods) : copyChangeMinor(order, sale.heldElsewhere), cuts = moneyOut ? payBackCuts(order, sale.paymentMethods) : null, refundDue = moneyOut ? refundDueMinor(order) : 0;
   const row = (label: string, minor: number) => <View className="flex-row justify-between">
     <Text className="text-sm text-muted-foreground">{label}</Text><Text className="text-sm text-foreground">{money(minor)}</Text>
   </View>;
