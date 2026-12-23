@@ -393,7 +393,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // While that message is up, its two totals are left out as soon as the sale has another total than the one they name.
   const saleError = toldTotal && storedError === toldTotal.message && order.totalMinor !== toldTotal.totalMinor ? toldTotal.others : storedError;
   // #3222: the resumed sale's payments that hold its parked tax rates, with the last order they held; then, once the last of them ended, the message.
-  const parkedHold = useRef<{ legIds: readonly string[]; last: Order } | null>(null);
+  // `told`: the total last told while the coupons wait for a price, without its cash roundings.
+  const parkedHold = useRef<{ legIds: readonly string[]; last: Order; told?: number } | null>(null);
   const [holdEnded, setHoldEnded] = useState<{ message: string; totalMinor: number } | null>(null);
   const [warning, setWarning] = useState<SaleWarning | null>(null);
   const warningSeq = useRef(0);
@@ -620,10 +621,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function couponsUnpriced() { return !!(builderNow.current.getSnapshot().couponPricesStale || repricing.current); }
   function carriedCoupon() { return builderNow.current.getSnapshot().coupons?.some((coupon) => coupon.carried); }
   function holdsParked(sale: Order) { return sale.payments.some((p) => !!parkedHold.current?.legIds.includes(p.id) && (countsTowardPaid(p) || isInMotion(p))); }
-  /** An added item or a started payment takes the hold's message away, also one that still waits for the coupons. */
-  function clearHoldEnded() {
+  /** The sale's coupons still wait for a price, so its total may move again. */
+  function couponsUnsettled(sale: Order) { return !!sale.couponPricesStale && applied.current.size > 0; }
+  /** An added item or a started payment takes the hold's message away. The hold goes too, but a payment leaves it while the coupons are unsettled: their price is still to be told. */
+  function clearHoldEnded(by: 'item' | 'payment') {
     setHoldEnded(null);
-    if (!holdsParked(builderNow.current.getSnapshot())) parkedHold.current = null;
+    const sale = builderNow.current.getSnapshot();
+    if (!holdsParked(sale) && (by === 'item' || !couponsUnsettled(sale))) parkedHold.current = null;
   }
   function totalChanged(before: Order, now: Order) {
     const [from, to] = [before, now].map(({ totalMinor: amount }) => formatMoney({ amount, currency: now.currency }) ?? `${amount} ${now.currency}`);
@@ -687,13 +691,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const hold = parkedHold.current;
     if (!hold || hold.last.id !== order.id) return;
     if (holdsParked(order)) { hold.last = order; return; }
-    if (order.couponPricesStale && applied.current.size > 0 && stopped.current?.order !== order) return; // priced again first
-    parkedHold.current = null;
+    // Unsettled coupons: wait for a re-price that runs or will start by itself. When a live leg or a stop is in its way, tell
+    // the total of now and keep the hold, so the total they settle at is told against the same `last`.
+    if (!couponsUnsettled(order)) parkedHold.current = null;
+    else if (repricing.current || (!liveLeg() && stopped.current?.order !== order)) return;
     const goods = (sale: Order) => sale.totalMinor - remainderEntriesMinor(sale);
-    if (goods(hold.last) === goods(order) || hold.last.totalMinor === order.totalMinor) return;
-    setHoldEnded({ message: totalChanged(hold.last, order), totalMinor: order.totalMinor });
+    const told = goods(hold.last) === goods(order) || hold.last.totalMinor === order.totalMinor ? undefined : goods(order);
+    if (told === hold.told) return;
+    hold.told = told;
+    setHoldEnded(told === undefined ? null : { message: totalChanged(hold.last, order), totalMinor: order.totalMinor });
   }
-  // On every render, as the re-price above: a re-price that stops changes no order. Told once, since the hold is dropped first.
+  // On every render, as the re-price above: a re-price that stops changes no order. Each total is told once: the hold is dropped or remembers it.
   useEffect(() => { tellHoldEnded(); });
   useEffect(() => {
     const variantGone = opts.variantGone;
@@ -803,7 +811,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       ...(tender.methodId !== undefined ? { methodId: tender.methodId } : {}), ...(tender.status !== undefined ? { status: tender.status } : {}) } : { ...tender, ...takenAt };
     const builder = builderNow.current;
     const { units, ...payment } = kept;
-    clearHoldEnded();
+    clearHoldEnded('payment');
     const paymentId = builder.addPayment({ ...payment, ...(payment.captureMode === 'server' ? { id: uuidv7() } : {}), ...(units && Object.keys(units).length ? { units } : {}) }, rounding);
     if (dropped) {
       droppedReferences.current.add(paymentId);
@@ -1021,7 +1029,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (afterCloseChanged(current)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
     const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
-    clearHoldEnded();
+    clearHoldEnded('payment');
     if (current.afterClose) setTender(null); // its legs are all counted
     else if (heldMinor === 0) setTender(method === 'external' ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
@@ -1200,7 +1208,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (refused) { builder.removeItem(lineId); setError(refused); return refused; }
         if (pendingWarning === 'backorder') warn(entryLineName(entry, traits));
         setError(null);
-        clearHoldEnded();
+        clearHoldEnded('item');
         return { lineId };
       } catch (error) {
         if (!(error instanceof CartError)) throw error;

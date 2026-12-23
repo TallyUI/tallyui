@@ -515,6 +515,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
   describe('when the last payment that holds the parked rates ends (#3222)', () => {
     const NET20: Shop = { ...NET, ratePpm: 200000 };
     const cash5 = { method: 'cash', amountMinor: 500 } as const;
+    const nearest5 = { incrementMinor: 5, mode: 'nearest' } as const;
     const moved = told('€23.80', '€23.90');
     const card: Parked = { ...lineAndFee, leg: { ...pendingCard, amountMinor: 1880 } };
     const [cap] = catalogueEntries([{ id: 9, name: 'Cap', price: '5.00' }], traits, { currency: 'EUR' });
@@ -753,6 +754,228 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       act(() => { result.current.cancelTender(); });
       hideAndShow();
       expectTold(result, 2390, null);
+    });
+
+    describe('and a coupon that cannot be priced again yet (#3223 review)', () => {
+      const couponCard: Parked = { ...card, coupon: 'ordinary' };
+      const unpriced = told('€22.61', '€23.90'), priced = told('€22.61', '€22.71');
+      const offline = `${COUPONS_NEED_CONNECTION}. ${unpriced}`;
+      /** The store that prices the coupon: `off` while it cannot be reached, `minor` what the coupon is worth, `hold` a wait before it answers. */
+      function couponStore() {
+        const store = { off: false, minor: 100, hold: null as Promise<void> | null };
+        const price = vi.fn(async (_codes: readonly string[], { order }: { order: Order }) => {
+          await store.hold;
+          if (store.off) throw new Error('offline');
+          return { priced: new Map([['save', { couponId: 'c1', lines: [{ lineId: order.lineItems[0].id, amountMinor: store.minor }] }]]) };
+        });
+        return { store, price, options: { discountCodes: createStorePricedDiscountCodes({ price }) } satisfies Options };
+      }
+      const wait = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+      const cash = (result: Sale, amountMinor: number) => act(() => { expect(result.current.addTender({ method: 'cash', amountMinor })).not.toBeNull(); });
+      /** The parked card is declined while 2.00 of new cash stands: the coupon waits for that cash. */
+      async function declinedBesideCash(result: Sale) {
+        act(() => { result.current.startTender('cash'); });
+        cash(result, 200);
+        expect(result.current.error).toBeNull();
+        act(() => { expect(result.current.setTenderStatus(result.current.order.payments[0].id, 'failed')).toBe(true); });
+        expect(result.current.order.couponPricesStale).toBe(true);
+      }
+      /** The parked card is voided while the store cannot be reached. */
+      async function voidedOffline(result: Sale) {
+        endLeg(result);
+        await wait();
+        expect(result.current.order.couponPricesStale).toBe(true);
+      }
+
+      it('K1, K2, K3: told at once, gone with the next payment, and told again once the coupon is priced', async () => {
+        const { options, price } = couponStore();
+        const { result, rerender } = await held(couponCard, NET20, options);
+        await declinedBesideCash(result);
+        expectTold(result, 2390, unpriced);
+        cash(result, 2190);
+        for (let i = 0; i < 3; i++) { rerender(); await wait(); expectTold(result, 2390, null); }
+        expect(result.current.order.balanceDueMinor).toBe(0);
+        expect(price).not.toHaveBeenCalled();
+        endLeg(result, 2);
+        await wait();
+        expectTold(result, 2390, null);
+        endLeg(result, 1);
+        await wait();
+        expect(result.current.order.couponPricesStale).toBeUndefined();
+        expectTold(result, 2271, priced);
+      });
+
+      it('K2: the rest in cash with a cash rounding: only the rounding moved the total, so it does not come back', async () => {
+        const { options } = couponStore();
+        const { result } = await held({ ...couponCard, prices: [1001] }, NET20, { ...options, capabilities: { orderCreate: 12, coupons: true, cashRounding: true } });
+        await declinedBesideCash(result);
+        expectTold(result, 2391, told('€22.62', '€23.91'));
+        act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 2190, rounding: nearest5 })).not.toBeNull(); });
+        await wait();
+        expectTold(result, 2390, null);
+      });
+
+      it('K4: the new cash is voided: the total with the coupon priced takes the place of the first one', async () => {
+        const { options } = couponStore();
+        const { result } = await held(couponCard, NET20, options);
+        await declinedBesideCash(result);
+        expectTold(result, 2390, unpriced);
+        endLeg(result, 1);
+        await wait();
+        expectTold(result, 2271, priced);
+      });
+
+      it('K5, K6: a store that cannot be reached, a retry that fails and one that does not', async () => {
+        const { options, store, price } = couponStore();
+        store.off = true;
+        const { result } = await held(couponCard, NET20, options);
+        await voidedOffline(result);
+        expectTold(result, 2390, offline);
+        await act(async () => { expect(await result.current.repriceCoupons()).toBe(COUPONS_NEED_CONNECTION); });
+        await wait();
+        expectTold(result, 2390, offline);
+        expect(price).toHaveBeenCalledTimes(2);
+        store.off = false;
+        await act(async () => { expect(await result.current.repriceCoupons()).toBeNull(); });
+        await wait();
+        expectTold(result, 2271, priced);
+      });
+
+      it.each([
+        ['new cash stood in the way', declinedBesideCash, unpriced, async (result: Sale) => { endLeg(result, 1); }],
+        ['the store could not be reached', voidedOffline, offline, (result: Sale) => act(async () => { await result.current.repriceCoupons(); })],
+      ] as const)('K7: priced to the total it was parked with after %s: the first message goes and nothing is told', async (_row, start, first, settle) => {
+        const { options, store } = couponStore();
+        store.minor = 108;
+        store.off = start === voidedOffline;
+        const { result } = await held(couponCard, NET20, options);
+        await start(result);
+        expectTold(result, 2390, first);
+        store.off = false;
+        await settle(result);
+        await wait();
+        expect(result.current.order.couponPricesStale).toBeUndefined();
+        expectTold(result, 2261, null);
+        act(() => { result.current.removeCoupon('save'); });
+        expectTold(result, 2390, null); // the first message is gone, not only hidden while the total is another
+      });
+
+      it('K8: another parked sale of the same total opens without it', async () => {
+        const next = paid(NET20, { ...lineAndFee, leg: null, prices: [992] });
+        await writeOrderDraft(db.pos_drafts, next);
+        const { options, store, price } = couponStore();
+        let answer = () => {};
+        store.hold = new Promise<void>((resolve) => { answer = resolve; });
+        const { result } = await held(couponCard, NET20, options);
+        await declinedBesideCash(result);
+        expectTold(result, 2390, unpriced);
+        endLeg(result, 1); // the till opens no other sale while the new cash stands
+        act(() => { result.current.cancelTender(); });
+        await waitFor(() => expect(price).toHaveBeenCalledTimes(1));
+        expectTold(result, 2390, unpriced);
+        expect(await act(async () => result.current.switchSale(next.id))).toBeNull();
+        await act(async () => { answer(); });
+        await wait();
+        expect(result.current.order.id).toBe(next.id);
+        expectTold(result, 2390, null);
+      });
+
+      it('K8: the sale is cleared: nothing on the next one', async () => {
+        const { options, store } = couponStore();
+        store.off = true;
+        const { result } = await held(couponCard, NET20, options);
+        await voidedOffline(result);
+        expectTold(result, 2390, offline);
+        act(() => { result.current.newSale(); });
+        act(() => { result.current.add(cap, traits); });
+        await wait();
+        expectTold(result, 600, null);
+      });
+
+      it('K11: an item added after the first message ends it: the later price is not told as the parked move', async () => {
+        const { options, store } = couponStore();
+        store.off = true;
+        const { result } = await held(couponCard, NET20, options);
+        await voidedOffline(result);
+        expectTold(result, 2390, offline);
+        store.off = false;
+        act(() => { result.current.add(cap, traits); });
+        await wait();
+        expect(result.current.order.couponPricesStale).toBeUndefined();
+        expectTold(result, 2871, null);
+      });
+
+      it('new cash taken while the store prices the coupon: nothing until it answers, then its total', async () => {
+        const { options, store } = couponStore();
+        let answer = () => {};
+        store.hold = new Promise<void>((resolve) => { answer = resolve; });
+        const { result } = await held(couponCard, NET20, options);
+        act(() => { result.current.startTender('cash'); });
+        endLeg(result);
+        cash(result, 200);
+        await wait();
+        expectTold(result, 2390, null);
+        await act(async () => { answer(); });
+        await wait();
+        expectTold(result, 2271, priced);
+      });
+
+      it.each([
+        ['K1', declinedBesideCash, unpriced, async (result: Sale) => { endLeg(result, 1); }],
+        ['K5', voidedOffline, offline, (result: Sale) => act(async () => { await result.current.repriceCoupons(); })],
+      ] as const)('K12: %s in StrictMode, on a screen hidden and shown again: the same texts, and no render of its own', async (_row, start, first, settle) => {
+        const { options, store } = couponStore();
+        store.off = start === voidedOffline;
+        const builder = build(NET, couponCard), settings = settingsOf(NET20), result = {} as Sale;
+        const { id } = builder.getSnapshot();
+        await writeOrderDraft(db.pos_drafts, builder.getSnapshot(), builder.getCashRoundingParts());
+        let renders = 0;
+        function Screen() {
+          renders++;
+          result.current = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12, coupons: true }, drafts: db.pos_drafts, autosave: false, ...options });
+          return null;
+        }
+        const tree = (mode: 'visible' | 'hidden') => <StrictMode><TaxProvider {...taxProviderProps(settings)}><Activity mode={mode}><Screen /></Activity></TaxProvider></StrictMode>;
+        const { rerender } = render(tree('visible'));
+        async function expectStill(totalMinor: number, error: string | null) {
+          rerender(tree('hidden')); rerender(tree('visible'));
+          await wait();
+          expectTold(result, totalMinor, error);
+          const before = renders;
+          await wait();
+          expect(renders).toBe(before);
+        }
+        expect(await resume(result, id)).toBeNull();
+        await start(result);
+        await expectStill(2390, first);
+        store.off = false;
+        await settle(result);
+        await wait();
+        await expectStill(2271, priced);
+        expect(renders).toBeLessThan(80);
+      });
+    });
+
+    it('K9: a cash rounding added during the hold is in the total before', async () => {
+      const { result } = await held({ prices: [1001], fee: true, leg: cash5 }, NET20, { capabilities: { orderCreate: 12, cashRounding: true } });
+      expectTold(result, 2381, null);
+      act(() => { result.current.startTender('cash'); });
+      act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 1880, rounding: nearest5 })).not.toBeNull(); });
+      expectTold(result, 2380, null);
+      endLeg(result);
+      expectTold(result, 2391, told('€23.80', '€23.91'));
+    });
+
+    it('K10: the total fell to what new cash already covers: no payment clears the message, and the receipt does not show it', async () => {
+      const { result } = await held({ ...lineAndFee, leg: { ...pendingCard, amountMinor: 90 } }, { ...NET, ratePpm: 100000 });
+      act(() => { result.current.startTender('cash'); });
+      act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 2290 })).not.toBeNull(); });
+      act(() => { expect(result.current.setTenderStatus(result.current.order.payments[0].id, 'failed')).toBe(true); });
+      expectTold(result, 2290, told('€23.80', '€22.90'));
+      expect(result.current.order.balanceDueMinor).toBe(0);
+      await act(async () => { await result.current.complete(); });
+      expect(result.current.stage.kind).toBe('receipt');
+      expect(result.current.error).toBeNull();
     });
   });
 });
