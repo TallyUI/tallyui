@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RxCollection } from 'rxdb';
 import type { CustomerAddress, CustomerTaxId, PaymentRounding, ProductTraits, ServerCapabilities, StockLevel, StoreSettings, woocommerceTax } from '@tallyui/core';
-import { defaultPaymentMethods, ORDER_META_KEY_MAX, ORDER_META_MAX, resolvePrice, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
+import { defaultPaymentMethods, ORDER_META_KEY_MAX, ORDER_META_MAX, resolvePrice, useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { capturedMinor, countsTowardPaid, inMotionMinor, isInMotion, legCaptureMode, legStatus, takenLeg, tillCanVoidLeg } from '../tender/payment-legs';
 import { heldUnitsByLine, unpaidUnitsByLine } from '../tender/split-units';
 import { createOrderBuilder, writeOrderDraft, restoreOrderDraft, type ChargeInput, type ChargeLine, type LineItem, type OrderBuilder, type CustomerSummary, type Discount, type Order, type SentOrder } from '../order';
@@ -10,7 +10,7 @@ import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
-import { demoteLiveDraft, discardedRecord, draftKeeps, liveRecord, paidDraftMoved, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, sessionTakenLegs, type RestartLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, draftKeeps, liveRecord, paidDraftMoved, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -105,6 +105,10 @@ export const SALE_PARTLY_PAID = 'This sale is partly paid. Take the rest of the 
 export const SALE_CARD_IN_PROGRESS = 'A card payment is still in progress. Finish or cancel it before starting a new sale.';
 export const SALE_IN_TENDER = 'Finish or cancel the payment before switching sales';
 export { PARKED_SALE_SETTINGS_CHANGED };
+/** #3203: `resume` says this of a sale that holds only the store's payments and opens at another total; both amounts as the screen writes them. */
+export function parkedTotalChanged(from: string, to: string): string {
+  return `The total of this sale was ${from} when it was parked. It is now ${to}.`;
+}
 /**
  * Line and total changes refuse with this while a till leg is live, as v2's resolveStage stills the cart (tally-woo 11c).
  * "Cancel the payment" names the leg's button, `pos_checkout.cancel_payment` ("Cancel payment") in packages/components.
@@ -333,6 +337,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   taxContextFor?: (input: SaleTaxInput) => SaleTaxContext;
 }) {
   const taxContext = useTax();
+  const formatMoney = useFormatMoney();
   // The store's context and the settings the sale started with, for the idle reset; the sale's own context is `taxNow`.
   const madeWith = useRef({ taxContext, currency: settings.currency, taxContextFor: opts.taxContextFor });
   function contextFor(customer: SaleTaxInput): SaleTax {
@@ -2281,6 +2286,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           saleLogger.error('a parked sale that holds a payment has other figures under the settings of today',
             { draftId, parkedTotalMinor: saved.totalMinor, parkedTaxMinor: saved.taxMinor, totalMinor: today.totalMinor, taxMinor: today.taxMinor });
           return PARKED_SALE_SETTINGS_CHANGED;
+        }
+        if (storePaidTotalMoved(saved, today)) {
+          const [from, to] = [saved, today].map(({ totalMinor: amount }) => formatMoney({ amount, currency: today.currency }) ?? `${amount} ${today.currency}`);
+          messages.push(parkedTotalChanged(from, to));
         }
         resetSale(null, builder, restoredTax);
         if (builderNow.current === builder) {

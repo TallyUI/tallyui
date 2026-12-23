@@ -19,6 +19,12 @@ export interface OrderManager {
   parkedOrders$: Observable<ParkedOrderSummary[]>;
   newOrder(): OrderBuilder;
   parkCurrentOrder(): Promise<string>;
+  /**
+   * Makes a parked sale the active order and removes its draft. Rejects with `PARKED_SALE_SETTINGS_CHANGED`, the draft kept, when its figures
+   * do not add up today, or when it holds a payment taken at the till and its total or tax would move.
+   * A sale that holds only the store's own (locked) payments opens at today's figures, so its total can be another than the parked one.
+   * Nothing here says so: compare with the `totalMinor` of its `ParkedOrderSummary`, read before the call.
+   */
   resumeOrder(orderId: string): Promise<OrderBuilder>;
   deleteParkedOrder(orderId: string): Promise<void>;
 }

@@ -63,7 +63,7 @@ export interface ParkedDiscardApproval { sessionId: string; approvedBy: string; 
 export interface ParkedDiscardRecord extends ParkedDiscardApproval { at: string }
 export const PARKED_DISCARD_NEEDS_APPROVAL = 'This parked sale holds a payment. Discarding it needs a manager approval, and it stays on the register report.';
 export const PARKED_SALE_DISCARDED = 'That parked sale was discarded';
-/** #3202, #3203: a resume's refusal of a draft whose figures do not add up under today's settings, or that holds money and would open at another total or tax; the draft stays parked, unchanged. */
+/** #3202, #3203: a resume's refusal of a draft whose figures do not add up under today's settings, or that holds till money (`isLiveLeg`) and would open at another total or tax; the draft stays parked, unchanged. */
 export const PARKED_SALE_SETTINGS_CHANGED = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked.";
 
 /** U3 (b): the autosave record on a live sale's draft, a top-level `live` key of its `data` JSON (as T10's `parkedBy`). */
@@ -250,9 +250,12 @@ export function draftKeeps(source: Order): { keepTaxRates: boolean; keepCoupons:
   return { keepTaxRates: payments.some(holdsMoney), keepCoupons };
 }
 
-/** #3203: the parked sale holds money, and `order`, rebuilt from it, has another total or tax than the parked record. */
-export const paidDraftMoved = (saved: Order, order: Order) => (saved.payments ?? []).some(holdsMoney)
+/** #3203: the parked sale holds till money, and `order`, rebuilt from it, has another total or tax than the parked record. */
+export const paidDraftMoved = (saved: Order, order: Order) => (saved.payments ?? []).some(isLiveLeg)
   && (order.totalMinor !== saved.totalMinor || order.taxMinor !== saved.taxMinor);
+/** #3203: every payment the parked sale holds is the store's (locked), and `order`, rebuilt from it, has another total: it opens, and the cashier is told. */
+export const storePaidTotalMoved = ({ payments = [], totalMinor }: Order, order: Order) => payments.some(holdsMoney) && !payments.some(isLiveLeg)
+  && order.totalMinor !== totalMinor;
 
 function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: Parameters<typeof restoreOrderDraft>[1]): OrderBuilder {
   if (saved.taxExempt) {

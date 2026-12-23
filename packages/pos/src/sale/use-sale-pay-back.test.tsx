@@ -578,7 +578,7 @@ it('U22: coupons take precedence on an after-close carry; without them it is sti
   expectRefused(first.result, REOPEN_COUPON_LINES);
   first.unmount();
   const { coupons: _stripped, ...stripped } = saved;
-  await writeOrderDraft(db.order_drafts, stripped);
+  await writeOrderDraft(db.order_drafts, { ...stripped, totalMinor: 100 });
   expectRefused((await resume(row.id)).result, SALE_HAS_PAYMENT);
 });
 

@@ -124,8 +124,8 @@ describe('OrderManager', () => {
     expect(resumed.lineItems[0].taxLines[0].ratePpm).toBe(100000);
   });
 
-  /** Parks a paid sale of 10.00 with a fee of 10.00 while prices are without tax. */
-  async function parkPaid(coupon = false) {
+  /** Parks a paid sale of 10.00 with a fee of 10.00 while prices are without tax; `lockedMinor` of it, when given, was paid in the store. */
+  async function parkPaid(coupon = false, lockedMinor = 0) {
     const at = (pricesIncludeTax: boolean): TaxContext => ({ pricesIncludeTax, getTaxRatePpm: () => 190000 });
     const parking = createOrderManager({ currency: 'EUR', taxContext: at(false), draftsCollection: db.pos_drafts });
     const builder = await firstValueFrom(parking.activeOrder$);
@@ -133,7 +133,9 @@ describe('OrderManager', () => {
     builder.addFee({ name: 'Bag', amountMinor: 1000, taxStatus: 'taxable' });
     if (coupon) builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
       priced: new Map([['save', { couponId: 'c1', lines: [{ lineId, amountMinor: 100 }] }]]) });
-    builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+    if (lockedMinor) builder.addPayment({ method: 'external', reference: 'Cash', storePaymentId: 's1', locked: true, amountMinor: lockedMinor });
+    const { balanceDueMinor } = builder.getSnapshot();
+    if (balanceDueMinor > 0) builder.addPayment({ method: 'cash', amountMinor: balanceDueMinor });
     const parked = builder.getSnapshot();
     await parking.parkCurrentOrder();
     return { at, parked };
@@ -156,6 +158,27 @@ describe('OrderManager', () => {
     const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
     await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED);
     expect(await db.pos_drafts.findOne(parked.id).exec()).not.toBeNull();
+  });
+
+  it('L19: resumeOrder opens a sale only the store took money for at the total of today; its summary has the parked total (#3203)', async () => {
+    const { at, parked } = await parkPaid(false, 2380);
+    expect(parked.payments).toMatchObject([{ locked: true, amountMinor: 2380 }]);
+    const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
+    expect(await firstValueFrom(mgr.parkedOrders$)).toMatchObject([{ id: parked.id, totalMinor: 2380 }]);
+    const resumed = await mgr.resumeOrder(parked.id);
+    expect(resumed.getSnapshot()).toMatchObject({ id: parked.id, totalMinor: 2190, taxMinor: 350, paidMinor: 2380 });
+    expect(resumed.getSnapshot().payments).toEqual(parked.payments);
+    expect(await firstValueFrom(mgr.activeOrder$)).toBe(resumed);
+    expect(await db.pos_drafts.findOne(parked.id).exec()).toBeNull();
+  });
+
+  it('L19: resumeOrder rejects it once a till payment is beside the locked one, the draft kept (#3203)', async () => {
+    const { at, parked } = await parkPaid(false, 500);
+    expect(parked.payments).toMatchObject([{ locked: true, amountMinor: 500 }, { method: 'cash', amountMinor: 1880 }]);
+    const before = (await db.pos_drafts.findOne(parked.id).exec()).toJSON();
+    const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
+    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED);
+    expect((await db.pos_drafts.findOne(parked.id).exec()).toJSON()).toEqual(before);
   });
 
   it('T24: resumeOrder keeps the coupon and the figures of a paid sale under the settings it was parked under (#3203)', async () => {

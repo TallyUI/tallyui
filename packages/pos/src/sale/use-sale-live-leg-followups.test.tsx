@@ -16,7 +16,7 @@ import { createTaxContext, TaxProvider } from '../tax';
 import { initTenderState } from '../tender';
 import { catalogueEntries } from './catalogue';
 import { createStorePricedDiscountCodes, type StorePricedDiscountCodesOptions } from './store-priced-discount-codes';
-import { COUPONS_REPRICING, NOTHING_DUE, PARKED_SALE_SETTINGS_CHANGED, PAYMENT_TAKEN, SALE_FINISHED, SALE_HAS_PAYMENT, SALE_PARTLY_PAID, SALE_CARD_IN_PROGRESS, useSale } from './use-sale';
+import { COUPONS_REPRICING, NOTHING_DUE, PAYMENT_TAKEN, SALE_FINISHED, SALE_HAS_PAYMENT, SALE_PARTLY_PAID, SALE_CARD_IN_PROGRESS, useSale } from './use-sale';
 
 const entries = catalogueEntries([
   { id: 10, name: 'Shirt', price: '10.00', categories: [{ id: 7, name: 'Clothes' }] },
@@ -329,11 +329,13 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
       payments: [{ id: 'p1', method: 'external', amountMinor: 500, reference: 'Cash', storePaymentId: 'p1', locked: true }] });
     shop.perUnit.a = 300;
     const calls = shop.price.mock.calls.length;
-    // #3203: the locked payment is money too, so the new coupon price moves the total and the sale stays parked.
-    await act(async () => { expect(await result.current.resume(sale.id)).toBe(PARKED_SALE_SETTINGS_CHANGED); });
+    await act(async () => { expect(await result.current.resume(sale.id)).toBeNull(); });
     await settle();
     expect(shop.price).toHaveBeenCalledTimes(calls + 1);
-    expect(amounts(result)).toBeUndefined();
+    expect(amounts(result)).toEqual([['a', 300]]);
+    // L13 (#3203): the store's own payment does not hold the total; the cashier is told that it moved.
+    expect(result.current.order.totalMinor).toBe(REPRICED_TOTAL);
+    expect(result.current.error).toBe('The total of this sale was £10.80 when it was parked. It is now £8.40.');
   });
 
   it('T10: with no discount codes at resume the kept coupons stay; after the void they are removed as unsupported', async () => {

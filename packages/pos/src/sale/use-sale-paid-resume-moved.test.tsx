@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import type { StoreSettings, TaxRounding } from '@tallyui/core';
+import { formatMoney, MoneyFormatProvider, type StoreSettings, type TaxRounding } from '@tallyui/core';
 import type { LogEntry } from '../logging';
 import { couponPricingBasis, createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order, type Payment } from '../order';
 import type { CashRoundingPart } from '../order/types';
@@ -12,9 +12,11 @@ import { posOrderCollection } from '../pos-order';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { PARKED_SALE_SETTINGS_CHANGED, saleLogger, useSale } from './use-sale';
+import { COUPONS_UNSUPPORTED } from './discount-codes';
+import { PARKED_SALE_SETTINGS_CHANGED, saleLogger, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
 
-// #3203 item 2: a parked sale that holds money opens at the total and tax it was parked with, or not at all.
+// #3203 item 2: a parked sale that holds till money opens at the total and tax it was parked with, or not at all.
+// One that holds only the store's (locked) payments opens at today's, and the cashier is told when the total moved.
 interface Shop { inclusive: boolean; woo?: boolean; ratePpm?: number; rounding?: TaxRounding }
 const settingsOf = ({ inclusive, woo, ratePpm = 190000, rounding }: Shop): StoreSettings => ({ currency: 'EUR', pricesIncludeTax: inclusive, taxRatesPpm: { default: ratePpm },
   ...(rounding ? { taxRounding: rounding } : {}),
@@ -31,10 +33,13 @@ type Leg = Omit<Payment, 'id' | 'amountMinor'> & { amountMinor?: number };
 interface Parked {
   prices?: number[]; untaxedLine?: boolean; fee?: boolean; shipping?: boolean; coupon?: 'ordinary' | 'carried'; exempt?: boolean;
   /** Cash for the whole total unless given; null parks the sale with no payment. */
-  leg?: Leg | null; rounding?: Pick<CashRoundingPart, 'kind' | 'minor'>; storeOrder?: Order['storeOrder'];
+  leg?: Leg | null;
+  /** A second payment, after `leg`. */
+  also?: Leg & { amountMinor: number };
+  rounding?: Pick<CashRoundingPart, 'kind' | 'minor'>; storeOrder?: Order['storeOrder'];
 }
 /** A sale of 10.00 with, as asked, a fee and shipping of 10.00 and a store-priced coupon worth 1.00, as it is parked in `shop`. */
-function build(shop: Shop, { prices = [1000], untaxedLine, fee, shipping, coupon, exempt, leg = { method: 'cash' }, rounding, storeOrder }: Parked = {}) {
+function build(shop: Shop, { prices = [1000], untaxedLine, fee, shipping, coupon, exempt, leg = { method: 'cash' }, also, rounding, storeOrder }: Parked = {}) {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(settingsOf(shop))), ...(storeOrder ? { storeOrder } : {}) });
   const [lineId] = prices.map((amount, index) => builder.addLine({ productId: `p${index}`, variantId: `v${index}`, name: 'Shirt',
     ...(untaxedLine ? { taxStatus: 'none' as const } : {}), unitPrice: { amount, currency: 'EUR' } }));
@@ -44,6 +49,7 @@ function build(shop: Shop, { prices = [1000], untaxedLine, fee, shipping, coupon
     priced: new Map([['save', { couponId: 'c1', lines: [{ lineId, amountMinor: 100 }] }]]) });
   if (exempt) builder.setTaxExempt(true);
   if (leg) builder.addPayment({ ...leg, amountMinor: leg.amountMinor ?? builder.getSnapshot().totalMinor + (rounding?.minor ?? 0), takenAt: at }, rounding);
+  if (also) builder.addPayment({ ...also, takenAt: at });
   return builder;
 }
 const paid = (shop: Shop, sale?: Parked): Order => build(shop, sale).getSnapshot();
@@ -51,6 +57,11 @@ const figures = ({ subtotalMinor, discountMinor, taxMinor, totalMinor, paidMinor
   ({ subtotalMinor, discountMinor, taxMinor, totalMinor, paidMinor, balanceDueMinor, changeDueMinor });
 /** T8's sale: no coupon, a line and a fee, 23.80 in all with prices without tax and 21.90 once the fee's price includes it. */
 const lineAndFee: Parked = { fee: true };
+const lockedLeg = { method: 'external', reference: 'Cash', storePaymentId: 'p1', locked: true } as const;
+/** T8's sale as a reopened store order, paid in full in the store. */
+const lockedOnly: Parked = { ...lineAndFee, storeOrder: { id: '41', revision: `sha256:${'e'.repeat(64)}` }, leg: lockedLeg };
+const perLine: TaxRounding = { granularity: 'per_line_items', mode: 'half_away_from_zero' };
+const told = (from: string, to: string) => `The total of this sale was ${from} when it was parked. It is now ${to}.`;
 
 describe('useSale resume of a parked sale that holds money and whose total or tax would move (#3203)', () => {
   let db: RxDatabase;
@@ -68,11 +79,11 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     await db.remove();
   });
 
-  function renderSale(shop: Shop, options: Options = {}) {
+  function renderSale(shop: Shop, options: Options = {}, locale?: string) {
     const settings = settingsOf(shop);
     return renderHook(() => useSale(settings, { registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12, coupons: true },
       drafts: db.pos_drafts, onSaleCompleted: async (sold: unknown) => { await db.pos_orders.insert(sold); }, ...options }),
-    { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(settings)}>{children}</TaxProvider> });
+    { wrapper: ({ children }: { children: ReactNode }) => <MoneyFormatProvider locale={locale}><TaxProvider {...taxProviderProps(settings)}>{children}</TaxProvider></MoneyFormatProvider> });
   }
   const stored = async (id: string) => (await db.pos_drafts.findOne(id).exec())?.toJSON();
   const resume = (result: Sale, id: string) => act(async () => result.current.resume(id));
@@ -281,5 +292,118 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     const cartId = result.current.order.id;
     await expectRefused(result, order, before, await resume(result, order.id), [2190, 350]);
     expect(result.current.order).toMatchObject({ id: cartId, customer: { id: 'customer-2', name: 'Ada' } });
+  });
+
+  describe('when every payment that counts is the store\'s (locked)', () => {
+    /** The sale opened at `today`'s [total, tax] with its payments as parked, and its draft is gone. */
+    async function expectMovedOpen(result: Sale, order: Order, [totalMinor, taxMinor]: readonly [number, number]) {
+      expect(result.current.order).toMatchObject({ id: order.id, totalMinor, taxMinor });
+      expect(result.current.order.payments).toEqual(order.payments);
+      expect(await stored(order.id)).toBeUndefined();
+      expect(errors).toEqual([]);
+    }
+    /** Parks `sale` in `from` and resumes it in `to`: it opens, its [total, tax] of `parked` now `today`. */
+    async function openedRow(from: Shop, to: Shop, sale: Parked, parked: readonly [number, number], today: readonly [number, number], locale?: string) {
+      const order = paid(from, sale);
+      expect([order.totalMinor, order.taxMinor]).toEqual(parked);
+      await writeOrderDraft(db.pos_drafts, order);
+      const { result } = renderSale(to, {}, locale);
+      expect(await resume(result, order.id)).toBeNull();
+      await expectMovedOpen(result, order, today);
+      return result;
+    }
+
+    it('L1: paid in full and the total goes down: opens at the figures of today and says so', async () => {
+      const result = await openedRow(NET, GROSS, lockedOnly, [2380, 380], [2190, 350]);
+      expect(result.current.order).toMatchObject({ paidMinor: 2380, payments: [{ locked: true, amountMinor: 2380 }] });
+      expect(result.current.error).toBe(told('€23.80', '€21.90'));
+    });
+
+    it('L2: paid in full and the total goes up: opens with the difference to pay and says so', async () => {
+      const result = await openedRow(GROSS, NET, lockedOnly, [2000, 319], [2190, 350]);
+      expect(result.current.order).toMatchObject({ paidMinor: 2000, balanceDueMinor: 190 });
+      expect(result.current.error).toBe(told('€20.00', '€21.90'));
+    });
+
+    it('L3: only the tax moves: opens and says nothing', async () => {
+      const result = await openedRow(GROSS, { ...GROSS, rounding: perLine }, { ...lockedOnly, fee: false, prices: [10, 10, 10] }, [30, 5], [30, 6]);
+      expect(result.current.error).toBeNull();
+    });
+
+    it.each([
+      ['L8: a captured', { method: 'cash', amountMinor: 1880 }],
+      ['L9: a pending', { ...pendingCard, amountMinor: 1880 }],
+      ['L10: an authorized', { ...pendingCard, status: 'authorized', amountMinor: 1880 }],
+    ] as const)('%s till payment beside the locked one: refused', async (_row, also) => {
+      const { order } = await refusedRow(NET, GROSS, { ...lockedOnly, leg: { ...lockedLeg, amountMinor: 500 }, also }, [2380, 380], [2190, 350]);
+      expect(order.payments).toMatchObject([{ locked: true, amountMinor: 500 }, { amountMinor: 1880 }]);
+    });
+
+    it('L11: a captured till payment beside the locked one and only the tax moves: refused', async () => {
+      // Three lines of 10.00 with tax included: 4.79 tax on the order, 1.60 on each line.
+      await refusedRow(GROSS, { ...GROSS, rounding: perLine }, { ...lockedOnly, fee: false, prices: [1000, 1000, 1000],
+        leg: { ...lockedLeg, amountMinor: 500 }, also: { method: 'cash', amountMinor: 2500 } }, [3000, 479], [3000, 480]);
+    });
+
+    it.each(['voided', 'failed'] as const)('L12: a %s till payment beside the locked one does not hold the total', async (status) => {
+      const result = await openedRow(NET, GROSS, { ...lockedOnly, also: { method: 'cash', status, amountMinor: 2380 } }, [2380, 380], [2190, 350]);
+      expect(result.current.order).toMatchObject({ paidMinor: 2380, payments: [{ locked: true }, { status }] });
+      expect(result.current.error).toBe(told('€23.80', '€21.90'));
+    });
+
+    it('a voided locked payment and no other counts for nothing: opens and says nothing', async () => {
+      const result = await openedRow(NET, GROSS, { ...lockedOnly, leg: { ...lockedLeg, status: 'voided' } }, [2380, 380], [2190, 350]);
+      expect(result.current.error).toBeNull();
+    });
+
+    it('L14: a coupon refused on resume is told first, the total last', async () => {
+      const result = await openedRow(NET, NET, { ...lockedOnly, coupon: 'ordinary' }, [2261, 361], [2380, 380]);
+      expect(result.current.order).not.toHaveProperty('coupons');
+      expect(result.current.error).toBe(`Coupon save was removed: ${COUPONS_UNSUPPORTED}. ${told('€22.61', '€23.80')}`);
+    });
+
+    it('L15: an exemption no longer offered is told first, the total last', async () => {
+      const result = await openedRow(NET, NET, { ...lockedOnly, exempt: true }, [2000, 0], [2380, 380]);
+      expect(result.current.order).not.toHaveProperty('taxExempt');
+      expect(result.current.error).toBe(`${TAX_EXEMPT_REMOVED} ${told('€20.00', '€23.80')}`);
+    });
+
+    it('L16: through switchSale the sentence is still there once it has answered', async () => {
+      const order = paid(NET, lockedOnly), other = paid(GROSS, { prices: [500], leg: null });
+      await writeOrderDraft(db.pos_drafts, order);
+      await writeOrderDraft(db.pos_drafts, other);
+      const { result } = renderSale(GROSS);
+      expect(await resume(result, other.id)).toBeNull();
+      expect(await act(async () => result.current.switchSale(order.id))).toBeNull();
+      await expectMovedOpen(result, order, [2190, 350]);
+      expect(await stored(other.id)).toBeDefined();
+      expect(result.current.switching).toBe(false);
+      expect(result.current.error).toBe(told('€23.80', '€21.90'));
+    });
+
+    it('L17: as the newest live record at start-up it is the live sale, the sentence still there after the scan', async () => {
+      const order = paid(NET, lockedOnly), older = paid(GROSS, { prices: [500], leg: null });
+      const live = { sessionId: 's1', registerId: 'register-1' };
+      await writeOrderDraft(db.pos_drafts, order, undefined, { live: { ...live, at } });
+      await writeOrderDraft(db.pos_drafts, older, undefined, { live: { ...live, at: '2026-12-23T09:00:00.000Z' } });
+      const { result } = renderSale(GROSS, { orders: db.pos_orders, session: { id: 's1', sessions: {} as RegisterSessionCollection } });
+      // The scan demotes the older record after it has opened the newest one.
+      await waitFor(() => expect(result.current.demoted).toMatchObject([{ id: older.id }]));
+      expect(result.current.restored).not.toBeNull();
+      expect(result.current.order).toMatchObject({ id: order.id, totalMinor: 2190, taxMinor: 350, payments: [{ locked: true, amountMinor: 2380 }] });
+      expect(errors).toEqual([]);
+      expect(result.current.error).toBe(told('€23.80', '€21.90'));
+    });
+
+    it('L18: the amounts are written in the money format of the screen', async () => {
+      const result = await openedRow(NET, GROSS, lockedOnly, [2380, 380], [2190, 350], 'de-DE');
+      const [from, to] = [2380, 2190].map((amount) => formatMoney({ amount, currency: 'EUR' }, 'de-DE')!);
+      expect(from).toMatch(/^23,80\s€$/);
+      expect(result.current.error).toBe(told(from, to));
+    });
+  });
+
+  it('L7: an authorized card payment and no other: refused', async () => {
+    await refusedRow(NET, GROSS, { ...lineAndFee, leg: { ...pendingCard, status: 'authorized' } }, [2380, 380], [2190, 350]);
   });
 });
