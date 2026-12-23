@@ -108,7 +108,8 @@ export interface OrderOutboxOptions {
 
 export interface OrderOutbox {
   /** Sends pending orders until empty or retrying. Concurrent calls share one run; a call that comes while a run is
-   * writing its last results starts one more and waits for it. */
+   * writing its last results starts one more and waits for it. Do not await it inside `pushedSettled`: it would wait
+   * for its own run. Do not call it on every parked state: that sends without a pause. */
   flush(): Promise<void>;
   /** Requeues rejected orders (SAME_COMMAND_CODES keep their commandId and clear the attention mark; others get a new id),
    * or clears a pending update's unsendable mark, then flushes.
@@ -337,6 +338,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     }
     let pushedRetry: string | undefined;
     while (!stopped) try {
+      // Cleared before this pass reads anything: a change after a read needs another pass.
+      insertedDuringRun = false;
       let pushed: readonly string[] = [];
       if (orderPay) {
         try { pushed = await orderPay.pushedRecordIds(); }
@@ -357,7 +360,6 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       ] } : {};
       if (!restored) await restore();
       await updateState({ sending: true, nextAttemptAt: undefined });
-      insertedDuringRun = false;
       if (orderPay && pushed.length) {
         const id = { $in: [...pushed] };
         const pending = await readFresh(collection, { selector: { id, syncStatus: 'pending' }, sort: [{ createdAt: 'asc' }] });
@@ -479,7 +481,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           canSendInserts = true;
           return;
         }
-        if (stopped || !isolated.size) { stoppedDuringRun = stopped; return; }
+        if (stopped || !isolated.size) { stoppedDuringRun ||= stopped; return; }
         if (insertedDuringRun) continue;
         const next = [...isolated.values()].sort((a, b) => a.nextAt - b.nextAt)[0];
         return scheduleRetry(next.reason, 0, Math.min(maxBackoff, Math.max(initialBackoff, next.nextAt - now())));
@@ -729,10 +731,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
 
   // Our own writes can trigger collection events. During a run those go through insertedDuringRun alone.
   function flushIfIdle(): Promise<void> {
-    detach ??= orderPay?.attach();
     if (running) return running;
     stopped = false;
-    watchBackendMissing();
     clearTimeout(timer);
     timer = undefined;
     running = Promise.resolve().then(run).finally(async () => {
@@ -752,6 +752,9 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
         end.next.catch(() => {});
       }
     });
+    // After `running` is set: either can call flush() before it returns, and that call must join this run.
+    detach ??= orderPay?.attach();
+    watchBackendMissing();
     return running;
   }
 
@@ -798,7 +801,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           data.commandId = uuidv7();
           return data;
         });
-        if (changed) { count++; attempts.delete(oldCommandId); }
+        // Without start() no subscription reports this change to a run that has already read its rows.
+        if (changed) { count++; insertedDuringRun = true; attempts.delete(oldCommandId); }
       }
       await updateState();
       if (count && !stopped) flush().catch(() => {});
@@ -827,6 +831,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       return true;
     },
     start() {
+      // A run stopped on its way may end with no timer; this asks for one more.
+      stoppedDuringRun ||= stopped;
       stopped = false;
       detach ??= orderPay?.attach();
       watchBackendMissing();

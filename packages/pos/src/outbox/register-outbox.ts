@@ -55,6 +55,8 @@ export interface RegisterOutboxOptions {
   backendNotFound?: BackendNotFound;
 }
 export interface RegisterOutbox {
+  /** Sends pending commands until empty or retrying. Do not await it inside `onResult`: it would wait for its own run.
+   * Do not call it on every parked state: that sends without a pause. */
   flush(): Promise<void>;
   /** Moves rejected commands (all, or those whose commandId is listed) back to pending in their ledger place, under
    * the same commandId and payload, then flushes: a refusal the store did not record is weighed again on a resend
@@ -282,7 +284,6 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   function flushIfIdle(): Promise<void> {
     if (running) return running;
     stopped = false;
-    watchBackendMissing();
     clearTimeout(timer);
     timer = undefined;
     running = Promise.resolve().then(run).finally(async () => {
@@ -296,6 +297,8 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         end.next.catch(() => {});
       }
     });
+    // After `running` is set: this can call flush() before it returns, and that call must join this run.
+    watchBackendMissing();
     return running;
   }
   updateState().catch(() => {});
@@ -317,13 +320,16 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
           row.updatedAt = new Date(now()).toISOString();
           return row;
         });
-        if (changed) count++;
+        // Without start() no subscription reports this change to a run that has already read its rows.
+        if (changed) { count++; insertedDuringRun = true; }
       }
       await updateState();
       if (count && !stopped) flush().catch(() => {});
       return count;
     },
     start() {
+      // A run stopped on its way may end with no timer; this asks for one more.
+      stoppedDuringRun ||= stopped;
       stopped = false;
       watchBackendMissing();
       if (!subscription) subscription = collection.$.subscribe((event) => {
