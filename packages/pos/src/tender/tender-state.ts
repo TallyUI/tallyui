@@ -98,6 +98,8 @@ export type TenderAction =
   | { type: 'reset' };
 /** $9,999,999.99 at two decimals — a till will never legitimately take more, and it stops a stuck key running the display off the screen. */
 export const MAX_TENDER_MINOR = 999999999;
+/** In percent entry `entryMinor` is the percent itself. One over this is refused, never read as the whole rest (#3182). */
+const MAX_PERCENT = 100;
 export const initialTenderState: TenderState = {
   view: 'select',
   methodId: null,
@@ -143,7 +145,8 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         methodId: action.methodId,
         readerId: action.readerId,
         transport: action.transport ?? null,
-        entryMinor: state.entryDirty ? state.entryMinor : action.prefillMinor,
+        // The prefill is money, so percent entry keeps its own number.
+        entryMinor: state.entryDirty || state.entryMode === 'percent' ? state.entryMinor : action.prefillMinor,
         entryDirty: state.entryDirty,
       };
     case 'pick-transport':
@@ -165,9 +168,10 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         return { ...state, entryMinor: digit, entryDirty: true };
       }
       const entryMinor = state.entryMinor * 10 + digit;
-      return entryMinor > MAX_TENDER_MINOR ? state : { ...state, entryMinor, entryShare: undefined };
+      return entryMinor > (state.entryMode === 'percent' ? MAX_PERCENT : MAX_TENDER_MINOR) ? state : { ...state, entryMinor, entryShare: undefined };
     }
     case 'set-entry':
+      if (state.entryMode === 'percent' && action.minor > MAX_PERCENT) return state;
       return {
         ...state,
         entryMinor: Math.max(0, Math.min(action.minor, MAX_TENDER_MINOR)),
@@ -358,8 +362,9 @@ export function evenSplitShareMinor(balanceMinor: number, ways: number): number 
   return wholeShare + (remainder * 2 >= ways ? 1 : 0);
 }
 
-/** Round a percentage half-up to minor units, never outside the remaining balance. */
+/** Round a percentage half-up to minor units, never outside the remaining balance; a percent over 100 is a share of nothing. */
 export function percentOfMinor(balanceMinor: number, percent: number): number {
+  if (percent > MAX_PERCENT) return 0;
   return Math.max(0, Math.min(balanceMinor, Math.round((balanceMinor * percent) / 100)));
 }
 
