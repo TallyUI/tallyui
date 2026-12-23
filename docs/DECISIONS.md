@@ -5369,8 +5369,9 @@ interface OrderCreatePayload {
           view leaves them out, and Back goes to the cart when no other payment is left, because voiding one would
           take back money the finished order counts. `newSale` and `closeSale` answer a payment on such a copy with
           `finishedElsewhere`, and `switchSale` reads the orders and answers likewise, a part payment included.
-          While `finishedElsewhere` is set, the pane, the ledger and the cart show no money to hand out and offer no
-          discard, because the finished order has settled the money; the cart shows the sentence as well.
+          While `finishedElsewhere` is set, the pane, the ledger and the cart show no pay-back and no refund due
+          and offer no discard, because the finished order has settled the payments it holds. The change of cash taken
+          on the copy that it does not hold still shows. The cart shows the sentence as well.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.
