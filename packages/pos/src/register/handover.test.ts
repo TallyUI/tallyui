@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClosureContext } from './closure-document';
+import { buildXReportDocument, type ClosureContext } from './closure-document';
 import { handoverSlip, switchWarnings, type SwitchKind } from './handover';
 import type { RegisterSession } from './schemas';
 
@@ -70,5 +70,36 @@ describe('handoverSlip', () => {
     const slip = handoverSlip({ ...input, session: { ...session, counted: { cash: 15000 } }, blind: true });
     expect(slip.expected).toBeNull();
     expect(slip.document.closure.tenders.map((t) => [t.name, t.expected])).toEqual([['cash', '']]);
+  });
+
+  const paymentMethods = {
+    cash: { sales_minor: 1500, refunds_minor: 0 }, 'external:stripe': { sales_minor: 1200, refunds_minor: 300, name: 'Card (Stripe)' },
+  };
+  const breakdowns = { payment_methods: { cash: { method: 'cash', sales: '99.00', refunds: '0.00' } } };
+
+  it('H1 carries the same payment lines as the X report, from the input or the context', () => {
+    const x = buildXReportDocument(session, { ...context, paymentMethods }).closure.breakdowns.payment_methods;
+    expect(x).toMatchObject([
+      { method: 'cash', sales: '15.00', refunds: '0.00' }, { method: 'external:stripe', name: 'Card (Stripe)', sales: '12.00', refunds: '3.00' },
+    ]);
+    for (const slip of [
+      handoverSlip({ ...input, paymentMethods }),
+      handoverSlip({ ...input, context: { ...context, paymentMethods } }),
+      handoverSlip({ ...input, paymentMethods, context: { ...context, breakdowns, paymentMethods: {} } }),
+    ]) {
+      expect(slip.document.closure).toMatchObject({ has_payment_methods: true });
+      expect(slip.document.closure.breakdowns.payment_methods).toStrictEqual(x);
+    }
+  });
+
+  it.each([
+    ['the input', { paymentMethods }],
+    ['context.paymentMethods', { context: { ...context, paymentMethods } }],
+    ['context.breakdowns', { context: { ...context, breakdowns } }],
+  ])('H2 carries no payment lines from %s while blind', (_, source) => {
+    expect(handoverSlip({ ...input, ...source }).document.closure).toMatchObject({ has_payment_methods: true });
+    const { closure } = handoverSlip({ ...input, ...source, blind: true }).document;
+    expect(closure).toMatchObject({ has_payment_methods: false });
+    expect(closure.breakdowns.payment_methods).toEqual([]);
   });
 });
