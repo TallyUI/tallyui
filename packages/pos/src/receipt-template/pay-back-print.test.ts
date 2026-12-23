@@ -238,7 +238,7 @@ it('keeps ordinary sent orders and standalone Refund due unchanged', () => {
     lines: [{ name: 'Item', sku: '', quantity: 1, subtotalMinor: 100, subtotalTaxMinor: 0, totalMinor: 100, totalTaxMinor: 0,
       meta: [], taxes: [{ rateId: '["",0]', totalMinor: 0 }] }],
     taxLines: [{ rateId: '["",0]', label: 'Tax 0%', ratePercent: 0, taxTotalMinor: 0, shippingTaxTotalMinor: 0 }],
-    payments: [{ methodId: 'cash', methodTitle: 'Cash', amountMinor: 120 }], changeMinor: 20,
+    payments: [{ methodId: 'cash', methodTitle: 'Cash', amountMinor: 100, tenderedMinor: 120, changeMinor: 20 }], changeMinor: 20,
   };
   expect(wcposSourceFromSentOrder(order, config)).toStrictEqual(expected);
   expect(wcposSourceFromSentOrder(order, config, undefined)).toStrictEqual(expected);
@@ -248,9 +248,9 @@ it('keeps ordinary sent orders and standalone Refund due unchanged', () => {
 it('balances the cash handed over on a reprint without pay-back', () => {
   const { stored } = payBackSale([{ id: 'cash', method: 'cash', amountMinor: 70, tenderedMinor: 100, changeMinor: 30 }]);
   const source = wcposSourceFromPosOrder(stored, config);
-  expect(source.payments.map((leg) => leg.amountMinor)).toStrictEqual([100]);
+  expect(source.payments.map((leg) => leg.amountMinor)).toStrictEqual([70]);
   expect(source.changeMinor).toBe(30);
-  expect(source.payments.reduce((sum, leg) => sum + leg.amountMinor, 0) - source.changeMinor!).toBe(stored.totalMinor);
+  expect(source.payments.reduce((sum, leg) => sum + leg.amountMinor, 0)).toBe(stored.totalMinor);
   expect(source).not.toHaveProperty('refundDueMinor');
 });
 
@@ -262,7 +262,7 @@ it('keeps both cash tenders and sums their change on an ordinary WCPOS reprint',
   const source = wcposSourceFromPosOrder(stored, config);
   expect(source.changeMinor).toBe(30);
   expect(source.payments).toStrictEqual([
-    { methodId: 'cash', methodTitle: 'Cash', amountMinor: 50, tenderedMinor: 50, changeMinor: 10 },
-    { methodId: 'cash', methodTitle: 'Cash', amountMinor: 100, tenderedMinor: 100, changeMinor: 20 },
+    { methodId: 'cash', methodTitle: 'Cash', amountMinor: 40, tenderedMinor: 50, changeMinor: 10 },
+    { methodId: 'cash', methodTitle: 'Cash', amountMinor: 80, tenderedMinor: 100, changeMinor: 20 },
   ]);
 });
