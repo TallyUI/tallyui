@@ -60,3 +60,19 @@ it('U44c: a refused paid-back successor stays in Needs attention, with no draft'
   const orders = (await db.pos_orders.find().exec()).map((doc) => doc.toMutableJSON());
   expect(needsAttention(orders).map((order) => order.id)).toEqual([successor.id]);
 });
+
+it.each<[string, string, number, number | undefined, number | undefined]>([
+  ['a lower total gives back', 'total_mismatch', 300, 0, 78],
+  ['a higher total collects', 'coupon_invalid', 500, 122, 0],
+])('an inexact coupon carry names the amount: %s', async (_name, code, price, toCollectMinor, toGiveBackMinor) => {
+  const builder = createOrderBuilder({ currency, taxContext });
+  builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 378, currency } });
+  builder.addPayment({ method: 'external', amountMinor: 378, sessionId: 'session' });
+  const stored = finalizeOrder(builder.getSnapshot(), { capabilities });
+  const row = { ...stored, lines: [{ ...stored.lines[0], unitPriceMinor: price, netMinor: price }], syncStatus: 'rejected' as const, error: { code, message: 'x' },
+    coupons: [{ code: 'save', couponId: 'c1', discountMinor: 10, discountTaxMinor: 0, lines: [{ lineId: 'gone', discountMinor: 10, discountTaxMinor: 0 }] }] } as unknown as PosOrder;
+  await db.pos_orders.insert(row);
+  const refusal = await reopenRefusedOrder(row.id, deps()).catch((error: unknown) => error);
+  expect(refusal).toMatchObject({ reason: 'coupon_carry_inexact', toCollectMinor, toGiveBackMinor });
+  expect(await db.order_drafts.count().exec()).toBe(0);
+});

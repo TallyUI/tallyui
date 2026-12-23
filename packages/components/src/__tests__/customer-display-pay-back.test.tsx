@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { formatMoney } from '@tallyui/core';
-import { buildReceiptData, createOrderBuilder, displayCart, type DisplayConfig, type ReceiptData } from '@tallyui/pos';
+import { buildReceiptData, createOrderBuilder, createSaleDisplayPublisher, displayCart, finalizeOrder, type DisplayConfig, type ReceiptData } from '@tallyui/pos';
 import { CustomerDisplayScreen } from '../sale/customer-display-screen';
 
 afterEach(cleanup);
@@ -73,4 +73,20 @@ it('uses the display configuration for both labels and the fallback method', () 
   show('complete', { paidBack: [cash(300), card] }, { cash_returned: 'Cash back', refund_owed: 'Return to {method}', refund_owed_method_fallback: 'your card' });
   expect(line(0)).toBe(`Cash back ${money(300)}`);
   expect(line(1)).toBe(`Return to your card ${money(200)}`);
+});
+
+it('a total_mismatch sale that comes back cheaper shows the cash return, before and after it completes (#3215)', () => {
+  const sale = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+  sale.addLine({ productId: 'tea', name: 'Tea', unitPrice: { currency: 'EUR', amount: 600 } });
+  sale.addPayment({ method: 'cash', amountMinor: 900, sessionId: 's-1', reopened: true });
+  const order = sale.getSnapshot(), posOrder = finalizeOrder(order), shown: ReceiptData[] = [];
+  for (const stage of [{ kind: 'tender', method: 'cash' }, { kind: 'receipt', order, posOrder }] as const) {
+    createSaleDisplayPublisher({ showCart() {}, showPayment: (data) => shown.push(data), close() {} }, { receipt: { storeName: 'Shop' } }).update({ order, stage });
+  }
+  expect(shown).toHaveLength(2);
+  for (const receiptData of shown) {
+    expect(show('complete', receiptData)).not.toMatch(/Change|Refund due/);
+    expect(line(0)).toBe(`Cash returned ${money(300)}`);
+    cleanup();
+  }
 });

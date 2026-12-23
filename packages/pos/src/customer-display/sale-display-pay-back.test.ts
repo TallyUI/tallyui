@@ -63,10 +63,12 @@ it.each([
 
 const locked = { ...external, locked: true as const, storePaymentId: 'stored' };
 const storeOrder = { id: 'store', revision: '1' };
+/** A coupon_invalid or total_mismatch reopen; cash that no register session counted gives ordinary change (#3215). */
+const unmarked = (order: Order): Order => ({ ...order, reopenedFor: undefined, payments: order.payments.map((leg) => ({ ...leg, sessionId: undefined })) });
 it.each([
   ['D5: locked card owes a refund', { ...draft([locked], 200), storeOrder }],
   ['D5: store order blocks an otherwise eligible cash cut', { ...draft([locked, cash], 100), storeOrder }],
-  ['D6: ordinary reopen', { ...draft([cash], 100), reopenedFor: undefined }],
+  ['D6: ordinary reopen on a host without sessions', unmarked(draft([cash], 100))],
 ] as const)('%s', (_row, order) => {
   for (const stage of [tender, complete(order)]) {
     const shown = stage.kind === 'receipt' ? stage.order : order;

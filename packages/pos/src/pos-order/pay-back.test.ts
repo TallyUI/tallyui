@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { defaultPaymentMethods, paymentMethodOf } from '@tallyui/core';
 import { expect, it } from 'vitest';
-import type { Payment } from '../order/types';
-import { discardedWithPayBack, planDiscardPayBack, planPayBack, type PayBackCut } from './pay-back';
+import type { Order, Payment } from '../order/types';
+import { discardedWithPayBack, payBackOwedMinor, payBackPlan, planDiscardPayBack, planPayBack, type PayBackCut } from './pay-back';
 
 const cash = { id: 'C1', method: 'cash', amountMinor: 100 };
 const cash2 = { ...cash, id: 'C2' };
@@ -88,4 +88,48 @@ it.each([
   const method = paymentMethodOf('external');
   method.capabilities.refunds = { via, partial };
   expect(planPayBack([external], overpaid, [method])).toStrictEqual({ refusal: 'leg_not_refundable' });
+});
+
+/** A sale over its total by `over`; a reopened payment carries the session it was taken in, new cash none of the two. */
+const over = (payments: Payment[], overMinor: number, sale: Partial<Order> = {}) => {
+  const paidMinor = payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
+  return { payments, paidMinor, totalMinor: paidMinor - overMinor, ...sale } as Order;
+};
+const kept = <T extends object>(leg: T) => ({ ...leg, reopened: true as const, sessionId: 's-1' });
+const storeOrder = { id: '41', revision: 'r' } as Order['storeOrder'];
+
+it.each<[string, Order, number]>([
+  ['a reopened card', over([kept(external)], 30), 30],
+  ['reopened cash a session counted', over([kept(cash)], 30), 30],
+  ['exactly paid', over([kept(external)], 0), 0],
+  ['short', over([kept(external)], -30), 0],
+  ['no reopened payment', over([cash, external], 30), 0],
+  ['no reopened payment, no cash to give change from', over([external], 30), 0],
+  ['a reopened payment that no longer counts', over([{ ...kept(external), status: 'voided', amountMinor: 0 }, cash], 30), 0],
+  ['reopened cash no session counted', over([{ ...cash, reopened: true }], 30), 0],
+  ['the same, too little beside a card: all of it is paid back', over([{ ...cash, amountMinor: 20, reopened: true }, { ...external, reopened: true }], 50), 50],
+  ['new cash that covers it', over([kept(external), cash], 30), 0],
+  ['new cash that covers a part stays ordinary change', over([kept(external), { ...cash, amountMinor: 20 }], 50), 30],
+  ['tendered new cash already gave its change', over([kept(external), { ...cash, tenderedMinor: 150, changeMinor: 50 }], 30), 30],
+  ['locked cash gives none', over([kept(external), { ...cash, locked: true }], 30), 30],
+  ['row 21: a store order', over([kept(external)], 30, { storeOrder }), 0],
+  ['row 22: a sale counted in a closed session', over([kept(external)], 30, { afterClose: {} as Order['afterClose'] }), 0],
+  ['row 23: unknown_variant pays all of it back', over([cash], 30, { reopenedFor: 'unknown_variant' }), 30],
+  ['unknown_variant store order', over([cash], 30, { reopenedFor: 'unknown_variant', storeOrder }), 0],
+])('payBackOwedMinor: %s', (_name, sale, minor) => {
+  expect(payBackOwedMinor(sale)).toBe(minor);
+});
+
+it('payBackPlan cuts only reopened payments, and all of them for unknown_variant', () => {
+  const payments = [kept(external), { ...external2, sessionId: 's-1' }];
+  expect(payBackPlan(over(payments, 30), methods)).toStrictEqual({ owedMinor: 30, cuts: [owed('E1', 30)] });
+  expect(payBackPlan(over(payments, 30, { reopenedFor: 'unknown_variant' }), methods)).toStrictEqual({ owedMinor: 30, cuts: [owed('E2', 30)] });
+  expect(payBackPlan(over(payments, 0), methods)).toBeNull();
+});
+
+it('payBackPlan names what refuses: the reader, or the payment whose method gives no part refund', () => {
+  const method = paymentMethodOf('external');
+  method.capabilities.refunds = { via: 'manual', partial: false };
+  expect(payBackPlan(over([kept(server)], 30), methods)).toStrictEqual({ owedMinor: 30, refusal: 'server_leg' });
+  expect(payBackPlan(over([kept(external), kept(external2)], 30), [method])).toStrictEqual({ owedMinor: 30, refusal: 'leg_not_refundable', paymentId: 'E2' });
 });

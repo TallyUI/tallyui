@@ -134,6 +134,23 @@ describe('the discard pay-back leg refusal has catalogue keys (#1982 fix1)', () 
   });
 });
 
+describe('the overpaid refusals of a cheaper reopened sale have catalogue keys (#3215)', () => {
+  const withOptions = ((key: string, options?: object) => ({ key, options })) as never;
+  it.each([
+    [pos.overpaidOnReader('€2.82'), 'pos_sale.overpaid_on_reader', { amount: '€2.82' }],
+    [pos.overpaidSessionClosed('€2.82'), 'pos_sale.overpaid_session_closed', { amount: '€2.82' }],
+    [pos.overpaidNotRefundable('€2.82'), 'pos_sale.overpaid_not_refundable', { amount: '€2.82' }],
+    [pos.overpaidNotRefundable('2,82 €', 'Visa'), 'pos_sale.overpaid_not_refundable_method', { amount: '2,82 €', method: 'Visa' }],
+  ])('%s', (sentence, key, options) => {
+    expect(saleErrorText(withOptions, sentence)).toEqual({ key, options });
+    const { result } = renderHook(() => useT());
+    expect(saleErrorText(result.current, sentence)).toBe(sentence);
+  });
+  it('leaves another text that starts the same as given', () => {
+    expect(saleErrorText(t, 'The new total is wrong.')).toBe('The new total is wrong.');
+  });
+});
+
 describe('saleErrorText', () => {
   it('translates the cash waiting refusal through its matching English catalogue key', () => {
     expect(saleErrorText(t, CASH_WAITS_FOR_PAYMENT)).toBe('T:pos_checkout.cash_waits_for_payment');

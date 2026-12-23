@@ -289,10 +289,10 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
   const hintId = useId();
   const retrying = useRef(new Set<string>());
   const [retryingIds, setRetryingIds] = useState(new Set<string>());
-  /** Each row's Reopen: in flight, the inexact refusal's amount to collect, or the reason it was refused (null: none given). */
+  /** Each row's Reopen: in flight, the inexact refusal's amount to collect or to give back, or the reason it was refused (null: none given). */
   const reopening = useRef(new Set<string>());
-  const [reopens, setReopens] = useState(new Map<string, { busy?: true; toCollectMinor?: number; failed?: string | null }>());
-  const setReopen = (id: string, state?: { busy?: true; toCollectMinor?: number; failed?: string | null }) => setReopens((current) => {
+  const [reopens, setReopens] = useState(new Map<string, { busy?: true; toCollectMinor?: number; toGiveBackMinor?: number; failed?: string | null }>());
+  const setReopen = (id: string, state?: { busy?: true; toCollectMinor?: number; toGiveBackMinor?: number; failed?: string | null }) => setReopens((current) => {
     const next = new Map(current);
     if (state) next.set(id, state); else next.delete(id);
     return next;
@@ -306,8 +306,8 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
       setReopen(order.id);
     } catch (error) {
       const reason = (error as { reason?: unknown } | undefined)?.reason;
-      const toCollectMinor = (error as { toCollectMinor?: unknown } | undefined)?.toCollectMinor;
-      setReopen(order.id, reason === 'coupon_carry_inexact' && typeof toCollectMinor === 'number' ? { toCollectMinor }
+      const { toCollectMinor, toGiveBackMinor } = (error ?? {}) as { toCollectMinor?: unknown; toGiveBackMinor?: unknown };
+      setReopen(order.id, reason === 'coupon_carry_inexact' && typeof toCollectMinor === 'number' ? { toCollectMinor, ...(typeof toGiveBackMinor === 'number' ? { toGiveBackMinor } : {}) }
         : { failed: typeof reason === 'string' ? reason : null });
     } finally {
       reopening.current.delete(order.id);
@@ -549,11 +549,12 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
                 disabled={reopenState?.busy} onPress={() => reopen(order)} className="rounded-md bg-primary px-4 py-2">
                 <Text className="text-center font-semibold text-primary-foreground">{t('orders.reopen')}</Text>
               </Pressable>
-              {/* The inexact carry's choice is offered, never taken (desk 2026-11-21): its amount is the refusal's toCollectMinor. */}
+              {/* The inexact carry's choice is offered, never taken (desk 2026-11-21): its amount is the refusal's toGiveBackMinor, else its toCollectMinor. */}
               {reopenState?.toCollectMinor !== undefined ? <Pressable accessibilityRole="button" testID={`order-${order.id}-reopen-without-coupon`}
                 disabled={reopenState.busy} onPress={() => reopen(order, { withoutCoupons: true })} className="rounded-md border border-border px-4 py-2">
                 <Text className="text-center font-semibold text-foreground">
-                  {t('orders.reopen_without_coupon', { amount: formatMoney({ amount: reopenState.toCollectMinor, currency: order.currency }) })}
+                  {reopenState.toGiveBackMinor ? t('orders.reopen_without_coupon_give_back', { amount: formatMoney({ amount: reopenState.toGiveBackMinor, currency: order.currency }) })
+                    : t('orders.reopen_without_coupon', { amount: formatMoney({ amount: reopenState.toCollectMinor, currency: order.currency }) })}
                 </Text>
               </Pressable> : null}
             </> : null}

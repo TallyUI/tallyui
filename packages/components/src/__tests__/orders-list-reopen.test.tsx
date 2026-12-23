@@ -462,6 +462,18 @@ describe('OrdersList heldSaleIds: a reopened sale the till no longer holds', () 
   });
 
   it.each([
+    ['to give back', { toCollectMinor: 0, toGiveBackMinor: 282 }, 'Reopen without the coupon: £2.82 to give back'],
+    ['to collect', { toCollectMinor: 180, toGiveBackMinor: 0 }, 'Reopen without the coupon: £1.80 to collect'],
+    ['to collect, from an app without the give-back amount', { toCollectMinor: 0 }, 'Reopen without the coupon: £0.00 to collect'],
+  ])('the button names the amount %s', async (_name, amounts, label) => {
+    const order = await refused({});
+    const onReopen = vi.fn(async () => { throw Object.assign(new Error('x'), { reason: 'coupon_carry_inexact', ...amounts }); });
+    render(list(order, [], onReopen));
+    await press(`order-${order.id}-reopen`);
+    expect(screen.getByTestId(`order-${order.id}-reopen-without-coupon`).textContent).toBe(label);
+  });
+
+  it.each([
     ['a refusal', new Error('x'), 'reopen-error'],
     ['an amount to collect', Object.assign(new Error('x'), { reason: 'coupon_carry_inexact', toCollectMinor: 180 }), 'reopen-without-coupon'],
   ])('L12 held, not held, held: the row follows the prop, and %s does not stand after the next discard', async (_name, error, part) => {
