@@ -288,6 +288,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         return;
       }
     }
+    // The finished order holds every payment here too, so there is nothing to void.
+    if (!cancelLegs(order, sale.heldElsewhere).length) return sale.cancelTender();
     setCancelling(true);
   };
   const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null as Parameters<Sale['addTender']>[0] | null });

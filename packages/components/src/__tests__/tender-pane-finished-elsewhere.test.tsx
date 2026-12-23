@@ -69,7 +69,14 @@ function paidOrder() {
   builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
   return finalizeOrder(builder.getSnapshot(), { capabilities });
 }
-const finishElsewhere = (saleId: string) => act(async () => { await db.pos_orders.insert({ ...paidOrder(), saleId }); await new Promise((resolve) => setTimeout(resolve, 20)); });
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** S is stored. `held`: the cash payments of the copy that S holds too, stored as finalize does: a new id, the same time. */
+const finishElsewhere = (saleId: string, held: string[] = []) => act(async () => {
+  const order = paidOrder(), taken = held.map((id) => sale.order.payments.find((leg) => leg.id === id)!);
+  for (const leg of taken) expect(leg.takenAt).toEqual(expect.any(String));
+  await db.pos_orders.insert({ ...order, saleId, payments: [...order.payments, ...taken.map(({ amountMinor, takenAt }) => ({ ...order.payments[0], id: uuidv7(), method: 'cash' as const, amountMinor, takenAt }))] });
+  await wait(20);
+});
 
 /** The copy in the tender stage with 1.00 to pay, the reader connected to `readerId`. */
 async function start({ readerId = 'sim-cancel', cancel = 'app', ...props }: Props & { readerId?: string; cancel?: PaymentDriver['capabilities']['cancel'] } = {}) {
@@ -144,6 +151,111 @@ describe('with a real sale and real stored orders', () => {
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([SALE_FINISHED_ELSEWHERE_PAID]);
     replace({ error: 'The printer is gone' });
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([SALE_FINISHED_ELSEWHERE_PAID, 'The printer is gone']);
+  });
+});
+
+describe('payments the finished order holds too', () => {
+  const hooks = () => ({ beforeVoid: vi.fn(async () => true), afterVoid: vi.fn() });
+  /** Takes this much cash; the next payment gets a later time. */
+  async function takeCash(amountMinor: number) {
+    let id!: string;
+    act(() => { id = sale.addTender({ method: 'cash', amountMinor })!; });
+    await act(async () => { await wait(5); });
+    expect(sale.order.payments.at(-1)).toMatchObject({ id, amountMinor });
+    return id;
+  }
+  const back = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back' })); });
+  const listed = () => screen.queryAllByTestId(/^tender-cancel-leg-/).map((row) => row.getAttribute('data-testid')!.replace('tender-cancel-leg-', ''));
+  const status = (id: string) => { const leg = sale.order.payments.find((payment) => payment.id === id)!; return leg.status ?? 'captured'; };
+  function expectCart(statuses: Record<string, string>) {
+    expect(sale.stage.kind).toBe('cart');
+    expect(screen.queryByTestId('tender-pane')).toBeNull();
+    for (const [id, expected] of Object.entries(statuses)) expect(status(id)).toBe(expected);
+  }
+  async function parkAndResumeClear(id: string) {
+    await act(async () => { expect(await sale.park()).toBeNull(); });
+    await act(async () => { expect(await sale.resume(id)).toBe(SALE_FINISHED_ELSEWHERE); });
+    expect(await db.order_drafts.find().exec()).toEqual([]);
+    expect(sale.order).toMatchObject({ lineItems: [], payments: [] });
+  }
+
+  it('HELD row 1 part-paid cash that S holds: Back goes to the cart, nothing voided, and park and resume clear the copy', timing, async () => {
+    const voids = hooks(), { order } = await start(voids), cash = await takeCash(40);
+    await finishElsewhere(order.id, [cash]);
+    expect(alerts()).toEqual([OPEN]);
+    expect(sale.order.balanceDueMinor).toBe(60);
+    await back();
+    expect(listed()).toEqual([]);
+    expectCart({ [cash]: 'captured' });
+    expect(voids.beforeVoid).not.toHaveBeenCalled();
+    await parkAndResumeClear(order.id);
+    expect(voids.beforeVoid).not.toHaveBeenCalled();
+  });
+
+  /** Cash 0.40 that S holds and 0.30 that it does not, after Back. */
+  async function mixed() {
+    const voids = hooks(), { order } = await start(voids), held = await takeCash(40), own = await takeCash(30);
+    await finishElsewhere(order.id, [held]);
+    expect(alerts()).toEqual([SALE_FINISHED_ELSEWHERE_PAID]);
+    await back();
+    return { order, voids, held, own };
+  }
+  it('HELD row 2 one cash payment held and one not: the cancel view lists only the other one', timing, async () => {
+    const { own } = await mixed();
+    expect(listed()).toEqual([own]);
+    expect(screen.getByTestId('tender-cancel-confirm')).toBeTruthy();
+  });
+
+  it('HELD row 2b Cancel and void: only the payment S does not hold is voided, and park and resume clear the copy', timing, async () => {
+    const { order, voids, held, own } = await mixed();
+    await press('tender-cancel-confirm');
+    expectCart({ [held]: 'captured', [own]: 'voided' });
+    expect(voids.beforeVoid.mock.calls).toMatchObject([[{ id: own }]]);
+    expect(voids.afterVoid).toHaveBeenCalledTimes(1);
+    await parkAndResumeClear(order.id);
+  });
+
+  it('HELD row 3 S arrives while the cancel view is open: nothing is listed, and Back goes to the cart', timing, async () => {
+    const voids = hooks(), { order } = await start(voids), cash = await takeCash(40);
+    await back();
+    expect(listed()).toEqual([cash]);
+    await finishElsewhere(order.id, [cash]);
+    expect(screen.getByTestId('tender-cancel-view')).toBeTruthy();
+    expect(listed()).toEqual([]);
+    expect(screen.queryByTestId('tender-cancel-confirm')).toBeNull();
+    await press('tender-cancel-back');
+    expectCart({ [cash]: 'captured' });
+    expect(voids.beforeVoid).not.toHaveBeenCalled();
+  });
+
+  it('HELD row 4 paid in full, held, offline: Back goes to the cart, nothing voided', timing, async () => {
+    const voids = hooks(), { order } = await start({ ...voids, offline: true }), cash = await takeCash(100);
+    await finishElsewhere(order.id, [cash]);
+    expect(sale.order.balanceDueMinor).toBe(0);
+    await back();
+    expect(listed()).toEqual([]);
+    expectCart({ [cash]: 'captured' });
+    expect(voids.beforeVoid).not.toHaveBeenCalled();
+  });
+
+  it('HELD row 5 paid in full, held, not offline: Back runs Complete, which clears the copy', timing, async () => {
+    const voids = hooks(), { order } = await start(voids), cash = await takeCash(100);
+    await finishElsewhere(order.id, [cash]);
+    await back();
+    await waitFor(() => expect(sale.error).toBe(SALE_FINISHED_ELSEWHERE));
+    expect(sale.order).toMatchObject({ lineItems: [], payments: [] });
+    expect(await db.order_drafts.find().exec()).toEqual([]);
+    expect(voids.beforeVoid).not.toHaveBeenCalled();
+  });
+
+  it.each([['HELD row 6 S does not hold the cash', true], ['HELD row 7 there is no S', false]])('%s: Back lists it, and Cancel and void voids it', timing, async (_name, finishedToo) => {
+    const voids = hooks(), { order } = await start(voids), cash = await takeCash(40);
+    if (finishedToo) await finishElsewhere(order.id);
+    await back();
+    expect(listed()).toEqual([cash]);
+    await press('tender-cancel-confirm');
+    expectCart({ [cash]: 'voided' });
+    expect(voids.beforeVoid.mock.calls).toMatchObject([[{ id: cash }]]);
   });
 });
 

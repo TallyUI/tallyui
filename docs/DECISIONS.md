@@ -5353,6 +5353,10 @@ interface OrderCreatePayload {
           with "Void it", at any of these places. `resume` clears a parked copy whenever the finished orders hold all its
           live payments, as `complete()` does. Before, it cleared only a copy that held no payment but the reopened
           ones, so "park this sale and resume it to clear it" did not always work.
+          `heldElsewhere` names the payments of the copy that the finished orders hold too. The pane's cancel-payment
+          view leaves them out, and Back goes to the cart when no other payment is left, because voiding one would
+          take back money the finished order counts. `newSale` and `closeSale` answer a payment on such a copy with
+          `finishedElsewhere`, and `switchSale` reads the orders and answers likewise, a part payment included.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.

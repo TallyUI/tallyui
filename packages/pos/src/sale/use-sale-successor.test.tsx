@@ -1812,4 +1812,120 @@ describe('a payment the copy took itself (part 2)', () => {
       expect((await db.order_drafts.find().exec()).map((row) => row.toJSON())).toEqual(drafts);
     } finally { closingByRegister.delete(registerId); }
   });
+
+  // HELD: a payment S holds too is never voided, and no more is asked for on a sale S finished.
+  const CARD_IN_PROGRESS = 'A card payment is still in progress. Finish or cancel it before starting a new sale.';
+  const partCash: Tender = { method: 'cash', amountMinor: 44 };
+  type Paid = Copy & { ids: string[] };
+  /** S holds these payments of the copy too, as finalize stores them: a reader payment under its own id, cash under a new one with the same time. */
+  async function holdToo({ order, till }: Copy, ids: string[]) {
+    for (const id of ids) {
+      const { method, captureMode, amountMinor, takenAt } = till.result.current.order.payments.find((leg) => leg.id === id)!;
+      if (captureMode === 'server') await heldBySuccessor(order.id, id, onReader(amountMinor));
+      else { expect(takenAt).toEqual(expect.any(String)); await heldBySuccessor(order.id, uuidv7(), { method: method as 'cash', amountMinor, takenAt }); }
+    }
+  }
+  /** Leaving the sale answers this, and the live sale, the drafts and the stored orders are as they were. */
+  async function expectStays(copy: Copy, leave: 'switchSale' | 'newSale' | 'closeSale', sentence: string) {
+    const all = async () => { const { error: _, ...rest } = await everything(copy); return { ...rest, successors: await finished(copy.order.id) }; };
+    const before = await all(), { result } = copy.till;
+    let answer: string | null | undefined;
+    if (leave === 'switchSale') answer = await switchAway(copy.till);
+    else act(() => { if (leave === 'closeSale') answer = result.current.closeSale(); else result.current.newSale(); });
+    if (leave === 'newSale') answer = result.current.error;
+    await settle();
+    expect(answer).toBe(sentence);
+    expect(await all()).toEqual(before);
+    expect(copy.onSaleCompleted).not.toHaveBeenCalled();
+  }
+  /** Nothing captured on the copy: its reopened hold was cancelled, and a reader payment for all of it is pending. */
+  const unpaid = async (): Promise<Paid> => { const copy = await unpaidCopy(); return { ...copy, ids: [copy.till.result.current.order.payments[1].id] }; };
+  /** The copy, the payments of it that S holds, the answer with S, and today's answer. */
+  const leaving: [string, () => Promise<Paid>, boolean, string, string][] = [
+    ['row 8 a pending reader payment held, nothing captured here', unpaid, true, OPEN, IN_MOTION],
+    ['row 9 cash and a pending reader payment, both held', () => paidCopy([partCash, reader('pending', 100)]), true, OPEN, PARTLY_PAID],
+    ['row 10 cash held', () => paidCopy([partCash]), true, OPEN, PARTLY_PAID],
+    ['row 11 cash not held', () => paidCopy([partCash]), false, FINISHED_PAID, PARTLY_PAID],
+    ['row 12 a pending reader payment not held', () => paidCopy([reader('pending')]), false, VOID_IT, PARTLY_PAID],
+  ];
+
+  it.each(leaving)('HELD %s: what switchSale says', async (_name, make, held, sentence) => {
+    const copy = await make();
+    if (held) await holdToo(copy, copy.ids);
+    expect(copy.till.result.current.heldElsewhere).toEqual(held ? copy.ids : []);
+    expect(told(copy.till)).toBe(sentence);
+    await expectStays(copy, 'switchSale', sentence);
+  });
+
+  it.each(leaving)('HELD row 13 of %s: no finished order, or the read fails: as before', async (_name, make, held, _sentence, before) => {
+    const copy = await make();
+    if (held) await holdToo(copy, copy.ids);
+    const query = vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
+    await expectStays(copy, 'switchSale', before);
+    expect(query).toHaveBeenCalled();
+    query.mockRestore();
+    await beforeSuccessor(copy.order.id, async () => {
+      await settle();
+      expect(copy.till.result.current.heldElsewhere).toEqual([]);
+      await expectStays(copy, 'switchSale', before);
+    });
+  });
+
+  it.each(['before the switch', 'while the switch reads'])('HELD row 14 everything paid %s, and S holds it: parked and switched, then cleared', async (when) => {
+    const copy = await paidCopy([when === 'before the switch' ? newCash : reader('pending')]), { order, till, ids } = copy;
+    await holdToo(copy, ids);
+    act(() => { till.result.current.cancelTender(); });
+    if (when === 'before the switch') expect(await switchAway(till)).toBeNull();
+    else {
+      const { letIn, asked } = holdRead();
+      let switched!: Promise<string | null>;
+      act(() => { switched = till.result.current.switchSale(null); });
+      await settle();
+      expect(asked).toHaveBeenCalledTimes(1);
+      act(() => { expect(till.result.current.setTenderStatus(ids[0], 'captured')).toBe(true); });
+      expect(till.result.current).toMatchObject({ stage: { kind: 'cart' }, order: { balanceDueMinor: 0 } });
+      await act(async () => { letIn(); await switched; });
+      expect(await switched).toBeNull();
+    }
+    expect(till.result.current.order).toMatchObject({ lineItems: [], payments: [] });
+    expect(await draftIds()).toEqual([order.id]);
+    expect(await savedPayments(order.id)).toMatchObject([{ reopened: true }, { id: ids[0], amountMinor: REST }]);
+    await resume(till, order.id, FINISHED);
+    await expectCleared(copy);
+  });
+
+  describe.each(['newSale', 'closeSale'] as const)('%s', (leave) => {
+    it('HELD row 15 cash that S holds: take no payment, park and resume', async () => {
+      const copy = await paidCopy([partCash]);
+      await holdToo(copy, copy.ids);
+      await expectStays(copy, leave, OPEN);
+    });
+
+    it.each([['held', OPEN], ['not held', VOID_IT]])('HELD row 16 a pending reader payment, %s', async (held, sentence) => {
+      const copy = await paidCopy([reader('pending')]);
+      if (held === 'held') await holdToo(copy, copy.ids);
+      await expectStays(copy, leave, sentence);
+    });
+
+    it.each([
+      ['cash', partCash, PARTLY_PAID],
+      ['a pending reader payment', reader('pending'), leave === 'newSale' ? CARD_IN_PROGRESS : PARTLY_PAID],
+    ] as [string, Tender, string][])('HELD row 17 %s and no finished order: as before', async (_name, tender, sentence) => {
+      const copy = await paidCopy([tender]);
+      await beforeSuccessor(copy.order.id, async () => { await settle(); await expectStays(copy, leave, sentence); });
+    });
+  });
+
+  it('HELD row 18 two orders finished the sale and only the second holds the cash: nothing to give back', async () => {
+    const { order, till, ids } = await paidCopy([partCash]), { takenAt } = till.result.current.order.payments[1];
+    let second!: string;
+    await act(async () => { second = await storeSuccessor(order.id); });
+    await settle();
+    expect((await finished(order.id)).map((row) => row.id).indexOf(second)).toBe(1);
+    expect(till.result.current).toMatchObject({ finishedElsewhere: FINISHED_PAID, heldElsewhere: [] });
+    const doc = (await db.pos_orders.findOne(second).exec())!;
+    await act(async () => { await doc.incrementalModify((data) => { data.payments = [...data.payments, { ...data.payments[0], id: uuidv7(), method: 'cash', amountMinor: 44, takenAt }]; return data; }); });
+    await settle();
+    expect(till.result.current).toMatchObject({ finishedElsewhere: OPEN, heldElsewhere: ids });
+  });
 });
