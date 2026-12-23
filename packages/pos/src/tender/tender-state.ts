@@ -46,7 +46,7 @@ export interface TenderState {
   entryMinor: number;
   /** False until the cashier has touched the keypad since the entry was pre-filled. */
   entryDirty: boolean;
-  /** The entry came from the chip of a method without change: an amount to pay, not notes handed over. Anything else that writes the entry clears it. In percent entry every `set-entry` sets it, and the next digit starts a new number (#3189). */
+  /** The entry came from the chip of a method without change: an amount to pay, not notes handed over. Anything else that writes the entry clears it. In percent entry every accepted `set-entry` sets it (one over 100 is refused and changes nothing), and the next digit starts a new number (#3189). */
   entryShare?: boolean;
   /** Money reads the keypad as minor units; percent reads it as a whole percent of the balance. */
   entryMode: 'money' | 'percent';
@@ -77,7 +77,7 @@ export type TenderAction =
   | { type: 'pick-reader'; readerId: string | null }
   | { type: 'tender-started'; paymentId?: string; /** The units the recorded leg carries; frozen in place of pickedUnits when given (`{}` for a money-only leg). */ units?: Readonly<Record<string, number>> }
   | { type: 'key'; key: TenderKey }
-  | { type: 'set-entry'; minor: number; /** The chip of a method without change (`entryShare`). */ share?: boolean }
+  | { type: 'set-entry'; minor: number; /** The chip of a method without change (`entryShare`). Not read in percent entry, where every accepted value counts as a chip. */ share?: boolean }
   | { type: 'set-entry-mode'; mode: 'money' | 'percent' }
   | { type: 'back' }
   | {
