@@ -414,6 +414,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [toldTotal, setToldTotal] = useState<{ message: string; others: string | null; totalMinor: number } | null>(null);
   // While that message is up, its two totals are left out as soon as the sale has another total than the one they name.
   const saleError = toldTotal && storedError === toldTotal.message && order.totalMinor !== toldTotal.totalMinor ? toldTotal.others : storedError;
+  // #3222: the resumed sale's payments that hold its parked tax rates, with the last order they held; then, once the last of them ended, the message.
+  // `told`: the total last told while the coupons wait for a price, without its cash roundings.
+  const parkedHold = useRef<{ legIds: readonly string[]; last: Order; told?: number } | null>(null);
+  const [holdEnded, setHoldEnded] = useState<{ message: string; totalMinor: number } | null>(null);
   const [warning, setWarning] = useState<SaleWarning | null>(null);
   const warningSeq = useRef(0);
   const [paidBack, setPaidBack] = useState<SalePaidBack | null>(null);
@@ -429,7 +433,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const pending = useRef<{ order: Order; posOrder: PosOrder } | null>(null);
   const [saving, setSaving] = useState(false);
   // While a completion is pending (a failed save), its own error comes first: Retry still delivers it.
-  const error = saving && saleError ? saleError : configError ?? saleError;
+  // Apart from `storedError`, so no later step of the void clears it. Not while saving: an error there means a failed save.
+  const holdMessage = holdEnded && !saving && order.totalMinor === holdEnded.totalMinor ? holdEnded.message : null;
+  const shownError = saleError && holdMessage ? `${saleError}${/[.!?]$/.test(saleError) ? '' : '.'} ${holdMessage}` : saleError ?? holdMessage;
+  const error = saving && saleError ? saleError : configError ?? shownError;
   // The session pinned by startTender for this tender (`undefined` inside: none); null until a tender starts.
   const tenderSession = useRef<{ session: typeof opts.session } | null>(null);
   const tenderGatePending = useRef(false);
@@ -635,6 +642,19 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /** startTender's and complete()'s check: the live order's coupon prices are stale or being priced again. */
   function couponsUnpriced() { return !!(builderNow.current.getSnapshot().couponPricesStale || repricing.current); }
   function carriedCoupon() { return builderNow.current.getSnapshot().coupons?.some((coupon) => coupon.carried); }
+  function holdsParked(sale: Order) { return sale.payments.some((p) => !!parkedHold.current?.legIds.includes(p.id) && (countsTowardPaid(p) || isInMotion(p))); }
+  /** The sale's coupons still wait for a price, so its total may move again. */
+  function couponsUnsettled(sale: Order) { return !!sale.couponPricesStale && applied.current.size > 0; }
+  /** An added item or a started payment takes the hold's message away. The hold goes too, but a payment leaves it while the coupons are unsettled: their price is still to be told. */
+  function clearHoldEnded(by: 'item' | 'payment') {
+    setHoldEnded(null);
+    const sale = builderNow.current.getSnapshot();
+    if (!holdsParked(sale) && (by === 'item' || !couponsUnsettled(sale))) parkedHold.current = null;
+  }
+  function totalChanged(before: Order, now: Order) {
+    const [from, to] = [before, now].map(({ totalMinor: amount }) => formatMoney({ amount, currency: now.currency }) ?? `${amount} ${now.currency}`);
+    return parkedTotalChanged(from, to);
+  }
   // newSale()'s body (see its doc comment for the guards): `newSale()` is `resetSale()` after newSale's guard, on the default customer.
   function resetSale(customer: CustomerSummary | null = defaulted(), restored?: OrderBuilder, restoredTax?: SaleTax,
     kept?: { addresses: SaleAddresses; addressSource: SaleAddressSource }) {
@@ -664,6 +684,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     taxNow.current = tax;
     applied.current.clear();
     keptCoupons.current = undefined; keptLegIds.current = []; resumedLegIds.current = []; resumedTakenIds.current = [];
+    parkedHold.current = null; setHoldEnded(null);
     appliedWith.current = null;
     generation.current++;
     removalEpoch.current++;
@@ -687,6 +708,23 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (order.couponPricesStale && applied.current.size > 0 && !repricing.current
       && stageNow.current.kind !== 'receipt' && !busy() && moving.current === 0 && !liveLeg() && stopped.current?.order !== order) void (appliedWith.current ? reprice() : dropKept());
   });
+  // #3222: however the last payment that holds the parked rates ends, the order shows it, and its total may be another.
+  function tellHoldEnded() {
+    const hold = parkedHold.current;
+    if (!hold || hold.last.id !== order.id) return;
+    if (holdsParked(order)) { hold.last = order; return; }
+    // Unsettled coupons: wait for a re-price that runs or will start by itself. When a live leg or a stop is in its way, tell
+    // the total of now and keep the hold, so the total they settle at is told against the same `last`.
+    if (!couponsUnsettled(order)) parkedHold.current = null;
+    else if (repricing.current || (!liveLeg() && stopped.current?.order !== order)) return;
+    const goods = (sale: Order) => sale.totalMinor - remainderEntriesMinor(sale);
+    const told = goods(hold.last) === goods(order) || hold.last.totalMinor === order.totalMinor ? undefined : goods(order);
+    if (told === hold.told) return;
+    hold.told = told;
+    setHoldEnded(told === undefined ? null : { message: totalChanged(hold.last, order), totalMinor: order.totalMinor });
+  }
+  // On every render, as the re-price above: a re-price that stops changes no order. Each total is told once: the hold is dropped or remembers it.
+  useEffect(() => { tellHoldEnded(); });
   useEffect(() => {
     const variantGone = opts.variantGone;
     if (!variantGone || stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return;
@@ -795,6 +833,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       ...(tender.methodId !== undefined ? { methodId: tender.methodId } : {}), ...(tender.status !== undefined ? { status: tender.status } : {}) } : { ...tender, ...takenAt };
     const builder = builderNow.current;
     const { units, ...payment } = kept;
+    clearHoldEnded('payment');
     const paymentId = builder.addPayment({ ...payment, ...(payment.captureMode === 'server' ? { id: uuidv7() } : {}), ...(units && Object.keys(units).length ? { units } : {}) }, rounding);
     if (dropped) {
       droppedReferences.current.add(paymentId);
@@ -925,6 +964,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       droppedReferences.current.clear();
       confirm(null);
       setSaving(false);
+      setHoldEnded(null);
       setError(null); // every error goes, SALE_HAS_PAYMENT too: it is never shown on the receipt (#1059 review)
       stageNow.current = { kind: 'receipt', order: withSentForm(completion.order, completion.posOrder), posOrder: completion.posOrder };
       setStage(stageNow.current);
@@ -1011,6 +1051,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (afterCloseChanged(current)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
     const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
+    clearHoldEnded('payment');
     if (current.afterClose) setTender(null); // its legs are all counted
     else if (heldMinor === 0) setTender(method === 'external' ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
@@ -1213,6 +1254,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (refused) { builder.removeItem(lineId); setError(refused); return refused; }
         if (pendingWarning === 'backorder') warn(entryLineName(entry, traits));
         setError(null);
+        clearHoldEnded('item');
         return { lineId };
       } catch (error) {
         if (!(error instanceof CartError)) throw error;
@@ -2361,9 +2403,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const sentence = !successors.length ? null : inMotion ? PAYMENT_IN_MOTION : giveBackSentence(today, successors);
         if (sentence) messages.push(sentence);
         if (storePaidTotalMoved(saved, today)) {
-          const [from, to] = [saved, today].map(({ totalMinor: amount }) => formatMoney({ amount, currency: today.currency }) ?? `${amount} ${today.currency}`);
           const others = messages.join(' ') || null;
-          messages.push(parkedTotalChanged(from, to));
+          messages.push(totalChanged(saved, today));
           setToldTotal({ message: messages.join(' '), others, totalMinor: today.totalMinor });
         }
         resetSale(null, builder, restoredTax);
@@ -2371,6 +2412,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           restart.current = restartLegsOf(builder.getSnapshot().payments, liveRecord(data) || 'unfinished' in saved ? undefined : saved.restart ?? noRestartLegs, canLookUp, saved.restart);
           lookUp = builder;
           applied.current = kept;
+          if (keepTaxRates) parkedHold.current = { legIds: (source.payments ?? []).filter((p) => countsTowardPaid(p) || isInMotion(p)).map((p) => p.id), last: builder.getSnapshot() };
           resumedLegIds.current = (source.payments ?? []).filter(isLiveLeg).map((p) => p.id);
           // A pre-4.2 leg voided before the park carries no takenAt and holds no money the till still has: it is dropped (desk, 23 Nov).
           resumedTakenIds.current = builder.getSnapshot().payments.filter((p) => !p.locked && legStatus(p) === 'captured' && p.takenAt === undefined).map((p) => p.id);
