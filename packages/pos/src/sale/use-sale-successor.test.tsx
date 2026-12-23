@@ -933,7 +933,7 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(till.result.current).toMatchObject({ error: sentence, saving: false, stage: { kind: 'cart' } });
   });
 
-  it('R4 the parked copy holds only a payment the finished order holds too: it opens without a sentence, and Complete clears it', async () => {
+  it('R4 the parked copy holds only a payment the finished order holds too: resume clears it', async () => {
     const order = await refused();
     await reopen(order.id, { withoutCoupons: true });
     let sale!: PosOrder;
@@ -946,10 +946,7 @@ describe('a payment the copy took itself (part 2)', () => {
     const onSaleCompleted = vi.fn(async () => {}), till = await restart({ onSaleCompleted });
     await park(till);
     await db.pos_orders.insert(sale);
-    await resume(till, order.id);
-    expect(till.result.current).toMatchObject({ error: null, order: { payments: [{ reopened: true }, newCash] } });
-    await complete(till);
-    expect(till.result.current.error).toBe(FINISHED);
+    await resume(till, order.id, FINISHED);
     await expectCleared({ order, till, onSaleCompleted });
   });
 
@@ -1483,10 +1480,10 @@ describe('a payment the copy took itself (part 2)', () => {
   // FE: `finishedElsewhere`, what Complete would say, shown without a press.
   const OPEN = 'This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.';
   const told = (till: Till) => till.result.current.finishedElsewhere;
-  /** S now holds this payment too, under its own id. */
-  async function heldBySuccessor(saleId: string, id: string) {
+  /** S now holds this payment too, under its own id. `held`: what else S stored of it. */
+  async function heldBySuccessor(saleId: string, id: string, held: Partial<PosOrder['payments'][number]> = {}) {
     const doc = (await db.pos_orders.findOne({ selector: { saleId } }).exec())!;
-    await act(async () => { await doc.incrementalModify((data) => { data.payments = [...data.payments, { ...data.payments[0], id }]; return data; }); });
+    await act(async () => { await doc.incrementalModify((data) => { data.payments = [...data.payments, { ...data.payments[0], ...held, id }]; return data; }); });
     await settle();
   }
   /** All that a sentence may never change. */
@@ -1535,18 +1532,45 @@ describe('a payment the copy took itself (part 2)', () => {
     await expectCompleteSays(copy, sentence);
   });
 
-  it.each(['Complete', 'park and resume'])('FE row 6 S holds the pending payment too, then %s: never "void it", no second order', async (how) => {
+  it.each(['Complete', 'park and resume'])('FE row 6 S holds the pending payment too, then %s: never "void it", the copy cleared, no second order', async (how) => {
     const copy = await paidCopy([reader('pending')]), { order, till, ids } = copy;
     expect(told(till)).toBe(VOID_IT);
     await heldBySuccessor(order.id, ids[0]);
     expect(told(till)).toBe(OPEN);
-    if (how === 'Complete') { await complete(till); expect(till.result.current.error).toBe(FINISHED); await expectCleared(copy); return; }
+    if (how === 'Complete') { await complete(till); expect(till.result.current.error).toBe(FINISHED); }
+    else { await park(till); await resume(till, order.id, FINISHED); }
+    await expectCleared(copy);
+  });
+
+  const onReader = (amountMinor: number) => ({ method: 'external', captureMode: 'server', amountMinor }) as const;
+  it.each([
+    ['row 2 a captured reader payment', reader()],
+    ['row 3 timed cash', newCash],
+    ['row 4 a pending reader payment', reader('pending')],
+  ] as [string, Tender][])('FE resume %s that S holds too: the parked copy is cleared, the live cart as it was', async (_name, tender) => {
+    const copy = await paidCopy([tender]), { order, till, ids } = copy, { takenAt } = till.result.current.order.payments[1];
     await park(till);
+    if (tender.method === 'cash') {
+      expect(takenAt).toEqual(expect.any(String));
+      await heldBySuccessor(order.id, uuidv7(), { takenAt, amountMinor: REST });
+    } else await heldBySuccessor(order.id, ids[0], onReader(REST));
+    const live = till.result.current.order;
+    expect(await draftIds()).toEqual([order.id]);
+    await resume(till, order.id, FINISHED);
+    expect(till.result.current.order).toEqual(live);
+    expect(till.result.current.error).toBeNull();
+    await expectCleared(copy);
+  });
+
+  it('FE resume row 5 a captured reader payment that S holds too, and new cash that S does not hold: opens, give the cash back', async () => {
+    const { order, till, ids, onSaleCompleted } = await paidCopy([reader('captured', 100), { method: 'cash', amountMinor: 44 }]);
+    await park(till);
+    await heldBySuccessor(order.id, ids[0], onReader(100));
     await resume(till, order.id);
-    await settle();
-    expect(till.result.current).toMatchObject({ error: null, finishedElsewhere: OPEN, order: { payments: [{ reopened: true }, { id: ids[0], status: 'pending' }] } });
+    expect(till.result.current).toMatchObject({ error: FINISHED_PAID, order: { payments: [{ reopened: true }, { id: ids[0], amountMinor: 100 }, { id: ids[1], amountMinor: 44 }] } });
+    expect(await draftIds()).toEqual([order.id]);
     expect(await finished(order.id)).toHaveLength(1);
-    expect(copy.onSaleCompleted).not.toHaveBeenCalled();
+    expect(onSaleCompleted).not.toHaveBeenCalled();
   });
 
   it.each([

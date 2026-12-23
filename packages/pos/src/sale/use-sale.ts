@@ -156,8 +156,6 @@ function paymentInMotion(sale: Order) { return sale.payments.some((leg) => !leg.
 async function successorsOf(orders: RxCollection<PosOrder>, saleId: string) {
   return (await readFresh(orders, { selector: { saleId } })).filter((row) => row.id !== saleId);
 }
-/** No live payment but the reopened ones, which the successor holds. */
-function holdsOnlyReopenedMoney(sale: Order) { return sale.payments.filter(isLiveLeg).every((leg) => leg.reopened === true); }
 /** What the cashier is told while the copy holds a payment its successors do not hold, one in motion that the till can void first; null when it holds none. */
 function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string | null {
   const stored = successors.flatMap((order) => order.payments);
@@ -2433,13 +2431,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           }
         }
         const copy = builder.getSnapshot();
-        // With another payment on it the draft opens, and the cashier is told: complete() refuses it, and that payment can be given back there.
+        // With a payment on it that the finished order does not hold, the draft opens and the cashier is told: complete() refuses it, and that payment can be given back there.
         const successors = opts.orders && canBeFinishedElsewhere(copy) ? await successorsOf(opts.orders, copy.id) : [];
         if (unmounted.current) return RESUME_SCREEN_CLOSED;
         if (builderNow.current !== live || live.getSnapshot() !== liveSnapshot) {
           return 'The sale changed while it was being resumed; resume it again';
         }
-        if (successors.length && holdsOnlyReopenedMoney(copy)) { await doc.remove(); return SALE_FINISHED_ELSEWHERE; }
+        if (successors.length && giveBackSentence(copy, successors) === null) { await doc.remove(); return SALE_FINISHED_ELSEWHERE; }
         const today = builder.getSnapshot();
         if (paidDraftMoved(saved, today)) {
           saleLogger.error('a parked sale that holds a payment has other figures under the settings of today',
