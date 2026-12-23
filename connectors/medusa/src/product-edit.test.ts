@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ConnectorUnauthorizedError, CustomerServiceError, ProductEditPricesChangedError, type SyncContext } from '@tallyui/core';
+import { ConnectorUnauthorizedError, CustomerServiceError, ProductEditPricesChangedError, type ProductEditChange, type SyncContext } from '@tallyui/core';
 import { createMedusaAdminUserConnector, createMedusaConnector } from './index';
 
 const edit = createMedusaAdminUserConnector().productEdit!;
@@ -78,13 +78,13 @@ describe('Medusa variant base price', () => {
     }
   });
 
-  it.each(['no variant id', 'missing variant', 'missing product'])('does not edit a missing target: %s', async name => {
-    const requested = name === 'no variant id' ? { productId: 'prod' } : target;
+  it.each(['empty variant id', 'missing variant', 'missing product'])('does not edit a missing target: %s', async name => {
+    const requested = name === 'empty variant id' ? { productId: 'prod', variantId: '' } : target;
     const response = () => name === 'missing product' ? new Response(null, { status: 404 }) : Response.json({ product: { variants: [] } });
     const { context, send, posts } = fixture(response(), response());
     expect(await edit.read(context, requested)).toBeNull();
     expect(await edit.update(context, requested, change)).toEqual({ status: 'refused', code: 'not_found' });
-    expect(send).toHaveBeenCalledTimes(name === 'no variant id' ? 0 : 2);
+    expect(send).toHaveBeenCalledTimes(name === 'empty variant id' ? 0 : 2);
     expect(posts()).toEqual([]);
   });
 
@@ -346,5 +346,52 @@ describe('Medusa variant barcode', () => {
     const { context, posts } = fixture(variant([usd], 'B1'), lists(), prefs());
     expect(await edit.update(context, target, { ...change, to: ' B2' })).toEqual({ status: 'refused', code: 'invalid' });
     expect(posts()).toEqual([]);
+  });
+});
+
+describe('Medusa variant SKU', () => {
+  const change = { field: 'sku', from: 'A-1', to: 'A-2' } as const;
+  const variant = (over: Record<string, unknown> = {}) => Response.json({
+    product: { variants: [{ id: target.variantId, prices: [usd], barcode: 'B1', sku: 'A-1', ...over }] },
+  });
+  const held = (sku: string | null) => ({ ...snapshot(1500), barcode: { value: 'B1' }, sku: { value: sku } });
+  const reads = ['products/prod', 'price-lists?fields=id,prices.id&limit=100&offset=0', 'price-preferences?limit=1000'].map(path => `GET ${baseUrl}/admin/${path}`);
+  const requests = (send: ReturnType<typeof fixture>['send']) => send.mock.calls.map(([url, init]) => `${init?.method} ${url}`);
+
+  it.each([{ row: 'M14', to: 'A-2' }, { row: 'M15', to: null }])('$row: saves $to and returns the price and barcode too', async ({ to }) => {
+    const { context, send, posts } = fixture(variant(), lists(), prefs(), variant({ sku: to }));
+    expect(await edit.update(context, target, { ...change, to })).toStrictEqual({ status: 'saved', snapshot: held(to) });
+    expect(requests(send)).toEqual([...reads, `POST ${baseUrl}/admin/products/prod/variants/variant`]);
+    expect(posts()).toEqual([{ sku: to }]);
+  });
+
+  it("M16: refuses a duplicate with the store's message", async () => {
+    const message = 'Product variant with sku: A-2, already exists.';
+    const { context, posts } = fixture(variant(), lists(), prefs(), Response.json({ type: 'invalid_data', message }, { status: 400 }));
+    expect(await edit.update(context, target, change)).toStrictEqual({ status: 'refused', code: 'invalid', message });
+    expect(posts()).toEqual([{ sku: 'A-2' }]);
+  });
+
+  it.each([undefined, 12])('M17: offers no SKU when the store sends %s', async sku => {
+    const { context } = fixture(variant({ sku }), lists(), prefs());
+    expect(await edit.read(context, target)).toStrictEqual({ ...snapshot(1500), barcode: { value: 'B1' } });
+  });
+
+  it('M18: offers the SKU alone', async () => {
+    const { context } = fixture(variant({ barcode: undefined }), lists(), prefs());
+    expect(await edit.read({ ...context, pricingContext: undefined }, target)).toStrictEqual({ sku: { value: 'A-1' } });
+  });
+
+  it.each<ProductEditChange>([
+    { field: 'name', from: 'Shirt', to: 'Tee' }, { field: 'status', from: 'draft', to: 'published' }, { field: 'categories', from: ['a'], to: ['b'] },
+  ])('M19: never writes $field', async unsupported => {
+    const { context, send } = fixture(variant(), lists(), prefs());
+    expect(await edit.update(context, target, unsupported)).toStrictEqual({ status: 'conflict', snapshot: held('A-1') });
+    expect(requests(send)).toEqual(reads);
+  });
+
+  it('rejects a saved answer that does not hold the SKU sent', async () => {
+    const { context } = fixture(variant(), lists(), prefs(), variant());
+    await expect(edit.update(context, target, change)).rejects.toMatchObject({ code: 'server', message: 'unexpected response', status: 200 });
   });
 });

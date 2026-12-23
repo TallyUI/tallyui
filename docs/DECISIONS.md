@@ -7681,6 +7681,8 @@ interface OrderCreatePayload {
        Because the echo is built from the fresh read, a default price an admin adds to the same variant inside the window is deleted by Medusa when the write lands.
        There is no sale price (a sale
        is a price list), stock (no store-enforced precondition), or manage-stock (disabling it unlinks inventory items).
+       Also on a variant: `barcode` and `sku` (the variant's own; the inventory item's SKU is not touched). On the product: `name` (its title), `status` and
+       `categories`, each its own request, checked against the product Medusa answers with. Proven with fixtures from the 2.21.0 code, not on a live store.
      - WooCommerce (slice C2): price, sale price and manage-stock through the plugin's existing push route with its
        base revision, never with `force`; no stock. On a revision conflict, compare the edited field in the fresh
        record with `from`. If equal, retry the write once with the fresh revision; if different, return a conflict.
