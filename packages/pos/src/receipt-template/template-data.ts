@@ -14,6 +14,7 @@ export interface ReceiptTemplateLine {
   detail: string;
   /** displayAmountMinor, before any discount. */
   amount: string;
+  savings?: { regularPrice: string; saved: string };
   /** The line's own displayDiscounts; amount carries a leading `−`. */
   discounts: ReceiptTemplateRow[];
 }
@@ -36,6 +37,7 @@ export interface ReceiptTemplateData {
   taxTotal?: ReceiptTemplateRow;
   taxes: ReceiptTemplateRow[];
   total: string;
+  totalSaved?: string;
   payments: { method: string; amount: string; reference: string; tender?: { paid: string; tendered: string; change: string } }[];
   change: string;
   changeInLegs?: { left: string };
@@ -114,6 +116,9 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
       options: Object.entries(line.attributes ?? {}).map(([name, value]) => ({ text: `${name}: ${value}` })),
       detail: `${line.quantity} × ${money(line.unitPriceMinor)}`,
       amount: money(line.displayAmountMinor),
+      ...(line.savings && { savings: {
+        regularPrice: money(line.savings.regularUnitPriceMinor), saved: `−${money(line.savings.savedMinor)}`,
+      } }),
       discounts: line.displayDiscounts.map((discount) => ({
         label: discount.label, amount: `−${money(discount.amountMinor)}`,
       })),
@@ -129,6 +134,7 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
       label: (totals.taxInclusive ? 'incl. ' : '') + tax.label, amount: money(tax.amountMinor),
     })),
     total: money(totals.totalMinor),
+    ...(totals.totalSavedMinor && { totalSaved: money(totals.totalSavedMinor) }),
     payments: receipt.payments.map((payment) => ({
       method: paymentLabel(payment), amount: money(payment.amountMinor), reference: payment.reference ?? '',
       ...(payment.tender && { tender: {
