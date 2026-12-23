@@ -966,6 +966,16 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       expectTold(result, 2391, told('€23.80', '€23.91'));
     });
 
+    it('K13: a carried coupon parked stale is never priced again, so nothing is waited for', async () => {
+      const order: Order = { ...paid(NET, { ...lineAndFee, coupon: 'carried', leg: cash5 }), couponPricesStale: true };
+      await writeOrderDraft(db.pos_drafts, order);
+      const { result } = renderSale(NET20);
+      await expectOpened(result, order, await resume(result, order.id));
+      endLeg(result);
+      expectTold(result, 2271, told('€22.61', '€22.71'));
+      expect(result.current.order.couponPricesStale).toBe(true);
+    });
+
     it('K10: the total fell to what new cash already covers: no payment clears the message, and the receipt does not show it', async () => {
       const { result } = await held({ ...lineAndFee, leg: { ...pendingCard, amountMinor: 90 } }, { ...NET, ratePpm: 100000 });
       act(() => { result.current.startTender('cash'); });
