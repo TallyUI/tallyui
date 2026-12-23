@@ -48,6 +48,8 @@ export interface TenderState {
   entryDirty: boolean;
   /** The entry came from the chip of a method without change: an amount to pay, not notes handed over. Anything else that writes the entry clears it. In percent entry every accepted `set-entry` sets it (one over 100 is refused and changes nothing), and the next digit starts a new number (#3189). */
   entryShare?: boolean;
+  /** The digits typed did not fit, so the whole entry is refused: it is worth 0 and takes no digit until it is cleared or something else writes the entry. */
+  entryRefused?: true;
   /** Money reads the keypad as minor units; percent reads it as a whole percent of the balance. */
   entryMode: 'money' | 'percent';
   plan: TenderPlan | null;
@@ -137,17 +139,19 @@ export function initTenderState({
 }
 
 export function tenderReducer(state: TenderState, action: TenderAction): TenderState {
+  // Every action that writes the entry starts from `unrefused`, so the mark never outlives the entry it refused.
+  const { entryRefused, ...unrefused } = state;
   switch (action.type) {
     case 'pick-method':
       return {
-        ...state,
+        ...unrefused,
         view: 'amount',
         methodId: action.methodId,
         readerId: action.readerId,
         transport: action.transport ?? null,
         // The prefill is money, so percent entry keeps its own number.
-        entryMinor: state.entryDirty || state.entryMode === 'percent' ? state.entryMinor : action.prefillMinor,
-        entryDirty: state.entryDirty,
+        entryMinor: (state.entryDirty && !entryRefused) || state.entryMode === 'percent' ? state.entryMinor : action.prefillMinor,
+        entryDirty: state.entryDirty && !entryRefused,
       };
     case 'pick-transport':
       return { ...state, transport: action.transport };
@@ -158,28 +162,32 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         return state;
       }
       if (action.key === 'backspace') {
-        return { ...state, entryMinor: Math.floor(state.entryMinor / 10), entryDirty: true, entryShare: undefined };
+        return { ...unrefused, entryMinor: Math.floor(state.entryMinor / 10), entryDirty: true, entryShare: undefined };
       }
       if (action.key === 'clear') {
-        return { ...state, entryMinor: 0, entryDirty: true, entryShare: undefined };
+        return { ...unrefused, entryMinor: 0, entryDirty: true, entryShare: undefined };
       }
+      // The rest of a scanned barcode must not become a new amount.
+      if (entryRefused) return state;
       const digit = Number(action.key);
       if (!state.entryDirty || (state.entryMode === 'percent' && state.entryShare)) {
         return { ...state, entryMinor: digit, entryDirty: true, entryShare: undefined };
       }
       const entryMinor = state.entryMinor * 10 + digit;
-      return entryMinor > (state.entryMode === 'percent' ? MAX_PERCENT : MAX_TENDER_MINOR) ? state : { ...state, entryMinor, entryShare: undefined };
+      // Dirty, because an untouched entry means the whole balance.
+      if (entryMinor > (state.entryMode === 'percent' ? MAX_PERCENT : MAX_TENDER_MINOR)) return { ...state, entryMinor: 0, entryShare: undefined, entryRefused: true };
+      return { ...state, entryMinor, entryShare: undefined };
     }
     case 'set-entry':
       if (state.entryMode === 'percent' && action.minor > MAX_PERCENT) return state;
       return {
-        ...state,
+        ...unrefused,
         entryMinor: Math.max(0, Math.min(action.minor, MAX_TENDER_MINOR)),
         entryDirty: true,
         entryShare: state.entryMode === 'percent' || action.share ? true : undefined,
       };
     case 'set-entry-mode':
-      return { ...state, entryMode: action.mode, entryMinor: 0, entryDirty: false, entryShare: undefined };
+      return { ...unrefused, entryMode: action.mode, entryMinor: 0, entryDirty: false, entryShare: undefined };
     case 'tender-started': {
       // A leg is being recorded: the method stays chosen for the next one; the entry
       // clears until `tender-recorded` pre-types the next planned leg. Picked units freeze
@@ -191,11 +199,11 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         ...(freeze ? { unitAllocations: { ...state.unitAllocations, [String(action.paymentId)]: leg } } : {}),
         ...(clear ? { pickedUnits: {} } : {}),
       };
-      return { ...state, entryMinor: 0, entryDirty: false, entryShare: undefined, entryMode: 'money', splitView: false, ...units };
+      return { ...unrefused, entryMinor: 0, entryDirty: false, entryShare: undefined, entryMode: 'money', splitView: false, ...units };
     }
     case 'back':
       return {
-        ...state,
+        ...unrefused,
         view: 'select',
         methodId: null,
         readerId: null,
@@ -234,7 +242,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
       // Items plans are kept: at a balance of 0 their picks are moot. Only `plan` changes; the rest is computed from the pre-clear plan.
       const cleared = state.plan !== null && state.plan.kind !== 'items' && plan === null;
       return {
-        ...state,
+        ...unrefused,
         ...(cleared ? { plan: null } : {}),
         view: state.methodId ? 'amount' : 'select',
         entryMinor,
@@ -281,7 +289,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
     }
     case 'set-plan':
       return {
-        ...state,
+        ...unrefused,
         plan: action.plan,
         splitView: false,
         pickedUnits: {},
@@ -290,14 +298,14 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
           state.view === 'amount'
             ? planLegs(action.plan, [], action.balanceMinor).thisPaymentMinor
             : state.entryMode === 'percent' ? 0 : state.entryMinor,
-        entryDirty: state.view !== 'amount' && state.entryMode === 'money' && state.entryDirty,
+        entryDirty: state.view !== 'amount' && state.entryMode === 'money' && state.entryDirty && !entryRefused,
         entryShare: undefined,
         entryMode: 'money',
       };
     case 'clear-plan':
     case 'arm-custom':
       return {
-        ...state,
+        ...unrefused,
         plan: null,
         splitView: false,
         pickedUnits: {},

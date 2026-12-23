@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { paymentMethodOf } from '@tallyui/core';
 import {
   activePlan,
   appliedMinor,
@@ -12,6 +13,8 @@ import {
   quickTenderedAmounts,
   tenderReducer,
   type TenderAction,
+  type TenderKey,
+  type TenderState,
 } from './tender-state';
 import { paidUnitsByLine } from './split-units';
 import { tenderFigures } from './tender-figures';
@@ -77,8 +80,8 @@ it.each([
 describe('a percent stops at 100', () => {
   const percent = { ...initialTenderState, view: 'amount' as const, methodId: 'cash', entryMode: 'percent' as const, entryMinor: 12, entryDirty: true };
 
-  it('a digit that would pass 100 returns the same state', () => {
-    expect(tenderReducer(percent, { type: 'key', key: '5' })).toBe(percent);
+  it('a digit that would pass 100 refuses the entry', () => {
+    expect(tenderReducer(percent, { type: 'key', key: '5' })).toEqual({ ...percent, entryMinor: 0, entryRefused: true });
     expect(tenderReducer({ ...percent, entryMinor: 10 }, { type: 'key', key: '0' }).entryMinor).toBe(100);
   });
 
@@ -112,13 +115,13 @@ describe('tenderReducer', () => {
     expect(secondDigit).toMatchObject({ entryMinor: 50, entryDirty: true });
   });
 
-  it('returns the same state when another digit would exceed the tender cap', () => {
+  it('refuses the entry when another digit would exceed the tender cap', () => {
     const atCap = tenderReducer(
       { ...initialTenderState, view: 'amount' },
       { type: 'set-entry', minor: MAX_TENDER_MINOR },
     );
 
-    expect(tenderReducer(atCap, { type: 'key', key: '9' })).toBe(atCap);
+    expect(tenderReducer(atCap, { type: 'key', key: '9' })).toEqual({ ...atCap, entryMinor: 0, entryRefused: true });
   });
 
   it('backspaces and clears keypad entries', () => {
@@ -154,6 +157,119 @@ describe('tenderReducer', () => {
         minor: MAX_TENDER_MINOR + 1,
       }),
     ).toMatchObject({ entryMinor: MAX_TENDER_MINOR, entryDirty: true });
+  });
+});
+
+// Digits that do not fit refuse the whole entry: dropping only those past the cap would leave a scanned barcode's first digits.
+describe('a refused entry', () => {
+  const SCAN = '9780201379624';
+  const keys = (state: TenderState, typed: string) => [...typed].reduce((now, key) => tenderReducer(now, { type: 'key', key: key as TenderKey }), state);
+  const REFUSED = { entryMinor: 0, entryDirty: true, entryRefused: true };
+  const prefilled = initTenderState({ methodId: 'cash', balanceMinor: 4295 });
+  const percent = tenderReducer(prefilled, { type: 'set-entry-mode', mode: 'percent' });
+  const refused = keys(prefilled, SCAN);
+  const refusedPercent = keys(percent, SCAN);
+
+  it('a state that is not refused does not carry the mark', () => {
+    expect(prefilled).not.toHaveProperty('entryRefused');
+    expect(keys(prefilled, '1000')).not.toHaveProperty('entryRefused');
+  });
+
+  it.each([
+    ['T1: a scan over the untouched prefill', prefilled, SCAN],
+    ['T2: a scan after a typed 10.00', keys(prefilled, '1000'), SCAN],
+    ['T2: a scan after a full balance chip', tenderReducer(prefilled, { type: 'set-entry', minor: 4295, share: true }), SCAN],
+    ['T9: a 0 after 100 percent', keys(percent, '100'), '0'],
+    ['T10: a scan in percent entry', percent, SCAN],
+    ['T10: a scan after a percent chip', tenderReducer(percent, { type: 'set-entry', minor: 50 }), SCAN],
+  ])('%s is refused whole', (_row, from, typed) => {
+    expect(keys(from, typed)).toEqual({ ...from, ...REFUSED, entryShare: undefined });
+  });
+
+  it.each([['money', prefilled, SCAN.slice(0, 10)], ['percent', percent, '978']])('T3: in %s entry every further digit stays refused', (_mode, from, overflow) => {
+    const first = keys(from, overflow);
+    expect(first).toMatchObject(REFUSED);
+    for (const key of '0123456789') expect(tenderReducer(first, { type: 'key', key: key as TenderKey })).toBe(first);
+  });
+
+  it.each([['backspace', refused], ['clear', refused], ['backspace', refusedPercent], ['clear', refusedPercent]] as const)('T4: %s lifts the refusal and digits work again', (key, from) => {
+    const lifted = tenderReducer(from, { type: 'key', key });
+    expect(lifted).toMatchObject({ entryMinor: 0, entryDirty: true });
+    expect(lifted).not.toHaveProperty('entryRefused');
+    expect(keys(lifted, '15')).toMatchObject({ entryMinor: 15, entryDirty: true });
+  });
+
+  it('T5: a chip sets its amount', () => {
+    const next = tenderReducer(refused, { type: 'set-entry', minor: 5000 });
+    expect(next).toMatchObject({ entryMinor: 5000, entryDirty: true });
+    expect(next).not.toHaveProperty('entryRefused');
+  });
+
+  it('T6: another method starts from the prefill, untouched', () => {
+    const pick: TenderAction = { type: 'pick-method', methodId: 'external', prefillMinor: 4295, readerId: null };
+    const next = tenderReducer(refused, pick);
+    expect(next).toMatchObject({ methodId: 'external', entryMinor: 4295, entryDirty: false });
+    expect(next).not.toHaveProperty('entryRefused');
+    // The prefill is money, so percent entry starts from nothing.
+    expect(tenderReducer(refusedPercent, pick)).toMatchObject({ entryMode: 'percent', entryMinor: 0, entryDirty: false });
+    expect(tenderReducer(refusedPercent, pick)).not.toHaveProperty('entryRefused');
+  });
+
+  const even: TenderAction = { type: 'set-plan', plan: { kind: 'even', ways: 2, from: 0 }, balanceMinor: 1000 };
+  it.each<[string, TenderAction, number]>([
+    ['set-entry-mode', { type: 'set-entry-mode', mode: 'percent' }, 0],
+    ['back', { type: 'back' }, 0],
+    ['tender-started', { type: 'tender-started' }, 0],
+    ['tender-recorded', { type: 'tender-recorded', rowsSinceFrom: [], balanceMinor: 1000 }, 1000],
+    ['set-plan', even, 500],
+    ['clear-plan', { type: 'clear-plan', balanceMinor: 1000 }, 1000],
+    ['arm-custom', { type: 'arm-custom' }, 0],
+    ['reset', { type: 'reset' }, 0],
+  ])('T7: %s writes the entry and lifts the refusal', (_name, action, entryMinor) => {
+    for (const from of [refused, refusedPercent]) {
+      const next = tenderReducer(from, action);
+      expect(next).toMatchObject({ entryMinor, entryDirty: false });
+      expect(next).not.toHaveProperty('entryRefused');
+    }
+  });
+
+  it('T7: set-plan from the cancel view leaves an untouched entry', () => {
+    const next = tenderReducer(tenderReducer(refused, { type: 'request-cancel' }), even);
+    expect(next).toMatchObject({ view: 'cancel', entryMinor: 0, entryDirty: false });
+    expect(next).not.toHaveProperty('entryRefused');
+  });
+
+  it.each<TenderAction>([
+    { type: 'pick-transport', transport: 'usb' },
+    { type: 'pick-reader', readerId: 'r1' },
+    { type: 'open-split' },
+    { type: 'close-split' },
+    { type: 'set-split-tab', tab: 'item' },
+    { type: 'toggle-split-line', lineId: 'l1' },
+    { type: 'set-split-units', lineId: 'l1', units: 1, unpaidUnits: 2 },
+    { type: 'request-cancel' },
+  ])('T7: $type leaves the entry alone, so it stays refused', (action) => {
+    expect(tenderReducer(refused, action)).toMatchObject(REFUSED);
+  });
+
+  it('T7: set-entry over 100 percent is itself refused, so it changes nothing', () => {
+    expect(tenderReducer(refusedPercent, { type: 'set-entry', minor: 125 })).toBe(refusedPercent);
+  });
+
+  it('T8: 9,999,999.99 typed is allowed', () => {
+    const typed = keys(prefilled, '999999999');
+    expect(typed).toMatchObject({ entryMinor: MAX_TENDER_MINOR, entryDirty: true });
+    expect(typed).not.toHaveProperty('entryRefused');
+  });
+
+  it('T11, T12: 10 then 0 is 100 percent, and a digit after a chip starts a new number', () => {
+    expect(keys(percent, '100')).toMatchObject({ entryMinor: 100 });
+    expect(keys(tenderReducer(percent, { type: 'set-entry', minor: 50 }), '5')).toMatchObject({ entryMinor: 5 });
+  });
+
+  it.each([['cash', refused], ['external', refused], ['cash', refusedPercent], ['external', refusedPercent]] as const)('T16: tenderFigures on %s reads nothing, not the whole balance', (id, state) => {
+    expect(tenderFigures({ dp: 2, balanceMinor: 4295, payments: [], rowsSinceFrom: [], method: paymentMethodOf(id), state }))
+      .toMatchObject({ entryMinor: 0, entryAppliedMinor: 0, entryChangeMinor: 0, nowMinor: 0, shownMinor: 0, typed: false, noChange: false });
   });
 });
 

@@ -169,9 +169,9 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     shut();
     if (props.kind === 'count') {
       session.current = null;
-      if (!discard.current && draft === NUMBER_TOO_LARGE) props.onRefused?.(saleErrorText(t, draft));
+      if (!discard.current && typeof draft === 'string') props.onRefused?.(saleErrorText(t, draft));
       if (!discard.current && typeof draft === 'number' && draft !== (stepped ?? value)) void writeCount(props, draft);
-    } else if (close && !discard.current && draft === NUMBER_TOO_LARGE) {
+    } else if (close && !discard.current && typeof draft === 'string') {
       onCloseRefused?.(draft);
     } else if (close && !discard.current && typeof draft === 'number' && draft !== value) {
       const refused = props.onApply(draft);
@@ -191,7 +191,8 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   const press = (name: string) => {
     focusPanel(panelRef);
     // Backspace edits the number a refused step kept; a digit starts a new one.
-    setEntry((now) => ({ buffer: typeDecimal(now.percent === undefined || name === 'backspace' ? now.buffer : '', name, places) }));
+    // Decimals past the currency's places are kept, so the whole number is refused: dropped, a barcode after 12.5 would be 12.59.
+    setEntry((now) => ({ buffer: typeDecimal(now.percent === undefined || name === 'backspace' ? now.buffer : '', name, places ? Infinity : 0) }));
     setError(null);
   };
   const quick = (key: number) => {
@@ -199,17 +200,20 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     setEntry((now) => (now.percent === key ? { buffer: '' } : { buffer: '', percent: key }));
     setError(null);
   };
-  // Over the limit: the typed digits go too, so the next digit starts a new number.
-  const refuse = () => { focusPanel(panelRef); setEntry({ buffer: '' }); setError(NUMBER_TOO_LARGE); };
+  // The typed digits go too, so the next digit starts a new number.
+  const refuse = (message: string) => { focusPanel(panelRef); setEntry({ buffer: '' }); setError(message); };
   function apply() {
-    if (draft === NUMBER_TOO_LARGE && !closed.current) return refuse();
+    if (typeof draft === 'string') {
+      if (!closed.current) refuse(draft);
+      return;
+    }
     if (props.kind === 'count') return openChange(false);
     if (closed.current) return;
     if (draft === undefined || draft === value) return shut();
     let refused: string | null;
     closed.current = true;
     try {
-      refused = typeof draft === 'string' ? draft : props.onApply(draft);
+      refused = props.onApply(draft);
     } finally { closed.current = false; }
     setError(refused);
     if (refused === null) shut();
@@ -217,7 +221,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   }
   // A cart step follows `value` immediately. A stock step holds its number while the store catches up.
   const step = (to: number) => {
-    if (draft === NUMBER_TOO_LARGE) return refuse();
+    if (typeof draft === 'string') return refuse(draft);
     focusPanel(panelRef);
     // Refused at once (a promise's refusal comes after this step has ended): + leaves the typed number and − takes one off it, still unsaved.
     // `percent` makes the next digit start a new number, as after a quick key.

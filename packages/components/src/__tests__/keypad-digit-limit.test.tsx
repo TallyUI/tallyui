@@ -23,6 +23,7 @@ const ISBN = '9780201379624';
 const UPC = '036000291452';
 const EAN8 = '96385074';
 const TOO_LARGE = 'That number is too large. Nothing was changed.';
+const DECIMALS = 'Use at most 2 decimal places.';
 
 type Kind = 'count' | 'quantity' | 'price';
 type Commit = 'apply' | 'close';
@@ -62,9 +63,9 @@ const line = (kind: Kind, commit: Commit = 'close') =>
   byId(kind !== 'price' && commit === 'close' ? `${kind}-popover-qty-value` : `${kind}-popover-value`).textContent;
 
 /** Refused: the message is shown once, the keypad is open with the focus on its panel, and its line is back to the stored value. */
-function expectRefused({ kind, commit }: Setup, shown = byId(`${kind}-popover-trigger-value`).textContent) {
+function expectRefused({ kind, commit }: Setup, shown = byId(`${kind}-popover-trigger-value`).textContent, message = TOO_LARGE) {
   expect(isOpen(kind)).toBe(true);
-  expect(within(byId(`${kind}-popover`)).getAllByRole('alert').map((alert) => alert.textContent)).toEqual([TOO_LARGE]);
+  expect(within(byId(`${kind}-popover`)).getAllByRole('alert').map((alert) => alert.textContent)).toEqual([message]);
   expect(line(kind, commit)).toBe(shown);
   expect(document.activeElement).toBe(panel(kind));
 }
@@ -255,6 +256,110 @@ it('D29: a refused count leaves the step that was sent alone, and its answer lea
   expect(told).not.toHaveBeenCalled();
 });
 
+// Decimals that do not fit refuse the whole price: dropping only the digits past them would write 12.59 for a scan after 12.5.
+describe('a price with too many decimals', () => {
+  const PRICE: Setup = { kind: 'price', value: 1000 };
+  const stored = () => byId('price-popover-trigger-value').textContent!;
+
+  it.each<[string, Commit, string, string]>([
+    ['P1', 'close', `12.5${ISBN}`, 'Enter'],
+    ['P1 (apply)', 'apply', `12.5${ISBN}`, 'Enter'],
+    ['P2', 'close', `12.5${ISBN}`, 'price-popover-done'],
+    ['P2 (apply)', 'apply', `12.5${ISBN}`, 'price-popover-apply'],
+    ['P5', 'close', '12.599', 'Enter'],
+    ['P5 (apply)', 'apply', '12.599', 'Enter'],
+  ])('%s: with commit="%s", %s is refused whole on %s and the next digits start a new number', (_row, commit, typed, done) => {
+    const { write, told } = setup({ ...PRICE, commit });
+    const confirm = () => (done === 'Enter' ? press('Enter') : point(done));
+    type(typed);
+    confirm();
+    expectRefused({ kind: 'price', commit }, stored(), DECIMALS);
+    expect(write).not.toHaveBeenCalled();
+    expect(told).not.toHaveBeenCalled();
+    type('7');
+    confirm();
+    expect(write.mock.calls).toEqual([[700]]);
+    expect(isOpen('price')).toBe(false);
+  });
+
+  it.each([
+    ['a press outside', () => fireEvent.click(byId('price-popover-overlay'))],
+    ['the focus leaving', () => focus(byId('outside'))],
+  ])('P3: %s closes, writes nothing and tells the host once', (_how, leave) => {
+    const { write, told } = setup(PRICE);
+    type(`12.5${ISBN}`);
+    leave();
+    expect(isOpen('price')).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    expect(told.mock.calls).toEqual([[DECIMALS]]);
+  });
+
+  it('P4: Escape closes, writes nothing and tells nobody', () => {
+    const { write, told } = setup(PRICE);
+    type(`12.5${ISBN}`);
+    // The digits are held, not dropped: they are what Escape throws away.
+    expect(line('price')).toBe(`12.5${ISBN}`);
+    press('Escape');
+    expect(isOpen('price')).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Setup, string, string[], number]>([
+    ['P6', PRICE, '12.599', ['Backspace'], 1259],
+    ['P7', PRICE, '12.50', [], 1250],
+    ['P8', PRICE, '12.', [], 1200],
+    ['P9', { kind: 'price', value: 1000, currency: 'JPY' }, '125', [], 125],
+    ['P9 (a point types nothing)', { kind: 'price', value: 1000, currency: 'JPY' }, '12.5', [], 125],
+    ['P10', { kind: 'price', value: 8000, currency: 'KWD' }, '1.234', [], 1234],
+  ])('%s: %j, %s and %j writes %i', (_row, props, typed, keys, written) => {
+    const { write, told } = setup(props);
+    type(typed);
+    keys.forEach(press);
+    press('Enter');
+    expect(write.mock.calls).toEqual([[written]]);
+    expect(told).not.toHaveBeenCalled();
+    expect(isOpen('price')).toBe(false);
+  });
+
+  it('P10: a currency with three decimals names its own limit', () => {
+    const { write } = setup({ kind: 'price', value: 8000, currency: 'KWD' });
+    type('1.2345');
+    press('Enter');
+    expectRefused({ kind: 'price' }, stored(), 'Use at most 3 decimal places.');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('P11: after the refusal the message goes with the first new key, and 9.5 is written', () => {
+    const { write } = setup(PRICE);
+    type(`12.5${ISBN}`);
+    press('Enter');
+    expectRefused({ kind: 'price' }, stored(), DECIMALS);
+    press('9');
+    expect(within(byId('price-popover')).queryByRole('alert')).toBeNull();
+    type('.5');
+    press('Enter');
+    expect(write.mock.calls).toEqual([[950]]);
+  });
+
+  it('P12: a quick discount key after the scan is of the stored price', () => {
+    const { write } = setup({ ...PRICE, commit: 'apply', quickDiscounts: [10] });
+    type(`12.5${ISBN}`);
+    point('price-discount-10');
+    point('price-popover-apply');
+    expect(write.mock.calls).toEqual([[900]]);
+    expect(isOpen('price')).toBe(false);
+  });
+
+  it('P14: over the limit and too many decimals is one message', () => {
+    const { write } = setup(PRICE);
+    type('99999999999.999');
+    press('Enter');
+    expectRefused({ kind: 'price' }, stored(), TOO_LARGE);
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
 describe('in the cart', () => {
   const alerts = () => screen.queryAllByRole('alert').map((alert) => alert.textContent);
 
@@ -305,6 +410,32 @@ describe('in the cart', () => {
     press('Enter');
     expect(sale.order.lineItems[0].quantity).toBe(2);
     expect(alerts()).toEqual([SALE_SAVING]);
+  });
+
+  it.each([
+    ['price', 'Edit price of Shirt', '7'],
+    ['quantity', 'Edit quantity of Shirt', '2'],
+  ])('P13: a price with too many decimals refused on a press outside shows under its line until its %s is written', (_what, edit, typed) => {
+    render(<><SaleHarness>{(sale) => <Cart sale={sale} canEditPrice lineEditor="popover" lineCommit="close" />}</SaleHarness><PortalHost /></>);
+    act(() => { sale.add(blue, traits); });
+    act(() => { sale.addCustomLine({ name: 'Misc', priceMinor: 100 }); });
+    click('Edit price of Shirt');
+    type(`12.5${ISBN}`);
+    fireEvent.click(byId('price-popover-overlay'));
+    expect(isOpen('price')).toBe(false);
+    expect(sale.order.lineItems[0].unitPriceMinor).toBe(1250);
+    expect(alerts()).toEqual([DECIMALS]);
+    const block = screen.getAllByTestId('cart-line-block').find((item) => within(item).queryByText('Shirt'))!;
+    expect(within(block).getByTestId('cart-line-price-error').textContent).toBe(DECIMALS);
+    click(edit.replace('Shirt', 'Misc'));
+    type(typed);
+    press('Enter');
+    expect(alerts()).toEqual([DECIMALS]);
+    click(edit);
+    type(typed);
+    press('Enter');
+    expect(sale.order.lineItems[0]).toMatchObject(typed === '7' ? { unitPriceMinor: 700, quantity: 1 } : { unitPriceMinor: 1250, quantity: 2 });
+    expect(alerts()).toEqual([]);
   });
 
   it('D26: a stock refusal on a press outside still shows once', () => {

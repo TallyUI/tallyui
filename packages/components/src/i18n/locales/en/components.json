@@ -1876,6 +1876,7 @@
 	"tender.retry_complete": "Retry",
 	"tender.slow_save": "The store isn't answering. Keep waiting.",
 	"tender.continue": "Continue",
+	"tender.entry_too_large": "That number is too large. Clear it to type an amount.",
 	"tender.not_taken": "That payment wasn't taken: nothing is due, or the amount isn't valid.",
 	"tender.offline_tile": "Offline",
 	"tender.sent_when_back_online": "Sent when back online",
