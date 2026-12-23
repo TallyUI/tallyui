@@ -107,7 +107,8 @@ export interface OrderOutboxOptions {
 }
 
 export interface OrderOutbox {
-  /** Sends pending orders until empty or retrying. Concurrent calls share one run. */
+  /** Sends pending orders until empty or retrying. Concurrent calls share one run; a call that comes while a run is
+   * writing its last results starts one more and waits for it. */
   flush(): Promise<void>;
   /** Requeues rejected orders (SAME_COMMAND_CODES keep their commandId and clear the attention mark; others get a new id),
    * or clears a pending update's unsendable mark, then flushes.
@@ -190,7 +191,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
   let runProgressed = false;
   let pushedUnauthorized = false;
   let loginProven = false;
-  let timerFiredDuringRun = false;
+  // Set while a run's last writes are awaited. A flush() then asks for one more run, `next`, and waits for it.
+  let finishing: { requested: boolean; next?: Promise<void> } | undefined;
   let restored = false;
 
   // Leave out the offline gap. A device clock set back during it makes the gap negative, which keeps
@@ -312,8 +314,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     const delay = wait ?? retryDelay(backoff, retryAfterMs, maxBackoff, random);
     if (wait === undefined) backoff = Math.min(backoff * 2, maxBackoff);
     canSendInserts = wait !== undefined;
-    // A timer firing while a run is still finishing finds it busy: the run's end flushes again.
-    timer = setTimeout(() => { timer = undefined; if (running) timerFiredDuringRun = true; flush().catch(() => {}); }, delay);
+    timer = setTimeout(() => { timer = undefined; flush().catch(() => {}); }, delay);
     state$.next({ ...state$.value, sending: false, nextAttemptAt: now() + delay });
   }
 
@@ -468,6 +469,10 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
         }
       }
       if (!orders.length || stopped) {
+        if (!stopped && !isolated.size && loginProven) {
+          unauthorizedSinceAccepted = 0;
+          if (state$.value.authRequired) state$.next({ ...state$.value, authRequired: false });
+        }
         if (!stopped && !isolated.size && pushedRetry !== undefined) {
           if (insertedDuringRun) continue;
           scheduleRetry(pushedRetry);
@@ -564,6 +569,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
         return scheduleRetry(outcome.reason, floor);
       }
       if (outcome.kind === 'unauthorized') {
+        if (stopped) return scheduleRetry('unauthorized');
         unauthorizedSinceAccepted++;
         if (unauthorizedSinceAccepted < AUTH_FAILURES_BEFORE_PROMPT) return scheduleRetry('unauthorized');
         state$.next({ ...state$.value, authRequired: true, lastRetryReason: 'unauthorized',
@@ -713,6 +719,16 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
   }
 
   function flush(): Promise<void> {
+    if (running && finishing) {
+      const end = finishing;
+      end.requested = true;
+      return running.then(() => end.next);
+    }
+    return flushIfIdle();
+  }
+
+  // Our own writes can trigger collection events. During a run those go through insertedDuringRun alone.
+  function flushIfIdle(): Promise<void> {
     detach ??= orderPay?.attach();
     if (running) return running;
     stopped = false;
@@ -720,6 +736,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     clearTimeout(timer);
     timer = undefined;
     running = Promise.resolve().then(run).finally(async () => {
+      finishing = { requested: false };
       if (!stopped && pushedUnauthorized && !loginProven) {
         pushedUnauthorizedSinceAccepted++;
         if (pushedUnauthorizedSinceAccepted === AUTH_FAILURES_BEFORE_PROMPT) state$.next({ ...state$.value, authRequired: true });
@@ -727,11 +744,12 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       try { await mirror(); } catch (cause) { outboxLogger.warn('Failed to store server failures', { cause }); }
       try { await updateState({ sending: false }); } catch {}
       running = undefined;
-      const missed = timerFiredDuringRun;
-      timerFiredDuringRun = false;
-      // A timer that fired during the run is not lost. An insert goes now when only isolated or pushed orders wait.
-      if (!stopped && (missed || (insertedDuringRun || stoppedDuringRun) && (timer === undefined || insertedDuringRun && canSendInserts))) {
-        flush().catch(() => {});
+      const end = finishing;
+      finishing = undefined;
+      // An insert goes now when only isolated or pushed orders wait.
+      if (!stopped && (end.requested || (insertedDuringRun || stoppedDuringRun) && (timer === undefined || insertedDuringRun && canSendInserts))) {
+        end.next = flush();
+        end.next.catch(() => {});
       }
     });
     return running;
@@ -818,7 +836,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           !(event.previousDocumentData !== undefined && (failuresOnly(event.previousDocumentData, event.documentData)
             || recordsSentForm(event.previousDocumentData, event.documentData))))) {
           insertedDuringRun = true;
-          flush().catch(() => {});
+          flushIfIdle().catch(() => {});
         }
       });
       if (!stopped) flush().catch(() => {});
