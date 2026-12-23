@@ -137,11 +137,8 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 
 /** Ports WCPOS v2 form.tsx, monorepo main 5ac185b0e; the till never prices lines itself (priceRefund). */
 export function RefundForm({
-  lines: linesNow, refunds: refundsNow, currency, orderReference, orderTotalMinor, refundedMinor: refundedNow = 0,
-  refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis: basisNow, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
-  priceTax = 'incl', layout = 'inline', lineLayout = 'auto',
-  refundVersion = 1,
-  error, onSelectionChange, quote, onRetry, onConfirm, onCancel,
+  online = true, layout = 'inline', lineLayout = 'auto', refundVersion = 1,
+  error, onSelectionChange, onRetry, onConfirm, onCancel, ...orderNow
 }: RefundFormProps): JSX.Element {
   const t = useT();
   const isPhone = useIsPhone();
@@ -162,11 +159,13 @@ export function RefundForm({
   const [picked, setPicked] = useState<'original_method' | 'cash' | null>(null);
   const [confirming, setConfirming] = useState(false);
   const confirmShownAt = useRef(0);
-  // The order as the refund being sent was priced on: its own arrival in `refunds` must not change the amount shown for it.
-  const orderNow = { lines: linesNow, refunds: refundsNow, refundedMinor: refundedNow, unroundedBasis: basisNow };
+  // The order and quote as the refund being sent was priced on: its own arrival in the props must not change what is shown for it.
   const [sending, setSending] = useState<typeof orderNow | null>(null);
   const busy = sending !== null;
-  const { lines, refunds, refundedMinor, unroundedBasis } = sending ?? orderNow;
+  const {
+    lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0, refundableShippingMinor = 0, shippingLines, orderTaxLines,
+    unroundedBasis, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, priceTax = 'incl', quote,
+  } = sending ?? orderNow;
   const busyRef = useRef(false);
   const [thrown, setThrown] = useState('');
   const fmt = (amount: number) => formatMoney({ amount, currency }) ?? '';
@@ -223,14 +222,20 @@ export function RefundForm({
     const { selection: current, onSelectionChange: notify } = selectionChange.current;
     if (current) notify?.(current);
   }, [selectionKey]);
-  // Before paint, so the step never shows a 0.00 refund; taken back, so the corrected quantity does not open it again.
-  useLayoutEffect(() => { if (blocked) setConfirming(false); }, [blocked]);
+  // Closed before paint while a line is over its limit, also when a late press opens it; taken back, so the corrected quantity does not open it again.
+  useLayoutEffect(() => { if (blocked) setConfirming(false); }, [blocked, confirming]);
   const matching = quote !== undefined && selectionKey !== undefined && quote.selectionKey === selectionKey ? quote : undefined;
   const ready = matching?.status === 'ready' && Number.isSafeInteger(matching.totalMinor) ? matching : undefined;
   const estimate = quote !== undefined && ready === undefined;
   const stockOnly = ready !== undefined && ready.totalMinor === 0 && ready.lines !== undefined && ready.lines.length > 0
     && ready.lines.every((line) => line.stockOnly);
   const shownTotalMinor = ready !== undefined ? ready.totalMinor as number : totalMinor;
+  // Kept while the step closes, so it never shows a 0.00 refund on its way out.
+  const confirmText = useRef('');
+  if (confirming && !blocked) {
+    confirmText.current = stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
+      : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference });
+  }
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof shownTotalMinor === 'number' && shownTotalMinor > 0 && shownTotalMinor % cashIncrementMinor! !== 0;
   // #2744: with a matching ready quote the store is the pricer, so the local pricer's own refusals give way to its figure.
   const localPricing = ready === undefined;
@@ -466,8 +471,7 @@ export function RefundForm({
           <AlertDialogHeader>
             <AlertDialogTitle>{t('refund_form.confirm_title')}</AlertDialogTitle>
             <AlertDialogDescription testID="refund-confirm-text">
-              {stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
-                : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference })}
+              {confirmText.current}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">

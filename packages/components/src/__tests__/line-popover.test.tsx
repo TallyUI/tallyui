@@ -273,14 +273,51 @@ it('commit="close": Done writes the typed quantity; Escape closes and writes not
   expect(onApply.mock.calls).toEqual([[5], [8]]);
 });
 
-it('commit="close": a refused step shows the refusal and the stored quantity again', () => {
+it('commit="close": a refused step shows the refusal and the typed quantity', () => {
   const onApply = open({ kind: 'quantity', value: 2, commit: 'close', onApply: () => 'No more stock' });
   keys('6');
   fireEvent.click(screen.getByRole('button', { name: 'One more' }));
   expect(onApply).toHaveBeenCalledExactlyOnceWith(7);
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByRole('alert').textContent).toBe('No more stock');
-  expect(screen.getByTestId('quantity-popover-qty').textContent).toBe('2');
+  expect(screen.getByTestId('quantity-popover-qty').textContent).toBe('6');
+});
+
+it.each(['Done', 'a press outside'])('S10: a refused + leaves the typed quantity, which %s then offers to the host', (how) => {
+  const onCloseRefused = vi.fn();
+  const onApply = open({ kind: 'quantity', value: 1, commit: 'close', onApply: () => 'No more stock', onCloseRefused });
+  keys('5', 'One more');
+  expect(screen.getByTestId('quantity-popover-qty').textContent).toBe('5');
+  expect(screen.getByRole('alert').textContent).toBe('No more stock');
+  expect(onApply.mock.calls).toEqual([[6]]);
+  fireEvent.click(screen.getByTestId(how === 'Done' ? 'quantity-popover-done' : 'quantity-popover-overlay'));
+  // As a typed 5 refused without the step: Done shows it and stays open, a press outside tells the host.
+  expect(onApply.mock.calls).toEqual([[6], [5]]);
+  expect(screen.queryByRole('dialog') !== null).toBe(how === 'Done');
+  expect(onCloseRefused.mock.calls).toEqual(how === 'Done' ? [] : [['No more stock']]);
+});
+
+it('S11: an accepted − after typing is written once', () => {
+  const onApply = vi.fn((_value: number): string | null => null);
+  const ui = (value: number) => <><LinePopover kind="quantity" lineName="Shirt" currency="EUR" value={value} onApply={onApply}
+    commit="close" /><PortalHost /></>;
+  const { rerender } = render(ui(1));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit quantity of Shirt' }));
+  keys('5', 'One fewer');
+  rerender(ui(4));
+  expect(screen.getByTestId('quantity-popover-qty').textContent).toBe('4');
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(screen.getByTestId('quantity-popover-done'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(onApply.mock.calls).toEqual([[4]]);
+});
+
+it('a refused − on a typed 0, which is no quantity, shows the stored quantity again', () => {
+  const onApply = open({ kind: 'quantity', value: 3, commit: 'close', onApply: () => 'No more stock' });
+  keys('0', 'One fewer');
+  expect(screen.getByTestId('quantity-popover-qty').textContent).toBe('3');
+  fireEvent.click(screen.getByTestId('quantity-popover-done'));
+  expect(onApply.mock.calls).toEqual([[2]]);
 });
 
 it('without commit, Apply and Cancel are drawn and there is no stepper row or Done', () => {
