@@ -37,7 +37,8 @@ import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
 import { mountedSales, paymentMadeFrom } from './mounted-sales';
-import { ownDraftPayments, paymentsToGiveBack } from '../order/own-payments';
+import { heldByStoredOrder, ownDraftPayments, paymentsToGiveBack } from '../order/own-payments';
+import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
 import { productCategories } from '../product/categories';
 import { asCouponRefusal, COUPONS_UNSUPPORTED, type CouponRefusal, type SaleDiscountCodes, type SaleDiscountState } from './discount-codes';
@@ -145,6 +146,8 @@ export const SALE_FINISHED_ELSEWHERE_PAID = 'This sale was already finished as a
 export const SALE_FINISHED_ELSEWHERE_READER = "This sale was already finished as another order. The payment taken here on the card reader can't be given back on this till. Park this sale and ask a manager.";
 /** As SALE_FINISHED_ELSEWHERE, while a payment on this copy is in motion and the till can void it: voided, never finished. */
 export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.";
+/** `finishedElsewhere` for a copy that holds nothing to give back: said before Complete, which clears such a copy and never returns this. */
+export const SALE_FINISHED_ELSEWHERE_OPEN = 'This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.';
 /** A refused order reopens under its own id, so only a reopened sale (never a store order) can have been finished by another copy. */
 function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && sale.payments.some((leg) => leg.reopened === true); }
 /** A payment the till itself started is not captured yet. */
@@ -155,10 +158,11 @@ async function successorsOf(orders: RxCollection<PosOrder>, saleId: string) {
 }
 /** No live payment but the reopened ones, which the successor holds. */
 function holdsOnlyReopenedMoney(sale: Order) { return sale.payments.filter(isLiveLeg).every((leg) => leg.reopened === true); }
-/** What the cashier is told while the copy holds a payment in motion that the till can void, or one that its successors do not hold; null when it holds none. */
+/** What the cashier is told while the copy holds a payment its successors do not hold, one in motion that the till can void first; null when it holds none. */
 function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string | null {
-  if (sale.payments.some((leg) => !leg.locked && isInMotion(leg) && tillCanVoidLeg(leg))) return SALE_FINISHED_ELSEWHERE_IN_MOTION;
-  const taken = paymentsToGiveBack(sale.payments, successors.flatMap((order) => order.payments), paymentMadeFrom);
+  const stored = successors.flatMap((order) => order.payments);
+  if (sale.payments.some((leg) => !leg.locked && isInMotion(leg) && tillCanVoidLeg(leg) && !heldByStoredOrder(leg, stored))) return SALE_FINISHED_ELSEWHERE_IN_MOTION;
+  const taken = paymentsToGiveBack(sale.payments, stored, paymentMadeFrom);
   if (!taken.length) return null;
   return taken.every(tillCanVoidLeg) ? SALE_FINISHED_ELSEWHERE_PAID : SALE_FINISHED_ELSEWHERE_READER;
 }
@@ -437,6 +441,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // synchronously by complete() and the lock; `saving` mirrors it (true from complete()'s entry) for rendering.
   const pending = useRef<{ order: Order; posOrder: PosOrder } | null>(null);
   const [saving, setSaving] = useState(false);
+  const successors = useSuccessors(opts.orders, canBeFinishedElsewhere(order) ? order.id : null);
+  // While this till saves the sale, after a failed save and on the receipt, the stored order may be its own.
+  const finishedElsewhere = !successors.length || saving || stage.kind === 'receipt' ? null : giveBackSentence(order, successors) ?? SALE_FINISHED_ELSEWHERE_OPEN;
   // While a completion is pending (a failed save), its own error comes first: Retry still delivers it.
   // Apart from `storedError`, so no later step of the void clears it. Not while saving: an error there means a failed save.
   const holdMessage = holdEnded && !saving && order.totalMinor === holdEnded.totalMinor ? holdEnded.message : null;
@@ -1219,6 +1226,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   const result = {
     order, stage, error,
+    /** What Complete would tell the cashier of a reopened sale that another order finished, live and without a press; null otherwise. Display only: it blocks nothing. */
+    finishedElsewhere,
     /** Set when a sale with a payment was restored after restart. Cleared when the sale changes or dismissRestored() is called. */
     restored,
     /** Restored server legs awaiting a store check before completion, or with an unknown outcome that bars local void. */

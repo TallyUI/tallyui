@@ -5342,6 +5342,15 @@ interface OrderCreatePayload {
           voided at the till, so it is answered as a captured one: `SALE_FINISHED_ELSEWHERE_READER`. With no finished
           order, `PAYMENT_IN_MOTION` stays. `complete()` asks without its lock, because a lock refuses the reader's
           answer, and the sentence fits the sale as it is after that answer.
+        - *2026-12-23 (the pane tells it without a press, #3221 items 17 and 19):* `useSale` watches the stored orders
+          while the sale is a reopened one, and returns the sentence as `finishedElsewhere` as soon as another order that
+          finished it is stored. `TenderPane` shows it above its tender, reader and cancel-payment views. With nothing to
+          give back the sentence is `SALE_FINISHED_ELSEWHERE_OPEN`: take no payment, park the sale and resume it to clear
+          it. While the reader collects, the pane says to cancel the payment, since that view has no Void. It only tells:
+          the pane still takes a payment, and `complete()`, `resume` and `switchSale` read the orders again and answer for
+          themselves. It is null while this till saves, after a failed save and on the receipt, because the stored order
+          may then be this till's own. A payment in motion that the finished order itself holds is no longer answered
+          with "Void it", at any of these places.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.

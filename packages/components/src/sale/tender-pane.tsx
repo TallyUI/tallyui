@@ -11,7 +11,7 @@ import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   goneLineWayOut,
-  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
+  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, SALE_FINISHED_ELSEWHERE_IN_MOTION, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
   type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderKey, type TenderPlan, type TenderState, type useSale,
 } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -694,7 +694,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
       <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
     </Pressable>
-    {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+    {sale.error && sale.error !== sale.finishedElsewhere ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
     {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
     {sale.canContinue ? <>
       <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
@@ -703,6 +703,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </Pressable>
     </> : null}
   </>;
+  // Above every view, so it stays where it is when the view changes. The reader view has a Cancel, no Void. It tells; it blocks nothing.
+  const finishedElsewhere = sale.finishedElsewhere ? <Text accessibilityRole="alert" testID="tender-finished-elsewhere" className="text-destructive">
+    {terminal && sale.finishedElsewhere === SALE_FINISHED_ELSEWHERE_IN_MOTION ? t('tender.finished_elsewhere_cancel') : saleErrorText(t, sale.finishedElsewhere)}
+  </Text> : null;
   const content = alternate ?? <>
     <View testID="tender-headline" className="items-center gap-1">
       <View className="flex-row flex-wrap items-center justify-center gap-2">
@@ -907,12 +911,12 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   </>;
 
   if (!pinnedAction) return <View ref={alternate ? undefined : paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane"
-    className={alternate ? 'gap-4 bg-card p-4' : 'grow gap-4 bg-card p-4'}>{content}</View>;
+    className={alternate ? 'gap-4 bg-card p-4' : 'grow gap-4 bg-card p-4'}>{finishedElsewhere}{content}</View>;
 
   const pinned = balance > 0 ? takeBlock : completion;
   return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="flex-1 min-h-0 bg-card">
     <ScrollView testID="tender-scroll" className="flex-1" contentContainerClassName="grow gap-4 p-4" keyboardShouldPersistTaps="handled">
-      {content}
+      {finishedElsewhere}{content}
     </ScrollView>
     {pinned ? <View testID="tender-pinned" className="gap-3 px-4 pb-4 pt-2">{pinned}</View> : null}
   </View>;

@@ -1,0 +1,10 @@
+---
+'@tallyui/pos': minor
+'@tallyui/components': minor
+---
+
+The tender pane now tells the cashier when a reopened sale was already finished as another order, before anything is pressed. Until now the till only said so on Complete sale, after the customer could have paid a second time. With no payment taken, the pane says "This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it." While the card reader is collecting, it says to cancel the payment first. With a payment already taken, it says to give it back or to ask a manager, as Complete sale does. The pane does not block taking a payment.
+
+`useSale` returns the sentence as `finishedElsewhere`, or `null`; it needs `orders`. The new message is exported as `SALE_FINISHED_ELSEWHERE_OPEN`, with the catalogue key `pos_sale.finished_elsewhere_open`. The reader's text has the key `tender.finished_elsewhere_cancel`.
+
+A payment still in progress on the reopened sale that the other order already holds no longer makes the till say "Void it": that payment is part of the order that finished the sale.
