@@ -2151,6 +2151,18 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           setSaving(false); setError(DISCARD_PAY_BACK_DONE); return;
         }
       }
+      // #3215: before any pay-back refusal, whose way out would cancel or refund the payment the finished order holds.
+      if (opts.orders && canBeFinishedElsewhere(snapshot)) {
+        const builder = builderNow.current;
+        let successors: PosOrder[];
+        try { successors = await successorsOf(opts.orders, snapshot.id); }
+        catch (error) { setSaving(false); setError(`The sale could not be saved: ${(error as Error).message}`); return; }
+        if (successors.length) {
+          const sentence = await leaveFinishedCopy(builder, successors);
+          setSaving(false); if (sentence) setError(sentence);
+          return;
+        }
+      }
       // Failed and voided legs stay on the screen's ledger but are never sent: only captured money is the sale's.
       // A leg with no takenAt yet (setTender's pre-filled one) was taken now; store, reopened and resumed pre-4.2 legs keep what they have.
       // Only this copy is stamped, never the builder, so a retry (pending.current) keeps this attempt's instant.
@@ -2178,18 +2190,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         setSaving(false); setError(payBack.refusal === 'server_leg' ? (readerPaymentTaken() ? overpaidCaptured : overpaidOnReader)(owedText)
           : overpaidNotRefundable(owedText, blocked && payBackDescriptor(methods, blocked)?.title)); return;
       }
-      if (opts.orders && canBeFinishedElsewhere(snapshot)) {
-        const builder = builderNow.current;
-        let successors: PosOrder[];
-        try { successors = await successorsOf(opts.orders, snapshot.id); }
-        catch (error) { setSaving(false); setError(`The sale could not be saved: ${(error as Error).message}`); return; }
-        if (successors.length) {
-          const sentence = await leaveFinishedCopy(builder, successors);
-          setSaving(false); if (sentence) setError(sentence);
-          return;
-        }
-      }
-      // Nothing may await between the successor's answer and finalizeOrder.
+      // Nothing may await between the successor's answer (above, before the refusals) and finalizeOrder.
       try {
         posOrder = finalizeOrder(current, { registerId: opts.registerId, cashierRef: opts.cashierRef, capabilities: opts.capabilities,
           ...(opts.cashierCheckId !== undefined ? { cashierCheckId: opts.cashierCheckId } : {}),

@@ -20,7 +20,8 @@ import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, terminalRefundsOw
 import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
-import { REOPEN_ROUNDING_CHANGED, SALE_FINISHED_ELSEWHERE, SERVER_AMOUNT_OVER, useSale } from './use-sale';
+import { DISCARD_PAY_BACK_DONE, REOPEN_ROUNDING_CHANGED, REOPEN_SESSION_CLOSED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_PAID,
+  SERVER_AMOUNT_OVER, useSale } from './use-sale';
 
 // A sale the store refused with `coupon_invalid` or `total_mismatch`, reopened with a total below what was paid
 // (REOPEN-CHEAPER, #3215 item 1). Each test names its row of the spec's combination table.
@@ -367,4 +368,94 @@ it('a new reader payment that took too much is refused, never paid back on the r
   await act(async () => { expect(await sale.current.resume(id)).toBeNull(); });
   expect(sale.current.order.paidMinor - sale.current.order.totalMinor).toBe(282);
   await expectRefusal(sale, SERVER_AMOUNT_OVER);
+});
+
+// Part 4: a refused sale reopened in two copies, one of them already finished as S. Rows of that spec's combination table.
+const CAPTURED = "The new total is €2.82 less than was paid, and the card payment on the reader is already taken, so it can't be cancelled. Discard this sale and have the card payment refunded, then ring it up again.";
+const NEW_PAYMENT = 'The new total is €2.82 less than was paid, and a new payment was added. Give the new payment back first.';
+const original = async (id: string) => (await db.pos_orders.findOne(id).exec())!.toMutableJSON();
+
+/** S: the order the other copy of the refused sale was finished as, as the till stored it. */
+async function finishedElsewhere(row: PosOrder) {
+  const { error: _error, ...sent } = row;
+  return (await db.pos_orders.insert({ ...sent, id: uuidv7(), commandId: uuidv7(), saleId: row.id, syncStatus: 'pending' })).toMutableJSON();
+}
+/** complete() on this copy says `sentence` and leaves the stored orders as they were; the copy is cleared or stays as it was. */
+async function expectAnswer(sale: Sale, row: PosOrder, successors: PosOrder[], sentence: string, copy: 'cleared' | 'kept') {
+  const before = sale.current.order, refusedRow = await original(row.id);
+  expect(before.id).toBe(row.id);
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current).toMatchObject({ error: sentence, saving: false });
+  expect(sale.current.stage.kind).not.toBe('receipt');
+  if (copy === 'kept') expect(sale.current.order).toEqual(before);
+  else {
+    expect(sale.current.order.id).not.toBe(row.id);
+    expect(sale.current.order).toMatchObject({ lineItems: [], payments: [] });
+    expect(await db.order_drafts.findOne(row.id).exec()).toBeNull();
+  }
+  expect(await stored(row.id)).toEqual(successors);
+  expect(await original(row.id)).toEqual(refusedRow);
+}
+async function readerSaysTaken(sale: Sale, row: PosOrder) {
+  const driver: PaymentDriver = { ...createSimulatedDriver(), void: async () => ({ ok: false, reason: 'already_captured' }) };
+  await act(async () => { await sale.current.cancelReopenedHold({ legId: row.payments[0].id, driver }); });
+  expect(sale.current.readerPaymentTaken()).toBe(true);
+}
+async function newCash(sale: Sale) {
+  await act(async () => { await sale.current.setTender({ method: 'cash', amountMinor: 500 }); });
+  expect(sale.current.order.payments).toHaveLength(2);
+}
+
+type Copy = { row: string; config: () => Fixture; own: string; sessionB?: true; opts?: Partial<Options>;
+  prepare?: (sale: Sale, row: PosOrder) => Promise<void>; kept?: true };
+const wholeCard = (code?: string) => (): Fixture => ({ legs: [card(2592)], methods: cardWith({ partial: false }), code });
+const copies: Copy[] = [
+  { row: 'part 4 row 1, a card hold on the reader', config: () => ({ legs: [hold(2592)] }), own: F1('€2.82') },
+  { row: 'part 4 row 2, a reader payment the provider took', config: () => ({ legs: [hold(2592)] }), own: CAPTURED, prepare: readerSaysTaken },
+  { row: 'part 4 row 3, a method with no part refund', config: wholeCard(), own: F2('€2.82', 'Bank terminal') },
+  { row: 'part 4 row 3, the same after coupon_invalid', config: wholeCard('coupon_invalid'), own: F2('€2.82', 'Bank terminal') },
+  { row: 'part 4 row 4, another session is open', config: () => ({ legs: [card(2592)] }), own: F3('€2.82'), sessionB: true },
+  { row: 'part 4 row 5, new cash on this copy', config: () => ({ legs: [card(2592)] }), own: NEW_PAYMENT, prepare: newCash, kept: true },
+  { row: 'part 4 row 6, a rounding the store no longer takes', config: () => ({ legs: [cash(2590)], total: 2312, entry: -2, methods: cashSteps() }),
+    own: REOPEN_ROUNDING_CHANGED, opts: { capabilities: { orderCreate: 12 } } },
+  { row: 'part 4 row 9, unknown_variant in another session', config: () => ({ legs: [card(2592)], code: 'unknown_variant' }), own: REOPEN_SESSION_CLOSED, sessionB: true },
+];
+async function openCopy({ config, sessionB, opts, prepare }: Copy) {
+  if (sessionB) await openSession('session-b');
+  const copy = await reopened(config(), { ...opts, ...(sessionB ? { session: { id: 'session-b', sessions: db.register_sessions } } : {}) });
+  if (sessionB) await (await db.register_sessions.findOne(sessionId).exec())!.patch({ status: 'closed' });
+  await prepare?.(copy.sale, copy.row);
+  return copy;
+}
+
+it.each(copies)('$row: the sale is already finished, and says so before its own refusal', async (copy) => {
+  const { sale, row } = await openCopy(copy), successor = await finishedElsewhere(row);
+  await expectAnswer(sale, row, [successor], copy.kept ? SALE_FINISHED_ELSEWHERE_PAID : SALE_FINISHED_ELSEWHERE, copy.kept ? 'kept' : 'cleared');
+});
+
+it.each(copies)('part 4 row 7 ($row): not finished elsewhere, it keeps its own refusal', async (copy) => {
+  const { sale, row } = await openCopy(copy);
+  await expectAnswer(sale, row, [], copy.own, 'kept');
+});
+
+it('part 4 row 8: a failed read of the orders says so and changes nothing', async () => {
+  const { sale, row } = await reopened(wholeCard()()), successor = await finishedElsewhere(row);
+  const storage = db.pos_orders.storageInstance, query = storage.query.bind(storage);
+  let failed = 0;
+  vi.spyOn(storage, 'query').mockImplementation(async (prepared) => {
+    if (failed === 0 && 'saleId' in prepared.query.selector) { failed++; throw new Error('disk gone'); }
+    return query(prepared);
+  });
+  await expectAnswer(sale, row, [successor], 'The sale could not be saved: disk gone', 'kept');
+  expect(failed).toBe(1);
+});
+
+it('part 4 row 10: the other copy was discarded with a pay-back, not finished', async () => {
+  const config = wholeCard()(), row = await refused(config), id = await reopen(config, row);
+  const draft = JSON.parse((await db.order_drafts.findOne(id).exec())!.data), first = renderSale(config), second = renderSale(config);
+  await act(async () => { expect(await first.current.resume(id)).toBeNull(); });
+  await writeOrderDraft(db.order_drafts, draft); // as a second copy that read the parked sale before this one took it
+  await act(async () => { expect(await second.current.resume(id)).toBeNull(); });
+  await act(async () => { expect(await first.current.discardAndPayBack()).toBeNull(); });
+  await expectAnswer(second, row, [], DISCARD_PAY_BACK_DONE, 'cleared');
 });
