@@ -1320,6 +1320,7 @@
 	"pos_sale.finished_elsewhere": "This sale was already finished as another order, which holds its payment. This copy was cleared.",
 	"pos_sale.finished_elsewhere_paid": "This sale was already finished as another order. Give back the payment taken here, then park this sale and resume it to clear it.",
 	"pos_sale.finished_elsewhere_reader": "This sale was already finished as another order. The payment taken here on the card reader can't be given back on this till. Park this sale and ask a manager.",
+	"pos_sale.finished_elsewhere_in_motion": "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.",
 	"pos_sale.discard_pay_back_failed": "The pay-back couldn't be saved, so nothing changed. Try again, or ask a manager.",
 	"pos_sale.reopen_session_closed": "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.",
 	"pos_sale.reopen_rounding_changed": "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.",
