@@ -46,7 +46,7 @@ export interface TenderState {
   entryMinor: number;
   /** False until the cashier has touched the keypad since the entry was pre-filled. */
   entryDirty: boolean;
-  /** The entry came from the chip of a method without change: an amount to pay, not notes handed over. Anything else that writes the entry clears it. */
+  /** The entry came from the chip of a method without change: an amount to pay, not notes handed over. Anything else that writes the entry clears it. In percent entry every `set-entry` sets it, and the next digit starts a new number (#3189). */
   entryShare?: boolean;
   /** Money reads the keypad as minor units; percent reads it as a whole percent of the balance. */
   entryMode: 'money' | 'percent';
@@ -164,8 +164,8 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         return { ...state, entryMinor: 0, entryDirty: true, entryShare: undefined };
       }
       const digit = Number(action.key);
-      if (!state.entryDirty) {
-        return { ...state, entryMinor: digit, entryDirty: true };
+      if (!state.entryDirty || (state.entryMode === 'percent' && state.entryShare)) {
+        return { ...state, entryMinor: digit, entryDirty: true, entryShare: undefined };
       }
       const entryMinor = state.entryMinor * 10 + digit;
       return entryMinor > (state.entryMode === 'percent' ? MAX_PERCENT : MAX_TENDER_MINOR) ? state : { ...state, entryMinor, entryShare: undefined };
@@ -176,7 +176,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         ...state,
         entryMinor: Math.max(0, Math.min(action.minor, MAX_TENDER_MINOR)),
         entryDirty: true,
-        entryShare: action.share ? true : undefined,
+        entryShare: state.entryMode === 'percent' || action.share ? true : undefined,
       };
     case 'set-entry-mode':
       return { ...state, entryMode: action.mode, entryMinor: 0, entryDirty: false, entryShare: undefined };

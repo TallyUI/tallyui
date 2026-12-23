@@ -66,26 +66,72 @@ it.each<[string, string[], number, number, string]>([
   expectTake(amount, cardLeg(amount));
 });
 
-it('L6: a digit after the 25 % chip that would pass 100 leaves the chip pressed', () => {
+const pressed = () => ['10', '20', '25', '50', 'type'].filter((name) => screen.getByTestId(`tender-percent-${name}`).getAttribute('aria-pressed') === 'true');
+
+// The first digit after a chip starts a new number (#3189). A step is a percent chip (`chip-25`, `chip-type`), a method or a key.
+it.each<[string, string[], number, string, number]>([
+  ['N1', ['chip-25', '1', '5'], 15, 'type', 143],
+  ['N2', ['chip-25', '5'], 5, 'type', 48],
+  ['N3', ['chip-10', '0'], 0, 'type', 0],
+  ['N4', ['chip-50', '1', '0', '0'], 100, 'type', 952],
+  ['N5', ['chip-50', '1', '2', '5'], 12, 'type', 114],
+  ['N6', ['chip-25', 'chip-10', '5'], 5, 'type', 48],
+  ['N7', ['chip-25', 'backspace'], 2, 'type', 19],
+  ['N8', ['chip-25', 'backspace', '5'], 25, '25', 238],
+  ['N9', ['chip-25', 'clear', '5'], 5, 'type', 48],
+  ['N10', ['2', '5', '5'], 25, '25', 238],
+  ['N11', ['chip-type', '1', '2'], 12, 'type', 114],
+  ['N12', ['method-cash', 'chip-25', 'method-external', '1', '5'], 15, 'type', 143],
+  ['N13', ['chip-25'], 25, '25', 238],
+])('%s: %j holds %i percent of 9.52', (_row, steps, percent, chip, amount) => {
+  start(952);
+  openPercent();
+  for (const step of steps) {
+    if (step.startsWith('chip-')) press(`tender-percent-${step.slice(5)}`);
+    else if (step.startsWith('method-')) press(`tender-${step}`);
+    else key(step);
+  }
+  expect(tender.state.entryMinor).toBe(percent);
+  expect(pressed()).toEqual([chip]);
+  if (amount > 0) {
+    expect(text('tender-entry-hint')).toBe(percent === 100 ? whole(952) : part(percent, 952));
+    expectTake(amount, cardLeg(amount));
+    return;
+  }
+  expect(text('tender-entry-hint')).toBe(`${percent} % of ${money(952)} takes nothing · type a larger share`);
+  expect(takeDisabled()).toBe(true);
+  press('tender-take');
+  expect(sale.order.payments).toEqual([]);
+});
+
+it('N14: the physical keyboard starts a new number after a chip too', () => {
   start(952);
   openPercent();
   press('tender-percent-25');
-  key('5');
-  expect(tender.state.entryMinor).toBe(25);
-  expect(screen.getByTestId('tender-percent-25').getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByTestId('tender-percent-type').getAttribute('aria-pressed')).toBe('false');
-  expect(text('tender-entry-hint')).toBe(part(25, 952));
-  expectTake(238, cardLeg(238));
+  for (const digit of '15') fireEvent.keyDown(screen.getByTestId('tender-pane'), { key: digit });
+  expect(tender.state.entryMinor).toBe(15);
+  expectTake(143, cardLeg(143));
 });
 
-it('L7: 0 after the 10 % chip is 100 %', () => {
+it('N16: in money entry a digit after a note chip is added to the amount', () => {
+  start(952, { method: 'cash' });
+  press('tender-quick-1000');
+  key('5');
+  expect(tender.state).toMatchObject({ entryMode: 'money', entryMinor: 10005 });
+  expect(text('tender-entry-amount')).toBe(money(10005));
+  press('tender-take');
+  expect(sale.order.payments).toMatchObject([{ method: 'cash', amountMinor: 950, tenderedMinor: 10005, changeMinor: 9055 }]);
+});
+
+it('N17: in money entry a digit after Full balance is added to the amount', () => {
   start(952);
-  openPercent();
-  press('tender-percent-10');
-  key('0');
-  expect(tender.state.entryMinor).toBe(100);
-  expect(text('tender-entry-hint')).toBe(whole(952));
-  expectTake(952, cardLeg(952));
+  press('tender-quick-balance');
+  expect(tender.state).toMatchObject({ entryMinor: 952, entryShare: true });
+  key('5');
+  expect(tender.state).toMatchObject({ entryMode: 'money', entryMinor: 9525 });
+  expect(takeDisabled()).toBe(true);
+  press('tender-take');
+  expect(sale.order.payments).toEqual([]);
 });
 
 it('L10: beside a waiting card payment the percent is of what is left', () => {
@@ -97,10 +143,14 @@ it('L10: beside a waiting card payment the percent is of what is left', () => {
   expectTake(48, cardLeg(48));
 });
 
-it('L11: 9, 9, 9 on rounded cash settles as 99 % does', () => {
+it.each([
+  ['L11: 9, 9, 9', null, ['9', '9', '9']],
+  ['N15: chip 25, 9, 9', 'tender-percent-25', ['9', '9']],
+] as const)('%s on rounded cash settles as 99 percent does', (_row, chip, keys) => {
   start(102, { method: 'cash' });
   openPercent();
-  ['9', '9', '9'].forEach(key);
+  if (chip) press(chip);
+  keys.forEach(key);
   expect(tender.state.entryMinor).toBe(99);
   expect(screen.queryByText(`Rounded from ${money(102)}`)).not.toBeNull();
   expect(text('tender-entry-hint')).toBe(`99 % of ${money(102)}`);
