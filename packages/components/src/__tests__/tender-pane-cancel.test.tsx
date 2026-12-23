@@ -306,7 +306,8 @@ describe('cancelRefusedLeg (ADR-094 item 6)', () => {
 
 describe('row 501: cashToReturnMinor', () => {
   const at = '2026-11-22T10:00:00.000Z';
-  const order = (payments: Order['payments'], changeDueMinor: number, totalMinor = 1500) => ({ payments, changeDueMinor, totalMinor });
+  const order = (payments: Order['payments'], changeDueMinor: number, totalMinor = 1500): Parameters<typeof cashToReturnMinor>[0] =>
+    ({ payments, changeDueMinor, totalMinor, paidMinor: totalMinor + changeDueMinor });
   const returned = (o: ReturnType<typeof order>, id: string) => cashToReturnMinor(o, o.payments.find((payment) => payment.id === id)!);
 
   it('H1 S1 as stored: the net leg returns its amount', () => {
@@ -342,6 +343,17 @@ describe('row 501: cashToReturnMinor', () => {
     const o = order([{ id: 'c1', method: 'cash', amountMinor: 1000, tenderedMinor: 1000, changeMinor: 0, takenAt: at },
       { id: 'gross', method: 'cash', amountMinor: 2000 }], 1500);
     expect(returned(o, 'c1')).toBe(1000);
+  });
+
+  describe('new cash without a tendered amount beside a reopened sale (#3215)', () => {
+    const reopened = { id: 'old', method: 'cash', amountMinor: 2592, sessionId: 's', reopened: true } as const, added = { id: 'new', method: 'cash', amountMinor: 500 };
+    it('goes back in full while the sale owes 2.82 of its old payment', () => {
+      expect(returned(order([reopened, added], 782, 2310), 'new')).toBe(500);
+    });
+    it('is netted as before when the sale owes nothing, or for unknown_variant', () => {
+      expect(returned(order([{ ...reopened, amountMinor: 2000 }, added], 190, 2310), 'new')).toBe(310);
+      expect(returned({ ...order([reopened, added], 782, 2310), reopenedFor: 'unknown_variant' }, 'new')).toBe(0);
+    });
   });
 
   it('H6b mixed, net leg last: a net leg is never netted (1add96ac gives 0)', () => {

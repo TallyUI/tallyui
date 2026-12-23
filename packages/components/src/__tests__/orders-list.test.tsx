@@ -8,7 +8,7 @@
 // OrdersList). Every other test here is TallyUI's own, written from OrdersList's code.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorProvider, formatMoney, MoneyFormatProvider, type TallyConnector } from '@tallyui/core';
+import { ConnectorProvider, formatMoney, MoneyFormatProvider, paymentMethodOf, type TallyConnector } from '@tallyui/core';
 import { UPDATE_UNSENDABLE_MESSAGE, type PosOrder, type PosRefund } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { OrdersList, type OrderHistoryRow } from '../sale/orders-list';
@@ -78,6 +78,25 @@ describe('OrdersList refund-due', () => {
     if (kind === 'cash') expect(screen.queryByTestId('order-refund-owed-uvp')).toBeNull();
     else expect(screen.getByTestId('order-refund-owed-uvp').textContent).toBe(`Refund owed ${formatMoney({ amount: 400, currency: 'EUR' })}`);
     expect(screen.queryByTestId(/refund-owed-action/)).toBeNull();
+  });
+  it('names an owed refund only when the till does not know its method (#3215)', () => {
+    const leg = (id: string, paidBackMinor: number, methodId?: string): PosOrder['payments'][number] =>
+      ({ id, method: 'external', methodId, amountMinor: 0, paidBackMinor, paidBackKind: 'terminal_refund_owed' });
+    const cash: PosOrder['payments'][number] = { id: 'cash', method: 'cash', amountMinor: 0, paidBackMinor: 92, paidBackKind: 'cash_returned' };
+    const text = (payments: PosOrder['payments'], known = true) => {
+      const { unmount } = render(<OrdersList orders={[order('uvp', { payments })]} onRetry={async () => 0}
+        paymentMethods={known ? [paymentMethodOf('cash'), { ...paymentMethodOf('external'), title: 'Bank terminal' }] : undefined} />);
+      fireEvent.click(screen.getByTestId('order-row-uvp'));
+      const { textContent } = screen.getByTestId('order-refund-owed-uvp');
+      unmount();
+      return textContent;
+    };
+    const eur = (amount: number) => formatMoney({ amount, currency: 'EUR' });
+    expect(text([leg('card', 2592)])).toBe(`Refund owed ${eur(2592)}`);
+    expect(text([leg('reader', 2500), cash])).toBe(`Refund owed ${eur(2500)}`);
+    expect(text([leg('gift', 2592, 'gift-card')])).toBe(`Refund owed ${eur(2592)} (gift-card)`);
+    expect(text([leg('card', 2000), leg('gift', 592, 'gift-card'), cash])).toBe(`Refund owed ${eur(2592)} (Bank terminal, gift-card)`);
+    expect(text([leg('gift', 2592, 'gift-card')], false)).toBe(`Refund owed ${eur(2592)}`);
   });
   it('shows Refund due in an expanded order that the store owes money back on', () => {
     render(<OrdersList orders={[order('o1', { refundDueMinor: 800 })]} onRetry={async () => 0} />);

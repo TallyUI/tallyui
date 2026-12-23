@@ -91,7 +91,7 @@ export interface ReceiptData {
   refundDueMinor?: number;
   /** uvp: what a reopened unknown_variant sale paid back, one entry per cut leg in stored order; present only when non-empty. `cash_returned` left the drawer; `terminal_refund_owed` is still owed on the terminal and is also `refundDueMinor`. */
   paidBack?: { method: string; amountMinor: number; kind: PayBackKind;
-    /** The leg's payment method name (`PaymentMethodDescriptor.title`) from `ReceiptConfig.paymentMethods`; only on `terminal_refund_owed` entries, only when non-empty. */
+    /** The leg's payment method name (`PaymentMethodDescriptor.title`) from `ReceiptConfig.paymentMethods`, else, for a method not among them, its `methodId ?? method`; only on `terminal_refund_owed` entries, only when non-empty. */
     methodTitle?: string }[];
   footer: {
     note?: string;

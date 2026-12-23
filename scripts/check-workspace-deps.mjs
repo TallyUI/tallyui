@@ -85,7 +85,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // #1816 (desk, 5 Dec 2026): the one pure refusal string the gone-line hint and the sale error are translated from, never a hook or the store. #1843: and the way out the hint names.
   'REOPEN_LINE_UNAVAILABLE', 'goneLineWayOut', 'REOPEN_LINE_UNAVAILABLE_DISCARD', 'REOPEN_LINE_UNAVAILABLE_CANCEL',
   // uvp: checkout plans the pay-back and names its method; Orders shows only the amount still owed.
-  'terminalRefundOwedMinor', 'planPayBack', 'payBackDescriptor', 'payBackCuts', 'payBackPlan',
+  'terminalRefundOwedMinor', 'planPayBack', 'payBackDescriptor', 'payBackCuts', 'payBackPlan', 'payBackOwedMinor',
   // Settings › Display (plan unit 22): the two pure lists of choices the app settings parse against, never a hook or the store.
   'UI_SCALES', 'UI_THEMES',
   // the tender pane (plan unit 16): the pure tender reducer, plan, rounding, quick-cash and leg-status maths the pane shows, never a hook or the store.
@@ -163,6 +163,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'overpaidOnReader',
   'overpaidNotRefundable',
   'overpaidSessionClosed',
+  'overpaidCaptured',
+  'overpaidNewCash',
   // U3 (c) (#1357): the restart-leg refusal strings sale-error-text maps to catalogue keys; pure string constants, never a hook or the store.
   // #2466 d2a: the restart lookup refusal strings; pure string constants.
   'RESTART_PAYMENT_UNCHECKED', 'RESTART_LEG_UNCHECKED', 'RESTART_RELEASE_NOT_RECORDED', 'RESTART_REVERSAL_NOT_RECORDED', 'RESTART_LOOKUP_FIRST', 'SERVER_AMOUNT_OVER', 'RESTART_AMOUNT_NOT_RECORDED', 'RESTART_CHECK_PAYMENT',

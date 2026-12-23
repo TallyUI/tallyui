@@ -2,7 +2,7 @@
 import { defaultPaymentMethods, paymentMethodOf } from '@tallyui/core';
 import { expect, it } from 'vitest';
 import type { Order, Payment } from '../order/types';
-import { discardedWithPayBack, payBackOwedMinor, payBackPlan, planDiscardPayBack, planPayBack, type PayBackCut } from './pay-back';
+import { discardedWithPayBack, markPayBackCuts, payBackOwedMinor, payBackPlan, planDiscardPayBack, planPayBack, type PayBackCut } from './pay-back';
 
 const cash = { id: 'C1', method: 'cash', amountMinor: 100 };
 const cash2 = { ...cash, id: 'C2' };
@@ -34,6 +34,22 @@ it('discard: the first blocked leg refuses the whole plan with its id', () => {
   expect(planDiscardPayBack([cash, external, server], [method])).toStrictEqual({ refusal: 'leg_not_refundable', paymentId: 'E1' });
   expect(planDiscardPayBack([cash, external], [])).toStrictEqual({ refusal: 'leg_not_refundable', paymentId: 'E1' });
   expect(planDiscardPayBack([cash, server, external], [method])).toStrictEqual({ refusal: 'server_leg', paymentId: 'S1' });
+});
+
+it('discard at the provider (#3215): a captured reader payment, a method that cannot refund and one the till does not know', () => {
+  const none = paymentMethodOf('external');
+  none.capabilities.refunds = { via: 'none', partial: false };
+  const known = { ...paymentMethodOf('external'), id: 'bank' }, unknown = { ...external2, methodId: 'gift-card' }, bank = { ...external, id: 'B1', methodId: 'bank' };
+  const atProvider = (paymentId: string) => ({ ...owed(paymentId, 100), atProvider: true as const });
+  const payments = [cash, server, external, unknown, bank] as Parameters<typeof markPayBackCuts>[0][number][], captured = { capturedReaderIds: new Set(['S1']) };
+  const plan = planDiscardPayBack(payments, [none, known], captured);
+  expect(plan).toStrictEqual({ cuts: [returned('C1', 100), atProvider('S1'), atProvider('E1'), atProvider('E2'), owed('B1', 100)] });
+  const stored = markPayBackCuts(payments, (plan as { cuts: PayBackCut[] }).cuts);
+  expect(JSON.stringify(stored)).not.toContain('atProvider');
+  expect(stored[1]).toMatchObject({ id: 'S1', amountMinor: 0, paidBackMinor: 100, paidBackKind: 'terminal_refund_owed' });
+  // A reader payment that may still be cancelled refuses, whatever the other one is.
+  expect(planDiscardPayBack([server, { ...server, id: 'S2' }], [none], captured)).toStrictEqual({ refusal: 'server_leg', paymentId: 'S2' });
+  expect(planDiscardPayBack([external, server], [none], { capturedReaderIds: new Set() })).toStrictEqual({ refusal: 'server_leg', paymentId: 'S1' });
 });
 
 it('recognizes only a rejected original whose legs were all paid back to zero', () => {

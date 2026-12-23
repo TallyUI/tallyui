@@ -16,25 +16,29 @@ export function readHoldEndReason(payment: { holdCancelledMinor?: number; holdEn
 
 export type PayBackKind = 'cash_returned' | 'terminal_refund_owed';
 export type PayBackRefusal = 'server_leg' | 'leg_not_refundable';
-export interface PayBackCut { paymentId: string; minor: number; kind: PayBackKind }
+/** `atProvider`: the till can neither make nor check this refund, so a person makes it at the payment provider. Shown before a discard, never stored. */
+export interface PayBackCut { paymentId: string; minor: number; kind: PayBackKind; atProvider?: true }
 export type PayBackPlan = { cuts: PayBackCut[] } | { refusal: PayBackRefusal };
 export type DiscardPayBackPlan = { cuts: PayBackCut[] } | { refusal: PayBackRefusal; paymentId: string };
 
 /** #1895 (desk D1/D3, 6 Dec 2026): every counting till leg paid back in full. A full refund is not a partial one, so
- * refunds.partial does not block it; a server leg or a method with refunds.via 'none' (or no descriptor) refuses the whole plan. */
+ * refunds.partial does not block it; a server leg or a method with refunds.via 'none' (or no descriptor) refuses the whole plan.
+ * `atProvider` (#3215) records those as owed at the provider instead: `capturedReaderIds` names the reader payments the provider
+ * says it already took. Any other reader payment may still be cancelled, so it still refuses. */
 export function planDiscardPayBack(
   payments: readonly { id: string; method: string; methodId?: string; amountMinor: number; captureMode?: string; status?: Payment['status']; locked?: boolean; storePaymentId?: string }[],
   methods: readonly PaymentMethodDescriptor[],
+  atProvider?: { capturedReaderIds: ReadonlySet<string> },
 ): DiscardPayBackPlan {
   const cuts: PayBackCut[] = [];
   for (const leg of payments) {
     if (!countsTowardPaid(leg) || leg.locked || leg.storePaymentId !== undefined || leg.amountMinor <= 0) continue;
-    if (leg.captureMode === 'server') return { refusal: 'server_leg', paymentId: leg.id };
-    if (leg.method !== 'cash') {
-      const refunds = payBackDescriptor(methods, leg)?.capabilities.refunds;
-      if (!refunds || refunds.via === 'none') return { refusal: 'leg_not_refundable', paymentId: leg.id };
-    }
-    cuts.push({ paymentId: leg.id, minor: leg.amountMinor, kind: leg.method === 'cash' ? 'cash_returned' : 'terminal_refund_owed' });
+    const reader = leg.captureMode === 'server', refunds = payBackDescriptor(methods, leg)?.capabilities.refunds;
+    if (reader && !atProvider?.capturedReaderIds.has(leg.id)) return { refusal: 'server_leg', paymentId: leg.id };
+    if (reader || (leg.method !== 'cash' && (!refunds || refunds.via === 'none'))) {
+      if (!atProvider) return { refusal: 'leg_not_refundable', paymentId: leg.id };
+      cuts.push({ paymentId: leg.id, minor: leg.amountMinor, kind: 'terminal_refund_owed', atProvider: true });
+    } else cuts.push({ paymentId: leg.id, minor: leg.amountMinor, kind: leg.method === 'cash' ? 'cash_returned' : 'terminal_refund_owed' });
   }
   return { cuts };
 }
