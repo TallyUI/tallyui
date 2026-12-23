@@ -43,6 +43,10 @@ test.describe('Needs attention Reopen at 1280x800', () => {
     await expect(page.getByTestId('resumed-total')).toHaveText(gbp(PAID + EFFECT));
     await expect(page.getByTestId('resumed-due')).toHaveText(gbp(TO_COLLECT));
     await expect(page.getByTestId('resume-error')).toHaveCount(0);
+    // In the cart it has no parked copy, and its row still offers no second one.
+    await expect(page.getByTestId('parked-demo-refused-coupon')).toHaveCount(0);
+    await expect(page.getByTestId('order-demo-refused-coupon-reopened')).toBeVisible();
+    await expect(page.getByTestId('order-demo-refused-coupon-reopen')).toHaveCount(0);
 
     // N5b (#3202): a refused resume shows its reason; the sale in the cart stays as it was.
     await page.getByTestId('order-demo-refused-total-resume').click();
@@ -50,7 +54,7 @@ test.describe('Needs attention Reopen at 1280x800', () => {
     await expect(page.getByTestId('resumed-total')).toHaveText(gbp(PAID + EFFECT));
   });
 
-  test('N6 a stale carried draft is discarded and reopened without its coupon', async ({ page }) => {
+  test('N6 a discarded carried draft is reopened from the list without its coupon', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/pos/needs-attention?carry=12');
 
@@ -60,7 +64,20 @@ test.describe('Needs attention Reopen at 1280x800', () => {
     await expect(page.getByTestId('order-demo-refused-carried-reopen-without-coupon')).toHaveCount(0);
     await expect(page.getByTestId('parked-demo-refused-carried')).toContainText(gbp(PAID));
 
-    await page.getByTestId('parked-demo-refused-carried-discard-reopen').click();
+    // The parked copy is discarded: the row offers Reopen again, and neither Reopened nor Resume.
+    await page.getByTestId('parked-demo-refused-carried-discard').click();
+    await expect(page.getByTestId('parked-demo-refused-carried')).toHaveCount(0);
+    await expect(page.getByTestId('order-demo-refused-carried-reopen')).toHaveText('Reopen');
+    await expect(page.getByTestId('order-demo-refused-carried-reopened')).toHaveCount(0);
+    await expect(page.getByTestId('order-demo-refused-carried-resume')).toHaveCount(0);
+
+    // The store can no longer carry the coupon: the drop is offered at the amount to collect, then taken.
+    await page.getByTestId('store-stops-carry').click();
+    await page.getByTestId('order-demo-refused-carried-reopen').click();
+    await expect(page.getByTestId('order-demo-refused-carried-reopen-without-coupon'))
+      .toHaveText(`Reopen without the coupon: ${gbp(TO_COLLECT)} to collect`);
+    await page.getByTestId('order-demo-refused-carried-reopen-without-coupon').click();
     await expect(page.getByTestId('parked-demo-refused-carried')).toContainText(gbp(PAID + EFFECT));
+    await expect(page.getByTestId('order-demo-refused-carried-reopened')).toHaveText('Reopened as a parked sale.');
   });
 });

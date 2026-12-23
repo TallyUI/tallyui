@@ -1,4 +1,5 @@
 // Needs attention's Reopen (desk 2026-11-21), with the real reopenRefusedOrder from @tallyui/pos wired as onReopen.
+import { useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
@@ -6,8 +7,8 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { formatMoney } from '@tallyui/core';
 import {
-  addRegisterSessionCollection, couponPricingBasis, createOrderBuilder, finalizeOrder, orderDraftSchema, posOrderCollection,
-  reopenRefusedOrder, uuidv7, type Order, type PosOrder, type RegisterSessionCollection, type TaxContext,
+  addRegisterSessionCollection, closeSession, couponPricingBasis, createOrderBuilder, finalizeOrder, openSession, orderDraftSchema, posOrderCollection,
+  reopenRefusedOrder, startCounting, TaxProvider, useParkedSales, useSale, uuidv7, type Order, type PosOrder, type RegisterSessionCollection, type TaxContext,
 } from '@tallyui/pos';
 import { OrdersList } from '../sale/orders-list';
 import { orderReference } from '../sale/order-reference';
@@ -28,8 +29,8 @@ beforeEach(async () => {
 afterEach(async () => { cleanup(); await db.remove(); });
 
 /** reopen-carry's E7 shape (twoLines, exclusive), as use-sale-reopened-legs.test.tsx's refused(): a store-priced coupon, paid in full in cash. */
-function build(coupons = true): Order {
-  const builder = createOrderBuilder({ currency, taxContext });
+function build(coupons = true, context = taxContext): Order {
+  const builder = createOrderBuilder({ currency, taxContext: context });
   builder.addLine({ productId: 'p1', name: 'Shirt', unitPrice: { amount: 1000, currency }, quantity: 2 });
   const second = builder.addLine({ productId: 'p2', name: 'Cap', unitPrice: { amount: 500, currency } });
   builder.applyLineDiscount(second, { type: 'fixed', value: 40, label: 'Staff' });
@@ -40,9 +41,9 @@ function build(coupons = true): Order {
   builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
   return builder.getSnapshot();
 }
-async function refused(overrides: Partial<PosOrder> = {}): Promise<PosOrder> {
+async function refused(overrides: Partial<PosOrder> = {}, sale = build()): Promise<PosOrder> {
   // The JSON round trip drops an override set to undefined, as the stored row would.
-  const order: PosOrder = JSON.parse(JSON.stringify({ ...finalizeOrder(build(), { capabilities: { orderCreate: 12 }, now: new Date('2026-11-21T10:00:00.000Z') }),
+  const order: PosOrder = JSON.parse(JSON.stringify({ ...finalizeOrder(sale, { capabilities: { orderCreate: 12 }, now: new Date('2026-11-21T10:00:00.000Z') }),
     syncStatus: 'rejected', error: { code: 'coupon_invalid', message: 'x' }, ...overrides }));
   await db.pos_orders.insert(order);
   return order;
@@ -219,4 +220,230 @@ describe('OrdersList Reopen (desk 2026-11-21)', () => {
       expect(within(row.parentElement!).getAllByRole('button').map((button) => button.getAttribute('data-testid'))).toEqual([`order-row-${order.id}`]);
     }
   });
+});
+
+// #3203 item 1: `heldSaleIds` names every sale the till still holds, so a reopened row whose parked copy was discarded offers Reopen again.
+describe('OrdersList heldSaleIds: a reopened sale the till no longer holds', () => {
+  const reopenedAt = '2026-11-21T12:00:00.000Z';
+  const taxProps = { pricesIncludeTax: false, ratesPpm: { default: 200000 } };
+  let till: { parked: ReturnType<typeof useParkedSales>; sale: ReturnType<typeof useSale> };
+
+  /** An app wired as the docs say: the parked sales and the cart's sale are held, onReopen and onResume are the real ones. */
+  function Till({ onReopen }: { onReopen: ReturnType<typeof wired> }) {
+    const [orders, setOrders] = useState<PosOrder[]>([]);
+    useEffect(() => {
+      const subscription = db.pos_orders.find().$.subscribe((docs) => setOrders(docs.map((doc) => doc.toJSON() as PosOrder)));
+      return () => subscription.unsubscribe();
+    }, []);
+    const parked = useParkedSales(db.order_drafts);
+    const sale = useSale({ currency }, { registerId: 'register-1', cashierRef: 'cashier', capabilities: { orderCreate: 12 }, drafts: db.order_drafts });
+    till = { parked, sale };
+    return <OrdersList orders={orders} onRetry={async () => 0} onReopen={onReopen} onResume={(order) => void sale.resume(order.id)}
+      heldSaleIds={[...parked.parked.map(({ id }) => id), sale.order.id]} />;
+  }
+  async function settle() { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); }
+  async function mount(onReopen: ReturnType<typeof wired>) {
+    const view = render(<TaxProvider {...taxProps}><Till onReopen={onReopen} /></TaxProvider>);
+    await settle();
+    return view;
+  }
+  /** `reopen` presses Reopen on the row, and `discard` removes the parked copy as the parked list does. */
+  async function reopenOnRow(id: string) { await press(`order-${id}-reopen`); await settle(); }
+  async function discard(id: string) { await act(async () => { await till.parked.discard(id); }); await settle(); }
+  const has = (id: string, part: string) => screen.queryByTestId(`order-${id}-${part}`) !== null;
+  function expectReopened(id: string) {
+    expect(screen.getByTestId(`order-${id}-reopened`).textContent).toBe('Reopened as a parked sale.');
+    expect([has(id, 'resume'), has(id, 'reopen'), has(id, 'reopen-without-coupon'), has(id, 'reopen-error')]).toEqual([true, false, false, false]);
+  }
+  function expectOffered(id: string) {
+    expect(screen.getByTestId(`order-${id}-reopen`).textContent).toBe('Reopen');
+    expect([has(id, 'reopened'), has(id, 'resume')]).toEqual([false, false]);
+  }
+  /** The till's drafts, as the sale each one holds. */
+  const drafts = async (): Promise<Order[]> => (await db.order_drafts.find().exec()).map((row) => JSON.parse(row.data));
+  const list = (order: PosOrder, heldSaleIds?: string[], onReopen: ReturnType<typeof wired> | undefined = wired(12)) =>
+    <OrdersList orders={[order]} onRetry={async () => 0} onReopen={onReopen} onResume={vi.fn()} heldSaleIds={heldSaleIds} />;
+
+  it('L1 without heldSaleIds a reopened row reads Reopened with Resume, as before', async () => {
+    const order = await refused({ reopenedAt });
+    render(list(order));
+    expectReopened(order.id);
+  });
+
+  it('L2 a parked sale is held: Reopened with Resume', async () => {
+    const order = await refused();
+    const onReopen = wired(12);
+    await mount(onReopen);
+    await reopenOnRow(order.id);
+    expect(till.parked.parked.map(({ id }) => id)).toEqual([order.id]);
+    expectReopened(order.id);
+  });
+
+  it('L3 a resumed sale in the cart has no parked copy and is still held: no Reopen', async () => {
+    const order = await refused();
+    await mount(wired(12));
+    await reopenOnRow(order.id);
+    await press(`order-${order.id}-resume`);
+    await settle();
+    expect(till.sale.order.id).toBe(order.id);
+    expect(await drafts()).toEqual([]);
+    expect(till.parked.parked).toEqual([]);
+    expectReopened(order.id);
+  });
+
+  it('L4 reopened, parked, the price setting changes, discarded: reopened without the coupon as one draft with its payment once', async () => {
+    // Sold with prices that include tax; the store then enters them without, so the sale costs more than was paid.
+    let context: TaxContext = { ...taxContext, pricesIncludeTax: true };
+    const order = await refused({}, build(true, context));
+    const onReopen = vi.fn((row: PosOrder, options?: { withoutCoupons: true }) =>
+      reopenRefusedOrder(row.id, { ...deps(12), taxContext: context }, options).then(() => {}));
+    await mount(onReopen);
+    await reopenOnRow(order.id);
+    expect((await draft(order.id)).coupons).toEqual([expect.objectContaining({ code: 'save', carried: true })]);
+    expectReopened(order.id);
+    context = taxContext;
+    await discard(order.id);
+    expect(await drafts()).toEqual([]);
+    expectOffered(order.id);
+
+    onReopen.mockClear();
+    await reopenOnRow(order.id);
+    expect(onReopen.mock.calls).toEqual([[expect.objectContaining({ id: order.id }), undefined]]);
+    expect(await drafts()).toEqual([]);
+    expectOffered(order.id);
+    const label = screen.getByTestId(`order-${order.id}-reopen-without-coupon`).textContent;
+
+    await press(`order-${order.id}-reopen-without-coupon`);
+    await settle();
+    expect(onReopen).toHaveBeenCalledTimes(2);
+    expect(onReopen.mock.calls[1]).toEqual([expect.objectContaining({ id: order.id }), { withoutCoupons: true }]);
+    const saved = await drafts();
+    expect(saved.map(({ id }) => id)).toEqual([order.id]);
+    expect(saved[0].coupons).toBeUndefined();
+    expect(saved[0].payments.map(({ method, amountMinor, reopened }) => ({ method, amountMinor, reopened })))
+      .toEqual([{ method: 'cash', amountMinor: order.payments[0].amountMinor, reopened: true }]);
+    const due = saved[0].totalMinor - order.payments[0].amountMinor;
+    expect(due).toBeGreaterThan(0);
+    expect(saved[0].balanceDueMinor).toBe(due);
+    expect(label).toBe(`Reopen without the coupon: ${formatMoney({ amount: due, currency })} to collect`);
+    expect(await db.pos_orders.count().exec()).toBe(1);
+    expectReopened(order.id);
+  });
+
+  it.each([
+    ['L5 a coupon carried exactly', true],
+    ['L6 no coupon', false],
+  ])('%s: Reopen parks the sale again', async (_name, coupons) => {
+    const order = await refused(coupons ? {} : { error: { code: 'total_mismatch', message: 'x' } }, build(coupons));
+    expect(!!order.coupons).toBe(coupons);
+    const onReopen = wired(12);
+    await mount(onReopen);
+    await reopenOnRow(order.id);
+    await discard(order.id);
+    expectOffered(order.id);
+    onReopen.mockClear();
+    await reopenOnRow(order.id);
+    expect(onReopen.mock.calls).toEqual([[expect.objectContaining({ id: order.id }), undefined]]);
+    const saved = await drafts();
+    expect(saved.map(({ id }) => id)).toEqual([order.id]);
+    expect(saved[0].coupons).toEqual(coupons ? [expect.objectContaining({ code: 'save', carried: true })] : undefined);
+    expect(saved[0].totalMinor).toBe(order.totalMinor);
+    expect(saved[0].payments.map(({ amountMinor }) => amountMinor)).toEqual([order.totalMinor]);
+    expectReopened(order.id);
+  });
+
+  it('L7 a parked copy discarded with approval is refused with its sentence, and nothing is written', async () => {
+    const order = await refused();
+    await mount(wired(12));
+    await reopenOnRow(order.id);
+    // More money taken on the parked sale: its discard needs an approval, and its record stays on the register report.
+    const row = (await db.order_drafts.findOne(order.id).exec())!, parked: Order = JSON.parse(row.data);
+    await act(async () => { await row.incrementalPatch({ data: JSON.stringify({ ...parked, payments: [...parked.payments, { ...parked.payments[0], id: uuidv7(), sessionId: 's1', reopened: undefined }] }) }); });
+    await act(async () => { await till.parked.discardWithApproval(order.id, { sessionId: 's1', approvedBy: 'manager' }); });
+    await settle();
+    expectOffered(order.id);
+    const before = (await db.order_drafts.findOne(order.id).exec())!.toJSON();
+    await reopenOnRow(order.id);
+    expect(screen.getByTestId(`order-${order.id}-reopen-error`).textContent)
+      .toBe('This sale was parked and then discarded with a manager approval. It stays on the register report; start a new sale instead.');
+    expect((await db.order_drafts.find().exec()).map((doc) => doc.toJSON())).toEqual([before]);
+  });
+
+  it('L8 a sale whose register session closed is refused with its sentence, and nothing is written', async () => {
+    const session = await openSession(db.register_sessions, { registerId: 'register-1', expectedFloatMinor: 0, countedFloatMinor: 0,
+      openedBy: 'cashier', businessDay: { year: 2026, month: 11, day: 21 }, storeKey: 'store' });
+    const order = await refused({ sessionId: session.id });
+    await mount(wired(12));
+    await reopenOnRow(order.id);
+    await discard(order.id);
+    await startCounting(db.register_sessions, session.id);
+    await closeSession(db.register_sessions, session.id, { counted: { cash: 0 } });
+    expectOffered(order.id);
+    await reopenOnRow(order.id);
+    expect(screen.getByTestId(`order-${order.id}-reopen-error`).textContent)
+      .toBe("This sale's register session is no longer open, so a manager settles it in Needs attention.");
+    expect(await drafts()).toEqual([]);
+  });
+
+  it.each([
+    ['L9 without onReopen', {}, false],
+    ['a store order', { storeOrderId: '41' }, true],
+    ['a code that cannot be reopened', { error: { code: 'insufficient_stock', message: 'x' } }, true],
+  ])('%s: a sale the till no longer holds still reads Reopened with Resume', async (_name, overrides: Partial<PosOrder>, wire) => {
+    const order = await refused({ reopenedAt, ...overrides });
+    render(<OrdersList orders={[order]} onRetry={async () => 0} onReopen={wire ? wired(12) : undefined} onResume={vi.fn()} heldSaleIds={[]} />);
+    expectReopened(order.id);
+  });
+
+  it('L10 a sale already finished as another order has no row in Needs attention', async () => {
+    const order = await refused({ reopenedAt });
+    const successor: PosOrder = { ...order, id: uuidv7(), saleId: order.id, syncStatus: 'applied', error: undefined, reopenedAt: undefined };
+    render(<OrdersList orders={[order, successor]} onRetry={async () => 0} onReopen={wired(12)} onResume={vi.fn()} heldSaleIds={[]} />);
+    expect(screen.queryByText('Needs attention')).toBeNull();
+    expect([has(order.id, 'reopen'), has(order.id, 'reopened')]).toEqual([false, false]);
+  });
+
+  it('L11 a parked copy the app has not listed yet is kept as it is: no second copy', async () => {
+    const order = await refused();
+    await reopenRefusedOrder(order.id, deps(12));
+    const before = (await db.order_drafts.findOne(order.id).exec())!.toJSON(true);
+    const row = (await db.pos_orders.findOne(order.id).exec())!.toJSON() as PosOrder;
+    expect(row.reopenedAt).toBeDefined();
+    const onReopen = wired(12);
+    render(list(row, [], onReopen));
+    expectOffered(order.id);
+    await press(`order-${order.id}-reopen`);
+    expect(onReopen).toHaveBeenCalledTimes(1);
+    expect(has(order.id, 'reopen-error')).toBe(false);
+    expect((await db.order_drafts.find().exec()).map((doc) => doc.toJSON(true))).toEqual([before]);
+  });
+
+  it.each([
+    ['a refusal', new Error('x'), 'reopen-error'],
+    ['an amount to collect', Object.assign(new Error('x'), { reason: 'coupon_carry_inexact', toCollectMinor: 180 }), 'reopen-without-coupon'],
+  ])('L12 held, not held, held: the row follows the prop, and %s does not stand after the next discard', async (_name, error, part) => {
+    const order = await refused({ reopenedAt });
+    const onReopen = vi.fn(async () => { throw error; });
+    const { rerender } = render(list(order, [order.id], onReopen));
+    expectReopened(order.id);
+    rerender(list(order, [], onReopen));
+    expectOffered(order.id);
+    await press(`order-${order.id}-reopen`);
+    expect(has(order.id, part)).toBe(true);
+    rerender(list(order, [order.id], onReopen));
+    expectReopened(order.id);
+    rerender(list(order, [], onReopen));
+    expectOffered(order.id);
+    expect([has(order.id, 'reopen-error'), has(order.id, 'reopen-without-coupon')]).toEqual([false, false]);
+  });
+
+  it.each([['absent', undefined], ['empty', []], ['holding another sale', ['other']], ['holding its own id', ['own']]])(
+    'L13 a row never reopened offers Reopen and keeps its refusal with heldSaleIds %s', async (_name, held) => {
+      const order = await refused();
+      const heldSaleIds = held?.map((id) => id === 'own' ? order.id : id);
+      render(list(order, heldSaleIds, vi.fn(async () => { throw new Error('x'); })));
+      expectOffered(order.id);
+      await press(`order-${order.id}-reopen`);
+      expect(screen.getByTestId(`order-${order.id}-reopen-error`).textContent).toBe("This sale can't be reopened here.");
+    });
 });
