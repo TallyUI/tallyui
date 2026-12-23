@@ -73,6 +73,28 @@ describe('countEachSaleOnce (U3 a)', () => {
   it('C5: the sale-id rule applies before the currency rule', () => {
     expect(countEachSaleOnce({ ...input, currency: 'EUR', drafts: [parked('USD')] })).toMatchObject({ drafts: [], otherCurrencyDrafts: [] });
   });
+
+  const at = '2026-12-23T10:00:00.000Z';
+  const taken = { id: 'new', method: 'cash' as const, amountMinor: 144, takenAt: at, sessionId };
+  const own = { ...input, liveSaleId: saleId, liveLegs: [taken], liveRoundings: [{ paymentId: 'new', minor: 1 }] };
+  const stored = (payments?: { id: string; method: 'cash'; amountMinor: number; takenAt?: string }[]) => ({ sessionId, saleId, ...(payments ? { payments } : {}) });
+  const copy = { id: saleId, data: JSON.stringify({ currency: 'EUR', payments: [{ ...taken, id: 'old', reopened: true }, taken] }) };
+  const held = { id: 'stored', method: 'cash' as const, amountMinor: 144, takenAt: at }, other = { ...held, takenAt: '2026-12-23T09:00:00.000Z' };
+
+  it.each([
+    ['O1: the stored order does not hold the payment: the live sale and its rounding count', [stored([other])], true],
+    ['O2: the stored order holds it: dropped', [stored([other, held])], false],
+    ['O3: one of two stored orders holds it: dropped', [stored([other]), stored([held])], false],
+    ['O4: an order row without payments: dropped, in either order', [stored([other]), stored()], false],
+    ['O4: an order row without payments: dropped, in either order', [stored(), stored([other])], false],
+  ])('%s', (_name, orders, counts) => {
+    expect(countEachSaleOnce({ ...own, orders, drafts: [copy] })).toEqual({ drafts: [], otherCurrencyDrafts: [], liveLegs: counts ? own.liveLegs : [], liveRoundings: counts ? own.liveRoundings : [] });
+    expect(countEachSaleOnce({ ...input, orders, drafts: [copy], currency: 'EUR' }).drafts).toEqual(counts ? [copy] : []);
+  });
+
+  it('O5: a draft that cannot be read is dropped beside its stored order', () => {
+    expect(countEachSaleOnce({ ...input, orders: [stored([other])], drafts: [{ id: saleId, data: 'not JSON' }] }).drafts).toEqual([]);
+  });
 });
 
 it('GS: owed rows follow each leg’s session stamp, falling back to its order', () => {
