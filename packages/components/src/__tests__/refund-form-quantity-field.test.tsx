@@ -233,3 +233,28 @@ it('T3: digits typed on the keyboard go to the open line only', () => {
   shows('a', 1);
   shows('b', 2);
 });
+
+it('T4: a number typed on the keyboard counts when the focus moves on to the refund button, and that number is confirmed', async () => {
+  const { onConfirm } = setup(3, 1);
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  open('a');
+  fireEvent.keyDown(document.activeElement!, { key: '2' });
+  act(() => screen.getByTestId('refund-submit').focus());
+  expect(isOpen()).toBe(false);
+  shows('a', 2);
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  expect(screen.getByTestId('refund-confirm-text').textContent).toContain('8.00');
+  await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+  expect(onConfirm.mock.calls[0]![0]).toEqual(payload({ a: 2 }, 800));
+});
+
+it.each([['2', 2, undefined], ['5', 1, 'Only 3 left to refund.']])('T5: %s and Enter on the keyboard gives %s', (digit, quantity, message) => {
+  setup(3, 1);
+  open('a');
+  fireEvent.keyDown(document.activeElement!, { key: digit });
+  fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+  expect(isOpen()).toBe(false);
+  shows('a', quantity);
+  expect(lineError('a')).toBe(message);
+});
