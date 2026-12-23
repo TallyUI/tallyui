@@ -57,6 +57,8 @@ function EditableProducts({ products, connector, context, cashier, targetOf }) {
 
 Regular price and Sale price follow the read-only Price column, as in v2. Price keeps the sort. Focusing a price or Stock on hand reads the store and shows its snapshot value, even when the table showed a different value. Edit state belongs to the product, not to the row object, so a pull or stock overlay that replaces a row keeps its open edit and its last notice; the next focus reads the store again. Stock shows its location when available. Pressing Manage while no snapshot is open reads the store, as focusing a field does. Manage then changes the setting only when the open snapshot offers it.
 
+A typed stock count above 9,999,999 (or below -9,999,999), or a price above both 9,999,999.99 (999,999,999 minor units) and ten times the stored price, is refused whole with "That number is too large. Nothing was changed.", which stops most 12- and 13-digit barcodes scanned into an open cell. For Sale price, the stored price is the larger of the stored sale and regular prices.
+
 Pass `nameEdit` for v2's inline name. It is a second `useProductEdit` controller whose `targetOf` returns the product record, because on some platforms the price and stock target is a variant. A blank name shows “Enter a name.” and saves nothing; an unchanged name saves nothing.
 
 When the store's price is in another currency than the table shows, or on the other side of tax, a small line under the field names the store's basis: "Price in USD", "Price before tax", "Price including tax", or both ("Price in USD, before tax"). A tax difference shows only when the table's price carries its own tax flag; otherwise the store-level setting applies and only a currency difference shows.
