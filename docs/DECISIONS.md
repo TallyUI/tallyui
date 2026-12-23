@@ -5210,6 +5210,14 @@ interface OrderCreatePayload {
         too, without the line-removal rules, when the sale's new total is below what was paid. Cash goes back first,
         then a payment whose method allows a partial refund, recorded once as "Refund owed" on the receipt, Orders
         and the Z. ADR-090, "Pay-back on a cheaper reopened sale", has the rules.
+      - *Amended 2026-12-23 (Front desk, #3227):* ruling 3 of that day, a closed session keeps its refusal, extends to
+        late sales (`lateSessionId`, no `sessionId`). The closure does not record whether it counted the payment, and
+        finishing in the open session can count late cash twice when the opening float already holds it. So a late
+        sale that came back cheaper is neither finished nor discarded unless the session it was late for is the open
+        one; `overpaidLateSale` says so. The cash case could be finished before #3227 (the difference went out as
+        change) and no longer can. The way out is #3229: a closure that records which payments it counted.
+      - *Limit (#3230 item 1):* a cheaper sale whose cash difference was handed back, and that the store refuses again,
+        can't be reopened (`paid_back`). Before #3227 that cash was stored as change and the sale reopened.
     - **Q-d4b-5, a closed session.** A refusal that arrives after the order's register session has closed is refused
       by `reopenRefusedOrder` with `session_closed`, and the order stays in Needs attention for a manual settle. The
       closed Z report has counted that cash, so carrying the payments would count it twice and dropping them would
@@ -7130,7 +7138,10 @@ interface OrderCreatePayload {
         (`overpaidNotRefundable`; `overpaidCaptured` once a cancel answered that the reader payment is already taken).
         A payment added after the reopen comes off first (`overpaidNewPayment`).
       - **A closed session** keeps the Q8 refusal. `overpaidSessionClosed` names the amount and says that the closed Z
-        already holds the payment.
+        already holds the payment. A late sale gets `overpaidLateSale` instead, because that closure may not hold it.
+        A reopened payment without a session of its own is judged by the session of its refused order; a reopen now
+        writes that session on the copied payment, for `unknown_variant` too, so the session that took the money
+        counts it whichever session finishes the sale.
       - **No session.** A payment that no register session took needs none: the sale finishes, and the discard and the
         reader payment's cancel and release work, with no session open or another one open. A payment of a session is
         given back in that session only, while it is open. An `unknown_variant` sale still needs its session.
