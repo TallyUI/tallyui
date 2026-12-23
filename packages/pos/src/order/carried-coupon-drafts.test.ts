@@ -279,10 +279,10 @@ describe('carried coupon drafts with a named tax class (#3184)', () => {
       expectSame(restored, park(order));
     });
 
-    it('P6: a sale in which no line has a class is not marked under a changed price setting (#3188)', () => {
+    it('P6: a sale in which no line has a class is stale once a changed price setting moves its total (#3188)', () => {
       const saved = park(neverParked(at(false), { lines: [{ ...tea, taxRates: [{ ratePpm: 190000 }] }], charge: 'fee' }));
       expect(saved.lineItems[0].taxClass).toBeUndefined();
-      expect(restore(saved, at(true)).getSnapshot().couponPricesStale).toBeUndefined();
+      expect(restore(saved, at(true)).getSnapshot().couponPricesStale).toBe(true);
     });
 
     it('P8: a custom class line with given rates and a fee is stale under another rounding strategy', () => {
@@ -339,6 +339,144 @@ describe('carried coupon drafts with a named tax class (#3184)', () => {
       expect(restored.totalMinor).toBe(963);
       expect(restored.lineItems[0].taxClass).toBe('reduced');
       expectSame(restored, saved);
+    });
+
+    // #3188: once a sale holds money, a total or a tax other than the parked one refuses it, whatever moved the figure.
+    describe('a sale that holds money and whose figures moved (#3188)', () => {
+      type Builder = ReturnType<typeof createOrderBuilder>;
+      type Row = { from: TaxContext; to: TaxContext; lines: Line[]; pay: 'none' | 'part' | 'all' | 'pending' | 'authorized';
+        fee?: true; exempt?: true; parks?: 2; coupon?: 'ordinary' | 'none'; extra?: (builder: Builder) => void };
+      const rated = (ratePpm: number, amount = 1000, taxInclusive = false): Line => ({ ...tea, taxRates: [{ ratePpm }], unitPrice: { amount, currency, taxInclusive } });
+      const plain = rated(190000);
+      const catalogue: Line = { ...classed, unitPrice: { amount: 1000, currency, taxInclusive: false } };
+      const perOrder = { rounding: DEFAULT_TAX_ROUNDING }, perItem = { rounding: perLine };
+      /** WooCommerce rounding, with the same rates for every class: one plain rate, or two of 10 % with the second compound. */
+      const shop = (pricesIncludeTax: boolean, rates: readonly string[] = ['19.0000']): TaxContext => ({ ...woo(), pricesIncludeTax,
+        getTaxRates: () => rates.map((rate, i) => ({ id: i + 1, code: `rate-${i + 1}`, label: `Rate ${i + 1}`, rate, priority: i + 1, compound: i === 1, shipping: true })) });
+      const tens = [{ ratePpm: 100000 }, { ratePpm: 100000 }];
+      const compounded: Line[] = [{ ...rated(0, 1000), taxRates: tens }, { ...rated(0, 500), taxRates: tens }];
+
+      /** The row's sale rung up on `context`, 1.00 carried off its first line and 0.50 off its second; never parked. */
+      function rungUp(context: TaxContext, { lines, pay, fee, exempt, coupon, extra }: Row): Order {
+        const builder = createOrderBuilder({ currency, taxContext: context });
+        const ids = lines.map((line) => builder.addLine({ productId: 'p1', name: 'Tea', unitPrice: { amount: 1000, currency }, separate: true, ...line }));
+        if (fee) builder.addFee({ name: 'Bag', amountMinor: 1000 });
+        extra?.(builder);
+        if (coupon !== 'none') builder.setCoupons([code], { kind: 'store-priced', ...(coupon ? {} : { carried: true }), basis: couponPricingBasis(builder.getSnapshot()),
+          priced: new Map([[code, { couponId: 'promo_1', lines: ids.map((lineId, i) => ({ lineId, amountMinor: i ? 50 : 100 })) }]]) });
+        if (exempt) builder.setTaxExempt(true);
+        if (pay !== 'none') builder.addPayment({ method: pay === 'part' || pay === 'all' ? 'cash' : 'external',
+          status: pay === 'part' || pay === 'all' ? 'captured' : pay, amountMinor: pay === 'all' ? builder.getSnapshot().totalMinor : 500 });
+        expect(builder.getSnapshot().couponPricesStale).toBeUndefined();
+        return builder.getSnapshot();
+      }
+      const again = (saved: Order, context: TaxContext) => park(restore(saved, context).getSnapshot());
+      const paidFigures = ({ totalMinor, taxMinor }: Order) => [totalMinor, taxMinor];
+
+      const m1: Row = { from: at(false), to: at(true), lines: [plain], fee: true, pay: 'all' };
+      const m3: Row = { from: at(false, perOrder), to: at(false, perItem), lines: [rated(190000, 1003), rated(70000, 500)], pay: 'part' };
+      const m4: Row = { from: shop(false, ['10.0000', '10.0000']), to: at(false, perOrder), lines: compounded, pay: 'part' };
+      const m5: Row = { from: shop(false), to: shop(true), lines: [catalogue], fee: true, pay: 'part' };
+      const m6: Row = { from: at(false), to: at(true), lines: [catalogue], fee: true, pay: 'all', parks: 2 };
+
+      it.each([
+        ['M1: no class, a fee, all paid, prices now with tax', m1, [2261, 361], [2071, 331]],
+        ['M2: the same, part paid', { ...m1, pay: 'part' }, [2261, 361], [2071, 331]],
+        ['M3: no class, now rounded per line', m3, [1556, 203], [1557, 204]],
+        ['M4: compound WooCommerce rates, now rounded per order', m4, [1634, 284], [1620, 270]],
+        ['M5: WooCommerce rounding, a class and a fee, prices now with tax', m5, [2261, 361], [2071, 331]],
+        ['M6: a class line parked twice, all paid, prices now with tax', m6, [2261, 361], [2071, 331]],
+        ['M7: the same, part paid', { ...m6, pay: 'part' }, [2261, 361], [2071, 331]],
+        ['M8: only a pending leg', { ...m1, pay: 'pending' }, [2261, 361], [2071, 331]],
+        ['M8: only an authorized leg', { ...m1, pay: 'authorized' }, [2261, 361], [2071, 331]],
+        ['M4 with a fee entered with tax, tax exempt before and after', { ...m4, exempt: true,
+          extra: (builder) => builder.addFee({ name: 'Box', amountMinor: 333, amountIncludesTax: true }) }, [1625, 0], [1630, 0]],
+        ['M10: only the tax moves', { from: at(true, perOrder), to: at(true, perItem), pay: 'part',
+          lines: [rated(190000, 1005, true), rated(70000, 562, true)] }, [1417, 178], [1417, 177]],
+      ] satisfies [string, Row, number[], number[]][])('%s: stale, on the figures of today', (_name, row, before, after) => {
+        let saved = park(rungUp(row.from, row));
+        if (row.parks) saved = again(saved, row.from);
+        expect(saved.couponPricesStale).toBeUndefined();
+        const restored = restore(saved, row.to).getSnapshot();
+        expect(paidFigures(saved)).toEqual(before);
+        expect(paidFigures(restored)).toEqual(after);
+        expect(paidFigures(rungUp(row.to, row))).toEqual(after); // the same sale, never parked
+        expect(restored.couponPricesStale).toBe(true);
+        expect(restored.payments).toEqual(saved.payments);
+        expect(again(park(restored), row.from).couponPricesStale).toBe(true); // it stays refused under the old settings
+      });
+
+      const exemptPaid: Row = { ...m6, exempt: true };
+      const busy: Row = { ...m1, extra: (builder) => {
+        builder.applyOrderDiscount({ type: 'percentage', value: 7 });
+        builder.addFee({ name: 'Box', amountMinor: 333, amountIncludesTax: true });
+        builder.addFee({ name: 'Service', percent: 10, amountMinor: 0 });
+        builder.addShipping({ name: 'Post', amountMinor: 499 });
+        builder.addPayment({ method: 'cash', status: 'voided', amountMinor: 700 });
+        builder.addCashRounding({ paymentId: builder.addPayment({ method: 'cash', status: 'captured', amountMinor: 100 }), minor: -2 });
+      } };
+      it.each([
+        ['N1: M1', m1], ['N1: M3', m3], ['N1: M4', m4], ['N1: M5', m5], ['N1: M6', m6], ['N1: M9', exemptPaid],
+        ['N2: a cash rounding, a voided leg, a percent discount, other fees and shipping', busy], ['N2: the same, tax exempt', { ...busy, exempt: true }],
+        ['N3: WooCommerce rounding and another rate for the class today', { ...m5, to: shop(false, ['20.0000']) }],
+      ] satisfies [string, Row][])('%s: under its own settings a paid sale is never stale, however often it is parked', (name, row) => {
+        for (const pay of ['part', 'all'] as const) {
+          const order = rungUp(row.from, { ...row, pay });
+          if (row.extra) expect(order.cashRoundings).toHaveLength(1);
+          let saved = park(order);
+          for (let parks = 0; parks < 3; parks++) {
+            saved = again(saved, name.startsWith('N3') ? row.to : row.from);
+            expect(saved.couponPricesStale).toBeUndefined();
+            expect(paidFigures(saved)).toEqual(paidFigures(order));
+          }
+        }
+      });
+
+      it('N4: without money a line with no class and a fee follow the settings of today and are not stale', () => {
+        const restored = restore(park(rungUp(m1.from, { ...m1, pay: 'none' })), m1.to).getSnapshot();
+        expect(paidFigures(restored)).toEqual([2071, 331]);
+        expect(restored.couponPricesStale).toBeUndefined();
+      });
+
+      it('N5: without money a custom line with given rates and a class is stale under another price setting', () => {
+        const saved = park(rungUp(at(false), { ...m1, lines: [given], pay: 'none' }));
+        expect(restore(saved, at(true)).getSnapshot().couponPricesStale).toBe(true);
+      });
+
+      it('N6: without money an untaxed line with a mapped rate code and no class is not stale under another price setting', () => {
+        const coded = { getTaxRateCode: () => 'STD' };
+        const saved = park(rungUp(at(false, coded), { ...m1, fee: undefined, lines: [{ ...tea, taxStatus: 'none' }], pay: 'none' }));
+        expect(saved.lineItems[0].taxLines).toEqual([{ code: 'STD', ratePpm: 0, taxMicros: '0' }]);
+        expect(restore(saved, at(true, coded)).getSnapshot().couponPricesStale).toBeUndefined();
+      });
+
+      it('N7: a paid sale whose total and tax stay the same under another price setting is not stale', () => {
+        const saved = park(rungUp(m1.from, { ...m1, fee: undefined }));
+        const restored = restore(saved, m1.to).getSnapshot();
+        expect(restored.pricesIncludeTax).not.toBe(saved.pricesIncludeTax);
+        expect(paidFigures(restored)).toEqual(paidFigures(saved));
+        expect(restored.couponPricesStale).toBeUndefined();
+      });
+
+      it('N8: a part-paid tax-exempt sale is compared on what the customer pays, not on its taxed copy', () => {
+        const saved = park(rungUp(m3.from, { ...m3, exempt: true }));
+        const restored = restore(saved, m3.to).getSnapshot();
+        expect([saved, restored].map((order) => order.exemptedFrom!.totalMinor)).toEqual([1556, 1557]);
+        expect([saved, restored].map(paidFigures)).toEqual([[1353, 0], [1353, 0]]);
+        expect(restored.couponPricesStale).toBeUndefined();
+      });
+
+      it.each([
+        ['without a coupon', { ...m1, coupon: 'none' }, [2380, 2190]],
+        ['whose ordinary coupon the restore drops', { ...m1, coupon: 'ordinary' }, [2261, 2190]],
+        ['whose ordinary coupon the restore keeps', { ...m3, coupon: 'ordinary' }, [1556, 1557]],
+      ] satisfies [string, Row, number[]][])('N10: a paid sale %s moves its total and is not marked', (name, row, moved) => {
+        const saved = park(rungUp(row.from, row)), keepCoupons = name.endsWith('keeps');
+        const restored = restoreOrderDraft(saved, { currency, taxContext: row.to, keepTaxRates: true, keepCoupons }).getSnapshot();
+        expect([saved.totalMinor, restored.totalMinor]).toEqual(moved);
+        expect(restored.coupons?.length ?? 0).toBe(keepCoupons ? 1 : 0);
+        expect(restored.couponPricesStale).toBeUndefined();
+      });
     });
   });
 });

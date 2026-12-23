@@ -8,9 +8,12 @@ import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order } fro
 import { couponPricingBasis } from '../order/order-builder';
 import { posOrderCollection, type PosOrder } from '../pos-order';
 import { toOrderCreateEnvelope } from '../pos-order/command';
+import { finalizeOrder } from '../pos-order/finalize';
+import { reopenRefusedOrder } from '../pos-order/reopen';
+import { registerSessionCreator } from '../register/schemas';
 import { createTaxContext, TaxProvider } from '../tax';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
-import { COUPON_CARRIED, COUPON_CARRY_STALE, useSale } from './use-sale';
+import { COUPON_CARRIED, COUPON_CARRY_STALE, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
 
 const currency = 'EUR', code = 'refused-save';
 const taxProps = { pricesIncludeTax: true, ratesPpm: { default: 190000 } };
@@ -169,9 +172,9 @@ describe('useSale carried coupons', () => {
   });
 
   // The review of #3187: parked while prices were without tax; the TaxProvider's prices include it, which moves the fee's tax.
-  function feeDraft(paidMinor: number): Order {
+  function feeDraft(paidMinor: number, tax: { taxClass?: string; taxRates?: { ratePpm: number }[] } = { taxClass: 'standard' }): Order {
     const builder = createOrderBuilder({ currency, taxContext: createTaxContext({ ...taxProps, pricesIncludeTax: false }) });
-    const line = builder.addLine({ productId: 'p1', variantId: 'v1', name: 'Tea', taxClass: 'standard', unitPrice: { amount: 1000, currency } });
+    const line = builder.addLine({ productId: 'p1', variantId: 'v1', name: 'Tea', ...tax, unitPrice: { amount: 1000, currency } });
     builder.addFee({ name: 'Bag', amountMinor: 1000 });
     builder.setCoupons([code], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
       priced: new Map([[code, { couponId: 'promo_1', lines: [{ lineId: line, amountMinor: 100 }] }]]) });
@@ -207,6 +210,86 @@ describe('useSale carried coupons', () => {
     expect(result.current.error).toBeNull();
     const stored = (await db.pos_orders.find().exec())[0].toJSON() as PosOrder;
     expect([stored.totalMinor, ...stored.payments.map((payment) => payment.amountMinor)]).toEqual([2261, 2261]);
+  });
+
+  // #3188: money was taken, so a total other than the parked one refuses the sale, whether or not its line has a class.
+  const base = { taxBasedOn: 'base', addressUsed: 'base', location: { country: 'DE', state: '', city: '', postcode: '' } } as const;
+  /** The store's prices, without tax until `include()`; the options for a till that follows them. */
+  function priceSetting() {
+    const net = createTaxContext({ ...taxProps, pricesIncludeTax: false });
+    let current = net;
+    return { net, include: () => { current = taxContext; }, options: { taxContextFor: () => ({ taxContext: current, location: base }) } };
+  }
+  type Resumed = Awaited<ReturnType<typeof resume>>;
+  async function parkAndResume({ result, saved }: Resumed) {
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    await act(async () => { expect(await result.current.resume(saved.id)).toBeNull(); });
+  }
+  async function expectRefused({ result, onSaleCompleted }: Resumed, step: 'startTender' | 'complete') {
+    expect(result.current.order.totalMinor).toBe(2071);
+    expect(result.current.order.couponPricesStale).toBe(true);
+    await act(async () => { await (step === 'complete' ? result.current.complete() : result.current.startTender('cash')); });
+    expect(result.current.error).toBe(COUPON_CARRY_STALE);
+    expect(result.current.stage).toEqual({ kind: 'cart' });
+    expect(onSaleCompleted).not.toHaveBeenCalled();
+    expect(await db.pos_orders.find({ selector: { syncStatus: { $ne: 'rejected' } } }).exec()).toHaveLength(0);
+  }
+
+  it.each([['M1', 2261, 'complete'], ['M2', 500, 'startTender']] as const)('%s: a paid sale of %i without a class refuses %s once prices include tax', async (_name, paidMinor, step) => {
+    const saved = feeDraft(paidMinor, { taxRates: [{ ratePpm: 190000 }] });
+    expect(saved.lineItems[0].taxClass).toBeUndefined();
+    await expectRefused(await resume(saved), step);
+  });
+
+  it.each([['M6', 2261, 'complete'], ['M7', 500, 'startTender']] as const)('%s: a paid class sale of %i parked twice refuses %s once prices include tax', async (_name, paidMinor, step) => {
+    const store = priceSetting();
+    const till = await resume(feeDraft(paidMinor), store.options);
+    expect(till.result.current.order.couponPricesStale).toBeUndefined();
+    store.include();
+    await parkAndResume(till);
+    await expectRefused(till, step);
+  });
+
+  /** A paid tax-exempt sale the store refused, stored by a till before pos 5.10.0 (no `taxedRates`) and reopened. */
+  async function reopenedExempt(net: ReturnType<typeof priceSetting>['net']): Promise<Order> {
+    const capabilities = { orderCreate: 12, coupons: true, taxExempt: true, taxExemptCoupons: true } as const;
+    const builder = createOrderBuilder({ currency, taxContext: net });
+    const lineId = builder.addLine({ productId: 'p1', variantId: 'v1', name: 'Tea', taxClass: 'standard', unitPrice: { amount: 1000, currency } });
+    builder.addFee({ name: 'Bag', amountMinor: 1000 });
+    builder.setCoupons([code], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
+      priced: new Map([[code, { couponId: 'promo_1', lines: [{ lineId, amountMinor: 100 }] }]]) });
+    builder.setTaxExempt(true);
+    builder.addPayment({ method: 'cash', status: 'captured', amountMinor: 1900 });
+    const stored = finalizeOrder(builder.getSnapshot(), { capabilities });
+    const lines = stored.lines.map(({ taxedRates, ...line }) => { expect(taxedRates).toHaveLength(1); return line; });
+    await db.pos_orders.insert({ ...stored, lines, syncStatus: 'rejected', error: { code: 'coupon_invalid', message: 'x' } });
+    await db.addCollections({ register_sessions: registerSessionCreator() });
+    const id = await reopenRefusedOrder(stored.id, { orders: db.pos_orders, drafts: db.pos_drafts, sessions: db.register_sessions, taxContext: net, capabilities });
+    const draft: Order = JSON.parse((await db.pos_drafts.findOne(id).exec())!.toJSON().data);
+    expect(draft).toMatchObject({ taxExempt: true, totalMinor: 1900, coupons: [{ carried: true }] });
+    return draft;
+  }
+
+  it('M9: a reopened exempt sale parked twice refuses the next payment once prices include tax and the exemption goes', async () => {
+    const store = priceSetting();
+    const till = await resume(await reopenedExempt(store.net), { ...store.options,
+      capabilities: { orderCreate: 12, coupons: true, taxExempt: true, taxExemptCoupons: true } });
+    expect(till.result.current.order).toMatchObject({ taxExempt: true, totalMinor: 1900 });
+    expect(till.result.current.order.couponPricesStale).toBeUndefined();
+    store.include();
+    await parkAndResume(till);
+    expect(till.result.current.error).toBe(TAX_EXEMPT_REMOVED);
+    await expectRefused(till, 'startTender');
+  });
+
+  it('N9: a reopened exempt sale whose exemption is no longer offered is taxed again with its notice, and not stale', async () => {
+    const store = priceSetting();
+    const { result } = await resume(await reopenedExempt(store.net), store.options);
+    expect(result.current.error).toBe(TAX_EXEMPT_REMOVED);
+    expect(result.current.order).toMatchObject({ totalMinor: 2261, balanceDueMinor: 361 });
+    expect(result.current.order.couponPricesStale).toBeUndefined();
+    await act(async () => { await result.current.startTender('cash'); });
+    expect(result.current.stage.kind).toBe('tender');
   });
 
   it('retax keeps carried coupons and marks them stale even when the new context has the same rates', async () => {

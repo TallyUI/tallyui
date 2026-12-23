@@ -224,12 +224,24 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
  * parked tax lines (under woo, only those with every rate id), and the hold ends at the next build once no parked leg
  * is still captured or in motion. Granularity must match the draft's. `keepCoupons` puts the saved
  * coupons back as parked, figures and all, while an unlocked leg is live (ADR-077 d3, amended 2026-11-19); otherwise none.
- * Carried coupons always restore their priced amounts against the saved basis, keeping stale figures stale.
+ * Carried coupons always restore their priced amounts against the saved basis, keeping stale figures stale;
+ * once such a sale holds money, a total or a tax that is not the parked one makes them stale too (#3188).
  */
 export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }, options: { currency: string; taxContext: TaxContext; keepTaxRates?: boolean; keepCoupons?: boolean }): OrderBuilder {
+  const builder = rebuildDraft(saved, options), order = builder.getSnapshot();
+  const moved = order.totalMinor !== saved.totalMinor || order.taxMinor !== saved.taxMinor;
+  if (!moved || order.couponPricesStale || !order.coupons?.some((c) => c.carried) || !saved.payments.some(holdsMoney)) return builder;
+  // Compared here, on what the customer pays, and not on an exempt sale's taxed copy; that copy is what is rebuilt, so it gets the mark.
+  const stale = { couponPricesStale: true as const };
+  return rebuildDraft({ ...saved, ...stale, ...(saved.exemptedFrom ? { exemptedFrom: { ...saved.exemptedFrom, ...stale } } : {}) }, options);
+}
+
+const holdsMoney = (leg: Payment) => countsTowardPaid(leg) || isInMotion(leg);
+
+function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: Parameters<typeof restoreOrderDraft>[1]): OrderBuilder {
   if (saved.taxExempt) {
     if (!saved.exemptedFrom) throw new Error('restoreOrderDraft: an exempt draft must carry exemptedFrom');
-    const builder = restoreOrderDraft({ ...saved.exemptedFrom, cashRoundingParts: saved.cashRoundingParts }, options);
+    const builder = rebuildDraft({ ...saved.exemptedFrom, cashRoundingParts: saved.cashRoundingParts }, options);
     builder.setTaxExempt(true);
     if (saved.taxExemptReason) builder.setTaxExemptReason(saved.taxExemptReason);
     return builder;
@@ -238,7 +250,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
   const wooNow = taxContext.rounding?.granularity === 'woocommerce' && !!taxContext.getTaxRates;
   const items = [...saved.lineItems, ...saved.fees ?? [], ...saved.shipping ?? []];
   const heldRates = options.keepTaxRates && wooNow === (saved.taxRounding?.granularity === 'woocommerce') ? {
-    legIds: (saved.payments ?? []).filter((p) => countsTowardPaid(p) || isInMotion(p)).map((p) => p.id),
+    legIds: (saved.payments ?? []).filter(holdsMoney).map((p) => p.id),
     taxLines: new Map(items.filter((i) => !wooNow || i.taxLines.every((t) => t.rateId !== undefined)).map((i) => [i.id, i.taxLines])),
   } : undefined;
   const builder = createOrderBuilder({
@@ -367,8 +379,10 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
   if (saved.coupons?.length && saved.coupons.every((coupon) => coupon.carried)) {
     // A line on its parked rates is rebuilt without its class (a custom line keeps it) or a mapped rate code: that is the
     // restore's doing, not a change to the sale, so the basis reads those two fields from the rebuilt line (#3184).
-    // The store's price mode or rounding strategy changed since the park: that can move the total, so a sale with a class
-    // on such a line is marked stale here (basis '' never matches), and any other sale is compared exactly as it was saved.
+    // Two rules refuse a sale that changed settings may move (basis '' never matches). Here, on the settings: another price
+    // mode or rounding strategy marks a sale with a class on such a line, money or not; any other sale is compared exactly
+    // as it was saved. In restoreOrderDraft, on the figures: a sale that holds money is marked when its total or its tax is
+    // not the parked one, whatever moved it, since a product line has no class any more after its first paid resume (#3188).
     const sameSettings = saved.pricesIncludeTax === taxContext.pricesIncludeTax
       && JSON.stringify(saved.taxRounding ?? DEFAULT_TAX_ROUNDING) === JSON.stringify(taxContext.rounding ?? DEFAULT_TAX_ROUNDING);
     const staleBySettings = !sameSettings && saved.lineItems.some((li) => onParkedRates(li) && li.taxClass !== undefined);
