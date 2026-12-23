@@ -413,7 +413,10 @@ describe('refund parts on reprints', () => {
     for (const receipt of [tillReceipt, localReceipt]) {
       expect(receipt.changeDueMinor).toBe(37);
       expect(receipt.totals.totalMinor).toBe(1139);
-      expect(receipt.payments).toStrictEqual([{ method: 'cash', amountMinor: 1176, reference: undefined }]);
+      expect(receipt.payments).toStrictEqual([{
+        method: 'cash', amountMinor: 1176, reference: undefined,
+        tender: { paidMinor: 1139, tenderedMinor: 1176, changeMinor: 37 },
+      }]);
     }
     expect(storeReceipt.changeDueMinor).toBe(0);
     expect(storeReceipt.totals.totalMinor).toBe(3291);

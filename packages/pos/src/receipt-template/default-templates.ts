@@ -66,11 +66,22 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
   <bold><row><col width="*">Total</col><col width="${amountWidth}" fit="content" align="right">{{total}}</col></row></bold>
   <line />
   {{#payments}}
-  <row><col width="*">{{method}}{{#reference}} {{reference}}{{/reference}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
+  <row><col width="*">{{method}}{{#reference}} {{reference}}{{/reference}}</col><col width="${amountWidth}" fit="content" align="right">{{#tender}}{{paid}}{{/tender}}{{^tender}}{{amount}}{{/tender}}</col></row>
+  {{#tender}}
+  <row><col width="*">  Tendered</col><col width="${amountWidth}" fit="content" align="right">{{tendered}}</col></row>
+  {{#change}}
+  <row><col width="*">  Change</col><col width="${amountWidth}" fit="content" align="right">{{change}}</col></row>
+  {{/change}}
+  {{/tender}}
   {{/payments}}
+  {{^changeInLegs}}
   {{#change}}
   <row><col width="*">Change</col><col width="${amountWidth}" fit="content" align="right">{{change}}</col></row>
   {{/change}}
+  {{/changeInLegs}}
+  {{#changeInLegs}}{{#left}}
+  <row><col width="*">Change</col><col width="${amountWidth}" fit="content" align="right">{{left}}</col></row>
+  {{/left}}{{/changeInLegs}}
   {{#paidBack}}
   <row><col width="*">{{label}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
   {{/paidBack}}
@@ -143,8 +154,13 @@ export const DEFAULT_RECEIPT_HTML_TEMPLATE: string = `<article style="font-famil
   <hr style="border: 0; border-top: 1px solid black;" />
   <table style="width: 100%; border-collapse: collapse;">
     <tbody>
-      {{#payments}}<tr><td>{{method}}{{#reference}} {{reference}}{{/reference}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/payments}}
-      {{#change}}<tr><td>Change</td><td style="text-align: right; white-space: nowrap;">{{change}}</td></tr>{{/change}}
+      {{#payments}}<tr><td>{{method}}{{#reference}} {{reference}}{{/reference}}</td><td style="text-align: right; white-space: nowrap;">{{#tender}}{{paid}}{{/tender}}{{^tender}}{{amount}}{{/tender}}</td></tr>
+      {{#tender}}
+      <tr><td style="padding-left: 24px;">Tendered</td><td style="text-align: right; white-space: nowrap;">{{tendered}}</td></tr>
+      {{#change}}<tr><td style="padding-left: 24px;">Change</td><td style="text-align: right; white-space: nowrap;">{{change}}</td></tr>{{/change}}
+      {{/tender}}{{/payments}}
+      {{^changeInLegs}}{{#change}}<tr><td>Change</td><td style="text-align: right; white-space: nowrap;">{{change}}</td></tr>{{/change}}{{/changeInLegs}}
+      {{#changeInLegs}}{{#left}}<tr><td>Change</td><td style="text-align: right; white-space: nowrap;">{{left}}</td></tr>{{/left}}{{/changeInLegs}}
       {{#paidBack}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/paidBack}}
       {{^paidBack}}{{#refundDue}}<tr><td>Refund due</td><td style="text-align: right; white-space: nowrap;">{{refundDue}}</td></tr>{{/refundDue}}{{/paidBack}}
       {{#refundParts}}

@@ -5861,7 +5861,9 @@ interface OrderCreatePayload {
     nets to 0 and the drawer returns to the float. A refund counted in a later session puts −R on that session's
     Z. The identity Σ `tax_rates` net = (`period_sales_total_minor` − `period_refunds_total_minor`) − Σ
     `tax_rates` tax − `cash_rounding_minor` holds on the refunding session's Z when refund tax is all by rate.
-    Under v1 it is off by R, as before. It is not a property of every Z: a sale whose legs span two sessions
+    Under v1 it is off by R, as before. For a part-owed refund (ADR-105) it is off by the owed amount: the full
+    net, tax and rounding come off, but `period_refunds_total_minor` counts only what the store returned. It is
+    not a property of every Z: a sale whose legs span two sessions
     already leaves offsetting differences on their two Zs (ADR-094), and this change neither causes nor fixes
     them. A v2 refund still pending at close and applied later counts on the session that pays it out, with its R
     and tax listed on that session's Z as a late refund (amendment 5, TallyUI#1537). The sales report is

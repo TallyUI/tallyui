@@ -74,6 +74,8 @@ export interface ReceiptData {
     totalMinor: number;         // order.display.totalMinor
   };
   payments: { method: string; amountMinor: number; changeMinor?: number; reference?: string;
+    /** Cash applied, handed over and returned as change on a sale without pay-back. */
+    tender?: { paidMinor: number; tenderedMinor: number; changeMinor: number };
     /** The method's name (`PaymentMethodDescriptor.title`, trimmed) from `ReceiptConfig.paymentMethods`, matched by descriptor id === (methodId ?? method); set only for a method other than 'cash' and 'external', only when non-empty. */
     methodTitle?: string }[];
   /** Owed parts, information only. Never part of paidBack, refundDueMinor or changeDueMinor. */

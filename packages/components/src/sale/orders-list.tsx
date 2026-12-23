@@ -88,6 +88,7 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
   const formatMoney = useFormatMoney();
   // The order's own stuck entry: its clock and latest reason, not the earliest across all stuck orders.
   const stuckEntry = order.syncStatus === 'pending' ? stuck?.orders.find((entry) => entry.commandId === order.commandId) : undefined;
+  const pushedReference = stuckEntry?.pushed?.displayId?.replace(/^#/, '');
   const needsAdminReason = stuckEntry ? needsAdminReasonOf(stuckEntry.reason) : undefined;
   const left = storeOrderLeft(order);
   const leg = typeof order.error?.data?.clientPaymentId === 'string' ? order.payments.find((payment) => payment.id === order.error?.data?.clientPaymentId) : undefined;
@@ -160,7 +161,13 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
     {stuckEntry ? <Text className="text-destructive">
       {/* A parked sale needs a manager; other retries keep the hour as the status line has it (numeric, #245), with no reason code. */}
       {/* #1280: only session_closed guarantees the store holds no order. */}
-      {needsAdminReason !== undefined
+      {stuckEntry.pushed ? parts(
+        pushedReference ? t('orders.pushed_order', { reference: pushedReference }) : t('orders.pushed_sale'),
+        t(stuckEntry.firstFailedAt === undefined ? 'orders.payment_waiting_since_about' : 'orders.payment_waiting_since',
+          { time: shortTime(stuckEntry.firstFailedAt ?? stuckEntry.since, locale) }),
+        t(stuckEntry.reason === 'payment_in_motion' || stuckEntry.reason === 'wcpos_payment_locked'
+          ? 'orders.payment_processing' : 'orders.check_store_admin'),
+      ) : needsAdminReason !== undefined
         ? needsAdminReason === 'session_closed' ? t('orders.needs_admin_session_closed') : t('orders.needs_admin_sale')
         : stuckEntry.firstFailedAt === undefined ? t('orders.not_reached_since_about', { time: shortTime(stuckEntry.since, locale) }) : t('orders.not_reached_since', { time: shortTime(stuckEntry.firstFailedAt, locale) })}
     </Text> : null}
