@@ -7,7 +7,10 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { formatMoney, type StoreSettings } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { catalogueEntries, orderDraftSchema, TaxProvider, taxProviderProps, useParkedSales, useSale } from '@tallyui/pos';
+import {
+  catalogueEntries, couponPricingBasis, createOrderBuilder, createTaxContext, orderDraftSchema, PARKED_SALE_SETTINGS_CHANGED, TaxProvider, taxProviderProps,
+  useParkedSales, useSale, writeOrderDraft,
+} from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { ParkedSales, type ParkedSalesProps } from '../sale/parked-sales';
 import { formatStockSyncTime } from '../sale/catalogue';
@@ -36,11 +39,11 @@ afterEach(async () => {
   await db.remove();
 });
 
-function renderSheet(overrides: Partial<Pick<ParkedSalesProps, 'parked' | 'onPark' | 'onResume'>> = {}, wrapper?: React.ComponentType<{ children: React.ReactNode }>) {
+function renderSheet(overrides: Partial<Pick<ParkedSalesProps, 'parked' | 'onPark' | 'onResume'>> = {}, wrapper?: React.ComponentType<{ children: React.ReactNode }>, settings = pricing) {
   const onOpenChange = vi.fn();
   function Harness() {
     const [open, setOpen] = useState(true);
-    sale = useSale(pricing, {
+    sale = useSale(settings, {
       registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities: { orderCreate: 2 },
       drafts: db.pos_drafts,
     });
@@ -48,7 +51,7 @@ function renderSheet(overrides: Partial<Pick<ParkedSalesProps, 'parked' | 'onPar
     return <ParkedSales sale={sale} parked={parkedSales.parked} onDiscard={parkedSales.discard} currency="EUR" open={open} hour12={false}
       onOpenChange={(value) => { onOpenChange(value); setOpen(value); }} {...overrides} />;
   }
-  render(<TaxProvider {...taxProviderProps(pricing)}><Harness /><PortalHost /></TaxProvider>, { wrapper });
+  render(<TaxProvider {...taxProviderProps(settings)}><Harness /><PortalHost /></TaxProvider>, { wrapper });
   return onOpenChange;
 }
 
@@ -267,4 +270,35 @@ it('shows a thrown error by its message alone, without its class name', async ()
   const id = await parkCurrentSale();
   fireEvent.click(screen.getByTestId(`parked-resume-${id}`));
   await waitFor(() => expect(screen.getByTestId('parked-sales-error').textContent).toBe('Finish first'));
+});
+
+// #3202, P13: a sale paid under net prices with a coupon, resumed after the store changed to gross prices.
+it('shows a paid sale that does not add up today in the app language, and keeps the dialog and its row', async () => {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(pricing)) });
+  const lineId = builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+  builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
+    priced: new Map([['save', { couponId: 'c1', lines: [{ lineId, amountMinor: 100 }] }]]) });
+  builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+  const paid = builder.getSnapshot();
+  await writeOrderDraft(db.pos_drafts, paid);
+  const french = 'Cette vente en attente ne correspond plus aux réglages du magasin.';
+  const onOpenChange = renderSheet({}, ({ children }) => <I18nProvider locale="fr" resources={{ fr: { 'pos_sale.parked_sale_settings_changed': french } }}>{children}</I18nProvider>,
+    { ...pricing, pricesIncludeTax: true });
+  fireEvent.click(await screen.findByTestId(`parked-resume-${paid.id}`));
+  await waitFor(() => expect(screen.getByTestId('parked-sales-error').textContent).toBe(french));
+  expect(screen.queryByText(PARKED_SALE_SETTINGS_CHANGED)).toBeNull();
+  expect(onOpenChange).not.toHaveBeenCalled();
+  expect(screen.getByTestId('parked-sales')).toBeTruthy();
+  expect(screen.getByTestId(`parked-row-${paid.id}`)).toBeTruthy();
+  expect(sale.order.lineItems).toHaveLength(0);
+});
+
+it('shows a refusal of Park in the app language, and an unknown one as given', async () => {
+  const onPark = vi.fn<NonNullable<ParkedSalesProps['onPark']>>().mockResolvedValueOnce(PARKED_SALE_SETTINGS_CHANGED).mockResolvedValueOnce('The app said no.');
+  renderSheet({ onPark }, ({ children }) => <I18nProvider locale="fr" resources={{ fr: { 'pos_sale.parked_sale_settings_changed': 'Refusée.' } }}>{children}</I18nProvider>);
+  addLines();
+  fireEvent.click(screen.getByTestId('parked-sales-park'));
+  await waitFor(() => expect(screen.getByTestId('parked-sales-error').textContent).toBe('Refusée.'));
+  fireEvent.click(screen.getByTestId('parked-sales-park'));
+  await waitFor(() => expect(screen.getByTestId('parked-sales-error').textContent).toBe('The app said no.'));
 });

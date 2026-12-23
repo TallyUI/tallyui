@@ -57,17 +57,24 @@ function Attention({ db, orderCreate }: { db: DemoRegisterDb; orderCreate: numbe
   const { parked, discard } = useParkedSales(db.order_drafts);
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', drafts: db.order_drafts, taxContextFor });
   const [resumed, setResumed] = useState(false);
+  const [resumeError, setResumeError] = useState('');
   const onReopen = (order: PosOrder, options?: { withoutCoupons: true }) => reopenRefusedOrder(order.id, {
     orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, taxContext, taxContextFor,
     capabilities: { orderCreate }, now: () => new Date(),
   }, options).then(() => {});
-  const onResume = async (order: PosOrder) => { if ((await sale.resume(order.id)) === null) setResumed(true); };
+  // A refusal comes back as text and a failed restore throws: both show, until a later resume succeeds.
+  const onResume = async (order: PosOrder) => {
+    const refusal = await sale.resume(order.id).catch((error: unknown) => (error instanceof Error && error.message) || String(error));
+    setResumeError(refusal ?? '');
+    if (refusal === null) setResumed(true);
+  };
   return <View className="flex-1 gap-4">
     <View className="flex-1">
       <OrdersList orders={orders} onRetry={async () => 0} onReopen={onReopen} onResume={(order) => void onResume(order)} />
     </View>
     <View className="gap-2 px-4">
       <Text className="text-lg font-semibold text-foreground">Parked</Text>
+      {resumeError ? <Text role="alert" testID="resume-error" className="text-destructive">{resumeError}</Text> : null}
       {parked.map(({ id, totalMinor }) => {
         const order = orders.find((row) => row.id === id && row.syncStatus === 'rejected' && !!row.coupons?.length);
         return <View key={id} testID={`parked-${id}`} className="gap-2 rounded-md border border-border bg-card p-3">

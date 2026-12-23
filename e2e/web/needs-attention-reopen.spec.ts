@@ -42,6 +42,12 @@ test.describe('Needs attention Reopen at 1280x800', () => {
     await page.getByTestId('order-demo-refused-coupon-resume').click();
     await expect(page.getByTestId('resumed-total')).toHaveText(gbp(PAID + EFFECT));
     await expect(page.getByTestId('resumed-due')).toHaveText(gbp(TO_COLLECT));
+    await expect(page.getByTestId('resume-error')).toHaveCount(0);
+
+    // N5b (#3202): a refused resume shows its reason; the sale in the cart stays as it was.
+    await page.getByTestId('order-demo-refused-total-resume').click();
+    await expect(page.getByTestId('resume-error')).toHaveText('Park or clear the current sale first');
+    await expect(page.getByTestId('resumed-total')).toHaveText(gbp(PAID + EFFECT));
   });
 
   test('N6 a stale carried draft is discarded and reopened without its coupon', async ({ page }) => {
