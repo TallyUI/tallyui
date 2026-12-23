@@ -292,6 +292,58 @@ describe('Select', () => {
     });
   });
 
+  describe('presentation="sheet"', () => {
+    const sheet = { presentation: 'sheet', forceMount: true };
+
+    it('takes no position and no trigger width, also after the window changes size', ({ onTestFinished }) => {
+      let change!: () => void;
+      const listener = vi.spyOn(Dimensions, 'addEventListener').mockImplementation((_type, handler) => {
+        change = () => handler({ window: Dimensions.get('window'), screen: Dimensions.get('screen') });
+        return { remove: vi.fn() } as unknown as ReturnType<typeof Dimensions.addEventListener>;
+      });
+      onTestFinished(() => listener.mockRestore());
+      renderSelect({}, sheet);
+      const trigger = screen.getByTestId('trigger');
+      const measureInWindow = vi.fn((cb: (...box: number[]) => void) => cb(10, 20, 240, 40));
+      Object.assign(trigger, { measureInWindow });
+      fireEvent.click(trigger);
+      act(change);
+      expect(measureInWindow.mock.calls.length).toBeGreaterThan(1);
+      expect(screen.getByTestId('content').getAttribute('style')).toBeNull();
+    });
+
+    it('force-mounted, it closes on Escape while open; an inline list leaves Escape alone', () => {
+      const onOpenChange = vi.fn();
+      const { unmount } = renderSelect({ open: true, onOpenChange }, sheet);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+      unmount();
+      onOpenChange.mockClear();
+      renderSelect({ open: true, onOpenChange }, { forceMount: true, disablePositioningStyle: true });
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it('closed but still mounted, it does not take Escape from an open Dialog', () => {
+      const [onDialog, onSelect] = [vi.fn(), vi.fn()];
+      render(
+        <>
+          <PortalHost />
+          <Dialog.Root open onOpenChange={onDialog}>
+            <Dialog.Portal><Dialog.Content testID="dialog" /></Dialog.Portal>
+          </Dialog.Root>
+          <Select.Root open={false} onOpenChange={onSelect}>
+            <Select.Portal forceMount><Select.Content testID="content" presentation="sheet" forceMount /></Select.Portal>
+          </Select.Root>
+        </>
+      );
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(onDialog).toHaveBeenCalledExactlyOnceWith(false);
+    });
+  });
+
   describe('Escape', () => {
     it('S1: Escape closes an open Select', () => {
       const onOpenChange = vi.fn();

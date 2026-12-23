@@ -5,6 +5,10 @@ import { cn } from '@tallyui/theme';
 import { CheckIcon } from '../icon/check-icon';
 import { ChevronDownIcon } from '../icon/chevron-down-icon';
 import { useShortcutBlock } from '../../shell/shortcuts';
+import {
+  SHEET_CAPTION_CLASS, SHEET_LABEL_ROW_CLASS, SHEET_OVERLAY_PROPS, SHEET_PANEL_CLASS, SHEET_SEPARATOR_CLASS,
+  SheetContext, SheetPanel, SheetScrim, useSheet,
+} from '../sheet';
 
 const Select = SelectPrimitive.Root;
 const SelectGroup = SelectPrimitive.Group;
@@ -63,7 +67,7 @@ const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 const SelectContent = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content> & {
+  Omit<React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>, 'presentation'> & {
     /** Renders a transparent overlay that fills the screen under the menu, in the same portal; a press on it closes the menu, as v2's MenuScrim does. Default true; pass false for a menu that must let presses through. */
     overlay?: boolean;
     /** The overlay's testID. */
@@ -72,29 +76,32 @@ const SelectContent = React.forwardRef<
 >(function SelectContent({ className, children, overlay = true, overlayTestID, ...props }, ref) {
   const { open } = SelectPrimitive.useRootContext();
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
-  const contentRef = React.useRef<HTMLElement | null>(null);
-  const [mounted, setMounted] = React.useState(false);
-  const setContentRef = React.useCallback((node: React.ComponentRef<typeof SelectPrimitive.Content> | null) => {
-    contentRef.current = node as unknown as HTMLElement | null;
-    setMounted(node !== null);
-    if (typeof ref === 'function') ref(node);
-    else if (ref) ref.current = node;
+  const sheet = useSheet(open);
+  const { scrimRef } = sheet;
+  // The node itself, not a flag: a window that crosses the phone line while the menu is open mounts another one, and
+  // focus follows it. The portal host mounts it after the menu opens.
+  const [node, setNode] = React.useState<HTMLElement | null>(null);
+  const setContentRef = React.useCallback((next: React.ComponentRef<typeof SelectPrimitive.Content> | null) => {
+    setNode(next as unknown as HTMLElement | null);
+    if (typeof ref === 'function') ref(next);
+    else if (ref) ref.current = next;
   }, [ref]);
 
   React.useEffect(() => {
-    const node = contentRef.current;
-    if (Platform.OS !== 'web' || !open || !mounted || !node) return;
+    if (Platform.OS !== 'web' || !open || !node) return;
     const returnTarget = document.activeElement;
+    // A mouse press on the scrim focuses it.
+    const scrim = scrimRef.current as unknown as HTMLElement | null;
     const selected = node.querySelector<HTMLElement>('[role="option"][aria-selected="true"]:not([aria-disabled="true"])');
     (selected ?? node).focus({ preventScroll: true });
     return () => {
       const active = document.activeElement;
       if (returnTarget instanceof HTMLElement && returnTarget.isConnected &&
-          (active === document.body || !active || node.contains(active))) {
+          (active === document.body || !active || node.contains(active) || scrim?.contains(active))) {
         returnTarget.focus({ preventScroll: true });
       }
     };
-  }, [open, mounted]);
+  }, [open, node, scrimRef]);
 
   const search = React.useRef('');
   const timeout = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -143,6 +150,25 @@ const SelectContent = React.forwardRef<
     );
     if (match && match !== document.activeElement) match.focus();
   };
+  if (sheet.phone) {
+    if (!sheet.mounted) return null;
+    return (
+      <SelectPrimitive.Portal forceMount>
+        <SheetScrim sheet={sheet}><SelectPrimitive.Overlay {...SHEET_OVERLAY_PROPS} testID={overlayTestID} /></SheetScrim>
+        <SelectPrimitive.Content
+          {...props}
+          ref={Platform.OS === 'web' ? setContentRef : ref}
+          forceMount
+          asChild
+          presentation="sheet"
+          className={cn(className, SHEET_PANEL_CLASS)}
+          {...(Platform.OS === 'web' && { tabIndex: -1 as const, onKeyDown })}
+        >
+          <SheetPanel sheet={sheet}>{children}</SheetPanel>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    );
+  }
   return (
     <SelectPrimitive.Portal>
       {overlay ? (
@@ -172,6 +198,13 @@ const SelectLabel = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Label>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Label>
 >(function SelectLabel({ className, ...props }, ref) {
+  if (React.useContext(SheetContext)) {
+    return (
+      <View className={cn(className, SHEET_LABEL_ROW_CLASS)}>
+        <SelectPrimitive.Label ref={ref} className={SHEET_CAPTION_CLASS} {...props} />
+      </View>
+    );
+  }
   return (
     <SelectPrimitive.Label ref={ref} className={cn('py-1.5 pl-8 pr-2 text-sm font-semibold', className)} {...props} />
   );
@@ -214,8 +247,9 @@ const SelectSeparator = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Separator>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Separator>
 >(function SelectSeparator({ className, ...props }, ref) {
+  const base = React.useContext(SheetContext) ? SHEET_SEPARATOR_CLASS : '-mx-1 my-1 h-px bg-border';
   return (
-    <SelectPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-border', className)} {...props} />
+    <SelectPrimitive.Separator ref={ref} className={cn(base, className)} {...props} />
   );
 });
 SelectSeparator.displayName = 'SelectSeparator';

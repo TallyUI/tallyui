@@ -69,7 +69,10 @@ interface OverlayProps extends SlottablePressableProps, ForceMountable {
   closeOnPress?: boolean;
 }
 
-interface ContentProps extends SlottableViewProps, PositionedContentProps {}
+interface ContentProps extends SlottableViewProps, PositionedContentProps {
+  /** 'sheet' takes no position and no trigger width, and stays a dismiss layer while open even with `forceMount`. Default 'anchored'. */
+  presentation?: 'anchored' | 'sheet';
+}
 
 interface ItemProps extends SlottablePressableProps {
   value: string;
