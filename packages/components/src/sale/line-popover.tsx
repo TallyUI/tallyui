@@ -35,6 +35,13 @@ const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 let closeOpenPopover: (() => void) | null = null;
 
+/** Closes the open keypad as opening another does, with its write or its refusal. Answers whether one was open. */
+export function closeOpenKeypad(): boolean {
+  if (!closeOpenPopover) return false;
+  closeOpenPopover();
+  return true;
+}
+
 export interface LinePopoverProps {
   /** `quantity` takes whole numbers only, with no decimal key (decimal quantities need an ADR first, TallyUI#486). */
   kind: 'quantity' | 'price';
@@ -181,6 +188,8 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   const latestOpenChange = useRef(openChange);
   latestOpenChange.current = openChange;
   const closeForAnother = useRef(() => latestOpenChange.current(false)).current;
+  // Again when a hidden tree is shown with its keypad still open: the cleanup below ran as it was hidden.
+  useLayoutEffect(() => { if (open) closeOpenPopover = closeForAnother; }, [open, closeForAnother]);
   useEffect(() => {
     if (!open) return;
     return () => {

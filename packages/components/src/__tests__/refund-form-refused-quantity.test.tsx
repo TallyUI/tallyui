@@ -630,8 +630,8 @@ it('C3: a late press of the refund button does not leave the confirm step open',
   form.setLeft(1);
   const end = holdMotion();
   act(() => { (late.onPress as unknown as () => void)(); });
-  // On its way out, and never with an amount of 0.00.
-  expect(confirmText()).toBe('');
+  // On its way out with the amount of the press, and never with an amount of 0.00.
+  expect(confirmText()).toBe(asks(1200));
   end();
   expect(dialogOpen()).toBe(false);
   blocked(form, 'a', 3, 1);
