@@ -198,6 +198,12 @@ it.each<[string, Leg, number, PaymentMethodDescriptor[] | undefined]>([
   expectNoChange();
 });
 
+it('words row 4, the cart ledger: a refused pay-back never says Paid in full there', async () => {
+  await openDraft([card], 400, 'Bank card', 'resend', wholeOnly());
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(screen.getAllByTestId(/^tender-leg-/).length).toBeGreaterThan(0);
+  expect(paidInFull()).toEqual([]);
+});
 it('words row 3: new cash with an amount handed over keeps its change beside the pay-back', async () => {
   await openDraft([reopenedCard, tenderedCash], 700, 'Card', 'resend');
   expect(screen.queryByTestId('tender-pay-back-refused')).toBeNull();
