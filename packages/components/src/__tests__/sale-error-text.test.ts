@@ -17,6 +17,12 @@ it('S1 translates the part-quantity coupon refusal with the catalogue key', () =
   expect(saleErrorText(t, pos.PART_QUANTITY_COUPONS)).toBe('T:pos_sale.part_quantity_coupons');
   expect(catalogue['pos_sale.part_quantity_coupons']).toBe(pos.PART_QUANTITY_COUPONS);
 });
+it('translates the two refusals of a copy that another order finished, with their catalogue English', () => {
+  expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE)).toBe('T:pos_sale.finished_elsewhere');
+  expect(catalogue['pos_sale.finished_elsewhere']).toBe('This sale was already finished as another order, which holds its payment. This copy was cleared.');
+  expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_PAID)).toBe('T:pos_sale.finished_elsewhere_paid');
+  expect(catalogue['pos_sale.finished_elsewhere_paid']).toBe('This sale was already finished as another order. Give back the payment taken here, then park this sale and resume it to clear it.');
+});
 const exported = pos as unknown as Record<string, unknown>;
 const posSource = (path: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../pos/src', path), 'utf8');
 // `export const NAME = '…'`, "…" or `…`, optionally `: string`, the value maybe on the next line; or the leg refusal (value undefined).

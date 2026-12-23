@@ -542,7 +542,9 @@ export function OrdersList({ orders, refunds, onRetry, formatDate: formatDatePro
             </> : null}
             {reopenable && reopenState?.failed !== undefined ? <Text testID={`order-${order.id}-reopen-error`} className="text-muted-foreground">
               {t((reopenState.failed && REOPEN_REFUSAL_KEYS.get(reopenState.failed)) || 'orders.reopen_refused')}
-            </Text> : reopenable ? <>
+            </Text> : null}
+            {/* A sale open in the cart can be reopened once it leaves the cart, so its button stays beside the sentence. */}
+            {reopenable && (reopenState?.failed === undefined || reopenState.failed === 'open_in_cart') ? <>
               <Pressable accessibilityRole="button" accessibilityLabel={t('orders.reopen_order_label', { reference: orderReference(order) })} testID={`order-${order.id}-reopen`}
                 disabled={reopenState?.busy} onPress={() => reopen(order)} className="rounded-md bg-primary px-4 py-2">
                 <Text className="text-center font-semibold text-primary-foreground">{t('orders.reopen')}</Text>

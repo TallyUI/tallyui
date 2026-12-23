@@ -169,6 +169,35 @@ describe('OrdersList Reopen (desk 2026-11-21)', () => {
     expect(screen.queryByTestId(`order-${order.id}-reopen-without-coupon`)).toBeNull();
   });
 
+  it('RR1b open_in_cart keeps an enabled Reopen beside its sentence; a press that succeeds clears the sentence', async () => {
+    const order = await refused();
+    const inCart = () => Promise.reject(Object.assign(new Error('x'), { reason: 'open_in_cart' }));
+    const onReopen = vi.fn(async () => {}).mockImplementationOnce(inCart).mockImplementationOnce(inCart);
+    render(<OrdersList orders={[order]} onRetry={async () => 0} onReopen={onReopen} />);
+    for (const presses of [1, 2]) {
+      await press(`order-${order.id}-reopen`);
+      expect(onReopen).toHaveBeenCalledTimes(presses);
+      expect(screen.getByTestId(`order-${order.id}-reopen-error`).textContent).toBe('This sale is already open in the cart. Finish it there.');
+      expect(screen.getByTestId(`order-${order.id}-reopen`).getAttribute('aria-disabled')).not.toBe('true');
+    }
+    await press(`order-${order.id}-reopen`);
+    expect(onReopen).toHaveBeenCalledTimes(3);
+    expect(screen.queryByTestId(`order-${order.id}-reopen-error`)).toBeNull();
+    // The app's orders update brings reopenedAt, and the button goes with it.
+    cleanup();
+    render(<OrdersList orders={[{ ...order, reopenedAt: '2026-11-21T12:00:00.000Z' }]} onRetry={async () => 0} onReopen={onReopen} />);
+    expect(screen.queryByTestId(`order-${order.id}-reopen`)).toBeNull();
+  });
+
+  it('RR1c session_closed still replaces Reopen with its sentence', async () => {
+    const order = await refused();
+    const onReopen = vi.fn(async () => { throw Object.assign(new Error('x'), { reason: 'session_closed' }); });
+    render(<OrdersList orders={[order]} onRetry={async () => 0} onReopen={onReopen} />);
+    await press(`order-${order.id}-reopen`);
+    expect(screen.getByTestId(`order-${order.id}-reopen-error`)).toBeTruthy();
+    expect(screen.queryByTestId(`order-${order.id}-reopen`)).toBeNull();
+  });
+
   it('RR2 an unknown refusal shows the generic sentence without the code', async () => {
     const order = await refused();
     const onReopen = vi.fn(async () => { throw Object.assign(new Error('x'), { reason: 'mystery_code' }); });

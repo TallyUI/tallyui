@@ -133,6 +133,18 @@ export function discardLegNotRefundable(methodTitle?: string): string {
   return `${methodTitle?.trim() || 'This payment method'} can't be refunded from the till. Ask a manager.`;
 }
 export const DISCARD_PAY_BACK_DONE = 'This sale was already paid back or completed. Nothing was changed.';
+/** A copy of a reopened sale that another order already finished: `complete()` and `resume()` clear it with this. */
+export const SALE_FINISHED_ELSEWHERE = 'This sale was already finished as another order, which holds its payment. This copy was cleared.';
+/** As SALE_FINISHED_ELSEWHERE, but a payment was taken on this copy too: `complete()` refuses with this and changes nothing. */
+export const SALE_FINISHED_ELSEWHERE_PAID = 'This sale was already finished as another order. Give back the payment taken here, then park this sale and resume it to clear it.';
+/** A refused order reopens under its own id, so only a reopened sale (never a store order) can have been finished by another copy. */
+function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && sale.payments.some((leg) => leg.reopened === true); }
+/** A stored order that finished sale `saleId` under a new id of its own. */
+async function hasSuccessor(orders: RxCollection<PosOrder>, saleId: string) {
+  return (await readFresh(orders, { selector: { saleId } })).some((row) => row.id !== saleId);
+}
+/** No live payment but the reopened ones, which the successor holds. */
+function holdsOnlyReopenedMoney(sale: Order) { return sale.payments.filter(isLiveLeg).every((leg) => leg.reopened === true); }
 export const DISCARD_PAY_BACK_FAILED = "The pay-back couldn't be saved, so nothing changed. Try again, or ask a manager.";
 /** Desk ruling Q8: the order and its counting legs must share the open session. */
 export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.";
@@ -282,7 +294,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * per sale and never stops the sale.
    */
   autosave?: boolean;
-  /** #1895: the till's pos_orders. discardAndPayBack() records the pay-back on the refused original here; without it, it refuses DISCARD_PAY_BACK_FAILED. */
+  /** The till's pos_orders. A reopened sale that another stored order already finished is not finished again: see SALE_FINISHED_ELSEWHERE.
+   * #1895: discardAndPayBack() records the pay-back on the refused original here; without it, it refuses DISCARD_PAY_BACK_FAILED. */
   orders?: RxCollection<PosOrder>;
   /**
    * #1899: the till's catalogue lookup, as reopenRefusedOrder's `variantGone`. While the live sale is a reopened unknown_variant sale,
@@ -1003,6 +1016,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function writeHeld(drafts: NonNullable<typeof opts.drafts>, builder: OrderBuilder) {
     const snapshot = builder.getSnapshot();
     return writeOrderDraft(drafts, snapshot, builder.getCashRoundingParts(), { parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) });
+  }
+  /** complete()'s way out for a cart whose money another record already holds: its draft is removed and an empty sale starts. False when the cart was replaced meanwhile. */
+  async function clearFinishedCopy() {
+    const builder = builderNow.current;
+    try { await (await opts.drafts?.findOne(builder.getSnapshot().id).exec())?.remove(); } catch { /* The stored order already records the money. */ }
+    if (builderNow.current !== builder) return false;
+    inFlight.current = null;
+    resetSale();
+    return true;
   }
   function payBackDraft() {
     const snapshot = builderNow.current.getSnapshot();
@@ -2029,11 +2051,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const original = (await opts.orders.findOne(snapshot.id).exec())?.toJSON();
         if (original && discardedWithPayBack(original) && snapshot.payments.some((leg) => leg.reopened && legStatus(leg) !== 'voided')) {
           // As discardAndPayBack's stale branch: a sale whose original was already paid back leaves by discard; one carrying new money only refuses.
-          if (payBackDraft()) {
-            try { await (await opts.drafts?.findOne(snapshot.id).exec())?.remove(); } catch { /* The original already records the pay-back. */ }
-            inFlight.current = null;
-            resetSale();
-          }
+          if (payBackDraft()) await clearFinishedCopy();
           setSaving(false); setError(DISCARD_PAY_BACK_DONE); return;
         }
       }
@@ -2056,6 +2074,19 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (snapshot.reopenedFor === 'unknown_variant' && snapshot.cashRoundings?.length && opts.capabilities?.cashRounding !== true) {
         setSaving(false); setError(REOPEN_ROUNDING_CHANGED); return;
       }
+      if (opts.orders && canBeFinishedElsewhere(snapshot)) {
+        const builder = builderNow.current;
+        let finished: boolean;
+        try { finished = await hasSuccessor(opts.orders, snapshot.id); }
+        catch (error) { setSaving(false); setError(`The sale could not be saved: ${(error as Error).message}`); return; }
+        if (finished) {
+          if (builderNow.current !== builder) { setSaving(false); return; }
+          const cleared = holdsOnlyReopenedMoney(builder.getSnapshot());
+          if (cleared && !await clearFinishedCopy()) { setSaving(false); return; }
+          setSaving(false); setError(cleared ? SALE_FINISHED_ELSEWHERE : SALE_FINISHED_ELSEWHERE_PAID); return;
+        }
+      }
+      // Nothing may await between the successor's answer and finalizeOrder.
       try {
         posOrder = finalizeOrder(current, { registerId: opts.registerId, cashierRef: opts.cashierRef, capabilities: opts.capabilities,
           ...(opts.cashierCheckId !== undefined ? { cashierCheckId: opts.cashierCheckId } : {}),
@@ -2275,10 +2306,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
             if (reason !== null) messages.push(`Coupon ${code} was removed: ${reason}.`);
           }
         }
+        const copy = builder.getSnapshot();
+        // With another payment on it the draft opens: complete() refuses it, and that payment can be given back there.
+        const finished = !!opts.orders && canBeFinishedElsewhere(copy) && holdsOnlyReopenedMoney(copy) && await hasSuccessor(opts.orders, copy.id);
         if (unmounted.current) return RESUME_SCREEN_CLOSED;
         if (builderNow.current !== live || live.getSnapshot() !== liveSnapshot) {
           return 'The sale changed while it was being resumed; resume it again';
         }
+        if (finished) { await doc.remove(); return SALE_FINISHED_ELSEWHERE; }
         resetSale(null, builder, restoredTax);
         if (builderNow.current === builder) {
           restart.current = restartLegsOf(builder.getSnapshot().payments, liveRecord(data) || 'unfinished' in saved ? undefined : saved.restart ?? noRestartLegs, canLookUp, saved.restart);
@@ -2366,7 +2401,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (!orders) return DISCARD_PAY_BACK_FAILED;
         const builder = builderNow.current, { id, payments, currency } = builder.getSnapshot();
         if (!session || (await readSession(session.sessions, session.id))?.status !== 'open') return REOPEN_SESSION_CLOSED;
-        if ((await readFresh(orders, { selector: { saleId: id } })).some((row) => row.id !== id)) return DISCARD_PAY_BACK_DONE;
+        if (await hasSuccessor(orders, id)) return DISCARD_PAY_BACK_DONE;
         const doc = await orders.findOne(id).exec();
         if (!doc) return DISCARD_PAY_BACK_FAILED;
         const original = doc.toJSON(), total = capturedMinor(payments.filter((leg) => leg.reopened));
