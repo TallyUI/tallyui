@@ -49,13 +49,32 @@ function expectTake(amount: number, leg: { method: string; amountMinor: number; 
     .map(({ method, amountMinor, tenderedMinor, changeMinor }) => ({ method, amountMinor, tenderedMinor, changeMinor }))).toEqual([leg]);
 }
 
+/** The digits went past 100: the entry is 0 and nothing can be taken. */
+function expectRefused() {
+  expect(tender.state).toMatchObject({ entryMinor: 0, entryRefused: true });
+  expect(text('tender-entry-refused')).toBe('That number is too large. Clear it to type an amount.');
+  expect(text('tender-entry-hint')).toBe('');
+  expect(text('tender-entry-amount')).toBe(money(0));
+  expect(takeDisabled()).toBe(true);
+  press('tender-take');
+  expect(sale.order.payments.filter((payment) => payment.status !== 'pending')).toEqual([]);
+}
+
+it.each<[string, string[]]>([
+  ['L1', ['1', '2', '5']],
+  ['L3', ['1', '0', '0', '0']],
+  ['L4', ['1', '0', '1']],
+  ['L5', ['9', '9', '9']],
+])('%s: %j refuses the percent', (_row, keys) => {
+  start(952);
+  openPercent();
+  keys.forEach(key);
+  expectRefused();
+});
+
 it.each<[string, string[], number, number, string]>([
-  ['L1', ['1', '2', '5'], 12, 114, part(12, 952)],
   ['L2', ['1', '0', '0'], 100, 952, whole(952)],
-  ['L3', ['1', '0', '0', '0'], 100, 952, whole(952)],
-  ['L4', ['1', '0', '1'], 10, 95, part(10, 952)],
-  ['L5', ['9', '9', '9'], 99, 942, part(99, 952)],
-  ['L8', ['1', '2', '5', 'backspace', '5'], 15, 143, part(15, 952)],
+  ['L8', ['1', '2', '5', 'backspace', '5'], 5, 48, part(5, 952)],
   ['L9', ['1', '2', '5', 'clear', '5'], 5, 48, part(5, 952)],
 ])('%s: %j holds %i %% of 9.52', (_row, keys, percent, amount, hint) => {
   start(952);
@@ -74,12 +93,10 @@ it.each<[string, string[], number, string, number]>([
   ['N2', ['chip-25', '5'], 5, 'type', 48],
   ['N3', ['chip-10', '0'], 0, 'type', 0],
   ['N4', ['chip-50', '1', '0', '0'], 100, 'type', 952],
-  ['N5', ['chip-50', '1', '2', '5'], 12, 'type', 114],
   ['N6', ['chip-25', 'chip-10', '5'], 5, 'type', 48],
   ['N7', ['chip-25', 'backspace'], 2, 'type', 19],
   ['N8', ['chip-25', 'backspace', '5'], 25, '25', 238],
   ['N9', ['chip-25', 'clear', '5'], 5, 'type', 48],
-  ['N10', ['2', '5', '5'], 25, '25', 238],
   ['N11', ['chip-type', '1', '2'], 12, 'type', 114],
   ['N12', ['method-cash', 'chip-25', 'method-external', '1', '5'], 15, 'type', 143],
   ['N13', ['chip-25'], 25, '25', 238],
@@ -102,6 +119,18 @@ it.each<[string, string[], number, string, number]>([
   expect(takeDisabled()).toBe(true);
   press('tender-take');
   expect(sale.order.payments).toEqual([]);
+});
+
+it.each([
+  ['N5: chip 50, 1, 2, 5', 'tender-percent-50', ['1', '2', '5']],
+  ['N10: 2, 5, 5', null, ['2', '5', '5']],
+] as const)('%s refuses the percent', (_row, chip, keys) => {
+  start(952);
+  openPercent();
+  if (chip) press(chip);
+  keys.forEach(key);
+  expect(pressed()).toEqual(['type']);
+  expectRefused();
 });
 
 it('N14: the physical keyboard starts a new number after a chip too', () => {
@@ -138,18 +167,27 @@ it('L10: beside a waiting card payment the percent is of what is left', () => {
   start(1000, { waiting: 600 });
   openPercent();
   ['1', '2', '5'].forEach(key);
+  expectRefused();
+  ['clear', '1', '2'].forEach(key);
   expect(tender.state.entryMinor).toBe(12);
   expect(text('tender-entry-hint')).toBe(part(12, 400));
   expectTake(48, cardLeg(48));
 });
 
+it('L11: 9, 9, 9 on rounded cash is refused', () => {
+  start(102, { method: 'cash' });
+  openPercent();
+  ['9', '9', '9'].forEach(key);
+  expect(screen.queryByText(`Rounded from ${money(102)}`)).toBeNull();
+  expectRefused();
+});
+
 it.each([
-  ['L11: 9, 9, 9', null, ['9', '9', '9']],
   ['N15: chip 25, 9, 9', 'tender-percent-25', ['9', '9']],
 ] as const)('%s on rounded cash settles as 99 percent does', (_row, chip, keys) => {
   start(102, { method: 'cash' });
   openPercent();
-  if (chip) press(chip);
+  press(chip);
   keys.forEach(key);
   expect(tender.state.entryMinor).toBe(99);
   expect(screen.queryByText(`Rounded from ${money(102)}`)).not.toBeNull();
@@ -161,8 +199,7 @@ it('L12: the physical keyboard follows the same limit', () => {
   start(952);
   openPercent();
   for (const digit of '125') fireEvent.keyDown(screen.getByTestId('tender-pane'), { key: digit });
-  expect(tender.state.entryMinor).toBe(12);
-  expectTake(114, cardLeg(114));
+  expectRefused();
 });
 
 it('L13: money entry has no such limit', () => {
