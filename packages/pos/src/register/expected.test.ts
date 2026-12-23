@@ -95,6 +95,46 @@ describe('countEachSaleOnce (U3 a)', () => {
   it('O5: a draft that cannot be read is dropped beside its stored order', () => {
     expect(countEachSaleOnce({ ...input, orders: [stored([other])], drafts: [{ id: saleId, data: 'not JSON' }] }).drafts).toEqual([]);
   });
+
+  type Leg = { id: string; method: 'cash' | 'external'; amountMinor: number; takenAt?: string; captureMode?: 'server'; sessionId: string };
+  const cashAt = (id: string, minute: number): Leg => ({ id, method: 'cash', amountMinor: 100 + minute, takenAt: `2026-12-23T11:0${minute}:00.000Z`, sessionId });
+  /** The order's row of a payment: finalize gives every payment but a server one a new id. */
+  const inOrder = (leg: Leg) => ({ ...leg, id: leg.captureMode ? leg.id : `stored-${leg.id}` });
+  /** The copy counted live and as a draft: the payments that go on, reopened ones aside, and the live roundings. */
+  const counted = (legs: Leg[], orders: Leg[][]) => {
+    const reopened = { ...cashAt('old', 9), reopened: true }, rows = orders.map((payments) => ({ sessionId, saleId, payments: payments.map(inOrder) }));
+    const roundings = legs.map((leg) => ({ paymentId: leg.id, minor: 1 }));
+    const saved = { currency: 'EUR', payments: [reopened, ...legs], cashRoundings: roundings, note: 'gift', discarded: { at, sessionId, approvedBy: 'manager' } };
+    const draft = Object.freeze({ id: saleId, data: JSON.stringify(saved), customerName: 'Jo' });
+    const live = countEachSaleOnce({ ...input, orders: rows, drafts: [], liveSaleId: saleId, liveLegs: legs, liveRoundings: roundings });
+    const [parkedCopy] = countEachSaleOnce({ ...input, orders: rows, drafts: [draft] }).drafts;
+    return { live, draft, parkedCopy, saved, reopened };
+  };
+
+  const [one, two, three] = [cashAt('one', 1), cashAt('two', 2), cashAt('three', 3)];
+  const server: Leg = { ...cashAt('reader', 4), method: 'external', captureMode: 'server' };
+  it.each<[string, Leg[], Leg[][], Leg[]]>([
+    ['G4: two stored orders each hold one payment: only the third counts', [one, two, three], [[one], [two]], [three]],
+    ['G6: a server payment the order holds by its id, beside own cash', [server, three], [[{ ...server, takenAt: undefined }]], [three]],
+    ['G6: own server payment beside cash the order holds', [server, three], [[three]], [server]],
+  ])('%s', (_name, legs, orders, left) => {
+    const { live, draft, parkedCopy, saved, reopened } = counted(legs, orders);
+    expect(live).toMatchObject({ liveLegs: left, liveRoundings: left.map((leg) => ({ paymentId: leg.id, minor: 1 })) });
+    expect(parkedCopy).toEqual({ ...draft, data: expect.any(String) });
+    expect(JSON.parse(parkedCopy.data as string)).toEqual({ ...saved, payments: [reopened, ...left] });
+  });
+
+  it('G5: a copy whose payments are all its own comes back as the same object, also beside a reopened one the order holds', () => {
+    const { draft, parkedCopy } = counted([one, two], [[three, cashAt('old', 9)]]);
+    expect(parkedCopy).toBe(draft);
+  });
+
+  it('G4: a shared payment is left out of a copy in another currency too', () => {
+    const drafts = [{ id: saleId, data: JSON.stringify({ currency: 'USD', payments: [one, two] }) }];
+    const result = countEachSaleOnce({ ...input, currency: 'EUR', orders: [{ sessionId, saleId, payments: [inOrder(one)] }], drafts });
+    expect(result.drafts).toEqual([]);
+    expect(result.otherCurrencyDrafts.map(({ data }) => JSON.parse(data).payments)).toEqual([[two]]);
+  });
 });
 
 it('GS: owed rows follow each leg’s session stamp, falling back to its order', () => {

@@ -728,6 +728,58 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(await registerFigures(till)).toEqual({ view: figures, z: figures, sales: figures, discarded: [expect.objectContaining({ draft_id: order.id })] });
   });
 
+  const rounds: Options = { capabilities: { orderCreate: 12, cashRounding: true } as Options['capabilities'] };
+  /**
+   * S's insert is still running when the sale screen restarts, so the copy comes back with the two cash payments S holds too. The second to go
+   * is given back there and taken again on a card terminal, and then S lands. `rounded`: the cash that stays is a part rounded from 1.01.
+   */
+  async function sharedCopy(state: 'live' | 'parked', rounded = false) {
+    const options = rounded ? rounds : {}, order = await refused();
+    await reopen(order.id, { withoutCoupons: true });
+    let sale!: PosOrder;
+    const first = mount({ ...options, onSaleCompleted: (posOrder) => { sale = posOrder; return new Promise(() => {}); } });
+    await resume(first, order.id);
+    await act(async () => { await first.result.current.startTender('cash'); });
+    const units = { [first.result.current.order.lineItems[1].id]: 1 };
+    let stays!: string | null, goes!: string | null;
+    act(() => { stays = first.result.current.addTender({ method: 'cash', amountMinor: 100, ...(rounded ? { amountMinor: 101, tenderedMinor: 100, units, rounding: { incrementMinor: 5, mode: 'nearest' } } : {}) }); });
+    const rest = first.result.current.order.balanceDueMinor;
+    act(() => { goes = first.result.current.addTender({ method: 'cash', amountMinor: rest }); });
+    act(() => { void first.result.current.complete(); });
+    await settle();
+    expect(sale.payments).toMatchObject([{ amountMinor: REOPENED }, { method: 'cash', amountMinor: 100 }, { method: 'cash', amountMinor: rest }]);
+    first.unmount();
+    const till = await restart(options);
+    await act(async () => { await till.result.current.startTender('cash'); });
+    act(() => { expect(till.result.current.voidTender(goes!)).toBe(true); });
+    act(() => { expect(till.result.current.addTender({ method: 'external', amountMinor: rest })).toEqual(expect.any(String)); });
+    await settle();
+    await db.pos_orders.insert(sale);
+    expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ reopened: true }, { id: stays, amountMinor: 100 }, { id: goes, status: 'voided' }, { method: 'external', amountMinor: rest }] });
+    if (state === 'parked') await park(till);
+    return { order, till, sale, rest };
+  }
+
+  it.each(['live', 'parked'] as const)('G1 the %s copy shares a payment with the finished order: that one counts once, its own card beside it', async (state) => {
+    const { till, rest } = await sharedCopy(state), figures = { cash: 3000, external: 44 };
+    expect(rest).toBe(44);
+    expect(await registerFigures(till)).toEqual({ view: figures, z: figures, sales: figures });
+  });
+
+  it.each(['live', 'parked'] as const)('G2 the %s copy shares a rounded cash payment: its rounding is on the Z once', async (state) => {
+    const { till, sale, rest } = await sharedCopy(state, true), figures = { cash: REOPENED + 100 + rest, external: rest };
+    expect(sale.cashRoundings).toMatchObject([{ paymentId: sale.payments[1].id, minor: -1 }]);
+    expect(till.result.current.order.cashRoundings ?? []).toHaveLength(state === 'live' ? 1 : 0);
+    expect(await registerFigures(till)).toEqual({ view: figures, z: figures, sales: figures, rounding: -1 });
+  });
+
+  it('G3 a manager discards the parked copy: the Z names it with its own card payment only', async () => {
+    const { order, till } = await sharedCopy('parked'), figures = { cash: 3000, external: 44 };
+    const { result } = renderHook(() => useParkedSales(db.order_drafts));
+    await act(async () => { await result.current.discardWithApproval(order.id, { sessionId, approvedBy: 'manager@store.test', approvedByName: 'Manager', reason: 'finished twice' }); });
+    expect(await registerFigures(till)).toEqual({ view: figures, z: figures, sales: figures, discarded: [expect.objectContaining({ draft_id: order.id, by_method: { external: 44 } })] });
+  });
+
   it('T19 a parked copy with a card payment still pending: resume opens it', async () => {
     const { order, till, ids } = await paidCopy([reader('pending')]);
     await park(till);

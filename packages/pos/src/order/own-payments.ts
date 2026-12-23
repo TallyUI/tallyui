@@ -23,6 +23,18 @@ export function ownPayments(payments: readonly Payment[], stored: readonly Store
     && (leg.captureMode === 'server' || leg.takenAt !== undefined || legStatus(leg) !== 'captured'));
 }
 
+/** The payments that no stored order of the sale holds. Reopened ones stay: a copy never counts them. */
+export function withoutStoredPayments(payments: readonly Payment[], stored: readonly StoredPayment[]): Payment[] {
+  return payments.filter((leg) => leg.reopened === true || !heldByStoredOrder(leg, stored));
+}
+
+/** A draft document whose `data` keeps only `withoutStoredPayments`: a new object, or the same one when nothing is left out. Its `data` must be readable. */
+export function draftWithoutStoredPayments<D extends { data?: unknown }>(draft: D, stored: readonly StoredPayment[]): D {
+  const saved = JSON.parse(draft.data as string) as { payments: Payment[] };
+  const payments = withoutStoredPayments(saved.payments, stored);
+  return payments.length === saved.payments.length ? draft : { ...draft, data: JSON.stringify({ ...saved, payments }) };
+}
+
 /** `ownPayments` of a draft document's `data`. Unreadable data has none. */
 export function ownDraftPayments(data: unknown, stored: readonly StoredPayment[]): Payment[] {
   try {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heldByStoredOrder, ownDraftPayments, ownPayments } from './own-payments';
+import { draftWithoutStoredPayments, heldByStoredOrder, ownDraftPayments, ownPayments, withoutStoredPayments } from './own-payments';
 import type { Payment } from './types';
 
 const T1 = '2026-12-23T10:00:00.000Z', T2 = '2026-12-23T10:05:00.000Z';
@@ -28,6 +28,14 @@ describe('ownPayments: what a copy of a finished sale took itself', () => {
 
   it('amounts are not compared: finalize nets change off a cash payment', () => {
     expect(heldByStoredOrder({ ...cash, amountMinor: 900 }, [{ id: 'new', method: 'cash', takenAt: T1 }])).toBe(true);
+  });
+
+  it('leaves out what the orders hold, and keeps a reopened payment they hold too', () => {
+    const reopened: Payment = { ...cash, id: 'r', reopened: true }, stored = [{ id: 'new', method: 'cash' as const, takenAt: T1 }];
+    expect(withoutStoredPayments([reopened, cash, server], stored)).toEqual([reopened, server]);
+    const draft = Object.freeze({ id: 'sale', data: JSON.stringify({ note: 'gift', payments: [reopened, cash, server], total: 7 }) });
+    expect(draftWithoutStoredPayments(draft, stored)).toEqual({ id: 'sale', data: JSON.stringify({ note: 'gift', payments: [reopened, server], total: 7 }) });
+    expect(draftWithoutStoredPayments(draft, [])).toBe(draft);
   });
 
   it('reads a draft, and finds nothing in one it cannot read', () => {
