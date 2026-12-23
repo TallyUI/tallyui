@@ -1,34 +1,10 @@
-import { ConnectorUnauthorizedError, CustomerServiceError, decideProductEdit, ProductEditPricesChangedError, type ProductEdit, type ProductEditTarget, type SyncContext } from '@tallyui/core';
+import { CustomerServiceError, decideProductEdit, ProductEditPricesChangedError, type ProductEdit, type ProductEditSnapshot, type ProductEditTarget, type SyncContext } from '@tallyui/core';
 import { medusaMajor, medusaMinor } from './money';
+import { json, readProduct, refusalOf, request, unexpected, updateProduct } from './product-edit-product';
 
 type Price = { id: string; amount: number; currency_code: string; min_quantity: number | null; max_quantity: number | null; rules?: Record<string, unknown> };
-type Variant = { id: string; prices: Price[]; barcode?: unknown };
+type Variant = { id: string; prices: Price[]; barcode?: unknown; sku?: unknown };
 type Preference = { attribute: string; value: unknown; is_tax_inclusive: boolean };
-
-async function request(context: SyncContext, path: string, body?: Record<string, unknown>) {
-  const init = body ? { method: 'POST', headers: { ...context.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-    : { method: 'GET', headers: context.headers };
-  let response: Response;
-  try {
-    response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/admin/${path}`, { ...init, signal: context.signal });
-  } catch (error) {
-    const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : String(error);
-    throw new CustomerServiceError('network', message);
-  }
-  if (response.status === 401 || (!body && response.status === 403)) {
-    throw new ConnectorUnauthorizedError(`Medusa rejected the credentials (HTTP ${response.status})`, response.status as 401 | 403);
-  }
-  return response;
-}
-
-function unexpected(response: Response) {
-  return new CustomerServiceError('server', 'unexpected response', { status: response.status });
-}
-
-async function json(response: Response) {
-  if (!response.ok) throw new CustomerServiceError('server', `HTTP ${response.status}`, { status: response.status });
-  try { return await response.json(); } catch { throw unexpected(response); }
-}
 
 async function readVariant(response: Response, id: string): Promise<Variant | undefined> {
   const variants: Variant[] = (await json(response))?.product?.variants;
@@ -113,15 +89,16 @@ function changedPriceIds(before: Price[], after: Price[], editedId: string, sent
   return [...changed, ...remaining.keys()];
 }
 
-function barcodeOf(variant: Variant): { value: string | null } | undefined {
-  return typeof variant.barcode === 'string' || variant.barcode === null ? { value: variant.barcode } : undefined;
+function codeOf(variant: Variant, field: 'barcode' | 'sku') {
+  const value = variant[field];
+  return typeof value === 'string' || value === null ? { [field]: { value } } : {};
 }
 
 function snapshotOf(variant: Variant, context: SyncContext, listIds: Set<string>, preferences: Preference[]) {
   const price = bind(variant, context, listIds, preferences);
-  const barcode = barcodeOf(variant);
-  if (!price && !barcode) return { price, snapshot: null };
-  return { price, snapshot: { ...(price?.snapshot ?? {}), ...(barcode ? { barcode } : {}) } };
+  const snapshot: ProductEditSnapshot = { ...price?.snapshot, ...codeOf(variant, 'barcode'), ...codeOf(variant, 'sku') };
+  if (!price && !Object.keys(snapshot).length) return { price, snapshot: null };
+  return { price, snapshot };
 }
 
 async function readBound(context: SyncContext, target: ProductEditTarget) {
@@ -137,24 +114,23 @@ async function readBound(context: SyncContext, target: ProductEditTarget) {
 }
 
 export const medusaProductEdit: ProductEdit = {
-  async read(context, target) { return (await readBound(context, target))?.snapshot ?? null; },
+  // The host picks the target: a product without a variant id edits the product's own fields.
+  async read(context, target) {
+    const bound = target.variantId === undefined ? await readProduct(context, target.productId) : await readBound(context, target);
+    return bound?.snapshot ?? null;
+  },
   async update(context, target, change) {
+    if (target.variantId === undefined) return updateProduct(context, target.productId, change);
     const bound = await readBound(context, target);
     const decision = decideProductEdit(change, bound?.snapshot ?? null);
     if ('status' in decision) return decision;
-    if (bound && change.field === 'barcode') {
-      const response = await request(context, bound.path, { barcode: change.to });
-      if (response.status === 400) {
-        // Show the store's text to the cashier: Medusa's unique index rejects duplicate barcodes with a 400 naming the barcode.
-        const body = await response.json().catch(() => null);
-        const message = body?.message;
-        return { status: 'refused', code: 'invalid', ...(typeof message === 'string' && message.trim() ? { message } : {}) };
-      }
-      if (response.status === 403) return { status: 'refused', code: 'forbidden' };
-      if (response.status === 404) return { status: 'refused', code: 'not_found' };
+    if (bound && (change.field === 'barcode' || change.field === 'sku')) {
+      const response = await request(context, bound.path, { [change.field]: change.to });
+      const refused = await refusalOf(response);
+      if (refused) return refused;
       const variant = await readVariant(response, bound.variantId);
       const saved = variant && snapshotOf(variant, context, bound.listIds, bound.preferences).snapshot;
-      if (saved?.barcode?.value !== change.to) throw unexpected(response);
+      if (saved?.[change.field]?.value !== change.to) throw unexpected(response);
       return { status: 'saved', snapshot: saved };
     }
     if (!bound?.price || change.field !== 'basePrice') throw new CustomerServiceError('server', 'unexpected write decision');

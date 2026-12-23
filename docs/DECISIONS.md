@@ -7712,7 +7712,7 @@ interface OrderCreatePayload {
      A count typed as 12 means there are 12. Receiving stock is a different feature.
   6. **Price and manage-stock** use read, compare, then write. That leaves a window. Between the till's fresh read
      and its write, a person editing the same field in the store admin can land first, and the till's write then
-     replaces it. The window runs from the till's fresh read to the store applying the write; on Medusa that spans the product read, the price-list and preference reads and the write itself. It is accepted because only people change these fields: sales never
+     replaces it. The window runs from the till's fresh read to the store applying the write; on Medusa that spans the product read, the price-list and preference reads and the write itself, and for a product's name, status and categories only the product read and the write, because the category list is read first. It is accepted because only people change these fields: sales never
      move a price or the manage-stock switch.
      Manage-stock carries no location because it is a switch on the variant or product.
   7. **Who may edit.** The editor needs both the surface and the `editProducts` permission. The store still authorizes
@@ -7732,6 +7732,8 @@ interface OrderCreatePayload {
        Because the echo is built from the fresh read, a default price an admin adds to the same variant inside the window is deleted by Medusa when the write lands.
        There is no sale price (a sale
        is a price list), stock (no store-enforced precondition), or manage-stock (disabling it unlinks inventory items).
+       Also on a variant: `barcode` and `sku` (the variant's own; the inventory item's SKU is not touched). On the product: `name` (its title), `status` and
+       `categories`, each its own request, checked against the product Medusa answers with. Proven with fixtures from the 2.21.0 code, not on a live store.
      - WooCommerce (slice C2): price, sale price and manage-stock through the plugin's existing push route with its
        base revision, never with `force`; no stock. On a revision conflict, compare the edited field in the fresh
        record with `from`. If equal, retry the write once with the fresh revision; if different, return a conflict.
