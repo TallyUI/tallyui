@@ -12,6 +12,12 @@ import {
 import { Text } from '../ui/text';
 import { findFiber } from './fiber';
 
+// A phone opens these menus as a bottom sheet (phone-sheet.test.tsx); this file is about the anchored panel.
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
 afterEach(cleanup);
 
 const cases = [
