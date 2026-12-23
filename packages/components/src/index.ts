@@ -286,6 +286,8 @@ export {
   type PrinterFormDraft,
   type PrinterConnection,
   type DiscoveredPrinter,
+  type PrinterSearch,
+  type PrinterSearchProgress,
   type PrinterWebEndpoint,
   BarcodeScanningSettings,
   type BarcodeScanningSettingsProps,
