@@ -68,6 +68,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // Cancel order on store and give back and cancel (#1101): the pure store-order predicates and payment leg selectors, never a hook or the store.
   'canCancelOnStore', 'settledOnStore', 'canPayRestOnStore', 'unrecordedLegs', 'canReverseOnStore', 'adminRejected', 'recordedLegs', 'tillPayments',
   'TILL_SESSION_CLOSED',
+  // the largest price a line's keypad or form writes (KEYPAD-DIGIT-LIMIT): one pure number constant, never a hook or the store.
+  'MAX_TENDER_MINOR',
   // the refund form (plan unit 20, ADR-080 amendment 2): the pure refundable-quantity, refund pricing and refund tax (ADR-097) the form shows and sends, never a hook or the store.
   'refundableLines', 'priceRefund', 'refundTaxOf', 'refundSelectionKey',
   // the parked needs_admin outcome (#1280): the pure refund lead line and retry-reason parse, never a hook or the store.

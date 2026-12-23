@@ -17,6 +17,7 @@ import catalogue from '../i18n/locales/en/components.json';
 import { Cart } from '../sale/cart';
 import { CartBar } from '../sale/cart-bar';
 import { DiscountChips, DiscountForm, parseDiscount } from '../sale/discount-form';
+import { limitPrice } from '../sale/entry-limits';
 import { LinePopover } from '../sale/line-popover';
 import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
 import { parsePrice, PriceForm } from '../sale/price-form';
@@ -99,6 +100,7 @@ const TABLE: Record<string, string> = {
   'common.apply': 'Apply', 'pos_cart.discount_percent': 'Discount ({percent}%)',
   'pos_cart.enter_price': 'Enter a price.', 'pos_cart.enter_number': 'Enter a number.', 'pos_cart.enter_price_min': 'Enter a price of 0 or more.',
   'pos_cart.max_decimals': 'Use at most {digits} decimal places.', 'pos_cart.whole_amount': 'Use a whole amount.',
+  'pos_cart.number_too_large': 'That number is too large. Nothing was changed.',
   'pos_cart.enter_discount': 'Enter a discount.', 'pos_cart.enter_discount_min': 'Enter a discount above 0.',
   'pos_cart.percentage_max': 'A percentage can be at most 100.', 'pos_cart.price_value': 'Price value',
   'pos_cart.reason_optional': 'Reason (optional)', 'pos_cart.discount_value': 'Discount value', 'pos_cart.discount_kind': 'Discount kind',
@@ -552,6 +554,7 @@ describe.each(LOCALES)('OrderNoteSheet %s', (_, wrap, c) => {
 const formsFr = { fr: {
   'pos_cart.enter_price': 'Saisissez un prix.', 'pos_cart.enter_number': 'Saisissez un nombre.',
   'pos_cart.enter_price_min': 'Saisissez un prix de 0 ou plus.', 'pos_cart.max_decimals': 'Au plus {digits} décimales.',
+  'pos_cart.number_too_large': 'Ce nombre est trop grand. Rien n’a été modifié.',
   'pos_cart.whole_amount': 'Saisissez un montant entier.', 'pos_cart.enter_discount': 'Saisissez une remise.',
   'pos_cart.enter_discount_min': 'Saisissez une remise supérieure à 0.', 'pos_cart.percentage_max': 'Un pourcentage vaut au plus 100.',
   'pos_cart.price_for': 'Prix de {name}', 'pos_cart.price_value': 'Valeur du prix', 'pos_cart.reason_optional': 'Motif (facultatif)',
@@ -579,6 +582,8 @@ const PARSE_ERRORS: Array<[string, unknown, string]> = [
   ['Enter a price of 0 or more.', parsePrice('-1', 'USD'), 'Saisissez un prix de 0 ou plus.'],
   ['Use at most 2 decimal places.', parsePrice('1.234', 'USD'), 'Au plus 2 décimales.'],
   ['Use a whole amount.', parsePrice('1.5', 'JPY'), 'Saisissez un montant entier.'],
+  ['That number is too large. Nothing was changed.', limitPrice(parsePrice('9780201379624', 'USD'), '9780201379624', 'USD'),
+    'Ce nombre est trop grand. Rien n’a été modifié.'],
   ['Enter a discount.', parseDiscount('percentage', '', 'USD'), 'Saisissez une remise.'],
   ['Enter a discount above 0.', parseDiscount('percentage', '0', 'USD'), 'Saisissez une remise supérieure à 0.'],
   ['A percentage can be at most 100.', parseDiscount('percentage', '101', 'USD'), 'Un pourcentage vaut au plus 100.'],

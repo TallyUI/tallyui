@@ -4,6 +4,7 @@ import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type MoneyFormat } from '@tallyui/core';
 import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
+import { limitPrice } from './entry-limits';
 import { saleErrorText } from './sale-error-text';
 
 /** The cashier's entry as integer minor units of `currency` (0 allowed), or the inline error to show. */
@@ -72,7 +73,7 @@ export function PriceForm({ lineName, currency, currentMinor, onApply, onClose, 
   const current = formatMoney({ amount: currentMinor, currency });
   const draft = percent === undefined ? undefined : lessPercent(currentMinor, percent);
   function apply() {
-    const parsed = draft ?? parsePrice(text, currency, format);
+    const parsed = draft ?? limitPrice(parsePrice(text, currency, format), text, currency, currentMinor, format);
     const refused = typeof parsed === 'string' ? parsed : onApply(parsed, reason.trim() || undefined);
     setError(refused);
     if (refused === null) onClose();
