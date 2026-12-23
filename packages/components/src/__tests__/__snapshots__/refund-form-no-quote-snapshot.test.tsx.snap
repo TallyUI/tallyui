@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`renders RefundModal as on main 1`] = `"<div aria-describedby="_r_0__description" aria-labelledby="_r_0__title" aria-modal="true" role="dialog" class="css-view-g5y9jx r-pointerEvents-105ug2t" style="max-height: 320px; opacity: 0; transform: scale(0.95);" id="_r_0_" data-testid="refund-modal"><div class="css-view-g5y9jx"><h1 dir="auto" role="heading" class="css-text-146c3p1" id="_r_0__title">Refund Order #1042</h1><button aria-label="Close panel" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-modal-dismiss" type="button"><svg class="text-foreground" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button></div><div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€18.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><div aria-disabled="true" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">0</div><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">0.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><div aria-disabled="true" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">0</div><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">0.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value=""></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason"></textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€0.00</div></div></div></div><div dir="auto" class="css-text-146c3p1" data-testid="refund-invalid">Choose something to refund.</div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button aria-disabled="true" disabled="" role="button" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Process Refund</div></button></div></div></div>"`;
+exports[`renders RefundModal as on main 1`] = `"<div aria-describedby="_r_0__description" aria-labelledby="_r_0__title" aria-modal="true" role="dialog" class="css-view-g5y9jx r-pointerEvents-105ug2t" style="max-height: 320px; opacity: 0; transform: scale(0.95);" id="_r_0_" data-testid="refund-modal"><div class="css-view-g5y9jx"><h1 dir="auto" role="heading" class="css-text-146c3p1" id="_r_0__title">Refund Order #1042</h1><button aria-label="Close panel" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-modal-dismiss" type="button"><svg class="text-foreground" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button></div><div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€18.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><button aria-label="Edit quantity of Shirt" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">0</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">0.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><button aria-label="Edit quantity of Mug" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">0</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">0.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value=""></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason"></textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€0.00</div></div></div></div><div dir="auto" class="css-text-146c3p1" data-testid="refund-invalid">Choose something to refund.</div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button aria-disabled="true" disabled="" role="button" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Process Refund</div></button></div></div></div>"`;
 
 exports[`renders RefundModal as on main 2`] = `
 "     refund-modal|max-w-2xl flex-col overflow-hidden|
@@ -68,82 +68,76 @@ exports[`renders RefundModal as on main 2`] = `
                          |min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
                           |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
                            |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
-                        refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
-                          |min-w-0 flex-[3]|
-                             |text-foreground web:select-text text-base|
+                         refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
+                           |min-w-0 flex-[3]|
                               |text-foreground web:select-text text-base|
-                          |min-w-24 flex-1|
-                            refund-line-price-line-a||
-                             refund-line-price-line-a|text-foreground web:select-text text-base|
+                               |text-foreground web:select-text text-base|
+                           |min-w-24 flex-1|
+                             refund-line-price-line-a||
                               refund-line-price-line-a|text-foreground web:select-text text-base|
-                          |min-w-10 flex-1|
-                            refund-remaining-line-a||
-                             refund-remaining-line-a|text-foreground web:select-text text-base|
+                               refund-line-price-line-a|text-foreground web:select-text text-base|
+                           |min-w-10 flex-1|
+                             refund-remaining-line-a||
                               refund-remaining-line-a|text-foreground web:select-text text-base|
-                          |min-w-28 flex-1|
-                            refund-qty-line-a||
-                             refund-qty-line-a|flex-row items-center gap-2|
-                               |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                                |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                                 |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|
-                                   |text-base font-semibold text-muted-foreground|
-                               |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                               |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                                |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                                 |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                                   |text-base font-semibold text-foreground|
-                          |min-w-24 flex-1|
-                            refund-line-amount-line-a||
-                             refund-line-amount-line-a|text-foreground web:select-text text-base|
+                               refund-remaining-line-a|text-foreground web:select-text text-base|
+                           |min-w-28 flex-1|
+                             refund-qty-line-a|flex-row|
+                               ||false
+                                ||false
+                                    count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                                     count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                                      count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                                       count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                                         count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+                           |min-w-24 flex-1|
+                             refund-line-amount-line-a||
                               refund-line-amount-line-a|text-foreground web:select-text text-base|
-                          |min-w-16 flex-1 items-start|
-                            refund-restock-line-a||
-                             refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                               refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
+                               refund-line-amount-line-a|text-foreground web:select-text text-base|
+                           |min-w-16 flex-1 items-start|
+                             refund-restock-line-a||
+                              refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                                 refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                                  refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                                   |flex items-center justify-center text-current|
+                                  refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                                     |flex items-center justify-center text-current|
-                                      |text-xs text-primary-foreground|
-                                    min-target-band|absolute inset-0 items-center justify-center|
-                        refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
-                          |min-w-0 flex-[3]|
-                             |text-foreground web:select-text text-base|
+                                     |flex items-center justify-center text-current|
+                                       |text-xs text-primary-foreground|
+                                     min-target-band|absolute inset-0 items-center justify-center|
+                         refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
+                           |min-w-0 flex-[3]|
                               |text-foreground web:select-text text-base|
-                          |min-w-24 flex-1|
-                            refund-line-price-line-b||
-                             refund-line-price-line-b|text-foreground web:select-text text-base|
+                               |text-foreground web:select-text text-base|
+                           |min-w-24 flex-1|
+                             refund-line-price-line-b||
                               refund-line-price-line-b|text-foreground web:select-text text-base|
-                          |min-w-10 flex-1|
-                            refund-remaining-line-b||
-                             refund-remaining-line-b|text-foreground web:select-text text-base|
+                               refund-line-price-line-b|text-foreground web:select-text text-base|
+                           |min-w-10 flex-1|
+                             refund-remaining-line-b||
                               refund-remaining-line-b|text-foreground web:select-text text-base|
-                          |min-w-28 flex-1|
-                            refund-qty-line-b||
-                             refund-qty-line-b|flex-row items-center gap-2|
-                               |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                                |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                                 |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|
-                                   |text-base font-semibold text-muted-foreground|
-                               |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                               |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                                |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                                 |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                                   |text-base font-semibold text-foreground|
-                          |min-w-24 flex-1|
-                            refund-line-amount-line-b||
-                             refund-line-amount-line-b|text-foreground web:select-text text-base|
+                               refund-remaining-line-b|text-foreground web:select-text text-base|
+                           |min-w-28 flex-1|
+                             refund-qty-line-b|flex-row|
+                               ||false
+                                ||false
+                                    count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                                     count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                                      count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                                       count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                                         count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+                           |min-w-24 flex-1|
+                             refund-line-amount-line-b||
                               refund-line-amount-line-b|text-foreground web:select-text text-base|
-                          |min-w-16 flex-1 items-start|
-                            refund-restock-line-b||
-                             refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                               refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
+                               refund-line-amount-line-b|text-foreground web:select-text text-base|
+                           |min-w-16 flex-1 items-start|
+                             refund-restock-line-b||
+                              refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                                 refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                                  refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                                   |flex items-center justify-center text-current|
+                                  refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                                     |flex items-center justify-center text-current|
-                                      |text-xs text-primary-foreground|
-                                    min-target-band|absolute inset-0 items-center justify-center|
+                                     |flex items-center justify-center text-current|
+                                       |text-xs text-primary-foreground|
+                                     min-target-band|absolute inset-0 items-center justify-center|
                        |gap-2|
                          |text-muted-foreground|
                           |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
@@ -188,7 +182,7 @@ exports[`renders RefundModal as on main 2`] = `
                    refund-confirm-dialog||"
 `;
 
-exports[`renders a filled form, its confirm step and its payload as on main 1`] = `"<div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€18.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">1</div><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">4.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">1</div><div tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" aria-disabled="true"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">6.00</div></div><div class="css-view-g5y9jx"><div aria-checked="false" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-shipping-label">Shipping</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" inputmode="decimal" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Shipping" aria-labelledby="refund-shipping-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-shipping" value="2,50"></div><div dir="auto" class="css-text-146c3p1">Up to €5.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value="-1.00"></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason">Damaged</textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund destination</div><div class="css-view-g5y9jx"><button aria-pressed="false" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-original_method" type="button"><div dir="auto" class="css-text-146c3p1">Refund to Card</div></button><button aria-pressed="true" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-cash" type="button"><div dir="auto" class="css-text-146c3p1">Refund via cash</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€11.50</div></div></div></div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Refund €11.50 in cash</div></button></div></div>"`;
+exports[`renders a filled form, its confirm step and its payload as on main 1`] = `"<div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€18.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><button aria-label="Edit quantity of Shirt" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">1</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">4.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><button aria-label="Edit quantity of Mug" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">1</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">6.00</div></div><div class="css-view-g5y9jx"><div aria-checked="false" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-shipping-label">Shipping</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" inputmode="decimal" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Shipping" aria-labelledby="refund-shipping-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-shipping" value="2,50"></div><div dir="auto" class="css-text-146c3p1">Up to €5.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value="-1.00"></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason">Damaged</textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund destination</div><div class="css-view-g5y9jx"><button aria-pressed="false" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-original_method" type="button"><div dir="auto" class="css-text-146c3p1">Refund to Card</div></button><button aria-pressed="true" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-cash" type="button"><div dir="auto" class="css-text-146c3p1">Refund via cash</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€11.50</div></div></div></div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Refund €11.50 in cash</div></button></div></div>"`;
 
 exports[`renders a filled form, its confirm step and its payload as on main 2`] = `
 "  refund-form|flex-1 flex-col gap-4|
@@ -235,80 +229,74 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
              |min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
               |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
                |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
-            refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
-              |min-w-0 flex-[3]|
-                 |text-foreground web:select-text text-base|
+             refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
+               |min-w-0 flex-[3]|
                   |text-foreground web:select-text text-base|
-              |min-w-24 flex-1|
-                refund-line-price-line-a||
-                 refund-line-price-line-a|text-foreground web:select-text text-base|
+                   |text-foreground web:select-text text-base|
+               |min-w-24 flex-1|
+                 refund-line-price-line-a||
                   refund-line-price-line-a|text-foreground web:select-text text-base|
-              |min-w-10 flex-1|
-                refund-remaining-line-a||
-                 refund-remaining-line-a|text-foreground web:select-text text-base|
+                   refund-line-price-line-a|text-foreground web:select-text text-base|
+               |min-w-10 flex-1|
+                 refund-remaining-line-a||
                   refund-remaining-line-a|text-foreground web:select-text text-base|
-              |min-w-28 flex-1|
-                refund-qty-line-a||
-                 refund-qty-line-a|flex-row items-center gap-2|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-                   |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-              |min-w-24 flex-1|
-                refund-line-amount-line-a||
-                 refund-line-amount-line-a|text-foreground web:select-text text-base|
+                   refund-remaining-line-a|text-foreground web:select-text text-base|
+               |min-w-28 flex-1|
+                 refund-qty-line-a|flex-row|
+                   ||false
+                    ||false
+                        count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                         count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                          count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                           count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                             count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+               |min-w-24 flex-1|
+                 refund-line-amount-line-a||
                   refund-line-amount-line-a|text-foreground web:select-text text-base|
-              |min-w-16 flex-1 items-start|
-                refund-restock-line-a||
-                 refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                   refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
+                   refund-line-amount-line-a|text-foreground web:select-text text-base|
+               |min-w-16 flex-1 items-start|
+                 refund-restock-line-a||
+                  refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                     refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                      refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                       |flex items-center justify-center text-current|
+                      refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                         |flex items-center justify-center text-current|
-                          |text-xs text-primary-foreground|
-                        min-target-band|absolute inset-0 items-center justify-center|
-            refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
-              |min-w-0 flex-[3]|
-                 |text-foreground web:select-text text-base|
+                         |flex items-center justify-center text-current|
+                           |text-xs text-primary-foreground|
+                         min-target-band|absolute inset-0 items-center justify-center|
+             refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
+               |min-w-0 flex-[3]|
                   |text-foreground web:select-text text-base|
-              |min-w-24 flex-1|
-                refund-line-price-line-b||
-                 refund-line-price-line-b|text-foreground web:select-text text-base|
+                   |text-foreground web:select-text text-base|
+               |min-w-24 flex-1|
+                 refund-line-price-line-b||
                   refund-line-price-line-b|text-foreground web:select-text text-base|
-              |min-w-10 flex-1|
-                refund-remaining-line-b||
-                 refund-remaining-line-b|text-foreground web:select-text text-base|
+                   refund-line-price-line-b|text-foreground web:select-text text-base|
+               |min-w-10 flex-1|
+                 refund-remaining-line-b||
                   refund-remaining-line-b|text-foreground web:select-text text-base|
-              |min-w-28 flex-1|
-                refund-qty-line-b||
-                 refund-qty-line-b|flex-row items-center gap-2|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-                   |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|
-                       |text-base font-semibold text-muted-foreground|
-              |min-w-24 flex-1|
-                refund-line-amount-line-b||
-                 refund-line-amount-line-b|text-foreground web:select-text text-base|
+                   refund-remaining-line-b|text-foreground web:select-text text-base|
+               |min-w-28 flex-1|
+                 refund-qty-line-b|flex-row|
+                   ||false
+                    ||false
+                        count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                         count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                          count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                           count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                             count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+               |min-w-24 flex-1|
+                 refund-line-amount-line-b||
                   refund-line-amount-line-b|text-foreground web:select-text text-base|
-              |min-w-16 flex-1 items-start|
-                refund-restock-line-b||
-                 refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
-                   refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
+                   refund-line-amount-line-b|text-foreground web:select-text text-base|
+               |min-w-16 flex-1 items-start|
+                 refund-restock-line-b||
+                  refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
                     refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
                      refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
-                       |flex items-center justify-center text-current|
-                        min-target-band|absolute inset-0 items-center justify-center|
+                      refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
+                        |flex items-center justify-center text-current|
+                         min-target-band|absolute inset-0 items-center justify-center|
            |gap-2|
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
@@ -377,7 +365,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
        refund-confirm-dialog||"
 `;
 
-exports[`renders a filled form, its confirm step and its payload as on main 3`] = `"<div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€18.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">1</div><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">4.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">1</div><div tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" aria-disabled="true"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">6.00</div></div><div class="css-view-g5y9jx"><div aria-checked="false" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-shipping-label">Shipping</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" inputmode="decimal" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Shipping" aria-labelledby="refund-shipping-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-shipping" value="2,50"></div><div dir="auto" class="css-text-146c3p1">Up to €5.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value="-1.00"></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason">Damaged</textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund destination</div><div class="css-view-g5y9jx"><button aria-pressed="false" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-original_method" type="button"><div dir="auto" class="css-text-146c3p1">Refund to Card</div></button><button aria-pressed="true" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-cash" type="button"><div dir="auto" class="css-text-146c3p1">Refund via cash</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€11.50</div></div></div></div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Refund €11.50 in cash</div></button></div></div>"`;
+exports[`renders a filled form, its confirm step and its payload as on main 3`] = `"<div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€18.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><button aria-label="Edit quantity of Shirt" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">1</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">4.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><button aria-label="Edit quantity of Mug" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">1</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">6.00</div></div><div class="css-view-g5y9jx"><div aria-checked="false" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-shipping-label">Shipping</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" inputmode="decimal" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Shipping" aria-labelledby="refund-shipping-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-shipping" value="2,50"></div><div dir="auto" class="css-text-146c3p1">Up to €5.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value="-1.00"></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason">Damaged</textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund destination</div><div class="css-view-g5y9jx"><button aria-pressed="false" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-original_method" type="button"><div dir="auto" class="css-text-146c3p1">Refund to Card</div></button><button aria-pressed="true" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-cash" type="button"><div dir="auto" class="css-text-146c3p1">Refund via cash</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€11.50</div></div></div></div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Refund €11.50 in cash</div></button></div></div>"`;
 
 exports[`renders a filled form, its confirm step and its payload as on main 4`] = `
 "  refund-form|flex-1 flex-col gap-4|
@@ -424,80 +412,74 @@ exports[`renders a filled form, its confirm step and its payload as on main 4`] 
              |min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
               |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
                |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
-            refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
-              |min-w-0 flex-[3]|
-                 |text-foreground web:select-text text-base|
+             refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
+               |min-w-0 flex-[3]|
                   |text-foreground web:select-text text-base|
-              |min-w-24 flex-1|
-                refund-line-price-line-a||
-                 refund-line-price-line-a|text-foreground web:select-text text-base|
+                   |text-foreground web:select-text text-base|
+               |min-w-24 flex-1|
+                 refund-line-price-line-a||
                   refund-line-price-line-a|text-foreground web:select-text text-base|
-              |min-w-10 flex-1|
-                refund-remaining-line-a||
-                 refund-remaining-line-a|text-foreground web:select-text text-base|
+                   refund-line-price-line-a|text-foreground web:select-text text-base|
+               |min-w-10 flex-1|
+                 refund-remaining-line-a||
                   refund-remaining-line-a|text-foreground web:select-text text-base|
-              |min-w-28 flex-1|
-                refund-qty-line-a||
-                 refund-qty-line-a|flex-row items-center gap-2|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-                   |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-              |min-w-24 flex-1|
-                refund-line-amount-line-a||
-                 refund-line-amount-line-a|text-foreground web:select-text text-base|
+                   refund-remaining-line-a|text-foreground web:select-text text-base|
+               |min-w-28 flex-1|
+                 refund-qty-line-a|flex-row|
+                   ||false
+                    ||false
+                        count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                         count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                          count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                           count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                             count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+               |min-w-24 flex-1|
+                 refund-line-amount-line-a||
                   refund-line-amount-line-a|text-foreground web:select-text text-base|
-              |min-w-16 flex-1 items-start|
-                refund-restock-line-a||
-                 refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                   refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
+                   refund-line-amount-line-a|text-foreground web:select-text text-base|
+               |min-w-16 flex-1 items-start|
+                 refund-restock-line-a||
+                  refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                     refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                      refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                       |flex items-center justify-center text-current|
+                      refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                         |flex items-center justify-center text-current|
-                          |text-xs text-primary-foreground|
-                        min-target-band|absolute inset-0 items-center justify-center|
-            refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
-              |min-w-0 flex-[3]|
-                 |text-foreground web:select-text text-base|
+                         |flex items-center justify-center text-current|
+                           |text-xs text-primary-foreground|
+                         min-target-band|absolute inset-0 items-center justify-center|
+             refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
+               |min-w-0 flex-[3]|
                   |text-foreground web:select-text text-base|
-              |min-w-24 flex-1|
-                refund-line-price-line-b||
-                 refund-line-price-line-b|text-foreground web:select-text text-base|
+                   |text-foreground web:select-text text-base|
+               |min-w-24 flex-1|
+                 refund-line-price-line-b||
                   refund-line-price-line-b|text-foreground web:select-text text-base|
-              |min-w-10 flex-1|
-                refund-remaining-line-b||
-                 refund-remaining-line-b|text-foreground web:select-text text-base|
+                   refund-line-price-line-b|text-foreground web:select-text text-base|
+               |min-w-10 flex-1|
+                 refund-remaining-line-b||
                   refund-remaining-line-b|text-foreground web:select-text text-base|
-              |min-w-28 flex-1|
-                refund-qty-line-b||
-                 refund-qty-line-b|flex-row items-center gap-2|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-                   |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|
-                       |text-base font-semibold text-muted-foreground|
-              |min-w-24 flex-1|
-                refund-line-amount-line-b||
-                 refund-line-amount-line-b|text-foreground web:select-text text-base|
+                   refund-remaining-line-b|text-foreground web:select-text text-base|
+               |min-w-28 flex-1|
+                 refund-qty-line-b|flex-row|
+                   ||false
+                    ||false
+                        count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                         count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                          count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                           count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                             count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+               |min-w-24 flex-1|
+                 refund-line-amount-line-b||
                   refund-line-amount-line-b|text-foreground web:select-text text-base|
-              |min-w-16 flex-1 items-start|
-                refund-restock-line-b||
-                 refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
-                   refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
+                   refund-line-amount-line-b|text-foreground web:select-text text-base|
+               |min-w-16 flex-1 items-start|
+                 refund-restock-line-b||
+                  refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
                     refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
                      refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
-                       |flex items-center justify-center text-current|
-                        min-target-band|absolute inset-0 items-center justify-center|
+                      refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
+                        |flex items-center justify-center text-current|
+                         min-target-band|absolute inset-0 items-center justify-center|
            |gap-2|
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
@@ -593,7 +575,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 5`] 
 ]
 `;
 
-exports[`renders a filled form, its confirm step and its payload as on main 6`] = `"<div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€18.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">1</div><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">4.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">1</div><div tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" aria-disabled="true"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">6.00</div></div><div class="css-view-g5y9jx"><div aria-checked="false" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-shipping-label">Shipping</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" inputmode="decimal" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Shipping" aria-labelledby="refund-shipping-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-shipping" value="2,50"></div><div dir="auto" class="css-text-146c3p1">Up to €5.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value="-1.00"></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason">Damaged</textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund destination</div><div class="css-view-g5y9jx"><button aria-pressed="false" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-original_method" type="button"><div dir="auto" class="css-text-146c3p1">Refund to Card</div></button><button aria-pressed="true" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-cash" type="button"><div dir="auto" class="css-text-146c3p1">Refund via cash</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€11.50</div></div></div></div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Refund €11.50 in cash</div></button></div></div>"`;
+exports[`renders a filled form, its confirm step and its payload as on main 6`] = `"<div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€18.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><button aria-label="Edit quantity of Shirt" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">1</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">4.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><button aria-label="Edit quantity of Mug" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">1</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">6.00</div></div><div class="css-view-g5y9jx"><div aria-checked="false" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-shipping-label">Shipping</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" inputmode="decimal" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Shipping" aria-labelledby="refund-shipping-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-shipping" value="2,50"></div><div dir="auto" class="css-text-146c3p1">Up to €5.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value="-1.00"></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason">Damaged</textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund destination</div><div class="css-view-g5y9jx"><button aria-pressed="false" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-original_method" type="button"><div dir="auto" class="css-text-146c3p1">Refund to Card</div></button><button aria-pressed="true" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-destination-cash" type="button"><div dir="auto" class="css-text-146c3p1">Refund via cash</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€11.50</div></div></div></div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Refund €11.50 in cash</div></button></div></div>"`;
 
 exports[`renders a filled form, its confirm step and its payload as on main 7`] = `
 "  refund-form|flex-1 flex-col gap-4|
@@ -640,80 +622,74 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
              |min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
               |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
                |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
-            refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
-              |min-w-0 flex-[3]|
-                 |text-foreground web:select-text text-base|
+             refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
+               |min-w-0 flex-[3]|
                   |text-foreground web:select-text text-base|
-              |min-w-24 flex-1|
-                refund-line-price-line-a||
-                 refund-line-price-line-a|text-foreground web:select-text text-base|
+                   |text-foreground web:select-text text-base|
+               |min-w-24 flex-1|
+                 refund-line-price-line-a||
                   refund-line-price-line-a|text-foreground web:select-text text-base|
-              |min-w-10 flex-1|
-                refund-remaining-line-a||
-                 refund-remaining-line-a|text-foreground web:select-text text-base|
+                   refund-line-price-line-a|text-foreground web:select-text text-base|
+               |min-w-10 flex-1|
+                 refund-remaining-line-a||
                   refund-remaining-line-a|text-foreground web:select-text text-base|
-              |min-w-28 flex-1|
-                refund-qty-line-a||
-                 refund-qty-line-a|flex-row items-center gap-2|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-                   |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-              |min-w-24 flex-1|
-                refund-line-amount-line-a||
-                 refund-line-amount-line-a|text-foreground web:select-text text-base|
+                   refund-remaining-line-a|text-foreground web:select-text text-base|
+               |min-w-28 flex-1|
+                 refund-qty-line-a|flex-row|
+                   ||false
+                    ||false
+                        count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                         count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                          count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                           count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                             count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+               |min-w-24 flex-1|
+                 refund-line-amount-line-a||
                   refund-line-amount-line-a|text-foreground web:select-text text-base|
-              |min-w-16 flex-1 items-start|
-                refund-restock-line-a||
-                 refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                   refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
+                   refund-line-amount-line-a|text-foreground web:select-text text-base|
+               |min-w-16 flex-1 items-start|
+                 refund-restock-line-a||
+                  refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                     refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                      refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                       |flex items-center justify-center text-current|
+                      refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                         |flex items-center justify-center text-current|
-                          |text-xs text-primary-foreground|
-                        min-target-band|absolute inset-0 items-center justify-center|
-            refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
-              |min-w-0 flex-[3]|
-                 |text-foreground web:select-text text-base|
+                         |flex items-center justify-center text-current|
+                           |text-xs text-primary-foreground|
+                         min-target-band|absolute inset-0 items-center justify-center|
+             refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
+               |min-w-0 flex-[3]|
                   |text-foreground web:select-text text-base|
-              |min-w-24 flex-1|
-                refund-line-price-line-b||
-                 refund-line-price-line-b|text-foreground web:select-text text-base|
+                   |text-foreground web:select-text text-base|
+               |min-w-24 flex-1|
+                 refund-line-price-line-b||
                   refund-line-price-line-b|text-foreground web:select-text text-base|
-              |min-w-10 flex-1|
-                refund-remaining-line-b||
-                 refund-remaining-line-b|text-foreground web:select-text text-base|
+                   refund-line-price-line-b|text-foreground web:select-text text-base|
+               |min-w-10 flex-1|
+                 refund-remaining-line-b||
                   refund-remaining-line-b|text-foreground web:select-text text-base|
-              |min-w-28 flex-1|
-                refund-qty-line-b||
-                 refund-qty-line-b|flex-row items-center gap-2|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-                   |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|
-                       |text-base font-semibold text-muted-foreground|
-              |min-w-24 flex-1|
-                refund-line-amount-line-b||
-                 refund-line-amount-line-b|text-foreground web:select-text text-base|
+                   refund-remaining-line-b|text-foreground web:select-text text-base|
+               |min-w-28 flex-1|
+                 refund-qty-line-b|flex-row|
+                   ||false
+                    ||false
+                        count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                         count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                          count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                           count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                             count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+               |min-w-24 flex-1|
+                 refund-line-amount-line-b||
                   refund-line-amount-line-b|text-foreground web:select-text text-base|
-              |min-w-16 flex-1 items-start|
-                refund-restock-line-b||
-                 refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
-                   refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
+                   refund-line-amount-line-b|text-foreground web:select-text text-base|
+               |min-w-16 flex-1 items-start|
+                 refund-restock-line-b||
+                  refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
                     refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
                      refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
-                       |flex items-center justify-center text-current|
-                        min-target-band|absolute inset-0 items-center justify-center|
+                      refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2|
+                        |flex items-center justify-center text-current|
+                         min-target-band|absolute inset-0 items-center justify-center|
            |gap-2|
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
@@ -782,7 +758,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
        refund-confirm-dialog||"
 `;
 
-exports[`renders the emptying refund and an over-cap refusal as on main 1`] = `"<div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€15.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">2</div><div tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" aria-disabled="true"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">8.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">1</div><div tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" aria-disabled="true"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">6.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value=""></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason">Damaged</textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Rounding</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-rounding">-€0.03</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€13.97</div></div></div></div><div dir="auto" class="css-text-146c3p1" data-testid="refund-invalid">You can refund at most €11.00.</div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button aria-disabled="true" disabled="" role="button" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Process Refund</div></button></div></div>"`;
+exports[`renders the emptying refund and an over-cap refusal as on main 1`] = `"<div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€15.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><button aria-label="Edit quantity of Shirt" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">2</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">8.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><button aria-label="Edit quantity of Mug" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">1</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">6.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value=""></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason">Damaged</textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Rounding</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-rounding">-€0.03</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€13.97</div></div></div></div><div dir="auto" class="css-text-146c3p1" data-testid="refund-invalid">You can refund at most €11.00.</div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button aria-disabled="true" disabled="" role="button" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Process Refund</div></button></div></div>"`;
 
 exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
 "  refund-form|flex-1 flex-col gap-4|
@@ -829,82 +805,76 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
              |min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
               |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
                |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
-            refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
-              |min-w-0 flex-[3]|
-                 |text-foreground web:select-text text-base|
+             refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
+               |min-w-0 flex-[3]|
                   |text-foreground web:select-text text-base|
-              |min-w-24 flex-1|
-                refund-line-price-line-a||
-                 refund-line-price-line-a|text-foreground web:select-text text-base|
+                   |text-foreground web:select-text text-base|
+               |min-w-24 flex-1|
+                 refund-line-price-line-a||
                   refund-line-price-line-a|text-foreground web:select-text text-base|
-              |min-w-10 flex-1|
-                refund-remaining-line-a||
-                 refund-remaining-line-a|text-foreground web:select-text text-base|
+                   refund-line-price-line-a|text-foreground web:select-text text-base|
+               |min-w-10 flex-1|
+                 refund-remaining-line-a||
                   refund-remaining-line-a|text-foreground web:select-text text-base|
-              |min-w-28 flex-1|
-                refund-qty-line-a||
-                 refund-qty-line-a|flex-row items-center gap-2|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-                   |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|
-                       |text-base font-semibold text-muted-foreground|
-              |min-w-24 flex-1|
-                refund-line-amount-line-a||
-                 refund-line-amount-line-a|text-foreground web:select-text text-base|
+                   refund-remaining-line-a|text-foreground web:select-text text-base|
+               |min-w-28 flex-1|
+                 refund-qty-line-a|flex-row|
+                   ||false
+                    ||false
+                        count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                         count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                          count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                           count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                             count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+               |min-w-24 flex-1|
+                 refund-line-amount-line-a||
                   refund-line-amount-line-a|text-foreground web:select-text text-base|
-              |min-w-16 flex-1 items-start|
-                refund-restock-line-a||
-                 refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                   refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
+                   refund-line-amount-line-a|text-foreground web:select-text text-base|
+               |min-w-16 flex-1 items-start|
+                 refund-restock-line-a||
+                  refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                     refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                      refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                       |flex items-center justify-center text-current|
+                      refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                         |flex items-center justify-center text-current|
-                          |text-xs text-primary-foreground|
-                        min-target-band|absolute inset-0 items-center justify-center|
-            refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
-              |min-w-0 flex-[3]|
-                 |text-foreground web:select-text text-base|
+                         |flex items-center justify-center text-current|
+                           |text-xs text-primary-foreground|
+                         min-target-band|absolute inset-0 items-center justify-center|
+             refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
+               |min-w-0 flex-[3]|
                   |text-foreground web:select-text text-base|
-              |min-w-24 flex-1|
-                refund-line-price-line-b||
-                 refund-line-price-line-b|text-foreground web:select-text text-base|
+                   |text-foreground web:select-text text-base|
+               |min-w-24 flex-1|
+                 refund-line-price-line-b||
                   refund-line-price-line-b|text-foreground web:select-text text-base|
-              |min-w-10 flex-1|
-                refund-remaining-line-b||
-                 refund-remaining-line-b|text-foreground web:select-text text-base|
+                   refund-line-price-line-b|text-foreground web:select-text text-base|
+               |min-w-10 flex-1|
+                 refund-remaining-line-b||
                   refund-remaining-line-b|text-foreground web:select-text text-base|
-              |min-w-28 flex-1|
-                refund-qty-line-b||
-                 refund-qty-line-b|flex-row items-center gap-2|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-                   |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|
-                       |text-base font-semibold text-muted-foreground|
-              |min-w-24 flex-1|
-                refund-line-amount-line-b||
-                 refund-line-amount-line-b|text-foreground web:select-text text-base|
+                   refund-remaining-line-b|text-foreground web:select-text text-base|
+               |min-w-28 flex-1|
+                 refund-qty-line-b|flex-row|
+                   ||false
+                    ||false
+                        count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                         count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                          count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                           count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                             count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+               |min-w-24 flex-1|
+                 refund-line-amount-line-b||
                   refund-line-amount-line-b|text-foreground web:select-text text-base|
-              |min-w-16 flex-1 items-start|
-                refund-restock-line-b||
-                 refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                   refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
+                   refund-line-amount-line-b|text-foreground web:select-text text-base|
+               |min-w-16 flex-1 items-start|
+                 refund-restock-line-b||
+                  refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                     refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                      refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                       |flex items-center justify-center text-current|
+                      refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                         |flex items-center justify-center text-current|
-                          |text-xs text-primary-foreground|
-                        min-target-band|absolute inset-0 items-center justify-center|
+                         |flex items-center justify-center text-current|
+                           |text-xs text-primary-foreground|
+                         min-target-band|absolute inset-0 items-center justify-center|
            |gap-2|
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
@@ -955,7 +925,7 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
        refund-confirm-dialog||"
 `;
 
-exports[`renders the untouched form as on main 1`] = `"<div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€18.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><div aria-disabled="true" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">0</div><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">0.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><div aria-disabled="true" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv"><div dir="auto" class="css-text-146c3p1">−</div></div><div dir="auto" class="css-text-146c3p1">0</div><div tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73"><div dir="auto" class="css-text-146c3p1">+</div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">0.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value=""></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason"></textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€0.00</div></div></div></div><div dir="auto" class="css-text-146c3p1" data-testid="refund-invalid">Choose something to refund.</div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button aria-disabled="true" disabled="" role="button" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Process Refund</div></button></div></div>"`;
+exports[`renders the untouched form as on main 1`] = `"<div class="css-view-g5y9jx" data-testid="refund-form"><div class="css-view-g5y9jx r-WebkitOverflowScrolling-150rngu r-flexDirection-eqz5dr r-flexGrow-16y2uox r-flexShrink-1wbh5a2 r-overflowX-11yh6sk r-overflowY-1rnoaur r-transform-agouwx"><div class="css-view-g5y9jx"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-order-total">€18.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Previously Refunded</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-previously-refunded">-€4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Product</div><div dir="auto" class="css-text-146c3p1">Price</div><div dir="auto" class="css-text-146c3p1">Qty</div><div class="css-view-g5y9jx" data-testid="refund-head-qty"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Qty</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund</div></div></div><div class="css-view-g5y9jx" data-testid="refund-head-amount"><div dir="auto" class="css-text-146c3p1" style="position: absolute; width: 1px; height: 1px; overflow-x: hidden; overflow-y: hidden;">Refund Amount</div><div aria-hidden="true" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Amount</div></div></div><div dir="auto" class="css-text-146c3p1">Restock</div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-a"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Shirt</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-a">4.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-a">2</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-a"><button aria-label="Edit quantity of Shirt" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">0</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-a">0.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Shirt" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-a"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx" data-testid="refund-line-line-b"><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1 r-WebkitBoxOrient-8akbws r-display-krxsd3 r-maxWidth-dnmrzs r-overflow-1qsk4np r-textOverflow-1udbk01" style="-webkit-line-clamp: 2;">Mug</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-price-line-b">6.00</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-remaining-line-b">1</div></div><div class="css-view-g5y9jx"><div class="css-view-g5y9jx" data-testid="refund-qty-line-b"><button aria-label="Edit quantity of Mug" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="count-popover-trigger" type="button"><div dir="auto" class="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a" data-testid="count-popover-trigger-value">0</div></button></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" data-testid="refund-line-amount-line-b">0.00</div></div><div class="css-view-g5y9jx"><div aria-checked="true" aria-label="Restock Mug" role="checkbox" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-restock-line-b"><div role="presentation" class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">✓</div></div><div class="css-view-g5y9jx" data-testid="min-target-band"><div class="css-view-g5y9jx" style="min-height: 44px; min-width: 44px;"></div></div></div></div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-adjustment-label">Adjustment</div><div class="css-view-g5y9jx"><input placeholder="0.00" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" rows="1" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Adjustment" aria-labelledby="refund-adjustment-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-adjustment" value=""></div><div dir="auto" class="css-text-146c3p1">A minus sign takes the amount off the refund.</div></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1" id="refund-reason-label">Reason</div><textarea placeholder="Reason for refund" maxlength="500" autocapitalize="sentences" autocomplete="on" autocorrect="on" dir="auto" spellcheck="true" virtualkeyboardpolicy="auto" aria-label="Reason" aria-labelledby="refund-reason-label" class="css-textinput-11aywtz r-placeholderTextColor-6taxm2" data-testid="refund-reason"></textarea></div><div class="css-view-g5y9jx"><div dir="auto" class="css-text-146c3p1">Refund Total</div><div dir="auto" class="css-text-146c3p1" data-testid="refund-total">€0.00</div></div></div></div><div dir="auto" class="css-text-146c3p1" data-testid="refund-invalid">Choose something to refund.</div><div class="css-view-g5y9jx"><button role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" data-testid="refund-cancel" type="button"><div dir="auto" class="css-text-146c3p1">Cancel</div></button><button aria-disabled="true" disabled="" role="button" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" data-testid="refund-submit" type="button"><div dir="auto" class="css-text-146c3p1">Process Refund</div></button></div></div>"`;
 
 exports[`renders the untouched form as on main 2`] = `
 "  refund-form|flex-1 flex-col gap-4|
@@ -1002,82 +972,76 @@ exports[`renders the untouched form as on main 2`] = `
              |min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
               |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
                |web:select-text min-w-16 flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground|
-            refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
-              |min-w-0 flex-[3]|
-                 |text-foreground web:select-text text-base|
+             refund-line-line-a|flex-row items-center gap-2 border-b border-border py-2|
+               |min-w-0 flex-[3]|
                   |text-foreground web:select-text text-base|
-              |min-w-24 flex-1|
-                refund-line-price-line-a||
-                 refund-line-price-line-a|text-foreground web:select-text text-base|
+                   |text-foreground web:select-text text-base|
+               |min-w-24 flex-1|
+                 refund-line-price-line-a||
                   refund-line-price-line-a|text-foreground web:select-text text-base|
-              |min-w-10 flex-1|
-                refund-remaining-line-a||
-                 refund-remaining-line-a|text-foreground web:select-text text-base|
+                   refund-line-price-line-a|text-foreground web:select-text text-base|
+               |min-w-10 flex-1|
+                 refund-remaining-line-a||
                   refund-remaining-line-a|text-foreground web:select-text text-base|
-              |min-w-28 flex-1|
-                refund-qty-line-a||
-                 refund-qty-line-a|flex-row items-center gap-2|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|
-                       |text-base font-semibold text-muted-foreground|
-                   |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-              |min-w-24 flex-1|
-                refund-line-amount-line-a||
-                 refund-line-amount-line-a|text-foreground web:select-text text-base|
+                   refund-remaining-line-a|text-foreground web:select-text text-base|
+               |min-w-28 flex-1|
+                 refund-qty-line-a|flex-row|
+                   ||false
+                    ||false
+                        count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                         count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                          count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                           count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                             count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+               |min-w-24 flex-1|
+                 refund-line-amount-line-a||
                   refund-line-amount-line-a|text-foreground web:select-text text-base|
-              |min-w-16 flex-1 items-start|
-                refund-restock-line-a||
-                 refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                   refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
+                   refund-line-amount-line-a|text-foreground web:select-text text-base|
+               |min-w-16 flex-1 items-start|
+                 refund-restock-line-a||
+                  refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                     refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                      refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                       |flex items-center justify-center text-current|
+                      refund-restock-line-a|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                         |flex items-center justify-center text-current|
-                          |text-xs text-primary-foreground|
-                        min-target-band|absolute inset-0 items-center justify-center|
-            refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
-              |min-w-0 flex-[3]|
-                 |text-foreground web:select-text text-base|
+                         |flex items-center justify-center text-current|
+                           |text-xs text-primary-foreground|
+                         min-target-band|absolute inset-0 items-center justify-center|
+             refund-line-line-b|flex-row items-center gap-2 border-b border-border py-2|
+               |min-w-0 flex-[3]|
                   |text-foreground web:select-text text-base|
-              |min-w-24 flex-1|
-                refund-line-price-line-b||
-                 refund-line-price-line-b|text-foreground web:select-text text-base|
+                   |text-foreground web:select-text text-base|
+               |min-w-24 flex-1|
+                 refund-line-price-line-b||
                   refund-line-price-line-b|text-foreground web:select-text text-base|
-              |min-w-10 flex-1|
-                refund-remaining-line-b||
-                 refund-remaining-line-b|text-foreground web:select-text text-base|
+                   refund-line-price-line-b|text-foreground web:select-text text-base|
+               |min-w-10 flex-1|
+                 refund-remaining-line-b||
                   refund-remaining-line-b|text-foreground web:select-text text-base|
-              |min-w-28 flex-1|
-                refund-qty-line-b||
-                 refund-qty-line-b|flex-row items-center gap-2|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|true
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted/50|
-                       |text-base font-semibold text-muted-foreground|
-                   |min-w-[2rem] text-center text-base font-semibold text-foreground|
-                   |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                    |h-8 w-8 items-center justify-center rounded-lg bg-muted|false
-                     |h-8 w-8 items-center justify-center rounded-lg bg-muted|
-                       |text-base font-semibold text-foreground|
-              |min-w-24 flex-1|
-                refund-line-amount-line-b||
-                 refund-line-amount-line-b|text-foreground web:select-text text-base|
+                   refund-remaining-line-b|text-foreground web:select-text text-base|
+               |min-w-28 flex-1|
+                 refund-qty-line-b|flex-row|
+                   ||false
+                    ||false
+                        count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|false
+                         count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                          count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                           count-popover-trigger|h-11 min-w-10 max-w-full items-start justify-center rounded-lg border border-border bg-card px-3 web:transition-colors web:hover:bg-accent active:bg-accent|
+                             count-popover-trigger-value|tabular-nums text-foreground font-semibold text-center text-base max-w-full|
+               |min-w-24 flex-1|
+                 refund-line-amount-line-b||
                   refund-line-amount-line-b|text-foreground web:select-text text-base|
-              |min-w-16 flex-1 items-start|
-                refund-restock-line-b||
-                 refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                   refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
+                   refund-line-amount-line-b|text-foreground web:select-text text-base|
+               |min-w-16 flex-1 items-start|
+                 refund-restock-line-b||
+                  refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                     refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                      refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
-                       |flex items-center justify-center text-current|
+                      refund-restock-line-b|h-4 w-4 shrink-0 rounded-sm border border-primary web:ring-offset-background web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary|
                         |flex items-center justify-center text-current|
-                          |text-xs text-primary-foreground|
-                        min-target-band|absolute inset-0 items-center justify-center|
+                         |flex items-center justify-center text-current|
+                           |text-xs text-primary-foreground|
+                         min-target-band|absolute inset-0 items-center justify-center|
            |gap-2|
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|

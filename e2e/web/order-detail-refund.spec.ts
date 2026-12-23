@@ -22,9 +22,12 @@ async function openRefund(page: Page) {
   await expect(page.getByTestId('refund-modal')).toBeVisible();
 }
 
-/** Steps the Dash Digital Watch line (id 901) to 1, leaving its restock at the form's default. */
+/** Steps the Dash Digital Watch line (id 901) to 1 in its keypad, leaving its restock at the form's default. */
 async function chooseWatch(page: Page) {
-  await page.getByTestId('refund-qty-901').getByText('+', { exact: true }).click();
+  await page.getByTestId('refund-qty-901').getByRole('button').click();
+  await page.getByTestId('count-popover-step-up').click();
+  await page.getByTestId('count-popover-done').click();
+  await expect(page.getByTestId('count-popover-overlay')).toHaveCount(0);
   await expect(page.getByTestId('refund-qty-901').getByText('1', { exact: true })).toBeVisible();
 }
 
@@ -76,6 +79,41 @@ async function openWideReady(page: Page) {
   await page.getByTestId('refund-reason').fill('Wrong size');
 }
 
+test('(Q) at 1280x800 and at 390x844 the quantity keypad opens above the modal, inside the window', async ({ page }) => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/pos/order-detail');
+    await openRefund(page);
+    // The Affirm Water Bottle line (id 902): two sold at 6.94 each.
+    await page.getByTestId('refund-qty-902').getByRole('button').click();
+    const panel = page.getByTestId('count-popover-panel');
+    const digit = page.getByTestId('count-popover-keypad-key-2');
+    // The panel is placed only once it has been measured, so both checks are retried.
+    await expect(async () => {
+      const frame = (await panel.boundingBox())!;
+      expect(frame.x).toBeGreaterThanOrEqual(0);
+      expect(frame.y).toBeGreaterThanOrEqual(0);
+      expect(frame.x + frame.width).toBeLessThanOrEqual(viewport.width);
+      expect(frame.y + frame.height).toBeLessThanOrEqual(viewport.height);
+      const onTop = await digit.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        return hit !== null && element.contains(hit);
+      });
+      expect(onTop, 'the digit is the topmost element at its own centre').toBe(true);
+    }).toPass({ timeout: 5000 });
+    // A raw mouse press lands on whatever is on top there, the modal included.
+    const key = (await digit.boundingBox())!;
+    await page.mouse.click(key.x + key.width / 2, key.y + key.height / 2);
+    await expect(page.getByTestId('count-popover-qty-value')).toHaveText('2');
+    await page.getByTestId('count-popover-done').click();
+    await expect(page.getByTestId('count-popover-overlay')).toHaveCount(0);
+    await expect(page.getByTestId('refund-modal')).toBeVisible();
+    await expect(page.getByTestId('refund-qty-902').getByText('2', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('refund-line-amount-902')).toHaveText('13.88');
+  }
+});
+
 test('(E1) at 1280x800 and at 390x844 the confirmation covers the form', async ({ page }) => {
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
@@ -83,12 +121,12 @@ test('(E1) at 1280x800 and at 390x844 the confirmation covers the form', async (
     await openRefund(page);
     await chooseWatch(page);
     await page.getByTestId('refund-reason').fill('Wrong size');
-    const stepper = page.getByTestId('refund-qty-901');
-    const plus = stepper.getByText('+', { exact: true });
-    await plus.scrollIntoViewIfNeeded();
+    const quantity = page.getByTestId('refund-qty-901');
+    const box = quantity.getByRole('button');
+    await box.scrollIntoViewIfNeeded();
     await page.getByTestId('refund-submit').click();
     await expect(page.getByTestId('refund-confirm-dialog')).toBeVisible();
-    const covered = await plus.evaluate((element) => {
+    const covered = await box.evaluate((element) => {
       const { x, y, width, height } = element.getBoundingClientRect();
       const hit = document.elementFromPoint(x + width / 2, y + height / 2);
       return hit !== null && !hit.closest('[data-testid="refund-form"]');
@@ -96,7 +134,7 @@ test('(E1) at 1280x800 and at 390x844 the confirmation covers the form', async (
     expect(covered).toBe(true);
     await page.getByTestId('refund-confirm-cancel').click();
     await expect(page.getByTestId('refund-confirm')).toHaveCount(0);
-    await expect(stepper.getByText('1', { exact: true })).toBeVisible();
+    await expect(quantity.getByText('1', { exact: true })).toBeVisible();
     await expect(page.getByTestId('refund-reason')).toHaveValue('Wrong size');
   }
 });

@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm } from '../order/refund-form';
+import { plus } from './refund-quantity';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
@@ -24,7 +25,6 @@ const fixture = {
   refunds: [{ lines: [{ orderLineId: 'line-a', quantity: 1 }] }],
   currency: 'EUR', orderReference: '1042', orderTotalMinor: 1800, refundedMinor: 400,
 };
-const plus = (id: string) => fireEvent.click(within(screen.getByTestId(`refund-qty-${id}`)).getByText('+'));
 
 afterEach(() => cleanup());
 

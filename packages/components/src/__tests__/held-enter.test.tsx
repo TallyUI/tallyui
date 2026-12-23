@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
@@ -6,6 +6,7 @@ import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { RefundForm } from '../order/refund-form';
 import { MovementSheet } from '../register/movement-sheet';
 import { OpenRegisterCard } from '../register/open-register-card';
+import { quantityBox } from './refund-quantity';
 import { createRegisterDb, RegisterHarness, seedHeldCash, seedSession, type RegisterDb } from './register-harness';
 
 let now = 0;
@@ -93,7 +94,9 @@ describe('confirming a refund', () => {
         refunds={[]} currency="EUR" orderReference="1042" orderTotalMinor={600} refundedMinor={0}
         onConfirm={onConfirm} onCancel={vi.fn()} />
     );
-    expect(press(within(screen.getByTestId('refund-qty-line-b')).getByText('+'), 'Enter')).toBe(true);
+    expect(press(quantityBox('line-b'), 'Enter')).toBe(true);
+    expect(press(screen.getByTestId('count-popover-step-up'), 'Enter')).toBe(true);
+    expect(press(screen.getByTestId('count-popover-done'), 'Enter')).toBe(true);
     fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
     expect(press(screen.getByTestId('refund-submit'), 'Enter')).toBe(true);
     now = 500;

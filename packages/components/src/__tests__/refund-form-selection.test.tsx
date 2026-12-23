@@ -1,7 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { refundSelectionKey, type RefundSelection } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
 import { RefundForm } from '../order/refund-form';
+import { plus } from './refund-quantity';
 
 const fixture = {
   lines: [
@@ -11,12 +13,12 @@ const fixture = {
   refunds: [{ lines: [{ orderLineId: 'line-a', quantity: 1 }] }],
   currency: 'EUR', orderReference: '1042', orderTotalMinor: 1800, refundedMinor: 400,
 };
-const plus = (id: string) => fireEvent.click(within(screen.getByTestId(`refund-qty-${id}`)).getByText('+'));
 const empty: Omit<RefundSelection, 'selectionKey'> = {
   lines: [], shippingMinor: 0, adjustmentMinor: 0, cashRoundingMinor: 0, destination: 'cash',
 };
 const shirt = { orderLineId: 'line-a', quantity: 1, restock: true };
 
+beforeEach(() => { render(<PortalHost />); });
 afterEach(() => cleanup());
 
 it('reports the empty selection once on mount', () => {

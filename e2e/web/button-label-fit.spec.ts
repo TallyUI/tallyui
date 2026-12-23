@@ -18,7 +18,10 @@ async function openRefund(page: Page) {
   await expect(page.getByTestId('order-detail-page')).toBeVisible();
   await page.getByTestId('order-detail-refund').click();
   await expect(page.getByTestId('refund-modal')).toBeVisible();
-  await page.getByTestId('refund-qty-901').getByText('+', { exact: true }).click();
+  await page.getByTestId('refund-qty-901').getByRole('button').click();
+  await page.getByTestId('count-popover-step-up').click();
+  await page.getByTestId('count-popover-done').click();
+  await expect(page.getByTestId('count-popover-overlay')).toHaveCount(0);
 }
 
 async function settled(locator: Locator) {

@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { Fragment, useEffect, useRef, useState, type JSX } from 'react';
 import { Keyboard, Pressable, ScrollView, View } from 'react-native';
 import { roundRatio, useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
 import { priceRefund, refundableLines, refundSelectionKey, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine, type RefundQuote, type RefundSelection, type UnroundedRefundBasis } from '@tallyui/pos';
 import { useT } from '../i18n';
-import { QuantityStepper } from '../input/quantity-stepper';
 import { monotonicNow } from '../lib/clock';
 import { errorText } from '../lib/error-text';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { moneyInputText } from '../lib/money-input';
 import { useIsPhone } from '../lib/use-is-phone';
 import { parsePrice } from '../sale/price-form';
+import { QuantityKeypad } from '../sale/quantity-keypad';
 import { saleErrorText } from '../sale/sale-error-text';
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -149,6 +149,8 @@ export function RefundForm({
   const format = useMoneyFormat();
   const lineTotalsShrinkOnReturn = useOptionalConnector()?.lineTotalsShrinkOnReturn === true;
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  // The lines whose last typed quantity was refused as above what is left; the message reads the current limit.
+  const [overLimit, setOverLimit] = useState<Record<string, boolean>>({});
   const [restock, setRestock] = useState<Record<string, boolean>>({});
   const [shippingText, setShippingText] = useState('');
   const [adjustmentText, setAdjustmentText] = useState('');
@@ -310,9 +312,20 @@ export function RefundForm({
           const muted = stacked ? 'text-muted-foreground' : undefined;
           const price = <Text testID={`refund-line-price-${id}`} className={muted}>{plain(unitMinor)}</Text>;
           const remaining = <Text testID={`refund-remaining-${id}`} className={muted}>{refundableQuantity}</Text>;
-          const stepper = <QuantityStepper testID={`refund-qty-${id}`} min={0} max={refundableQuantity}
-            quantity={Math.min(quantities[id] ?? 0, refundableQuantity)}
-            onChangeQuantity={(quantity) => setQuantities((current) => ({ ...current, [id]: quantity }))} />;
+          const limitText = t('refund_form.qty_max', { left: refundableQuantity });
+          // The row keeps the box at its own width. The keypad knows no maximum: this commit is the limit.
+          const quantityBox = <View testID={`refund-qty-${id}`} className="flex-row">
+            <QuantityKeypad name={name} value={Math.min(quantities[id] ?? 0, refundableQuantity)} disabled={refundableQuantity === 0}
+              onCommit={(next) => {
+                if (next > refundableQuantity) return limitText;
+                setQuantities((current) => ({ ...current, [id]: next }));
+                setOverLimit((current) => ({ ...current, [id]: false }));
+                return null;
+              }}
+              onRefused={() => setOverLimit((current) => ({ ...current, [id]: true }))} />
+          </View>;
+          const limitMessage = overLimit[id]
+            ? <Text role="alert" testID={`refund-qty-error-${id}`} className="text-destructive">{limitText}</Text> : null;
           const amount = <Text testID={`refund-line-amount-${id}`} className={estimate ? 'text-muted-foreground' : undefined}>
             {plain(ready !== undefined ? (quoteLine ? quoteLine.netMinor + quoteLine.taxMinor : 0)
               : priced.priced.find((line) => line.orderLineId === id)?.totalMinor ?? 0)}
@@ -332,21 +345,25 @@ export function RefundForm({
                 {price}<Text className={muted}>×</Text>{remaining}
               </View>
               <Text style={HIDDEN_LABEL}>{t('refund_form.refund_qty')}</Text>
-              {stepper}
+              {quantityBox}
               <View className="ml-auto min-w-20 items-end">
                 <Text style={HIDDEN_LABEL}>{t('refund_form.refund_amount')}</Text>
                 {amount}
               </View>
             </View>
+            {limitMessage}
           </View>;
-          return <View key={id} testID={`refund-line-${id}`} className="flex-row items-center gap-2 border-b border-border py-2">
-            <View className={LINE_COLUMNS.product}><Text numberOfLines={2}>{name}</Text></View>
-            <View className={LINE_COLUMNS.price}>{price}</View>
-            <View className={LINE_COLUMNS.qty}>{remaining}</View>
-            <View className={LINE_COLUMNS.refundQty}>{stepper}</View>
-            <View className={LINE_COLUMNS.refundAmount}>{amount}</View>
-            <View className={`${LINE_COLUMNS.restock} items-start`}>{checkbox}</View>
-          </View>;
+          return <Fragment key={id}>
+            <View testID={`refund-line-${id}`} className="flex-row items-center gap-2 border-b border-border py-2">
+              <View className={LINE_COLUMNS.product}><Text numberOfLines={2}>{name}</Text></View>
+              <View className={LINE_COLUMNS.price}>{price}</View>
+              <View className={LINE_COLUMNS.qty}>{remaining}</View>
+              <View className={LINE_COLUMNS.refundQty}>{quantityBox}</View>
+              <View className={LINE_COLUMNS.refundAmount}>{amount}</View>
+              <View className={`${LINE_COLUMNS.restock} items-start`}>{checkbox}</View>
+            </View>
+            {limitMessage}
+          </Fragment>;
         })}
         {refundableShippingMinor > 0 && <View className="gap-2">
           <Label nativeID="refund-shipping-label" className="text-muted-foreground">{t('common.shipping')}</Label>

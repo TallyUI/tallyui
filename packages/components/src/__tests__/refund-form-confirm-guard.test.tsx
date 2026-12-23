@@ -6,6 +6,7 @@ import { formatMoney } from '@tallyui/core';
 import type { RefundQuote, RefundSelection } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm } from '../order/refund-form';
+import { plus } from './refund-quantity';
 
 const innerHeight = window.innerHeight;
 function setInnerHeight(value: number) {
@@ -40,7 +41,6 @@ const fixture = {
   refunds: [{ lines: [{ orderLineId: 'line-a', quantity: 1 }] }],
   currency: 'EUR', orderReference: '1042', orderTotalMinor: 1800, refundedMinor: 400,
 };
-const plus = (id: string) => fireEvent.click(within(screen.getByTestId(`refund-qty-${id}`)).getByText('+'));
 
 function fillForm() {
   plus('line-b');
