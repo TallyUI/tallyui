@@ -1,5 +1,18 @@
 # @tallyui/primitives
 
+## 6.53.0
+
+### Minor Changes
+
+- 83cb902: Clearing a Combobox or Select, including a product or order filter, now leaves no row marked as selected. Select shows its placeholder again when cleared.
+
+  If you pass `value={undefined}` without a `defaultValue` and do not store the pick, the control now stays empty, so leave out `value` to let it keep its own selection.
+
+### Patch Changes
+
+- e78a3ad: Dropdown menus now use the trigger's accessible name unless you provide a label or label reference on `DropdownMenu.Content`.
+- 66c2fff: A sub menu in a dropdown or context menu takes its accessible name from the row that opens it.
+
 ## 6.52.0
 
 ## 6.51.0
