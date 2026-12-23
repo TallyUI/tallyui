@@ -7124,6 +7124,9 @@ interface OrderCreatePayload {
         A payment added after the reopen comes off first (`overpaidNewPayment`).
       - **A closed session** keeps the Q8 refusal. `overpaidSessionClosed` names the amount and says that the closed Z
         already holds the payment.
+      - **No session.** A payment that no register session took needs none: the sale finishes, and the discard and the
+        reader payment's cancel and release work, with no session open or another one open. A payment of a session is
+        given back in that session only, while it is open. An `unknown_variant` sale still needs its session.
       - **The discard** is offered only when the sale can't be finished. For these two codes it may record a captured
         reader payment, or a method the till can't refund, once as "Refund owed". The dialog names the method and the
         amount. This widens D1 and D3 of 2026-12-06 for these two codes only.
