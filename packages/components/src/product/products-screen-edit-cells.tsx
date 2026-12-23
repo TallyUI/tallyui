@@ -102,8 +102,10 @@ function useCellTyping(cell: ProductEditCell | null, commitQueued: boolean, setC
     type() {
       const draft = state.current;
       const allowed = phase === 'open' || phase === 'reading' || (phase === 'saving' && draft.focused && !draft.sent);
-      if (allowed && !draft.closed) { draft.unsent = true; draft.dropped = false; setCommitQueued(false); }
-      return allowed && !draft.closed;
+      if (allowed && !draft.closed) { draft.unsent = true; draft.dropped = false; setCommitQueued(false); return true; }
+      // The cashier has typed keys the cell does not hold, so the next ones would complete another number.
+      if (draft.focused) draft.closed = true;
+      return false;
     },
   };
 }

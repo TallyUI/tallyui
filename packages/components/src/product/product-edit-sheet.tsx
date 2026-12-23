@@ -98,15 +98,22 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
   const live = phase === 'open' || phase === 'saving';
   const name = traits.getName(doc);
 
-  // Open once per opening or target change, never on a re-render: `edit` is a new object whenever any cell changes.
+  // Open once per opening, target change or ended session, never on a re-render: `edit` is a new object whenever any cell changes.
   const latest = useRef({ edit, target });
   useEffect(() => { latest.current = { edit, target }; });
   const productId = target?.productId;
   const variantId = target?.variantId;
+  // Idle without a notice, on a target that was not: the controller's session changed, and its cells went with it.
+  // Kept as state, not in an effect: showing a hidden sheet runs effects again with nothing changed.
+  const blank = phase === 'idle' && !notice;
+  const [seen, setSeen] = useState({ productId, variantId, blank, session: 0 });
+  const sameTarget = seen.productId === productId && seen.variantId === variantId;
+  const sessionEnded = sameTarget && blank && !seen.blank;
+  if (!sameTarget || seen.blank !== blank) setSeen({ productId, variantId, blank, session: seen.session + (sessionEnded ? 1 : 0) });
   useEffect(() => {
     const { edit: controller, target: current } = latest.current;
     if (open && current) controller.open(current, 'name');
-  }, [open, productId, variantId]);
+  }, [open, productId, variantId, seen.session]);
 
   const nameRow = useRowState(snapshot?.name?.value ?? '', sameText, followClean(unchangedTrimmed));
   const skuRow = useRowState(snapshot?.sku?.value ?? '', sameText, followClean(sameText));
@@ -119,6 +126,12 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
   if (add.sent !== null && Object.hasOwn(metaValues, add.sent)) setAdd({ key: '', value: '', sent: null });
   const [confirming, setConfirming] = useState(false);
   const [hiddenOpen, setHiddenOpen] = useState(false);
+  if (sessionEnded) {
+    const drop = <T,>([, setState]: RowHandle<T>) => setState((current) => ({ ...current, draft: current.base, error: undefined }));
+    drop(nameRow); drop(skuRow); drop(statusRow); drop(categoriesRow); drop(metaRow);
+    setAdd({ key: '', value: '', sent: null });
+    setConfirming(false);
+  }
 
   const id = (part: string) => `${testID}-${part}`;
   const commit = (field: ProductEditField, to: Parameters<ProductEditController['commit']>[2]) => { if (target) edit.commit(target, field, to); };
@@ -200,11 +213,12 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
     </>);
   }
   row('basePrice', t('common.regular_price'),
-    <EditablePriceCell doc={doc} field="basePrice" edit={edit} traits={traits} context={context} currencySymbol={currencySymbol} />
+    // A new cell per session: a focused one would take the rest of a number during the new read.
+    <EditablePriceCell key={seen.session} doc={doc} field="basePrice" edit={edit} traits={traits} context={context} currencySymbol={currencySymbol} />
   );
   if (traits.salePrices !== false) {
     row('salePrice', t('product_edit.sale_price'),
-      <EditablePriceCell doc={doc} field="salePrice" edit={edit} traits={traits} context={context} currencySymbol={currencySymbol} />
+      <EditablePriceCell key={seen.session} doc={doc} field="salePrice" edit={edit} traits={traits} context={context} currencySymbol={currencySymbol} />
     );
   }
   const [sku] = skuRow;
@@ -220,7 +234,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
     <Text testID={id('readonly-barcode')} className="text-sm text-foreground">{traits.getBarcode(doc) || '—'}</Text>
   );
   row('stock', t('common.stock'),
-    <EditableStockCell doc={doc} edit={edit} traits={traits} />
+    <EditableStockCell key={seen.session} doc={doc} edit={edit} traits={traits} />
   );
   const notTaxable = traits.getTaxStatus?.(doc, target?.variantId) === 'none';
   let taxClass: string | undefined | null;
