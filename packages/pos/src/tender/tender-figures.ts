@@ -62,8 +62,8 @@ export function tenderFigures(facts: TenderFacts) {
     balanceMinor,
     dueMinor: roundedDueMinor,
   }) ? roundedDueMinor - balanceMinor : 0;
-  // A share names no notes, so one that settles gives no change.
-  const entryMinor = percent && roundingMinor !== 0 ? roundedDueMinor : enteredMinor;
+  // A share, percent or planned, names no notes, so one that settles gives no change.
+  const entryMinor = (percent || !state.entryDirty) && roundingMinor !== 0 ? roundedDueMinor : enteredMinor;
   const enteredLegMinor = legOf(entryMinor);
   const entryAppliedMinor = roundingMinor !== 0 ? roundedDueMinor : enteredLegMinor;
   const givesChange = method?.capabilities.change ?? false;
@@ -91,9 +91,9 @@ export function tenderFigures(facts: TenderFacts) {
     /** `roundedDueMinor - balanceMinor` when the entry settles at the rounded due, else 0. */
     roundingMinor,
     percentMinor,
-    /** The entry as the cashier sees it: the percent share (the rounded due when it settles there) or the (rounded) prefill. */
+    /** The entry as the cashier sees it: the percent or planned share (the rounded due when it settles there) or the (rounded) prefill. */
     entryMinor,
-    /** The leg the entry makes before rounding (the commit's `amountMinor`); a percent share that settles is already the rounded due. */
+    /** The leg the entry makes before rounding (the commit's `amountMinor`); a share that settles is already the rounded due. */
     enteredLegMinor,
     /** That leg after cash rounding: what the entry applies to the order. */
     entryAppliedMinor,

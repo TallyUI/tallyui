@@ -49,7 +49,7 @@ describe('Tender', () => {
     expect(text(`tender-leg-${leg(2)}-status`)).toBe('Authorized');
     expect(within(screen.getByTestId(`tender-leg-${leg(1)}`)).getByText('Next')).toBeTruthy();
     expect(within(screen.getByTestId(`tender-leg-${leg(2)}`)).queryByText('Next')).toBeNull();
-    expect(text('tender-headline')).toBe(`RemainingSplit${money(1000)} of ${money(5000)} paid`);
+    expect(text('tender-headline')).toBe(`Remaining ${money(4000)}Split${money(1000)} of ${money(5000)} paid`);
     expect(disabled('tender-complete')).toBe(true);
   });
 

@@ -6,6 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { firstValueFrom } from 'rxjs';
 import { uuidv7 } from '../pos-order';
 import { registerCommandCollection, type RegisterCommand } from '../register/register-commands';
+import { registerSessionCreator } from '../register/schemas';
 import { createRegisterOutbox, type RegisterOutbox, type RegisterOutboxOptions } from './register-outbox';
 
 const epoch = Date.parse('2026-12-21T10:00:00.000Z');
@@ -121,6 +122,21 @@ it.each(['flush then stop', 'stop then flush', 'stop then start then stop'])('Re
 it('Register finishing F6 inserting during the last count respects the retry timer', async () => {
   await holdFinalCount();
   await collection.insert(command(2));
+  release();
+  await vi.advanceTimersByTimeAsync(999);
+  expect(send).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+it('Register finishing F8 a session abandoned during the last count respects the retry timer', async () => {
+  const { register_sessions: sessions } = await db.addCollections({ register_sessions: registerSessionCreator() });
+  const session = await sessions.insert({ id: 's1', register_id: 'a', status: 'conflict',
+    opened_at_gmt: new Date(epoch).toISOString(), counted_float_minor: 0 });
+  outbox.stop();
+  outbox = createRegisterOutbox({ collection, sessions, transport: { send }, deviceId: 'till', random: () => 0.5 });
+  await holdFinalCount();
+  await session.incrementalPatch({ status: 'abandoned' });
   release();
   await vi.advanceTimersByTimeAsync(999);
   expect(send).toHaveBeenCalledTimes(1);

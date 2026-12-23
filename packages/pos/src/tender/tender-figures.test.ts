@@ -90,6 +90,17 @@ describe('tenderFigures', () => {
       { percentMinor: null, entryMinor: 101, entryChangeMinor: 1, entryAppliedMinor: 100 },
     ],
     [
+      'an untouched planned share that settles rounded cash is the rounded due, with no change',
+      facts({ balanceMinor: 102, method: roundedCash },
+        { entryMinor: 101, plan: { kind: 'fixed', firstMinor: 101, title: null, thenWays: 2, from: 0 } }),
+      { thisPaymentMinor: 101, entryMinor: 100, shownMinor: 100, entryChangeMinor: 0, enteredLegMinor: 100, entryAppliedMinor: 100, roundingMinor: -2 },
+    ],
+    [
+      'an untouched planned share below the rounded due stays the share',
+      facts({ balanceMinor: 102, method: roundedCash }, { entryMinor: 51, plan: { kind: 'even', ways: 2, from: 0 } }),
+      { entryMinor: 51, entryChangeMinor: 0, entryAppliedMinor: 51, roundingMinor: 0 },
+    ],
+    [
       'an even plan',
       facts({ balanceMinor: 900 }, { plan: { kind: 'even', ways: 3, from: 0 } }),
       { n: 1, ways: 3, toCome: 2, thisPaymentMinor: 300 },

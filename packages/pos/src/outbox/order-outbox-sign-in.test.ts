@@ -404,6 +404,19 @@ it('Pushed sign-in D1 settling the last ordinary sale clears the prompt in that 
   expect((await state()).authRequired).toBe(false);
 });
 
+it('Pushed sign-in D5 the prompt stays up when the outbox is stopped before the run that proved the login ends', async () => {
+  const pushed: string[] = [];
+  const { prompt, state, send, settlePushed } = setup(pushed);
+  await collection.insert(a);
+  send.mockResolvedValue({ kind: 'unauthorized' });
+  await prompt(true);
+  pushed.push(a.id);
+  settlePushed.mockImplementationOnce(async () => { outbox.stop(); return applied; });
+  await outbox.flush();
+  expect((await stored(a)).syncStatus).toBe('applied');
+  expect((await state()).authRequired).toBe(true);
+});
+
 it('Pushed sign-in D2 a new ordinary sale needs three more unauthorized answers to prompt', async () => {
   const { prompt, batches } = await settleLastSale();
   await collection.insert(b);
