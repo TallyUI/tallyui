@@ -402,7 +402,6 @@ it.each([
   ['F16 wrong destination', [{ ...ours, meta_data: [key, { ...destinationMeta, value: 'cash' }] }], paid],
   ['F17 two refunds with our key', [ours, { ...ours, id: 91 }], paid],
   ['F17 two keys on our refund', [{ ...ours, meta_data: [...ours.meta_data, key] }], paid],
-  ['F19 same amount with another key', [{ ...same, meta_data: [{ ...key, value: 'other' }, destinationMeta, gateway] }], paid],
   ['F22 refund missing from order', [ours], { ...paid, refunds: [] }],
   ['F23 damaged payment record', [ours], { meta_data: ledger([credited(payment), null]) }],
   ['F25 missing metadata', [{ ...refund, meta_data: undefined }], {}],
@@ -411,6 +410,33 @@ it.each([
   ['F26 entry on a payment outside the wire', [ours], { meta_data: ledger([credited({ ...payment, id: 'p2' })]) }],
 ] as const)('%s', async (_title, rows, order) => {
   expect((await read(early, { rows: [...rows], order })).result).toEqual(unknown);
+});
+
+// A refund of the same amount that the till did not know, with one key entry per value.
+const keyed = (...values: unknown[]) => ({ ...same, meta_data: [...values.map(value => ({ ...key, value })), destinationMeta, gateway] });
+const other = keyed('other'), other91 = { ...other, id: 91 }, bare91 = { ...keyed(), id: 91 };
+const because = (reason: string) => ({ kind: 'unknown', reason });
+const found = { kind: 'found', refund: cardResult };
+const throughStripe: Options = { payments: [stripe], order: { meta_data: ledger([credited(stripe)]) } };
+it.each<[string, typeof early, Options['rows'], Options, unknown]>([
+  ['K1 another key', early, [other], {}, absent],
+  ['K2 another key, late', late, [other], {}, released],
+  ['K3 no key', early, [keyed()], {}, because('possible_match')],
+  ['K4 an empty key', early, [keyed('')], {}, because('possible_match')],
+  ['K5 a blank key', early, [keyed('  ')], {}, because('possible_match')],
+  ['K6 a null key', early, [keyed(null)], {}, because('possible_match')],
+  ['K6 a number as the key', early, [keyed(7)], {}, because('possible_match')],
+  ['K7 two other keys', early, [keyed('other', 'another')], {}, because('refund_key')],
+  ['K8 another key, then no key', early, [other, bare91], {}, because('possible_match')],
+  ['K8 no key, then another key', early, [bare91, other], {}, because('possible_match')],
+  ['K9 another key through a provider', early, [other], throughStripe, because('gateway')],
+  ['K9 another key through a provider, late', late, [other], throughStripe, because('gateway')],
+  ['K10 another key, still pending', early, [other], { order: withRefunds([{ ...full, status: 'pending' }]) }, because('pending_refund')],
+  ['K11 another key, then ours', early, [other91, ours], {}, found],
+  ['K11 ours, then another key', early, [ours, other91], {}, found],
+  ['K12 another key, missing from the order', early, [other], { order: { ...paid, refunds: [] } }, because('refund_ids')],
+])('%s', async (_title, at, rows, options, expected) => {
+  expect((await read(at, { order: paid, ...options, rows })).result).toEqual(expected);
 });
 
 it('F18 another refund for the same amount', async () => {
