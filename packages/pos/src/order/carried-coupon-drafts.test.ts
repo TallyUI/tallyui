@@ -5,6 +5,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { finalizeOrder } from '../pos-order/finalize';
 import { capturedMinor } from '../tender/payment-legs';
+import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import type { TaxContext, WooRate } from '../tax/types';
 import { couponPricingBasis, createOrderBuilder } from './order-builder';
 import { orderDraftSchema, restoreOrderDraft, writeOrderDraft } from './order-drafts';
@@ -196,5 +197,35 @@ describe('carried coupon drafts with a named tax class (#3184)', () => {
     expect(builder.getSnapshot().couponPricesStale).toBeUndefined();
     builder.updateQuantity(builder.getSnapshot().lineItems[0].id, 2);
     expect(builder.getSnapshot().couponPricesStale).toBe(true);
+  });
+
+  // Another rounding strategy can move the total, so a class line parked under it is refused as before #3184.
+  const compound: TaxContext = { ...woo(), getTaxRates: (taxClass) => taxClass === 'standard' ? [1, 2].map((id) => (
+    { id, code: `rate-${id}`, label: `Rate ${id}`, rate: '10.0000', priority: id, compound: id === 2, shipping: true } satisfies WooRate)) : [] };
+
+  it('B14: a part-paid class line parked under woo and resumed per order moves its total and is stale', () => {
+    const saved = parked(compound, 'part');
+    const restored = restore(saved, net(190000, { rounding: DEFAULT_TAX_ROUNDING })).getSnapshot();
+    expect([saved.totalMinor, restored.totalMinor]).toEqual([1539, 1530]); // the parked rates no longer compound
+    expect(restored.couponPricesStale).toBe(true);
+  });
+
+  it('B15: a part-paid class line parked per order and resumed per line items moves its total and is stale', () => {
+    const saved = parked(net(190000, { rounding: DEFAULT_TAX_ROUNDING }), 'part', { unitPrice: { amount: 1003, currency } });
+    const restored = restore(saved, net(190000, { rounding: { granularity: 'per_line_items', mode: 'half_away_from_zero' } })).getSnapshot();
+    expect([saved.totalMinor, restored.totalMinor]).toEqual([1556, 1557]);
+    expect(restored.couponPricesStale).toBe(true);
+  });
+
+  it('B16: a part-paid class line parked with no strategy and resumed under the default one is not stale', () => {
+    const saved = parked(net(), 'part');
+    expect(saved.taxRounding).toBeUndefined();
+    expectSame(restore(saved, net(190000, { rounding: DEFAULT_TAX_ROUNDING })).getSnapshot(), saved);
+  });
+
+  it('B17: a part-paid class line resumed per order in the other rounding mode is stale', () => {
+    const saved = parked(net(190000, { rounding: DEFAULT_TAX_ROUNDING }), 'part');
+    const restored = restore(saved, net(190000, { rounding: { granularity: 'per_order', mode: 'half_up' } })).getSnapshot();
+    expect(restored.couponPricesStale).toBe(true);
   });
 });

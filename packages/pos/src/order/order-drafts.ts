@@ -1,5 +1,6 @@
 import { distinctUntilChanged, map, type Observable } from 'rxjs';
 import type { RxCollection, RxJsonSchema } from 'rxdb';
+import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
@@ -364,9 +365,11 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
   if (saved.coupons?.some((c) => c.carried) && !saved.coupons.every((c) => c.carried)) throw new Error('restoreOrderDraft: a draft cannot mix carried and redeemable coupons');
   if (saved.coupons?.length && saved.coupons.every((coupon) => coupon.carried)) {
     // A line on its parked rates is rebuilt without its class or a mapped rate code: that is the restore's doing, not a
-    // change to the sale, so the basis reads those two fields from the rebuilt line (#3184).
+    // change to the sale, so the basis reads those two fields from the rebuilt line (#3184). Not under another rounding
+    // strategy than the parked one: that can move the total, so such a sale is still refused.
+    const sameRounding = JSON.stringify(saved.taxRounding ?? DEFAULT_TAX_ROUNDING) === JSON.stringify(taxContext.rounding ?? DEFAULT_TAX_ROUNDING);
     const rebuilt = new Map(builder.getSnapshot().lineItems.map((li) => [li.id, li]));
-    const basis = couponPricingBasis({ ...saved, lineItems: saved.lineItems.map((li) => onParkedRates(li)
+    const basis = couponPricingBasis({ ...saved, lineItems: saved.lineItems.map((li) => sameRounding && onParkedRates(li)
       ? { ...li, taxClass: rebuilt.get(li.id)!.taxClass, taxLines: rebuilt.get(li.id)!.taxLines } : li) });
     builder.setCoupons(saved.coupons.map((c) => c.code), { kind: 'store-priced', carried: true,
       priced: new Map(saved.coupons.map((c) => [c.code, { couponId: c.couponId,
