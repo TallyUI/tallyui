@@ -1,4 +1,4 @@
-import { useRef, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { View } from 'react-native';
 import type { EscPosCodePageName, PrinterProfile } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -66,6 +66,9 @@ export interface PrinterFormProps {
   printer?: PrinterProfile;
   /** Returns an inline refusal, or null once saved. A promise disables Save while pending. */
   onSave: (draft: PrinterFormDraft) => string | null | Promise<string | null>;
+  /** With printer, saves edits one at a time. A refusal shows the returned text and a rejection
+   * shows "Not saved". Close waits for pending writes before calling onCancel. */
+  onAutosave?: (draft: PrinterFormDraft) => string | null | Promise<string | null>;
   onCancel: () => void;
   /** Given, a Test Print button passes the current draft. */
   onTest?: (draft: PrinterFormDraft) => void;
@@ -88,8 +91,13 @@ export interface PrinterFormProps {
   className?: string;
 }
 
-export function PrinterForm({
-  printer, onSave, onCancel, onTest, testLoading = false, onOpenDrawer, drawerLoading = false,
+export function PrinterForm(props: PrinterFormProps): JSX.Element {
+  // One printer's edits must never be saved under another.
+  return <PrinterFormFields key={props.printer ? `printer:${props.printer.id}` : 'new'} {...props} />;
+}
+
+function PrinterFormFields({
+  printer, onSave, onAutosave, onCancel, onTest, testLoading = false, onOpenDrawer, drawerLoading = false,
   connections = DEFAULT_CONNECTIONS, onDiscover, webEndpoint, layout = 'inline', className,
 }: PrinterFormProps): JSX.Element {
   const t = useT();
@@ -114,6 +122,12 @@ export function PrinterForm({
   const [isDefault, setIsDefault] = useState(printer?.isDefault ?? false);
   const [error, setError] = useState<FormError | null>(null);
   const [saving, setSaving] = useState(false);
+  const [refusal, setRefusal] = useState<FormError | null>(null);
+  const autosave = printer && onAutosave;
+  const message = error ?? (autosave ? refusal : null);
+  const mounted = useRef(true);
+  const writes = useRef<Promise<boolean> | null>(null);
+  const pending = useRef<{ key: string; timer: ReturnType<typeof setTimeout>; run: () => void } | null>(null);
 
   const draft = (): PrinterFormDraft | null => {
     const key = !name.trim() ? 'printer_form.name_required'
@@ -144,6 +158,65 @@ export function PrinterForm({
       }
       finally { setSaving(false); }
     } else setError(result === null ? null : { text: result });
+  };
+
+  const choices = JSON.stringify([connectionType, vendor, language, codePage, autoCut, autoOpenDrawer, drawerConnector, isDefault]);
+  const key = JSON.stringify([choices, name, address, port, columns]);
+  const handled = useRef({ key, choices, columns });
+  useEffect(() => {
+    // Keep the original deadline and callback when only the host props change.
+    if (autosave && pending.current?.key === key) return;
+    if (pending.current) {
+      clearTimeout(pending.current.timer);
+      pending.current = null;
+    }
+    if (!autosave) {
+      handled.current = { key, choices, columns };
+      return;
+    }
+    if (handled.current.key === key) return;
+    const run = () => {
+      if (pending.current) clearTimeout(pending.current.timer);
+      pending.current = null;
+      handled.current = { key, choices, columns };
+      const value = draft();
+      if (!value) return;
+      const write = async () => {
+        let failure: FormError | null;
+        try {
+          const text = await autosave(value);
+          failure = text === null ? null : { text };
+        } catch { failure = { key: 'printer_form.not_saved' }; }
+        setRefusal(failure);
+        return failure === null;
+      };
+      const tail = writes.current ? writes.current.then(write) : write();
+      writes.current = tail;
+      tail.then(() => { if (writes.current === tail) writes.current = null; });
+    };
+    // A paper preset changes columns through a select. Only Custom takes typed columns.
+    if (choices !== handled.current.choices || (!customWidth && columns !== handled.current.columns)) run();
+    else pending.current = { key, timer: setTimeout(run, 300), run };
+  });
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      pending.current?.run();
+    };
+  }, []);
+
+  const close = async () => {
+    if (saving) return;
+    pending.current?.run();
+    let saved = true;
+    while (writes.current) {
+      setSaving(true);
+      saved = await writes.current;
+      pending.current?.run();
+    }
+    setSaving(false);
+    if (saved && mounted.current) onCancel();
   };
 
   const changeConnection = (kind: PrinterConnection) => {
@@ -297,7 +370,7 @@ export function PrinterForm({
   );
   const buttons = (
       <>
-        <Button variant="outline" testID="printer-form-cancel" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
+        {!autosave && <Button variant="outline" testID="printer-form-cancel" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>}
         {/* As @tallyui/pos canOpenDrawer: the system print dialog cannot fire a drawer. */}
         {onOpenDrawer && connectionType !== 'system' && (
           <Button variant="outline" testID="printer-form-drawer-kick" onPress={() => { const value = draft(); if (value) onOpenDrawer(value); }}
@@ -313,9 +386,9 @@ export function PrinterForm({
             <Text>{t('printer_form.test_print')}</Text>
           </Button>
         )}
-        <Button testID="printer-form-save" onPress={save} disabled={saving} aria-busy={saving}>
+        <Button testID={autosave ? 'printer-form-close' : 'printer-form-save'} onPress={autosave ? close : save} disabled={saving} aria-busy={saving}>
           {saving && <Loader size="sm" />}
-          <Text>{t('common.save')}</Text>
+          <Text>{autosave ? t('common.close') : t('common.save')}</Text>
         </Button>
       </>
   );
@@ -323,7 +396,7 @@ export function PrinterForm({
   return (
     <View testID="printer-form" className={cn('gap-3', dialog && 'min-h-0 shrink', className)}>
       {dialog ? <DialogBody testID="printer-form-body" contentContainerClassName="gap-3">{fields}</DialogBody> : fields}
-      {error !== null && <Text role="alert" testID="printer-form-error" className="text-destructive">{'key' in error ? t(error.key) : error.text}</Text>}
+      {message !== null && <Text role="alert" testID="printer-form-error" className="text-destructive">{'key' in message ? t(message.key) : message.text}</Text>}
       {dialog ? (
         <DialogFooter bordered testID="printer-form-footer" className="flex-row flex-wrap justify-end gap-2">{buttons}</DialogFooter>
       ) : <View className="flex-row justify-end gap-2">{buttons}</View>}

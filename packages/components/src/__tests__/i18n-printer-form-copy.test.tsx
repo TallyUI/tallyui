@@ -8,6 +8,8 @@ afterEach(cleanup);
 
 const fr = { fr: {
   'common.name': 'Nom', 'common.cancel': 'Annuler', 'common.save': 'Enregistrer',
+  'common.close': 'Fermer',
+  'printer_form.not_saved': 'Non enregistré',
   'printer_form.connection': 'Connexion',
   'printer_form.connection_network': 'Réseau',
   'printer_form.connection_system': 'Boîte de dialogue d’impression',
@@ -107,6 +109,19 @@ describe('PrinterForm catalogue copy', () => {
     for (const name of ['Annuler', 'Enregistrer', 'Impression test', 'Rechercher des imprimantes']) {
       expect(screen.getByRole('button', { name }).textContent).toBe(name);
     }
+  });
+
+  it('translates Close and a failed autosave in the current locale', async () => {
+    const { setLocale } = setup({
+      printer: { id: 'p1', name: 'Bar', connectionType: 'network', vendor: 'generic', address: '10.0.0.5' },
+      onAutosave: vi.fn().mockRejectedValue(new Error('offline')),
+    });
+    expect(screen.getByRole('button', { name: 'Fermer' }).textContent).toBe('Fermer');
+    press('auto-cut');
+    await waitFor(() => expect(error()).toBe('Non enregistré'));
+    setLocale('en');
+    expect(screen.getByRole('button', { name: 'Close' }).textContent).toBe('Close');
+    expect(error()).toBe('Not saved');
   });
 
   it('translates the drawer warning when vendor and language do not match', () => {

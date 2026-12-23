@@ -282,3 +282,30 @@ it('S4: both layouts omit the summary and print error when neither is supplied',
     cleanup();
   }
 });
+
+it('H1: the handover sentence precedes the drawer sentence', () => {
+  show({ kind: 'cashier', warnings: warn('cashier'), handoverDescription: "You'll be signed out." });
+  expect(text('switch-confirm-description')).toBe("You'll be signed out. The drawer stays open on Till 1.");
+});
+
+it('H2: the handover sentence alone draws the footer layout body', () => {
+  show({ kind: 'cashier', warnings: warn('cashier'), registerName: undefined, layout: 'footer', handoverDescription: "You'll be signed out." });
+  expect(screen.getByTestId('switch-confirm-body').contains(screen.getByTestId('switch-confirm-description'))).toBe(true);
+  expect(text('switch-confirm-description')).toBe("You'll be signed out.");
+});
+
+it('H3: an empty or absent handover sentence leaves just the drawer sentence', () => {
+  for (const props of [{ handoverDescription: '' }, {}]) {
+    show({ kind: 'cashier', warnings: warn('cashier'), ...props });
+    expect(text('switch-confirm-description')).toBe('The drawer stays open on Till 1.');
+    cleanup();
+  }
+});
+
+it('H4: register switches and sign-outs ignore the handover sentence with an open session', () => {
+  for (const kind of ['register', 'signOut'] as const) {
+    show({ kind, warnings: warn(kind, 0, { open: true }), handoverDescription: "You'll be signed out." });
+    expect(text('switch-confirm-description')).not.toContain("You'll be signed out.");
+    cleanup();
+  }
+});
