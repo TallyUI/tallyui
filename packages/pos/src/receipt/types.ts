@@ -30,6 +30,8 @@ export interface ReceiptLineItem {
   sku: string;
   quantity: number;
   unitPriceMinor: number;
+  /** Regular unit price and saving for the whole line, only when known and positive. */
+  savings?: { regularUnitPriceMinor: number; savedMinor: number };
   /** After every discount, including the line's order share, in the order's mode. Not the figure to print above the subtotal: use displayAmountMinor. */
   lineTotalMinor: number;
   discountMinor?: number;     // this line's discounts, already taken off lineTotalMinor; absent when 0
@@ -72,6 +74,8 @@ export interface ReceiptData {
     taxLines: { label: string; code?: string; ratePpm: number; amountMinor: number }[];
     taxMinor: number;           // order.display.taxMinor
     totalMinor: number;         // order.display.totalMinor
+    /** Discounts plus sale-price savings, only when known for every positive quantity and above zero. */
+    totalSavedMinor?: number;
   };
   payments: { method: string; amountMinor: number; changeMinor?: number; reference?: string;
     /** Cash applied, handed over and returned as change on a sale without pay-back. */

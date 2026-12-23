@@ -250,6 +250,19 @@ describe('tenderRounding', () => {
     });
   });
 
+  it.each([
+    ['between the due and the balance', 101, 102, 100, -2, 101, 100, 100],
+    ['below the due', 99, 102, 100, 0, 99, 99, 99],
+    ['at the due', 100, 102, 100, -2, 100, 100, 100],
+    ['of a rest that rounds up', 102, 103, 105, 0, 102, 102, 102],
+    ['of a rest that rounds to 0', 1, 2, 0, -2, 1, 0, 0],
+  ] as const)('a share %s', (_name, entryMinor, balanceMinor, due, rounding, typedEntry, shareEntry, applied) => {
+    const method = cash({ incrementMinor: 5, mode: 'nearest' });
+    const figures = { roundedDueMinor: due, roundingMinor: rounding, appliedMinor: applied };
+    expect(tenderRounding({ entryMinor, entryDirty: true }, balanceMinor, method)).toEqual({ ...figures, entryMinor: typedEntry });
+    expect(tenderRounding({ entryMinor, entryDirty: true, share: true }, balanceMinor, method)).toEqual({ ...figures, entryMinor: shareEntry });
+  });
+
   it('keeps an untouched prefill when the method has no rounding', () => {
     expect(tenderRounding({ entryMinor: 1003, entryDirty: false }, 1003, paymentMethodOf('cash'))).toEqual({
       roundedDueMinor: 1003,

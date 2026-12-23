@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
+import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor, type ServerCapabilities } from '@tallyui/core';
 import { Tender } from '../sale/tender';
 import type { TenderPaneProps } from '../sale/tender-pane';
 import { useTender } from '../sale/use-tender';
@@ -11,13 +11,13 @@ type Props = Pick<TenderPaneProps, 'percentSplit' | 'beforeTake'>;
 const cash = paymentMethodOf('cash');
 const methods: PaymentMethodDescriptor[] = [{ ...cash, defaults: { ...cash.defaults, rounding: { incrementMinor: 5, mode: 'nearest' } } }, paymentMethodOf('external')];
 let tender: ReturnType<typeof useTender>;
-function Pane(props: Props) {
-  tender = useTender(sale, methods);
-  return <Tender sale={sale} methods={methods} tender={tender} {...props} />;
+function Pane({ offered = methods, ...props }: Props & { offered?: PaymentMethodDescriptor[] }) {
+  tender = useTender(sale, offered);
+  return <Tender sale={sale} methods={offered} tender={tender} {...props} />;
 }
-function start(rest: number, props: Props = { percentSplit: true }) {
-  const result = render(<SaleHarness settings={{ ...pricing, taxRatesPpm: { default: 0 } }} capabilities={{ orderCreate: 12, cashRounding: true }}>
-    {() => <Pane {...props} />}
+function start(rest: number, props: Props = { percentSplit: true }, { offered = methods, capabilities = { orderCreate: 12, cashRounding: true } }: { offered?: PaymentMethodDescriptor[]; capabilities?: ServerCapabilities } = {}) {
+  const result = render(<SaleHarness settings={{ ...pricing, taxRatesPpm: { default: 0 } }} capabilities={capabilities}>
+    {() => <Pane {...props} offered={offered} />}
   </SaleHarness>);
   act(() => sale.add(blue, traits));
   act(() => sale.setUnitPrice(sale.order.lineItems[0].id, rest));
@@ -212,6 +212,85 @@ it('P20: a share of a zero-due cash rest does not prompt for another share', () 
   press('tender-percent-50');
   expect(takeDisabled()).toBe(false);
   expect(text('tender-entry-hint')).toBe(`50 % of ${money(2)}`);
+});
+
+interface RoundedRow {
+  rest: number;
+  /** A percent share, or an amount typed in money mode. */
+  percent?: number;
+  typed?: number;
+  method?: 'external';
+  offered?: PaymentMethodDescriptor[];
+  store?: 'no cashRounding';
+  /** The amount line. */
+  shown: number;
+  /** The button's amount; absent when Take is disabled. */
+  take?: number;
+  payable?: [below: number, above: number];
+  /** The change line before Take. */
+  change?: number;
+  leg?: { method: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number };
+  due: number;
+}
+const roundsDown = (incrementMinor: number): PaymentMethodDescriptor[] => [{ ...cash, defaults: { ...cash.defaults, rounding: { incrementMinor, mode: 'down' } } }];
+const downTen = roundsDown(10);
+const downHundred = roundsDown(100);
+const cashLeg = (amountMinor: number, tenderedMinor = amountMinor, changeMinor = 0) => ({ method: 'cash', amountMinor, tenderedMinor, changeMinor });
+
+it.each<[string, RoundedRow]>([
+  ['R1', { rest: 102, percent: 99, shown: 100, take: 100, leg: cashLeg(100), due: 0 }],
+  ['R2', { rest: 102, percent: 98, shown: 100, take: 100, leg: cashLeg(100), due: 0 }],
+  ['R3', { rest: 102, percent: 100, shown: 100, take: 100, leg: cashLeg(100), due: 0 }],
+  ['R4', { rest: 102, percent: 97, shown: 99, payable: [95, 100], due: 102 }],
+  ['R5', { rest: 103, percent: 99, shown: 102, payable: [100, 105], due: 103 }],
+  ['R6', { rest: 103, percent: 100, shown: 105, take: 105, leg: cashLeg(105), due: 0 }],
+  ['R7 whole', { rest: 1009, percent: 100, offered: downTen, shown: 1000, take: 1000, leg: cashLeg(1000), due: 0 }],
+  ['R7 share', { rest: 1009, percent: 99, offered: downTen, shown: 999, payable: [990, 1000], due: 1009 }],
+  ['R8', { rest: 199, percent: 75, offered: downHundred, shown: 100, take: 100, leg: cashLeg(100), due: 0 }],
+  ['R9', { rest: 102, percent: 99, store: 'no cashRounding', shown: 101, take: 101, leg: cashLeg(101), due: 1 }],
+  ['R10', { rest: 102, percent: 99, method: 'external', shown: 101, take: 101, leg: { method: 'external', amountMinor: 101 }, due: 1 }],
+  ['R12', { rest: 102, typed: 101, shown: 101, take: 100, change: 1, leg: cashLeg(100, 101, 1), due: 0 }],
+  ['R13', { rest: 102, typed: 200, shown: 200, take: 100, change: 100, leg: cashLeg(100, 200, 100), due: 0 }],
+])('%s', (_row, { rest, percent, typed, method, offered, store, shown, take, payable, change, leg, due }) => {
+  start(rest, { percentSplit: true }, { offered, ...(store ? { capabilities: { orderCreate: 12 } } : {}) });
+  if (method) press(`tender-method-${method}`);
+  if (percent !== undefined) {
+    openPercent();
+    press('tender-percent-type');
+  }
+  enter(percent ?? typed!);
+  expect(text('tender-entry-amount')).toBe(money(shown));
+  expect(takeDisabled()).toBe(take === undefined);
+  if (take !== undefined) expect(text('tender-take')).toBe(`Take ${money(take)} in ${method ? 'Card terminal' : 'Cash'}`);
+  for (const [index, side] of (['below', 'above'] as const).entries()) {
+    if (payable) expect(text(`tender-payable-${side}`)).toBe(money(payable[index]));
+    else expect(screen.queryByTestId(`tender-payable-${side}`)).toBeNull();
+  }
+  if (change === undefined) expect(screen.queryByText(/^Change/)).toBeNull();
+  else expect(text('tender-entry-hint')).toBe(`Change ${money(change)}`);
+  press('tender-take');
+  expect(sale.order.payments.map(({ method: wire, amountMinor, tenderedMinor, changeMinor }) => ({ method: wire, amountMinor, tenderedMinor, changeMinor }))).toEqual(leg ? [leg] : []);
+  expect(sale.order.balanceDueMinor).toBe(due);
+  if (change === undefined) expect(screen.queryByText(/^Change/)).toBeNull();
+});
+
+it('R11: a share of a rest that rounds to nothing is written off on the external leg', () => {
+  start(1002);
+  press('tender-method-external');
+  enter(1000);
+  press('tender-take');
+  press('tender-method-cash');
+  openPercent();
+  press('tender-percent-50');
+  expect(text('tender-entry-amount')).toBe(money(1));
+  expect(screen.queryByText(/^Change/)).toBeNull();
+  expect(takeDisabled()).toBe(false);
+  expect(text('tender-take')).toBe(`Take ${money(0)} in Cash`);
+  press('tender-take');
+  expect(sale.order.payments).toMatchObject([{ method: 'external', amountMinor: 1000 }]);
+  expect(sale.order.payments).toHaveLength(1);
+  expect(sale.order.cashRoundings).toEqual([{ paymentId: sale.order.payments[0].id, minor: -2 }]);
+  expect(sale.order.balanceDueMinor).toBe(0);
 });
 
 it.each([['P21', 1000], ['P22', 400]] as const)('%s: a card share of the whole rest says no more share', (row, rest) => {

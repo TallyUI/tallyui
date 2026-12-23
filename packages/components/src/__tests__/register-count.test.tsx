@@ -883,6 +883,12 @@ describe('closing without a page sale', () => {
   });
   const button = () => screen.getByTestId('count-leave-out') as HTMLButtonElement;
   const dialog = () => screen.getByTestId('count-leave-out-confirm');
+  // The portal adds and removes the dialog in effects, so a press waits for the last one to go and the new one to come.
+  const ask = async () => {
+    await waitFor(() => expect(screen.queryByTestId('count-leave-out-confirm')).toBeNull());
+    fireEvent.click(button());
+    await screen.findByTestId('count-leave-out-confirm');
+  };
   const confirm = () => fireEvent.click(screen.getByTestId('count-leave-out-confirm-confirm'));
 
   async function refuse(approve?: RegisterCountProps['approve'], refusal = pageError([first])) {
@@ -916,7 +922,7 @@ describe('closing without a page sale', () => {
     const { closeSession } = await refuse(undefined, pageError([first, second]));
     expect(countError()).toBe("Sales paid on the store's page cannot be added to this session: €10.00 (store order 42), €3.00. You can close the register without them.");
     expect(button().textContent).toBe('Close without these sales');
-    fireEvent.click(button());
+    await ask();
     expect(dialog().textContent).toContain('€10.00 (store order 42)');
     expect(dialog().textContent).toContain('€3.00 stays out of this close. €3.00 of it was paid in cash');
     expect(screen.getByTestId('count-leave-out-confirm-confirm').textContent).toBe('Close without them');
@@ -927,7 +933,7 @@ describe('closing without a page sale', () => {
 
   it('4 leave out explains the cash and next opening before closing', async () => {
     const { closeSession } = await refuse();
-    fireEvent.click(button());
+    await ask();
     expect(dialog().textContent).toContain('Close without this sale?');
     expect(dialog().textContent).toContain('€10.00 (store order 42) stays out of this close. €6.00 of it was paid in cash and is not in the expected amount. The sale is added when the register next opens.');
     expect(screen.getByTestId('count-leave-out-confirm-confirm').textContent).toBe('Close without it');
@@ -936,14 +942,14 @@ describe('closing without a page sale', () => {
 
   it('5 leave out omits the cash sentence when none is in the drawer', async () => {
     await refuse(undefined, pageError([{ ...first, cashMinor: 0 }]));
-    fireEvent.click(button());
+    await ask();
     expect(dialog().textContent).toContain('€10.00 (store order 42) stays out of this close. The sale is added when the register next opens.');
     expect(dialog().textContent).not.toContain('cash');
   });
 
   it('6 leave out keeps the refusal and button on cancel', async () => {
     const { closeSession } = await refuse();
-    fireEvent.click(button());
+    await ask();
     fireEvent.click(screen.getByTestId('count-leave-out-confirm-cancel'));
     await waitFor(() => expect(screen.queryByTestId('count-leave-out-confirm')).toBeNull());
     expect(closeSession).toHaveBeenCalledTimes(1);
@@ -955,7 +961,7 @@ describe('closing without a page sale', () => {
     const { closeSession, print, calls } = await refuse();
     enter('102.00');
     typeNote('Drawer checked');
-    fireEvent.click(button());
+    await ask();
     confirm();
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     expect(closeSession).toHaveBeenCalledTimes(2);
@@ -968,7 +974,7 @@ describe('closing without a page sale', () => {
     const proof = { approvedBy: 'mgr', approvedByName: 'Sam', approval: 'proof', approvedVariance: { cash: 0 } };
     const approve = vi.fn(async () => proof);
     const { closeSession, print } = await refuse(approve);
-    fireEvent.click(button());
+    await ask();
     expect(approve).not.toHaveBeenCalled();
     confirm();
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
@@ -982,7 +988,7 @@ describe('closing without a page sale', () => {
     const sale = { ...first, amountMinor: 600 };
     const { closeSession, print } = await refuse(async () => ({ approvedBy: 'mgr-1', storeUnreachable }), pageError([sale]));
     enter('106.00');
-    fireEvent.click(button());
+    await ask();
     confirm();
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     expect(closeSession.mock.calls[1]![0]).toMatchObject({
@@ -994,14 +1000,14 @@ describe('closing without a page sale', () => {
   it('9 leave out can ask again after approval is not granted', async () => {
     const approve = vi.fn(async () => null);
     const { closeSession, print } = await refuse(approve);
-    fireEvent.click(button());
+    await ask();
     confirm();
     expect((await screen.findByTestId('count-manager-line')).textContent).toBe('Approval was not granted. The count is unchanged.');
     expect(screen.queryByTestId('count-error')).toBeNull();
     expect(closeSession).toHaveBeenCalledTimes(1);
     expect(print).not.toHaveBeenCalled();
     expect(button().disabled).toBe(false);
-    fireEvent.click(button());
+    await ask();
     expect(dialog().textContent).toContain('€10.00 (store order 42)');
   });
 
@@ -1009,7 +1015,7 @@ describe('closing without a page sale', () => {
     let grant: (value: { approvedBy: string }) => void = () => {};
     const approve = vi.fn(() => new Promise<{ approvedBy: string }>((resolve) => { grant = resolve; }));
     const { closeSession, print } = await refuse(approve);
-    fireEvent.click(button());
+    await ask();
     confirm();
     await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
     expect(button().disabled).toBe(true);
@@ -1025,7 +1031,7 @@ describe('closing without a page sale', () => {
     const { closeSession, print } = await refuse();
     closeSession.mockRejectedValueOnce(Object.assign(new Error('approval required'), { name: 'RegisterApprovalRequiredError' }));
     enter('106.00');
-    fireEvent.click(button());
+    await ask();
     confirm();
     expect((await screen.findByTestId('count-manager-line')).textContent).toBe(APPROVAL_REQUIRED_TEXT);
     expect(closeSession.mock.calls[1]![0]).toStrictEqual({ counted: { cash: 10600 }, leaveOut });
@@ -1036,14 +1042,14 @@ describe('closing without a page sale', () => {
   it('12 leave out requires a fresh confirmation for a replacement list', async () => {
     const { closeSession, print } = await refuse();
     closeSession.mockRejectedValueOnce(pageError([second]));
-    fireEvent.click(button());
+    await ask();
     confirm();
     await waitFor(() => expect(countError()).toBe("A sale paid on the store's page cannot be added to this session: €3.00. You can close the register without it."));
     expect(closeSession.mock.calls[1]![0].leaveOut).toStrictEqual(leaveOut);
     expect(closeSession).toHaveBeenCalledTimes(2);
     expect(print).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByTestId('count-leave-out-confirm')).toBeNull());
-    fireEvent.click(button());
+    await ask();
     expect(dialog().textContent).toContain('€3.00 stays out of this close.');
     expect(dialog().textContent).not.toContain('€10.00');
     confirm();

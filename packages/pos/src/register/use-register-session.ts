@@ -30,6 +30,7 @@ import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
 import { closureFigures } from './closure-figures';
+import { paymentMethodTotals } from './closure-payment-methods';
 import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
 import { refundedOrderSelector, splitPageRefunds } from './page-refunds';
@@ -504,14 +505,20 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const countedSale = session && countEachSaleOnce({ sessionId: session.id, orders: sales, drafts: parked ?? [], liveSaleId: sale?.saving ? undefined : sale?.saleId,
     currency: options.currency,
     liveLegs: sale?.saving ? [] : sale?.takenLegs ?? [], liveRoundings: sale?.saving ? [] : sale?.cashRoundings ?? [] });
+  const legRows = countedSale ? [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)] : [];
+  const splitRefunds = splitPageRefunds(standing, refundedOrders);
   const terms = session && countedSale
     ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows([...sales, ...carried].filter((order) => !replaced.has(order.id)))
       .concat(refundOwedRows(standing)),
       pageRows: pagePaymentRows(sales.filter((order) => !replaced.has(order.id))),
-      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)], replaced),
-      ...splitPageRefunds(standing, refundedOrders) })
+      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, legRows, replaced),
+      ...splitRefunds })
     : null;
   const expected = terms ? terms.expected : {};
+  // As `writeClosure` reads them: an order carried here can also replace a refused one.
+  const replacedOnZ = replacedOrderIds([...sales, ...carried]);
+  const paymentMethods = session ? paymentMethodTotals({ sessionId: session.id, rows: ledgerRows(sales, legRows, replacedOnZ),
+    pageRows: pagePaymentRows(sales.filter((order) => !replacedOnZ.has(order.id))), ...splitRefunds }) : {};
   const now = new Date();
   const dueAt = session?.status === 'open' && expectedCloseTime ? closeDueAt(session.opened_at_gmt, expectedCloseTime) : null;
   const overdue = dueAt !== null && now.getTime() > dueAt;
@@ -581,6 +588,11 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     expected,
     /** `expected`'s drawer ledger, term by term with row counts (`deriveDrawerTerms`); `null` without a session. */
     terms,
+    /**
+     * Minor units: the payment lines the Z would freeze if the session closed now; `{}` without a session. Pass it to
+     * `createClosureContext` (X report) and `handoverSlip`. Like `expected`, it is not hidden while `blind`.
+     */
+    paymentMethods,
     salesCount: sales.filter((order) => !replaced.has(order.id) && countsAsZTransaction(order)).length,
     overdue,
     /** A `closeSession` for this register is in flight, in any hook instance: the session can already be stored `closed` while its closure isn't written yet. */

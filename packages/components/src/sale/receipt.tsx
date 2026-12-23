@@ -109,6 +109,10 @@ export function Receipt(props: ReceiptProps) {
       {Object.entries(line.attributes ?? {}).map(([name, value]) => <Text key={name} className="text-muted-foreground">{t('receipt.label_value', { label: name, value })}</Text>)}
       {/* Before any discount, then the line's own discounts as sub-rows (TallyUI ADR-063); they add up to the subtotal. */}
       {columns ? null : row(quantityPrice, amount)}
+      {line.savings ? <>
+        <Text className="text-muted-foreground">{t('receipt.label_value', { label: t('products_screen.regular_price'), value: money(line.savings.regularUnitPriceMinor) })}</Text>
+        <Text className="text-muted-foreground">{t('receipt.label_value', { label: t('receipt.savings'), value: `−${money(line.savings.savedMinor)}` })}</Text>
+      </> : null}
       {/* A row with no cart discount behind it (a carried coupon) prints under its own label. */}
       {line.displayDiscounts.map((discount, i) => <View key={i} className="pl-4">{row((order && !order.lineItems[index].discounts[i]) || (!order && isCarriedCouponLabel(discount.label)) ? discount.label
         : t('receipt.discount_off', { discount: order ? discountLabel(order.lineItems[index].discounts[i], receipt.currency, formatMoney) : discount.label }), `−${money(discount.amountMinor)}`)}</View>)}
@@ -125,6 +129,7 @@ export function Receipt(props: ReceiptProps) {
     {receipt.rounding ? row(receipt.rounding.name, money(receipt.rounding.amountMinor)) : null}
     {taxRows}
     {row(t('common.total'), money(totals.totalMinor), true)}
+    {totals.totalSavedMinor ? row(t('receipt.total_saved'), money(totals.totalSavedMinor)) : null}
     {receipt.payments.map((payment, index) => {
       const { tender, reference } = payment;
       const amount = money(tender?.paidMinor ?? payment.amountMinor);
