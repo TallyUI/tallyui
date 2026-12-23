@@ -123,7 +123,7 @@ describe('PrinterForm new printer defaults', () => {
     setup({ connections: ['bluetooth'], onDiscover });
     expect(screen.queryByTestId('printer-form-row-connection')).toBeNull();
     press('discover');
-    expect(onDiscover).toHaveBeenCalledExactlyOnceWith('bluetooth');
+    expect(onDiscover).toHaveBeenCalledExactlyOnceWith('bluetooth', expect.anything());
     await screen.findByTestId('printer-form-found-empty');
   });
 

@@ -39,7 +39,7 @@ The styled Progress renders this structure internally:
 </Progress.Root>
 ```
 
-The indicator uses `translateX(-${100 - value}%)` to fill from left to right.
+The indicator moves with `translateX`, by the share of `max` that is left, to fill from left to right. A `value` below 0 or above `max` is drawn and announced as 0 or `max`.
 
 ## Accessibility
 

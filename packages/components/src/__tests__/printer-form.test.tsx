@@ -543,7 +543,7 @@ describe('PrinterForm connections and discovery', () => {
     const onDiscover = vi.fn(async () => found);
     setup({ onDiscover });
     press('discover');
-    expect(onDiscover).toHaveBeenCalledExactlyOnceWith('network');
+    expect(onDiscover).toHaveBeenCalledExactlyOnceWith('network', expect.anything());
     expect(await screen.findByTestId('printer-form-found')).toBeTruthy();
     expect(screen.getByTestId('printer-form-found-0').getAttribute('aria-label')).toBe('Front, 10.0.0.7');
     expect(screen.getByRole('button', { name: 'Kitchen, 10.0.0.9' })).toBe(screen.getByTestId('printer-form-found-1'));
@@ -625,7 +625,7 @@ describe('PrinterForm connections and discovery', () => {
     expect((await screen.findByTestId('printer-form-error')).textContent).toBe('Could not search for printers');
     expect(busy()).toEqual([false, false]);
     expect(screen.queryByRole('progressbar')).toBeNull();
-    expect(onDiscover).toHaveBeenCalledExactlyOnceWith('network');
+    expect(onDiscover).toHaveBeenCalledExactlyOnceWith('network', expect.anything());
   });
 
   it('T3: drops a failure for a connection no longer chosen', async () => {
@@ -673,7 +673,7 @@ describe('PrinterForm connections and discovery', () => {
     press('discover');
     press('connection-bluetooth');
     press('discover');
-    expect(onDiscover.mock.calls).toEqual([['network'], ['bluetooth']]);
+    expect(onDiscover.mock.calls.map(([kind]: unknown[]) => kind)).toEqual(['network', 'bluetooth']);
     await act(async () => { searches[0](found); });
     expect(busy()).toEqual([true, true]);
     await act(async () => { searches[1](found); });
