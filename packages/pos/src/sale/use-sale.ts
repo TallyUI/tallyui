@@ -143,16 +143,21 @@ export const SALE_FINISHED_ELSEWHERE = 'This sale was already finished as anothe
 export const SALE_FINISHED_ELSEWHERE_PAID = 'This sale was already finished as another order. Give back the payment taken here, then park this sale and resume it to clear it.';
 /** As SALE_FINISHED_ELSEWHERE_PAID, when a payment taken on this copy is one the till cannot give back (`tillCanVoidLeg`). */
 export const SALE_FINISHED_ELSEWHERE_READER = "This sale was already finished as another order. The payment taken here on the card reader can't be given back on this till. Park this sale and ask a manager.";
+/** As SALE_FINISHED_ELSEWHERE, while a payment on this copy is still in motion: voided, never finished. */
+export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.";
 /** A refused order reopens under its own id, so only a reopened sale (never a store order) can have been finished by another copy. */
 function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && sale.payments.some((leg) => leg.reopened === true); }
+/** A payment the till itself started is not captured yet. */
+function paymentInMotion(sale: Order) { return sale.payments.some((leg) => !leg.locked && isInMotion(leg)); }
 /** The stored orders that finished sale `saleId` under a new id of their own. */
 async function successorsOf(orders: RxCollection<PosOrder>, saleId: string) {
   return (await readFresh(orders, { selector: { saleId } })).filter((row) => row.id !== saleId);
 }
 /** No live payment but the reopened ones, which the successor holds. */
 function holdsOnlyReopenedMoney(sale: Order) { return sale.payments.filter(isLiveLeg).every((leg) => leg.reopened === true); }
-/** What the cashier is told while the copy holds a payment that its successors do not; null when it holds none. */
+/** What the cashier is told while the copy holds a payment in motion, or one that its successors do not; null when it holds none. */
 function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string | null {
+  if (paymentInMotion(sale)) return SALE_FINISHED_ELSEWHERE_IN_MOTION;
   const taken = paymentsToGiveBack(sale.payments, successors.flatMap((order) => order.payments), paymentMadeFrom);
   if (!taken.length) return null;
   return taken.every(tillCanVoidLeg) ? SALE_FINISHED_ELSEWHERE_PAID : SALE_FINISHED_ELSEWHERE_READER;
@@ -1094,10 +1099,41 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (sentence) return sentence;
     return await clearFinishedCopy() ? SALE_FINISHED_ELSEWHERE : null;
   }
+  /** The live sale holds a payment in motion, and another order may already have finished it. */
+  function finishedInMotion() { const sale = builderNow.current.getSnapshot(); return canBeFinishedElsewhere(sale) && paymentInMotion(sale); }
   /** `cancelReopenedHold` and `releaseReopenedHold`: the same way out, before the reader or the refused order is touched. Undefined with no successor. */
   async function finishedHoldCopy(orders: RxCollection<PosOrder>, builder: OrderBuilder) {
     const sale = builder.getSnapshot(), successors = canBeFinishedElsewhere(sale) ? await successorsOf(orders, sale.id) : [];
     return successors.length ? leaveFinishedCopy(builder, successors) : undefined;
+  }
+  /** complete()'s read for a copy with a payment in motion; a second press on the same copy shares it. */
+  const asking = useRef<{ builder: OrderBuilder; answer: Promise<void> } | null>(null);
+  /**
+   * complete() on a copy with a payment in motion: never an order, only what the cashier is told. The read holds no lock, so the
+   * reader's answer is still recorded (`setTenderStatus` refuses while `locked()`), and the sentence is about the sale after it.
+   */
+  function answerInMotion(orders: RxCollection<PosOrder>): Promise<void> {
+    const builder = builderNow.current;
+    if (asking.current?.builder === builder) return asking.current.answer;
+    const answer = async () => {
+      let successors: PosOrder[] = [], failed: string | null = null;
+      try { successors = await successorsOf(orders, builder.getSnapshot().id); }
+      catch (error) { failed = `The sale could not be saved: ${(error as Error).message}`; }
+      if (builderNow.current !== builder || unmounted.current || locked()) return;
+      const sale = builder.getSnapshot(), sentence = failed ?? (successors.length ? giveBackSentence(sale, successors) : paymentInMotion(sale) ? PAYMENT_IN_MOTION : null);
+      if (sentence) return setError(sentence);
+      if (!successors.length) return setError((current) => current === PAYMENT_IN_MOTION ? null : current);
+      if (isRegisterClosing(opts.registerId)) return setError(REGISTER_CLOSING);
+      // The payment was voided meanwhile: the copy is cleared under complete()'s own lock.
+      await once(async () => {
+        setSaving(true);
+        const left = await leaveFinishedCopy(builder, successors);
+        setSaving(false); if (left) setError(left);
+      });
+    };
+    const mine = { builder, answer: answer().finally(() => { if (asking.current === mine) asking.current = null; }) };
+    asking.current = mine;
+    return mine.answer;
   }
   function payBackDraft() {
     const snapshot = builderNow.current.getSnapshot();
@@ -2101,10 +2137,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * unless it's the Retry of a pending completion, which was built with the options as they were.
      * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
      * Refused with `REGISTER_CLOSING`, changing nothing, while a close for this register is in flight (#1275).
+     * A reopened sale with a payment in motion first asks whether another order finished it (`answerInMotion`).
      */
     complete: () => moving.current > 0 ? (setError(SALE_SAVING), Promise.resolve())
       : configError && !pending.current && !inFlight.current ? Promise.resolve()
-      : isRegisterClosing(opts.registerId) ? (setError(REGISTER_CLOSING), Promise.resolve()) : once(async () => {
+      : isRegisterClosing(opts.registerId) ? (setError(REGISTER_CLOSING), Promise.resolve())
+      : opts.orders && !busy() && (asking.current?.builder === builderNow.current || finishedInMotion()) ? answerInMotion(opts.orders)
+      : once(async () => {
       attempts.current++;
       confirm(null);
       if (pending.current) return deliver(pending.current);
@@ -2398,9 +2437,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
             { draftId, parkedTotalMinor: saved.totalMinor, parkedTaxMinor: saved.taxMinor, totalMinor: today.totalMinor, taxMinor: today.taxMinor });
           return PARKED_SALE_SETTINGS_CHANGED;
         }
-        // As complete(): a payment in motion was not taken yet, so there is nothing to give back.
-        const inMotion = today.payments.some((leg) => !leg.locked && isInMotion(leg));
-        const sentence = !successors.length ? null : inMotion ? PAYMENT_IN_MOTION : giveBackSentence(today, successors);
+        const sentence = successors.length ? giveBackSentence(today, successors) : null;
         if (sentence) messages.push(sentence);
         if (storePaidTotalMoved(saved, today)) {
           const others = messages.join(' ') || null;
@@ -2452,12 +2489,20 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * parks the current sale first when it has lines, fees or shipping (a receipt is done and is not parked).
      * The inner resume takes over the move until removal finishes, so its restore lookup starts after the move.
      * Refused, changing nothing, while saving, for a partly paid sale or an empty sale holding a taken payment (SALE_PARTLY_PAID), a payment in motion or
-     * the tender stage. Resolves to a refusal (park's, or `resume`'s for the chosen draft), or null.
+     * the tender stage; a payment in motion on a copy that another order finished says so instead. Resolves to a refusal (park's, or `resume`'s for the chosen draft), or null.
      * Refused with `REGISTER_CLOSING` while a close for this register is in flight (#1275).
      */
     async switchSale(draftId: string | null): Promise<string | null> {
       if (locked()) return SALE_SAVING;
       if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
+      const asked = builderNow.current;
+      // Read before the move starts: a move refuses the reader's answer. A failed read leaves today's refusals below.
+      if (opts.drafts && opts.orders && draftId !== asked.getSnapshot().id && finishedInMotion()) {
+        const successors = await successorsOf(opts.orders, asked.getSnapshot().id).catch(() => []);
+        if (builderNow.current !== asked || locked()) return SALE_SAVING;
+        if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
+        if (successors.length && paymentInMotion(asked.getSnapshot())) return SALE_FINISHED_ELSEWHERE_IN_MOTION;
+      }
       startMove();
       try {
         if (!opts.drafts) throw new Error('useSale: switchSale() needs the drafts option');
