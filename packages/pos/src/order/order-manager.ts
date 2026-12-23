@@ -1,10 +1,10 @@
 import { BehaviorSubject, type Observable } from 'rxjs';
 import type { RxCollection } from 'rxdb';
 import type { TaxContext } from '../tax/types';
-import { createOrderBuilder, type OrderBuilder } from './order-builder';
+import { createOrderBuilder, DisplayFiguresError, type OrderBuilder } from './order-builder';
 import type { Order } from './types';
 import { capturedMinor, isInMotion } from '../tender/payment-legs';
-import { writeOrderDraft, restoreOrderDraft, discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
+import { writeOrderDraft, restoreOrderDraft, draftKeeps, paidDraftMoved, discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
 
 export type { ParkedOrderSummary } from './order-drafts';
 
@@ -19,6 +19,12 @@ export interface OrderManager {
   parkedOrders$: Observable<ParkedOrderSummary[]>;
   newOrder(): OrderBuilder;
   parkCurrentOrder(): Promise<string>;
+  /**
+   * Makes a parked sale the active order and removes its draft. Rejects with `PARKED_SALE_SETTINGS_CHANGED`, the draft kept, when its figures
+   * do not add up today, or when it holds a payment taken at the till and its total or tax would move.
+   * A sale that holds only the store's own (locked) payments opens at today's figures, so its total can be another than the parked one.
+   * Nothing here says so: compare with the `totalMinor` of its `ParkedOrderSummary`, read before the call.
+   */
   resumeOrder(orderId: string): Promise<OrderBuilder>;
   deleteParkedOrder(orderId: string): Promise<void>;
 }
@@ -66,7 +72,10 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
       if (discardedRecord(json.data)) throw new Error(PARKED_SALE_DISCARDED);
       const savedOrder: Order = JSON.parse(json.data);
 
-      const builder = restoreOrderDraft(savedOrder, { currency, taxContext, keepTaxRates: capturedMinor(savedOrder.payments ?? []) !== 0 });
+      let builder: OrderBuilder;
+      try { builder = restoreOrderDraft(savedOrder, { currency, taxContext, ...draftKeeps(savedOrder) }); }
+      catch (error) { throw error instanceof DisplayFiguresError ? new Error(PARKED_SALE_SETTINGS_CHANGED) : error; }
+      if (paidDraftMoved(savedOrder, builder.getSnapshot())) throw new Error(PARKED_SALE_SETTINGS_CHANGED);
 
       await doc.remove();
 

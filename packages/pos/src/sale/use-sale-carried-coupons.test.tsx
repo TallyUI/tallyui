@@ -13,7 +13,7 @@ import { reopenRefusedOrder } from '../pos-order/reopen';
 import { registerSessionCreator } from '../register/schemas';
 import { createTaxContext, TaxProvider } from '../tax';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
-import { COUPON_CARRIED, COUPON_CARRY_STALE, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
+import { COUPON_CARRIED, COUPON_CARRY_STALE, PARKED_SALE_SETTINGS_CHANGED, useSale } from './use-sale';
 
 const currency = 'EUR', code = 'refused-save';
 const taxProps = { pricesIncludeTax: true, ratesPpm: { default: 190000 } };
@@ -42,7 +42,7 @@ describe('useSale carried coupons', () => {
   });
   afterEach(async () => { cleanup(); await db.remove(); });
 
-  async function resume(saved = draft(), overrides: Partial<SaleOptions> = {}) {
+  async function resume(saved = draft(), overrides: Partial<SaleOptions> = {}, answer: string | null = null) {
     await writeOrderDraft(db.pos_drafts, saved);
     const price = vi.fn(async () => ({ priced: new Map() }));
     const discountCodes = { ...createStorePricedDiscountCodes({ price }), beforeResume: vi.fn(async () => {}) };
@@ -53,7 +53,7 @@ describe('useSale carried coupons', () => {
     }
     const hook = renderHook(() => useSale({ currency }, { registerId: 'register-1', cashierRef: 'cashier@store.test',
       capabilities: { orderCreate: 12, coupons: true }, drafts: db.pos_drafts, discountCodes, onSaleCompleted, ...overrides }), { wrapper: Wrapper });
-    await act(async () => { expect(await hook.result.current.resume(saved.id)).toBeNull(); });
+    await act(async () => { expect(await hook.result.current.resume(saved.id)).toBe(answer); });
     return { ...hook, saved, find, apply, price, beforeResume: discountCodes.beforeResume, onSaleCompleted };
   }
 
@@ -183,22 +183,24 @@ describe('useSale carried coupons', () => {
     return builder.getSnapshot();
   }
 
-  it('P1: a part-paid carried sale resumed under a changed price setting refuses the next payment', async () => {
-    const { result } = await resume(feeDraft(500));
-    expect(result.current.order.totalMinor).toBe(2071);
-    expect(result.current.order.couponPricesStale).toBe(true);
-    await act(async () => { await result.current.startTender('cash'); });
-    expect(result.current.error).toBe(COUPON_CARRY_STALE);
+  /** #3203: the resume was refused, so the cart is empty and the draft is parked as it was (`data`, else as it was first written). */
+  async function expectRefused({ result, saved }: Awaited<ReturnType<typeof resume>>, data = JSON.stringify(saved)) {
+    expect(result.current.order.id).not.toBe(saved.id);
+    expect(result.current.order).toMatchObject({ lineItems: [], payments: [], totalMinor: 0 });
+    expect(result.current.error).toBeNull();
     expect(result.current.stage).toEqual({ kind: 'cart' });
+    expect((await db.pos_drafts.findOne(saved.id).exec())?.toJSON().data).toBe(data);
+  }
+
+  it('P1: a part-paid carried sale resumed under a changed price setting is refused at resume', async () => {
+    await expectRefused(await resume(feeDraft(500), {}, PARKED_SALE_SETTINGS_CHANGED));
   });
 
   it('P2: a paid carried sale resumed under a changed price setting is refused and stores no payment', async () => {
-    const { result, onSaleCompleted } = await resume(feeDraft(2261));
-    await act(async () => { await result.current.complete(); });
-    expect(result.current.error).toBe(COUPON_CARRY_STALE);
-    expect(onSaleCompleted).not.toHaveBeenCalled();
+    const till = await resume(feeDraft(2261), {}, PARKED_SALE_SETTINGS_CHANGED);
+    await expectRefused(till);
+    expect(till.onSaleCompleted).not.toHaveBeenCalled();
     expect(await db.pos_orders.find().exec()).toHaveLength(0);
-    expect(result.current.order.payments.map((payment) => payment.amountMinor)).toEqual([2261]);
   });
 
   it('P2: the same sale under the unchanged setting completes and stores what was captured', async () => {
@@ -220,34 +222,27 @@ describe('useSale carried coupons', () => {
     let current = net;
     return { net, include: () => { current = taxContext; }, options: { taxContextFor: () => ({ taxContext: current, location: base }) } };
   }
-  type Resumed = Awaited<ReturnType<typeof resume>>;
-  async function parkAndResume({ result, saved }: Resumed) {
+  async function parkAndExpectRefused(till: Awaited<ReturnType<typeof resume>>) {
+    const { result, saved } = till;
     await act(async () => { expect(await result.current.park()).toBeNull(); });
-    await act(async () => { expect(await result.current.resume(saved.id)).toBeNull(); });
-  }
-  async function expectRefused({ result, onSaleCompleted }: Resumed, step: 'startTender' | 'complete') {
-    expect(result.current.order.totalMinor).toBe(2071);
-    expect(result.current.order.couponPricesStale).toBe(true);
-    await act(async () => { await (step === 'complete' ? result.current.complete() : result.current.startTender('cash')); });
-    expect(result.current.error).toBe(COUPON_CARRY_STALE);
-    expect(result.current.stage).toEqual({ kind: 'cart' });
-    expect(onSaleCompleted).not.toHaveBeenCalled();
-    expect(await db.pos_orders.find({ selector: { syncStatus: { $ne: 'rejected' } } }).exec()).toHaveLength(0);
+    const { data } = (await db.pos_drafts.findOne(saved.id).exec())!.toJSON();
+    expect(figures(JSON.parse(data))).toEqual(figures(saved));
+    await act(async () => { expect(await result.current.resume(saved.id)).toBe(PARKED_SALE_SETTINGS_CHANGED); });
+    await expectRefused(till, data);
   }
 
-  it.each([['M1', 2261, 'complete'], ['M2', 500, 'startTender']] as const)('%s: a paid sale of %i without a class refuses %s once prices include tax', async (_name, paidMinor, step) => {
+  it.each([['M1', 2261], ['M2', 500]] as const)('%s: a paid sale of %i without a class is refused at resume once prices include tax', async (_name, paidMinor) => {
     const saved = feeDraft(paidMinor, { taxRates: [{ ratePpm: 190000 }] });
     expect(saved.lineItems[0].taxClass).toBeUndefined();
-    await expectRefused(await resume(saved), step);
+    await expectRefused(await resume(saved, {}, PARKED_SALE_SETTINGS_CHANGED));
   });
 
-  it.each([['M6', 2261, 'complete'], ['M7', 500, 'startTender']] as const)('%s: a paid class sale of %i parked twice refuses %s once prices include tax', async (_name, paidMinor, step) => {
+  it.each([['M6', 2261], ['M7', 500]] as const)('%s: a paid class sale of %i parked twice is refused at resume once prices include tax', async (_name, paidMinor) => {
     const store = priceSetting();
     const till = await resume(feeDraft(paidMinor), store.options);
     expect(till.result.current.order.couponPricesStale).toBeUndefined();
     store.include();
-    await parkAndResume(till);
-    await expectRefused(till, step);
+    await parkAndExpectRefused(till);
   });
 
   /** A paid tax-exempt sale the store refused, stored by a till before pos 5.10.0 (no `taxedRates`) and reopened. */
@@ -270,26 +265,20 @@ describe('useSale carried coupons', () => {
     return draft;
   }
 
-  it('M9: a reopened exempt sale parked twice refuses the next payment once prices include tax and the exemption goes', async () => {
+  it('M9: a reopened exempt sale parked twice is refused at resume once prices include tax and the exemption goes', async () => {
     const store = priceSetting();
     const till = await resume(await reopenedExempt(store.net), { ...store.options,
       capabilities: { orderCreate: 12, coupons: true, taxExempt: true, taxExemptCoupons: true } });
     expect(till.result.current.order).toMatchObject({ taxExempt: true, totalMinor: 1900 });
     expect(till.result.current.order.couponPricesStale).toBeUndefined();
     store.include();
-    await parkAndResume(till);
-    expect(till.result.current.error).toBe(TAX_EXEMPT_REMOVED);
-    await expectRefused(till, 'startTender');
+    await parkAndExpectRefused(till);
   });
 
-  it('N9: a reopened exempt sale whose exemption is no longer offered is taxed again with its notice, and not stale', async () => {
+  it('N9: a reopened exempt sale whose exemption is no longer offered is refused at resume and shows no notice', async () => {
     const store = priceSetting();
-    const { result } = await resume(await reopenedExempt(store.net), store.options);
-    expect(result.current.error).toBe(TAX_EXEMPT_REMOVED);
-    expect(result.current.order).toMatchObject({ totalMinor: 2261, balanceDueMinor: 361 });
-    expect(result.current.order.couponPricesStale).toBeUndefined();
-    await act(async () => { await result.current.startTender('cash'); });
-    expect(result.current.stage.kind).toBe('tender');
+    // #3203: taxed again it would owe 22.61 where 19.00 was paid, so it is refused now and shows no notice.
+    await expectRefused(await resume(await reopenedExempt(store.net), store.options, PARKED_SALE_SETTINGS_CHANGED));
   });
 
   it('retax keeps carried coupons and marks them stale even when the new context has the same rates', async () => {

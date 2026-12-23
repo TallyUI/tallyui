@@ -14,8 +14,8 @@ import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import { PARKED_SALE_SETTINGS_CHANGED, saleLogger, useSale } from './use-sale';
 
-const TEXT = "This parked sale does not add up under the store's settings today, so it was not opened. It is still parked. "
-  + "If the store's tax setting was changed, change it back and resume the sale.";
+const TEXT = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. "
+  + 'It can be resumed once the settings are as they were when it was parked.';
 const VAT = 190000;
 const settingsOf = (pricesIncludeTax: boolean, ratePpm = VAT): StoreSettings => ({ currency: 'EUR', pricesIncludeTax, taxRatesPpm: { default: ratePpm } });
 const NET = false, GROSS = true;

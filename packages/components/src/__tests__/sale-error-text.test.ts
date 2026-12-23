@@ -5,7 +5,7 @@ import { createElement, type ReactElement } from 'react';
 import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import * as pos from '@tallyui/pos';
-import { CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, VOID_LATER_CASH_FIRST, discardLegNotRefundable, reopenLegNotRefundable } from '@tallyui/pos';
+import { CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, VOID_LATER_CASH_FIRST, discardLegNotRefundable, parkedTotalChanged, reopenLegNotRefundable } from '@tallyui/pos';
 import { ChargeForm } from '../sale/charge-form';
 import { saleErrorText } from '../sale/sale-error-text';
 import { I18nProvider, useT } from '../i18n';
@@ -131,6 +131,27 @@ describe('the discard pay-back leg refusal has catalogue keys (#1982 fix1)', () 
       options: { method: 'Visa' },
     });
     expect(saleErrorText(t, reopenLegNotRefundable())).toBe('T:pos_sale.reopen_leg_not_refundable');
+  });
+});
+
+describe('the moved total of a resumed parked sale has a catalogue key (#3203)', () => {
+  const moved = parkedTotalChanged('€23.80', '€21.90');
+
+  it('maps to its key with the two amounts', () => {
+    const withOptions = ((key: string, options?: object) => ({ key, options })) as never;
+    expect(moved).toBe('The total of this sale was €23.80 when it was parked. It is now €21.90.');
+    expect(saleErrorText(withOptions, moved)).toEqual({ key: 'pos_sale.parked_total_changed', options: { from: '€23.80', to: '€21.90' } });
+  });
+
+  it('the catalogue English is the core sentence', () => {
+    expect(catalogue['pos_sale.parked_total_changed']).toBe(parkedTotalChanged('{from}', '{to}'));
+    const { result } = renderHook(() => useT());
+    expect(saleErrorText(result.current, moved)).toBe(moved);
+  });
+
+  it('behind another message it shows as given', () => {
+    const joined = `${pos.TAX_EXEMPT_REMOVED} ${moved}`;
+    expect(saleErrorText(t, joined)).toBe(joined);
   });
 });
 

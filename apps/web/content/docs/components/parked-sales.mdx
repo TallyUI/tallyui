@@ -31,6 +31,17 @@ const sale = useSale(settings, { registerId, cashierRef });
 
 Renders a dialog with Park this sale and a list of parked sales showing time, item count, total, and billing or customer name when present. Each row offers Resume and a confirmed Discard action; successful resume closes the dialog, while refusals or thrown errors appear inline. The till's refusals that have a catalogue text are shown in the app's language, any other text as given.
 
+## When a paid sale is not opened
+
+A parked sale that holds a payment taken at the till opens with the total and tax it was parked with, or not at all. This is also so for a card payment that is still in progress. If a store setting has changed since, such as prices with or without tax, tax rounding or the tax exemption, Resume can show that the figures are not the same. The sale stays parked and nothing in it changes.
+
+The cashier can do one of two things:
+
+- Put the store's settings back as they were when the sale was parked, then resume it.
+- Discard the sale and pay the money back by hand. The discard needs a manager approval, except when it was reopened after the store refused it and no payment was taken since. A sale with a card payment in progress cannot be discarded, so put the settings back and resume that one.
+
+A reopened store order is different when the store took every payment on it. It opens at the figures of today. When its total is not the one it was parked with, the sale's message says both amounts: "The total of this sale was €23.80 when it was parked. It is now €21.90." The cashier then finishes it with a refund due or takes the rest. The message goes as soon as the sale has another total, and when an item is added or a payment is started. One till payment on such an order, taken or in progress, puts it under the first rule.
+
 ## Props
 
 | Prop | Type | Default | Description |

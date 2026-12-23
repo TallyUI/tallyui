@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { assertDisplayResidue, createOrderBuilder } from './order-builder';
+import { assertDisplayResidue, couponPricingBasis, createOrderBuilder, DisplayFiguresError } from './order-builder';
 import type { TaxContext } from '../tax/types';
 import { roundMicrosToMinor, taxMicros } from '../tax/exact';
 import type { Discount, LineItem, Order } from './types';
@@ -384,6 +384,26 @@ describe('display line figures (ADR-063)', () => {
     { residue: -3, convertedLines: 2, conversions: 5 },
   ])('the residue guard allows $residue with $convertedLines converted lines, $conversions conversions', (row) => {
     expect(() => assertDisplayResidue(row.residue, row.convertedLines, row.conversions)).not.toThrow();
+  });
+
+  // Kept coupons (ADR-077 d3) are the one way in: a parked sale's rows and line figures are taken as given. The other two checks
+  // cannot fire: a return line gets no rows, and a converted line never gives up more than what remains after its rows.
+  it.each([
+    { check: 'residue left over', net: 901, rows: [100], fee: true, message: /Display residue 1 left over/ },
+    { check: 'a negative discount', net: 1003, rows: [-3], fee: false, message: /Display discount -3 is negative/ },
+    { check: 'a negative coupon', net: 998, rows: [5, -3], fee: false, message: /Display coupon c1 is negative/ },
+  ])('kept coupon figures that give $check throw a DisplayFiguresError', ({ net, rows, fee, message }) => {
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: store(false, 190000) });
+    const id = builder.addLine({ productId: 'p1', name: 'Item', unitPrice: { amount: 1000, currency: 'EUR' } });
+    // 11.90 with its tax included is 10.00 without, exactly: a converted charge that takes no residue.
+    if (fee) builder.addFee({ name: 'Bag', amountMinor: 1190, taxStatus: 'taxable', amountIncludesTax: true });
+    const leg = builder.addPayment({ method: 'cash', amountMinor: 100 });
+    const order = builder.getSnapshot(), basis = couponPricingBasis(order), [{ taxLines, taxMicros }] = order.lineItems;
+    const coupons = rows.map((_, index) => ({ code: `c${index}`, couponId: `id${index}`, discountMinor: 0, discountTaxMinor: 0 }));
+    const keep = () => builder.setCoupons(coupons.map(({ code }) => code), { kind: 'kept', coupons, displayRows: rows,
+      lines: new Map([[id, { netMinor: net, taxLines, taxMicros }]]), basis, linesBasis: basis, legIds: [leg] });
+    expect(keep).toThrow(DisplayFiguresError);
+    expect(keep).toThrow(message);
   });
 
   it('the real medusapos cart: 2 × €2.00 at 25%, 10% off the line and €0.50 off the order', () => {

@@ -160,6 +160,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'COUPON_CODE_EMPTY', 'COUPON_SALE_CHANGED',
   // #1982 fix1: the discard pay-back's leg refusal, a pure string builder (no hook, no store) sale-error-text maps to its keys.
   'discardLegNotRefundable',
+  // #3203: the parked sale's moved total, a pure string builder (no hook, no store) sale-error-text maps to its key.
+  'parkedTotalChanged',
   // U3 (c) (#1357): the restart-leg refusal strings sale-error-text maps to catalogue keys; pure string constants, never a hook or the store.
   // #2466 d2a: the restart lookup refusal strings; pure string constants.
   'RESTART_PAYMENT_UNCHECKED', 'RESTART_LEG_UNCHECKED', 'RESTART_RELEASE_NOT_RECORDED', 'RESTART_REVERSAL_NOT_RECORDED', 'RESTART_LOOKUP_FIRST', 'SERVER_AMOUNT_OVER', 'RESTART_AMOUNT_NOT_RECORDED', 'RESTART_CHECK_PAYMENT',

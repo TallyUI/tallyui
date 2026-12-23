@@ -58,7 +58,8 @@ describe('useSale live restore', () => {
     const builder = createOrderBuilder({ currency: 'EUR', taxContext });
     builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: options.price ?? 1000, currency: 'EUR' } });
     const order = { ...builder.getSnapshot(), payments: legs.map((leg, index) => ({ ...leg, sessionId, id: `leg-${index}`, takenAt: at })),
-      ...(options.parts ? { cashRoundings: options.parts.map(({ paymentId, minor }) => ({ paymentId, minor })) } : {}) };
+      ...(options.parts ? { totalMinor: options.parts.reduce((sum, { minor }) => sum + minor, builder.getSnapshot().totalMinor),
+        cashRoundings: options.parts.map(({ paymentId, minor }) => ({ paymentId, minor })) } : {}) };
     await writeOrderDraft(db.pos_drafts, order, options.parts, options.parkedBy ? { parkedBy: options.parkedBy } : { live: { sessionId, registerId, at } });
     return order;
   }
