@@ -647,9 +647,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       setCancelling(false);
     }} /> : null;
 
-  // Backspace on untouched cash takes a digit off the amount on the line, which can be less than the pre-typed balance.
+  // Backspace on untouched cash starts from the amount on the line, which can differ from the pre-typed balance.
+  // So does a digit after the chip of a method without change (entryShare); untouched cash nobody set is replaced.
   const sendKey = (key: TenderKey) => {
-    if (key === 'backspace' && untouchedCash && figures.entryMinor !== state.entryMinor) send({ type: 'set-entry', minor: figures.entryMinor });
+    if ((key === 'backspace' || (key !== 'clear' && state.entryShare)) && untouchedCash && figures.entryMinor !== state.entryMinor) send({ type: 'set-entry', minor: figures.entryMinor });
     send({ type: 'key', key });
   };
   if (!alternate && physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: sendKey, root: paneRoot };
