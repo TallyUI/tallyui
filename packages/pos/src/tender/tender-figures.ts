@@ -93,7 +93,7 @@ export function tenderFigures(facts: TenderFacts) {
     percentMinor,
     /** The entry as the cashier sees it: the percent share (the rounded due when it settles there) or the (rounded) prefill. */
     entryMinor,
-    /** The leg the entry makes before rounding (the commit's `amountMinor`). */
+    /** The leg the entry makes before rounding (the commit's `amountMinor`); a percent share that settles is already the rounded due. */
     enteredLegMinor,
     /** That leg after cash rounding: what the entry applies to the order. */
     entryAppliedMinor,
