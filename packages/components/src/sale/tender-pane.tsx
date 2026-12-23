@@ -31,6 +31,7 @@ import { PaidHeadline } from './paid-headline';
 import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimTake, releaseTake, useTakeInFlight } from './take-in-flight';
 import { readCompleteArm, refuseCancel, setCompleteArm, useCompleteArm } from './complete-arm';
+import { leaveTakenEntry, takeTakenEntry, useTakenEntry } from './taken-entry';
 import { ReaderConnection } from './reader-connection';
 import { TerminalLegView, type TerminalLegPhase } from './terminal-leg-view';
 import { useDriverStatus } from './use-driver-status';
@@ -254,6 +255,16 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
   }, [order.payments, dueNow, balance, state.entryDirty, state.plan, percentHeld, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
+  // An earlier pane's Send was recorded after it unmounted. A layout effect, so no key or Send meets the old entry.
+  const takenEntry = useTakenEntry(stage, order.id);
+  useLayoutEffect(() => {
+    const note = takeTakenEntry(stage, order.id);
+    if (!note) return;
+    dispatch({ type: 'tender-started', paymentId: note.paymentId, units: note.units });
+    // The pre-type above may have run for this payment already, so the next one is pre-typed here.
+    const rowsSinceFrom = rowsSince(order.payments, state.plan);
+    dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
+  }, [takenEntry, stage, order.id, order.payments, state.plan, dueNow, balance, dispatch]);
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
   useEffect(() => { setRefusal(false); setUnrecorded(false); setHeld(false); }, [legsKey]);
   useLayoutEffect(() => { setSaleChanged(false); }, [legsKey]);
@@ -571,7 +582,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       // The leg is already written by the core; an unmounted pane only drops its view.
       const recorded = result.outcome === 'captured' || result.outcome === 'authorized';
       if (recorded && latest.current.completeOnPaid) setCompleteArm(stage, orderId, result.legId);
-      if (!mounted.current) return;
+      if (!mounted.current) {
+        if (recorded && result.legId !== null) leaveTakenEntry(stage, { orderId, paymentId: result.legId, units: sent ?? {} });
+        return;
+      }
       // The leg is reported to onTaken even if the stage changed meanwhile: the money was taken on the reader.
       if (recorded) { setTerminal(null); takenNow.current(result.legId, sent ?? {}); }
       else if (result.outcome === 'failed' || result.outcome === 'voided') {
