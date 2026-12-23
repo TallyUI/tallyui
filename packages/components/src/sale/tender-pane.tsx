@@ -398,6 +398,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const percent = percentHeld && !percentStale;
   const percentRest = Math.max(0, balance - inMotionMinor(order.payments));
   const share = percent ? percentOfMinor(percentRest, state.entryMinor) : 0;
+  // Cash nobody typed is how much to pay, not notes handed over: at most what can be paid now, and no change (#3165, #3163).
+  const untouchedCash = !percent && !state.entryDirty && method !== null && wireMethodOf(method) === 'cash';
+  const payMinor = percent ? share : untouchedCash ? Math.min(state.entryMinor, percentRest) : null;
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
   // ADR-072: change comes only from cash, so a non-cash method's `change: true` gives none (take() records no change for it).
   const givesChange = method !== null && wireMethodOf(method) === 'cash' && method.capabilities.change === true;
@@ -416,7 +419,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const entry = state.entryDirty ? state.entryMinor : pickTarget;
   const wholeDueMinor = tenderRounding(state, balance, method, entries).roundedDueMinor;
   // A rest that rounds to nothing takes no cash: the amount line keeps the share.
-  const figures = partPick ? tenderRounding({ entryMinor: entry, entryDirty: state.entryDirty }, pickTarget, null) : tenderRounding(percent ? { entryMinor: share, entryDirty: share !== balance, share: wholeDueMinor > 0 } : state, balance, rounds ? method : null, entries);
+  const figures = partPick ? tenderRounding({ entryMinor: entry, entryDirty: state.entryDirty }, pickTarget, null) : tenderRounding(payMinor !== null ? { entryMinor: payMinor, entryDirty: payMinor !== balance, share: wholeDueMinor > 0 } : state, balance, rounds ? method : null, entries);
   // Promotion: a carried pick at the whole-settle due is taken as that settle (addTender), so it meets the settle's 16-entry cap.
   const promoted = partPick && pickRounding !== null && pickTarget === wholeDueMinor;
   // "Rounded from": a pick's own goods when its amount differs from them; a settle's balance.
