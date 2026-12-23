@@ -5316,6 +5316,25 @@ interface OrderCreatePayload {
         - *2026-12-23 (#3216):* closed for a sale held by a mounted `useSale`, which is refused as `open_in_cart`.
           Still open for a sale held by an `OrderManager`, for a sale screen hidden with React's `Activity`, and for a
           screen closed while its finished order is still being saved. An app names the cart's sale in `heldSaleIds`.
+        - *2026-12-23 (Front desk, the successor check):* closed where the second order is made, for a `useSale` that has
+          `orders`. Before it finalizes a sale with a `reopened` payment that is not a store order, `complete()` asks
+          `pos_orders` for an order with this `saleId` and an id of its own. If there is one, no order is made. When the
+          copy holds only reopened payments, which that order holds, the copy and its draft are cleared
+          (`SALE_FINISHED_ELSEWHERE`). When a payment was taken on the copy, nothing changes
+          (`SALE_FINISHED_ELSEWHERE_PAID`), so the cashier can give it back. `resume` clears a copy of the first kind and
+          opens one of the second, with the sentence `complete()` would give. A failed read finalizes nothing.
+          A payment taken on the copy is the copy's own when that order does not hold it: a server payment is matched by
+          its id, any other by its method and `takenAt`. A pre-filled payment has no time on the copy. While the app runs,
+          `complete()` remembers which cart payment each payment of the order was made from, and that alone decides. For
+          an order it does not know, after an app restart or from another till, the payment is matched one for one by
+          method and amount, never with a card reader payment. A payment without a time does not keep a draft at start-up
+          and is in no register figure until its order is stored. When the till cannot give an own payment back, the
+          sentence is `SALE_FINISHED_ELSEWHERE_READER`: park the sale and ask a manager. The start-up scan keeps a
+          reopened sale's draft with an own payment that has a time or is a server payment, and `countEachSaleOnce` counts
+          such a payment while no stored order holds it, so it is in the drawer and on the Z once. `cancelReopenedHold` and `releaseReopenedHold` ask for the finished order before they
+          send anything.
+          Still open: the other order's insert has not ended when the copy asks; an `OrderManager`, or a `useSale` without
+          `orders`; and a draft from before the `reopened` mark.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.
