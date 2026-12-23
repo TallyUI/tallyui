@@ -6,7 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { createOrderBuilder } from './order-builder';
 import { firstValueFrom } from 'rxjs';
-import { demoteLiveDraft, discardedRecord, draftNeedsDiscardApproval, liveRecord, orderDraftSchema, parkedCashRoundings, parkedOrderSummaries$, parkedTakenLegs, restoreOrderDraft, stampDiscarded, writeOrderDraft } from './order-drafts';
+import { demoteLiveDraft, discardedRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, paidDraftMoved, orderDraftSchema, parkedCashRoundings, parkedOrderSummaries$, parkedTakenLegs, restoreOrderDraft, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { TaxContext } from '../tax';
 import { hasUnresolvedPartial, type Order } from './types';
 
@@ -177,6 +177,27 @@ describe('parked rounding parts (ADR-094 item 8)', () => {
       { paymentId: 'p', minor: 2, kind: 'unknown', dependsOn: [] },
       { paymentId: 'x', minor: -2, kind: 'unknown', dependsOn: [] },
     ]);
+  });
+});
+
+describe('what a parked payment holds (#3203)', () => {
+  const sale = (totalMinor: number, taxMinor: number, coupons: Order['coupons'] = []): Order => {
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: true, getTaxRatePpm: () => 0 } });
+    builder.addPayment({ method: 'cash', amountMinor: 1000 });
+    const order = builder.getSnapshot();
+    return { ...order, totalMinor, taxMinor, coupons, display: { ...order.display, coupons: coupons.map(({ code }) => ({ code, amountMinor: 0 })) } };
+  };
+
+  it.each([
+    ['nothing', 1000, 160, false], ['the total alone', 1001, 160, true], ['the tax alone', 1000, 161, true], ['both', 1001, 161, true],
+  ])('paidDraftMoved when %s moved', (_row, totalMinor, taxMinor, moved) => {
+    expect(paidDraftMoved(sale(1000, 160), sale(totalMinor, taxMinor))).toBe(moved);
+  });
+
+  it('draftKeeps holds the coupons the store priced, not a sale whose coupons are all carried', () => {
+    const coupon = { code: 'save', couponId: 'c1', discountMinor: 0, discountTaxMinor: 0 };
+    expect(draftKeeps(sale(1000, 160, [coupon]))).toEqual({ keepTaxRates: true, keepCoupons: true });
+    expect(draftKeeps(sale(1000, 160, [{ ...coupon, carried: true }]))).toEqual({ keepTaxRates: true, keepCoupons: false });
   });
 });
 

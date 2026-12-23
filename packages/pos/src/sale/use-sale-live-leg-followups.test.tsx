@@ -333,6 +333,9 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
     await settle();
     expect(shop.price).toHaveBeenCalledTimes(calls + 1);
     expect(amounts(result)).toEqual([['a', 300]]);
+    // L13 (#3203): the store's own payment does not hold the total; the cashier is told that it moved.
+    expect(result.current.order.totalMinor).toBe(REPRICED_TOTAL);
+    expect(result.current.error).toBe('The total of this sale was £10.80 when it was parked. It is now £8.40.');
   });
 
   it('T10: with no discount codes at resume the kept coupons stay; after the void they are removed as unsupported', async () => {
