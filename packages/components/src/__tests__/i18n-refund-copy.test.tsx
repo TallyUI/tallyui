@@ -6,7 +6,7 @@ import { I18nProvider } from '../i18n';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
 import { RefundNeedsAdminNotice } from '../order/refund-needs-admin-notice';
-import { plus } from './refund-quantity';
+import { plus, quantityBox } from './refund-quantity';
 
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
@@ -26,6 +26,7 @@ const fr = { fr: {
   'refund_form.invalid_remainder': 'La part du reliquat doit être un nombre entier d’unités mineures.',
   'refund_form.invalid_update_plugin': 'Mettez à jour l’extension de la boutique pour rembourser une partie de {name}.',
   'refund_form.invalid_shipping_max': 'Les frais de livraison ne peuvent pas dépasser {amount}.',
+  'refund_form.invalid_quantity': 'Vous pouvez rembourser au maximum {left} × {name}.',
   'refund_form.invalid_nothing': 'Choisissez ce que vous souhaitez rembourser.',
   'refund_form.invalid_not_positive': 'Le montant à rembourser doit être supérieur à zéro.',
   'refund_form.invalid_too_much': 'Vous pouvez rembourser au maximum {amount}.',
@@ -236,6 +237,14 @@ it('translates the shipping limit refusal', () => {
   renderForm({ refundableShippingMinor: 500 });
   fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '6' } });
   expect(screen.getByTestId('refund-invalid').textContent).toBe(`Les frais de livraison ne peuvent pas dépasser ${eur(500)}.`);
+});
+
+it('translates the refusal of a quantity above what is left', () => {
+  renderForm();
+  fireEvent.click(quantityBox('line-a'));
+  fireEvent.click(screen.getByTestId('count-popover-keypad-key-5'));
+  fireEvent.click(screen.getByTestId('count-popover-done'));
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Vous pouvez rembourser au maximum 2 × Shirt.');
 });
 
 it('translates the refusal of a total at or below zero', () => {
