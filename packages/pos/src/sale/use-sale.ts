@@ -36,7 +36,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { mountedSales } from './mounted-sales';
+import { mountedSales, paymentMadeFrom } from './mounted-sales';
 import { ownDraftPayments, paymentsToGiveBack } from '../order/own-payments';
 import { stockRefusal, stockWarning } from './stock-guard';
 import { productCategories } from '../product/categories';
@@ -153,7 +153,7 @@ async function successorsOf(orders: RxCollection<PosOrder>, saleId: string) {
 function holdsOnlyReopenedMoney(sale: Order) { return sale.payments.filter(isLiveLeg).every((leg) => leg.reopened === true); }
 /** What the cashier is told while the copy holds a payment that its successors do not; null when it holds none. */
 function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string | null {
-  const taken = paymentsToGiveBack(sale.payments, successors.flatMap((order) => order.payments));
+  const taken = paymentsToGiveBack(sale.payments, successors.flatMap((order) => order.payments), paymentMadeFrom);
   if (!taken.length) return null;
   return taken.every(tillCanVoidLeg) ? SALE_FINISHED_ELSEWHERE_PAID : SALE_FINISHED_ELSEWHERE_READER;
 }
@@ -2136,6 +2136,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         setError((error as Error).message);
         return;
       }
+      // finalizeOrder keeps the order of the payments.
+      if (canBeFinishedElsewhere(snapshot)) for (const [i, { id }] of posOrder.payments.entries()) paymentMadeFrom.set(id, current.payments[i].id);
       // The tender's pinned session; opts.session only for a complete() with no startTender (setTender from the cart),
       // or when the tender pinned none but a session has rendered since (the backstop, warned: see startTender).
       if (tenderSession.current && !tenderSession.current.session && session) {
@@ -2354,7 +2356,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
             { draftId, parkedTotalMinor: saved.totalMinor, parkedTaxMinor: saved.taxMinor, totalMinor: today.totalMinor, taxMinor: today.taxMinor });
           return PARKED_SALE_SETTINGS_CHANGED;
         }
-        const sentence = successors.length ? giveBackSentence(today, successors) : null;
+        // As complete(): a payment in motion was not taken yet, so there is nothing to give back.
+        const inMotion = today.payments.some((leg) => !leg.locked && isInMotion(leg));
+        const sentence = !successors.length ? null : inMotion ? PAYMENT_IN_MOTION : giveBackSentence(today, successors);
         if (sentence) messages.push(sentence);
         if (storePaidTotalMoved(saved, today)) {
           const [from, to] = [saved, today].map(({ totalMinor: amount }) => formatMoney({ amount, currency: today.currency }) ?? `${amount} ${today.currency}`);

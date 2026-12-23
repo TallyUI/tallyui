@@ -77,4 +77,20 @@ describe('paymentsToGiveBack: which payments of the copy the finished order answ
   ])('%s', (_name, payments, stored, back) => {
     expect(paymentsToGiveBack(payments, stored).map((leg) => leg.id)).toEqual(back);
   });
+
+  const fill = (id: string, amountMinor = 144, method: 'cash' | 'external' = 'external'): Payment => ({ id, method, amountMinor });
+  const card = held('external', 144, { takenAt: T2 }), card2: Stored = { ...card, id: 'second' };
+  it.each<[string, Payment[], Stored[], [string, string][] | undefined, string[]]>([
+    ['U1 its card was made from another payment', [reopened, fill('b')], [rest, card], [[card.id, 'a']], ['b']],
+    ['U2 its timed cash was made from another payment', [again(1500), fill('b', 1500, 'cash')], [held('cash', 1500), held('cash', 1500, { id: 'new', takenAt: T2 })], [['new', 'a']], ['b']],
+    ['U3 its card was made from this payment', [reopened, fill('a')], [rest, card], [[card.id, 'a']], []],
+    ['U4 the id decides, not the amount', [reopened, fill('a', 500, 'cash')], [rest, held('cash', 144, { tenderedMinor: undefined, takenAt: T2 })], [['s144', 'a']], []],
+    ['U5 one known and one not', [reopened, fill('a'), fill('b')], [rest, card, card2], [['second', 'a']], []],
+    ['U5 the same, the copy the other way round', [reopened, fill('b'), fill('a')], [rest, card, card2], [['second', 'a']], []],
+    ['U5 the same, the other one known', [reopened, fill('a'), fill('b')], [rest, card, card2], [[card.id, 'a']], []],
+    ['U5 the other one known, the other way round', [reopened, fill('b'), fill('a')], [rest, card, card2], [[card.id, 'a']], []],
+    ['U6 not known at all', [reopened, fill('b')], [rest, card], undefined, []],
+  ])('%s', (_name, payments, stored, madeFrom, back) => {
+    expect(paymentsToGiveBack(payments, stored, madeFrom && new Map(madeFrom)).map((leg) => leg.id)).toEqual(back);
+  });
 });

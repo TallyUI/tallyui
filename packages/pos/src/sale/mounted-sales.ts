@@ -3,3 +3,9 @@
  * its live-draft restore and `reopenRefusedOrder` read them. In its own module so reopen.ts need not import use-sale.ts.
  */
 export const mountedSales = new Map<string, number>();
+
+/**
+ * Stored payment id -> the id of the cart payment it was made from, so a copy of the sale can tell its own pre-filled payment from another
+ * one of the same amount. `complete()` writes it, only for a sale with a `reopened` payment; it lives as long as the app runs.
+ */
+export const paymentMadeFrom = new Map<string, string>();
