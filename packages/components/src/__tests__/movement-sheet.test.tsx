@@ -730,7 +730,7 @@ it('refuses an amount too large for minor units', () => {
   typeAmount('99999999999999');
   typeReason('Change');
   expect(confirmButton().disabled).toBe(true);
-  expect(hint()).toBe('Enter a valid amount.');
+  expect(hint()).toBe('That number is too large. Clear it to type an amount.');
   expect(confirmButton().textContent).toBe('Put cash in');
 });
 

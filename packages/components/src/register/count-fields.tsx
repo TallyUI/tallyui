@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { minorUnitDigits } from '@tallyui/core';
 import { denominations } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
@@ -123,9 +124,12 @@ interface TenderAmountFieldProps {
   value: string;
   /** Receives the edited amount text. */
   onChangeText: (value: string) => void;
+  /** Draws the too-large message under the input. */
+  tooLarge?: boolean;
 }
 
-export function TenderAmountField({ testID, label, value, onChangeText }: TenderAmountFieldProps) {
+export function TenderAmountField({ testID, label, value, onChangeText, tooLarge }: TenderAmountFieldProps) {
+  const t = useT();
   return (
     <View className="gap-2">
       <Label testID={`${testID}-label`} nativeID={`${testID}-label`}>{label}</Label>
@@ -139,6 +143,7 @@ export function TenderAmountField({ testID, label, value, onChangeText }: Tender
           accessibilityLabelledBy={`${testID}-label`}
         />
       </Input>
+      {tooLarge && <Text role="alert" testID={`${testID}-too-large`} className="text-destructive">{t('tender.entry_too_large')}</Text>}
     </View>
   );
 }

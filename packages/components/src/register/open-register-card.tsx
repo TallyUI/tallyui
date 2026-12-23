@@ -12,6 +12,7 @@ import { monotonicNow } from '../lib/clock';
 import { errorText } from '../lib/error-text';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
+import { tooManyDigits } from '../sale/entry-limits';
 import { useHeroFieldFit } from '../scale/hero-figure';
 import { useRowChevronSize } from '../scale/sort-icon-size';
 import { Button } from '../ui/button';
@@ -86,7 +87,8 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
     }
   }
   const canonical = readMoneyText(amount, format);
-  const valid = canonical !== undefined && validAmount(canonical, digits);
+  const tooLarge = tooManyDigits(canonical);
+  const valid = !tooLarge && canonical !== undefined && validAmount(canonical, digits);
   const countedMinor = valid ? parseMinor(canonical, digits) : NaN;
   const floatMinor = Math.max(0, countedMinor - heldCashMinor);
   // The figures can change while the opening request is in flight.
@@ -196,6 +198,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
           {t('register.opening_variance', { amount: formatMoney({ amount: floatMinor - expectedFloatMinor, currency }) })}
         </Text>
       )}
+      {tooLarge && <Text role="alert" testID="open-register-too-large" className="text-destructive">{t('tender.entry_too_large')}</Text>}
       {!!error?.text && <Text className="text-destructive">{error.text}</Text>}
       <Button testID="open-register-button" size="lg" disabled={busy || !valid} onPress={open} {...ignoreHeldEnterProps()}>
         <Text>{busy ? t('register.opening') : refusal?.label ?? t('register.open_register')}</Text>

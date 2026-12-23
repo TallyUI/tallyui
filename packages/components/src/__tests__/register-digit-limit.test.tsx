@@ -1,0 +1,392 @@
+// A barcode scanner in keyboard mode types its digits into whatever has the focus. In a register's cash amounts, 12 or
+// more digits before the decimal separator are refused whole. Each row of the spec's combination table is named by its id.
+import type { ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MoneyFormatProvider, type MoneyFormat, type StoreClosure } from '@tallyui/core';
+import { denominations, type MovementType, type useRegisterSession } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
+import { MovementSheet } from '../register/movement-sheet';
+import { OpenRegisterCard } from '../register/open-register-card';
+import { RecountSheet, type RecountSheetProps } from '../register/recount-sheet';
+import { RegisterCount } from '../register/register-count';
+import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
+
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
+type Register = ReturnType<typeof useRegisterSession>;
+type Actions = Register['actions'];
+
+const TOO_LARGE = 'That number is too large. Clear it to type an amount.';
+const EAN = '4006381333931';
+const UPC = '036000291452';
+const GTIN = '14006381333938';
+/** The largest whole part an amount may have, and what it is in cents. */
+const MOST = '99999999999';
+const MOST_MINOR = 9_999_999_999_900;
+/** A tile of 100,000,000,000.00, which has 12 whole digits, in a currency with no tiles of its own. */
+const TILE_CURRENCY = 'NZD';
+const LARGE_TILE = 10_000_000_000_000;
+const COMMA: MoneyFormat = { decimalSeparator: ',', thousandSeparator: '.' };
+
+let db: RegisterDb;
+beforeEach(async () => {
+  db = await createRegisterDb();
+  denominations[TILE_CURRENCY] = [LARGE_TILE, 10000];
+});
+afterEach(async () => {
+  cleanup();
+  delete denominations[TILE_CURRENCY];
+  await db.remove();
+});
+
+const input = (id: string) => screen.getByTestId<HTMLInputElement>(id);
+const type = (id: string, value: string) => fireEvent.change(input(id), { target: { value } });
+const press = (id: string) => fireEvent.click(screen.getByTestId(id));
+const isOff = (id: string) => screen.getByTestId<HTMLButtonElement>(id).disabled;
+const shown = (id: string) => screen.queryByTestId(id) !== null;
+const messages = () => screen.queryAllByText(TOO_LARGE).length;
+
+/** The message once, at `message`; `button` is off and calls nothing; the digits stay in the field. */
+async function expectRefused(row: { field: string; typed: string; message: string; button: string; action: ReturnType<typeof vi.fn> }) {
+  expect(screen.queryByTestId(row.message)?.textContent).toBe(TOO_LARGE);
+  expect(messages()).toBe(1);
+  expect(isOff(row.button)).toBe(true);
+  await act(async () => { press(row.button); });
+  expect(row.action).not.toHaveBeenCalled();
+  expect(input(row.field).value).toBe(row.typed);
+}
+
+function withFormat(format: MoneyFormat | undefined, children: ReactNode) {
+  return <MoneyFormatProvider format={format}>{children}</MoneyFormatProvider>;
+}
+
+interface OpeningOptions { currency?: string; configured?: number; last?: number; format?: MoneyFormat }
+async function mountOpening({ currency = 'USD', configured, last, format }: OpeningOptions = {}) {
+  const action = vi.fn<Actions['openSession']>(async () => ({}) as never);
+  render(withFormat(format,
+    <RegisterHarness db={db}>
+      {(register) => (
+        <OpenRegisterCard currency={currency} configuredFloatMinor={configured} register={{
+          ...register, actions: { ...register.actions, openSession: action },
+          ...(last !== undefined && { lastClosure: { number: 1, counted: { cash: last } } as unknown as Register['lastClosure'] }),
+        }} />
+      )}
+    </RegisterHarness>));
+  await screen.findByTestId('open-register-card');
+  return action;
+}
+const opening = { field: 'open-register-amount', message: 'open-register-too-large', button: 'open-register-button' };
+
+interface CountOptions { currency?: string; blind?: boolean; stored?: Record<string, number>; others?: Record<string, number>; format?: MoneyFormat }
+async function mountCount({ currency = 'USD', blind = false, stored, others, format }: CountOptions = {}) {
+  const session = await seedSession(db, 10000);
+  await (await db.register_sessions.findOne(session.id).exec())!.incrementalPatch({ status: 'counting', ...(stored && { counted: stored }) });
+  const action = vi.fn<Actions['closeSession']>(async () => ({}) as never);
+  render(withFormat(format,
+    <RegisterHarness db={db} overrides={{ blind }}>
+      {(register) => register.session && (
+        <RegisterCount currency={currency} register={{
+          ...register, expected: { ...register.expected, ...others }, actions: { ...register.actions, closeSession: action },
+        }} />
+      )}
+    </RegisterHarness>));
+  await screen.findByTestId('register-count');
+  return action;
+}
+const count = { field: 'count-amount', message: 'count-too-large', button: 'count-close' };
+const card = { field: 'count-tender-external', message: 'count-tender-external-too-large', button: 'count-close' };
+
+function mountRecount({ currency = 'USD', stripe = false, format }: { currency?: string; stripe?: boolean; format?: MoneyFormat } = {}) {
+  const amounts = { cash: 20000, ...(stripe && { stripe: 500 }) };
+  const closure: StoreClosure = {
+    id: 'z-1', number: 1, registerId: 'r-1', sessionId: 's-1', reason: 'close', openedAt: '2026-12-01T08:00:00.000Z',
+    closedAt: '2026-12-01T17:00:00.000Z', printCount: 0, unsyncedCount: 0, expected: amounts, counted: amounts, variance: {}, corrections: [],
+  };
+  const action = vi.fn<RecountSheetProps['onRecount']>(async () => ({ closure }));
+  render(withFormat(format, <>
+    <RecountSheet closure={closure} currency={currency} online cashier={{ id: '1', name: 'Mo', permissions: ['manageClosures'] }}
+      onRecount={action} onSaved={vi.fn()} onOpenChange={vi.fn()} />
+    <PortalHost />
+  </>));
+  type('recount-reason', 'Miscount');
+  return action;
+}
+const recount = { field: 'recount-tender-cash', message: 'recount-tender-cash-too-large', button: 'recount-save' };
+
+async function mountMovement(first: MovementType, { reason = 'Float', format }: { reason?: string; format?: MoneyFormat } = {}) {
+  await seedSession(db, 10000);
+  const action = vi.fn<Actions['recordMovement']>(async () => ({ id: 'm-1' }) as never);
+  const tree = (movement: MovementType) => withFormat(format,
+    <RegisterHarness db={db}>
+      {(register) => register.session && (
+        <MovementSheet type={movement} currency="USD" onOpenChange={vi.fn()}
+          register={{ ...register, actions: { ...register.actions, recordMovement: action } }} />
+      )}
+    </RegisterHarness>);
+  const { rerender } = render(tree(first));
+  await screen.findByTestId('movement-sheet');
+  if (reason) type('movement-reason', reason);
+  return { action, change: (movement: MovementType) => rerender(tree(movement)) };
+}
+const movement = { field: 'movement-amount', message: 'movement-invalid', button: 'movement-confirm' };
+
+describe('opening count', () => {
+  it.each([EAN, UPC, GTIN])('G1: %s is refused', async (typed) => {
+    const action = await mountOpening({ configured: 20000 });
+    type(opening.field, typed);
+    await expectRefused({ ...opening, typed, action });
+    expect(shown('opening-variance')).toBe(false);
+  });
+
+  it('G2: 11 digits open the register', async () => {
+    const action = await mountOpening();
+    type(opening.field, MOST);
+    expect(messages()).toBe(0);
+    press(opening.button);
+    await waitFor(() => expect(action).toHaveBeenCalledWith(expect.objectContaining({ countedFloatMinor: MOST_MINOR })));
+  });
+
+  it.each([
+    { chip: 'open-register-chip-configured', options: { configured: 40_063_813_339_300 } },
+    { chip: 'open-register-chip-last', options: { configured: 20000, last: 40_063_813_339_300 } },
+  ])('G3: $chip with 12 whole digits is refused as if typed', async ({ chip, options }) => {
+    const action = await mountOpening(options);
+    type(opening.field, '100');
+    expect(messages()).toBe(0);
+    press(chip);
+    await expectRefused({ ...opening, typed: '400638133393.00', action });
+  });
+
+  it('G4: an amount typed over the digits opens', async () => {
+    const action = await mountOpening();
+    type(opening.field, EAN);
+    expect(messages()).toBe(1);
+    type(opening.field, '100');
+    expect(messages()).toBe(0);
+    press(opening.button);
+    await waitFor(() => expect(action).toHaveBeenCalledWith(expect.objectContaining({ countedFloatMinor: 10000 })));
+  });
+
+  it('G5: a currency without decimals has the same limit', async () => {
+    const action = await mountOpening({ currency: 'JPY' });
+    type(opening.field, '100000000000');
+    await expectRefused({ ...opening, typed: '100000000000', action });
+    type(opening.field, MOST);
+    expect(messages()).toBe(0);
+    press(opening.button);
+    await waitFor(() => expect(action).toHaveBeenCalledWith(expect.objectContaining({ countedFloatMinor: 99_999_999_999 })));
+  });
+});
+
+describe('closing count', () => {
+  it.each([EAN, UPC, GTIN])('C1: %s is refused', async (typed) => {
+    const action = await mountCount();
+    type(count.field, typed);
+    await expectRefused({ ...count, typed, action });
+    expect(shown('count-result')).toBe(false);
+    expect(screen.getByTestId('count-entry').contains(screen.getByTestId(count.message))).toBe(false);
+  });
+
+  it('C2: a blind count is refused without a word about the expected cash', async () => {
+    const action = await mountCount({ blind: true });
+    type(count.field, EAN);
+    await expectRefused({ ...count, typed: EAN, action });
+    for (const id of ['count-result', 'count-expected', 'count-variance']) expect(shown(id)).toBe(false);
+    expect(screen.getByTestId('register-count').textContent).not.toContain('100');
+  });
+
+  it('C3: 11 digits close', async () => {
+    const action = await mountCount();
+    type(count.field, MOST);
+    expect(messages()).toBe(0);
+    expect(shown('count-result')).toBe(true);
+    press(count.button);
+    await waitFor(() => expect(action).toHaveBeenCalledWith({ counted: { cash: MOST_MINOR } }));
+  });
+
+  it.each([
+    { row: 'C4', typed: EAN, tile: 10000, shows: '100.00' },
+    { row: 'C5', typed: '', tile: LARGE_TILE, shows: '100000000000.00' },
+  ])('$row: a tile sets the count to its total', async ({ typed, tile, shows }) => {
+    const action = await mountCount({ currency: TILE_CURRENCY });
+    if (typed) type(count.field, typed);
+    expect(messages()).toBe(typed ? 1 : 0);
+    press('count-denominations');
+    press(`den-tile-${tile}`);
+    expect(input(count.field).value).toBe(shows);
+    expect(messages()).toBe(0);
+    expect(isOff(count.button)).toBe(false);
+    press(count.button);
+    await waitFor(() => expect(action).toHaveBeenCalledWith({ counted: { cash: tile } }));
+  });
+
+  it('C6: another tender is refused under its field, and the cash is fine', async () => {
+    const action = await mountCount({ others: { external: 500 } });
+    type(count.field, '100');
+    press('count-other-tenders');
+    type(card.field, EAN);
+    await expectRefused({ ...card, typed: EAN, action });
+    expect(shown('count-result')).toBe(true);
+  });
+
+  it('C7: folding the section keeps the message, once', async () => {
+    const action = await mountCount({ others: { external: 500 } });
+    type(count.field, '100');
+    press('count-other-tenders');
+    type(card.field, EAN);
+    press('count-other-tenders');
+    expect(shown(card.field)).toBe(false);
+    expect(screen.getByTestId('count-other-tenders-too-large').textContent).toBe(TOO_LARGE);
+    expect(messages()).toBe(1);
+    expect(isOff(card.button)).toBe(true);
+    await act(async () => { press(card.button); });
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  it('C8: only the tender that is too large has the message', async () => {
+    const action = await mountCount({ others: { external: 500, stripe: 500 } });
+    type(count.field, '100');
+    press('count-other-tenders');
+    type('count-tender-stripe', '5');
+    type(card.field, EAN);
+    await expectRefused({ ...card, typed: EAN, action });
+    expect(shown('count-tender-stripe-too-large')).toBe(false);
+  });
+
+  it('C9: a stored count that is too large waits until it is retyped', async () => {
+    const action = await mountCount({ stored: { cash: 400_638_133_393_100 } });
+    await expectRefused({ ...count, typed: `${EAN}.00`, action });
+    type(count.field, '100');
+    expect(messages()).toBe(0);
+    press(count.button);
+    await waitFor(() => expect(action).toHaveBeenCalledWith({ counted: { cash: 10000 } }));
+  });
+
+  it('C10: the sale cannot be left out with a count that is too large', async () => {
+    const action = await mountCount();
+    action.mockRejectedValueOnce(Object.assign(new Error('Wait.'), {
+      name: 'RegisterPageSaleNotBookedError', sales: [{ saleId: 'local', amountMinor: 1000, cashMinor: 600, currency: 'USD' }],
+    }));
+    type(count.field, '100');
+    press(count.button);
+    await screen.findByTestId('count-leave-out');
+    expect(isOff('count-leave-out')).toBe(false);
+    action.mockClear();
+    type(count.field, EAN);
+    await expectRefused({ ...count, typed: EAN, action });
+    expect(isOff('count-leave-out')).toBe(true);
+  });
+
+  it('C11: digits from the on-screen keypad are refused and the keypad stays open', async () => {
+    const action = await mountCount();
+    for (const digit of EAN) press(`count-key-${digit}`);
+    fireEvent.blur(input(count.field));
+    expect(shown('count-keypad')).toBe(true);
+    await expectRefused({ ...count, typed: EAN, action });
+  });
+});
+
+describe('recount', () => {
+  it.each([EAN, UPC])('R1: %s as cash is refused', async (typed) => {
+    const action = mountRecount();
+    type(recount.field, typed);
+    await expectRefused({ ...recount, typed, action });
+  });
+
+  it('R2: another tender is refused under its own field', async () => {
+    const action = mountRecount({ stripe: true });
+    type(recount.field, '100');
+    type('recount-tender-stripe', EAN);
+    await expectRefused({ field: 'recount-tender-stripe', typed: EAN, message: 'recount-tender-stripe-too-large', button: recount.button, action });
+  });
+
+  it.each([10000, LARGE_TILE])('R3: a tile of %i after refused digits is the count', async (tile) => {
+    const action = mountRecount({ currency: TILE_CURRENCY });
+    type(recount.field, EAN);
+    expect(messages()).toBe(1);
+    press('recount-denominations');
+    press(`den-tile-${tile}`);
+    expect(messages()).toBe(0);
+    await act(async () => { press(recount.button); });
+    expect(action).toHaveBeenCalledWith({ counted: { cash: tile }, reason: 'Miscount' });
+  });
+
+  it('R4: an empty cash field has no message', () => {
+    mountRecount();
+    expect(messages()).toBe(0);
+    expect(isOff(recount.button)).toBe(true);
+  });
+});
+
+describe('paid in and paid out', () => {
+  it.each(([['paid_in', 'Put cash in'], ['paid_out', 'Take cash out']] as const)
+    .flatMap(([kind, verb]) => [EAN, UPC, GTIN].map((typed) => ({ kind, verb, typed }))))('M1: $typed as $kind is refused', async ({ kind, verb, typed }) => {
+    const { action } = await mountMovement(kind);
+    type(movement.field, typed);
+    await expectRefused({ ...movement, typed, action });
+    expect(screen.getByTestId(movement.button).textContent).toBe(verb);
+    expect(shown('movement-after')).toBe(false);
+    expect(shown('movement-overdraw')).toBe(false);
+  });
+
+  it.each([
+    { row: 'M2 no reason', typed: EAN, reason: '' },
+    { row: 'M3 more than 15 digits', typed: '12345678901234567', reason: 'Float' },
+    { row: 'M6 too many decimals', typed: '400638133393.123', reason: 'Float' },
+  ])('$row: the message is the too-large one', async ({ typed, reason }) => {
+    const { action } = await mountMovement('paid_in', { reason });
+    type(movement.field, typed);
+    await expectRefused({ ...movement, typed, action });
+  });
+
+  it('M4: 11 digits are recorded', async () => {
+    const { action } = await mountMovement('paid_in');
+    type(movement.field, MOST);
+    expect(shown(movement.message)).toBe(false);
+    await act(async () => { press(movement.button); });
+    expect(action).toHaveBeenCalledWith({ type: 'paid_in', amountMinor: MOST_MINOR, reason: 'Float' });
+  });
+
+  it('M5: a no sale ignores the digits left in the hidden amount', async () => {
+    const { action, change } = await mountMovement('paid_in');
+    type(movement.field, EAN);
+    change('no_sale');
+    expect(shown(movement.field)).toBe(false);
+    expect(shown(movement.message)).toBe(false);
+    await act(async () => { press(movement.button); });
+    expect(action).toHaveBeenCalledWith({ type: 'no_sale', amountMinor: 0, reason: 'Float' });
+  });
+});
+
+describe('a store format with comma decimals and dot thousands', () => {
+  const screens = [
+    { name: 'opening count', row: opening, mount: () => mountOpening({ format: COMMA }), sent: { countedFloatMinor: MOST_MINOR } },
+    { name: 'closing count', row: count, mount: () => mountCount({ format: COMMA }), sent: { counted: { cash: MOST_MINOR } } },
+    { name: 'closing count, other tender', row: card, sent: { counted: { cash: 10000, external: MOST_MINOR } }, mount: async () => {
+      const action = await mountCount({ format: COMMA, others: { external: 500 } });
+      type(count.field, '100');
+      press('count-other-tenders');
+      return action;
+    } },
+    { name: 'recount', row: recount, mount: async () => mountRecount({ format: COMMA }), sent: { counted: { cash: MOST_MINOR } } },
+    { name: 'paid in', row: movement, mount: async () => (await mountMovement('paid_in', { format: COMMA })).action, sent: { amountMinor: MOST_MINOR } },
+  ];
+
+  it.each(screens)('F1: 13 digits with separators are refused, $name', async ({ row, mount }) => {
+    const action = await mount();
+    type(row.field, '4.006.381.333.931,00');
+    await expectRefused({ ...row, typed: '4.006.381.333.931,00', action });
+  });
+
+  it.each(screens)('F2: 11 digits with separators are accepted, $name', async ({ row, mount, sent }) => {
+    const action = await mount();
+    type(row.field, '99.999.999.999,00');
+    expect(messages()).toBe(0);
+    await act(async () => { press(row.button); });
+    expect(action).toHaveBeenCalledWith(expect.objectContaining(sent));
+  });
+});
