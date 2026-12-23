@@ -41,14 +41,14 @@ beforeEach(async () => {
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await db.remove(); });
 
 type Code = 'coupon_invalid' | 'total_mismatch' | 'unknown_variant';
-/** O: a coupon sale of two lines, paid in full and refused by the store. `holdId`: paid by a card hold under this leg id instead. */
-async function refused(code: Code = 'coupon_invalid', method: 'cash' | 'external' = 'cash', holdId?: string): Promise<PosOrder> {
+/** O: a coupon sale of two lines, paid in full and refused by the store. `holdId`: paid by a card hold under this leg id instead. `takenAt`: the payment's time. `off`: what the coupon takes off, before tax. */
+async function refused(code: Code = 'coupon_invalid', method: 'cash' | 'external' = 'cash', holdId?: string, takenAt?: string, off = 120): Promise<PosOrder> {
   const builder = createOrderBuilder({ currency, taxContext });
   const lineId = builder.addLine({ productId: 'p1', name: 'Shirt', unitPrice: { amount: 1000, currency }, quantity: 2 });
   builder.addLine({ productId: 'p2', name: 'Bag', unitPrice: { amount: 500, currency } });
   if (code !== 'unknown_variant') builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
-    priced: new Map([['save', { couponId: 'c1', lines: [{ lineId, amountMinor: 120 }] }]]) });
-  builder.addPayment({ method, amountMinor: builder.getSnapshot().totalMinor, sessionId,
+    priced: new Map([['save', { couponId: 'c1', lines: [{ lineId, amountMinor: off }] }]]) });
+  builder.addPayment({ method, amountMinor: builder.getSnapshot().totalMinor, sessionId, ...(takenAt !== undefined ? { takenAt } : {}),
     ...(holdId !== undefined ? { id: holdId, captureMode: 'server' as const, paymentIntentId: 'pi_hold' } : {}) });
   const order: PosOrder = { ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId,
     syncStatus: 'rejected', error: { code, message: 'x' } };
@@ -81,9 +81,9 @@ async function resume(till: Till, id: string, expected: string | null = null) {
 const complete = (till: Till) => act(async () => { await till.result.current.complete(); });
 
 /** O and S stored, and a second till holding a copy of O: the first till's insert was still running when it closed, so O was reopened again. */
-async function copyInCart({ code = 'coupon_invalid', method = 'cash', holdId, copy = {}, options = {}, release = 'after' }:
-  { code?: Code; method?: 'cash' | 'external'; holdId?: string; copy?: Reopen; options?: Options; release?: 'before' | 'after' } = {}) {
-  const order = await refused(code, method, holdId);
+async function copyInCart({ code = 'coupon_invalid', method = 'cash', holdId, takenAt, off, copy = {}, options = {}, release = 'after' }:
+  { code?: Code; method?: 'cash' | 'external'; holdId?: string; takenAt?: string; off?: number; copy?: Reopen; options?: Options; release?: 'before' | 'after' } = {}) {
+  const order = await refused(code, method, holdId, takenAt, off);
   await reopen(order.id);
   let letIn!: () => void;
   const held = new Promise<void>((resolve) => { letIn = resolve; });
@@ -657,6 +657,25 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(await registerFigures()).toEqual({ view: { cash: 0, ...figures }, z: { cash: 0, ...figures }, sales: figures });
   });
 
+  it('P8 an ordinary sale whose draft writes failed after its cash was given back: stored, then a restart removes the draft, one order', async () => {
+    const till = await ordinarySale('cash', [{ method: 'cash', amountMinor: 360 }]), { id, payments } = till.result.current.order;
+    await settle();
+    const failing = vi.spyOn(db.order_drafts, 'upsert').mockRejectedValue(new Error('disk busy'));
+    act(() => { expect(till.result.current.voidTender(payments[0].id)).toBe(true); });
+    act(() => { expect(till.result.current.addTender({ method: 'external', amountMinor: 360 })).toEqual(expect.any(String)); });
+    await settle();
+    await complete(till);
+    expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'receipt' } });
+    till.unmount();
+    failing.mockRestore();
+    expect(await savedPayments(id)).toMatchObject([{ method: 'cash', amountMinor: 360, takenAt: expect.any(String) }]);
+    const again = await restart();
+    expect(again.result.current).toMatchObject({ demoted: [], restored: null, order: { lineItems: [], payments: [] } });
+    expect(await draftIds()).toEqual([]);
+    await complete(again);
+    expect(await finished(id)).toMatchObject([{ payments: [{ method: 'external', amountMinor: 360 }] }]);
+  });
+
   it('T6 the finished order arrives after the restart, with the same new cash: counted once, and the copy cleared', async () => {
     const order = await refused();
     await reopen(order.id, { withoutCoupons: true });
@@ -675,6 +694,101 @@ describe('a payment the copy took itself (part 2)', () => {
     await complete(till);
     expect(till.result.current.error).toBe(FINISHED);
     await expectCleared({ order, till, onSaleCompleted });
+  });
+
+  /** As T6, but the rest is `setTender`'s pre-filled payment, which has no time on the draft. `sale` is S, not stored yet. */
+  async function preFilledCopy(method: 'cash' | 'external', handedOver = REST) {
+    const order = await refused();
+    await reopen(order.id, { withoutCoupons: true });
+    let sale!: PosOrder;
+    const first = mount({ onSaleCompleted: (posOrder) => { sale = posOrder; return new Promise(() => {}); } });
+    await resume(first, order.id);
+    await act(async () => { await first.result.current.startTender(method); });
+    act(() => { first.result.current.setTender({ method, amountMinor: handedOver }); });
+    await settle();
+    act(() => { void first.result.current.complete(); });
+    await settle();
+    first.unmount();
+    expect(sale.payments).toMatchObject([{ method: 'cash', amountMinor: REOPENED }, { method, amountMinor: REST, takenAt: expect.any(String) }]);
+    const onSaleCompleted = vi.fn(async () => {}), till = await restart({ onSaleCompleted });
+    expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ reopened: true }, { method, amountMinor: handedOver }] });
+    expect(till.result.current.order.payments[1].takenAt).toBeUndefined();
+    return { order, till, onSaleCompleted, sale };
+  }
+  it.each([
+    ['P1 card', 'external', REST, { cash: REOPENED, external: REST }],
+    ['P2 cash', 'cash', REST, { cash: REOPENED + REST }],
+    ['P3 cash with 5.00 typed in', 'cash', 500, { cash: REOPENED + REST }],
+  ] as const)('%s pre-filled, and the finished order that arrives after the restart holds it: the copy cleared, counted once', async (_name, method, handedOver, figures) => {
+    const { sale, ...copy } = await preFilledCopy(method, handedOver);
+    if (handedOver !== REST) expect(sale.payments[1]).toMatchObject({ tenderedMinor: 500, changeMinor: 356 });
+    await db.pos_orders.insert(sale);
+    await complete(copy.till);
+    expect(copy.till.result.current.error).toBe(FINISHED);
+    await expectCleared(copy);
+    expect(await registerFigures(copy.till)).toEqual({ view: figures, z: figures, sales: figures });
+  });
+
+  // The second S is the till's own order with its card payment written over as cash.
+  it.each([['only the reopened payment', false], ['cash of the same amount', true]])('P4 a pre-filled card, and the finished order holds %s: asked, nothing changes', async (_name, asCash) => {
+    let copy: Pick<Copy, 'order' | 'till' | 'onSaleCompleted'>;
+    if (asCash) {
+      const { sale, ...rest } = await preFilledCopy('external');
+      copy = rest;
+      await db.pos_orders.insert({ ...sale, payments: sale.payments.map((leg) => leg.method === 'external' ? { ...leg, method: 'cash' as const, tenderedMinor: REST, changeMinor: 0 } : leg) });
+    } else {
+      copy = await copyInCart({ copy: { withoutCoupons: true } });
+      await act(async () => { await copy.till.result.current.startTender('external'); });
+      await settle();
+    }
+    const before = copy.till.result.current.order;
+    expect(before.payments).toMatchObject([{ reopened: true }, { method: 'external', amountMinor: REST }]);
+    expect(before.payments[1].takenAt).toBeUndefined();
+    await complete(copy.till);
+    expect(copy.till.result.current).toMatchObject({ error: FINISHED_PAID, saving: false, order: before });
+    expect(await finished(copy.order.id)).toHaveLength(1);
+    expect(copy.onSaleCompleted).not.toHaveBeenCalled();
+  });
+
+  // Half off: the coupon gone, the rest is as much as the reopened payment.
+  it.each([['with its time', '2026-12-23T09:00:00.000Z'], ['with no time', undefined]])('P7 the reopened cash (%s) equals the pre-filled cash, and the finished order holds the reopened one only: asked', async (_name, takenAt) => {
+    const { order, till, onSaleCompleted } = await copyInCart({ copy: { withoutCoupons: true }, takenAt, off: 1250 });
+    await act(async () => { await till.result.current.startTender('cash'); });
+    act(() => { till.result.current.setTender({ method: 'cash', amountMinor: 1500 }); });
+    await settle();
+    const before = till.result.current.order;
+    expect(before).toMatchObject({ balanceDueMinor: 0, payments: [{ method: 'cash', reopened: true, amountMinor: 1500 }, { method: 'cash', amountMinor: 1500 }] });
+    expect(before.payments[0].takenAt).toBe(takenAt);
+    await complete(till);
+    expect(till.result.current).toMatchObject({ error: FINISHED_PAID, saving: false, order: before });
+    expect(onSaleCompleted).not.toHaveBeenCalled();
+    expect(await finished(order.id)).toHaveLength(1);
+  });
+
+  // As P7 with no time, but the finished order holds the pre-filled cash too. A till that restarted before Complete stores it without a time.
+  it.each([['P10 with its time', false], ['P11 without a time', true]])('%s: the finished order holds the reopened cash and as much pre-filled cash: the copy cleared, counted once', async (_name, restarted) => {
+    const order = await refused('coupon_invalid', 'cash', undefined, undefined, 1250);
+    await reopen(order.id, { withoutCoupons: true });
+    let sale!: PosOrder;
+    const options: Options = { onSaleCompleted: (posOrder) => { sale = posOrder; return new Promise(() => {}); } };
+    let first = mount(options);
+    await resume(first, order.id);
+    await act(async () => { await first.result.current.startTender('cash'); });
+    act(() => { first.result.current.setTender({ method: 'cash', amountMinor: 1500 }); });
+    await settle();
+    if (restarted) { first.unmount(); first = await restart(options); }
+    act(() => { void first.result.current.complete(); });
+    await settle();
+    first.unmount();
+    expect(sale.payments).toMatchObject([{ method: 'cash', amountMinor: 1500 }, { method: 'cash', amountMinor: 1500 }]);
+    expect(sale.payments.map((leg) => leg.takenAt)).toEqual([undefined, restarted ? undefined : expect.any(String)]);
+    const onSaleCompleted = vi.fn(async () => {}), till = await restart({ onSaleCompleted });
+    expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ reopened: true, amountMinor: 1500 }, { method: 'cash', amountMinor: 1500 }] });
+    await db.pos_orders.insert(sale);
+    await complete(till);
+    expect(till.result.current.error).toBe(FINISHED);
+    await expectCleared({ order, till, onSaleCompleted });
+    expect(await registerFigures(till)).toEqual(cashOnly(3000));
   });
 
   it.each(['live', 'parked'] as const)('T8 the %s copy: its new reader payment is in the card figure once', async (state) => {

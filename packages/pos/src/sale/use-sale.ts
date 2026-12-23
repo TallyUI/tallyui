@@ -37,7 +37,7 @@ import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
 import { mountedSales } from './mounted-sales';
-import { heldByStoredOrder, ownDraftPayments } from '../order/own-payments';
+import { ownDraftPayments, paymentsToGiveBack } from '../order/own-payments';
 import { stockRefusal, stockWarning } from './stock-guard';
 import { productCategories } from '../product/categories';
 import { asCouponRefusal, COUPONS_UNSUPPORTED, type CouponRefusal, type SaleDiscountCodes, type SaleDiscountState } from './discount-codes';
@@ -1035,8 +1035,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    */
   async function leaveFinishedCopy(builder: OrderBuilder, successors: readonly PosOrder[]): Promise<string | null> {
     if (builderNow.current !== builder) return null;
-    const stored = successors.flatMap((order) => order.payments);
-    const taken = builder.getSnapshot().payments.filter((leg) => isLiveLeg(leg) && leg.reopened !== true && !heldByStoredOrder(leg, stored));
+    const taken = paymentsToGiveBack(builder.getSnapshot().payments, successors.flatMap((order) => order.payments));
     if (taken.length) return taken.every(tillCanVoidLeg) ? SALE_FINISHED_ELSEWHERE_PAID : SALE_FINISHED_ELSEWHERE_READER;
     return await clearFinishedCopy() ? SALE_FINISHED_ELSEWHERE : null;
   }
@@ -2536,8 +2535,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const remaining = [];
       for (const draft of liveDrafts) {
         const stored = await readFresh(orders, { selector: { saleId: draft.id } });
-        // A payment the stored order does not hold was taken on this copy only: the draft is its one record.
-        if (stored.length && !ownDraftPayments(draft.data, stored.flatMap((order) => order.payments)).length) {
+        // On a sale that another copy can finish, a payment the stored order does not hold was taken on this copy only: the draft is its one record.
+        const kept = stored.length > 0 && ownDraftPayments(draft.data, stored.flatMap((order) => order.payments)).length > 0 && canBeFinishedElsewhere(JSON.parse(draft.data));
+        if (stored.length && !kept) {
           const doc = await drafts.findOne(draft.id).exec();
           await doc?.remove();
           record(draft.id, 'stored');

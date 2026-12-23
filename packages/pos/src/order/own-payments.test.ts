@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftWithoutStoredPayments, heldByStoredOrder, ownDraftPayments, ownPayments, withoutStoredPayments } from './own-payments';
+import { draftWithoutStoredPayments, heldByStoredOrder, ownDraftPayments, ownPayments, paymentsToGiveBack, withoutStoredPayments } from './own-payments';
 import type { Payment } from './types';
 
 const T1 = '2026-12-23T10:00:00.000Z', T2 = '2026-12-23T10:05:00.000Z';
@@ -41,5 +41,37 @@ describe('ownPayments: what a copy of a finished sale took itself', () => {
   it('reads a draft, and finds nothing in one it cannot read', () => {
     expect(ownDraftPayments(JSON.stringify({ payments: [{ ...cash, reopened: true }, server] }), [])).toEqual([server]);
     for (const data of [undefined, 'not JSON', 'null', '{}', '{"payments":7}', '{"payments":[null]}']) expect(ownDraftPayments(data, [])).toEqual([]);
+  });
+});
+
+describe('paymentsToGiveBack: which payments of the copy the finished order answers for', () => {
+  type Stored = Parameters<typeof paymentsToGiveBack>[1][number];
+  const rest = { id: 'o28', method: 'cash', amountMinor: 2856, tenderedMinor: 2856, changeMinor: 0, takenAt: T1 } satisfies Stored & { changeMinor: number };
+  const reopened: Payment = { id: 'r28', method: 'cash', amountMinor: 2856, takenAt: T1, reopened: true };
+  const again = (amountMinor: number, id = 'r'): Payment => ({ id, method: 'cash', amountMinor, reopened: true });
+  const filled = (method: 'cash' | 'external', amountMinor: number): Payment => ({ id: 'filled', method, amountMinor });
+  const held = (method: 'cash' | 'external', amountMinor: number, more: Partial<Stored> = {}): Stored =>
+    ({ id: `s${amountMinor}`, method, amountMinor, ...(method === 'cash' ? { tenderedMinor: amountMinor } : {}), ...more });
+  const byHand: Payment = { id: 'hand', method: 'external', amountMinor: 144, takenAt: T2 };
+
+  it.each<[string, Payment[], Stored[], string[]]>([
+    ['P1 a pre-filled card it holds', [reopened, filled('external', 144)], [rest, held('external', 144, { takenAt: T2 })], []],
+    ['P3 pre-filled cash it holds less the change', [reopened, filled('cash', 500)], [rest, held('cash', 144, { tenderedMinor: 500, takenAt: T2 })], []],
+    ['P5 the same total in other payments', [reopened, filled('external', 144)], [rest, held('external', 100, { takenAt: T2 }), held('cash', 44, { takenAt: T2 })], ['filled']],
+    ['P6 P14 its one card belongs to the card taken by hand', [reopened, byHand, filled('external', 144)], [rest, held('external', 144, { takenAt: T2 })], ['filled']],
+    ['P7 its one cash payment belongs to the reopened one', [again(1500), filled('cash', 1500)], [held('cash', 1500)], ['filled']],
+    ['P10 the reopened cash and the pre-filled one, with its time', [again(1500), filled('cash', 1500)], [held('cash', 1500), held('cash', 1500, { id: 'new', takenAt: T2 })], []],
+    ['P10 the same, stored the other way round', [again(1500), filled('cash', 1500)], [held('cash', 1500, { id: 'new', takenAt: T2 }), held('cash', 1500)], []],
+    ['P11 the reopened cash and the pre-filled one, both without a time', [again(1500), filled('cash', 1500)], [held('cash', 1500), held('cash', 1500, { id: 'new' })], []],
+    ['P12 two reopened payments take one each', [again(750, 'r1'), again(750, 'r2'), filled('cash', 750)], [held('cash', 750), held('cash', 750, { id: 'second' })], ['filled']],
+    ['P13 a card that was given back claims nothing', [reopened, { ...byHand, status: 'voided' }, filled('external', 144)], [rest, held('external', 144, { takenAt: T2 })], []],
+    ['P13 nor does a failed one', [reopened, { ...byHand, status: 'failed' }, filled('external', 144)], [rest, held('external', 144, { takenAt: T2 })], []],
+    // What finalize stores of a reopened 28.56 it paid 0.56 back on: its tendered amount is the cut one.
+    ['P15 a reopened payment it paid back on', [again(2856), filled('cash', 2856)], [held('cash', 2800, { paidBackMinor: 56 })], ['filled']],
+    ['P15 the same, and as much pre-filled as is left of it', [again(2856), filled('cash', 2800)], [held('cash', 2800, { paidBackMinor: 56 })], ['filled']],
+    ['a reopened payment it does not hold claims no other amount', [again(1000), filled('cash', 1500)], [held('cash', 1500)], []],
+    ['a payment with a time that it does not hold', [reopened, byHand], [rest, held('external', 144, { takenAt: T1 })], ['hand']],
+  ])('%s', (_name, payments, stored, back) => {
+    expect(paymentsToGiveBack(payments, stored).map((leg) => leg.id)).toEqual(back);
   });
 });

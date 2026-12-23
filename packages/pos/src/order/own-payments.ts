@@ -23,6 +23,30 @@ export function ownPayments(payments: readonly Payment[], stored: readonly Store
     && (leg.captureMode === 'server' || leg.takenAt !== undefined || legStatus(leg) !== 'captured'));
 }
 
+/**
+ * The live payments of a copy that the orders which finished its sale do not hold: the cashier has to give these back.
+ * Each stored payment answers for one payment of the copy at most, given out in this order:
+ * 1. to the live or reopened payment `heldByStoredOrder` matches. One that was given back claims none: the drawer no longer has its money;
+ * 2. to a reopened payment without a time, by method and amount, less what finalize paid back on it;
+ * 3. to a pre-filled payment, by method and amount: `complete()` stamps its time on the order only, and finalize nets change off cash.
+ */
+export function paymentsToGiveBack(payments: readonly Payment[], stored: readonly (StoredPayment & Pick<PosOrderPayment, 'amountMinor' | 'tenderedMinor' | 'paidBackMinor'>)[]): Payment[] {
+  const free = stored.filter((payment) => !payments.some((leg) => (leg.reopened === true || isLiveLeg(leg)) && heldByStoredOrder(leg, [payment])));
+  const untimed = (leg: Payment) => leg.takenAt === undefined && (leg.captureMode ?? 'manual') === 'manual';
+  /** Takes the first free payment that fits this one, if there is any. */
+  const claim = (leg: Payment, fits: (payment: typeof free[number]) => boolean) => {
+    const match = free.findIndex((payment) => payment.method === leg.method && fits(payment));
+    if (match !== -1) free.splice(match, 1);
+    return match !== -1;
+  };
+  const sameAmount = (leg: Payment, payment: typeof free[number]) => payment.amountMinor === leg.amountMinor
+    || (payment.method === 'cash' && payment.tenderedMinor === leg.amountMinor);
+  for (const leg of payments) if (leg.reopened === true && untimed(leg)) claim(leg, (payment) => payment.takenAt === undefined
+    && (sameAmount(leg, payment) || payment.amountMinor + (payment.paidBackMinor ?? 0) === leg.amountMinor));
+  return payments.filter((leg) => isLiveLeg(leg) && leg.reopened !== true && !heldByStoredOrder(leg, stored)
+    && !(untimed(leg) && legStatus(leg) === 'captured' && claim(leg, (payment) => sameAmount(leg, payment))));
+}
+
 /** The payments that no stored order of the sale holds. Reopened ones stay: a copy never counts them. */
 export function withoutStoredPayments(payments: readonly Payment[], stored: readonly StoredPayment[]): Payment[] {
   return payments.filter((leg) => leg.reopened === true || !heldByStoredOrder(leg, stored));
