@@ -248,7 +248,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   if (stage.kind !== 'tender' && terminal) setTerminal(null);
   // The ledger changed (a leg taken or voided) and the entry is untouched: pre-type the next leg or plan share.
   // With no active plan (none set, or every share taken) the entry pre-types the balance and Take's hint names the cap
-  // (row 500); an active plan pre-types its share of dueNow (TallyUI#1329).
+  // (row 500), or for untouched cash the amount line does (payMinor below); an active plan pre-types its share of dueNow (TallyUI#1329).
   useEffect(() => {
     if (state.entryDirty || percentHeld) return;
     const rowsSinceFrom = rowsSince(order.payments, state.plan);
@@ -399,7 +399,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const percentRest = Math.max(0, balance - inMotionMinor(order.payments));
   const share = percent ? percentOfMinor(percentRest, state.entryMinor) : 0;
   // Cash nobody typed is how much to pay, not notes handed over: at most what can be paid now, and no change (#3165, #3163).
-  const untouchedCash = !percent && !state.entryDirty && method !== null && wireMethodOf(method) === 'cash';
+  // An amount set by the chip of a method without change (entryShare) is the same (#3173).
+  const untouchedCash = !percent && (!state.entryDirty || state.entryShare === true) && method !== null && wireMethodOf(method) === 'cash';
   const payMinor = percent ? share : untouchedCash ? Math.min(state.entryMinor, percentRest) : null;
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
   // ADR-072: change comes only from cash, so a non-cash method's `change: true` gives none (take() records no change for it).
@@ -416,10 +417,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const pickRounding = rounds && method !== null && wireMethodOf(method) === 'cash' && method.capture.mode === 'manual' && method.defaults.rounding ? method.defaults.rounding : null;
   const entries = remainderEntriesMinor(order);
   const pickTarget = partPick ? roundedPickTarget(target, pickRounding, entries) : target;
-  const entry = state.entryDirty ? state.entryMinor : pickTarget;
+  const entry = state.entryDirty && !untouchedCash ? state.entryMinor : pickTarget;
   const wholeDueMinor = tenderRounding(state, balance, method, entries).roundedDueMinor;
   // A rest that rounds to nothing takes no cash: the amount line keeps the share.
-  const figures = partPick ? tenderRounding({ entryMinor: entry, entryDirty: state.entryDirty }, pickTarget, null) : tenderRounding(payMinor !== null ? { entryMinor: payMinor, entryDirty: payMinor !== balance, share: wholeDueMinor > 0 } : state, balance, rounds ? method : null, entries);
+  const shareFigures = (minor: number) => tenderRounding({ entryMinor: minor, entryDirty: minor !== balance, share: wholeDueMinor > 0 }, balance, rounds ? method : null, entries);
+  const figures = partPick ? tenderRounding({ entryMinor: entry, entryDirty: state.entryDirty }, pickTarget, null) : payMinor !== null ? shareFigures(payMinor) : tenderRounding(state, balance, rounds ? method : null, entries);
   // Promotion: a carried pick at the whole-settle due is taken as that settle (addTender), so it meets the settle's 16-entry cap.
   const promoted = partPick && pickRounding !== null && pickTarget === wholeDueMinor;
   // "Rounded from": a pick's own goods when its amount differs from them; a settle's balance.
@@ -480,10 +482,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const wayWidth = splitWayWidth(SPLIT_WAYS.length + (showPercentTile ? 1 : 0), splitRowWidth);
   const wayStyle = wayWidth === undefined ? undefined : { width: wayWidth, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as const };
   const thisPaymentMinor = planned ? planned.thisPaymentMinor : balance;
-  const dueMinor = partPick ? pickTarget : planned && planned.thisPaymentMinor < balance ? planned.thisPaymentMinor : figures.roundedDueMinor;
+  // The chips name what can be paid now: a share that settles is the rounded due, as on the amount line (#3173).
+  const dueMinor = partPick ? pickTarget : shareFigures(Math.min(thisPaymentMinor, dueNow)).entryMinor;
   const chips = !percent && givesChange ? quickTenderedAmounts(dueMinor, QUICK_CASH_STEPS.map((step) => step * 10 ** minorUnitDigits(order.currency))) : [];
   // v2 tender-pane.tsx:942-954: a method that gives no change gets one chip setting the entry to the due figure; hidden in percent entry, as v2 does.
-  const balanceChip = method !== null && !givesChange && state.entryMode !== 'percent' ? dueMinor : null;
+  const balanceChip = method !== null && !givesChange && state.entryMode !== 'percent' && dueNow > 0 ? dueMinor : null;
   const unstamped = order.payments.filter((leg) => leg.takenAt === undefined && !sale.tenderHeld(leg.id));
   const [prefill] = unstamped;
   // startTender('external')'s one unstamped card leg for the rest, beside any kept taken or voided legs: its reference is edited in place.
@@ -518,12 +521,15 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const cuts = payBackCuts(order, planMethods);
   const tillChange = tillChangeMinor(order, planMethods);
 
+  // Cash without change hands over what the sale takes, so no change is stored that the till never shows (#3173).
+  const cashMinor = partPick || givesChange ? figures.appliedMinor : Math.min(figures.appliedMinor, dueNow + figures.roundingMinor);
+
   function takeInput(method: PaymentMethodDescriptor) {
     const tender = tenderOf(method);
     // No pick stands (a plan is set, or nothing is picked): the leg carries no units. Otherwise it carries the picks that stand (pickFigure), never the raw ones.
     const units = pick === null ? {} : { units: pick.picks };
     return tender.method === 'cash'
-      ? { ...tender, ...units, amountMinor: partPick ? target : figures.entryMinor, ...(partPick ? { tenderedMinor: entry, ...(method.capture.mode === 'manual' && method.defaults.rounding ? { rounding: method.defaults.rounding } : {}) } : {}),
+      ? { ...tender, ...units, amountMinor: partPick ? target : givesChange ? figures.entryMinor : cashMinor, ...(partPick ? { tenderedMinor: entry, ...(method.capture.mode === 'manual' && method.defaults.rounding ? { rounding: method.defaults.rounding } : {}) } : {}),
         ...(!partPick && method.capture.mode === 'manual' && method.defaults.rounding ? { rounding: method.defaults.rounding } : {}) }
       : { ...tender, ...units, amountMinor: partPick ? target : figures.appliedMinor, ...(reference ? { reference } : {}) };
   }
@@ -617,7 +623,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     if (!claimTake(order.id)) return;
     void (async () => {
       let answer: boolean;
-      try { answer = await beforeTake({ methodId: method.id, amountMinor: tenderOf(method).method === 'cash' ? figures.appliedMinor : externalMinor(method) }); }
+      try { answer = await beforeTake({ methodId: method.id, amountMinor: tenderOf(method).method === 'cash' ? cashMinor : externalMinor(method) }); }
       catch { answer = false; }
       if (answer !== true || !mounted.current) { releaseTake(order.id); return; }
       outstanding.current.add(order.id);
@@ -640,7 +646,12 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       setCancelling(false);
     }} /> : null;
 
-  if (!alternate && physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
+  // Backspace on untouched cash takes a digit off the amount on the line, which can be less than the pre-typed balance.
+  const sendKey = (key: TenderKey) => {
+    if (key === 'backspace' && untouchedCash && figures.entryMinor !== state.entryMinor) send({ type: 'set-entry', minor: figures.entryMinor });
+    send({ type: 'key', key });
+  };
+  if (!alternate && physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: sendKey, root: paneRoot };
   const takeBlock = !alternate && balance > 0 && (method || refusal || unrecorded || (held && !ledger)) ? <>
     {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
     {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
@@ -648,7 +659,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     {held && !ledger ? <Text accessibilityRole="alert" testID="tender-terminal-held" className="text-destructive">{t('pos_checkout.server_leg_unknown')}</Text> : null}
     {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding || sendBlocked}
       onPress={take} {...ignoreHeldEnterProps()} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
-      <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(tenderOf(method).method === 'cash' ? figures.appliedMinor : externalMinor(method)), method: method.title })}</Text>
+      <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(tenderOf(method).method === 'cash' ? cashMinor : externalMinor(method)), method: method.title })}</Text>
     </Pressable> : null}
   </> : null;
   const completion = alternate ? null : <>
@@ -838,14 +849,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
           <Text className={chipText(false)}>{minor === chips[0] ? t('pos_checkout.exact_amount', { amount: money(minor) }) : money(minor)}</Text>
         </Pressable>)}
         {balanceChip !== null ? <Pressable testID="tender-quick-balance" accessibilityRole="button"
-          onPress={() => send({ type: 'set-entry', minor: balanceChip })} className={chip(false)}>
+          onPress={() => send({ type: 'set-entry', minor: balanceChip, share: true })} className={chip(false)}>
           <Text className={chipText(false)}>{plan ? t('pos_checkout.exact_amount', { amount: money(balanceChip) })
-            : figures.entryMinor === balanceChip ? t('pos_checkout.full_balance_label') : t('pos_checkout.full_balance', { amount: money(balanceChip) })}</Text>
+            : figures.entryMinor === balanceChip && (state.entryDirty || dueNow === balance) ? t('pos_checkout.full_balance_label') : t('pos_checkout.full_balance', { amount: money(balanceChip) })}</Text>
         </Pressable> : null}
       </View> : null}
       {readerLine}
       <View testID="tender-keypad-room" className="grow">
-        <Keypad testID="tender-keypad" fit="shrink" rows={keypadRows(t)} onPress={(name) => send({ type: 'key', key: name as TenderKey })} />
+        <Keypad testID="tender-keypad" fit="shrink" rows={keypadRows(t)} onPress={(name) => sendKey(name as TenderKey)} />
       </View>
       </>}
       {!pinnedAction ? takeBlock : null}
