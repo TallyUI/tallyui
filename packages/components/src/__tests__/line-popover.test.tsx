@@ -297,6 +297,17 @@ it.each(['Done', 'a press outside'])('S10: a refused + leaves the typed quantity
   expect(onCloseRefused.mock.calls).toEqual(how === 'Done' ? [] : [['No more stock']]);
 });
 
+it('B8: a refused + leaves the typed quantity, which a press outside then writes once', () => {
+  const onCloseRefused = vi.fn();
+  const onApply = open({ kind: 'quantity', value: 1, commit: 'close', onApply: (to) => to > 5 ? 'No more stock' : null, onCloseRefused });
+  keys('5', 'One more');
+  expect(screen.getByTestId('quantity-popover-qty').textContent).toBe('5');
+  fireEvent.click(screen.getByTestId('quantity-popover-overlay'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(onApply.mock.calls).toEqual([[6], [5]]);
+  expect(onCloseRefused).not.toHaveBeenCalled();
+});
+
 it('S11: an accepted − after typing is written once', () => {
   const onApply = vi.fn((_value: number): string | null => null);
   const ui = (value: number) => <><LinePopover kind="quantity" lineName="Shirt" currency="EUR" value={value} onApply={onApply}
@@ -362,6 +373,16 @@ it('price commit="close": a quick-discount key then a press outside writes the d
   keys('Discount (10%)');
   fireEvent.click(screen.getByTestId('price-popover-overlay'));
   expect(onApply).toHaveBeenCalledExactlyOnceWith(1125);
+});
+
+it.each(['the key on the screen', 'the keyboard'])('B7: Backspace after a quick-discount key drops the discount, and Done writes nothing (%s)', (way) => {
+  const onApply = open({ kind: 'price', commit: 'close', quickDiscounts: [10] });
+  keys('Discount (10%)');
+  if (way === 'the keyboard') physical('Backspace'); else keys('Delete last digit');
+  expect(screen.getByTestId('price-popover-value').textContent).toBe(formatMoney({ amount: 1250, currency: 'EUR' }));
+  fireEvent.click(screen.getByTestId('price-popover-done'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(onApply).not.toHaveBeenCalled();
 });
 
 it('price commit="close": a refusal on a press outside goes to onCloseRefused; one on Done shows inline', () => {

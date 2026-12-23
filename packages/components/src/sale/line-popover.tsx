@@ -190,7 +190,8 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   // Each press gives the focus back to the panel, so the next Enter is Done and not the key just pressed.
   const press = (name: string) => {
     focusPanel(panelRef);
-    setEntry((now) => ({ buffer: typeDecimal(now.percent === undefined ? now.buffer : '', name, places) }));
+    // Backspace edits the number a refused step kept; a digit starts a new one.
+    setEntry((now) => ({ buffer: typeDecimal(now.percent === undefined || name === 'backspace' ? now.buffer : '', name, places) }));
     setError(null);
   };
   const quick = (key: number) => {

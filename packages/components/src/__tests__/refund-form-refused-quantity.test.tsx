@@ -511,6 +511,72 @@ it('S8: a refused + with nothing typed shows the quantity in the box', async () 
   await sends(form, { a: 3 }, 1200);
 });
 
+// Backspace after a refused step edits the number the step kept.
+const KEY_NAMES: Record<string, string> = { '+': 'ArrowUp', '−': 'ArrowDown', '<': 'Backspace' };
+const CELLS: Record<string, string> = { '+': 'step-up', '−': 'step-down', '<': 'keypad-key-backspace' };
+const ways = [
+  ['the keys on the screen', (key: string) => click(CELLS[key] ?? `keypad-key-${key}`)],
+  ['the keyboard', (key: string) => fireEvent.keyDown(document, { key: KEY_NAMES[key] ?? key })],
+] as const;
+/** The box at `chosen` of 3 left, its keypad open, and `keys` pressed: digits, + and −, and < for Backspace. */
+const pressing = (press: (key: string) => void, keys: string, chosen = 2) => {
+  const form = typing('', chosen);
+  for (const key of keys) press(key);
+  return form;
+};
+
+it.each(ways)('B1: Backspace takes the last digit off the number a refused + kept, and that is refunded (%s)', async (_, press) => {
+  const form = pressing(press, '14+');
+  shows(14, LEFT_3);
+  press('<');
+  shows(1);
+  done();
+  allowed({ a: 1, b: 0 });
+  await sends(form, { a: 1 }, 400);
+});
+
+// With 2 in the box a dropped number reads 2 as well, so the row also runs from 1.
+it.each(ways.flatMap(([way, press]) => [2, 1].map((chosen) => [way, chosen, press] as const)))(
+  'B2: Backspace edits the number a refused − took one off (%s, from %i)', async (_, chosen, press) => {
+    const form = pressing(press, '25−', chosen);
+    shows(24, LEFT_3);
+    press('<');
+    shows(2);
+    done();
+    allowed({ a: 2, b: 0 });
+    await sends(form, { a: 2 }, 800);
+  });
+
+it.each(ways)('B3: Backspace past the first digit shows the number in the box again (%s)', async (_, press) => {
+  const form = pressing(press, '25+<<');
+  shows(2);
+  done();
+  allowed({ a: 2, b: 0 });
+  await sends(form, { a: 2 }, 800);
+});
+
+it.each(ways)('B4: an edited number still above what is left is kept and blocks (%s)', (_, press) => {
+  const form = pressing(press, '140+<');
+  shows(14);
+  done();
+  blocked(form, 'a', 14, 3);
+});
+
+it.each(ways)('B5: a digit after Backspace is added to the edited number (%s)', (_, press) => {
+  const form = pressing(press, '14+<0');
+  shows(10);
+  done();
+  blocked(form, 'a', 10, 3);
+});
+
+it.each(ways)('B6: a digit straight after a refused + still starts a new number (%s)', async (_, press) => {
+  const form = pressing(press, '14+1');
+  shows(1);
+  done();
+  allowed({ a: 1, b: 0 });
+  await sends(form, { a: 1 }, 400);
+});
+
 // Lap 2: the confirm step while it closes. Animations end at once under test, so these hold the exit open.
 const confirmText = () => screen.queryByTestId('refund-confirm-text')?.textContent;
 const asks = (minor: number) => `Refund ${eur(minor)} for Order #1042?`;
