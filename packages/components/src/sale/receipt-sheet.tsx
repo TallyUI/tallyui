@@ -6,7 +6,7 @@
  * v2's 'Email sent' / 'Receipt email queued' as a line, not a toast.
  * Props-only: the sheet renders no receipt and prints nothing itself.
  */
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -337,7 +337,7 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
   const [gen, setGen] = useState(0);
   if (open !== seenOpen) { setSeenOpen(open); setGen((n) => n + 1); }
   const latest = useRef({ gen, round, emailOpen });
-  useEffect(() => { latest.current = { gen, round, emailOpen }; });
+  useLayoutEffect(() => { latest.current = { gen, round, emailOpen }; });
   const emailButtonRef = useRef<View>(null);
   const wasEmailOpen = useRef(false);
   useEffect(() => {

@@ -79,7 +79,7 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
     };
   }, []);
   const activeRef = useRef(active);
-  useEffect(() => { activeRef.current = active; }, [active]);
+  useLayoutEffect(() => { activeRef.current = active; }, [active]);
   const pending = useRef(new Set<ShortcutId>());
   const run = useCallback((id: ShortcutId) => {
     const registration = registry.current.get(id)?.at(-1);
@@ -96,7 +96,7 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
   const controls = useMemo(() => ({ register, block, run }), [register, block, run]);
 
   const bound = useRef<{ id: ShortcutId; parsed: ParsedChord }[]>([]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     bound.current = resolved.bindings.flatMap(({ id, chord }) => {
       const parsed = chord !== null && parseChord(chord);
       return parsed ? [{ id, parsed }] : [];
@@ -147,7 +147,8 @@ export function useRunShortcut(): (id: ShortcutId) => boolean {
 export function useShortcut(id: ShortcutId, run: Run, { enabled = true }: UseShortcutOptions = {}): void {
   const register = useContext(RegistryContext)?.register;
   const latest = useRef(run);
-  useEffect(() => { latest.current = run; }, [run]);
+  // A chord can land after commit and before passive effects run (#3243).
+  useLayoutEffect(() => { latest.current = run; }, [run]);
   useEffect(() => {
     if (enabled) return register?.(id, latest);
   }, [enabled, id, register]);
