@@ -198,6 +198,10 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
   if (Array.isArray(lines)) lines.forEach((line, index) => {
     if (typeof line?.quantity === 'number' && Number.isFinite(line.quantity) && !Number.isInteger(line.quantity)) v16Fields.push(`lines[${index}].quantity`)
   })
+  const v17Fields: string[] = []
+  if (Array.isArray(payload.payments)) payload.payments.forEach((payment, index) => {
+    if (payment?.sessionId !== undefined) v17Fields.push(`payments[${index}].sessionId`)
+  })
   let versionError = command.version < 5 && v5Fields.length ? v5Fields.map(field => `${field} requires version 5`).join('; ')
     : command.version < 6 && v6Fields.length ? v6Fields.map(field => `${field} requires version 6`).join('; ')
     : command.version < 7 && payload.note !== undefined ? 'note requires version 7'
@@ -211,6 +215,7 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
     : command.version < 14 && v14Fields.length ? v14Fields.map(field => `${field} requires version 14`).join('; ')
     : command.version < 15 && payload.cashierCheckId !== undefined ? 'cashierCheckId requires version 15'
     : command.version < 16 && v16Fields.length ? v16Fields.map(field => `${field} requires version 16`).join('; ')
+    : command.version < 17 && v17Fields.length ? v17Fields.map(field => `${field} requires version 17`).join('; ')
     : command.version >= 9 && couponsWithoutLines.length ? 'version 9 requires coupons[].lines'
     : command.version === 8 && payload.taxAddress === undefined ? 'version 8 requires taxAddress'
     : command.version >= 9 && command.version < 11 && payload.taxAddress === undefined && (payload.customer?.billing !== undefined || payload.customer?.shipping !== undefined)

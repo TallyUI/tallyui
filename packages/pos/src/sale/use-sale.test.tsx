@@ -2241,7 +2241,7 @@ describe('app configuration outside the order.create bounds', () => {
       expect(onSaleCompleted.mock.calls[0][0].payments).toEqual([{ id: expect.any(String), takenAt: expect.any(String), method: 'external', amountMinor: total }]);
       const stored: PosOrder = onSaleCompleted.mock.calls[0][0];
       expect(stored.localWarnings).toEqual([{ code: 'payment_reference_dropped', paymentId: stored.payments[0].id }]);
-      expect(stored.payments[0].id).not.toBe(result.current.order.payments[0].id);
+      expect(stored.payments[0].id).toBe(result.current.order.payments[0].id);
       expect(result.current).toMatchObject({ stage: { kind: 'receipt' }, error: null });
     } finally {
       saleLogger.removeSink('dropped-reference');

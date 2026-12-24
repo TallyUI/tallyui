@@ -13,8 +13,9 @@
  * 14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099).
  * 15 is 14 plus the optional cashierCheckId.
  * 16 is 15 plus a fractional line quantity on the 10^-6 grid (ADR-091).
+ * 17 adds each payment's optional sessionId.
  */
-export const SUPPORTED_ORDER_CREATE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+export const SUPPORTED_ORDER_CREATE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
 /**
  * The till's capability for the contract versions shared by all five register commands; a server passes its own.
  * The till builds 1 (every command), 2 (session.open, contract ≥ 2) and 3 (session.open and closure.submit,

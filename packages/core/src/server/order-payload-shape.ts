@@ -48,6 +48,10 @@ export function payloadShapeErrors(payload: unknown): string[] {
       if (!isLines && item.methodId !== undefined) {
         check(typeof item.methodId === 'string' && item.methodId.length > 0, `${path}.methodId`, 'a non-empty string')
       }
+      if (!isLines && item.sessionId !== undefined) {
+        check(typeof item.sessionId === 'string' && item.sessionId.length > 0 && item.sessionId.length <= 36,
+          `${path}.sessionId`, 'a string of at most 36 characters')
+      }
       if (isLines && item.taxInclusive !== undefined) {
         check(typeof item.taxInclusive === 'boolean', `${path}.taxInclusive`, 'a boolean')
       }
@@ -343,7 +347,8 @@ function payloadStrings(payload: Record<string, unknown>): Array<[string, string
       if (object(item)) for (const key of field === 'lines' ? ['clientLineId', 'variantId', 'title'] : ['clientPaymentId', 'method', 'reference']) {
         found.push([item[key], `${field}[${index}].${key}`, key === 'title' ? ORDER_NAME_MAX : 255])
       }
-      if (object(item) && field === 'payments') found.push([item.methodId, `payments[${index}].methodId`, 64])
+      if (object(item) && field === 'payments') found.push(
+        [item.methodId, `payments[${index}].methodId`, 64], [item.sessionId, `payments[${index}].sessionId`, undefined])
     })
   }
   if (Array.isArray(payload.lines)) payload.lines.forEach((line, index) => {

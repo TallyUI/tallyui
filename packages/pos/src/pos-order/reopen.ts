@@ -13,6 +13,7 @@ import { customerRefusal } from './command';
 import { sameCharges, sameTaxes } from './finalize';
 import { reworkCashRounding } from './pay-back';
 import type { PosOrder } from './types';
+import { isUuid } from './uuidv7';
 
 export const REOPENABLE_CODES: readonly string[] = ['coupon_invalid', 'total_mismatch', 'unknown_variant'];
 export type ReopenRefusal = 'not_found' | 'store_order' | 'not_rejected' | 'code_not_reopenable' | 'already_replaced' | 'session_closed'
@@ -167,8 +168,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
     });
     const legIds = new Map<string, string>();
     for (const payment of order.payments) legIds.set(payment.id, builder.addPayment({
-      // After close each leg keeps the id that closure counted. A server leg also keeps its id, mode and intent: the store captures the intent held under that id (desk ruling A).
-      ...(afterClose || payment.captureMode === 'server' ? { id: payment.id } : {}), method: payment.method, amountMinor: payment.amountMinor, reopened: true,
+      // Keep payment UUIDs and any id a closure counted. A server leg also keeps its id, mode and intent: the store captures the intent held under that id (desk ruling A).
+      ...(afterClose || payment.captureMode === 'server' || isUuid(payment.id) ? { id: payment.id } : {}), method: payment.method, amountMinor: payment.amountMinor, reopened: true,
       ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(payment.paymentIntentId !== undefined ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
       ...(payment.reference !== undefined ? { reference: payment.reference } : {}),
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),

@@ -405,9 +405,9 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   const keep = { chargeTaxMode: options.capabilities?.chargeTaxMode, granularity: order.taxRounding?.granularity };
   const fees = order.fees?.map((charge, i) => ({ ...storedCharge(charge, order.pricesIncludeTax, order.display.fees?.[i]?.amountMinor, keep, twin?.fees?.[i]), id: newId(), taxLines: charge.taxLines.map((tax) => ({ ...tax })) }));
   const shipping = order.shipping?.map((charge, i) => ({ ...storedCharge(charge, order.pricesIncludeTax, order.display.shipping?.[i]?.amountMinor, keep, twin?.shipping?.[i]), id: newId(), taxLines: charge.taxLines.map((tax) => ({ ...tax })) }));
-  // Non-server legs get a fresh UUIDv7 because builder ids are not UUIDs (MVP T5); a server leg keeps its collect's clientPaymentId (desk ruling A).
+  // Keep the UUID assigned at tender, minting one only for a builder or older draft's local id.
   const payments: PosOrderPayment[] = order.payments.map((payment) => ({
-    id: payment.captureMode === 'server' ? payment.id : newId(), ...(payment.storePaymentId !== undefined ? { storePaymentId: payment.storePaymentId } : {}),
+    id: isUuid(payment.id) ? payment.id : newId(), ...(payment.storePaymentId !== undefined ? { storePaymentId: payment.storePaymentId } : {}),
     method: payment.method as PosOrderPayment['method'],
     ...(payment.methodId !== undefined && sendable(payment.methodId, 64) ? { methodId: payment.methodId } : {}),
     amountMinor: payment.amountMinor,

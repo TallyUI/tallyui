@@ -4,7 +4,7 @@ import type { OrderCreateEnvelope } from '../types'
 import { SUPPORTED_ORDER_CREATE_VERSIONS, SUPPORTED_ORDER_REFUND_VERSIONS, SUPPORTED_REGISTER_VERSIONS } from './versions'
 
 // The type check fails tsc when the envelope's version union grows; the runtime check fails when the constant drifts from it.
-const ENVELOPE_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const satisfies readonly OrderCreateEnvelope['version'][]
+const ENVELOPE_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] as const satisfies readonly OrderCreateEnvelope['version'][]
 
 it('lists order.refund versions 1, 2 and 3', () => {
   expect(SUPPORTED_ORDER_REFUND_VERSIONS).toEqual([1, 2, 3])

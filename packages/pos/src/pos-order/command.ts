@@ -8,7 +8,7 @@ import { sentPayments } from './pay-back';
 import type { PosOrder, PosOrderLine } from './types';
 
 /** The highest order.create version this till sends; pos_orders' sentVersion and downgradedFrom maxima must equal it. */
-export const ORDER_CREATE_MAX_VERSION = 16 as const;
+export const ORDER_CREATE_MAX_VERSION = 17 as const;
 /** order.create 10 (ruling A, 2026-11-18) is 9 plus each payment's `methodId`, the payment method's own id on the platform. */
 export const PAYMENT_METHOD_ID_ORDER_CREATE_VERSION = 10 as const;
 /** order.create 11 (ADR-086 d2, amended 2026-11-19) is 10 plus the customer's addresses on a sale not taxed by address, as informational fields. */
@@ -23,6 +23,8 @@ export const CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION = 14 as const;
 export const CASHIER_CHECK_ID_ORDER_CREATE_VERSION = 15 as const;
 /** order.create 16 (ADR-091) is 15 plus a line quantity that may be a fraction on the 10^-6 grid; only a sale with a fractional line goes at 16. */
 export const DECIMAL_QUANTITY_ORDER_CREATE_VERSION = 16 as const;
+/** order.create 17 adds the register session that took a payment when it differs from the order's. */
+export const PAYMENT_SESSION_ORDER_CREATE_VERSION = 17 as const;
 /** The send-time options of order.create: the server's cap, and the custom-line facts it records (ADR-099 d3). */
 type CreateOptions = { maxVersion?: number; customLineFacts?: ServerCapabilities['customLineFacts'] };
 /** Whether order.create at maxVersion would carry this order's tax-exempt reason; false when it would not or cannot be built. */
@@ -262,12 +264,18 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   // These are the pre-#222 customerId and sessionId checks, kept byte-exact so stored orders resend older tills' bytes; don't replace with sendable.
   const customerId = typeof id === 'string' && id.length > 0 && id.length <= 64 ? id : undefined;
   const sessionId = order.sessionId ?? order.lateSessionId;
+  const wireSession = base >= 3 && typeof sessionId === 'string' && sessionId.length > 0 && sessionId.length <= 36 ? sessionId : undefined;
+  const payments = sentPayments(order.payments);
+  const paymentSessions = payments.map((payment) =>
+    sendable(payment.sessionId, 36) && payment.sessionId !== wireSession ? payment.sessionId : undefined);
+  const sessionsSent = cap !== undefined && cap >= PAYMENT_SESSION_ORDER_CREATE_VERSION && base >= 4
+    && (!redeemable.length || couponLines) && (factLines.length === 0 || factsSent) && paymentSessions.some(Boolean);
   const { billing, shipping } = order.customer ?? {};
   const addresses = withAddresses ? { ...(billing ? { billing: { ...billing } } : {}), ...(shipping ? { shipping: { ...shipping } } : {}) } : {};
   const { fees: _fees, shipping: _shipping, coupons: _coupons, ...storedDisplay } = { ...order.display! };
   const displayCoupons = carried.length ? _coupons?.filter(({ code }) => redeemable.some((coupon) => coupon.code === code)) : _coupons;
   return {
-    id: order.commandId, type: 'order.create', version: fractional ? DECIMAL_QUANTITY_ORDER_CREATE_VERSION : checkSent ? CASHIER_CHECK_ID_ORDER_CREATE_VERSION : version, createdAt: order.createdAt, deviceId, attempt,
+    id: order.commandId, type: 'order.create', version: sessionsSent ? PAYMENT_SESSION_ORDER_CREATE_VERSION : fractional ? DECIMAL_QUANTITY_ORDER_CREATE_VERSION : checkSent ? CASHIER_CHECK_ID_ORDER_CREATE_VERSION : version, createdAt: order.createdAt, deviceId, attempt,
     payload: {
       clientOrderId: order.id, createdAt: order.createdAt, currency: order.currency, pricesIncludeTax: order.pricesIncludeTax,
       lines: order.lines.map((line, i) => ({
@@ -307,7 +315,7 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
           ({ clientLineId: lineId, discountMinor, discountTaxMinor })) } : {}),
       })) } : {}),
       // Desk ruling Q6 (5 Dec 2026): keep legs paid back to zero locally, never send them or their rounding entries.
-      payments: sentPayments(order.payments).map((payment) => ({
+      payments: payments.map((payment, index) => ({
         clientPaymentId: payment.id, method: payment.method, amountMinor: payment.amountMinor,
         ...(payment.tenderedMinor !== undefined ? { tenderedMinor: payment.tenderedMinor } : {}),
         ...(payment.changeMinor !== undefined ? { changeMinor: payment.changeMinor } : {}),
@@ -316,6 +324,7 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
           ? { reference: payment.paymentIntentId }
           : payment.reference !== undefined ? { reference: payment.reference } : {}),
         ...(version >= PAYMENT_METHOD_ID_ORDER_CREATE_VERSION && payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
+        ...(sessionsSent && paymentSessions[index] !== undefined ? { sessionId: paymentSessions[index] } : {}),
       })),
       subtotalMinor: order.subtotalMinor,
       ...(discountMinor > 0 ? { discountMinor } : {}),
@@ -351,7 +360,7 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
       ...(order.registerId !== undefined ? { registerId: order.registerId } : {}),
       ...(order.cashierRef !== undefined ? { cashierRef: order.cashierRef } : {}),
       ...(checkSent ? { cashierCheckId: order.cashierCheckId } : {}),
-      ...(base >= 3 && typeof sessionId === 'string' && sessionId.length > 0 && sessionId.length <= 36 ? { sessionId } : {}),
+      ...(wireSession !== undefined ? { sessionId: wireSession } : {}),
       ...(version >= 7 && note ? { note } : {}),
       ...(withTaxAddress ? { taxAddress } : {}),
       ...(version >= INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION && sentMeta.length ? { meta: sentMeta } : {}),

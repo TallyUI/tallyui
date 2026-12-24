@@ -78,6 +78,7 @@ describe('command types', () => {
 
   it('defines the payment methods', () => {
     expectTypeOf<OrderCreatePayment['method']>().toEqualTypeOf<'cash' | 'external'>();
+    expectTypeOf<OrderCreatePayment['sessionId']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<OrderCreatePayment['methodId']>().toEqualTypeOf<string | undefined>();
   });
 
@@ -90,10 +91,10 @@ describe('command types', () => {
   });
 
   it('pins the envelope versions: 2 for a discounted order.create (ADR-062), 3 for one carrying ADR-065\'s figures, 4 with net discounts (#286), 6 with coupons (ADR-077), 7 with the sale\'s note (ADR-083), 8 with the tax address (#722), 9 with coupon lines (#790), 10 with payment method ids, 11 with untaxed customer addresses (ADR-086 d2 amended), 12 with tax ids, a line SKU and order meta (ADR-092), 13 with a tax exemption reason, 14 with a custom line\'s virtual and downloadable (ADR-099)', () => {
-    expectTypeOf<OrderCreateEnvelope['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16>();
-    expectTypeOf<CommandEnvelope<OrderCreatePayload>['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16>();
+    expectTypeOf<OrderCreateEnvelope['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17>();
+    expectTypeOf<CommandEnvelope<OrderCreatePayload>['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17>();
     expectTypeOf<RegisterCommandEnvelope['version']>().toEqualTypeOf<number>();
-    expectTypeOf<CommandEnvelope['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16>();
+    expectTypeOf<CommandEnvelope['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17>();
     expectTypeOf<OrderCreatePayload['taxExemptReason']>().toEqualTypeOf<OrderCreateTaxExemptReason | undefined>();
     expectTypeOf<ServerCapabilities['taxExemptReason']>().toEqualTypeOf<'optional' | 'required' | undefined>();
     expectTypeOf<NonNullable<OrderCreatePayload['lines'][number]['custom']>['virtual']>().toEqualTypeOf<true | undefined>();
