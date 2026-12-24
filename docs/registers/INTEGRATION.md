@@ -413,13 +413,15 @@ take over and supersede are ADR-078.
     own and the late ones it paid out. No field means the till does not say,
     and the store counts refunds by their own `sessionId`. `[]` means the
     till counted none, and neither does the store. A refund with no answer at
-    the close, one of a sale an admin rejected, and one that moved only the
-    store's own payment are not in the list. On the store:
+    the close and one of a sale an admin rejected are not in the list. One
+    that moved only the store's own payment takes nothing off either figure:
+    it is left out, or named when the till holds that payment itself. On the
+    store:
 
     - Take only refunds the store recorded from a till, in its own scope. An id it does not know is ignored, and the difference shows as a variance.
-    - Count a refund in one closure only. Leave out an id that another closure already named, and check that under a lock.
-    - Of a refund paid back partly to the store's own payment, count only the till's part.
-    - A refund the store recorded that no closure ever names, because the till never got its answer and never sent it again, is counted in no closure's expected. No variance points to it: it is seen in the store's own refund list.
+    - Count each id once, and a refund in one closure only. Leave out an id that another closure already named, and check that under a lock. A closure without the list has named no refund, also when you took one off it by its own `sessionId`. So while a store moves to contract 7, one refund can come off both closures: the earlier one is as wrong as before, the later one is right.
+    - Of a refund paid back partly to the store's own payment, count only the till's part. A method in the refund's `pageMethods` is left out, unless its `cash` is true: then its amount comes off `cash`.
+    - A refund the store recorded that no closure ever names, and that no closure without the list counted by its own `sessionId`, is in no closure's expected. That happens when the till never got an answer it could use, when the answer landed while no session was open (TallyUI#1550) or the app gave no open session, when a manager released it, and when an admin rejected its sale. No variance points to it: it is seen in the store's own refund list. (If the cash was handed over all the same, the drawer is short by it, and that shows as a variance.)
 
     What the store does with it, together with `payments[].sessionId` of
     [`order.create` version 17](../contract/order-create-v17.md):
@@ -445,7 +447,7 @@ take over and supersede are ADR-078.
     Before a close that needs an approval, read `actions.closureApprovalInput(counted)`.
     It returns the variance and, at version 7, the same `refundIds` and
     `heldPayments` the closure will carry. `refundIds` is missing when the app
-    passes no `refunds` collection. Give all of them to your approval route,
+    passes no `refunds` collection, or when an id can't be sent. Give all of them to your approval route,
     and return them as `approvedVariance`, `approvedRefundIds` and
     `approvedHeldPayments`. The close is refused when one of them has changed
     since; the order of the ids does not matter. A list the host does not

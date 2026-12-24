@@ -2,10 +2,12 @@
  * A session's expected figures per method: the counted float in cash, plus each order's payments, plus paid_in
  * and minus paid_out movements that are not voided. The plugin chooses which orders count (for Medusa: completed,
  * archived and cancelled POS orders, so a received sale stays counted after an admin archives or cancels it) and
- * passes each order's recorded POS payments; this function only sums. Refunds made in the session (by the refund's
- * own sessionId, ADR-080) lower expected per method.
+ * passes each order's recorded POS payments; this function only sums. The refunds passed in lower expected per
+ * method. The server chooses them too: the ones a closure's refundIds names (register 7, ADR-080 amendment 8), else
+ * the ones whose own sessionId is this session.
  * A refund's ownPaymentMinor (#1914) never left a drawer: it lowers no expected figure and is not in refundsTotalMinor.
- * Servers must remove page methods from byMethod before calling deriveSessionFigures because it treats every key as a till tender.
+ * Servers must remove page methods from byMethod before calling deriveSessionFigures, after moving the ones with
+ * `cash: true` to cash, because it treats every key as a till tender.
  */
 export function deriveSessionFigures(input: {
   countedFloatMinor: number
