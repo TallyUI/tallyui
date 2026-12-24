@@ -56,11 +56,12 @@ const savedDraft = (data: unknown) => JSON.parse(String(data)) as Partial<Order>
 
 /** Desk ruling A3 (4 Dec 2026): a parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded. */
 export const PARKED_PAYMENT_IN_MOTION = 'This parked sale has a payment in progress. Resume it and finish or void the payment before you discard it.';
-export const PARKED_PAYMENT_ENTERED = 'This parked sale has a payment that was entered but never completed. Resume it and say whether the payment was taken before you discard it.';
+export const PARKED_PAYMENT_ENTERED = 'This parked sale has a payment that was entered but never completed. Resume it and say whether the payment was taken, or ask a manager to discard it.';
 
 /** A payment entered on the sale but never completed. It is not a payment and counts toward nothing. */
 export interface EnteredPayment {
   paymentId: string;
+  registerId?: string;
   method: 'cash' | 'external';
   methodId?: string;
   amountMinor: number;
@@ -120,8 +121,9 @@ export function enteredPaymentOf(data: string): EnteredPayment | undefined {
   try {
     const { enteredPayment } = savedDraft(data) as { enteredPayment?: EnteredPayment };
     if (!enteredPayment || typeof enteredPayment !== 'object') return undefined;
-    const { paymentId, method, methodId, amountMinor, reference, at } = enteredPayment;
+    const { paymentId, registerId, method, methodId, amountMinor, reference, at } = enteredPayment;
     if (typeof paymentId === 'string' && paymentId && (method === 'cash' || method === 'external')
+      && (registerId === undefined || (typeof registerId === 'string' && registerId.length > 0))
       && Number.isInteger(amountMinor) && amountMinor > 0 && typeof at === 'string' && at
       && (methodId === undefined || typeof methodId === 'string')
       && (reference === undefined || typeof reference === 'string')) return enteredPayment;
@@ -133,6 +135,7 @@ export function draftNeedsDiscardApproval(data: unknown): boolean {
   try {
     const saved = savedDraft(data);
     if (saved === null || typeof saved !== 'object') return true;
+    if ('enteredPayment' in saved && enteredPaymentOf(String(data))) return true;
     const { payments } = saved;
     return payments !== undefined && (!Array.isArray(payments) || sessionTakenLegs(payments).length > 0);
   } catch { return true; }

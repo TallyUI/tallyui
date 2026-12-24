@@ -9,7 +9,7 @@ import { demoteLiveDraft, enteredPaymentOf, orderDraftSchema, restoreOrderDraft,
 
 const options = { currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } };
 const enteredPayment: EnteredPayment = {
-  paymentId: 'entered', method: 'external', methodId: 'terminal', reference: 'ref',
+  paymentId: 'entered', registerId: 'register-1', method: 'external', methodId: 'terminal', reference: 'ref',
   amountMinor: 600, at: '2026-12-20T12:00:00.000Z',
 };
 
@@ -65,6 +65,10 @@ it.each([
   { ...enteredPayment, reference: null },
 ])('(B3) rejects a malformed entered payment %j', invalid => {
   expect(enteredPaymentOf(JSON.stringify({ enteredPayment: invalid }))).toBeUndefined();
+});
+
+it.each(['', null, 1])('(H10) rejects an invalid register id %j', registerId => {
+  expect(enteredPaymentOf(JSON.stringify({ enteredPayment: { ...enteredPayment, registerId } }))).toBeUndefined();
 });
 
 it('(B4) ignores data that is not JSON', () => {

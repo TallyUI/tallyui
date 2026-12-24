@@ -1387,7 +1387,7 @@
 	"pos_sale.part_quantity_coupons": "A sale with a part quantity can’t take a coupon yet. Remove the coupon, or make every quantity a whole number.",
 	"pos_sale.split_part_quantity": "This line has a part quantity, so it can’t be split by units.",
 	"pos_sale.parked_payment_in_motion": "This parked sale has a payment in progress. Resume it and finish or void the payment before you discard it.",
-	"pos_sale.parked_payment_entered": "This parked sale has a payment that was entered but never completed. Resume it and say whether the payment was taken before you discard it.",
+	"pos_sale.parked_payment_entered": "This parked sale has a payment that was entered but never completed. Resume it and say whether the payment was taken, or ask a manager to discard it.",
 	"pos_sale.entered_not_completed": "A payment of {amount} was entered on this sale but never completed. Check whether it was taken before you take payment again.",
 	"pos_sale.entered_more_than_due": "The payment of {amount} is more than is due on this sale now. If it was taken, refund it where it was taken, then choose It was not taken.",
 	"pos_sale.parked_discard_needs_approval": "This parked sale holds a payment. Discarding it needs a manager approval, and it stays on the register report.",

@@ -212,7 +212,13 @@ describe('recorded parked discard', () => {
     expect(discardedRecord('not json')).toBeUndefined();
   });
 
-  it('T2: only taken legs or unreadable data need approval', () => {
+  it('(G8) a readable entered payment alone needs discard approval', () => {
+    const enteredPayment = { paymentId: 'entry', method: 'cash', amountMinor: 600, at: '2026-12-20T12:00:00.000Z' };
+    expect(draftNeedsDiscardApproval(JSON.stringify({ enteredPayment }))).toBe(true);
+    expect(draftNeedsDiscardApproval(JSON.stringify({ enteredPayment: { ...enteredPayment, amountMinor: 0 } }))).toBe(false);
+  });
+
+  it('T2: taken legs or unreadable data need approval', () => {
     expect(draftNeedsDiscardApproval(JSON.stringify({ payments: [cash] }))).toBe(true);
     expect(draftNeedsDiscardApproval(JSON.stringify({ payments: [null, cash] }))).toBe(true);
     expect(draftNeedsDiscardApproval('{"payments":"x"}')).toBe(true);

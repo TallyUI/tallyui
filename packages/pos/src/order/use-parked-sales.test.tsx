@@ -84,9 +84,9 @@ const approval = { sessionId: 'session', approvedBy: 'manager', approvedByName: 
 const paidData = JSON.stringify({ payments: [{ id: 'leg', amountMinor: 1000, method: 'cash', sessionId: 'session', status: 'captured' }] });
 
 it.each([
-  ['(C2) an entered payment blocks both discards', undefined, PARKED_PAYMENT_ENTERED],
-  ['(C3) a payment in motion takes precedence over an entered payment', 'pending', PARKED_PAYMENT_IN_MOTION],
-  ['(C4) approval cannot override an entered payment on a paid draft', 'captured', PARKED_PAYMENT_ENTERED],
+  ['(C2) (G1) (G4) (G6) (G7) only approval discards and preserves an entered payment', undefined, PARKED_PAYMENT_ENTERED],
+  ['(C3) (G3) a payment in motion takes precedence over an entered payment', 'pending', PARKED_PAYMENT_IN_MOTION],
+  ['(C4) (G2) (G4) only approval discards and preserves a paid draft with an entered payment', 'captured', PARKED_PAYMENT_ENTERED],
 ] as const)('%s', async (_name, status, message) => {
   const builder = createOrderBuilder(options);
   if (status) builder.addPayment({ method: 'external', amountMinor: 400, status, sessionId: 'session' });
@@ -97,11 +97,22 @@ it.each([
   const { result } = renderHook(() => useParkedSales(db.pos_drafts));
   await waitFor(() => expect(result.current.parked).toContainEqual(expect.objectContaining({ id })));
   await expect(result.current.discard(id)).rejects.toThrow(message);
-  await expect(result.current.discardWithApproval(id, approval)).rejects.toThrow(message);
   expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before.revision);
+  if (status === 'pending') {
+    await expect(result.current.discardWithApproval(id, approval)).rejects.toThrow(message);
+    expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before.revision);
+    return;
+  }
+  expect(message).toBe('This parked sale has a payment that was entered but never completed. Resume it and say whether the payment was taken, or ask a manager to discard it.');
+  await act(async () => { await result.current.discardWithApproval(id, approval); });
+  const first = (await db.pos_drafts.findOne(id).exec())!;
+  expect(JSON.parse(first.data)).toEqual({ ...JSON.parse(before.data), discarded: { ...approval, at: expect.any(String) } });
+  await waitFor(() => expect(result.current.parked).toEqual([]));
+  await result.current.discardWithApproval(id, { ...approval, approvedBy: 'second' });
+  expect((await db.pos_drafts.findOne(id).exec())!.data).toBe(first.data);
 });
 
-it.each([false, true])('(C5) removes a draft without an entered payment or other holds (approval: %s)', async approved => {
+it.each([false, true])('(C5) (G5) removes a draft without an entered payment or other holds (approval: %s)', async approved => {
   const id = await writeOrderDraft(db.pos_drafts, createOrderBuilder(options).getSnapshot());
   const { result } = renderHook(() => useParkedSales(db.pos_drafts));
   await act(async () => {

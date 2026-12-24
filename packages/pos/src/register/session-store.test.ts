@@ -1344,6 +1344,17 @@ describe('cash rounding on the Z (ADR-094)', () => {
 
     const approval = { at: '2026-12-16T10:00:00Z', approvedBy: 'mgr' };
 
+    it('(G11) lists a discarded entry on the approving session without counting it', async () => {
+      const enteredPayment = { paymentId: 'entry', method: 'external', amountMinor: 600, at: '2026-12-16T09:00:00Z' };
+      const data = JSON.stringify({ currency: 'EUR', payments: [], enteredPayment });
+      const closure = await closeWith(sessionId => ({ currency: 'EUR', drafts: [{ id: 'sale', data: stampDiscarded(data, { ...approval, sessionId }) }] }));
+      expect(closure.breakdowns.discarded_parked_sales).toEqual([{ draft_id: 'sale', parked_at: null, customer: null, total_minor: null,
+        by_method: {}, approved_by: 'mgr', approved_by_name: null, discarded_at: approval.at }]);
+      expect(closure.till_expected).toEqual({ cash: 10000 });
+      expect(closure.breakdowns.payment_methods).toEqual({});
+      expect(closure.period_sales_total_minor).toBe(0);
+    });
+
     it('Z13: the named sale explains its taken cash without changing the figures', async () => {
       await ensureRegister(db.register_sessions, 'web');
       const opened = await openSession(db.register_sessions, input);
