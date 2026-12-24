@@ -1,5 +1,26 @@
 # @tallyui/connector-medusa
 
+## 6.55.0
+
+### Minor Changes
+
+- 6929666: `productEdit` on `createMedusaAdminUserConnector` now edits a product's name, status and categories, and a variant's SKU, beside the base price and barcode it already edited.
+
+  A target with only a `productId` now reads and writes the product itself. Before, it answered `null`. A target with a `variantId` edits that variant's base price, SKU and barcode, and never the name, status or categories.
+
+  Medusa's own text is shown when it refuses a duplicate SKU. Choosing a category that was deleted while the edit was open is refused with "One of these categories is no longer in the store." When a category the product was in is deleted, the edit is a conflict. When a chosen category is deleted in the moment between the last check and the write, the store should save the other categories without it, and the edit is reported as not confirmed.
+
+  Categories are read-only, with the reason in the snapshot's `readOnly`, in a store with more than 2,000 of them and for a store account that may not read them. The name and status can still be edited then.
+
+### Patch Changes
+
+- The product edit of names, status, categories and SKUs was read from Medusa 2.21.0's code and tested on fakes, no live store run. Try it on a test store before you turn it on.
+
+  With Medusa's `rbac` and `rbac_filter_fields` flags both on (both are off by default), or in a store with more than 2,000 categories, a product that comes back without its categories counts as having none. The categories are read-only then.
+
+- e5b106c: `productEdit`: a product's name and status can be edited when Medusa leaves the categories out of the product because the store account may not read them. Before, the whole product was refused as an unexpected answer. The categories stay read-only, as they already were for such an account.
+  - @tallyui/core@6.55.0
+
 ## 6.54.0
 
 ### Patch Changes
