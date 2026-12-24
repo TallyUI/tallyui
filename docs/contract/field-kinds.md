@@ -995,14 +995,14 @@ For every refunded payment made on the store's own page, the connector must send
 The till sends quantities; the line amounts are the server's. The till
 computes `totalMinor` as each line's share of the store's line total, by
 the plugin's own rule, plus `shippingMinor` and `adjustmentMinor`
-(`docs/DECISIONS.md:5396–5399`). `@tallyui/pos` does not build the
+(ADR-080). `@tallyui/pos` does not build the
 payload: `submitOrderRefund` and `sendOrderRefund` take a finished
-envelope (`packages/pos/src/refund/submit-order-refund.ts:18–21`,
-`packages/pos/src/refund/send-order-refund.ts:14–16`).
+envelope (`packages/pos/src/refund/submit-order-refund.ts`,
+`packages/pos/src/refund/send-order-refund.ts`).
 
 On Vendure the line's share is its cumulative share of
-`proratedLinePriceWithTax` (ADR-080 amendment 2,
-`docs/DECISIONS.md:5516–5528`). With `N` the line's quantity, `T` its
+`proratedLinePriceWithTax` (ADR-080 amendment 2). With `N` the line's
+quantity, `T` its
 `proratedLinePriceWithTax`, `r` the quantity already refunded over
 refunds not `Failed`, and `q` the quantity refunded now, the share is
 `round((r + q) × T / N) − round(r × T / N)`, rounding half up
@@ -1011,10 +1011,20 @@ refunds not `Failed`, and `q` the quantity refunded now, the share is
 refundable quantity (`connectors/vendure/src/refunds.ts:68–76`).
 Refunding a whole line returns exactly `T`, and partial refunds add up
 to it: three one-unit refunds of a 3-unit line totalling 1249 are 416,
-417 and 416, where `3 × proratedUnitPriceWithTax` would give 1248
-(`docs/DECISIONS.md:5522–5525`). Refundable shipping is
-`shippingWithTax` less the shipping of refunds not `Failed`, at least 0
+417 and 416, where `3 × proratedUnitPriceWithTax` would give 1248.
+Refundable shipping is `shippingWithTax` less the shipping of refunds not `Failed`, at least 0
 (`connectors/vendure/src/refunds.ts:58`).
+
+### The answer to a resend: `released`
+
+A `rejected` result may carry `released: true` beside `error`. It says that
+the store looked this command id up, made no payment or refund for it, and
+never will. Without it the till keeps a resent refund `pending` and holds
+its order, so set it when a refund is given up for good, and on every
+replay of that refusal while it is still true. Any value other than `true`
+counts as missing. The first send of a command needs no mark. Answer a
+resend of a parked command from the parked command, before any other
+check. The rules are in ADR-039, amendment of 2026-12-24 (#3250).
 
 ## `register.session.open`
 

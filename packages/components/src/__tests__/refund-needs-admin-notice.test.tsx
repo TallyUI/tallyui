@@ -43,3 +43,33 @@ it('hides an empty message and the button without a callback; Check again calls 
   fireEvent.click(screen.getByTestId('refund-needs-admin-check-again'));
   expect(onCheckAgain).toHaveBeenCalledTimes(1);
 });
+
+const release = {
+  refundId: 'refund-1', amount: '€10.00', orderReference: '1042',
+  onRelease: async () => ({ released: true as const }),
+};
+const approve = async () => ({ approvedBy: '7' });
+
+it('D1: without release the notice is what it was', () => {
+  const { container } = render(<RefundNeedsAdminNotice reason="session_closed" message="Ask." onCheckAgain={vi.fn()} />);
+  expect(Array.from(container.querySelectorAll('[data-testid]'), (part) => part.getAttribute('data-testid')))
+    .toEqual(['refund-needs-admin-line', 'refund-needs-admin-message', 'refund-needs-admin-check-again']);
+  expect(container.textContent).toBe('Not paid. This refund needs a manager to finish it in the store admin.Ask.Check again');
+});
+
+it('D2: the release button is absent with no manager check', () => {
+  render(<RefundNeedsAdminNotice reason="session_closed" message="Ask." onCheckAgain={vi.fn()} release={release} />);
+  expect(screen.getByTestId('refund-needs-admin-release-line').textContent).toBe('A manager can release this refund.');
+  expect(screen.queryByTestId('refund-needs-admin-release')).toBeNull();
+  expect(screen.queryByText('Release this refund')).toBeNull();
+  expect(screen.getAllByRole('button')).toEqual([screen.getByTestId('refund-needs-admin-check-again')]);
+  expect(screen.getByTestId('refund-needs-admin-message').textContent).toBe('Ask.');
+});
+
+it('D3: with a manager check there is the release button and no line', () => {
+  render(<RefundNeedsAdminNotice reason="session_closed" message="Ask." onCheckAgain={vi.fn()} release={{ ...release, approve }} />);
+  expect(screen.getByTestId('refund-needs-admin-release').textContent).toBe('Release this refund');
+  expect(screen.queryByTestId('refund-needs-admin-release-line')).toBeNull();
+  expect(screen.queryByTestId('refund-release-dialog')).toBeNull();
+  for (const part of ['line', 'message', 'check-again']) expect(screen.getByTestId(`refund-needs-admin-${part}`)).toBeTruthy();
+});

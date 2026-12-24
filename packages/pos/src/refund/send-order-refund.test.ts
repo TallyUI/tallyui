@@ -39,6 +39,13 @@ describe('sendOrderRefund', () => {
       : { kind: 'unknown', reason: 'needs_admin:session_closed', retryAfterMs: 5000 });
   });
 
+  it.each([[true, { released: true }], ['true', {}], [false, {}], [undefined, {}]])('passes on the released mark %j of a rejected result only when it is true (#3250)', async (released, mark) => {
+    const refusal: CommandError = { code: 'forbidden', message: 'No.' };
+    const result = { id: envelope.id, status: 'rejected', error: refusal, ...(released !== undefined ? { released } : {}) } as CommandResult;
+    expect(await sendOrderRefund({ send: async () => ({ kind: 'results', results: [result] }) }, envelope))
+      .toStrictEqual({ kind: 'rejected', error: refusal, ...mark });
+  });
+
   it('sends one batch containing exactly the same envelope, with no context', async () => {
     const send = vi.fn<CommandTransport<OrderRefundEnvelope>['send']>()
       .mockResolvedValue({ kind: 'results', results: [applied] });

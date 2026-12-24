@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { CommandResultError, parseCommandResult } from './command-result'
 
 const serverRefs = { orderId: 'order_123', displayId: '123', totalMinor: 1200 }
@@ -456,6 +456,22 @@ for (const variant of [{ code: 'payment_capture_failed', holdReleased: false }, 
     expect((error as Error).message).toBe(message)
   })
 }
+
+describe('the released mark (#3250)', () => {
+  const rejected = { id: 'c', status: 'rejected', error: { code: 'forbidden', message: 'No.' } }
+
+  it('keeps released: true on a rejected result', () => {
+    expect(parseCommandResult({ ...rejected, released: true })).toStrictEqual({ ...rejected, released: true })
+  })
+
+  it.each([false, 'true', 1, null, undefined, {}])('drops released: %j on a rejected result, without an error', (released) => {
+    expect(parseCommandResult({ ...rejected, released })).toStrictEqual(rejected)
+  })
+
+  it.each(['applied', 'duplicate'])('drops released: true on %s', (status) => {
+    expect(parseCommandResult({ ...applied, status, released: true })).toStrictEqual({ ...applied, status })
+  })
+})
 
 const lineTotal = { lineId: 'l1', field: 'totalMinor', tillMinor: 1000, serverMinor: 990 }
 const lineTax = { lineId: 'l2', field: 'taxMinor', tillMinor: 100, serverMinor: 99 }
