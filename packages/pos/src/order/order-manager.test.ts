@@ -6,7 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderManager } from './order-manager';
 import { couponPricingBasis, createOrderBuilder } from './order-builder';
-import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, stampDiscarded, writeOrderDraft } from './order-drafts';
+import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { ProductTraits } from '@tallyui/core';
 import type { TaxContext } from '../tax/types';
 import type { DisplayTotals } from './types';
@@ -125,7 +125,7 @@ describe('OrderManager', () => {
   });
 
   /** Parks a paid sale of 10.00 with a fee of 10.00 while prices are without tax; `lockedMinor` of it, when given, was paid in the store. */
-  async function parkPaid(coupon = false, lockedMinor = 0) {
+  async function parkPaid(coupon = false, lockedMinor = 0, pending = false) {
     const at = (pricesIncludeTax: boolean): TaxContext => ({ pricesIncludeTax, getTaxRatePpm: () => 190000 });
     const parking = createOrderManager({ currency: 'EUR', taxContext: at(false), draftsCollection: db.pos_drafts });
     const builder = await firstValueFrom(parking.activeOrder$);
@@ -135,7 +135,7 @@ describe('OrderManager', () => {
       priced: new Map([['save', { couponId: 'c1', lines: [{ lineId, amountMinor: 100 }] }]]) });
     if (lockedMinor) builder.addPayment({ method: 'external', reference: 'Cash', storePaymentId: 's1', locked: true, amountMinor: lockedMinor });
     const { balanceDueMinor } = builder.getSnapshot();
-    if (balanceDueMinor > 0) builder.addPayment({ method: 'cash', amountMinor: balanceDueMinor });
+    if (balanceDueMinor > 0) builder.addPayment(pending ? { method: 'external', status: 'pending', amountMinor: balanceDueMinor } : { method: 'cash', amountMinor: balanceDueMinor });
     const parked = builder.getSnapshot();
     await parking.parkCurrentOrder();
     return { at, parked };
@@ -157,6 +157,13 @@ describe('OrderManager', () => {
     const { at, parked } = await parkPaid(true);
     const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
     await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED);
+    expect(await db.pos_drafts.findOne(parked.id).exec()).not.toBeNull();
+  });
+
+  it.each([['moved', false], ['do not add up', true]])('T23: resumeOrder does not name the discard while a payment is in progress, figures that %s', async (_name, coupon) => {
+    const { at, parked } = await parkPaid(coupon, 0, true);
+    const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
+    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_PENDING_SETTINGS_CHANGED);
     expect(await db.pos_drafts.findOne(parked.id).exec()).not.toBeNull();
   });
 

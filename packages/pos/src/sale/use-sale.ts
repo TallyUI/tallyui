@@ -10,7 +10,7 @@ import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
-import { demoteLiveDraft, discardedRecord, draftKeeps, liveRecord, paidDraftMoved, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, draftKeeps, liveRecord, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -108,7 +108,9 @@ export const SALE_PARTLY_PAID = 'This sale is partly paid. Take the rest of the 
 /** newSale refuses with this while an unlocked payment leg is pending or authorized. */
 export const SALE_CARD_IN_PROGRESS = 'A card payment is still in progress. Finish or cancel it before starting a new sale.';
 export const SALE_IN_TENDER = 'Finish or cancel the payment before switching sales';
-export { PARKED_SALE_SETTINGS_CHANGED };
+export { PARKED_SALE_SETTINGS_CHANGED, PARKED_PENDING_SETTINGS_CHANGED };
+/** Every change of a sale opened settle only (`settleOnly`) is refused with this: only its payments can be checked, cancelled or voided. */
+export const SALE_SETTLE_ONLY = "The store's settings changed since this sale was parked, so it can't be completed here. Check or cancel the payment in progress, then park the sale.";
 /** #3203: `resume` says this of a sale that holds only the store's payments and opens at another total; both amounts as the screen writes them. */
 export function parkedTotalChanged(from: string, to: string): string {
   return `The total of this sale was ${from} when it was parked. It is now ${to}.`;
@@ -536,11 +538,22 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (active) setError(SALE_SAVING);
     return active;
   }
+  // Decided at each resume and never stored: the sale stands at its parked figures, which are not today's, so nothing but its payments may change.
+  const settleOnlyNow = useRef(false);
+  const [settleOnly, setSettleOnly] = useState(false);
+  function markSettleOnly(on: boolean) { settleOnlyNow.current = on; setSettleOnly(on); }
+  /** A settle-only sale's refusal, set as the error; null on any other sale. The money entries pass the finished-elsewhere sentence, which comes first. */
+  function settleOnlyRefusal(sentence: string | null = null): string | null {
+    if (!settleOnlyNow.current) return null;
+    const refusal = busy() || moving.current > 0 ? SALE_SAVING : sentence ?? SALE_SETTLE_ONLY;
+    setError(refusal);
+    return refusal;
+  }
   /** A completion is in flight or pending, independent of draft moves. */
   function busy() { return !!(inFlight.current || pending.current); }
   /** Line and total changes' guard: SALE_SAVING while saving or moving, SALE_FINISHED on the receipt, SALE_HAS_PAYMENT while an unlocked leg is captured or in motion; sets it as the error. */
   function editRefusal(): string | null {
-    const refusal = busy() || moving.current > 0 ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : liveLeg() ? SALE_HAS_PAYMENT : null;
+    const refusal = busy() || moving.current > 0 ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : settleOnlyNow.current ? SALE_SETTLE_ONLY : liveLeg() ? SALE_HAS_PAYMENT : null;
     if (refusal) setError(refusal);
     return refusal;
   }
@@ -734,7 +747,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     taxNow.current = tax;
     applied.current.clear();
     keptCoupons.current = undefined; keptLegIds.current = []; resumedLegIds.current = []; resumedTakenIds.current = [];
-    parkedHold.current = null; setHoldEnded(null);
+    parkedHold.current = null; setHoldEnded(null); markSettleOnly(false);
     appliedWith.current = null;
     generation.current++;
     removalEpoch.current++;
@@ -777,7 +790,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   useEffect(() => { tellHoldEnded(); });
   useEffect(() => {
     const variantGone = opts.variantGone;
-    if (!variantGone || stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return;
+    if (!variantGone || settleOnlyNow.current || stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return;
     const builder = builderNow.current;
     if (paidBackOn.current === builder) return;
     if (goneChecked.current?.builder === builder && goneChecked.current.variantGone === variantGone) return;
@@ -841,6 +854,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * receipt, a paid or moving leg finish on their rates). setCustomer's and cancelTender's check; true when it re-taxed.
    */
   function retaxFor(customer: CustomerSummary | null, addresses?: SaleAddresses, addressSource?: SaleAddressSource): boolean {
+    if (settleOnlyNow.current) return false;
     const next = opts.taxContextFor?.(taxInput(customer, addresses));
     const { payments } = builderNow.current.getSnapshot();
     if (!next || next.taxContext === taxNow.current.taxContext || stageNow.current.kind !== 'cart' || busy()
@@ -931,7 +945,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
 
   function setTender(tender: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; reference?: string } | null) {
     if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // a finished sale's tender stays
-    if (locked()) return;
+    if (locked() || (tender && settleOnlyRefusal())) return;
     const taxIdsRefused = tender && taxIdsRefusal();
     if (taxIdsRefused) return setError(taxIdsRefused);
     const reasonRefused = tender && taxExemptReasonRefusal();
@@ -1097,12 +1111,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (locked()) return;
     const current = builderNow.current.getSnapshot();
     if (!current.lineItems.length) return;
-    if (couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
+    if (!settleOnlyNow.current && couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
     if (afterCloseChanged(current)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
     const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
     clearHoldEnded('payment');
-    if (current.afterClose) setTender(null); // its legs are all counted
+    if (current.afterClose || settleOnlyNow.current) setTender(null); // its legs are all counted, or it takes no new one
     else if (heldMinor === 0) setTender(method === 'external' ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
     stageNow.current = { kind: 'tender', method }; // 5.2 backlog F4: a same-tick setCustomer/setAddresses sees the tender
@@ -1174,7 +1188,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       try { successors = await successorsOf(orders, builder.getSnapshot().id); }
       catch (error) { failed = `The sale could not be saved: ${(error as Error).message}`; }
       if (builderNow.current !== builder || unmounted.current || locked()) return;
-      const sale = builder.getSnapshot(), sentence = failed ?? (successors.length ? giveBackSentence(sale, successors) : paymentInMotion(sale) ? PAYMENT_IN_MOTION : null);
+      const sale = builder.getSnapshot(), sentence = failed ?? (successors.length ? giveBackSentence(sale, successors) : settleOnlyNow.current ? SALE_SETTLE_ONLY : paymentInMotion(sale) ? PAYMENT_IN_MOTION : null);
       if (sentence) return setError(sentence);
       if (!successors.length) return setError((current) => current === PAYMENT_IN_MOTION ? null : current);
       if (isRegisterClosing(opts.registerId)) return setError(REGISTER_CLOSING);
@@ -1261,6 +1275,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     order, stage, error,
     /** What Complete would tell the cashier of a reopened sale that another order finished, live and without a press; null otherwise. Display only: it blocks nothing. */
     finishedElsewhere,
+    /** The sale stands at the figures it was parked with, which are not today's: only its payments can be settled, then it is parked again. */
+    settleOnly,
     /** Ids of the payments taken on this copy that the order in `finishedElsewhere` holds too: nothing to void or give back. Empty while that is null. */
     heldElsewhere,
     /** Set when a sale with a payment was restored after restart. Cleared when the sale changes or dismissRestored() is called. */
@@ -1442,7 +1458,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
     },
     remove(lineId: string) {
-      if (payBackDraft()) { const refusal = payBackRemoval(lineId); if (refusal) setError(refusal); }
+      if (!settleOnlyNow.current && payBackDraft()) { const refusal = payBackRemoval(lineId); if (refusal) setError(refusal); }
       else if (!editRefusal()) builderNow.current.removeItem(lineId);
     },
     /** #1095: the line, fee or shipping line `id` as it is now, taken before a remove for `restore()`; null when it is not there. */
@@ -1540,12 +1556,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /** The sale's note, kept on the open sale (parked and resumed with it, cleared by newSale) and sent as order.create v7's note (ADR-083). */
     setNote(note: string) {
       if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED);
-      if (!locked()) builderNow.current.setNote(note);
+      if (!locked() && !settleOnlyRefusal()) builderNow.current.setNote(note);
     },
     /** the picked customer reaches the server as order.create v3's customer.customerId */
     setCustomer(picked: CustomerSummary | null) {
       if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED);
-      if (locked()) return;
+      if (locked() || settleOnlyRefusal()) return;
       // A searched customer's email or id the server would refuse never reaches the sale; the customer stays as it was.
       const refused = picked && customerRefusal(picked);
       if (refused) return setError(refused);
@@ -1572,7 +1588,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * Replaces the sale's addresses (`undefined` removes one) and re-taxes like `setCustomer`; refuses once money is live (Q7.4).
      */
     setAddresses(billing: CustomerAddress | undefined, shipping: CustomerAddress | undefined): boolean {
-      if (locked()) return false;
+      if (locked() || settleOnlyRefusal()) return false;
       const { customer, payments } = builderNow.current.getSnapshot();
       // Q7.4: refused outside the cart or with money live, even for an address with the same rates.
       if (!(billing === undefined && shipping === undefined && zoneRefusal() !== null)
@@ -1600,7 +1616,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      *  refuses once the sale left the cart, and refuses an invalid list (ADR-092 6a). It does not re-tax, and it does
      *  not save them to the customer (the customer editor does). */
     setTaxIds(taxIds: CustomerTaxId[]): boolean {
-      if (locked()) return false;
+      if (locked() || settleOnlyRefusal()) return false;
       const { customer, payments } = builderNow.current.getSnapshot();
       if (customer === null) return false;
       if (stageNow.current.kind !== 'cart' || capturedMinor(payments) !== 0 || payments.some(isInMotion)) { setError(TAX_IDS_CHANGE_REFUSED); return false; }
@@ -1621,11 +1637,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     taxExemptReasonSent: reasonMode !== undefined && (opts.capabilities?.orderCreate ?? 0) >= TAX_EXEMPT_REASON_ORDER_CREATE_VERSION
       && !order.coupons?.some(coupon => !coupon.carried && coupon.lines === undefined),
     /** True when the exempt sale still needs a reason for this store. */
-    taxExemptReasonMissing: order.taxExempt === true && reasonMode === 'required' && !order.taxExemptReason,
+    taxExemptReasonMissing: !settleOnly && order.taxExempt === true && reasonMode === 'required' && !order.taxExemptReason,
     taxExemptAvailable: opts.capabilities?.taxExempt === true && !reasonBlocked && !taxNow.current.taxContext.pricesIncludeTax && !order.storeOrder,
     setTaxExempt(on: boolean): boolean {
       if (locked()) return false;
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }
+      if (settleOnlyRefusal()) return false;
       const snapshot = builderNow.current.getSnapshot();
       if (on === (snapshot.taxExempt === true)) return true;
       if (on && (opts.capabilities?.taxExempt !== true || reasonBlocked || taxNow.current.taxContext.pricesIncludeTax || snapshot.storeOrder)) { setError(TAX_EXEMPT_UNAVAILABLE); return false; }
@@ -1644,6 +1661,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setTaxExemptReason(input: { text?: string; certificateId?: string } | null): boolean {
       if (locked()) return false;
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }
+      if (settleOnlyRefusal()) return false;
       const { payments, taxExempt } = builderNow.current.getSnapshot();
       if (capturedMinor(payments) !== 0 || payments.some(isInMotion)) {
         setError(TAX_EXEMPT_REASON_LOCKED);
@@ -1664,7 +1682,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * cut to its bound when the order is frozen, as the note is.
      */
     setMeta(key: string, value: string | null): boolean {
-      if (locked()) return false;
+      if (locked() || settleOnlyRefusal()) return false;
       const { meta = [], payments } = builderNow.current.getSnapshot();
       if (stageNow.current.kind !== 'cart' || capturedMinor(payments) !== 0 || payments.some(isInMotion)) {
         setError(META_CHANGE_REFUSED);
@@ -1690,6 +1708,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     startTender(method: 'cash' | 'external', options?: { session?: { id: string; sessions: RegisterSessionCollection } }) {
       if (moving.current > 0) return setError(SALE_SAVING);
       if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // never re-tender a finished sale
+      if (settleOnlyNow.current) return begin(method, options); // no new payment, so nothing that judges one
       const taxIdsRefused = taxIdsRefusal();
       if (taxIdsRefused) return setError(taxIdsRefused);
       const reasonRefused = taxExemptReasonRefusal();
@@ -1724,6 +1743,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (moving.current > 0) { setError(SALE_SAVING); return null; }
       const { rounding, ...tender } = input;
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return null; }
+      if (settleOnlyRefusal(finishedElsewhere)) return null;
       if (rounding && tender.method !== 'cash') return null;
       // ADR-094: a cash leg is rounded only against a store whose connector declares cashRounding; otherwise, BASE's leg.
       // A leg in motion means this cash leg does not settle the sale, so nothing rounds: BASE's row 500 leg, but the leg it records must still be a whole number of cash steps (refused with CASH_WAITS_FOR_PAYMENT otherwise).
@@ -2190,7 +2210,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     complete: () => moving.current > 0 ? (setError(SALE_SAVING), Promise.resolve())
       : configError && !pending.current && !inFlight.current ? Promise.resolve()
       : isRegisterClosing(opts.registerId) ? (setError(REGISTER_CLOSING), Promise.resolve())
-      : opts.orders && !busy() && (asking.current?.builder === builderNow.current || finishedInMotion()) ? answerInMotion(opts.orders)
+      : opts.orders && !busy() && (asking.current?.builder === builderNow.current || finishedInMotion()
+        || (settleOnlyNow.current && canBeFinishedElsewhere(builderNow.current.getSnapshot()))) ? answerInMotion(opts.orders)
+      : settleOnlyRefusal(finishedElsewhere) ? Promise.resolve()
       : once(async () => {
       attempts.current++;
       confirm(null);
@@ -2438,18 +2460,28 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const source = removed ? saved.exemptedFrom! : saved;
         const carriedDraft = !!source.coupons?.length && source.coupons.every((coupon) => coupon.carried);
         const { keepTaxRates, keepCoupons: keep } = draftKeeps(source);
-        let builder: OrderBuilder;
+        const inMotion = paymentInMotion(saved);
+        /** Set once today's figures are not the parked ones; it logs why and gives the refusal, for a sale that cannot open settle only either. */
+        let refuse: (() => string) | undefined;
+        const refusal = (message: string, facts: Record<string, unknown>) => () => {
+          saleLogger.error(message, { draftId, ...facts });
+          return inMotion ? PARKED_PENDING_SETTINGS_CHANGED : PARKED_SALE_SETTINGS_CHANGED;
+        };
+        // Nobody can discard a payment in motion, so its sale opens at its own figures to settle it.
+        const ownFigures = () => inMotion ? restoreSettleOnly(saved, settings.currency, restoredTax.taxContext) : null;
+        let builder: OrderBuilder | null;
         try {
           builder = restoreOrderDraft(source, { currency: settings.currency, taxContext: restoredTax.taxContext, keepTaxRates, keepCoupons: keep });
         } catch (error) {
           if (!(error instanceof DisplayFiguresError)) throw error;
-          saleLogger.error('a parked sale does not add up under the settings of today', { draftId, error: error.message });
-          return PARKED_SALE_SETTINGS_CHANGED;
+          refuse = refusal('a parked sale does not add up under the settings of today', { error: error.message });
+          if (!inMotion) return refuse();
+          builder = ownFigures();
         }
         let n = 0;
         // A draft that holds money keeps the prices it was paid against (u19, #3203), as does one kept for its coupons.
         // A reopened store order keeps the store's prices (ADR-090 decision 3, carryover item 22).
-        if (opts.currentPrice && !options?.keepParkedPrices && !carriedDraft && !keepTaxRates && !source.storeOrder) {
+        if (builder && !refuse && opts.currentPrice && !options?.keepParkedPrices && !carriedDraft && !keepTaxRates && !source.storeOrder) {
           for (const line of builder.getSnapshot().lineItems) {
             if (!line.variantId) continue;
             const price = opts.currentPrice(line.variantId);
@@ -2461,13 +2493,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         const kept = new Map<string, unknown>(), messages: string[] = [];
         if (removed || saved.taxExemptDropped === true) messages.push(TAX_EXEMPT_REMOVED);
-        if (!removed && saved.taxExempt && saved.taxExemptReason && reasonMode === undefined) {
+        if (builder && !refuse && !removed && saved.taxExempt && saved.taxExemptReason && reasonMode === undefined) {
           builder.setTaxExemptReason(null);
           messages.push(TAX_EXEMPT_REASON_REMOVED);
         }
         const codes = !carriedDraft && source.coupons?.length ? codesFor() : null;
         if (n > 0) messages.push(`Prices changed since this sale was parked: ${n} ${n === 1 ? 'line' : 'lines'} updated to today's price.`);
-        if (!carriedDraft && source.coupons?.length) {
+        if (builder && !refuse && !carriedDraft && source.coupons?.length) {
           const supported = codes !== null;
           if (supported) await codes.beforeResume?.(discountState(builder.getSnapshot(), new Map()));
           if (keep) for (const { code } of source.coupons) kept.set(code, KEPT);
@@ -2486,7 +2518,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
             if (reason !== null) messages.push(`Coupon ${code} was removed: ${reason}.`);
           }
         }
-        const copy = builder.getSnapshot();
+        const copy = builder?.getSnapshot() ?? saved;
         // With a payment on it that the finished order does not hold, the draft opens and the cashier is told: complete() refuses it, and that payment can be given back there.
         const successors = opts.orders && canBeFinishedElsewhere(copy) ? await successorsOf(opts.orders, copy.id) : [];
         if (unmounted.current) return RESUME_SCREEN_CLOSED;
@@ -2494,14 +2526,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return 'The sale changed while it was being resumed; resume it again';
         }
         if (successors.length && giveBackSentence(copy, successors) === null) { await doc.remove(); return SALE_FINISHED_ELSEWHERE; }
-        const today = builder.getSnapshot();
-        if (paidDraftMoved(saved, today)) {
-          saleLogger.error('a parked sale that holds a payment has other figures under the settings of today',
-            { draftId, parkedTotalMinor: saved.totalMinor, parkedTaxMinor: saved.taxMinor, totalMinor: today.totalMinor, taxMinor: today.taxMinor });
-          return PARKED_SALE_SETTINGS_CHANGED;
+        if (builder && !refuse && paidDraftMoved(saved, builder.getSnapshot())) {
+          const { totalMinor, taxMinor } = builder.getSnapshot();
+          refuse = refusal('a parked sale that holds a payment has other figures under the settings of today',
+            { parkedTotalMinor: saved.totalMinor, parkedTaxMinor: saved.taxMinor, totalMinor, taxMinor });
+          builder = ownFigures();
         }
+        if (!builder) return refuse!();
+        const today = builder.getSnapshot();
         const sentence = successors.length ? giveBackSentence(today, successors) : null;
-        if (sentence) messages.push(sentence);
+        if (refuse) messages.splice(0, messages.length, sentence ?? SALE_SETTLE_ONLY); // the rest is about today's figures
+        else if (sentence) messages.push(sentence);
         if (storePaidTotalMoved(saved, today)) {
           const others = messages.join(' ') || null;
           messages.push(totalChanged(saved, today));
@@ -2511,13 +2546,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (builderNow.current === builder) {
           restart.current = restartLegsOf(builder.getSnapshot().payments, liveRecord(data) || 'unfinished' in saved ? undefined : saved.restart ?? noRestartLegs, canLookUp, saved.restart);
           lookUp = builder;
-          applied.current = kept;
-          if (keepTaxRates) parkedHold.current = { legIds: (source.payments ?? []).filter((p) => countsTowardPaid(p) || isInMotion(p)).map((p) => p.id), last: builder.getSnapshot() };
+          if (refuse) markSettleOnly(true); // its coupons and rates stay as parked, so nothing prices or tells them again
+          else applied.current = kept;
+          if (keepTaxRates && !refuse) parkedHold.current = { legIds: (source.payments ?? []).filter((p) => countsTowardPaid(p) || isInMotion(p)).map((p) => p.id), last: builder.getSnapshot() };
           resumedLegIds.current = (source.payments ?? []).filter(isLiveLeg).map((p) => p.id);
           // A pre-4.2 leg voided before the park carries no takenAt and holds no money the till still has: it is dropped (desk, 23 Nov).
           resumedTakenIds.current = builder.getSnapshot().payments.filter((p) => !p.locked && legStatus(p) === 'captured' && p.takenAt === undefined).map((p) => p.id);
-          if (keep) { keptCoupons.current = (source.exemptedFrom ?? source).coupons; keptLegIds.current = source.payments.filter(isLiveLeg).map((p) => p.id); }
-          appliedWith.current = kept.size ? codes : null;
+          if (keep && !refuse) { keptCoupons.current = (source.exemptedFrom ?? source).coupons; keptLegIds.current = source.payments.filter(isLiveLeg).map((p) => p.id); }
+          appliedWith.current = kept.size && !refuse ? codes : null;
           generation.current++;
         }
         const heldSnapshot = builder.getSnapshot();

@@ -64,7 +64,9 @@ export interface ParkedDiscardRecord extends ParkedDiscardApproval { at: string 
 export const PARKED_DISCARD_NEEDS_APPROVAL = 'This parked sale holds a payment. Discarding it needs a manager approval, and it stays on the register report.';
 export const PARKED_SALE_DISCARDED = 'That parked sale was discarded';
 /** #3202, #3203: a resume's refusal of a draft whose figures do not add up under today's settings, or that holds till money (`isLiveLeg`) and would open at another total or tax; the draft stays parked, unchanged. */
-export const PARKED_SALE_SETTINGS_CHANGED = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked.";
+export const PARKED_SALE_SETTINGS_CHANGED = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked, or a manager can discard it.";
+/** The same refusal for a draft that holds a payment in motion, which nobody can discard: its own figures cannot be rebuilt, or the caller has no settle-only sale. */
+export const PARKED_PENDING_SETTINGS_CHANGED = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked.";
 
 /** U3 (b): the autosave record on a live sale's draft, a top-level `live` key of its `data` JSON (as T10's `parkedBy`). */
 export interface LiveRecord { sessionId: string; registerId?: string; at: string }
@@ -229,7 +231,7 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
  * Carried coupons always restore their priced amounts against the saved basis, keeping stale figures stale;
  * once such a sale holds money, a total or a tax that is not the parked one makes them stale too (#3188).
  */
-export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }, options: { currency: string; taxContext: TaxContext; keepTaxRates?: boolean; keepCoupons?: boolean }): OrderBuilder {
+export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }, options: { currency: string; taxContext: TaxContext; keepTaxRates?: boolean; keepCoupons?: boolean; holdFigures?: boolean }): OrderBuilder {
   const builder = rebuildDraft(saved, options), order = builder.getSnapshot();
   const moved = order.totalMinor !== saved.totalMinor || order.taxMinor !== saved.taxMinor;
   if (!moved || order.couponPricesStale || !order.coupons?.some((c) => c.carried) || !saved.payments.some(holdsMoney)) return builder;
@@ -257,6 +259,20 @@ export const paidDraftMoved = (saved: Order, order: Order) => (saved.payments ??
 export const storePaidTotalMoved = ({ payments = [], totalMinor }: Order, order: Order) => payments.some(holdsMoney) && !payments.some(isLiveLeg)
   && order.totalMinor !== totalMinor;
 
+/**
+ * The parked sale at its own figures, under its own price mode and rounding, whatever today's settings say; they stay held once its payments
+ * are voided. Null when it does not come out at the parked total and tax.
+ */
+export function restoreSettleOnly(saved: Order, currency: string, { rounding: _today, ...today }: TaxContext): OrderBuilder | null {
+  const rounding = saved.taxRounding;
+  const taxContext: TaxContext = { ...today, pricesIncludeTax: saved.pricesIncludeTax, ...(rounding ? { rounding } : {}),
+    ...(rounding?.granularity === 'woocommerce' && !today.getTaxRates ? { getTaxRates: () => [] } : {}) };
+  try {
+    const builder = restoreOrderDraft(saved, { currency, taxContext, ...draftKeeps(saved), holdFigures: true });
+    return paidDraftMoved(saved, builder.getSnapshot()) ? null : builder;
+  } catch { return null; }
+}
+
 function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: Parameters<typeof restoreOrderDraft>[1]): OrderBuilder {
   if (saved.taxExempt) {
     if (!saved.exemptedFrom) throw new Error('restoreOrderDraft: an exempt draft must carry exemptedFrom');
@@ -276,6 +292,7 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
     currency,
     taxContext,
     ...(heldRates ? { heldRates } : {}),
+    ...(options.holdFigures ? { holdFigures: true } : {}),
     id: saved.id,
     ...(saved.createdAt ? { createdAt: saved.createdAt } : {}), // #742: with every id below (fees and shipping replay whole)
     ...(saved.storeOrder !== undefined ? { storeOrder: saved.storeOrder } : {}),
@@ -339,7 +356,8 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
   for (const entry of rounding) builder.addCashRounding(entry);
 
   // Restore line items and their discounts
-  const rederives = (line: LineItem) => line.taxFromClass === true && !options.keepTaxRates;
+  // Held figures keep the class too: the builder puts the parked rate on it, and the next ordinary resume today's.
+  const rederives = (line: LineItem) => line.taxFromClass === true && (!options.keepTaxRates || options.holdFigures === true);
   const onParkedRates = (line: LineItem) => !rederives(line) && taxContext.rounding?.granularity !== 'woocommerce';
   for (const line of saved.lineItems) {
     const lineId = builder.addLine({

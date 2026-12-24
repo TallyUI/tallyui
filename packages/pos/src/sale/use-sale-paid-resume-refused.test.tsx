@@ -12,10 +12,10 @@ import { registerFactsLogger } from '../register/facts';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { PARKED_SALE_SETTINGS_CHANGED, saleLogger, useSale } from './use-sale';
+import { PARKED_SALE_SETTINGS_CHANGED, SALE_SETTLE_ONLY, saleLogger, useSale } from './use-sale';
 
 const TEXT = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. "
-  + 'It can be resumed once the settings are as they were when it was parked.';
+  + 'It can be resumed once the settings are as they were when it was parked, or a manager can discard it.';
 const VAT = 190000;
 const settingsOf = (pricesIncludeTax: boolean, ratePpm = VAT): StoreSettings => ({ currency: 'EUR', pricesIncludeTax, taxRatesPpm: { default: ratePpm } });
 const NET = false, GROSS = true;
@@ -151,9 +151,12 @@ describe('useSale resume of a paid coupon sale after the store changed its price
     expect(result.current.order.display).toEqual({ ...order.display, taxInclusive: true });
   });
 
-  it('P8: a card leg still in motion is refused like cash', async () => {
-    const { order } = await refusedRow(NET, { leg: pendingCard });
-    expect(order.payments).toMatchObject([{ status: 'pending', amountMinor: 1071 }]);
+  it('P8: a card leg still in motion is not refused like cash: the sale opens settle only', async () => {
+    const order = paidSale(NET, { leg: pendingCard });
+    await writeOrderDraft(db.pos_drafts, order);
+    const { result } = renderSale(GROSS);
+    expect(await resume(result, order.id)).toBeNull();
+    expect(result.current).toMatchObject({ settleOnly: true, error: SALE_SETTLE_ONLY, order: { totalMinor: order.totalMinor, payments: [{ status: 'pending', amountMinor: 1071 }] } });
   });
 
   it('P9: switchSale to it with another sale live parks that sale and answers with the refusal', async () => {
