@@ -1313,6 +1313,8 @@
 	"pos_sale.server_leg_before_update": "This card payment was taken before an update and can't be sent with this sale. Refund it with the card provider, then void it here and take the card again.",
 	"pos_sale.restart_payment_unchecked": "This card payment was taken before the till restarted and hasn't been checked with the store yet. Check it before you complete the sale.",
 	"pos_sale.restart_leg_unchecked": "This card payment couldn't be checked after the till restarted. Look for it in the store's payments before you release it. If the customer was charged, refund it with the card provider first.",
+	"pos_sale.payment_not_releasable": "This payment changed or is still being taken, so it was not released. Look at it again.",
+	"pos_sale.release_needs_reason": "Type what the card provider shows before you release this payment.",
 	"pos_sale.restart_release_not_recorded": "The release couldn't be recorded, so the card payment is still here. Try again.",
 	"pos_sale.restart_reversal_not_recorded": "The card payment was declined, but the till couldn't record that, so it still shows as paid. Try again.",
 	"pos_sale.restart_lookup_first": "Check this card payment with the store before you release it.",

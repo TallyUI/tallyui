@@ -11,7 +11,7 @@ import { DEFAULT_TAX_ROUNDING, taxLinesByRate } from '../tax/exact';
 import { taxedLinesFor } from '../tax/taxed-lines';
 import { outboxLogger } from '../outbox/logger';
 import { cutText, DECIMAL_QUANTITY_ORDER_CREATE_VERSION, PAYLOAD_STRING_MAX, REVISION_MAX, sendable, sendsTaxExemptReason, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, UnsupportedOrderVersionError } from './command';
-import type { PosOrder, PosOrderLocalWarning, PosOrderPayment } from './types';
+import type { PosOrder, PosOrderLocalWarning, PosOrderReleasedPayment, PosOrderPayment } from './types';
 import { payBackOwedMinor, payBackPlan, type PayBackCut } from './pay-back';
 import { isUuid, uuidv7 } from './uuidv7';
 
@@ -19,6 +19,7 @@ export interface FinalizeOptions {
   /** The methods the till offers (uvp): which legs may be paid back. Absent is defaultPaymentMethods(). */
   paymentMethods?: readonly PaymentMethodDescriptor[];
   localWarnings?: PosOrderLocalWarning[];
+  releasedPayments?: readonly PosOrderReleasedPayment[];
   registerId?: string;
   // No `sessionId`: `stampSession` is the only way to set a sale's session, because it checks the
   // session is live. Tests and migrations that need a stamped order spread `{ ...order, sessionId }`.
@@ -536,6 +537,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(options.cashierRef !== undefined ? { cashierRef: options.cashierRef } : {}),
     ...(options.cashierCheckId ? { cashierCheckId: options.cashierCheckId } : {}),
     ...(localWarnings?.length ? { localWarnings } : {}),
+    ...(options.releasedPayments?.length ? { releasedPayments: [...options.releasedPayments] } : {}),
   });
   if (posOrder.taxExempt && options.capabilities?.taxExemptReason === 'required' && !sendsTaxExemptReason(posOrder, options.capabilities.orderCreate)) {
     throw new Error('finalize: this sale cannot send the tax-exempt reason this store requires');

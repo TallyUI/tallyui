@@ -4,6 +4,11 @@ import type { HoldEndReason, PayBackKind } from './pay-back';
 
 export type PosOrderSyncStatus = 'pending' | 'applied' | 'rejected';
 
+export interface PosOrderReleasedPayment {
+  id: string; amountMinor: number; reference?: string; methodId?: string; status: 'pending' | 'authorized';
+  reason: string; approvedBy: string; approvedByName?: string; releasedAt: string;
+}
+
 export type PosOrderLocalWarning = { code: 'customer_omitted'; field: 'email' | 'id' }
   | { code: 'payment_reference_dropped'; paymentId: string };
 /** The outbox's server-failure state for a pending order, kept so a restart restores it. */
@@ -199,6 +204,8 @@ export interface PosOrder {
   serverRefs?: CommandServerRefs;
   warnings?: CommandWarning[];
   localWarnings?: PosOrderLocalWarning[];
+  /** Staff-only release records, never sent, printed or counted as payments. */
+  releasedPayments?: PosOrderReleasedPayment[];
   serverFailures?: PosOrderServerFailures;
   error?: CommandError;
   updatedAt: string;

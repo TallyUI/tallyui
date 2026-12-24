@@ -258,6 +258,7 @@ export interface OrderBuilder {
    * session that captured the leg), only on a leg that has none yet.
    */
   setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
+  releasePayment(id: string, release: NonNullable<Payment['release']>): boolean;
   setServerPaymentAmount(paymentId: string, amountMinor: number): boolean;
   /** Records a server-capture leg's payment intent. False (nothing changes) for an unknown, locked or non-server leg, an intent that is not 1 to 255 characters, or a leg that already holds a different intent; true without a change when it holds the same one. */
   setPaymentIntent(paymentId: string, paymentIntentId: string): boolean;
@@ -661,6 +662,20 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     return exempt;
   }
 
+  function changePaymentStatus(payment: Payment, status: PaymentLegStatus, takenAt?: string, sessionId?: string, release?: Payment['release']) {
+    const paymentId = payment.id;
+    const stamp = status === 'captured' && takenAt !== undefined
+      ? { takenAt, ...(sessionId !== undefined && payment.sessionId === undefined ? { sessionId } : {}) } : {};
+    payments = payments.map((p) => p.id === paymentId ? { ...p, status, ...stamp, ...(release && { release }) } : p);
+    if (countsTowardPaid(payment) && !countsTowardPaid({ status })) {
+      const order = buildOrder();
+      const goodsMinor = order.totalMinor - (order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0);
+      parts = rederiveParts({ goodsMinor, payments, parts, stoppedLegId: paymentId });
+    }
+    emit();
+    return true;
+  }
+
   function emit() {
     subject.next(buildOrder());
   }
@@ -1023,16 +1038,13 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     setPaymentStatus(paymentId, status, takenAt, sessionId) {
       const payment = payments.find((p) => p.id === paymentId);
       if (!payment || payment.locked || !canMoveLeg(legStatus(payment), status)) return false;
-      const stamp = status === 'captured' && takenAt !== undefined
-        ? { takenAt, ...(sessionId !== undefined && payment.sessionId === undefined ? { sessionId } : {}) } : {};
-      payments = payments.map((p) => p.id === paymentId ? { ...p, status, ...stamp } : p);
-      if (countsTowardPaid(payment) && !countsTowardPaid({ status })) {
-        const order = buildOrder();
-        const goodsMinor = order.totalMinor - (order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0);
-        parts = rederiveParts({ goodsMinor, payments, parts, stoppedLegId: paymentId });
-      }
-      emit();
-      return true;
+      return changePaymentStatus(payment, status, takenAt, sessionId);
+    },
+
+    releasePayment(id, release) {
+      const payment = payments.find((p) => p.id === id);
+      if (!payment || payment.locked || !isInMotion(payment) || hasUnresolvedPartial(payment)) return false;
+      return changePaymentStatus(payment, 'voided', undefined, undefined, release);
     },
 
     setServerPaymentAmount(paymentId, amountMinor) {

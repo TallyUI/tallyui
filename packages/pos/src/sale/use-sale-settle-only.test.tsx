@@ -424,7 +424,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     complete: [(s) => s.complete(), undefined],
   };
   /** Payments, leaving the sale, and reads: today's rules. */
-  const ALLOWED = ['settleEnteredPayment', 'startTender', 'cancelTender', 'settleTerminalLeg', 'voidTender', 'removeTender', 'releaseUncheckedLeg', 'cancelReopenedHold', 'releaseReopenedHold', 'markPartialTender', 'tenderPartial', 'resolvePartialTender',
+  const ALLOWED = ['settleEnteredPayment', 'startTender', 'cancelTender', 'settleTerminalLeg', 'voidTender', 'removeTender', 'releaseUncheckedLeg', 'releaseUncheckableLeg', 'cancelReopenedHold', 'releaseReopenedHold', 'markPartialTender', 'tenderPartial', 'resolvePartialTender',
     'resolvePartialLeg', 'setTenderStatus', 'setTenderIntent', 'barTenderCapture', 'park', 'resume', 'openStoreOrder', 'newSale', 'closeSale', 'switchSale', 'continueSale', 'discardPayBack', 'discardAndPayBack', 'dismissRestored', 'dismissDemoted',
     'removal', 'cashRoundingParts', 'voidRefusal', 'restartRelease', 'restartAmountChange', 'tenderHeld', 'tenderAmount', 'registerView', 'holdsStoreOrder', 'readerPaymentTaken'];
   it.each(['pending', 'cancelled'] as const)('STL every way to change the sale is refused, payment %s', async (state) => {

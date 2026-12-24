@@ -342,6 +342,7 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
   // Restore payments
   for (const payment of saved.payments) {
     const captureMode = legCaptureMode(payment.captureMode);
+    const release = payment.release;
     builder.addPayment({
       id: payment.id,
       method: payment.method,
@@ -351,6 +352,11 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
       reference: payment.reference,
       ...(payment.status !== undefined ? { status: payment.status } : {}),
       ...restorePartial(payment),
+      ...(payment.status === 'voided' && release && (release.status === 'pending' || release.status === 'authorized')
+        && typeof release.reason === 'string' && release.reason.trim() && release.reason.length <= 500 && isTakenAt(release.at)
+        && typeof release.approvedBy === 'string' && release.approvedBy.trim() && release.approvedBy.length <= 255
+        && (release.approvedByName === undefined || (typeof release.approvedByName === 'string' && release.approvedByName.length <= 255))
+        ? { release } : {}),
       ...(payment.storePaymentId !== undefined ? { storePaymentId: payment.storePaymentId } : {}),
       ...(payment.locked !== undefined ? { locked: payment.locked } : {}),
       ...(payment.reopened !== undefined ? { reopened: payment.reopened } : {}),
