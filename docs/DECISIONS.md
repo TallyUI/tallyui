@@ -8720,7 +8720,7 @@ on closure 1 and 6.00 over on closure 2, while both drawers were right.
    request before a close carries the same list, from the same read as its variance.
 3. **One id for one payment.** A cash or external payment gets a UUIDv7 when it is added to the sale, and keeps it when the sale is finished,
    parked, resumed, or reopened after the store refused it. A reader payment the store's server charges already worked this way. One that a
-  driver in the app charges now does too, so that driver's `collect` gets a UUIDv7 as `legId` where it got `<milliseconds>-<n>`.
+   driver in the app charges now does too, so that driver's `collect` gets a UUIDv7 as `legId` where it got `<milliseconds>-<n>`.
 
 **Why ruling A (4 December) wanted a fresh id, and why that no longer holds.** Ids made by the order builder looked like `<milliseconds>-<n>`.
 The store's ledger needs a UUID, so finishing a sale gave each payment a new one, and ruling A kept the till's own id for reader payments only.
@@ -8742,8 +8742,8 @@ orders count. What changes is that a payment another session took is left out of
   store already has (it comes with its `paymentId`) keeps the session the store recorded for it, and the till sends no `sessionId` on it.
 - **A payment that names no session.** A command at version 1 or 2 names none, and cash taken on the store's pay page comes with no
   command. Such a payment counts in the closure whose `orderIds` lists the command's `clientOrderId`, or that of the order the page was
-  opened for. Until that closure arrives, the open session's figure misses it. Other money the store already had on an order, such as a
-  payment made in the web shop, was never in a till's drawer and counts in no closure.
+  opened for. Until that closure arrives, the open session's figure misses it. Other money on the order that no till took, such as a card
+  payment on the pay page or a payment made in the web shop, was never in a till's drawer and counts in no closure.
 - A payment that names a session already closed changes neither that closure nor the open one.
 - A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that
   took it. If the cash is given back in a later session, that is the `paid_out` there (#3253).
@@ -8773,6 +8773,10 @@ So a host claims 17 and 7 together, in one release of its store side.
 - An order at a version below 4, with a coupon that has no line shares, or with a custom-line fact the store does not take, can't go at 17.
   Its payments' sessions are not sent. A payment that an earlier closure already named in `heldPayments` then counts again in the closure
   that lists the order, and the store's figure for that later closure is over by it.
+- An order already sent below 17 keeps its version when the store claims 17 later, so its payments' sessions are not sent either.
+- The till takes a payment out of its own figure when the store answers that its capture failed or is uncertain, and all of a sale's
+  payments when the sale is cancelled on the store. The store's rule still counts them, as decision 13.2 of ADR-068 did for cash, so the
+  store's figure is over by them (#3265).
 - The till's order store moves to schema version 33. Its migration changes nothing in a row, but it is one-way: after a rollback the older app
   doesn't see the orders stored at version 33.
 - The till checks the approved list only when the host returns it as `approvedHeldPayments`.

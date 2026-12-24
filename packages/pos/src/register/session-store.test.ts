@@ -1117,6 +1117,16 @@ describe('store settlements on the Z', () => {
     expect(Object.keys(closure.breakdowns.tax_rates as object)).toEqual(['200000:']);
   });
 
+  it('G8: a sale finished after the close is not in the closure\'s order list', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const session = await openSession(db.register_sessions, input);
+    const own = sale(session.id, 200_000), late = sale(session.id, 100_000);
+    delete late.sessionId;
+    late.lateSessionId = session.id;
+    const closure = await close(session.id, 11200, [own, late]);
+    expect(closure.order_ids).toEqual([own.id]);
+  });
+
   it.each(['payment_capture_failed', 'payment_capture_uncertain'] as const)('ZX1: %s excludes the sale from Z tax and count', async (code) => {
     await ensureRegister(db.register_sessions, 'web');
     const session = await openSession(db.register_sessions, input);
