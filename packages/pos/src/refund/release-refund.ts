@@ -13,7 +13,8 @@ export type RefundReleaseResult =
 /** A manager ends a pending refund the store gives no usable answer for (ADR-039, #3250), so that a new refund, with a new id,
  * can be made. The app checks the manager first. If the provider did pay it, the customer can be paid twice.
  * Writes the register fact `register.refund-released`, then the record. When a log sink throws on the fact, nothing changes.
- * A missing sink, or one that fails later, is not seen here: the record's `error.data` holds the same facts.
+ * A missing sink, or one that fails later, is not seen here: the record's `error.data` holds the same facts,
+ * until the same refund id is sent with a new command. So never use the id of a released refund again.
  * Sends nothing to the store, and the refund counts in no figure. */
 export async function releaseRefund({ refunds, id, commandId, reason: typed, approvedBy, approvedByName, sessionId, registerId, currency, now = () => new Date().toISOString() }: {
   refunds: PosRefundCollection; id: string; commandId: string;

@@ -10,7 +10,7 @@ import { sendOrderRefund, type OrderRefundOutcome } from './send-order-refund';
 export interface OrderRefundTransport extends CommandTransport<OrderRefundEnvelope> {
   /** Send each command once per `send`: a retry inside the transport can hide what became of the earlier send (#3250).
    * Answer `absent` only when no earlier send of this command can still reach the store.
-   * `envelope` is the stored one. The till stamps `lastSentAt` just before its last send, or when a `needs_admin` answer to it arrives.
+   * `envelope` is the stored one. The till stamps `lastSentAt` just before its last send, or when an answer to it parks the refund (`needs_admin`, or a `rejected` that ends nothing).
    * The store may receive that send later, by up to the send's own timeout.
    * The read must settle (give it a timeout) because every refund of the order waits for it.
    * The store may answer `found` with `owed` listing every part still owed. */
