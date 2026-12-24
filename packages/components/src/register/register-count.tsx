@@ -79,7 +79,7 @@ export interface RegisterCountProps {
    * Above `register.varianceThreshold`, Close asks for this first, with the count it would close
    * on. `null` refuses and the count stays; without it, Close refuses outright with
    * `APPROVAL_REQUIRED_TEXT`. Its `approvedBy`, `approvedByName`, `approval` (the store's opaque
-   * proof, ADR-082), `approvedVariance` and (at register version 7) `approvedHeldPayments`
+   * proof, ADR-082), `approvedVariance` and (at register version 7) `approvedRefundIds` and `approvedHeldPayments`
    * from `actions.closureApprovalInput` go to `closeSession`,
    * which enforces the same gate and puts the approver on the Z. A count edited while this is
    * pending, or a variance that moved since (the hook's gate), asks again on the next Close.
@@ -92,6 +92,7 @@ export interface RegisterCountProps {
     approvedByName?: string;
     approval?: string;
     approvedVariance?: Record<string, number>;
+    approvedRefundIds?: string[];
     approvedHeldPayments?: RegisterHeldPayment[];
     /** The error from this close's approval request when it could not reach the store.
      * Only an error `neutralFailureClass` calls `'offline'` counts, and the value is never stored. */
@@ -293,6 +294,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         close.approvedByName = result.approvedByName;
         if (result.approval) close.approval = result.approval;
         if (result.approvedVariance) close.approvedVariance = result.approvedVariance;
+        if (result.approvedRefundIds !== undefined) close.approvedRefundIds = result.approvedRefundIds;
         if (result.approvedHeldPayments !== undefined) close.approvedHeldPayments = result.approvedHeldPayments;
         if (result.storeUnreachable !== undefined) close.storeUnreachable = result.storeUnreachable;
       }

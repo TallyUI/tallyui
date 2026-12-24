@@ -22,7 +22,7 @@ export const SUPPORTED_ORDER_CREATE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5
  * contract ≥ 3; ADR-082).
  * 4 (closure.submit, contract ≥ 4) is 3 plus the optional openingFloat (desk ruling, 2026-12-04).
  * 5 (closure.submit, contract ≥ 5) is 4 plus the optional countNote (#1218).
- * 7 (closure.submit, contract ≥ 7) adds heldPayments. Version 6 is reserved for transport in store units.
+ * 7 (closure.submit, contract ≥ 7) adds refundIds and heldPayments. Version 6 is reserved for transport in store units.
  */
 export const SUPPORTED_REGISTER_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 7]
 /** Core order.refund versions (ADR-080); a server passes its own. 2 (ADR-080 amendment 4) is 1 plus the optional cashRoundingMinor; 3 adds the optional cashierCheckId. */

@@ -286,11 +286,13 @@ describe('register command ledger', () => {
     const s = await open();
     const z = await write(await closeSession(db.register_sessions, s.id, { counted: { cash: 8600 } }));
     expect(z.breakdowns.held_payments).toEqual([]);
+    await z.incrementalPatch({ breakdowns: { ...z.toJSON().breakdowns, refund_ids: ['own'] } });
     const queued = async () => (await ledger()).find(row => row.key === `closure.submit:${z.id}`)!;
     await reconcile(undefined, undefined, { registerContract: 5 });
     const before = await queued();
     expect(before.version).toBe(5);
     expect(before.payload).not.toHaveProperty('heldPayments');
+    expect(before.payload).not.toHaveProperty('refundIds');
     await reconcile(undefined, undefined, { registerContract: 7 });
     expect(await queued()).toStrictEqual(before);
   });
@@ -793,5 +795,66 @@ describe('closureCommand held payments', () => {
     for (const bad of [payment, { method: '' }, ...[0, -1, 0.1, '1', 2 ** 53].map(amountMinor => ({ amountMinor }))]) {
       expect(build([payment, { ...payment, clientPaymentId: 'q', ...bad }], 7).payload).not.toHaveProperty('heldPayments');
     }
+  });
+});
+
+describe('closureCommand refund ids', () => {
+  const build = (breakdowns: Closure['breakdowns'], registerContract?: number) =>
+    closureCommand({ ...closure, breakdowns }, { registerContract, approval: 'proof' });
+  const own = ['second', 'first', 'x'.repeat(64)];
+  const late = [{ refund_id: 'late-b' }, { refund_id: 'late-a' }];
+  const both = { refund_ids: own, late_refunds: late };
+  it.each([undefined, 1, 2])('B1 contract %s stays at v1 without ids', registerContract => {
+    const command = build(both, registerContract);
+    expect(command.version).toBe(1);
+    expect(command.payload).not.toHaveProperty('refundIds');
+  });
+  it.each([['B2', 3], ['B2', 4], ['B2', 5], ['B3', 6]] as const)('%s contract %i keeps the earlier bytes', (_, contract) => {
+    const command = build(both, contract);
+    expect(command.version).toBe(Math.min(contract, 5));
+    expect(command.payload).not.toHaveProperty('refundIds');
+    expect(JSON.stringify(command.payload)).toBe(JSON.stringify(build({}, 5).payload));
+  });
+  it.each([7, 8])('B4 contract %i sends own ids', contract => {
+    expect(build({ refund_ids: own }, contract)).toMatchObject({ version: 7, payload: { refundIds: own } });
+  });
+  it('B5 appends late ids in stored order', () => {
+    expect(build(both, 7)).toMatchObject({ version: 7, payload: { refundIds: [...own, 'late-b', 'late-a'] } });
+  });
+  it('B6 sends a known empty list', () => {
+    expect(build({ refund_ids: [] }, 7)).toMatchObject({ version: 7, payload: { refundIds: [] } });
+  });
+  it('B7 omits unknown own ids even with late refunds', () => {
+    for (const data of [{}, { late_refunds: late }, { refund_ids: null }, { refund_ids: 'id' }]) {
+      const command = build(data, 7);
+      expect(command.version).toBe(7);
+      expect(command.payload).not.toHaveProperty('refundIds');
+    }
+  });
+  it('B8 omits the entire list for malformed rows or unsendable ids', () => {
+    for (const invalid of ['', 'x'.repeat(65), 1, null, undefined, 'x\0y']) {
+      for (const data of [{ ...both, refund_ids: [...own, invalid] }, { ...both, late_refunds: [...late, { refund_id: invalid }] },
+        { ...both, late_refunds: invalid }, { ...both, late_refunds: [invalid] }, { ...both, late_refunds: [{}] }]) {
+        const command = build(data, 7);
+        expect(command.version).toBe(7);
+        expect(command.payload).not.toHaveProperty('refundIds');
+      }
+    }
+  });
+  const payment = { clientPaymentId: 'p', method: 'cash', amountMinor: 10 };
+  it('G1 keeps held payments alone if refund ids cannot be sent', () => {
+    const command = build({ refund_ids: [''], held_payments: [payment] }, 7);
+    expect(command).toMatchObject({ version: 7, payload: { heldPayments: [payment] } });
+    expect(command.payload).not.toHaveProperty('refundIds');
+  });
+  it('G2 keeps refund ids alone if held payments cannot be sent', () => {
+    const command = build({ refund_ids: own, held_payments: [{}] }, 7);
+    expect(command).toMatchObject({ version: 7, payload: { refundIds: own } });
+    expect(command.payload).not.toHaveProperty('heldPayments');
+  });
+  it('G3 orders both lists between count note and approval', () => {
+    const command = build({ refund_ids: own, held_payments: [payment], variance_note: 'note', opening_float: { counted_minor: 10 } }, 7);
+    expect(command.payload).toMatchObject({ openingFloat: { countedMinor: 10 }, countNote: 'note', refundIds: own, heldPayments: [payment], approval: 'proof' });
+    expect(Object.keys(command.payload).slice(-4)).toEqual(['countNote', 'refundIds', 'heldPayments', 'approval']);
   });
 });

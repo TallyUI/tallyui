@@ -1271,3 +1271,13 @@ describe('the count in the store money format', () => {
     await closesWith(closeSession, { cash: 500 });
   }, 20_000);
 });
+
+it.each<[string, string[] | undefined]>([['D14', ['r']], ['D14', []], ['D15', undefined]])(
+  '%s forwards approvedRefundIds only when supplied (%j)', async (_, ids) => {
+    const { closeSession } = await renderSpied(async () => ({ approvedBy: 'm1', ...(ids === undefined ? {} : { approvedRefundIds: ids }) }));
+    enter('1.00');
+    fireEvent.click(closeButton());
+    await waitFor(() => expect(closeSession).toHaveBeenCalledTimes(1));
+    if (ids === undefined) expect(closeSession.mock.calls[0][0]).not.toHaveProperty('approvedRefundIds');
+    else expect(closeSession.mock.calls[0][0]).toHaveProperty('approvedRefundIds', ids);
+  });

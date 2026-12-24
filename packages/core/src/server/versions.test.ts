@@ -26,3 +26,7 @@ describe('SUPPORTED_REGISTER_VERSIONS', () => {
     expect(SUPPORTED_REGISTER_VERSIONS).toEqual([1, 2, 3, 4, 5, 7])
   })
 })
+
+it('E8 reserves register version 6 for transport', () => {
+  expect(SUPPORTED_REGISTER_VERSIONS).toEqual([1, 2, 3, 4, 5, 7])
+})

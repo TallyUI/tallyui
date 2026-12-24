@@ -1493,6 +1493,26 @@ describe('the approval gate', () => {
     await (await row(`session.open:${id}`))!.incrementalPatch({ syncStatus: 'applied' });
   };
 
+  it.each([
+    ['D11', 7, 7, ['own', 'late']], ['D11', 7, 7, []], ['D12', 6, 7, ['r']], ['D12', 7, 5, ['r']], ['D12', 7, 7, undefined],
+  ] as const)('%s approvalNeeded refund ids at contract %i for refused v%i with %j', async (_, register, version, refundIds) => {
+    const { session, result } = await counting({ commands: db.register_commands, capabilities: { orderCreate: 17, register } });
+    await act(async () => { await result.current.actions.closeSession({ counted: { cash: 10000 } }); });
+    const key = `closure.submit:${session.id}`;
+    await waitFor(async () => expect(await row(key)).not.toBeNull());
+    const command = (await row(key))!;
+    const { refundIds: _old, ...payload } = command.toJSON().payload;
+    await act(async () => {
+      await command.incrementalPatch({ version, payload: { ...payload, ...(refundIds === undefined ? {} : { refundIds }) },
+        syncStatus: 'rejected', error: { code: 'register_approval_required', message: 'Refused' } });
+    });
+    await waitFor(() => expect(result.current.approvalNeeded).not.toBeNull());
+    if (register >= 7 && version >= 7 && refundIds !== undefined) {
+      expect(result.current.approvalNeeded!.refundIds).toStrictEqual(refundIds);
+      expect(result.current.approvalNeeded!.refundIds).not.toBe(command.getLatest().toJSON().payload.refundIds);
+    } else expect(result.current.approvalNeeded).not.toHaveProperty('refundIds');
+  });
+
   const held = [{ clientPaymentId: 'one', method: 'cash', amountMinor: 600 }];
   it.each([
     ['D12', 7, 7, held], ['D12', 7, 7, []], ['D13', 6, 7, held], ['D13', 7, 5, held], ['D13', 7, 7, undefined],

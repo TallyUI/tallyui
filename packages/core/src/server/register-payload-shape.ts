@@ -112,8 +112,12 @@ export function registerPayloadErrors(type: string, payload: unknown, version?: 
           check(Number.isSafeInteger(amountMinor) && (amountMinor as number) > 0, field + '.amountMinor', 'a positive safe integer')
         })
       }
-      for (const field of ['orderIds', 'movementIds']) {
+      for (const field of ['orderIds', 'movementIds', 'refundIds']) {
         const value = payload[field]
+        if (field === 'refundIds') {
+          if (value === undefined) continue
+          check(version === undefined || version >= 7, field, 'register version 7 or later')
+        }
         check(Array.isArray(value), field, 'an array of ids')
         if (Array.isArray(value)) value.forEach((id, index) => {
           check(typeof id === 'string' && id.length > 0 && id.length <= 64, `${field}[${index}]`, 'a non-empty string of at most 64 characters')

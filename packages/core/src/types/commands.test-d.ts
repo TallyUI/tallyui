@@ -115,3 +115,7 @@ it('E2 a closure may list the payments the store does not hold', () => {
     { clientPaymentId: string; method: string; amountMinor: number }[] | undefined
   >();
 });
+
+it('E2 a closure may name the refunds it counted', () => {
+  expectTypeOf<RegisterClosureSubmitPayload['refundIds']>().toEqualTypeOf<string[] | undefined>();
+});

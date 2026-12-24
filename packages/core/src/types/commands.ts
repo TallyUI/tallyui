@@ -341,6 +341,8 @@ export interface RegisterClosureSubmitPayload {
   openingFloat?: { countedMinor: number; expectedMinor?: number; varianceMinor?: number };
   /** Register v5 only (contract 5, #1218): the cashier's count note as countNoteOf cleans it (WCPOS v2 sends it as breakdowns.variance_note); absent when the closure has none. */
   countNote?: string;
+  /** Register v7 only (contract 7, ADR-080 amendment 8). The till's refund ids (clientRefundId) counted by this closure, own and late. Absent means the till does not say. An empty array means it counted none. */
+  refundIds?: string[];
   /** Register version 7 only. Payments this closure's tillExpected counts that are on no order the store holds. Absent means the till does not say. An empty array means none. */
   heldPayments?: RegisterHeldPayment[];
   orderIds: string[]; movementIds: string[];

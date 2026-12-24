@@ -203,3 +203,18 @@ it('E4 rejects malformed held payments and duplicate ids', () => {
     expect(registerPayloadErrors(submit, { ...closure, heldPayments }, 7).join(' '), JSON.stringify(heldPayments)).toContain('heldPayments')
   }
 })
+
+it.each([undefined, 1, 2, 3, 4, 5, 6, 7])('E1 refundIds may be absent at version %s', version => {
+  expect(registerPayloadErrors(submit, closure, version)).toEqual([])
+})
+it.each([undefined, 7])('E2 accepts empty and populated refundIds at version %s', version => {
+  for (const refundIds of [[], ['r', 'x'.repeat(64)]]) expect(registerPayloadErrors(submit, { ...closure, refundIds }, version)).toEqual([])
+})
+it.each([1, 2, 3, 4, 5, 6])('E3 refuses refundIds at version %i', version => {
+  expect(registerPayloadErrors(submit, { ...closure, refundIds: [] }, version)).toContain('refundIds: expected register version 7 or later')
+})
+it('E4 rejects malformed refundIds including 65 characters', () => {
+  for (const refundIds of [null, 'r', [''], ['x'.repeat(65)], ['r', 5], ['a\0b']]) {
+    expect(registerPayloadErrors(submit, { ...closure, refundIds }, 7).join(' '), JSON.stringify(refundIds)).toContain('refundIds')
+  }
+})
