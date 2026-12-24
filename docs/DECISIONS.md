@@ -5373,6 +5373,16 @@ interface OrderCreatePayload {
           While `finishedElsewhere` is set, the pane, the ledger and the cart show no pay-back and no refund due
           and offer no discard, because the finished order has settled the payments it holds. The change of cash taken
           on the copy that it does not hold still shows. The cart shows the sentence as well.
+        - *2026-12-24 (the reader is not asked, #3235 item 1; amends the entry above):* the pane told the cashier to
+          take no payment and still sent one to the card reader, and a till can't give a server card payment back.
+          `useSale`'s `collectTerminalLeg` now refuses before the reader is asked. While `finishedElsewhere` is set it
+          answers `refused` with that sentence and records no payment. A reopened sale reads the stored orders once more
+          after the write-ahead, right before the reader: when another order has finished it by then, the payment is
+          marked `failed` with the reason `finished_elsewhere`. A payment voided or removed while that read ran is not
+          sent to the reader either, and is left as it is. An ordinary sale reads nothing and waits for nothing.
+          The reader is still asked when the read fails or takes longer than 1500 ms, because a till that can't read
+          its orders must still be able to sell; and an order that arrives while the reader collects can't stop it. Cash
+          and a card payment recorded by hand are still taken with the warning, because the till can give those back.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.
