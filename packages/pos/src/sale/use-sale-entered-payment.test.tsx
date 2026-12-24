@@ -15,13 +15,13 @@ import * as orders from '../order';
 import { couponPricingBasis, parkedOrderSummaries$, type OrderBuilder, type Payment } from '../order';
 import type { PaymentDriver } from '../payment-driver';
 import { COUPONS_UNSUPPORTED } from './discount-codes';
-import { enteredNotCompleted, parkedTotalChanged, useSale } from './index';
+import { enteredNotCompleted, PARKED_SALE_SETTINGS_CHANGED, parkedTotalChanged, useSale } from './index';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
 const at = '2026-12-23T10:00:00.000Z', registerId = 'register-1', sessionId = 's1';
 const capabilities = { orderCreate: 12, coupons: true, taxExempt: true, cashRounding: true } as const;
-const note = { paymentId: 'entry', method: 'external', amountMinor: 1000, at } as const;
+const note = { paymentId: 'entry', registerId: 'register-2', method: 'external', amountMinor: 1000, at } as const;
 type Options = Partial<Parameters<typeof useSale>[1]>;
 let db: RxDatabase;
 beforeEach(async () => {
@@ -63,13 +63,13 @@ function coupon(builder: OrderBuilder) {
 const codes = { supports: () => true, find: async () => ({ found: 1 }), check: () => null, apply: coupon };
 
 describe('saving a pre-filled tender', () => {
-  it.each([true, false])('(A1) (A3) (A14) saves only the entry without re-rendering, orders %s', async withOrders => {
+  it.each([true, false])('(A1) (A3) (A14) (H1) saves only the entry with its register without re-rendering, orders %s', async withOrders => {
     const { result } = line(1000, withOrders ? {} : { orders: undefined });
     const tender = { method: 'external', methodId: 'voucher', amountMinor: 1000, reference: 'abc' } as const;
     act(() => result.current.setTender(tender));
     const live = result.current, { id, payments } = live.order;
     await waitFor(async () => expect(await data(id)).toMatchObject({ payments: [], paidMinor: 0, balanceDueMinor: 1000,
-      live: { sessionId }, enteredPayment: { ...tender, paymentId: payments[0].id, at: expect.any(String) } }));
+      live: { sessionId }, enteredPayment: { ...tender, paymentId: payments[0].id, registerId, at: expect.any(String) } }));
     expect(result.current).toBe(live);
     expect(result.current.order).toBe(live.order);
     expect(live.enteredPayment).toBeNull();
@@ -95,6 +95,37 @@ describe('saving a pre-filled tender', () => {
     expect(next.current.error).toBe(enteredNotCompleted('€6.00'));
     act(() => next.current.setTender(null));
     expect(next.current.order.payments).toHaveLength(1);
+  });
+
+  it.each([
+    ['G9', true, PARKED_SALE_SETTINGS_CHANGED],
+    ['G10', false, 'That parked sale is in another currency'],
+  ] as const)('(%s) approval discards a sale that cannot reopen under changed settings', async (_, paid, refusal) => {
+    const net = { ...pricing, taxRatesPpm: { default: 250000 } };
+    const first = renderSale({}, net);
+    const { id } = first.result.current.order;
+    act(() => {
+      first.result.current.addCustomLine({ name: 'Item', priceMinor: 500, taxStatus: 'none' });
+      first.result.current.addFee({ name: 'Fee', amountMinor: 400, taxStatus: 'taxable' });
+      if (paid) first.result.current.addTender({ method: 'cash', amountMinor: 400 });
+      first.result.current.setTender({ method: 'external', amountMinor: paid ? 600 : 1000 });
+    });
+    expect(await act(() => first.result.current.park())).toBeNull();
+    first.unmount();
+    expect(await data(id)).toMatchObject({ totalMinor: 1000, payments: paid ? [{ method: 'cash', amountMinor: 400 }] : [],
+      enteredPayment: { registerId, method: 'external', amountMinor: paid ? 600 : 1000 } });
+    const changed = paid ? { ...net, pricesIncludeTax: true } : { ...net, currency: 'USD' };
+    const next = renderSale({}, changed);
+    const { result } = renderHook(() => orders.useParkedSales(db.pos_drafts));
+    expect(await act(() => next.result.current.resume(id))).toBe(refusal);
+    await expect(result.current.discard(id)).rejects.toThrow(orders.PARKED_PAYMENT_ENTERED);
+    await act(() => result.current.discardWithApproval(id, { sessionId, approvedBy: 'manager' }));
+    expect(await act(() => next.result.current.resume(id))).toBe(orders.PARKED_SALE_DISCARDED);
+    next.unmount();
+    const restart = renderSale({}, changed);
+    await act(async () => { expect(await summaries()).toEqual([]); });
+    expect(restart.result.current).toMatchObject({ restored: null, demoted: [], enteredPayment: null, order: { lineItems: [], payments: [] } });
+    expect(restart.result.current.order.id).not.toBe(id);
   });
 
   it('(A4) saves nothing without a session', async () => {
@@ -191,7 +222,8 @@ describe('saving a pre-filled tender', () => {
     const { enteredPayment, live, ...order } = await data(id);
     expect(enteredPayment.amountMinor).toBe(expected.totalMinor);
     expect(live.sessionId).toBe(sessionId);
-    expect(order).toEqual(JSON.parse(JSON.stringify(expected)));
+    // `updatedAt` is the clock of each build.
+    expect({ ...order, updatedAt: null }).toEqual({ ...JSON.parse(JSON.stringify(expected)), updatedAt: null });
   });
 
   it('(A15) the live tender still completes and stores the receipt order', async () => {
@@ -231,6 +263,24 @@ describe('opening a draft with an entry', () => {
     expect(next.current).toMatchObject({ stage: { kind: 'cart' }, error: sentence, demoted: [], order: { id, payments: [], balanceDueMinor: 1000 } });
     expect(next.current.enteredPayment).toEqual({ method: 'external', amountMinor: 1000, sentence });
     expect(await summaries()).toEqual([]);
+  });
+
+  it('(J4) a sale saved under an empty register id is parked after a restart and asks when it is opened', async () => {
+    const options = { registerId: '' };
+    const { result, unmount } = line(1000, options);
+    act(() => result.current.startTender('external'));
+    const { id } = result.current.order;
+    await waitFor(async () => expect(await data(id)).toMatchObject({ enteredPayment: { registerId: '', method: 'external', amountMinor: 1000 } }));
+    unmount();
+    const next = renderSale(options).result;
+    await waitFor(async () => expect(await summaries()).toMatchObject([{ id }]));
+    expect(await act(() => next.current.resume(id))).toBeNull();
+    expect(next.current.order).toMatchObject({ id, payments: [], paidMinor: 0, balanceDueMinor: 1000 });
+    expect(next.current.enteredPayment).toEqual({ method: 'external', amountMinor: 1000, sentence });
+    expect(next.current.error).toBe(sentence);
+    await act(() => next.current.complete());
+    expect(next.current).toMatchObject({ stage: { kind: 'cart' }, error: sentence, order: { id, payments: [] } });
+    expect(await db.pos_orders.find().exec()).toEqual([]);
   });
 
   it.each([true, false])('(B4) keeps the original entry on autosave, restart and re-park, orders %s', async withOrders => {

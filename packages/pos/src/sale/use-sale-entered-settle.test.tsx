@@ -23,7 +23,7 @@ const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { defau
 const taxContext = createTaxContext(taxProviderProps(pricing));
 const at = '2026-12-23T10:00:00.000Z', registerId = 'register-1', sessionId = 's1';
 const capabilities = { orderCreate: 12, coupons: true, taxExempt: true, cashRounding: true } as const;
-const note = { paymentId: 'entry', method: 'external', amountMinor: 1000, at } as const;
+const note = { paymentId: 'entry', registerId, method: 'external', amountMinor: 1000, at } as const;
 type Options = Partial<Parameters<typeof useSale>[1]>;
 let db: RxDatabase;
 beforeEach(async () => {

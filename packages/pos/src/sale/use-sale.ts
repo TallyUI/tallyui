@@ -173,7 +173,8 @@ async function successorsOf(orders: RxCollection<PosOrder>, saleId: string) {
 function unmatchedEntry(sale: Order, note: EnteredPayment, successors: readonly PosOrder[]) {
   const { paymentId: id, method, methodId, amountMinor } = note;
   const leg: Payment = { id, method, methodId, amountMinor, status: 'captured' };
-  return paymentsToGiveBack([...sale.payments, leg], successors.flatMap(row => row.payments), paymentMadeFrom).includes(leg);
+  const matching = successors.filter(row => note.registerId === undefined || row.registerId === undefined || row.registerId === note.registerId);
+  return paymentsToGiveBack([...sale.payments, leg], matching.flatMap(row => row.payments), paymentMadeFrom).includes(leg);
 }
 /** What the cashier is told while the copy holds a payment its successors do not hold, one in motion that the till can void first; null when it holds none. */
 function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string | null {
@@ -690,7 +691,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const { id, method, methodId, amountMinor, reference } = payment;
     if (prefillTime.current?.id !== id) prefillTime.current = { id, at: new Date().toISOString() };
     const enteredPayment: EnteredPayment | undefined = amountMinor > 0
-      ? { paymentId: id, method: method as EnteredPayment['method'], methodId, amountMinor, reference, at: prefillTime.current.at } : undefined;
+      ? { paymentId: id, registerId: opts.registerId, method: method as EnteredPayment['method'], methodId, amountMinor, reference, at: prefillTime.current.at } : undefined;
     return { ...builder.snapshotWithout([id]), enteredPayment };
   }
   function taken(p: Order['payments'][number]) { return takenLeg(p) || resumedTakenIds.current.includes(p.id); }

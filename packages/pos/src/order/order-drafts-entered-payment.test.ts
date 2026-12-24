@@ -9,7 +9,7 @@ import { demoteLiveDraft, enteredPaymentOf, orderDraftSchema, restoreOrderDraft,
 
 const options = { currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } };
 const enteredPayment: EnteredPayment = {
-  paymentId: 'entered', method: 'external', methodId: 'terminal', reference: 'ref',
+  paymentId: 'entered', registerId: 'register-1', method: 'external', methodId: 'terminal', reference: 'ref',
   amountMinor: 600, at: '2026-12-20T12:00:00.000Z',
 };
 
@@ -65,6 +65,20 @@ it.each([
   { ...enteredPayment, reference: null },
 ])('(B3) rejects a malformed entered payment %j', invalid => {
   expect(enteredPaymentOf(JSON.stringify({ enteredPayment: invalid }))).toBeUndefined();
+});
+
+it('(J1) reads an entered payment with an empty register id', () => {
+  const note = { ...enteredPayment, registerId: '' };
+  expect(enteredPaymentOf(JSON.stringify({ enteredPayment: note }))).toEqual(note);
+});
+
+it.each([undefined, 'register-1'])('(J2) reads an entered payment with register id %j', registerId => {
+  const note = { ...enteredPayment, registerId };
+  expect(enteredPaymentOf(JSON.stringify({ enteredPayment: note }))).toEqual(note);
+});
+
+it.each([null, 1, {}])('(H10) (J3) rejects an invalid register id %j', registerId => {
+  expect(enteredPaymentOf(JSON.stringify({ enteredPayment: { ...enteredPayment, registerId } }))).toBeUndefined();
 });
 
 it('(B4) ignores data that is not JSON', () => {

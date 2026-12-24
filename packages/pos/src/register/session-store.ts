@@ -624,12 +624,17 @@ export async function writeClosure({
     for (const { method, amountMinor } of legs) byMethod.set(method, (byMethod.get(method) ?? 0) + amountMinor);
     return legs.length ? [{ draft_id: id ?? '', currency: parkedCurrency(data)!.toUpperCase(), by_method: Object.fromEntries(byMethod) }] : [];
   });
-  const discarded_parked_sales = [...countedSale.drafts, ...countedSale.otherCurrencyDrafts].flatMap((draft) => {
+  // The Z names every discard a manager approved in this session, even when an order already holds the sale.
+  const countedDrafts = [...countedSale.drafts, ...countedSale.otherCurrencyDrafts];
+  const countedIds = new Set(countedDrafts.map((draft) => draft.id));
+  const leftOut = (drafts ?? []).filter(({ id }) => typeof id === 'string' && id !== liveSaleId && !countedIds.has(id));
+  const discarded_parked_sales = [...countedDrafts, ...leftOut].flatMap((draft) => {
     const discard = discardedRecord(draft.data);
     if (!discard || !draft.id) return [];
-    const all = parkedTakenLegs(draft.data);
+    const all = countedIds.has(draft.id) ? parkedTakenLegs(draft.data) : [];
     const here = all.filter((leg) => leg.sessionId === session.id);
     if (!here.length && discard.sessionId !== session.id) return [];
+    const draftCurrency = currency && parkedCurrency(draft.data)?.toUpperCase();
     const byMethod = new Map<string, number>();
     for (const { method, amountMinor } of here) byMethod.set(method, (byMethod.get(method) ?? 0) + amountMinor);
     let unreadable: boolean;
@@ -639,7 +644,7 @@ export async function writeClosure({
       total_minor: Number.isInteger(draft.total) ? draft.total : null, by_method: Object.fromEntries(byMethod),
       approved_by: discard.approvedBy, approved_by_name: discard.approvedByName ?? null, discarded_at: discard.at,
       ...(discard.reason ? { reason: discard.reason } : {}), ...(unreadable ? { unreadable: true } : {}),
-      ...(countedSale.otherCurrencyDrafts.includes(draft) ? { currency: parkedCurrency(draft.data)!.toUpperCase() } : {}),
+      ...(draftCurrency && draftCurrency !== currency?.toUpperCase() ? { currency: draftCurrency } : {}),
     }];
   }).sort((left, right) => left.discarded_at.localeCompare(right.discarded_at) || left.draft_id.localeCompare(right.draft_id));
   const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]

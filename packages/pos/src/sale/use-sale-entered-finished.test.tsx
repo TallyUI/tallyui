@@ -18,7 +18,7 @@ const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { defau
 const taxContext = createTaxContext(taxProviderProps(pricing));
 const at = '2026-12-23T10:00:00.000Z', registerId = 'register-1', sessionId = 's1';
 const capabilities = { orderCreate: 12, coupons: true, taxExempt: true, cashRounding: true } as const;
-const note = { paymentId: 'entry', method: 'external', amountMinor: 1000, at } as const;
+const note = { paymentId: 'entry', registerId, method: 'external', amountMinor: 1000, at } as const;
 type Options = Partial<Parameters<typeof useSale>[1]>;
 let db: RxDatabase;
 beforeEach(async () => {
@@ -42,7 +42,7 @@ function cart(price = 1000) {
   return builder;
 }
 const sentence = enteredNotCompleted('€10.00');
-async function copy({ live = false, matched = false, extra = false, reader = false, reopened = true, later = false } = {}) {
+async function copy({ live = false, matched = false, extra = false, reader = false, reopened = true, later = false, legacy = false } = {}) {
   const b = cart(1400);
   const legId = b.addPayment({ id: uuidv7(), method: reader ? 'external' : 'cash', amountMinor: 400, takenAt: at,
     ...(reader ? { captureMode: 'server', paymentIntentId: 'pi_1' } : {}), ...(reopened ? { reopened: true } : {}) });
@@ -52,8 +52,9 @@ async function copy({ live = false, matched = false, extra = false, reader = fal
   if (!later) await db.pos_orders.insert(stored);
   const own = { id: 'own', method: 'cash', amountMinor: 100, takenAt: '2026-12-23T10:02:00.000Z' };
   const draft = extra ? { ...base, payments: [...base.payments, own], paidMinor: 500, balanceDueMinor: 900 } : base;
-  await writeOrderDraft(db.pos_drafts, draft, undefined, { enteredPayment: note, ...(live ? { live: { sessionId, registerId, at } } : {}) });
-  return { id: base.id, legId, stored };
+  await writeOrderDraft(db.pos_drafts, draft, undefined, { enteredPayment: legacy ? { ...note, registerId: undefined } : note,
+    ...(live ? { live: { sessionId, registerId, at } } : {}) });
+  return { id: base.id, legId, stored, finished: b.getSnapshot() };
 }
 
 async function restoredCopy(extra = false) {
@@ -65,6 +66,60 @@ async function restoredCopy(extra = false) {
 }
 
 describe('a sale finished by another copy', () => {
+  it.each([['H3', true], ['H4', false]] as const)('(H2) (%s) another register cannot answer the entry, taken %s', async (_, taken) => {
+    const { id, result, stored } = await restoredCopy();
+    const before = result.current.order;
+    await act(async () => { await db.pos_orders.insert({ ...stored, registerId: 'register-2' }); });
+    await act(() => result.current.complete());
+    expect(result.current.order).toBe(before);
+    expect(result.current.error).toBe(sentence);
+    expect(result.current.enteredPayment?.sentence).toBe(sentence);
+    expect((await data(id)).enteredPayment).toEqual(note);
+    await waitFor(() => expect(result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN));
+    act(() => { expect(result.current.settleEnteredPayment(taken)).toBeNull(); });
+    expect(result.current.enteredPayment).toBeNull();
+    if (taken) {
+      expect(result.current.order.payments).toMatchObject([{ reopened: true }, { method: 'external', amountMinor: 1000, takenAt: expect.any(String) }]);
+      expect(result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_PAID);
+    } else {
+      await act(() => result.current.complete());
+      expect(result.current.error).toBe(SALE_FINISHED_ELSEWHERE);
+      expect(result.current.order.id).not.toBe(id);
+      expect(await data(id)).toBeNull();
+    }
+  });
+
+  it.each(['note', 'order'] as const)('(H6) a missing register on the %s still allows a match', async missing => {
+    const { id, finished } = await copy({ live: true, matched: true, later: true, legacy: missing === 'note' });
+    const { result } = renderSale();
+    await waitFor(() => expect(result.current.enteredPayment?.sentence).toBe(sentence));
+    await act(async () => {
+      await db.pos_orders.insert(finalizeOrder(finished, { capabilities, registerId: missing === 'note' ? 'register-2' : undefined }));
+    });
+    await act(() => result.current.complete());
+    expect(result.current.error).toBe(SALE_FINISHED_ELSEWHERE);
+    expect(await data(id)).toBeNull();
+  });
+
+  it('(H7) matches the writing register among two finished orders', async () => {
+    const { id, stored, finished } = await copy({ matched: true, later: true });
+    await db.pos_orders.insert(finalizeOrder(finished, { capabilities, registerId: 'register-2' }));
+    await db.pos_orders.insert(stored);
+    const { result } = renderSale();
+    expect(await act(() => result.current.resume(id))).toBe(SALE_FINISHED_ELSEWHERE);
+    expect(await data(id)).toBeNull();
+  });
+
+  it.each([['H8', true], ['H9', false]] as const)('(%s) keeps the question with another register’s order already stored, live %s', async (_, live) => {
+    const { id, stored } = await copy({ live, matched: true, later: true });
+    await db.pos_orders.insert({ ...stored, registerId: 'register-2' });
+    const { result } = renderSale();
+    if (live) await waitFor(() => expect(result.current.restored).not.toBeNull());
+    else expect(await act(() => result.current.resume(id))).toBeNull();
+    expect(result.current).toMatchObject({ order: { id }, error: sentence, enteredPayment: { sentence } });
+    await waitFor(async () => expect((await data(id)).enteredPayment).toEqual(note));
+  });
+
   it.each([['F1', false], ['F12', true]] as const)('(%s) Complete clears the matched copy once, double press %s', async (_, twice) => {
     const { id, result, stored } = await restoredCopy();
     await db.pos_orders.insert(stored);
@@ -111,7 +166,7 @@ describe('a sale finished by another copy', () => {
     expect(await db.pos_orders.find().exec()).toEqual([]);
   });
 
-  it.each([['F6', true], ['F7', false]] as const)('(%s) the finished order holds the entry, taken %s', async (_, taken) => {
+  it.each([['F6', true], ['F7', false]] as const)('(%s) (H5) the same register holds the entry, taken %s', async (_, taken) => {
     const { id, result, stored } = await restoredCopy();
     const before = result.current.order.payments;
     await db.pos_orders.insert(stored);
