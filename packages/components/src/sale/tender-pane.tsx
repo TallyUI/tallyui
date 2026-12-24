@@ -11,7 +11,7 @@ import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   goneLineWayOut,
-  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
+  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, SALE_FINISHED_ELSEWHERE_IN_MOTION, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
   type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderKey, type TenderPlan, type TenderState, type useSale,
 } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -28,7 +28,7 @@ import { heldTillLeg } from './held-leg';
 import { CancelPaymentView, cancelLegs, legDescriptor, voidableLeg } from './cancel-payment-view';
 import { cancelLine, legTitle, TenderLedger } from './tender-ledger';
 import { PaidHeadline } from './paid-headline';
-import { payBackCuts, payBackLine, payBackRefused, refundDueMinor, tillChangeMinor } from './till-change';
+import { copyChangeMinor, payBackCuts, payBackLine, payBackRefused, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimTake, releaseTake, useTakeInFlight } from './take-in-flight';
 import { readCompleteArm, refuseCancel, setCompleteArm, useCompleteArm } from './complete-arm';
 import { leaveTakenEntry, takeTakenEntry, useTakenEntry } from './taken-entry';
@@ -288,6 +288,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         return;
       }
     }
+    // The finished order holds every payment here too, so there is nothing to void.
+    if (!cancelLegs(order, sale.heldElsewhere).length) return sale.cancelTender();
     setCancelling(true);
   };
   const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null as Parameters<Sale['addTender']>[0] | null });
@@ -542,11 +544,16 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // A per-item pick rides on the terminal leg as its units (#1702); Send is blocked while the method's driver reports it unavailable (#1703).
   const sendBlocked = device && (!ready || unavailableKey(driver) !== null);
   // ADR-090 gate 36 (desk Q4): changeDueMinor counts locked legs; what they hold beyond the total is the store's refund due, never till change.
-  const refundDue = refundDueMinor(order);
+  const refundDueNow = refundDueMinor(order);
   // Match uvp2's finalizeOrder pay-back condition term for term.
-  const cuts = payBackCuts(order, planMethods);
-  const tillChange = tillChangeMinor(order, planMethods);
-  const cannotPayBack = payBackRefused(t, money, order, planMethods, () => sale.readerPaymentTaken());
+  const cutsNow = payBackCuts(order, planMethods);
+  const changeNow = tillChangeMinor(order, planMethods);
+  const payBackRefusal = payBackRefused(t, money, order, planMethods, () => sale.readerPaymentTaken());
+  const owesNothing = !payBackRefusal && changeNow <= 0 && !cutsNow?.length && refundDueNow === 0;
+  // The order that finished this sale elsewhere has settled the payments it holds: no figure here may tell the till to hand that money out again.
+  // Cash taken here that it does not hold is not settled, so its change still shows.
+  const moneyOut = !sale.finishedElsewhere;
+  const refundDue = moneyOut ? refundDueNow : 0, cuts = moneyOut ? cutsNow : null, tillChange = moneyOut ? changeNow : copyChangeMinor(order, sale.heldElsewhere), cannotPayBack = moneyOut ? payBackRefusal : null;
 
   // Cash without change hands over what the sale takes, so no change is stored that the till never shows (#3173).
   const cashMinor = partPick || givesChange ? figures.appliedMinor : Math.min(figures.appliedMinor, dueNow + figures.roundingMinor);
@@ -696,7 +703,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
     </Pressable>
     {/* complete()'s refusal in the headline's own words is not said twice. */}
-    {sale.error && saleErrorText(t, sale.error) !== cannotPayBack ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+    {sale.error && sale.error !== sale.finishedElsewhere && saleErrorText(t, sale.error) !== payBackRefusal ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
     {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
     {sale.canContinue ? <>
       <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
@@ -705,6 +712,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </Pressable>
     </> : null}
   </>;
+  // Above every view, so it stays where it is when the view changes. The reader view has a Cancel, no Void. It tells; it blocks nothing.
+  const finishedElsewhere = sale.finishedElsewhere ? <Text accessibilityRole="alert" testID="tender-finished-elsewhere" className="text-destructive">
+    {terminal && sale.finishedElsewhere === SALE_FINISHED_ELSEWHERE_IN_MOTION ? t('tender.finished_elsewhere_cancel') : saleErrorText(t, sale.finishedElsewhere)}
+  </Text> : null;
   const content = alternate ?? <>
     <View testID="tender-headline" className="items-center gap-1">
       <View className="flex-row flex-wrap items-center justify-center gap-2">
@@ -725,13 +736,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </View>
       {/* #1955 Q2/Q3: paid, not yet completed: PaidHeadline makes the change (or Paid in full) the hero, as v2's paid screen
           headline, and lists a split's counted legs under it; never Paid in full while a pay-back or refund-due line shows:
-          money is still owed back. Neither when the pay-back is refused: the sale cannot finish as it stands. */}
+          money is still owed back. Neither when the pay-back is refused: the sale cannot finish as it stands. On a sale finished
+          elsewhere the change is the line below, never the headline. */}
       {cannotPayBack ? <Text testID="tender-pay-back-refused" role="alert" className="text-center text-destructive">{cannotPayBack}</Text>
-        : balance === 0 && (tillChange > 0 || (!cuts?.length && refundDue === 0))
-        ? <PaidHeadline change={tillChange > 0 ? money(tillChange) : undefined}
+        : balance === 0 && ((moneyOut && tillChange > 0) || owesNothing)
+        ? <PaidHeadline change={moneyOut && tillChange > 0 ? money(tillChange) : undefined}
           tenders={order.payments.filter(countsTowardPaid).map((leg) => ({ key: leg.id, title: legTitle(methods, leg) ?? leg.methodId ?? leg.method, amount: money(leg.amountMinor) }))} /> : null}
       {order.paidMinor > 0 ? <Text testID="tender-paid" className="text-sm text-muted-foreground">{t('pos_checkout.paid_of_total', { paid: money(order.paidMinor), total: money(order.totalMinor) })}</Text> : null}
-      {balance > 0 && tillChange > 0 ? <Text testID="tender-change" className="text-lg font-semibold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
+      {(balance > 0 || !moneyOut) && tillChange > 0 ? <Text testID="tender-change" className="text-lg font-semibold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
       {cuts?.map((cut, index) => <Text key={cut.paymentId} testID={`tender-pay-back-${index}`} className="text-lg font-semibold text-foreground">{payBackLine(t, money, cut, order, planMethods)}</Text>)}
       {refundDue > 0 ? <Text testID="tender-refund-due" className="text-lg font-semibold text-foreground">{t('pos_checkout.refund_due', { amount: money(refundDue) })}</Text> : null}
     </View>
@@ -903,19 +915,19 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         </Pressable>
         : <Text key={leg.id} testID={`tender-leg-${leg.id}-refused-refund`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(tillMethods, leg), false, leg.amountMinor, legTitle(methods, leg))}</Text>)}
     </> : null}
-    {goneLine ? <Text testID="tender-line-unavailable" className="text-destructive">{t({ remove: 'pos_checkout.line_unavailable', discard: 'pos_checkout.line_unavailable_discard', cancel_payment: 'pos_checkout.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'])}</Text> : null}
+    {goneLine && moneyOut ? <Text testID="tender-line-unavailable" className="text-destructive">{t({ remove: 'pos_checkout.line_unavailable', discard: 'pos_checkout.line_unavailable_discard', cancel_payment: 'pos_checkout.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'])}</Text> : null}
     <DiscardPayBack sale={sale} testID="tender-discard-pay-back" />
     {!pinnedAction || balance > 0 ? completion : null}
     {back ? <Pressable accessibilityRole="button" disabled={pending} onPress={pressBack} className={button}><Text className="text-center text-foreground">{t('common.back')}</Text></Pressable> : null}
   </>;
 
   if (!pinnedAction) return <View ref={alternate ? undefined : paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane"
-    className={alternate ? 'gap-4 bg-card p-4' : 'grow gap-4 bg-card p-4'}>{content}</View>;
+    className={alternate ? 'gap-4 bg-card p-4' : 'grow gap-4 bg-card p-4'}>{finishedElsewhere}{content}</View>;
 
   const pinned = balance > 0 ? takeBlock : completion;
   return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="flex-1 min-h-0 bg-card">
     <ScrollView testID="tender-scroll" className="flex-1" contentContainerClassName="grow gap-4 p-4" keyboardShouldPersistTaps="handled">
-      {content}
+      {finishedElsewhere}{content}
     </ScrollView>
     {pinned ? <View testID="tender-pinned" className="gap-3 px-4 pb-4 pt-2">{pinned}</View> : null}
   </View>;

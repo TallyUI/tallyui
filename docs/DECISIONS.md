@@ -5354,6 +5354,24 @@ interface OrderCreatePayload {
           voided at the till, so it is answered as a captured one: `SALE_FINISHED_ELSEWHERE_READER`. With no finished
           order, `PAYMENT_IN_MOTION` stays. `complete()` asks without its lock, because a lock refuses the reader's
           answer, and the sentence fits the sale as it is after that answer.
+        - *2026-12-23 (the pane tells it without a press, #3221 items 17 and 19):* `useSale` watches the stored orders
+          while the sale is a reopened one, and returns the sentence as `finishedElsewhere` as soon as another order that
+          finished it is stored. `TenderPane` shows it above its tender, reader and cancel-payment views. With nothing to
+          give back the sentence is `SALE_FINISHED_ELSEWHERE_OPEN`: take no payment, park the sale and resume it to clear
+          it. While the reader collects, the pane says to cancel the payment, since that view has no Void. It only tells:
+          the pane still takes a payment, and `complete()`, `resume` and `switchSale` read the orders again and answer for
+          themselves. It is null while this till saves, after a failed save and on the receipt, because the stored order
+          may then be this till's own. A payment in motion that the finished order itself holds is no longer answered
+          with "Void it", at any of these places. `resume` clears a parked copy whenever the finished orders hold all its
+          live payments, as `complete()` does. Before, it cleared only a copy that held no payment but the reopened
+          ones, so "park this sale and resume it to clear it" did not always work.
+          `heldElsewhere` names the payments of the copy that the finished orders hold too. The pane's cancel-payment
+          view leaves them out, and Back goes to the cart when no other payment is left, because voiding one would
+          take back money the finished order counts. `newSale` and `closeSale` answer a payment on such a copy with
+          `finishedElsewhere`, and `switchSale` reads the orders and answers likewise, a part payment included.
+          While `finishedElsewhere` is set, the pane, the ledger and the cart show no pay-back and no refund due
+          and offer no discard, because the finished order has settled the payments it holds. The change of cash taken
+          on the copy that it does not hold still shows. The cart shows the sentence as well.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.

@@ -29,9 +29,9 @@ export function voidableLeg(order: Order, offered: PaymentMethodDescriptor[], le
   return !!descriptor && canVoidLeg(leg, descriptor) && !heldTillLeg(order, leg);
 }
 
-/** The legs the view lists: taken here, still counting, and not held. */
-export function cancelLegs(order: Order): Leg[] {
-  return order.payments.filter((leg) => countsTowardPaid(leg) && leg.takenAt !== undefined && !heldTillLeg(order, leg));
+/** The legs the view lists: taken here, still counting, not held, and not in `heldElsewhere` (useSale's). */
+export function cancelLegs(order: Order, heldElsewhere: readonly string[] = []): Leg[] {
+  return order.payments.filter((leg) => countsTowardPaid(leg) && leg.takenAt !== undefined && !heldTillLeg(order, leg) && !heldElsewhere.includes(leg.id));
 }
 
 /** ADR-094 item 6: the first of `voidable` the core would refuse once every other voidable leg is voided, or undefined. Checked before any beforeVoid, so a refused void is never journalled. */
@@ -72,7 +72,7 @@ export function CancelPaymentView({ sale, methods, onClose, onRefused, beforeVoi
   const taking = useTakeInFlight(order.id);
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
   const offered = offeredMethods(methods);
-  const legs = cancelLegs(order);
+  const legs = cancelLegs(order, sale.heldElsewhere);
   const voidable = legs.filter((leg) => voidableLeg(order, offered, leg));
   const latestFirst = [...voidable].reverse();
   // Void latest first (ADR-094 item 6: a later cash rounding is voided before the one it was computed against). A leg the core would refuse closes the view before any beforeVoid, and the pane shows the sale's error.

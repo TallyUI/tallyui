@@ -36,3 +36,8 @@ export function tillChangeMinor(order: Order, methods: readonly PaymentMethodDes
   const tenderedChange = order.payments.reduce((sum, leg) => sum + (!leg.locked && countsTowardPaid(leg) ? leg.changeMinor ?? 0 : 0), 0);
   return order.changeDueMinor - refundDueMinor(order) - owedMinor + tenderedChange;
 }
+
+/** The change still to hand over on a sale that another order finished: of the payments taken on this copy that the order does not hold. `heldElsewhere` never names a reopened payment. */
+export function copyChangeMinor(order: Order, heldElsewhere: readonly string[] = []): number {
+  return order.payments.reduce((sum, leg) => sum + (!leg.locked && !leg.reopened && countsTowardPaid(leg) && !heldElsewhere.includes(leg.id) ? leg.changeMinor ?? 0 : 0), 0);
+}

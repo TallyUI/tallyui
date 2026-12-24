@@ -17,7 +17,7 @@ it('S1 translates the part-quantity coupon refusal with the catalogue key', () =
   expect(saleErrorText(t, pos.PART_QUANTITY_COUPONS)).toBe('T:pos_sale.part_quantity_coupons');
   expect(catalogue['pos_sale.part_quantity_coupons']).toBe(pos.PART_QUANTITY_COUPONS);
 });
-it('translates the four refusals of a copy that another order finished, with their catalogue English', () => {
+it('translates the five sentences for a copy that another order finished, with their catalogue English', () => {
   expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE)).toBe('T:pos_sale.finished_elsewhere');
   expect(catalogue['pos_sale.finished_elsewhere']).toBe('This sale was already finished as another order, which holds its payment. This copy was cleared.');
   expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_PAID)).toBe('T:pos_sale.finished_elsewhere_paid');
@@ -26,6 +26,8 @@ it('translates the four refusals of a copy that another order finished, with the
   expect(catalogue['pos_sale.finished_elsewhere_reader']).toBe("This sale was already finished as another order. The payment taken here on the card reader can't be given back on this till. Park this sale and ask a manager.");
   expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_IN_MOTION)).toBe('T:pos_sale.finished_elsewhere_in_motion');
   expect(catalogue['pos_sale.finished_elsewhere_in_motion']).toBe("This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.");
+  expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_OPEN)).toBe('T:pos_sale.finished_elsewhere_open');
+  expect(catalogue['pos_sale.finished_elsewhere_open']).toBe('This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.');
 });
 const exported = pos as unknown as Record<string, unknown>;
 const posSource = (path: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../pos/src', path), 'utf8');
