@@ -126,7 +126,7 @@ describe('TenderPane held legs: a resumed draft\'s unstamped leg (row 516, #1209
     expect(reference()).toBeNull();
   });
 
-  it('T2 the till\'s own setTender leg, parked and resumed, takes no reference', async () => {
+  it('T2 the till\'s own setTender leg, parked and resumed, is asked about, and once taken it takes no reference (#3249)', async () => {
     await open();
     act(() => held.add(blue, traits));
     act(() => held.setUnitPrice(held.order.lineItems[0].id, 5000));
@@ -134,10 +134,14 @@ describe('TenderPane held legs: a resumed draft\'s unstamped leg (row 516, #1209
     const id = held.order.id;
     await act(async () => { expect(await held.park()).toBeNull(); });
     await act(async () => { expect(await held.resume(id)).toBeNull(); });
-    expect(held.order.payments).toHaveLength(1);
-    expect(held.order.payments[0].takenAt).toBeUndefined();
+    expect(held.order.payments).toHaveLength(0);
+    expect(held.enteredPayment).toMatchObject({ method: 'external', amountMinor: 5000 });
     act(() => held.startTender('external'));
-    expect(held.order.payments).toMatchObject([{ method: 'external', amountMinor: 5000 }]);
+    expect(held.order.payments).toHaveLength(0);
+    act(() => { expect(held.settleEnteredPayment(true)).toBeNull(); });
+    expect(held.enteredPayment).toBeNull();
+    act(() => held.startTender('external'));
+    expect(held.order.payments).toMatchObject([{ method: 'external', amountMinor: 5000, takenAt: expect.any(String) }]);
     expect(reference()).toBeNull();
   });
 

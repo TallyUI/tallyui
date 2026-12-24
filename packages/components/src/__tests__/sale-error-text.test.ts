@@ -158,6 +158,28 @@ describe('the overpaid refusals of a cheaper reopened sale have catalogue keys (
   });
 });
 
+describe('entered payment sentences (#3249)', () => {
+  it.each([
+    ['C1', pos.enteredNotCompleted, 'pos_sale.entered_not_completed'],
+    ['C2', pos.enteredMoreThanDue, 'pos_sale.entered_more_than_due'],
+  ] as const)('%s, C4, C5 translates only the whole sentence with its amount', (_, sentence, key) => {
+    const withOptions = ((key: string, options?: object) => ({ key, options })) as never;
+    const amount = '€10.00', text = sentence(amount);
+    expect(saleErrorText(withOptions, text)).toEqual({ key, options: { amount } });
+    expect(catalogue[key]).toBe(sentence('{amount}'));
+    const { result } = renderHook(() => useT());
+    expect(saleErrorText(result.current, text)).toBe(text);
+    for (const other of [`${text.slice(0, -1)}?`, `${pos.TAX_EXEMPT_REMOVED} ${text}`]) {
+      expect(saleErrorText(t, other)).toBe(other);
+    }
+  });
+
+  it('C3, C4 translates the parked sale refusal with its catalogue English', () => {
+    expect(saleErrorText(t, pos.PARKED_PAYMENT_ENTERED)).toBe('T:pos_sale.parked_payment_entered');
+    expect(catalogue['pos_sale.parked_payment_entered']).toBe(pos.PARKED_PAYMENT_ENTERED);
+  });
+});
+
 describe('the moved total of a resumed parked sale has a catalogue key (#3203)', () => {
   const moved = parkedTotalChanged('€23.80', '€21.90');
 

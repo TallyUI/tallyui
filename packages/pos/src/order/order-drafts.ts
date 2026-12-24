@@ -56,6 +56,18 @@ const savedDraft = (data: unknown) => JSON.parse(String(data)) as Partial<Order>
 
 /** Desk ruling A3 (4 Dec 2026): a parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded. */
 export const PARKED_PAYMENT_IN_MOTION = 'This parked sale has a payment in progress. Resume it and finish or void the payment before you discard it.';
+export const PARKED_PAYMENT_ENTERED = 'This parked sale has a payment that was entered but never completed. Resume it and say whether the payment was taken, or ask a manager to discard it.';
+
+/** A payment entered on the sale but never completed. It is not a payment and counts toward nothing. */
+export interface EnteredPayment {
+  paymentId: string;
+  registerId?: string;
+  method: 'cash' | 'external';
+  methodId?: string;
+  amountMinor: number;
+  reference?: string;
+  at: string;
+}
 
 /** U6: who approved a discard of a parked sale that holds money, and on which open session it happened. */
 export interface ParkedDiscardApproval { sessionId: string; approvedBy: string; approvedByName?: string; reason?: string }
@@ -105,11 +117,25 @@ export function discardedRecord(data: unknown): ParkedDiscardRecord | undefined 
   } catch { return undefined; }
 }
 
+export function enteredPaymentOf(data: string): EnteredPayment | undefined {
+  try {
+    const { enteredPayment } = savedDraft(data) as { enteredPayment?: EnteredPayment };
+    if (!enteredPayment || typeof enteredPayment !== 'object') return undefined;
+    const { paymentId, registerId, method, methodId, amountMinor, reference, at } = enteredPayment;
+    if (typeof paymentId === 'string' && paymentId && (method === 'cash' || method === 'external')
+      && (registerId === undefined || typeof registerId === 'string')
+      && Number.isInteger(amountMinor) && amountMinor > 0 && typeof at === 'string' && at
+      && (methodId === undefined || typeof methodId === 'string')
+      && (reference === undefined || typeof reference === 'string')) return enteredPayment;
+  } catch { return undefined; }
+}
+
 /** Payments that cannot be read need discard approval. */
 export function draftNeedsDiscardApproval(data: unknown): boolean {
   try {
     const saved = savedDraft(data);
     if (saved === null || typeof saved !== 'object') return true;
+    if ('enteredPayment' in saved && enteredPaymentOf(String(data))) return true;
     const { payments } = saved;
     return payments !== undefined && (!Array.isArray(payments) || sessionTakenLegs(payments).length > 0);
   } catch { return true; }
@@ -207,11 +233,12 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 }
 
 /** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
-export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs }): Promise<string> {
+export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
   await drafts.upsert({
     id: snapshot.id,
     data: JSON.stringify({ ...saved, ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
+      ...(options?.enteredPayment ? { enteredPayment: options.enteredPayment } : {}),
       ...(options?.restart?.recheck.length || options?.restart?.unknown.length ? { restart: options.restart } : {}) }),
     customerName: snapshot.customer?.name ?? '',
     itemCount: snapshot.lineItems.length,

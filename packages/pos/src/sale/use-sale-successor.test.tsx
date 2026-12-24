@@ -21,7 +21,7 @@ import { createSimulatedDriver, type CollectResult } from '../payment-driver';
 import { createTaxContext, TaxProvider } from '../tax';
 import { COUPONS_UNSUPPORTED } from './discount-codes';
 import { paymentMadeFrom } from './mounted-sales';
-import { DISCARD_PAY_BACK_DONE, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, REGISTER_CLOSING, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
+import { DISCARD_PAY_BACK_DONE, enteredNotCompleted, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, REGISTER_CLOSING, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
 
 // A refused order O is reopened under its own id; the order S that finishes it is stored with O's id as `saleId`.
 // Two copies of one reopened sale must not both finish.
@@ -465,6 +465,7 @@ describe('a reopened sale that another order already finished', () => {
 const FINISHED_READER = "This sale was already finished as another order. The payment taken here on the card reader can't be given back on this till. Park this sale and ask a manager.";
 /** What the copy costs beyond the 28.56 the reopened payment covers. */
 const REST = 144, REOPENED = 2856;
+const enteredRest = enteredNotCompleted('£1.44');
 const reader = (status: 'captured' | 'pending' | 'authorized' = 'captured', amountMinor = REST) =>
   ({ method: 'external', methodId: 'card', captureMode: 'server', status, amountMinor }) as const;
 type Tender = Parameters<Sale['addTender']>[0];
@@ -632,7 +633,8 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'receipt' } });
     till.unmount();
     expect((await db.order_drafts.find().exec()).map((row) => row.toMutableJSON())).toMatchObject([{ id: rows[0].id, data: rows[0].data }]);
-    return (JSON.parse(rows[0].data).payments as { takenAt?: string; reopened?: true }[]).filter((leg) => !leg.reopened);
+    const { payments, enteredPayment } = JSON.parse(rows[0].data);
+    return { payments: (payments as { takenAt?: string; reopened?: true }[]).filter((leg) => !leg.reopened), enteredPayment };
   }
   /** An ordinary sale of 3.60, paid this way. */
   async function ordinarySale(method: 'cash' | 'external', tenders: Tender[], set?: Parameters<Sale['setTender']>[0]) {
@@ -661,8 +663,12 @@ describe('a payment the copy took itself (part 2)', () => {
     ['T6 a reopened sale with new cash', reopenedSale, { cash: REOPENED + REST }, true],
   ];
   it.each(finishedSales)('%s: finished, its live draft still there, then a restart: removed', async (_name, sell, _figures, stamped) => {
-    const payments = await finishedDraftLeft(await sell());
-    expect(payments.every((leg) => leg.takenAt !== undefined)).toBe(stamped);
+    const { payments, enteredPayment } = await finishedDraftLeft(await sell());
+    if (stamped) expect(payments.every((leg) => leg.takenAt !== undefined)).toBe(true);
+    else {
+      expect(payments).toEqual([]);
+      expect(enteredPayment).toMatchObject(_figures.cash ? { method: 'cash', amountMinor: 500 } : { method: 'external', amountMinor: 360 });
+    }
     const again = await restart();
     expect(await draftIds()).toEqual([]);
     expect(again.result.current).toMatchObject({ demoted: [], restored: null, order: { lineItems: [], payments: [] } });
@@ -711,7 +717,7 @@ describe('a payment the copy took itself (part 2)', () => {
     await expectCleared({ order, till, onSaleCompleted });
   });
 
-  /** As T6, but the rest is `setTender`'s pre-filled payment, which has no time on the draft. `sale` is S, not stored yet. `appRestarted`: not the sale screen only. */
+  /** As T6, but the rest is `setTender`'s pre-filled payment, saved as a note. `sale` is S, not stored yet. `appRestarted`: not the sale screen only. */
   async function preFilledCopy(method: 'cash' | 'external', handedOver = REST, appRestarted = false) {
     const order = await refused();
     await reopen(order.id, { withoutCoupons: true });
@@ -727,8 +733,8 @@ describe('a payment the copy took itself (part 2)', () => {
     if (appRestarted) paymentMadeFrom.clear();
     expect(sale.payments).toMatchObject([{ method: 'cash', amountMinor: REOPENED }, { method, amountMinor: REST, takenAt: expect.any(String) }]);
     const onSaleCompleted = vi.fn(async () => {}), till = await restart({ onSaleCompleted });
-    expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ reopened: true }, { method, amountMinor: handedOver }] });
-    expect(till.result.current.order.payments[1].takenAt).toBeUndefined();
+    expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ reopened: true }] });
+    expect(till.result.current.enteredPayment).toMatchObject({ method, amountMinor: handedOver });
     return { order, till, onSaleCompleted, sale };
   }
   it.each([
@@ -787,14 +793,19 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(onSaleCompleted).not.toHaveBeenCalled();
   });
 
-  it('Q6 the same copy parked and resumed: asked back at once, and at Complete', async () => {
-    const { order, till } = await twoPreFilled('external'), before = till.result.current.order.payments;
+  it('Q6 the same copy parked and resumed: asked about the entry at once, and at Complete', async () => {
+    const copy = await twoPreFilled('external'), { order, till } = copy;
+    const payments = [till.result.current.order.payments[0]];
     await act(async () => { expect(await till.result.current.park()).toBeNull(); });
     await resume(till, order.id);
-    expect(till.result.current).toMatchObject({ error: FINISHED_PAID, order: { payments: before } });
+    expect(till.result.current).toMatchObject({ error: enteredRest, enteredPayment: { sentence: enteredRest }, order: { payments } });
     await complete(till);
-    expect(till.result.current).toMatchObject({ error: FINISHED_PAID, saving: false, order: { payments: before } });
+    expect(till.result.current).toMatchObject({ error: enteredRest, enteredPayment: { sentence: enteredRest }, saving: false, order: { payments } });
     expect(await finished(order.id)).toHaveLength(1);
+    act(() => { expect(till.result.current.settleEnteredPayment(false)).toBeNull(); });
+    await complete(till);
+    expect(till.result.current.error).toBe(FINISHED);
+    await expectCleared(copy);
   });
 
   it('Q3 the draft with its pre-filled payment finished on a second screen: the first screen is cleared, no second order', async () => {
@@ -805,6 +816,8 @@ describe('a payment the copy took itself (part 2)', () => {
     await settle();
     show('hidden');
     const second = await restart();
+    expect(second.result.current).toMatchObject({ order: { id: order.id, payments: [{ reopened: true }] }, enteredPayment: { method: 'external', amountMinor: REST } });
+    act(() => { expect(second.result.current.settleEnteredPayment(true)).toBeNull(); });
     expect(second.result.current.order).toMatchObject({ id: order.id, payments: [{ reopened: true }, { id }] });
     await complete(second);
     expect(second.result.current).toMatchObject({ error: null, stage: { kind: 'receipt' } });
@@ -830,10 +843,13 @@ describe('a payment the copy took itself (part 2)', () => {
       await settle();
     }
     const before = copy.till.result.current.order;
-    expect(before.payments).toMatchObject([{ reopened: true }, { method: 'external', amountMinor: REST }]);
-    expect(before.payments[1].takenAt).toBeUndefined();
+    if (!asCash) {
+      expect(before.payments).toMatchObject([{ reopened: true }, { method: 'external', amountMinor: REST }]);
+      expect(before.payments[1].takenAt).toBeUndefined();
+    }
     await complete(copy.till);
-    expect(copy.till.result.current).toMatchObject({ error: FINISHED_PAID, saving: false, order: before });
+    expect(copy.till.result.current).toMatchObject({ error: asCash ? enteredRest : FINISHED_PAID, saving: false, order: before });
+    if (asCash) expect(copy.till.result.current.enteredPayment).toMatchObject({ method: 'external', amountMinor: REST, sentence: enteredRest });
     expect(await finished(copy.order.id)).toHaveLength(1);
     expect(copy.onSaleCompleted).not.toHaveBeenCalled();
   });
@@ -864,14 +880,22 @@ describe('a payment the copy took itself (part 2)', () => {
     await act(async () => { await first.result.current.startTender('cash'); });
     act(() => { first.result.current.setTender({ method: 'cash', amountMinor: 1500 }); });
     await settle();
-    if (restarted) { first.unmount(); first = await restart(options); }
+    const draft = (await db.order_drafts.findOne(order.id).exec())!.toMutableJSON();
+    if (restarted) {
+      first.unmount();
+      // An older till saved the untimed payment itself. The other copy still has today's note.
+      await writeOrderDraft(db.order_drafts, first.result.current.order, undefined, { live: JSON.parse(draft.data).live });
+      first = await restart(options);
+    }
     act(() => { void first.result.current.complete(); });
     await settle();
     first.unmount();
     expect(sale.payments).toMatchObject([{ method: 'cash', amountMinor: 1500 }, { method: 'cash', amountMinor: 1500 }]);
     expect(sale.payments.map((leg) => leg.takenAt)).toEqual([undefined, restarted ? undefined : expect.any(String)]);
+    if (restarted) await db.order_drafts.upsert(draft);
     const onSaleCompleted = vi.fn(async () => {}), till = await restart({ onSaleCompleted });
-    expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ reopened: true, amountMinor: 1500 }, { method: 'cash', amountMinor: 1500 }] });
+    expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ reopened: true, amountMinor: 1500 }] });
+    expect(till.result.current.enteredPayment).toMatchObject({ method: 'cash', amountMinor: 1500 });
     await db.pos_orders.insert(sale);
     await complete(till);
     expect(till.result.current.error).toBe(FINISHED);
