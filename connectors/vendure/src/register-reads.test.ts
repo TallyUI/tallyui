@@ -158,7 +158,7 @@ it('V4: a closureId approval has no variance to convert', () => {
   expect(vendureRegisterApprovalToStore(body, jpy)).toBe(body);
 });
 
-it('V5: converts approval variance and held payments without changing the body', () => {
+it('V4a: converts approval variance and held payments without changing the body', () => {
   const body = { variance: { cash: -7 }, reason: 'r', heldPayments: [
     { clientPaymentId: 'p', method: 'cash', amountMinor: 3 }, { clientPaymentId: 'q', method: 'external', amountMinor: 12 },
   ] };
@@ -169,19 +169,19 @@ it('V5: converts approval variance and held payments without changing the body',
   expect(body).toStrictEqual(before);
 });
 
-it('V6: names the inexact held payment in an approval', () => {
+it('V4b: names the inexact held payment in an approval', () => {
   const body = { variance: { cash: 250 }, heldPayments: [{ clientPaymentId: 'p', method: 'cash', amountMinor: 255 }] };
   const convert = () => vendureRegisterApprovalToStore(body, kwd);
   expect(convert).toThrowError(VendureRegisterPrecisionError);
   expect(convert).toThrowError(expect.objectContaining({ field: 'heldPayments[0].amountMinor' }));
 });
 
-it('V7: preserves an empty list of held payments in an approval', () => {
+it('V4c: preserves an empty list of held payments in an approval', () => {
   expect(vendureRegisterApprovalToStore({ variance: { cash: -7 }, heldPayments: [] }, jpy))
     .toStrictEqual({ variance: { cash: -700 }, heldPayments: [] });
 });
 
-it('V8: leaves held payments absent from an approval', () => {
+it('V4d: leaves held payments absent from an approval', () => {
   expect(vendureRegisterApprovalToStore({ variance: { cash: -7 } }, jpy)).toStrictEqual({ variance: { cash: -700 } });
 });
 

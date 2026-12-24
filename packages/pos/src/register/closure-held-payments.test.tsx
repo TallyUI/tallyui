@@ -171,6 +171,10 @@ it('A21 page cash already belongs to the store', async () => {
   await order([{ ...cash, storePaymentId: 'store-p', orderPayAttemptId: 'page' }]);
   await check([], counted);
 });
+it('A28 a late sale already stored is in neither list', async () => {
+  await order([cash], { sessionId: undefined, lateSessionId: sessionId, syncStatus: 'pending' });
+  expect((await check([], { cash: 1100 })).orderIds).toStrictEqual([]);
+});
 const paidBack = { ...cash, amountMinor: 0, paidBackMinor: 600, paidBackKind: 'cash_returned' } as const;
 it('A22 admin rejections, settled and paid-back sales count nowhere', async () => {
   await order([cash], { error: { code: 'platform_error', message: 'Rejected', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } });
@@ -350,9 +354,9 @@ async function next(result: Register) {
   expect(result.current.saleSession!.id).not.toBe(sessionId);
   sessionId = result.current.saleSession!.id;
 }
-async function sendOrder() {
+async function sendOrder(max = 17) {
   const sent: OrderCreateEnvelope[] = [];
-  const outbox = createOrderOutbox({ collection: db.pos_orders, deviceId: 'device', getMaxOrderCreateVersion: () => 17,
+  const outbox = createOrderOutbox({ collection: db.pos_orders, deviceId: 'device', getMaxOrderCreateVersion: () => max,
     transport: { send: async batch => {
       for (const command of batch) if (command.type === 'order.create') sent.push(command);
       return { kind: 'retry', reason: 'offline' };
@@ -362,7 +366,8 @@ async function sendOrder() {
   return sent[0].payload;
 }
 
-// Store model. The closure's amount wins when a payment also arrives on an order.
+// Store model. The closure's amount wins when a payment also arrives on an order. A payment that names no session counts in
+// the closure that lists its order.
 type Submit = RegisterClosureSubmitPayload;
 type Sale = OrderCreateEnvelope['payload'];
 function storeFigures(commands: (Submit | Sale)[]) {
@@ -374,7 +379,7 @@ function storeFigures(commands: (Submit | Sale)[]) {
     for (const order of orders) {
       if (!closure.orderIds.includes(order.clientOrderId)) continue;
       for (const p of order.payments) {
-        if ((p.sessionId ?? order.sessionId) === closure.sessionId) payments.set(p.clientPaymentId, p);
+        if ((p.sessionId ?? order.sessionId ?? closure.sessionId) === closure.sessionId) payments.set(p.clientPaymentId, p);
       }
     }
     for (const p of closure.heldPayments!) payments.set(p.clientPaymentId, p);
@@ -530,6 +535,21 @@ it.each([['F11', 0, 1100], ['F12', 600, 1700]] as const)('%s late sale with %i c
   const sent = await act(() => sendOrder());
   store(one, sent);
   store(sent, one);
+});
+it.each([['F14', 1], ['F15', 2]] as const)('%s an order sent at version %i names no session and counts in the closure that lists it', async (_, max) => {
+  const cart = sale();
+  cart.line();
+  cart.take(1000);
+  const saved = await cart.finish();
+  // A custom line needs version 5, so make it a catalogue line: the store's cap then lowers the order from version 3.
+  await (await db.pos_orders.findOne(saved.id).exec()).incrementalPatch({
+    lines: saved.lines.map(({ custom: _custom, ...line }) => ({ ...line, productId: 'product', variantId: 'variant' })) });
+  const sent = await sendOrder(max);
+  expect(sent).not.toHaveProperty('sessionId');
+  expect(sent.payments[0]).not.toHaveProperty('sessionId');
+  const one = await close(await register(), { counted: { cash: 2100 } });
+  expect(one).toMatchObject({ tillExpected: { cash: 2100 }, orderIds: [sent.clientOrderId], heldPayments: [], unsyncedCount: 1 });
+  for (const commands of [[one, sent], [sent, one]]) expect(storeFigures(commands).get(sessionId)).toEqual(one.tillExpected);
 });
 it('F13 a sale refused after the close leaves the store short even after it is finished again', async () => {
   const saved = await refusedSale('pending');

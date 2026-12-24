@@ -1122,8 +1122,8 @@ the server's figures; `orderIds` and `movementIds` decide which orders and
 movements the server's closed figure counts (ADR-068 decision 13).
 `heldPayments` (version 7, ADR-107) is the money `tillExpected` counts that
 is on no order the server holds. The server adds it to the payments of the
-orders in `orderIds` that this session took, each `clientPaymentId` once
-(`docs/contract/order-create-v17.md`).
+orders in `orderIds` that this session took or that name no session, each
+`clientPaymentId` once (`docs/contract/order-create-v17.md`).
 
 ## Declared maps
 
