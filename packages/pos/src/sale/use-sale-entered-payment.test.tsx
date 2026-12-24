@@ -191,7 +191,8 @@ describe('saving a pre-filled tender', () => {
     const { enteredPayment, live, ...order } = await data(id);
     expect(enteredPayment.amountMinor).toBe(expected.totalMinor);
     expect(live.sessionId).toBe(sessionId);
-    expect(order).toEqual(JSON.parse(JSON.stringify(expected)));
+    // `updatedAt` is the clock of each build.
+    expect({ ...order, updatedAt: null }).toEqual({ ...JSON.parse(JSON.stringify(expected)), updatedAt: null });
   });
 
   it('(A15) the live tender still completes and stores the receipt order', async () => {
