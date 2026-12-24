@@ -327,6 +327,13 @@ describe('Medusa product target', () => {
     await expect(edit.update(fixture(page(), product(), product({ title: 'Tee', ...over })).context, target, nameChange)).rejects.toMatchObject(unexpected);
   });
 
+  it('rejects a product missing categories on read or save when the category list is empty', async () => {
+    const unexpected = { name: 'CustomerServiceError', code: 'server', message: 'unexpected response', status: 200 };
+    await expect(edit.read(fixture(page([]), product({ categories: undefined })).context, target)).rejects.toMatchObject(unexpected);
+    const { context } = fixture(page([]), product({ categories: [] }), product({ title: 'Tee', categories: undefined }));
+    await expect(edit.update(context, target, nameChange)).rejects.toMatchObject(unexpected);
+  });
+
   it.each([
     { name: 'no list', body: { count: 0 } }, { name: 'no count', body: { product_categories: [] } }, { name: 'a null row', body: { product_categories: [null], count: 1 } },
     { name: 'a row without a name', body: { product_categories: [{ id: 'a' }], count: 1 } },

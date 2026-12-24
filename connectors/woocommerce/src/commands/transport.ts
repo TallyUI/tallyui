@@ -288,7 +288,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
   // (Money_Command.php:70-72): the same on every retry, never equal to a till's v7 id.
   const money: WooMoneyCommand[] | undefined = !ledger || options?.forPush ? undefined : closes
     ? [{ path: 'close', body: { command_id: `${envelope.id.slice(0, 14)}8${envelope.id.slice(15)}` } }]
-    : p.payments.map((payment) => ({ path: 'payments', body: paymentRecordBody({ ...payment, id: payment.clientPaymentId }, p.currency, digits, options?.methods) }));
+    : p.payments.map((payment) => ({ path: 'payments', body: paymentRecordBody({ ...payment, id: payment.clientPaymentId }, p.currency, digits, options?.methods, p.sessionId) }));
   return { ...(money ? { money } : {}), payload: {
     ...(ledger ? { status: 'pending', currency: p.currency } : {
       status: 'completed', set_paid: true, currency: p.currency,
@@ -461,7 +461,16 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
               // A stale revision is resent once, same body, with the server's (Command_Log.php:256-275); the
               // fingerprint leaves out command_id and revision (Command_Log.php:47-48), so the resend is the same command.
               const stale = answer.status === 409 && answer.body?.code === 'wcpos_revision_stale' ? answer.body?.data?.currentRevision : undefined;
-              if (typeof stale === 'string' && stale) answer = await call(path, { method: 'POST', body: { ...command.body, revision: stale } });
+              if (typeof stale === 'string' && stale) {
+                revision = stale;
+                answer = await call(path, { method: 'POST', body: { ...command.body, revision } });
+              }
+              // An older till build may have recorded this payment without the session. The store replays only the body it knows.
+              const payment = command.body.payment as ReturnType<typeof paymentRecordBody>['payment'] | undefined;
+              if (answer.status === 422 && answer.body?.code === 'wcpos_command_conflict' && payment?.session_id) {
+                const { session_id: _session, ...withoutSession } = payment;
+                answer = await call(path, { method: 'POST', body: { payment: withoutSession, revision } });
+              }
               // Every 2xx money answer carries the revision after it (Payments_Controller.php:376-405); a refused row is
               // never a 2xx (Payments_Controller.php:154-161, Ledger.php:698).
               if (answer.status >= 200 && answer.status < 300 && typeof answer.body?.revision === 'string' && answer.body.revision) {
