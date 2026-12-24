@@ -236,6 +236,14 @@ describe('switchSale from a part-paid sale', () => {
     await stays(result, SALE_PARTLY_PAID);
   });
 
+  it.each(['fee', 'shipping'] as const)('SPP row 27 an unpaid sale that holds only %s: parked', async (kind) => {
+    const result = mount(), charge = { name: 'Bag', amountMinor: 120 };
+    act(() => { expect(kind === 'fee' ? result.current.addFee(charge) : result.current.addShipping(charge)).toHaveProperty('id'); });
+    expect(result.current.order).toMatchObject({ lineItems: [], payments: [], totalMinor: 120 });
+    const { draft } = await parks(result);
+    expect(kind === 'fee' ? draft.fees : draft.shipping).toHaveLength(1);
+  });
+
   it.each(stages)("SPP row 13 the sale's own id, %s: null, nothing changed", async (stage) => {
     const result = sale();
     cash(result);
@@ -337,5 +345,18 @@ describe('switchSale from a part-paid sale', () => {
     await act(async () => { await result.current.complete(); });
     expect(result.current).toMatchObject({ saving: true, stage: { kind: 'tender' } });
     await stays(result, SALE_SAVING);
+  });
+
+  it.each([['to a parked sale', true], ['to a new sale', false]])('SPP row 26 a finished sale with its receipt open, %s: leaves it, and never parks it', async (_name, parked) => {
+    const result = sale();
+    at_(result, 'tender');
+    cash(result, 202);
+    await act(async () => { await result.current.complete(); });
+    const finished = result.current.order.id;
+    expect(result.current.stage.kind).toBe('receipt');
+    expect(await switchTo(result, parked ? other : null)).toBeNull();
+    expect(result.current).toMatchObject({ stage: { kind: 'cart' }, order: { payments: [], totalMinor: parked ? 1000 : 0 } });
+    expect(result.current.order.id).not.toBe(finished);
+    expect((await drafts()).map(({ id }) => id)).toEqual(parked ? [] : [other]);
   });
 });
