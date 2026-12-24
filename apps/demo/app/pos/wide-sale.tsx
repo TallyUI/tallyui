@@ -10,7 +10,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { Stack, useNavigation, useRouter } from 'expo-router';
-import { AppShell, Cart, Catalogue, OpenSalesList, OpenSaleTabs, POSLayout, Receipt, RegisterBar, Tender, Text, useTender, type CartColumnSettings } from '@tallyui/components';
+import { AppShell, Cart, Catalogue, OpenSalesList, OpenSaleTabs, POSLayout, Receipt, RegisterBar, Tender, Text, saleErrorText, useT, useTender, type CartColumnSettings } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, openSales, taxProviderProps, useParkedSales, useSale } from '@tallyui/pos';
@@ -31,6 +31,10 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: (stacked: boolean) =
   const catalogue = useSaleCatalogueChrome((entry) => sale.add(entry, catalogue.traits));
   const { parked } = useParkedSales(db.order_drafts);
   const [showingAll, setShowingAll] = useState(false);
+  const t = useT();
+  // switchSale's refusal, shown over the tabs until a switch succeeds.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const switchTo = (id: string | null) => sale.switchSale(id).catch((error: unknown) => (error instanceof Error && error.message) || String(error)).then(setRefusal);
   const [columns, setColumns] = useState<CartColumnSettings>({});
   const head = useSaleCartHead({ sale, testIDPrefix: 'wide-sale', columns, onColumnsChange: setColumns });
   const cartCount = sale.order.lineItems.reduce((sum, line) => sum + line.quantity, 0);
@@ -46,12 +50,15 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: (stacked: boolean) =
           registerId="demo-register" newSale={sale.newSale} />
       </ScrollView>
       : undefined;
-  const tabs = <OpenSaleTabs sales={sales} currency="EUR" onShowAll={() => setShowingAll((open) => !open)} showingAll={showingAll}
-    onSelect={(id) => { setShowingAll(false); void sale.switchSale(id); }}
-    onNew={() => { setShowingAll(false); void sale.switchSale(null); }}
-    onNewWhenBlank={() => setShowingAll(false)} />;
+  const tabs = <>
+    {refusal ? <Text role="alert" testID="switch-refusal" className="px-3 py-2 text-destructive">{saleErrorText(t, refusal)}</Text> : null}
+    <OpenSaleTabs sales={sales} currency="EUR" onShowAll={() => setShowingAll((open) => !open)} showingAll={showingAll}
+      onSelect={(id) => { setShowingAll(false); void switchTo(id); }}
+      onNew={() => { setShowingAll(false); void switchTo(null); }}
+      onNewWhenBlank={() => setShowingAll(false)} />
+  </>;
   const list = showingAll && <OpenSalesList sales={sales} currency="EUR" className="absolute inset-0"
-    onSelect={(id) => void sale.switchSale(id)} onClose={() => setShowingAll(false)} />;
+    onSelect={(id) => void switchTo(id)} onClose={() => setShowingAll(false)} />;
   const cart = stage.kind === 'tender'
     ? <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} checkoutTitle tenderLedger={{}} picker={tender.picker} />
     : stage.kind === 'receipt' ? <View className="flex-1">
