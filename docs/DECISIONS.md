@@ -8828,8 +8828,20 @@ So a host claims 17 and 7 together, in one release of its store side.
 - The till checks an approved list only when the host returns it, as `approvedHeldPayments` or `approvedRefundIds`.
 - A list with a payment that can't be sent (an id that is empty, longer than 64 characters or holds a NUL character) is left out whole, and the
   store reads it as "the till did not say". It is never sent shortened.
-- WooCommerce does not take either field here. Its connector gets the payment's session in a later change, and money still on a parked sale at
-  close stays unseen by that store.
+- WooCommerce takes neither field: the plugin counts a payment only in the session named on the payment's own record (WCPOS 2.0.0 and later).
+  Its connector therefore puts the order's session on every payment record it sends. What stays open there:
+  - A payment taken in another session than the order's is named under the order's session. The store's figure is short by it on the closure
+    that took it, and over by it on the closure that lists the order, so the store can ask for a manager's approval on either one.
+  - Money still on a parked sale at close stays unseen by that store until the sale is finished.
+  - The store counts what it holds when the closure arrives, and the till sends orders and closures separately. A sale that arrives after
+    its closure is missing from the store's figure. A late sale that arrives before the closure is counted in it, although the till's Z
+    leaves it out. The store can ask for a manager's approval in both cases.
+  - A payment an older build recorded has no session on the store, and stays without one. The store refuses the same payment id with a changed
+    record (422 `wcpos_command_conflict`), so the connector then sends the older record once more, and the sale goes through.
+  - After a rollback to an older app, a payment that was sent with its session and whose answer was lost is sent again without it. The store
+    refuses that, and the sale shows as rejected with its order number.
+  - An order below content version 3 has no session on the wire, so its payments name none.
+  - Payments settled on an order that already exists on the store (order-pay) name no session, and a free sale has no payment to carry one.
 - **A sale refused after the close.** At the close it had no answer, so it is in `unsyncedCount` and not in `heldPayments`, and a closure that
   was sent does not change. If the store then refuses it, the store's figure for that closure stays short by it, also after the sale is
   reopened and finished.

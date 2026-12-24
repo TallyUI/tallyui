@@ -147,6 +147,15 @@ describe('WCPOS 2.0 ledger record bodies (carriage 10)', () => {
     expect(JSON.stringify(records)).toBe(expected['woo20:10']);
   });
 
+  it('carries the order session or its late session on both records at cap 10', () => {
+    const sessionId = '019f8a10-0000-7000-8000-000000000007', lateSessionId = '019f8a10-0000-7000-8000-000000000008';
+    for (const [session, id] of [[{ sessionId }, sessionId], [{ lateSessionId }, lateSessionId]] as const) {
+      expect(money({ ...woocommerce, ...session }, 10, recordable)).toMatchObject([
+        { body: { payment: { session_id: id } } }, { body: { payment: { session_id: id } } },
+      ]);
+    }
+  });
+
   it('falls back to the cap-9 bytes for a webview that cannot record offline', () => {
     const methods = wooRecordMethods({ methods: [
       { id: stripe, capture: { mode: 'webview' }, capabilities: { offline: 'none' } },
