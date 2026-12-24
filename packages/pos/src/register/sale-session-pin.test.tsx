@@ -104,7 +104,10 @@ describe('the tender pins its session, through the real hooks (#172 race)', () =
   });
 
   // DECISIONS.md:4210 lets a sale holding a captured leg park, so the drawer side is asserted (desk ruling, batch 9 Q1).
-  it('a part-paid sale parked across a close counts its cash once, in the session that took it (S3)', async () => {
+  it.each([
+    ['a part-paid sale parked across a close counts its cash once, in the session that took it (S3)', 'park'],
+    ['SPP row 21 a part-paid sale switched away from the tender stage: its cash on the Z that took it, the order in the next session', 'switch'],
+  ] as const)('%s', async (_name, leave) => {
     const { order_drafts } = await db.addCollections({ order_drafts: { schema: orderDraftSchema } });
     const completed: PosOrder[] = [];
     const view = renderHook(() => {
@@ -122,9 +125,14 @@ describe('the tender pins its session, through the real hooks (#172 race)', () =
     act(() => { expect(now().sale.addCustomLine({ name: 'Item', priceMinor: 1000, taxStatus: 'none' })).toMatchObject({ id: expect.any(String) }); });
     act(() => { now().sale.startTender('cash', { session: a ?? undefined }); });
     act(() => { expect(now().sale.addTender({ method: 'cash', amountMinor: 400 })).toEqual(expect.any(String)); });
-    act(() => { now().sale.cancelTender(); });
     const id = now().sale.order.id;
-    await act(async () => { expect(await now().sale.park()).toBeNull(); });
+    if (leave === 'park') {
+      act(() => { now().sale.cancelTender(); });
+      await act(async () => { expect(await now().sale.park()).toBeNull(); });
+    } else {
+      expect(now().sale.stage.kind).toBe('tender');
+      await act(async () => { expect(await now().sale.switchSale(null)).toBeNull(); });
+    }
     let closureA: Awaited<ReturnType<ReturnType<typeof useRegisterSession>['actions']['closeSession']>> | undefined;
     await act(async () => { closureA = await now().register.actions.closeSession({ counted: { cash: 400 } }); });
     let b: { id: string; sessions: RegisterSessionCollection } | null = null;

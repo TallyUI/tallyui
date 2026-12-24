@@ -35,6 +35,9 @@ export interface CollectTerminalLegInput {
   currency: string;
   transport: PaymentTransport;
   handoff?: Record<string, unknown> | null;
+  /** Asked before the reader is: true when the cashier has pressed Cancel. The reader is then never asked, and the leg is voided, or failed when it
+   * can't be. A throw counts as not pressed. Once the reader has been asked, only the driver's own `cancel` ends the payment. */
+  cancelRequested?: () => boolean;
   sale: TerminalLegSale;
 }
 
@@ -49,7 +52,7 @@ export interface TerminalLegResult {
   amountMinor: number | null;
   outcome: TerminalLegOutcome;
   /** The driver's reason, `invalid_amount`, `under_charge` or `over_charge` (partial recorded), `partial_unrecorded` (write refused), a rejection's message, or null.
-   * When the reader was never asked: `finished_elsewhere` (another order finished this sale) or `cancelled` (the leg was voided or removed, or the sale replaced, meanwhile). */
+   * When the reader was never asked: `finished_elsewhere` (another order finished this sale) or `cancelled` (Cancel was pressed first, or the leg was voided or removed, or the sale replaced, meanwhile). */
   failureReason: string | null;
   /** The driver's result, or null when collect rejected or never ran. The caller reads providerRefs and receipt from it. */
   collect: CollectResult | null;
@@ -78,11 +81,18 @@ function refusalOf(sale: TerminalLegSale, legId: string): string | null | Promis
   }).finally(() => clearTimeout(timer));
 }
 
+/** Ends a cancelled leg: voided when the method can void and the sale accepts it, failed otherwise. */
+function voidOrFail(sale: TerminalLegSale, method: PaymentMethodDescriptor, legId: string): 'voided' | 'failed' {
+  if (method.capabilities.void && sale.voidTender(legId)) return 'voided';
+  sale.setTenderStatus(legId, 'failed');
+  return 'failed';
+}
+
 /**
  * Records a pending leg, then asks the reader for the recorded amount, which can be less than requested.
  * A refusal skips collection. Capture and authorization are applied as reported; an authorized leg stays in motion, not paid.
  * An under- or over-charge stays pending with the reader's partial and returns `unrecorded` (#1662 S1; over-charge: desk 2 Dec 2026).
- * A cancellation is voided when the method can void and the sale accepts the void; an unknown payment state is held. Other outcomes and rejections are failed.
+ * A cancellation, the reader's or a Cancel pressed before it was asked, is voided when the method can void and the sale accepts the void; an unknown payment state is held. Other outcomes and rejections are failed.
  * A rejection is not proof that no money moved: a real driver must reconcile with its provider (#1663).
  * This never throws. If the sale refuses or throws on a final write, the leg stays as it was: `failed` then means
  * the payment was not taken, not that the leg is final. Read the leg back by `legId`. Call from a press handler, not an effect.
@@ -97,6 +107,8 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
     const legAmount = sale.tenderAmount(legId);
     if (legAmount === null) return { ...result, outcome: 'refused' };
     result.amountMinor = legAmount;
+    const cancelled = () => { try { return input.cancelRequested?.() === true; } catch { return false; } };
+    const endCancelled = (): TerminalLegResult => ({ ...result, outcome: voidOrFail(sale, method, legId), failureReason: 'cancelled' });
 
     if (sale.beforeCollect) {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -104,7 +116,10 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
       await Promise.race([Promise.resolve().then(() => sale.beforeCollect?.(legId)), timeout]).catch(() => undefined);
       clearTimeout(timer);
     }
+    if (cancelled()) return endCancelled();
     const asked = refusalOf(sale, legId), refusal = asked === null || typeof asked === 'string' ? asked : await asked;
+    // A leg that is already gone needs no void; otherwise the Cancel comes before any other reason. Nothing is awaited from here to the reader.
+    if (refusal !== 'cancelled' && cancelled()) return endCancelled();
     if (refusal !== null) {
       if (refusal !== 'cancelled') sale.setTenderStatus(legId, 'failed');
       return { ...result, failureReason: refusal };
@@ -143,8 +158,8 @@ function applyCollectResult(result: TerminalLegResult, collect: CollectResult, s
   }
   result.chargedMinor = typeof collect.amountMinor === 'number' && collect.amountMinor !== legAmount ? collect.amountMinor : null;
   result.failureReason = collect.failureReason ?? null;
-  if (collect.outcome === 'cancelled' && method.capabilities.void && sale.voidTender(legId)) {
-    result.outcome = 'voided';
+  if (collect.outcome === 'cancelled') {
+    result.outcome = voidOrFail(sale, method, legId);
   } else if (collect.outcome === 'captured' || collect.outcome === 'authorized') {
     result.outcome = 'unrecorded';
     if (typeof collect.amountMinor === 'number' && collect.amountMinor !== legAmount) {

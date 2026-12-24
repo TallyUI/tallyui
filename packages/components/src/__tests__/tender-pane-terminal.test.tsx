@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultPaymentMethods, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
-  capturedMinor, catalogueEntries, createPaymentDriverRegistry, createSimulatedDriver, inMotionMinor, PaymentStateUnknownError, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER,
+  capturedMinor, catalogueEntries, collectTerminalLeg, createPaymentDriverRegistry, createSimulatedDriver, inMotionMinor, PaymentStateUnknownError, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER,
   type CollectInput, type CollectResult, type DriverAvailability, type PaymentDriver, type PaymentDriverRegistry,
 } from '@tallyui/pos';
 import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
@@ -1499,4 +1499,63 @@ it('late answer L9: two late shares of three leave the third', { timeout: 20_000
     expect(entryNow()).toMatchObject({ minor: 912, dirty: false, shown: '€9.12', take: 'Send €9.12 to Simulated card reader' });
     expect(disabled('tender-take')).toBe(false);
   }
+});
+
+/** Send on an ordinary sale whose write-ahead is held until `letIn`; a later Send is not held. */
+async function startDraftHeld(id: string, quantity = 1) {
+  let letIn!: () => void, holds: Promise<void> | undefined = new Promise<void>((resolve) => { letIn = resolve; });
+  saleWith = { collectTerminalLeg: (input) => collectTerminalLeg({ ...input, currency: sale.order.currency, sale: { ...sale, beforeCollect: () => { const held = holds; holds = undefined; return held; } } }) };
+  const { driver } = await startOn(id, {}, false, quantity);
+  return { collect: vi.spyOn(driver, 'collect'), cancel: vi.spyOn(driver, 'cancel'), letIn: () => act(async () => { letIn(); }) };
+}
+const legText = () => screen.getByTestId('terminal-leg-status').textContent;
+
+it('CCL row 1: Cancel before the reader is asked voids the payment, and the reader is never asked', { timeout: 20_000 }, async () => {
+  const { collect, cancel, letIn } = await startDraftHeld('sim-approve');
+  await act(async () => { press('tender-take'); });
+  await act(async () => { press('terminal-leg-cancel'); });
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(legText()).toBe('Cancelling…');
+  await letIn();
+  await waitFor(() => expect(legText()).toBe('Payment cancelled'));
+  expect(sale.order.payments).toMatchObject([{ status: 'voided' }]);
+  expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull();
+  expect(screen.getByTestId('terminal-leg-another')).not.toBeNull();
+  expect(collect).not.toHaveBeenCalled();
+});
+
+it('CCL row 8: Cancel once the reader has been asked goes through the driver', { timeout: 20_000 }, async () => {
+  const { collect, cancel, letIn } = await startDraftHeld('sim-cancel');
+  await act(async () => { press('tender-take'); });
+  await letIn();
+  expect(collect).toHaveBeenCalledTimes(1);
+  expect(sale.order.payments).toMatchObject([{ status: 'pending' }]);
+  await cancelCollect();
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(sale.order.payments).toMatchObject([{ status: 'voided' }]);
+});
+
+it('CCL row 9: Try again after such a Cancel is a new payment, and the reader is asked', { timeout: 20_000 }, async () => {
+  const { collect, letIn } = await startDraftHeld('sim-approve');
+  await act(async () => { press('tender-take'); });
+  await act(async () => { press('terminal-leg-cancel'); });
+  await letIn();
+  await waitFor(() => expect(legText()).toBe('Payment cancelled'));
+  expect(collect).not.toHaveBeenCalled();
+  await act(async () => { press('terminal-leg-retry'); });
+  await waitFor(() => expect(sale.order.payments.map((leg) => leg.status)).toEqual(['voided', 'captured']));
+  expect(collect.mock.calls.map(([asked]) => asked.legId)).toEqual([sale.order.payments[1].id]);
+});
+
+it('CCL row 10: such a Cancel puts the per-item pick back', { timeout: 20_000 }, async () => {
+  const { collect, letIn } = await startDraftHeld('sim-approve', 3), id = sale.order.lineItems[0].id;
+  pickUnits(2);
+  await act(async () => { press('tender-take'); });
+  expect(host.state.pickedUnits).toEqual({ [id]: 1 }); // the leg holds the other two
+  await act(async () => { press('terminal-leg-cancel'); });
+  await letIn();
+  await waitFor(() => expect(legText()).toBe('Payment cancelled'));
+  expect(sale.order.payments).toMatchObject([{ status: 'voided', units: { [id]: 2 } }]);
+  expect(host.state.pickedUnits).toEqual({ [id]: 2 });
+  expect(collect).not.toHaveBeenCalled();
 });

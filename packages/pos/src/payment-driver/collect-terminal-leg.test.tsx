@@ -190,6 +190,104 @@ describe('terminal collect refusal', () => {
   });
 });
 
+describe('a Cancel pressed before the reader is asked', () => {
+  const CANCELLED = { legId: 'leg-1', amountMinor: 1000, failureReason: 'cancelled', collect: null, chargedMinor: null };
+  /** A Send whose write-ahead (`draft`) or refusal answer (`orders`) is held until `letIn`. `press` is the Cancel. */
+  function heldSend(at: 'draft' | 'orders', { descriptor = method, sale = fakeSale() }: { descriptor?: PaymentMethodDescriptor; sale?: ReturnType<typeof fakeSale> } = {}) {
+    let pressed = false, letIn!: (answer?: string | null) => void, fail!: (error: Error) => void;
+    const held = new Promise<string | null>((resolve, reject) => { letIn = (answer = null) => resolve(answer); fail = reject; });
+    const beforeCollect = vi.fn(async () => { if (at === 'draft') await held; }), collectRefusal = vi.fn(() => at === 'orders' ? held : null);
+    const collect = vi.fn(async () => authorized);
+    const result = collectTerminalLeg({ ...input, method: descriptor, sale: { ...sale, beforeCollect, collectRefusal }, driver: stub(collect), cancelRequested: () => pressed });
+    return { sale, collect, collectRefusal, result, letIn, fail, press: () => { pressed = true; } };
+  }
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it.each([['CCL row 1 while the draft is saved: voided, and the refusal is not asked for (row 2)', 'draft', 0], ['CCL row 3 while the orders are read: voided', 'orders', 1]] as const)('%s', async (_name, at, reads) => {
+    const { sale, collect, collectRefusal, result, letIn, press } = heldSend(at);
+    await tick();
+    press();
+    letIn();
+    expect(await result).toEqual({ ...CANCELLED, outcome: 'voided' });
+    expect(sale.voidTender.mock.calls).toEqual([['leg-1']]);
+    expect(sale.setTenderStatus).not.toHaveBeenCalled();
+    expect(collectRefusal).toHaveBeenCalledTimes(reads);
+    expect(collect).not.toHaveBeenCalled();
+  });
+
+  it.each(['fails', 'takes too long'])('CCL row 4 while the orders are read, and the read then %s: voided', async (how) => {
+    vi.useFakeTimers();
+    try {
+      const { sale, collect, result, letIn, fail, press } = heldSend('orders');
+      await vi.advanceTimersByTimeAsync(0);
+      press();
+      if (how === 'fails') fail(new Error('read failed')); else await vi.advanceTimersByTimeAsync(BEFORE_COLLECT_WAIT_MS);
+      expect(await result).toEqual({ ...CANCELLED, outcome: 'voided' });
+      letIn();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sale.voidTender).toHaveBeenCalledTimes(1);
+      expect(collect).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('CCL row 5 another order finished the sale too: the Cancel is what counts, voided and not failed', async () => {
+    const { sale, collect, result, letIn, press } = heldSend('orders');
+    await tick();
+    press();
+    letIn('finished_elsewhere');
+    expect(await result).toEqual({ ...CANCELLED, outcome: 'voided' });
+    expect(sale.setTenderStatus).not.toHaveBeenCalled();
+    expect(collect).not.toHaveBeenCalled();
+  });
+
+  it.each([['the method has no void', 'draft', noVoid], ['the method has no void', 'orders', noVoid], ['the sale refuses the void', 'draft', method], ['the sale refuses the void', 'orders', method]] as const)('CCL row 6 %s (%s): the payment failed', async (_name, at, descriptor) => {
+    const sale = fakeSale();
+    sale.voidTender.mockReturnValue(false);
+    const { collect, result, letIn, press } = heldSend(at, { descriptor, sale });
+    await tick();
+    press();
+    letIn();
+    expect(await result).toEqual({ ...CANCELLED, outcome: 'failed' });
+    expect(sale.voidTender).toHaveBeenCalledTimes(descriptor === noVoid ? 0 : 1);
+    expect(sale.setTenderStatus.mock.calls).toEqual([['leg-1', 'failed']]);
+    expect(collect).not.toHaveBeenCalled();
+  });
+
+  it('CCL row 7 the sale says the payment is gone: nothing is written', async () => {
+    const { sale, collect, result, letIn, press } = heldSend('orders');
+    await tick();
+    press();
+    letIn('cancelled');
+    expect(await result).toEqual({ ...CANCELLED, outcome: 'failed' });
+    expect(sale.voidTender).not.toHaveBeenCalled();
+    expect(sale.setTenderStatus).not.toHaveBeenCalled();
+    expect(collect).not.toHaveBeenCalled();
+  });
+
+  it.each(['voided', 'removed'])('CCL row 7 the payment was %s on the real sale while the draft is saved: nothing is written again', async (how) => {
+    const { result: till } = liveSale(), collect = vi.fn(async () => authorized);
+    let letIn!: () => void, result!: Promise<TerminalLegResult>;
+    const held = new Promise<void>((resolve) => { letIn = resolve; }), manual = { ...method, capture: { ...method.capture, mode: 'manual' } } as PaymentMethodDescriptor;
+    act(() => { result = collectTerminalLeg({ ...input, method: how === 'removed' ? manual : method, sale: { ...till.current, beforeCollect: () => held }, driver: stub(collect), cancelRequested: () => true }); });
+    const { id } = till.current.order.payments[0];
+    act(() => { if (how === 'removed') till.current.removeTender(id); else expect(till.current.voidTender(id)).toBe(true); });
+    const after = till.current.order;
+    expect(after.payments).toMatchObject(how === 'removed' ? [] : [{ id, status: 'voided' }]);
+    await act(async () => { letIn(); expect(await result).toMatchObject({ legId: id, outcome: 'failed', failureReason: 'cancelled', collect: null }); });
+    expect(till.current.order).toBe(after);
+    expect(till.current.error).toBeNull();
+    expect(collect).not.toHaveBeenCalled();
+  });
+
+  it.each([['CCL row 12 not pressed', { cancelRequested: () => false }], ['CCL row 13 without the input', {}], ['CCL row 14 the input throws', { cancelRequested: () => { throw new Error('gone'); } }]])('%s: the reader is asked at once, and its answer is recorded', async (_name, extra) => {
+    const sale = fakeSale(), collect = vi.fn(async () => authorized);
+    const result = collectTerminalLeg({ ...input, ...extra, sale: { ...sale, collectRefusal: () => null }, driver: stub(collect) });
+    expect(collect).toHaveBeenCalledOnce();
+    expect(await result).toMatchObject({ outcome: 'authorized', failureReason: null });
+    expect(sale.voidTender).not.toHaveBeenCalled();
+  });
+});
+
 describe('server leg id and intent (desk ruling A)', () => {
   const serverMethod = { ...method, capture: { ...method.capture, mode: 'server' } } as PaymentMethodDescriptor;
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

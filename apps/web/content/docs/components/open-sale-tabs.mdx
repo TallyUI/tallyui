@@ -46,7 +46,7 @@ To show only the current cashier's parked sales after a hand-over, pass `parkedF
 
 `useSale` has two methods for the tabs:
 
-- `switchSale(draftId)` parks the current sale when it has lines, fees or shipping, then opens the parked draft `draftId`, or an empty sale for `null`. It resolves to `null`, or a refusal message, and changes nothing when refused: while the sale is saving, for a partly paid sale (`SALE_PARTLY_PAID`), with a payment in motion, or in the tender stage (`SALE_IN_TENDER`). A finished sale on its receipt is not parked. It throws when `useSale` was given no `drafts` collection.
+- `switchSale(draftId)` parks the current sale when it has lines, fees or shipping, then opens the parked draft `draftId`, or an empty sale for `null`. It resolves to `null`, or a refusal message. When the chosen sale itself can't be opened, the current sale is already parked and the cart is empty. Every other refusal changes nothing: while the sale is saving, while a card reader collects or a payment is in motion, and in the tender stage with nothing taken or nothing left to pay (`SALE_IN_TENDER`). A partly paid sale parks with its payments, from the tender stage too, and shows the partly paid chip. Show the refusal: a tab press that does nothing looks broken. A finished sale on its receipt is not parked. It throws when `useSale` was given no `drafts` collection.
 - `closeSale()` discards the current sale without parking it and starts an empty one. It returns `null`, or a refusal: while saving, when a leg of an unfinished sale took or holds money, or in the tender stage.
 
 A parked draft whose legs took money keeps the prices it was paid against when it is resumed.

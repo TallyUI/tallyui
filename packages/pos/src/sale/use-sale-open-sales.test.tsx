@@ -101,7 +101,7 @@ describe('useSale open sales (tabs)', () => {
     expect(await draftIds()).toEqual([]);
   });
 
-  it('keeps a partly paid sale on the till with its legs: switch and close are refused', async () => {
+  it('closing a partly paid sale is refused, and switching parks it with its legs', async () => {
     const { result } = renderSale();
     act(() => {
       result.current.add(entries[0], traits);
@@ -117,12 +117,15 @@ describe('useSale open sales (tabs)', () => {
     const [tab] = await tabs(before);
     expect(tab).toMatchObject({ id: before.id, current: true, paidMinor: 1000, balanceDueMinor: 1250 });
     expect(isPartlyPaid(tab)).toBe(true);
-    await act(async () => { expect(await result.current.switchSale(null)).toBe(SALE_PARTLY_PAID); });
     act(() => { expect(result.current.closeSale()).toBe(SALE_PARTLY_PAID); });
     expect(result.current.order).toEqual(before);
     expect(result.current.order.payments).toMatchObject([{ method: 'external', amountMinor: 1000 }]);
     expect(result.current.stage).toEqual({ kind: 'tender', method: 'external' });
     expect(await draftIds()).toEqual([]);
+    await act(async () => { expect(await result.current.switchSale(null)).toBeNull(); });
+    expect(result.current).toMatchObject({ stage: { kind: 'cart' }, order: { lineItems: [], payments: [] } });
+    expect(await draftIds()).toEqual([before.id]);
+    expect((await tabs(result.current.order))[0]).toMatchObject({ id: before.id, current: false, paidMinor: 1000, balanceDueMinor: 1250 });
   });
 
   it('resumes a draft whose legs took money at its parked prices, legs kept, and lists it partly paid', async () => {

@@ -26,7 +26,7 @@ import { TerminalLegView } from '@tallyui/components';
 />
 ```
 
-It is presentational: the host runs the leg (for example with `collectTerminalLeg` from `@tallyui/pos`) and passes its phase. Top to bottom it shows "ON THE TERMINAL" over the amount, one status line, the method and reader name with a Connected badge (and the battery when the driver reports one), and the steps Sent, On terminal, Approved and Captured. While the leg cancels or ends, the last step reached stays marked.
+It is presentational: the host runs the leg (for example with `collectTerminalLeg` from `@tallyui/pos`) and passes its phase. Top to bottom it shows "ON THE TERMINAL" over the amount, one status line, the method and reader name with a Connected badge (and the battery when the driver reports one), and the steps Sent, On terminal, Approved and Captured. While the leg cancels or ends, the last step reached stays marked. `onCancel` can come before the reader has been asked: remember the press and pass it as `collectTerminalLeg`'s `cancelRequested`, besides calling the driver's `cancel`.
 
 While the terminal starts or waits for a card, a driver that can cancel from the till (`capabilities.cancel` is `'app'`) gets a "Cancel on terminal" button; a driver that only cancels on the reader gets the hint "Cancel on the reader". A failed leg reads "Payment failed: `{reason}`" with a red mark; a cancelled or timed-out leg reads "Payment cancelled" or "Timed out — payment cancelled" with a grey one. Both offer "Try again" and "Choose another way". A captured or authorized leg renders nothing: the host opens the receipt, or the ledger shows the authorized leg.
 
