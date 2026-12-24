@@ -6,7 +6,7 @@
 import { useEffect, useReducer, useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { defaultPaymentMethods, useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { canVoidLeg, countsTowardPaid, driverForMethod, HOLD_RELEASE_NOT_SAVED, legStatus, REGISTER_CLOSING, SALE_SAVING, type Payment, type PaymentDriver, type PaymentDriverRegistry, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
+import { canVoidLeg, cashToReturnMinor, countsTowardPaid, driverForMethod, HOLD_RELEASE_NOT_SAVED, legStatus, REGISTER_CLOSING, SALE_SAVING, type Payment, type PaymentDriver, type PaymentDriverRegistry, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -16,6 +16,7 @@ import { PaymentReleaseDialog } from './payment-release-dialog';
 import { legRecordedAt, RestartReleaseDialog } from './restart-release-dialog';
 import { shortTime } from './since-text';
 import { copyChangeMinor, payBackCuts, payBackLine, payBackRefused, refundDueMinor, tillChangeMinor } from './till-change';
+import { refusalOf, voidLeg } from './void-leg';
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
 import { cancelRefusals, setCompleteArm } from './complete-arm';
@@ -115,20 +116,23 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   /** #1944, #1980: release an in-sale or reopened hold only through the confirm after an unknown_payment answer. */
   const releasable = (leg: Payment) => (isHeld(leg) || isReopenedHold(leg)) && !!leg.paymentIntentId && heldErrors[leg.id] === 'unknown_payment';
   const releaseLeg = order.payments.find((leg) => leg.id === releasing);
-  const question = askedLeg && (asked || isReopenedHold(askedLeg)) ? cancelLine(t, money, askedLeg, asked, true, askedLeg.amountMinor, legTitle(methods, askedLeg)) : undefined;
+  const question = askedLeg && (asked || isReopenedHold(askedLeg)) ? cancelLine(t, money, askedLeg, asked, true, sale.isEarlierCash(askedLeg.id) ? cashToReturnMinor(order, askedLeg) : askedLeg.amountMinor, legTitle(methods, askedLeg)) : undefined;
 
   const cancel = async (leg: Payment) => {
-    if (sale.voidRefusal(leg.id)) { sale.voidTender(leg.id); return; } // #1495: the core's own live check at the press; voidTender sets the error, and beforeVoid never journals a refused void
-    if (!beforeVoid) { sale.voidTender(leg.id); return; }
+    if (refusalOf(sale, leg.id) || (!beforeVoid && !sale.isEarlierCash(leg.id))) { voidLeg(sale, leg.id); return; }
     if (!claimVoid(order.id, leg.id)) return; // #1271: another view, or this ledger before a remount, is journalling this leg
     setVoiding((ids) => new Set(ids).add(leg.id));
-    let go = false;
-    try { go = (await beforeVoid(leg)) !== false; } catch { /* the leg stays; the host reports its own error */ } finally { releaseVoid(order.id, leg.id); }
-    setVoiding((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
-    if (!go) return;
-    // voidTender re-runs the same live check: a change during beforeVoid is refused here and reported as afterVoid(leg, false)
-    const voided = sale.voidTender(leg.id);
-    try { afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
+    try {
+      if (beforeVoid) {
+        try { if (await beforeVoid(leg) === false) return; } catch { return; }
+      }
+      const answer = voidLeg(sale, leg.id);
+      const voided = typeof answer === 'boolean' ? answer : await answer;
+      try { afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
+    } finally {
+      releaseVoid(order.id, leg.id);
+      setVoiding((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
+    }
   };
 
   const voidHeld = async (leg: Payment) => {
@@ -270,6 +274,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         {leg.reference ? <Text className="text-sm text-muted-foreground">{leg.reference}</Text> : null}
         {closing && leg.method === 'cash' && leg.tenderedMinor !== undefined && !voided ? <Text testID={`tender-leg-${leg.id}-tendered`} className="text-sm text-muted-foreground">{t('pos_checkout.tendered_change', { tendered: money(leg.tenderedMinor), change: money(leg.changeMinor ?? 0) })}</Text> : null}
         {leg.takenAt ? <Text testID={`tender-leg-${leg.id}-time`} className="text-sm text-muted-foreground">{shortTime(leg.takenAt, locale)}</Text> : null}
+        {sale.earlierCash && sale.isEarlierCash(leg.id) ? <Text testID={`tender-leg-${leg.id}-earlier-cash`} className="text-muted-foreground text-sm">{t('pos_checkout.earlier_cash_note')}</Text> : null}
         {note ? <Text testID={`tender-leg-${leg.id}-note`} className="text-sm text-muted-foreground">{note}</Text> : null}
         {!finished && leg === firstPending ? <Text className="text-sm text-muted-foreground">{t('pos_checkout.next_leg')}</Text> : null}
         {partial ? <>

@@ -6,9 +6,9 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { formatMoney, paymentMethodOf } from '@tallyui/core';
-import { createOrderBuilder, orderDraftSchema, TaxProvider, taxProviderProps, tillLegsTheStoreRefuses, useSale, writeOrderDraft, type Order, type Payment } from '@tallyui/pos';
+import { cashToReturnMinor, createOrderBuilder, orderDraftSchema, TaxProvider, taxProviderProps, tillLegsTheStoreRefuses, useSale, writeOrderDraft, type Order, type Payment } from '@tallyui/pos';
 import { Tender } from '../sale/tender';
-import { cancelLegs, cancelRefusedLeg, cashToReturnMinor } from '../sale/cancel-payment-view';
+import { cancelLegs, cancelRefusedLeg } from '../sale/cancel-payment-view';
 import { blue, click, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 const settings = { ...pricing, taxRatesPpm: { default: 0 } };

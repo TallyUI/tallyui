@@ -6,11 +6,12 @@
 import { useEffect, useState, type ComponentProps, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { canVoidLeg, cashVoidRefusal, countsTowardPaid, lockedRefundDueMinor, payBackOwedMinor, type Order, type useSale } from '@tallyui/pos';
+import { canVoidLeg, cashToReturnMinor, cashVoidRefusal, countsTowardPaid, type Order, type useSale } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
 import { cancelLine, legTitle, type TenderLedger } from './tender-ledger';
+import { refusalOf, voidLeg } from './void-leg';
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
 
@@ -41,22 +42,6 @@ export function cancelRefusedLeg(order: Order, voidable: Leg[], parts: ReturnTyp
   return voidable.find((leg) => cashVoidRefusal(after, leg.id, parts));
 }
 
-// Row 501: a net leg (with `tenderedMinor`) returns its `amountMinor`; a leg without `tenderedMinor` is netted as finalize nets it.
-// Known limitation (ADR-072 d3, amended 2026-11-22): a pre-#1214 draft's gross leg, voided later, loses its change record.
-// #3215: a reopened coupon_invalid or total_mismatch sale that owes money back can't finish with such a leg (`overpaidNewPayment`), so no
-// change is netted off it: what the sale owes back is not change, and the new cash goes back in full.
-export function cashToReturnMinor(order: Parameters<typeof payBackOwedMinor>[0] & Pick<Order, 'changeDueMinor'>, leg: Leg): number {
-  if (leg.tenderedMinor !== undefined || (order.reopenedFor !== 'unknown_variant' && payBackOwedMinor(order) > 0)) return leg.amountMinor;
-  let change = order.changeDueMinor - Math.min(order.changeDueMinor, lockedRefundDueMinor(order));
-  for (const gross of order.payments.filter(countsTowardPaid).reverse()) {
-    if (gross.method !== 'cash' || gross.tenderedMinor !== undefined) continue;
-    const share = Math.min(change, gross.amountMinor);
-    if (gross.id === leg.id) return leg.amountMinor - share;
-    change -= share;
-  }
-  return leg.amountMinor;
-}
-
 export function CancelPaymentView({ sale, methods, onClose, onRefused, beforeVoid, afterVoid }: { sale: ReturnType<typeof useSale>; methods?: PaymentMethodDescriptor[]; onClose: () => void;
   /** Closes the view when Cancel and void is refused or fails. */
   onRefused: () => void;
@@ -78,26 +63,38 @@ export function CancelPaymentView({ sale, methods, onClose, onRefused, beforeVoi
   // Void latest first (ADR-094 item 6: a later cash rounding is voided before the one it was computed against). A leg the core would refuse closes the view before any beforeVoid, and the pane shows the sale's error.
   const confirm = async () => {
     if (voiding) return;
-    const refused = cancelRefusedLeg(order, voidable, sale.cashRoundingParts()); if (refused && sale.voidRefusal(refused.id)) { sale.voidTender(refused.id); return onRefused(); } // #1495 review: act on the render-time sequence check only while the live sale still refuses that leg, so voidTender never voids it unjournalled
-    if (!beforeVoid) { for (const leg of latestFirst) if (!sale.voidTender(leg.id)) return onRefused(); sale.cancelTender(); return; }
+    const refused = cancelRefusedLeg(order, voidable, sale.cashRoundingParts());
+    if (refused && refusalOf(sale, refused.id)) { voidLeg(sale, refused.id); return onRefused(); }
     setVoiding(true);
     try {
       for (const leg of latestFirst) {
-        if (sale.voidRefusal(leg.id)) { sale.voidTender(leg.id); return onRefused(); } // #1495: the live check at the press, before this leg's beforeVoid
-        if (!claimVoid(order.id, leg.id)) return onRefused(); // #1271: a ledger is journalling this leg; the view closes and leaves the leg to it
-        let go = false;
-        try { go = (await beforeVoid(leg)) !== false; } catch { /* the leg stays; the host reports its own error */ } finally { releaseVoid(order.id, leg.id); }
-        if (!go) return onRefused();
-        const voided = sale.voidTender(leg.id);
-        try { afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
-        if (!voided) return onRefused();
+        if (!beforeVoid && !sale.isEarlierCash(leg.id)) {
+          if (!voidLeg(sale, leg.id)) return onRefused();
+          continue;
+        }
+        if (refusalOf(sale, leg.id)) { voidLeg(sale, leg.id); return onRefused(); }
+        if (!claimVoid(order.id, leg.id)) return onRefused(); // #1271: leave the leg to the ledger
+        try {
+          if (beforeVoid) {
+            let go = false;
+            try { go = (await beforeVoid(leg)) !== false; } catch { /* the host reports its own error */ }
+            if (!go) return onRefused();
+          }
+          const answer = voidLeg(sale, leg.id);
+          const voided = typeof answer === 'boolean' ? answer : await answer;
+          try { afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
+          if (!voided) return onRefused();
+        } finally { releaseVoid(order.id, leg.id); }
       }
       sale.cancelTender();
     } finally { setVoiding(false); }
   };
   return <View testID="tender-cancel-view" className="gap-3">
     <Text className="text-lg font-semibold text-foreground">{t('pos_checkout.cancel_payment')}</Text>
-    {legs.map((leg) => <Text key={leg.id} testID={`tender-cancel-leg-${leg.id}`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(offered, leg), voidable.includes(leg), cashToReturnMinor(order, leg), legTitle(methods, leg))}</Text>)}
+    {legs.map((leg) => <View key={leg.id}>
+      <Text testID={`tender-cancel-leg-${leg.id}`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(offered, leg), voidable.includes(leg), cashToReturnMinor(order, leg), legTitle(methods, leg))}</Text>
+      {sale.earlierCash && sale.isEarlierCash(leg.id) ? <Text testID={`tender-cancel-leg-${leg.id}-earlier-cash`} className="text-muted-foreground text-sm">{t('pos_checkout.earlier_cash_note')}</Text> : null}
+    </View>)}
     <Pressable testID="tender-cancel-keep" accessibilityRole="button" onPress={onClose} disabled={voiding} className={`rounded-md bg-primary px-4 py-3${voiding ? ' opacity-50' : ''}`}>
       <Text className="text-center font-semibold text-primary-foreground">{t('pos_checkout.keep_taking_payment')}</Text>
     </Pressable>

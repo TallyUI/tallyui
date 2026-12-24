@@ -35,7 +35,8 @@ import { leaveTakenEntry, takeTakenEntry, useTakenEntry } from './taken-entry';
 import { ReaderConnection } from './reader-connection';
 import { TerminalLegView, type TerminalLegPhase } from './terminal-leg-view';
 import { useDriverStatus } from './use-driver-status';
-import { useVoidInFlight } from './void-in-flight';
+import { refusalOf, voidLeg } from './void-leg';
+import { claimVoid, releaseVoid, useVoidInFlight } from './void-in-flight';
 import { pickFigure } from './use-tender';
 import { BackspaceIcon } from '../ui/icon/backspace-icon';
 import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
@@ -918,7 +919,17 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       <Text testID="tender-store-holds" className="text-foreground">{kept.length ? t('pos_checkout.store_holds_park', { amount: money(kept.reduce((total, leg) => total + leg.amountMinor, 0)) })
         : t('pos_checkout.store_holds_payment', { amount: money(refusedMinor) })}</Text>
       {refusedLegs.filter((leg) => !heldTillLeg(order, leg)).map((leg) => voidableLeg(order, tillMethods, leg)
-        ? <Pressable key={leg.id} testID={`tender-leg-${leg.id}-refused-void`} accessibilityRole="button" disabled={pending} onPress={() => sale.voidTender(leg.id)} className={button}>
+        ? <Pressable key={leg.id} testID={`tender-leg-${leg.id}-refused-void`} accessibilityRole="button" disabled={pending || (sale.isEarlierCash(leg.id) && voiding)} onPress={async () => {
+          if (!sale.isEarlierCash(leg.id) || refusalOf(sale, leg.id)) { voidLeg(sale, leg.id); return; }
+          if (!claimVoid(order.id, leg.id)) return;
+          try {
+            if (beforeVoid) {
+              try { if (await beforeVoid(leg) === false) return; } catch { return; }
+            }
+            const voided = await voidLeg(sale, leg.id);
+            try { afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
+          } finally { releaseVoid(order.id, leg.id); }
+        }} className={button}>
           <Text className="text-center text-foreground">{t('pos_checkout.cancel_payment')}</Text>
         </Pressable>
         : <Text key={leg.id} testID={`tender-leg-${leg.id}-refused-refund`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(tillMethods, leg), false, leg.amountMinor, legTitle(methods, leg))}</Text>)}

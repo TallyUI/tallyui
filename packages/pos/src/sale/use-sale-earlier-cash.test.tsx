@@ -1,0 +1,356 @@
+import type { ReactNode } from 'react';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createRxDatabase, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Payment } from '../order';
+import { addPosOrderCollection, uuidv7, type PosOrder } from '../pos-order';
+import { ensureRegister } from '../register/register-document';
+import { cashMovementSchema, closureSchema, registerSessionCreator, type CashMovement } from '../register/schemas';
+import { closeSession, openSession, RegisterMovementStrandedError, RegisterSessionClosedError, RegisterSessionRequiredError, writeClosure } from '../register/session-store';
+import { useRegisterSession } from '../register/use-register-session';
+import { taxProviderProps } from '../store-settings';
+import { createTaxContext, TaxProvider } from '../tax';
+import {
+  EARLIER_CASH_ALREADY_RETURNED, EARLIER_CASH_NEEDS_RECORD, EARLIER_CASH_NO_SESSION, EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_NOT_SET_UP,
+  EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNKNOWN_SESSION, SALE_SAVING, useSale, VOID_LATER_CASH_FIRST, type EarlierCash,
+} from './use-sale';
+
+const registerId = 'register', storeKey = 'store', at = '2026-12-17T10:00:00.000Z';
+const settings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
+const rounding = { incrementMinor: 10, mode: 'nearest' } as const;
+const cash = { method: 'cash', amountMinor: 400, status: 'captured' } as const;
+let db: RxDatabase, a: string, actions: EarlierCash;
+const open = async () => (await openSession(db.register_sessions, {
+  registerId, storeKey, expectedFloatMinor: 10000, countedFloatMinor: 10000, openedBy: '7', businessDay: { year: 2026, month: 9, day: 16 },
+})).id;
+const movements = async (): Promise<CashMovement[]> => db.cash_movements.find().exec();
+async function close(id: string) {
+  const session = await closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
+  return writeClosure({ closures: db.closures, register: db.register_sessions, storeKey, session, counted: 10000, otherTenders: {},
+    movements: await movements(), orders: [], drafts: await db.pos_drafts.find().exec(), currency: 'EUR', softwareVersion: '1.0.0' });
+}
+const session = (id: string) => ({ id, sessions: db.register_sessions });
+beforeEach(async () => {
+  db = await createRxDatabase({ name: 'earlier' + uuidv7().replaceAll('-', ''), multiInstance: false,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+  await db.addCollections({ register_sessions: registerSessionCreator(), cash_movements: { schema: cashMovementSchema },
+    closures: { schema: closureSchema }, pos_drafts: { schema: orderDraftSchema } });
+  await addPosOrderCollection(db);
+  await ensureRegister(db.register_sessions, 'web');
+  a = await open();
+  actions = renderHook(() => useRegisterSession({
+    sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders,
+    register: db.register_sessions, storeKey, registerId, enabled: true, actor: { id: '7', name: 'Pat' },
+    timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
+  })).result.current.actions;
+});
+afterEach(async () => { cleanup(); await db.remove(); });
+
+type Props = { id?: string; earlierCash?: EarlierCash };
+function mount(initialProps: Props, currency = 'EUR') {
+  const pricing = { ...settings, currency };
+  const hook = renderHook(({ id, earlierCash }: Props) => useSale(pricing, {
+    registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12, cashRounding: true },
+    session: id ? session(id) : undefined, earlierCash, drafts: db.pos_drafts, orders: db.pos_orders, autosave: false,
+    onSaleCompleted: async (order: PosOrder) => { await db.pos_orders.insert(order); },
+  }), { initialProps, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
+  const sale = () => hook.result.current;
+  const line = (priceMinor = 400) => act(() => sale().addCustomLine({ name: 'Item', priceMinor, taxStatus: 'none' }));
+  const pay = (amountMinor = 400) => act(() => sale().addTender({ ...cash, amountMinor }));
+  const resume = async (id: string) => expect(await act(() => sale().resume(id))).toBeNull();
+  return { ...hook, sale, line, pay, resume };
+}
+
+async function parked(earlierCash: EarlierCash | null = actions, amount = 400, currency = 'EUR') {
+  const hook = mount({ id: a, earlierCash: earlierCash ?? undefined }, currency);
+  const { sale, line, pay, resume } = hook;
+  await line();
+  const id = (await pay(amount))!, orderId = sale().order.id;
+  expect(await act(() => sale().park())).toBeNull();
+  const first = await act(() => close(a));
+  const b = await act(open);
+  hook.rerender({ id: b, earlierCash: earlierCash ?? undefined });
+  await resume(orderId);
+  return { ...hook, id, orderId, first, b, cancel: () => act(() => sale().voidEarlierCash(id)) };
+}
+
+it('A1 records the parked cash in B before voiding', async () => {
+  const { sale, id, orderId, b, cancel } = await parked();
+  expect(sale().isEarlierCash(id)).toBe(true);
+  expect(sale().voidRefusal(id)).toBe('earlier_session');
+  expect(await cancel()).toBe(true);
+  expect(await movements()).toMatchObject([{ type: 'paid_out', session_id: b, amountMinor: 400, reason: `Cash given back, sale ${orderId}` }]);
+  expect(sale().order.payments).toMatchObject([{ id, status: 'voided' }]);
+});
+
+it('A2 only B counts the paid out on its closure', async () => {
+  const { first, b, cancel } = await parked();
+  const original = first.toJSON();
+  expect(original.expected.cash).toBe(10400);
+  await cancel();
+  const second = await act(() => close(b));
+  expect(second.expected.cash).toBe(9600);
+  expect(second.movement_ids).toEqual([(await movements())[0].id]);
+  expect((await db.closures.findOne(a).exec()).toJSON()).toEqual(original);
+});
+
+it('A3 open session cash still voids directly', async () => {
+  const read = vi.fn(actions.earlierCashReturned);
+  const { sale, line, pay } = mount({ id: a, earlierCash: { ...actions, earlierCashReturned: read } });
+  await line();
+  const id = (await pay())!;
+  expect(sale().isEarlierCash(id)).toBe(false);
+  expect(await act(() => sale().voidTender(id))).toBe(true);
+  expect(await movements()).toEqual([]);
+  await pay();
+  await act(() => sale().complete());
+  expect(read).not.toHaveBeenCalled();
+  expect(sale().stage.kind).toBe('receipt');
+});
+
+it('A4 no session option, pinned A is still open and the register answers same_session', async () => {
+  const record = vi.fn(actions.returnEarlierCash);
+  const { sale, line, pay } = mount({ earlierCash: { ...actions, returnEarlierCash: record } });
+  await line();
+  await act(() => sale().startTender('cash', { session: session(a) }));
+  const id = (await pay())!;
+  expect(sale().isEarlierCash(id)).toBe(true);
+  expect(await act(() => sale().voidEarlierCash(id))).toBe(true);
+  expect(record).toHaveBeenCalledOnce();
+  expect(await movements()).toEqual([]);
+});
+
+it('A5 the tender is pinned to A but even an older closure sees B and the new register option', async () => {
+  const { sale, line, pay, rerender } = mount({ id: a });
+  await line();
+  await act(() => sale().startTender('cash'));
+  const id = (await pay())!, old = sale();
+  await act(() => close(a));
+  const b = await act(open);
+  rerender({ id: b, earlierCash: actions });
+  expect(old.isEarlierCash(id)).toBe(true);
+  expect(await act(() => old.voidEarlierCash(id))).toBe(true);
+  expect(await movements()).toMatchObject([{ session_id: b, amountMinor: 400 }]);
+});
+
+it.each([
+  ['still_open', EARLIER_CASH_STILL_OPEN], ['unknown_session', EARLIER_CASH_UNKNOWN_SESSION], ['closing', EARLIER_CASH_NOT_RECORDED],
+  [new RegisterSessionRequiredError(), EARLIER_CASH_NO_SESSION], [new RegisterSessionClosedError(), EARLIER_CASH_NO_SESSION],
+  [new RegisterMovementStrandedError({ id: 'move', session_id: 'b' }), EARLIER_CASH_NOT_RECORDED], [new Error('disk'), EARLIER_CASH_NOT_RECORDED],
+] as const)('A6 keeps the payment when recording fails with %s', async (outcome, sentence) => {
+  const { sale, id, cancel } = await parked({ ...actions, returnEarlierCash: async () => {
+    if (outcome instanceof Error) throw outcome;
+    return outcome;
+  } });
+  expect(await cancel()).toBe(false);
+  expect(sale().error).toBe(sentence);
+  expect(sale().order.payments).toMatchObject([{ id, status: 'captured' }]);
+  expect(sale().voidRefusal(id)).toBe('earlier_session');
+});
+
+it('A7 direct void refuses earlier cash', async () => {
+  const { sale, id } = await parked();
+  expect(await act(() => sale().voidTender(id))).toBe(false);
+  expect(sale().error).toBe(EARLIER_CASH_NEEDS_RECORD);
+  expect(await movements()).toEqual([]);
+});
+
+it('A8 no register option refuses earlier cash but honours the pinned tender', async () => {
+  const { sale, cancel, unmount } = await parked(null);
+  expect(await cancel()).toBe(false);
+  expect(sale().error).toBe(EARLIER_CASH_NOT_SET_UP);
+  unmount();
+  const other = mount({});
+  await other.line();
+  await act(() => other.sale().startTender('cash', { session: session(a) }));
+  const id = (await other.pay())!;
+  expect(other.sale().isEarlierCash(id)).toBe(false);
+  expect(await act(() => other.sale().voidTender(id))).toBe(true);
+});
+
+async function interrupted(closeB = false) {
+  const { id, b, orderId, sale, unmount } = await parked();
+  expect(await act(() => sale().park())).toBeNull();
+  await act(async () => {
+    expect(await actions.returnEarlierCash({ paymentId: id, takenIn: a, amountMinor: 400, reason: 'Cash given back, sale ' + orderId })).toBe('recorded');
+  });
+  unmount();
+  if (closeB) await act(() => close(b));
+  const hook = mount({ id: closeB ? await act(open) : b, earlierCash: actions });
+  await hook.resume(orderId);
+  return { ...hook, id, b };
+}
+
+it.each([['B1', false], ['B3', true]] as const)('%s restoring and cancelling again leaves just the one movement in B', async (_, closeB) => {
+  const { sale, id, b } = await interrupted(closeB);
+  expect(await act(() => sale().voidEarlierCash(id))).toBe(true);
+  expect(sale().order.payments[0].status).toBe('voided');
+  expect(await movements()).toMatchObject([{ session_id: b, amountMinor: 400 }]);
+});
+
+it('B2 complete removes returned cash and only a replacement payment reaches the order', async () => {
+  const { sale, pay, id } = await interrupted();
+  await act(() => sale().complete());
+  expect(sale().error).toBe(EARLIER_CASH_ALREADY_RETURNED);
+  expect(sale().order.payments).toMatchObject([{ id, status: 'voided' }]);
+  expect(await db.pos_orders.count().exec()).toBe(0);
+  const next = await pay();
+  await act(() => sale().complete());
+  expect(sale().stage.kind).toBe('receipt');
+  expect((await db.pos_orders.findOne().exec()).payments).toMatchObject([{ id: next }]);
+  expect(next).not.toBe(id);
+});
+
+function delayed() {
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const record = vi.fn<EarlierCash['returnEarlierCash']>(async input => { await wait; return actions.returnEarlierCash(input); });
+  return { release, record, earlierCash: { ...actions, returnEarlierCash: record } };
+}
+
+it('B4 both presses share one promise and one register request', async () => {
+  const { earlierCash, record, release } = delayed();
+  const { id, sale } = await parked(earlierCash);
+  await act(async () => {
+    const first = sale().voidEarlierCash(id), second = sale().voidEarlierCash(id);
+    release();
+    expect(second).toBe(first);
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+  });
+  expect(record).toHaveBeenCalledOnce();
+});
+
+it('B5 a failed read leaves even the payment already found untouched', async () => {
+  const read = vi.fn<EarlierCash['earlierCashReturned']>().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('disk'));
+  const { sale, line, pay, rerender } = mount({ id: a, earlierCash: { ...actions, earlierCashReturned: read } });
+  await line();
+  await pay(200); await pay(200);
+  rerender({ id: 'b', earlierCash: { ...actions, earlierCashReturned: read } });
+  await act(() => sale().complete());
+  expect(sale().error).toBe('The sale could not be saved: disk');
+  expect(sale().order.payments.map(p => p.status)).toEqual(['captured', 'captured']);
+  expect(await db.pos_orders.count().exec()).toBe(0);
+});
+
+it('B6 a move holds the sale until recording ends', async () => {
+  const { earlierCash, release } = delayed();
+  const { sale, id, line, pay, resume, orderId } = await parked(earlierCash);
+  let answer!: Promise<boolean>;
+  act(() => { answer = sale().voidEarlierCash(id); });
+  expect(sale().isEarlierCash(id)).toBe(true);
+  expect(await line()).toBe(SALE_SAVING);
+  expect(await pay()).toBeNull();
+  expect(await act(() => sale().park())).toBe(SALE_SAVING);
+  await act(() => sale().complete());
+  expect(sale().error).toBe(SALE_SAVING);
+  expect(await db.pos_orders.count().exec()).toBe(0);
+  await act(async () => { release(); expect(await answer).toBe(true); });
+  expect(await line()).toEqual({ id: expect.any(String) });
+  expect(await pay(800)).toBeTruthy();
+  expect(await act(() => sale().park())).toBeNull();
+  await resume(orderId);
+  await act(() => sale().complete());
+  expect(sale().stage.kind).toBe('receipt');
+});
+
+it('B7 unmount returns false and the restored payment is removed on complete', async () => {
+  const { earlierCash, release } = delayed();
+  const { sale, id, unmount, b, orderId } = await parked(earlierCash);
+  const saved = sale().order;
+  let answer!: Promise<boolean>;
+  act(() => { answer = sale().voidEarlierCash(id); });
+  unmount();
+  await act(async () => { release(); expect(await answer).toBe(false); });
+  await writeOrderDraft(db.pos_drafts, saved);
+  const restored = mount({ id: b, earlierCash: actions });
+  await restored.resume(orderId);
+  await act(() => restored.sale().complete());
+  expect(restored.sale().error).toBe(EARLIER_CASH_ALREADY_RETURNED);
+  expect(restored.sale().order.payments[0].status).toBe('voided');
+  expect(await db.pos_orders.count().exec()).toBe(0);
+});
+
+it('B8 unreturned earlier cash finishes with A on the payment', async () => {
+  const { sale, id } = await parked();
+  await act(() => sale().complete());
+  expect(sale().stage.kind).toBe('receipt');
+  expect((await db.pos_orders.findOne().exec()).payments).toMatchObject([{ id, sessionId: a }]);
+});
+
+it('C1 returns the net amount of a tender of 500', async () => {
+  const { sale, cancel } = await parked(actions, 500);
+  expect(sale().order.payments[0]).toMatchObject({ amountMinor: 400, tenderedMinor: 500 });
+  await cancel();
+  expect(await movements()).toMatchObject([{ amountMinor: 400 }]);
+});
+
+async function seeded(overrides: Partial<Payment>, counted = false) {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(settings)) });
+  builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: 400, currency: 'EUR' } });
+  const leg = { ...cash, id: uuidv7(), takenAt: at, sessionId: a, ...overrides };
+  builder.addPayment(leg);
+  const order = builder.getSnapshot();
+  await act(() => writeOrderDraft(db.pos_drafts, counted ? { ...order, afterClose: { sessionId: a, createdAt: at, payments: [leg], taxMinor: 0, fees: [], shipping: [] } } : order));
+  await act(() => close(a));
+  const hook = mount({ id: await act(open), earlierCash: actions });
+  await hook.resume(order.id);
+  return { ...hook, id: leg.id };
+}
+
+it('C2 gross cash of 500 returns only 400', async () => {
+  const { sale, id } = await seeded({ amountMinor: 500 });
+  expect(await act(() => sale().voidEarlierCash(id))).toBe(true);
+  expect(await movements()).toMatchObject([{ amountMinor: 400 }]);
+});
+
+it('C3 the rounded cash goes back with its rounding', async () => {
+  const { sale, line, rerender } = mount({ id: a, earlierCash: actions });
+  await line(998);
+  const id = (await act(() => sale().addTender({ ...cash, amountMinor: 1000, rounding })))!;
+  expect(sale().order.cashRoundings).toMatchObject([{ paymentId: id, minor: 2 }]);
+  await act(() => close(a));
+  rerender({ id: await act(open), earlierCash: actions });
+  expect(await act(() => sale().voidEarlierCash(id))).toBe(true);
+  expect(await movements()).toMatchObject([{ amountMinor: 1000 }]);
+  expect(sale().order.cashRoundings ?? []).toEqual([]);
+  expect(sale().order.balanceDueMinor).toBe(998);
+});
+
+it('C6 later cash rounding still comes first', async () => {
+  const { sale, line, rerender } = mount({ id: a, earlierCash: actions });
+  await line(397); await line(601);
+  const units = { [sale().order.lineItems[0].id]: 1 };
+  const id = (await act(() => sale().addTender({ ...cash, amountMinor: 397, tenderedMinor: 400, units, rounding })))!;
+  await act(() => close(a));
+  rerender({ id: await act(open), earlierCash: actions });
+  await act(() => sale().addTender({ ...cash, amountMinor: 610, rounding }));
+  expect(sale().voidRefusal(id)).toBe('later_cash_rounding');
+  expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+  expect(sale().error).toBe(VOID_LATER_CASH_FIRST);
+  expect(await movements()).toEqual([]);
+});
+
+it.each(['JPY', 'KWD'])('C7 returns minor units unchanged for %s', async currency => {
+  const { cancel } = await parked(actions, 400, currency);
+  expect(await cancel()).toBe(true);
+  expect(await movements()).toMatchObject([{ amountMinor: 400 }]);
+});
+
+it.each([['D1', { method: 'external' }], ['D2', { sessionId: undefined }]] as const)('%s manual card or unstamped cash voids directly', async (_, leg) => {
+  const { sale, id } = await seeded(leg);
+  expect(sale().isEarlierCash(id)).toBe(false);
+  expect(await act(() => sale().voidTender(id))).toBe(true);
+  expect(await movements()).toEqual([]);
+});
+
+it.each([
+  ['reopened', { reopened: true }, 'leg_locked'], ['locked', { locked: true }, 'leg_locked'],
+  ['counted', {}, 'after_close'], ['reader', { method: 'external', captureMode: 'device' }, 'not_voidable'],
+] as const)('D3 keeps the refusal for %s', async (kind, leg, refusal) => {
+  const { sale, id } = await seeded(leg, kind === 'counted');
+  expect(sale().voidRefusal(id)).toBe(refusal);
+  expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+  expect(await movements()).toEqual([]);
+});
