@@ -95,6 +95,14 @@ it('A6 requires an open session before recording', async () => {
   expect(facts).toEqual([]);
 });
 
+it('records nothing for a caller that asks with sessions switched off', async () => {
+  await open();
+  const { result } = mount({ enabled: false });
+  expect(result.current.actions.sessionsOff()).toBe(true);
+  await expect(result.current.actions.returnEarlierCash(input)).rejects.toBeInstanceOf(RegisterSessionRequiredError);
+  expect(await db.cash_movements.count().exec()).toBe(0);
+});
+
 it('A7 propagates insert failures without recording a fact', async () => {
   await open();
   const { result } = mount();
