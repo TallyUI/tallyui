@@ -8831,6 +8831,9 @@ So a host claims 17 and 7 together, in one release of its store side.
   - A payment taken in another session than the order's is named under the order's session. The store's figure is short by it on the closure
     that took it, and over by it on the closure that lists the order, so the store can ask for a manager's approval on either one.
   - Money still on a parked sale at close stays unseen by that store until the sale is finished.
+  - The store counts what it holds when the closure arrives, and the till sends orders and closures separately. A sale that arrives after
+    its closure is missing from the store's figure. A late sale that arrives before the closure is counted in it, although the till's Z
+    leaves it out. The store can ask for a manager's approval in both cases.
   - A payment an older build recorded has no session on the store, and stays without one. The store refuses the same payment id with a changed
     record (422 `wcpos_command_conflict`), so the connector then sends the older record once more, and the sale goes through.
   - After a rollback to an older app, a payment that was sent with its session and whose answer was lost is sent again without it. The store

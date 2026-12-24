@@ -349,6 +349,19 @@ describe('the register session on WooCommerce payments', () => {
     expect(await transport.send([cashSale])).toEqual(applied);
     expect(calls.slice(1)).toStrictEqual([first, { path, body: { payment: cash, revision: 'r7' } }, { path, body: { payment: oldCash, revision: 'r7' } }]);
   });
+  it('W15: each payment an older till recorded gets its own resend', async () => {
+    const { calls, recorded, transport } = store({ ledgerPayments: true, queue: {
+      'push/orders': [undefined, json(200, { document: { id: 115, total: '3.00' }, currentRevision: 'r1' })] } });
+    // The older app recorded both payments and stopped before it kept the answers.
+    expect(await transport.send([pair])).toEqual(applied);
+    const { session_id: _session, ...oldCard } = card;
+    expect(await transport.send([splitSale])).toEqual(applied);
+    expect(calls.filter(call => call.path === path).slice(2)).toStrictEqual([
+      { path, body: { payment: part, revision: 'r1' } }, { path, body: { payment: oldPart, revision: 'r1' } },
+      { path, body: { payment: card, revision: 'r2' } }, { path, body: { payment: oldCard, revision: 'r2' } },
+    ]);
+    expect(recorded).toEqual([{ id: uuid(5), revision: 'r2' }, { id: uuid(6), revision: 'r3' }]);
+  });
   it('L1: a legacy store receives the unchanged push', async () => {
     const { calls, transport } = store({ version: '1.10.20' });
     expect(await transport.send([cashSale])).toEqual(applied);
