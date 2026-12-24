@@ -104,6 +104,8 @@ describe('a sale finished by another copy', () => {
     await act(() => result.current.complete());
     expect(result.current.error).toBe('The sale could not be saved: disk gone');
     expect(result.current.order).toBe(before);
+    await act(() => result.current.complete()); // a read that works puts the entry's sentence back
+    expect(result.current.error).toBe(sentence);
     expect(result.current.enteredPayment?.sentence).toBe(sentence);
     expect((await data(id)).enteredPayment).toEqual(note);
     expect(await db.pos_orders.find().exec()).toEqual([]);
