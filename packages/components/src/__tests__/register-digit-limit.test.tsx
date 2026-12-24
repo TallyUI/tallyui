@@ -370,10 +370,14 @@ describe('a barcode behind an amount that has its decimals', () => {
     await expectRefused({ ...opening, typed, text: PLACES, action });
   });
 
-  it('P3: a currency without decimals asks for a whole amount', async () => {
-    const action = await mountOpening({ currency: 'JPY' });
-    type(opening.field, '200.5');
-    await expectRefused({ ...opening, typed: '200.5', text: WHOLE, action });
+  it.each([
+    { name: 'opening', row: opening, mount: () => mountOpening({ currency: 'JPY' }) },
+    { name: 'closing cash', row: count, mount: () => mountCount({ currency: 'JPY' }) },
+    { name: 'recount cash', row: recount, mount: async () => mountRecount({ currency: 'JPY' }) },
+  ])('P3: a currency without decimals asks for a whole amount, $name', async ({ row, mount }) => {
+    const action = await mount();
+    type(row.field, '200.5');
+    await expectRefused({ ...row, typed: '200.5', text: WHOLE, action });
   });
 
   it('P4: too large and too many decimals is too large only', async () => {
