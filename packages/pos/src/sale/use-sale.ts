@@ -1999,7 +1999,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       const current = builderNow.current.getSnapshot();
       if (current.id !== orderId || !restartLegsOf(current.payments, restart.current, canLookUp)[unknown ? 'unknown' : 'recheck'].includes(legId)) return { ...base, outcome: 'refused', failureReason: 'not_held' };
-      if (moving.current > 0) { setError(SALE_SAVING); return { ...base, collect: collect ?? null, failureReason: 'saving' }; }
+      if (unknown && failure instanceof PaymentStateUnknownError && failure.providerTaken) result.noteTenderTaken(legId);
+      if (moving.current > 0) {
+        if (unknown && (collect?.outcome === 'captured' || collect?.outcome === 'authorized')) result.noteTenderTaken(legId);
+        setError(SALE_SAVING); return { ...base, collect: collect ?? null, failureReason: 'saving' };
+      }
       const held = current.payments.find(payment => payment.id === legId)!;
       if (!collect) {
         if (!(failure instanceof PaymentStateUnknownError)) return { ...base, failureReason: failure instanceof Error ? failure.message : String(failure) };
@@ -2019,14 +2023,23 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if ((unknown || taking) && !held.paymentIntentId && typeof intent === 'string' && intent) builderNow.current.setPaymentIntent(legId, intent);
       if (taking) {
         const server = opts.restartLookup ? collect.amountMinor : undefined;
-        if (typeof server === 'number' && (!Number.isSafeInteger(server) || server <= 0)) return { ...base, collect, failureReason: 'invalid_amount' };
+        if (typeof server === 'number' && (!Number.isSafeInteger(server) || server <= 0)) {
+          if (unknown) result.noteTenderTaken(legId);
+          return { ...base, collect, failureReason: 'invalid_amount' };
+        }
         const differs = typeof server === 'number' && server !== leg.amountMinor;
-        if ((unknown || differs) && isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return { ...base, collect, failureReason: 'register_closing' }; }
+        if ((unknown || differs) && isRegisterClosing(opts.registerId)) {
+          if (unknown) result.noteTenderTaken(legId);
+          setError(REGISTER_CLOSING); return { ...base, collect, failureReason: 'register_closing' };
+        }
         if (differs) {
           try {
             recordRegisterFact({ kind: 'restart-leg-amount-changed', orderId, legId, oldAmountMinor: leg.amountMinor, serverAmountMinor: server, currency,
               legSessionId: leg.sessionId, sessionId: opts.session?.id, registerId: opts.registerId, actor: { id: opts.cashierRef, name: '' } });
-          } catch { setError(RESTART_AMOUNT_NOT_RECORDED); return { ...base, collect, outcome: 'unrecorded', failureReason: 'fact_unrecorded' }; }
+          } catch {
+            if (unknown) result.noteTenderTaken(legId);
+            setError(RESTART_AMOUNT_NOT_RECORDED); return { ...base, collect, outcome: 'unrecorded', failureReason: 'fact_unrecorded' };
+          }
           builderNow.current.setServerPaymentAmount(legId, server);
           if (!tillAmountOf.current.has(legId)) tillAmountOf.current.set(legId, leg.amountMinor);
         }
@@ -2082,6 +2095,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return false;
       return builderNow.current.barPaymentCapture(paymentId);
     },
+    noteTenderTaken(paymentId: string): boolean {
+      return stageNow.current.kind !== 'receipt' && builderNow.current.noteProviderTaken(paymentId);
+    },
     /** ADR-094 item 8: the read-only parts used to check a void. */
     cashRoundingParts() {
       return Object.freeze(builderNow.current.getCashRoundingParts().map(({ paymentId, kind, minor }) => Object.freeze({ paymentId, kind, minor })));
@@ -2119,7 +2135,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const builder = builderNow.current, snapshot = builder.getSnapshot(), leg = snapshot.payments.find(p => p.id === paymentId);
       if (!leg || (leg.status !== 'pending' && leg.status !== 'authorized') || leg.captureMode !== 'server'
         || (leg.status === 'pending' && !leg.paymentIntentId?.trim()) || leg.locked || leg.reopened || countedLeg(leg)
-        || hasUnresolvedPartial(leg) || releaseKindOf(paymentId) !== undefined
+        || leg.providerTaken || hasUnresolvedPartial(leg) || releaseKindOf(paymentId) !== undefined
         || collecting.current > 0 || settling.current.has(paymentId)) return PAYMENT_NOT_RELEASABLE;
       const reason = input.reason.trim().slice(0, 500).replace(/[\uD800-\uDBFF]$/, '');
       if (!reason) return RELEASE_NEEDS_REASON;

@@ -1,7 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { createRxDatabase, type RxCollection } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { createPaymentDriverRegistry, createSimulatedDriver, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER, type CollectResult, type Payment, type PaymentDriver } from '@tallyui/pos';
+import { createPaymentDriverRegistry, createServerTerminalDriver, createSimulatedDriver, orderDraftSchema, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER, type CollectResult, type Payment, type PaymentDriver } from '@tallyui/pos';
 import { Cart } from '../sale/cart';
 import { claimTake, releaseTake } from '../sale/take-in-flight';
 import { Tender } from '../sale/tender';
@@ -10,13 +13,15 @@ import { blue, SaleHarness, sale, traits } from './sale-harness';
 
 const method: PaymentMethodDescriptor = { ...paymentMethodOf('external'), id: 'card', capture: { mode: 'server', provider: SIMULATED_PROVIDER, hardware: null } };
 const checkFirst = "This till can't cancel this card payment. Check it before you do anything else.";
+const taken = "The card provider says this payment went through, so it can't be released on this till. Park the sale and sort the payment out with the card provider first.";
+const missing = "This payment method isn't set up on this till right now, so the till can't check or cancel this payment. Turn the method on again, or park the sale.";
 const noDriver = "This till can't check or cancel this card payment. Look it up with the card provider before you take any money again.";
 const checked = "This till checked this card payment and got no final answer, and it can't cancel it. Look it up with the card provider before you take any money again.";
 const answer = (outcome: CollectResult['outcome']): CollectResult => ({ outcome, amountMinor: 400, providerRefs: {}, receipt: {}, transport: 'bluetooth' });
 const press = async (button: HTMLElement) => { await act(async () => { fireEvent.click(button); }); };
 afterEach(cleanup);
 
-function show(mode: 'missing' | 'empty' | 'neither' | 'settle' | 'void' = 'empty', status: 'pending' | 'authorized' = 'pending', intent = true, manager = true) {
+function show(mode: 'missing' | 'empty' | 'neither' | 'settle' | 'void' = 'empty', status: 'pending' | 'authorized' = 'pending', intent = true, manager = true, drafts?: RxCollection) {
   const settle = vi.fn<NonNullable<PaymentDriver['settle']>>().mockRejectedValue(new Error('offline'));
   const driver: PaymentDriver = { ...createSimulatedDriver(), captureModes: ['server'], settle };
   if (mode === 'neither') delete driver.settle;
@@ -25,8 +30,9 @@ function show(mode: 'missing' | 'empty' | 'neither' | 'settle' | 'void' = 'empty
   const drivers = mode === 'missing' ? undefined : createPaymentDriverRegistry();
   if (mode !== 'empty') drivers?.register(driver);
   const props = { methods: [method], drivers, approveRelease: manager ? vi.fn(async () => null) : undefined };
-  const tree = (patch: Partial<typeof sale> = {}, host?: string) => <SaleHarness capabilities={{ orderCreate: 17 }}>{(current) =>
-    host === 'cart' ? <Cart sale={current} tenderLedger={props} /> : host === 'tender' ? <Tender sale={current} {...props} />
+  const tree = (patch: Partial<typeof sale> = {}, host?: string) => <SaleHarness capabilities={{ orderCreate: 17 }} drafts={drafts}>{(current) =>
+    host === 'off' ? null : host === 'both' ? <><TenderLedger sale={current} {...props} /><TenderLedger sale={current} {...props} /></>
+      : host === 'cart' ? <Cart sale={current} tenderLedger={props} /> : host === 'tender' ? <Tender sale={current} {...props} />
       : <TenderLedger sale={{ ...current, ...patch }} {...props} />}</SaleHarness>;
   const view = render(tree());
   act(() => sale.add(blue, traits));
@@ -47,7 +53,7 @@ function show(mode: 'missing' | 'empty' | 'neither' | 'settle' | 'void' = 'empty
     expect(query('uncheckable')).toBeNull();
     expect(query('release-needs-manager')).toBeNull();
   };
-  return { id, get, query, settle, unchanged, add, change: (patch: Partial<typeof sale>, host?: string) => view.rerender(tree(patch, host)) };
+  return { id, get, query, settle, unchanged, add, props, change: (patch: Partial<typeof sale>, host?: string) => view.rerender(tree(patch, host)) };
 }
 
 it('A1 receipt has no buttons or new warning', () => {
@@ -169,13 +175,108 @@ it.each(['saving', 'register_closing', 'settle_unsupported'])('A11 %s does not c
   expect(query('manager-release')).toBeNull();
 });
 
-it('A12 capture_barred says already taken and offers only check and cancel', async () => {
+it('A12 L1 L2 L6 capture_barred survives a failed check until cancellation', async () => {
   const { id, get, query, settle } = show('settle');
   act(() => { expect(sale.barTenderCapture(id)).toBe(true); });
-  settle.mockResolvedValue(answer('captured'));
+  settle.mockResolvedValueOnce(answer('captured'));
   await press(get('check'));
-  expect(get('uncheckable').textContent).toBe("This card payment was already taken, so it can't be cancelled here. Ask a manager.");
+  expect(sale.order.payments[0].providerTaken).toBe(true);
+  expect(get('uncheckable').textContent).toBe(taken);
   expect(query('manager-release')).toBeNull();
+  expect(get('check')).toBeTruthy();
+  expect(get('held-void')).toBeTruthy();
+  await press(get('check'));
+  expect(get('uncheckable').textContent).toBe(taken);
+  expect(query('manager-release')).toBeNull();
+  settle.mockResolvedValueOnce(answer('cancelled'));
+  await press(get('check'));
+  expect(get('status').textContent).toBe('Cancelled');
+  expect(query('manager-release')).toBeNull();
+});
+
+it('L3 L5 remounted and simultaneous ledgers remember the answer even after driver removal', async () => {
+  const { id, get, query, settle, props, change } = show('settle');
+  act(() => { expect(sale.barTenderCapture(id)).toBe(true); });
+  settle.mockResolvedValueOnce(answer('authorized'));
+  await press(get('check'));
+  expect(sale.order.payments[0].providerTaken).toBe(true);
+  change({}, 'off');
+  expect(query('uncheckable')).toBeNull();
+  change({}, 'both');
+  expect(screen.getAllByTestId(`tender-leg-${id}-uncheckable`).map(node => node.textContent)).toEqual([taken, taken]);
+  expect(query('manager-release')).toBeNull();
+  props.drivers = createPaymentDriverRegistry();
+  change({});
+  expect(get('uncheckable').textContent).toBe(taken);
+  expect(query('manager-release')).toBeNull();
+  expect(query('check')).toBeNull();
+});
+
+it('L4 park and resume keeps the provider warning', async () => {
+  const db = await createRxDatabase({ name: 'ledger' + Math.random().toString(36).slice(2), storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+  try {
+    await db.addCollections({ drafts: { schema: orderDraftSchema } });
+    const { id, get, query, settle } = show('settle', 'pending', true, true, db.drafts);
+    const orderId = sale.order.id;
+    act(() => { expect(sale.barTenderCapture(id)).toBe(true); });
+    settle.mockResolvedValueOnce(answer('captured'));
+    await press(get('check'));
+    act(() => sale.cancelTender());
+    await act(async () => { expect(await sale.park()).toBeNull(); });
+    await act(async () => { expect(await sale.resume(orderId)).toBeNull(); });
+    act(() => sale.startTender('cash'));
+    expect(sale.order.payments[0].providerTaken).toBe(true);
+    expect(get('uncheckable').textContent).toBe(taken);
+    expect(query('manager-release')).toBeNull();
+  } finally { cleanup(); await db.remove(); }
+});
+
+it('L7 real server driver without void reports a barred authorization', async () => {
+  const { id, props, get, query } = show('empty');
+  const driver = createServerTerminalDriver({ provider: SIMULATED_PROVIDER, client: { collect: vi.fn(), cancel: vi.fn(),
+    status: async () => ({ ok: true, paymentIntentId: 'pi_' + id, state: 'authorized' }) } });
+  act(() => { props.drivers!.register({ ...driver, void: undefined }); expect(sale.barTenderCapture(id)).toBe(true); });
+  await press(get('check'));
+  expect(sale.order.payments[0].providerTaken).toBe(true);
+  expect(get('uncheckable').textContent).toBe(taken);
+  expect(query('manager-release')).toBeNull();
+});
+
+it('L8 L10 L11 a missing method differs from a method without a matching driver', () => {
+  const { props, change, get, query } = show('settle');
+  props.methods = [];
+  change({});
+  expect(get('uncheckable').textContent).toBe(missing);
+  expect(query('manager-release')).toBeNull();
+  expect(query('check')).toBeNull();
+  props.methods = [method];
+  change({});
+  expect(get('uncheckable').textContent).toBe(checkFirst);
+  expect(get('check')).toBeTruthy();
+  expect(query('manager-release')).toBeNull();
+  props.methods = [{ ...method, capture: { ...method.capture, provider: 'other' } }];
+  change({});
+  expect(get('uncheckable').textContent).toBe(noDriver);
+  expect(get('manager-release')).toBeTruthy();
+});
+
+it.each(['pending', 'authorized'] as const)('L9 L12 missing method still offers release for %s', status => {
+  const { props, change, get, query } = show(status === 'pending' ? 'empty' : 'settle', status);
+  props.methods = [];
+  change({});
+  expect(get('uncheckable').textContent).toBe(status === 'pending' ? noDriver : "The card provider may be holding money for this payment. This till can't take it or cancel it. Look it up with the card provider before you take any money again.");
+  expect(query('check')).toBeNull();
+  expect(get('manager-release')).toBeTruthy();
+});
+
+it('L13 a driver with void keeps the same warning and buttons', () => {
+  const { id, unchanged, get } = show('void');
+  const row = () => screen.getByTestId('tender-leg-' + id).innerHTML;
+  const before = row();
+  act(() => { expect(sale.noteTenderTaken(id)).toBe(true); });
+  expect(sale.order.payments[0].providerTaken).toBe(true);
+  expect(row()).toBe(before);
+  unchanged();
   expect(get('check')).toBeTruthy();
   expect(get('held-void')).toBeTruthy();
 });

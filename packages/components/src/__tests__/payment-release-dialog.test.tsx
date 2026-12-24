@@ -61,6 +61,35 @@ async function open(row = 'A8', reference = 'pi_1', journal = true) {
     change: (patch?: Partial<typeof sale>) => view.rerender(tree(patch)) };
 }
 
+it.each([{}, { approvedBy: undefined }, { approvedBy: 7 }, { approvedBy: '  ' }])('D1 malformed approval %j leaves confirm and cancel usable', async answer => {
+  const { approveRelease, release, beforeVoid } = await open();
+  approveRelease.mockResolvedValueOnce(answer as typeof manager);
+  await confirm();
+  error('A manager did not approve this. The payment was not released.');
+  expect(release).not.toHaveBeenCalled();
+  expect(beforeVoid).not.toHaveBeenCalled();
+  expect(sale.order.payments[0].status).toBe('pending');
+  await press(dialog + '-cancel');
+  expect(screen.queryByTestId(dialog)).toBeNull();
+});
+
+it.each([7, '  '])('D2 ignores manager name %j and shows the approving id', async approvedByName => {
+  const { approveRelease, release, leg, prefix } = await open();
+  approveRelease.mockResolvedValueOnce({ approvedBy: 'm1', approvedByName } as typeof manager);
+  await confirm();
+  expect(release.mock.calls).toStrictEqual([[leg.id, { approvedBy: 'm1', reason: 'No charge', check: 'not_possible' }]]);
+  expect(screen.getByTestId(prefix + 'released').textContent).toContain('Released by m1 at');
+});
+
+it('D1 a throw after approval leaves the dialog ready to retry', async () => {
+  const { release } = await open();
+  release.mockImplementationOnce(() => { throw new Error('sale'); });
+  await confirm();
+  error();
+  await confirm();
+  expect(sale.order.payments[0].status).toBe('voided');
+});
+
 it('D2 blank or empty reason disables confirm', async () => {
   const { approveRelease } = await open();
   for (const reason of ['', '   ']) {

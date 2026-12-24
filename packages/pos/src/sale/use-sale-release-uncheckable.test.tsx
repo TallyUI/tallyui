@@ -11,6 +11,8 @@ import { createPaymentDriverRegistry, type PaymentDriver } from '../payment-driv
 import { finalizeOrder, posOrderCollection, uuidv7, type PosOrder } from '../pos-order';
 import { toOrderCreateEnvelope } from '../pos-order/command';
 import { refundDueOf, terminalRefundOwedMinor } from '../pos-order/refund-due';
+import { buildReceiptDataFromPosOrder } from '../receipt/reprint';
+import { renderReceiptHtml } from '../receipt-template/render-receipt';
 import { closingByRegister } from '../register/closing';
 import { buildXReportDocument, createClosureContext } from '../register/closure-document';
 import { registerFactsLogger } from '../register/facts';
@@ -99,6 +101,73 @@ async function finish(sale: Sale, amountMinor = 1000): Promise<PosOrder> {
   expect(sale.current.stage.kind).toBe('receipt');
   return (await db.pos_orders.findOne().exec()).toMutableJSON();
 }
+
+it.each(['not_settled', 'not_possible'] as const)('R1 R2: a mark prevents %s release before the reason is read', async check => {
+  const leg = card(), other = card(), { result } = await resume(cart([leg, other]));
+  act(() => { expect(result.current.noteTenderTaken(leg.id)).toBe(true); });
+  const before = result.current.order;
+  expect(before.payments[0].providerTaken).toBe(true);
+  for (const reason of ['', approval.reason]) {
+    expect(result.current.releaseUncheckableLeg(leg.id, { ...approval, check, reason })).toBe(PAYMENT_NOT_RELEASABLE);
+    expect(result.current.order).toBe(before);
+    expect(entries).toEqual([]);
+  }
+  release(result, other.id, { ...approval, check });
+  expect(entries).toHaveLength(1);
+});
+
+it.each(['pending', 'authorized'] as const)('G1: the release fact records %s', async status => {
+  const leg = card({ status }), { result } = await resume(cart([leg]));
+  release(result, leg.id);
+  expect(entries.map(entry => entry.data?.context)).toMatchObject([{ type: 'register.payment-released', legStatus: status }]);
+});
+
+it.each(['moving', 'saving'])('T15: the sale remembers money taken while %s', async state => {
+  const leg = card(), { result } = await resume(cart([leg]));
+  await act(async () => {
+    const saving = state === 'moving' ? result.current.park() : result.current.discardAndPayBack();
+    expect(result.current.barTenderCapture(leg.id)).toBe(false);
+    expect(result.current.noteTenderTaken(leg.id)).toBe(true);
+    await saving;
+  });
+  expect(result.current.order.payments[0]).toMatchObject({ id: leg.id, providerTaken: true });
+  const { order, error } = result.current;
+  expect(result.current.noteTenderTaken('missing')).toBe(false);
+  expect(result.current.order).toBe(order);
+  expect(result.current.error).toBe(error);
+});
+
+it('K1 K3 T15: the mark survives parking without changing totals, order, receipt or payload', async () => {
+  const leg = card({ amountMinor: 1000 }), order = cart([leg]), { result } = await resume(order);
+  const ids = [uuidv7(), uuidv7(), uuidv7()];
+  const completed = (sale: Order) => {
+    let i = 0;
+    const stored = finalizeOrder(sale, { capabilities, newId: () => ids[i++], now: new Date(at) });
+    const payload = toOrderCreateEnvelope(stored, 'till', 1, { maxVersion: 17 }).payload;
+    return { stored, payload, printed: renderReceiptHtml(buildReceiptDataFromPosOrder(stored, { storeName: 'Shop' })) };
+  };
+  const parked = async () => {
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    const { total, data } = (await db.drafts.findOne(order.id).exec()).toJSON();
+    await act(async () => { expect(await result.current.resume(order.id)).toBeNull(); });
+    const { paidMinor, balanceDueMinor, totalMinor, taxMinor } = JSON.parse(data);
+    return { total, paidMinor, balanceDueMinor, totalMinor, taxMinor, due: result.current.order.balanceDueMinor };
+  };
+  const totals = await parked();
+  act(() => { expect(result.current.noteTenderTaken(leg.id)).toBe(true); });
+  expect(await parked()).toEqual(totals);
+  expect(result.current.order.payments[0].providerTaken).toBe(true);
+  act(() => { expect(result.current.setTenderStatus(leg.id, 'captured')).toBe(true); });
+  const paid = result.current.order, marked = { ...paid, payments: [{ ...paid.payments[0], providerTaken: true as const }] };
+  const output = completed(marked);
+  expect(output).toStrictEqual(completed(paid));
+  expect(JSON.stringify(output)).not.toContain('providerTaken');
+  await act(() => result.current.complete());
+  expect(result.current.stage.kind).toBe('receipt');
+  expect(result.current.noteTenderTaken(leg.id)).toBe(false);
+  expect(result.current.order).toBe(paid);
+  expect((await db.pos_orders.findOne().exec()).toJSON().payments[0]).not.toHaveProperty('providerTaken');
+});
 
 it('B1 B2: moving, saving and receipt precede eligibility, but an empty approver throws first', async () => {
   const leg = card(), order = cart([leg]), { result } = await resume(order);

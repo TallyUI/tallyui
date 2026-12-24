@@ -129,10 +129,11 @@ it('R5: a larger capture blocks completion of a mixed tender sale', async () => 
   await act(() => result.current.complete()); expect(result.current.error).toBe(SERVER_AMOUNT_OVER);
 });
 
-it('R6: keeps the intent but not a zero capture', async () => {
+it('T11 R6: keeps the intent but not a zero capture', async () => {
   settle.mockResolvedValue(answer('captured', 0));
   const { reply, leg } = await restored();
   expect(await reply()).toMatchObject({ outcome: 'held', failureReason: 'invalid_amount' });
+  expect(leg().providerTaken).toBe(true);
   expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' });
   expect(facts()).toEqual([]);
 });
@@ -313,6 +314,13 @@ it('R25: a legacy captured server leg still gets the pre-update completion refus
   await act(() => result.current.complete()); expect(result.current.error).toBe(SERVER_LEG_BEFORE_UPDATE);
 });
 
+it('T12: an unknown lookup with money taken marks the held leg', async () => {
+  settle.mockRejectedValueOnce(new PaymentStateUnknownError('pi_9', true, false, true));
+  const { leg, reply } = await restored();
+  expect(await reply()).toMatchObject({ outcome: 'held', failureReason: PAYMENT_STATE_UNKNOWN });
+  expect(leg()).toMatchObject({ status: 'pending', providerTaken: true, paymentIntentId: 'pi_9' });
+});
+
 it('R26: an automatic lookup keeps a cancel-uncertain card pending and barred from capture', async () => {
   settle.mockRejectedValueOnce(new PaymentStateUnknownError('pi_9', true));
   const { leg, reply } = await restored();
@@ -352,11 +360,12 @@ it('R29: a captured UUID leg without an intent completes without the lookup opti
   expect(result.current.error).toBeNull(); expect(result.current.stage.kind).toBe('receipt');
 });
 
-it.each([['R30', 'Check payment'], ['R32', 'park and resume']] as const)('%s: %s applies the server amount after the fact sink recovers', async (_row, retry) => {
+it.each([['R30', 'Check payment'], ['R32', 'park and resume']] as const)('T11 T13 %s: %s applies the server amount after the fact sink recovers', async (_row, retry) => {
   settle.mockResolvedValue(answer('captured', 800));
   registerFactsLogger.addSink({ id: 'restart-lookup', levels: ['warn'], write: () => { throw new Error('sink down'); } });
   const { id, orderId, result, leg, reply, check } = await restored();
   expect(await reply()).toMatchObject({ outcome: 'unrecorded', failureReason: 'fact_unrecorded' });
+  expect(leg().providerTaken).toBe(true);
   expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' });
   expect(result.current.restartLegs.unknown).toEqual([id]);
   registerFactsLogger.removeSink('restart-lookup');
@@ -367,20 +376,23 @@ it.each([['R30', 'Check payment'], ['R32', 'park and resume']] as const)('%s: %s
     await act(async () => { expect(await result.current.resume(orderId)).toBeNull(); });
   }
   expect(leg()).toMatchObject({ status: 'captured', amountMinor: 800, paymentIntentId: 'pi_9' });
+  expect(leg()).not.toHaveProperty('providerTaken');
   expect(leg().partial).toBeUndefined(); expect(result.current.order.balanceDueMinor).toBe(200);
   expect(facts()).toMatchObject([{ type: changed, legId: id, oldAmountMinor: 1000, serverAmountMinor: 800 }]);
 });
 
-it('R31: Check payment applies the server amount once register closing ends', async () => {
+it('T11 T13 R31: Check payment applies the server amount once register closing ends', async () => {
   const finish = delayReply(800), { id, result, leg, reply, check } = await restored();
   closingByRegister.set(registerId, Promise.resolve() as never);
   await act(async () => { finish(); expect(await reply()).toMatchObject({ outcome: 'held', failureReason: 'register_closing' }); });
+  expect(leg().providerTaken).toBe(true);
   expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' });
   expect(result.current.restartLegs.unknown).toEqual([id]); expect(facts()).toEqual([]);
   closingByRegister.delete(registerId);
   settle.mockResolvedValue(answer('captured', 800));
   expect(await check()).toMatchObject({ outcome: 'captured' });
   expect(leg()).toMatchObject({ status: 'captured', amountMinor: 800, paymentIntentId: 'pi_9' });
+  expect(leg()).not.toHaveProperty('providerTaken');
   expect(leg().partial).toBeUndefined(); expect(result.current.order.balanceDueMinor).toBe(200);
   expect(facts()).toMatchObject([{ type: changed, legId: id, oldAmountMinor: 1000, serverAmountMinor: 800 }]);
 });

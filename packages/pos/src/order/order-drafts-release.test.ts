@@ -32,6 +32,45 @@ it.each<Partial<Payment>>([{ locked: true }, { status: 'failed' }, { status: 'ca
 });
 
 const voided = { ...card, status: 'voided' as const };
+it.each(['pending', 'authorized', 'captured', 'failed', undefined] as const)('G2: drops a release on status %s', status => {
+  const saved = draft({ ...card, status, release }).getSnapshot();
+  const restored = restoreOrderDraft(JSON.parse(JSON.stringify(saved)), options).getSnapshot().payments[0];
+  expect(restored.id).toBe(card.id);
+  expect(restored).not.toHaveProperty('release');
+});
+
+it.each([{ status: 'authorized' }, { status: 'captured' }, { status: 'failed' }, { status: 'voided' }, { status: undefined },
+  { captureMode: 'device' }, { providerTaken: 'true' }, { providerTaken: 1 }, { providerTaken: false }])('K2: drops an invalid mark %j', patch => {
+  const builder = draft(card);
+  expect(builder.noteProviderTaken(card.id)).toBe(true);
+  const saved = builder.getSnapshot();
+  expect(saved.payments[0].providerTaken).toBe(true);
+  const restored = restoreOrderDraft(JSON.parse(JSON.stringify({ ...saved, payments: [{ ...saved.payments[0], ...patch }] })), options);
+  expect(restored.getSnapshot().payments[0]).not.toHaveProperty('providerTaken');
+});
+
+it.each(['captured', 'authorized', 'failed', 'voided', 'release', 'refunded', 'partial void'] as const)('T16: %s drops the mark', change => {
+  const builder = draft(card);
+  expect(builder.noteProviderTaken(card.id)).toBe(true);
+  const marked = builder.getSnapshot();
+  expect(marked.payments[0].providerTaken).toBe(true);
+  expect(builder.noteProviderTaken(card.id)).toBe(true);
+  expect(builder.getSnapshot()).toBe(marked);
+  if (change === 'release') expect(builder.releasePayment(card.id, release)).toBe(true);
+  else if (change === 'refunded' || change === 'partial void') {
+    expect(builder.setPaymentPartial(card.id, { chargedMinor: 300, status: 'captured', providerRefs: {} })).toBe(true);
+    expect(builder.resolvePaymentPartial(card.id, change === 'refunded' ? change : 'voided', '7', release.at)).toBe(true);
+  } else expect(builder.setPaymentStatus(card.id, change)).toBe(true);
+  expect(builder.noteProviderTaken(card.id)).toBe(false);
+  expect(builder.getSnapshot().payments[0]).not.toHaveProperty('providerTaken');
+});
+
+it.each([{ locked: true }, { captureMode: 'device' }] as const)('T14 T15: refuses %j without changing the order', patch => {
+  const builder = draft({ ...card, ...patch }), before = builder.getSnapshot();
+  expect(builder.noteProviderTaken(card.id)).toBe(false);
+  expect(builder.getSnapshot()).toBe(before);
+});
+
 it('C4: settle-only restore keeps the release in full', () => {
   const saved = draft({ ...voided, release }).getSnapshot();
   expect(restoreSettleOnly(saved, 'EUR', options.taxContext)?.getSnapshot().payments).toEqual(saved.payments);

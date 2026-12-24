@@ -240,6 +240,7 @@ describe('useSale resume draft ownership', () => {
       ['setTenderStatus', sale => sale.setTenderStatus(card, 'captured'), false, paid],
       ['setTenderIntent', sale => sale.setTenderIntent(card, 'pi_1'), false, paid],
       ['barTenderCapture', sale => sale.barTenderCapture(card), false, paid],
+      ['noteTenderTaken', sale => sale.noteTenderTaken('missing'), false, paid],
       ['voidTender', sale => sale.voidTender(cash), false, paid],
       ['releaseUncheckedLeg', sale => sale.releaseUncheckedLeg(card, { noChargeFound: true }), false, paid],
       ['cancelReopenedHold', sale => sale.cancelReopenedHold({ legId: card, driver }), { outcome: 'refused', error: SALE_SAVING }, paid],
@@ -263,7 +264,7 @@ describe('useSale resume draft ownership', () => {
         let value: unknown;
         await act(async () => { value = await call(result.current); });
         expect(value, name).toEqual(refusal);
-        if (refusal === undefined || refusal === null || (refusal === false && !['markPartialTender', 'setTenderIntent', 'barTenderCapture'].includes(name))) {
+        if (refusal === undefined || refusal === null || (refusal === false && !['markPartialTender', 'setTenderIntent', 'barTenderCapture', 'noteTenderTaken'].includes(name))) {
           expect(result.current.error, name).toBe(SALE_SAVING);
         }
         expect(result.current.order, name).toBe(held);

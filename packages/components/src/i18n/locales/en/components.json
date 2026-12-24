@@ -1133,6 +1133,8 @@
 	"pos_checkout.partial_refunded_button": "I've refunded it",
 	"pos_checkout.partial_void_failed": "The reader couldn't void it: {reason}",
 	"pos_checkout.held_void_already_taken": "This card payment was already taken, so it can't be cancelled here. Ask a manager.",
+	"pos_checkout.release_taken": "The card provider says this payment went through, so it can't be released on this till. Park the sale and sort the payment out with the card provider first.",
+	"pos_checkout.release_unknown_method": "This payment method isn't set up on this till right now, so the till can't check or cancel this payment. Turn the method on again, or park the sale.",
 	"pos_checkout.release_no_driver": "This till can't check or cancel this card payment. Look it up with the card provider before you take any money again.",
 	"pos_checkout.release_check_first": "This till can't cancel this card payment. Check it before you do anything else.",
 	"pos_checkout.release_checked": "This till checked this card payment and got no final answer, and it can't cancel it. Look it up with the card provider before you take any money again.",

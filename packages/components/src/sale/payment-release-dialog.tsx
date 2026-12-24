@@ -54,25 +54,28 @@ export function PaymentReleaseDialog({ sale, leg, amount, check, disabled, appro
         status: leg.status === 'authorized' ? 'authorized' : 'pending', reason: found });
     } catch (error) { return fail(errorText(t, error)); }
     if (attempt.current !== mine) return;
-    if (!manager?.approvedBy.trim()) return fail(t('pos_checkout.release_not_approved'));
-    if (!claimVoid(orderId, legId)) return fail(t('pos_checkout.release_not_done'));
+    let claimed = false;
     try {
+      if (typeof manager?.approvedBy !== 'string' || !manager.approvedBy.trim()) return fail(t('pos_checkout.release_not_approved'));
+      const { approvedBy, approvedByName } = manager;
+      claimed = claimVoid(orderId, legId);
+      if (!claimed) return fail(t('pos_checkout.release_not_done'));
       if (beforeVoid) {
-        try {
-          if (await beforeVoid(leg) === false) return fail(t('pos_checkout.release_not_done'));
-        } catch { return fail(t('pos_checkout.release_not_done')); }
+        if (await beforeVoid(leg) === false) return fail(t('pos_checkout.release_not_done'));
         if (attempt.current !== mine) {
           try { afterVoid?.(leg, false); } catch { /* the host reports its own error */ }
           return;
         }
       }
-      const refusal = sale.releaseUncheckableLeg(legId, { ...manager, reason: found, check });
+      const refusal = sale.releaseUncheckableLeg(legId, { approvedBy, reason: found, check,
+        ...(typeof approvedByName === 'string' && approvedByName.trim() ? { approvedByName } : {}) });
       if (beforeVoid) {
         try { afterVoid?.(leg, refusal === null); } catch { /* the host reports its own error */ }
       }
       if (refusal !== null) return fail(saleErrorText(t, refusal));
       close();
-    } finally { releaseVoid(orderId, legId); }
+    } catch { fail(t('pos_checkout.release_not_done')); }
+    finally { if (claimed) releaseVoid(orderId, legId); }
   };
 
   return <>

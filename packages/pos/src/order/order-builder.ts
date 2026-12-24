@@ -264,6 +264,7 @@ export interface OrderBuilder {
   setPaymentIntent(paymentId: string, paymentIntentId: string): boolean;
   /** Bar a pending server leg (or a reopened captured one with an intent) from being recorded captured after an uncertain or confirmed cancel; permanent for a live leg, lifted only by liftPaymentCaptureBar (#1905). */
   barPaymentCapture(paymentId: string): boolean;
+  noteProviderTaken(paymentId: string): boolean;
   /** #1905: lift the bar from a reopened, captured server leg with an intent once its provider says the hold is already taken. False (nothing changes) for any other leg; a live leg's bar stays permanent. */
   liftPaymentCaptureBar(paymentId: string): boolean;
   setPaymentPartial(id: string, partial: NonNullable<Payment['partial']>): boolean;
@@ -666,7 +667,8 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     const paymentId = payment.id;
     const stamp = status === 'captured' && takenAt !== undefined
       ? { takenAt, ...(sessionId !== undefined && payment.sessionId === undefined ? { sessionId } : {}) } : {};
-    payments = payments.map((p) => p.id === paymentId ? { ...p, status, ...stamp, ...(release && { release }) } : p);
+    const { providerTaken: _taken, ...ended } = payment;
+    payments = payments.map((p) => p.id === paymentId ? { ...ended, status, ...stamp, ...(release && { release }) } : p);
     if (countsTowardPaid(payment) && !countsTowardPaid({ status })) {
       const order = buildOrder();
       const goodsMinor = order.totalMinor - (order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0);
@@ -1030,7 +1032,8 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       const payment = payments.find((p) => p.id === id);
       if (!payment || payment.status !== 'pending' || payment.locked || !hasUnresolvedPartial(payment)) return false;
       const partial = { ...payment.partial!, resolution, resolvedBy, resolvedAt };
-      payments = payments.map((p) => p.id === id ? { ...p, partial, status: resolution === 'voided' ? 'voided' : 'failed' } : p);
+      const { providerTaken: _taken, ...ended } = payment;
+      payments = payments.map((p) => p.id === id ? { ...ended, partial, status: resolution === 'voided' ? 'voided' : 'failed' } : p);
       emit();
       return true;
     },
@@ -1062,6 +1065,15 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
         || typeof paymentIntentId !== 'string' || paymentIntentId.length < 1 || paymentIntentId.length > 255 || paymentIntentId.includes('\u0000')) return false;
       if (payment.paymentIntentId !== undefined) return payment.paymentIntentId === paymentIntentId;
       payments = payments.map((leg) => leg.id === paymentId ? { ...leg, paymentIntentId } : leg);
+      emit();
+      return true;
+    },
+
+    noteProviderTaken(paymentId) {
+      const payment = payments.find((leg) => leg.id === paymentId);
+      if (!payment || payment.locked || payment.captureMode !== 'server' || payment.status !== 'pending') return false;
+      if (payment.providerTaken) return true;
+      payments = payments.map((leg) => leg.id === paymentId ? { ...leg, providerTaken: true } : leg);
       emit();
       return true;
     },

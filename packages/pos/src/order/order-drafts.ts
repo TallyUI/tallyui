@@ -364,6 +364,7 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
       ...(captureMode !== undefined ? { captureMode } : {}),
       ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 && !payment.paymentIntentId.includes('\u0000') ? { paymentIntentId: payment.paymentIntentId } : {}),
       ...(payment.captureBarred === true ? { captureBarred: true } : {}),
+      ...(payment.status === 'pending' && captureMode === 'server' && payment.providerTaken === true ? { providerTaken: true } : {}),
       ...(payment.units !== undefined ? { units: payment.units } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       ...(typeof payment.sessionId === 'string' ? { sessionId: payment.sessionId } : {}),

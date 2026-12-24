@@ -1,6 +1,7 @@
 import { paymentMethodOf, type ServerTerminalAnswer, type ServerTerminalClient } from '@tallyui/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { collectTerminalLeg } from './collect-terminal-leg';
+import { collectTerminalLeg, settleTerminalLeg } from './collect-terminal-leg';
+import { createOrderBuilder } from '../order/order-builder';
 import { PAYMENT_STATE_UNKNOWN, PaymentStateUnknownError } from './payment-state-unknown';
 import { createPaymentDriverRegistry, driverForMethod } from './registry';
 import { createServerTerminalDriver } from './server-terminal-driver';
@@ -701,6 +702,38 @@ describe('createServerTerminalDriver', () => {
     expect(driverForMethod(registry, method)).toBe(driver);
     expect(driverForMethod(registry, { ...method, capture: { ...method.capture, mode: 'device' } })).toBeUndefined();
   });
+
+  it.each(['barred settle', 'barred collect', 'after cancel', 'pending', 'cancel during decline'] as const)(
+    'T7 T8 T9: %s reports provider money only for a captured mapping', async scenario => {
+      const builder = createOrderBuilder({ currency: 'AUD', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+      const leg = { id: input.legId, method: 'external', captureMode: 'server', status: 'pending', amountMinor: 1250,
+        paymentIntentId: 'pi_1', captureBarred: true } as const;
+      const sale = { addTender: () => builder.addPayment(leg), tenderAmount: () => 1250, setTenderStatus: vi.fn(), voidTender: vi.fn(),
+        markPartialTender: vi.fn(), noteTenderTaken: builder.noteProviderTaken };
+      const collect = scenario === 'barred collect' || scenario === 'after cancel';
+      const taken = collect || scenario === 'barred settle';
+      const spy = vi.spyOn(driver, collect ? 'collect' : 'settle');
+      if (collect) {
+        reply('cancel', cancelled);
+        if (scenario === 'barred collect') {
+          expect(await driver.void!(voidInput)).toEqual({ ok: true });
+          client.collect.mockResolvedValueOnce(authorized);
+        } else {
+          client.collect.mockResolvedValueOnce({ ...invalidPayload, paymentIntentId: 'pi_1' });
+          reply('status', authorized);
+        }
+      } else {
+        sale.addTender();
+        if (scenario === 'cancel during decline') {
+          reply('cancel', busy);
+          client.status.mockImplementationOnce(async () => { await driver.void!(voidInput); return declined; });
+        } else reply('status', taken ? authorized : pending);
+      }
+      const result = await (collect ? collectTerminalLeg({ ...input, driver, sale }) : settleTerminalLeg({ ...input, leg, driver, sale }));
+      expect(result).toMatchObject({ outcome: 'held', failureReason: PAYMENT_STATE_UNKNOWN });
+      await expect(spy.mock.results[0].value).rejects.toMatchObject({ code: PAYMENT_STATE_UNKNOWN, providerTaken: taken });
+      expect(builder.getSnapshot().payments[0].providerTaken).toBe(taken ? true : undefined);
+    });
 
   it('collectTerminalLeg records a server leg as captured', async () => {
     const sale = {

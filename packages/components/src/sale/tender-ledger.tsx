@@ -77,7 +77,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const [resolving, setResolving] = useState<ReadonlySet<string>>(new Set());
   const [heldBusy, setHeldBusy] = useState<ReadonlySet<string>>(new Set());
   const [heldErrors, setHeldErrors] = useState<Record<string, string | undefined>>({});
-  const [checks, setChecks] = useState<Record<string, 'checked' | 'barred' | undefined>>({});
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
   const [results, setResults] = useState<Record<string, ResolvePartialLegResult | undefined>>({});
   /** The ids of the legs whose beforeVoid is in flight here: drives their disabled Cancel payment. The guard is the shared set in void-in-flight.ts. */
   const [voiding, setVoiding] = useState<ReadonlySet<string>>(new Set());
@@ -96,8 +96,9 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const isReopenedHold = (leg: Payment) => leg.reopened && leg.captureMode === 'server' && !!leg.paymentIntentId && legStatus(leg) !== 'voided' && !leg.partial && !taking;
   const heldDriver = (leg: Payment) => {
     const descriptor = (methods ?? defaultPaymentMethods()).find((method) => method.id === (leg.methodId ?? leg.method) && wireMethodOf(method) === leg.method && method.capture.mode === 'server');
-    const driver = drivers && descriptor ? driverForMethod(drivers, descriptor) : undefined;
-    return descriptor && driver ? { descriptor, driver } : undefined;
+    if (!descriptor) return null;
+    const driver = drivers && driverForMethod(drivers, descriptor);
+    return driver ? { descriptor, driver } : undefined;
   };
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
   const balance = order.balanceDueMinor;
@@ -242,9 +243,10 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       const sentence = finished || taking || kind || restartUnknown || restartRecheck || partial || heldTillLeg(order, leg) || leg.captureMode !== 'server' ? null
         : status === 'authorized' ? 'pos_checkout.release_authorized'
         : !held || !leg.paymentIntentId || !drivers || typeof provider?.driver.void === 'function' || releasable(leg) ? null
+        : leg.providerTaken ? 'pos_checkout.release_taken'
+        : provider === null && drivers.list().length > 0 ? 'pos_checkout.release_unknown_method'
         : typeof provider?.driver.settle !== 'function' ? 'pos_checkout.release_no_driver'
-        : checked === 'barred' ? 'pos_checkout.held_void_already_taken'
-        : checked === 'checked' ? 'pos_checkout.release_checked' : 'pos_checkout.release_check_first';
+        : checked ? 'pos_checkout.release_checked' : 'pos_checkout.release_check_first';
       const offer = sentence === 'pos_checkout.release_authorized' || sentence === 'pos_checkout.release_no_driver' || sentence === 'pos_checkout.release_checked';
       const taken = partial ? money(partial.chargedMinor) : '';
       const driver = partial && !partial.resolution ? partialDriver?.(leg) : undefined;
@@ -325,11 +327,11 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
               setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
               setHeldBusy((ids) => new Set(ids).add(leg.id));
               const { driver, descriptor } = provider;
-              setChecks((prev) => ({ ...prev, [leg.id]: undefined }));
+              setChecks((prev) => ({ ...prev, [leg.id]: false }));
               // a server leg's reader is on the network; the transport is only echoed into the result
               const reply = await sale.settleTerminalLeg({ driver, method: descriptor, legId: leg.id, transport: driver.status$.get().reader?.transport ?? 'network' });
-              if (reply.outcome === 'held' && reply.failureReason !== 'saving' && reply.failureReason !== 'register_closing' && reply.failureReason !== 'settle_unsupported') {
-                setChecks((prev) => ({ ...prev, [leg.id]: reply.failureReason === 'capture_barred' ? 'barred' : 'checked' }));
+              if (reply.outcome === 'held' && reply.failureReason !== 'saving' && reply.failureReason !== 'register_closing' && reply.failureReason !== 'settle_unsupported' && reply.failureReason !== 'capture_barred') {
+                setChecks((prev) => ({ ...prev, [leg.id]: true }));
               }
               if (stage.kind === 'tender' && cancelRefusals(stage) === refusals && (reply.outcome === 'captured' || reply.outcome === 'authorized')) setCompleteArm(stage, order.id, leg.id);
               setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
