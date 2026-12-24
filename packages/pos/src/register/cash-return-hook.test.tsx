@@ -34,6 +34,7 @@ const close = (id: string) => closeSession(db.register_sessions, id, { counted: 
 const freeze = (session: RegisterSession, movements: CashMovement[] = []) => writeClosure({
   closures: db.closures, register: db.register_sessions, storeKey: 'store', session, counted: 10000,
   otherTenders: {}, movements, orders: [], softwareVersion: '1.0.0',
+  liveLegs: session.id === input.takenIn ? [{ id: paymentId, sessionId: input.takenIn, method: 'cash', amountMinor: 400 }] : [],
 });
 
 beforeEach(async () => {
@@ -65,6 +66,25 @@ function mount(overrides: Partial<UseRegisterSessionOptions> = {}) {
     timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null, ...overrides,
   }));
 }
+
+it.each(['orders', 'refunds'])('M2c checks and records cash while %s load', async collection => {
+  await open();
+  const { result } = mount({ [collection]: null });
+  const { earlierCashReturned, returnEarlierCash } = result.current.actions;
+  await act(async () => {
+    expect(await earlierCashReturned(paymentId)).toBe(false);
+    expect(await returnEarlierCash(input)).toBe('recorded');
+    expect(await earlierCashReturned(paymentId)).toBe(true);
+  });
+});
+
+it.each(['sessions', 'movements', 'closures', 'registerId'])('M2d cannot prove a return without %s', async collection => {
+  await open();
+  const { result } = mount({ [collection]: null });
+  expect(await result.current.actions.returnEarlierCash(input)).toBe('unproven');
+  await expect(result.current.actions.earlierCashReturned(paymentId)).rejects.toBeInstanceOf(RegisterSessionRequiredError);
+  expect(await db.cash_movements.count().exec()).toBe(0);
+});
 
 it('A6 requires an open session before recording', async () => {
   const { result } = mount();

@@ -34,6 +34,7 @@ const close = (id: string) => closeSession(db.register_sessions, id, { counted: 
 const freeze = (session: RegisterSession, movements: CashMovement[] = []) => writeClosure({
   closures: db.closures, register: db.register_sessions, storeKey, session, counted: 10000, otherTenders: {},
   movements, orders: [], softwareVersion: '1.0.0',
+  liveLegs: session.id === takenIn ? [{ id: paymentId, sessionId: takenIn, method: 'cash', amountMinor: 400 }] : [],
 });
 const record = (overrides: Partial<Parameters<typeof recordCashReturn>[4]> = {}) =>
   recordCashReturn(db.register_sessions, db.cash_movements, db.closures, db.register_commands,
@@ -75,6 +76,33 @@ it('A2 freezes the return in the expected cash and movement ids', async () => {
   expect(closure.expected.cash).toBe(9600);
   expect(closure.till_expected.cash).toBe(9600);
   expect(closure.movement_ids).toEqual([first]);
+});
+
+it('M1c ignores another payment of the same amount', async () => {
+  expect(await record({ paymentId: 'other' })).toBe('nothing_to_record');
+  expect(await rows()).toEqual([]);
+});
+
+it.each([
+  ['M1d', '2026-12-17T09:59:59Z'], ['M1e', '2026-12-17T10:00:01Z'],
+  ['M1f', undefined], ['M1f', '2026-12-17T10:00:00Z'],
+] as const)('%s checks an older closure against takenAt %s', async (row, takenAt) => {
+  await db.closures.findOne(takenIn).incrementalPatch({ breakdowns: {}, closed_at: '2026-12-17T10:00:00Z' });
+  const answer = await record({ takenAt });
+  if (row === 'M1e') {
+    expect(answer).toBe('nothing_to_record');
+    expect(await rows()).toEqual([]);
+  } else {
+    expect(answer).toMatchObject({ isNew: true, row: { id: first } });
+    expect(await rows()).toHaveLength(1);
+  }
+});
+
+it('M1g finds a recorded return before checking the list of held payments', async () => {
+  await recordMovement(db.register_sessions, db.cash_movements, db.closures, { ...cash, sessionId: b, type: 'paid_out', id: first });
+  await db.closures.findOne(takenIn).incrementalPatch({ breakdowns: { held_payments: [] } });
+  expect(await record()).toMatchObject({ isNew: false, row: { id: first } });
+  expect(await rows()).toHaveLength(1);
 });
 
 it('A3 refuses a payment from this session', async () => {
@@ -122,7 +150,7 @@ it.each([true, false])('A10 waits for the closure of a stranded row (counted %s)
   duringInsert(async () => { await close(b); });
   await expect(record()).rejects.toBeInstanceOf(RegisterMovementStrandedError);
   const sessionId = (await open()).id;
-  expect(await record({ sessionId })).toBe('closing');
+  expect(await record({ sessionId })).toBe('unproven');
   expect(await rows()).toMatchObject([{ id: first }]);
   await freeze(await db.register_sessions.findOne(b).exec(true), counted ? await rows() : []);
   expect(await record({ sessionId })).toMatchObject({
@@ -157,6 +185,12 @@ it('B3 resolves concurrent inserts to the same row', async () => {
   expect(results).toEqual(expect.arrayContaining([true, false].map((isNew) =>
     expect.objectContaining({ isNew, row: expect.objectContaining({ id: first }) }))));
   expect(await rows()).toHaveLength(1);
+});
+
+it('a conflict without a recorded winner is unproven', async () => {
+  vi.spyOn(db.cash_movements, 'insert').mockRejectedValueOnce({ code: 'CONFLICT' });
+  expect(await record()).toBe('unproven');
+  expect(await rows()).toEqual([]);
 });
 
 it.each(['superseded', 'abandoned'] as const)('B4 keeps the cash out when B is %s', async (status) => {
@@ -203,5 +237,5 @@ it('skips voided attempts and leaves exhaustion unproven', async () => {
     });
   }
   expect(await find()).toEqual({ state: 'unproven' });
-  expect(await record()).toBe('closing');
+  expect(await record()).toBe('unproven');
 });

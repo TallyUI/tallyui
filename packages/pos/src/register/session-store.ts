@@ -496,17 +496,24 @@ export async function findCashReturn(
 export async function recordCashReturn(
   sessions: RegisterSessionCollection, movements: CashMovementCollection, closures: ClosureCollection,
   commands: RegisterCommandCollection | undefined,
-  input: { paymentId: string; takenIn: string; sessionId: string; amountMinor: number; reason: string; actor: string },
-): Promise<{ row: CashMovement; isNew: boolean } | 'same_session' | 'still_open' | 'unknown_session' | 'closing'> {
+  input: { paymentId: string; takenIn: string; takenAt?: string; sessionId: string; amountMinor: number; reason: string; actor: string },
+): Promise<{ row: CashMovement; isNew: boolean } | 'same_session' | 'still_open' | 'unknown_session' | 'closing' | 'nothing_to_record' | 'unproven'> {
   if (input.takenIn === input.sessionId) return 'same_session';
   const found = await findCashReturn(movements, sessions, closures, commands, input.paymentId);
   if (found.state === 'recorded') return { row: found.row, isNew: false };
-  if (found.state === 'unproven') return 'closing';
+  if (found.state === 'unproven') return 'unproven';
 
   const taken = await readSession(sessions, input.takenIn);
   if (taken?.status === 'open' || taken?.status === 'counting' || taken?.status === 'conflict') return 'still_open';
   if (taken?.status !== 'closed') return 'unknown_session';
-  if (!await readClosure(closures, input.takenIn)) return 'closing';
+  const closure = await readClosure(closures, input.takenIn);
+  if (!closure) return 'closing';
+  const held = closure.breakdowns.held_payments;
+  if (Array.isArray(held)) {
+    if (!held.some(entry => entry?.clientPaymentId === input.paymentId)) return 'nothing_to_record';
+  } else if (input.takenAt && Date.parse(input.takenAt) > Date.parse(closure.closed_at)) {
+    return 'nothing_to_record';
+  }
 
   try {
     const row = await recordMovement(sessions, movements, closures, {
@@ -516,7 +523,7 @@ export async function recordCashReturn(
   } catch (error) {
     if ((error as RxError)?.code !== 'CONFLICT') throw error;
     const winner = await findCashReturn(movements, sessions, closures, commands, input.paymentId);
-    return winner.state === 'recorded' ? { row: winner.row, isNew: false } : 'closing';
+    return winner.state === 'recorded' ? { row: winner.row, isNew: false } : 'unproven';
   }
 }
 

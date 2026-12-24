@@ -93,7 +93,7 @@ export function CancelPaymentView({ sale, methods, onClose, onRefused, beforeVoi
     <Text className="text-lg font-semibold text-foreground">{t('pos_checkout.cancel_payment')}</Text>
     {legs.map((leg) => <View key={leg.id}>
       <Text testID={`tender-cancel-leg-${leg.id}`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(offered, leg), voidable.includes(leg), cashToReturnMinor(order, leg), legTitle(methods, leg))}</Text>
-      {sale.earlierCash && sale.isEarlierCash(leg.id) ? <Text testID={`tender-cancel-leg-${leg.id}-earlier-cash`} className="text-muted-foreground text-sm">{t('pos_checkout.earlier_cash_note')}</Text> : null}
+      {sale.earlierCash && sale.isEarlierCash(leg.id) && sale.voidRefusal(leg.id) !== 'after_close' ? <Text testID={`tender-cancel-leg-${leg.id}-earlier-cash`} className="text-muted-foreground text-sm">{t('pos_checkout.earlier_cash_note')}</Text> : null}
     </View>)}
     <Pressable testID="tender-cancel-keep" accessibilityRole="button" onPress={onClose} disabled={voiding} className={`rounded-md bg-primary px-4 py-3${voiding ? ' opacity-50' : ''}`}>
       <Text className="text-center font-semibold text-primary-foreground">{t('pos_checkout.keep_taking_payment')}</Text>

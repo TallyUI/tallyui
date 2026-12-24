@@ -249,14 +249,18 @@ export const EARLIER_CASH_NEEDS_RECORD = "This cash was taken in an earlier sess
 export const EARLIER_CASH_NOT_SET_UP = "This cash was taken in an earlier session, and this till can't record giving it back. Finish the sale and refund it instead.";
 export const EARLIER_CASH_STILL_OPEN = "This cash was taken in a register session that is still open. Close that session first, or give the cash back there.";
 export const EARLIER_CASH_UNKNOWN_SESSION = "This till doesn't know the session that took this cash. Finish the sale and refund it instead.";
-export const EARLIER_CASH_NO_SESSION = "Open the register first. Giving this cash back is recorded as paid out in the open session.";
+export const EARLIER_CASH_NO_SESSION = "Giving this cash back is recorded as paid out in the open register session, and no session is open here now. Open the register, or go back from the count, first.";
+export const EARLIER_CASH_CLOSING = "This till doesn't have the close of the session that took this cash yet, so giving it back can't be recorded. Don't hand out the cash. Try again in a moment. If that doesn't help, finish the sale and refund it instead.";
+export const EARLIER_CASH_UNPROVEN = "The till can't tell yet whether cash on this sale was already given back. Don't hand out any cash. Try again in a moment.";
+export const EARLIER_CASH_SETTLE_ONLY = "This cash was taken in an earlier session, and this till can't record giving it back. The store's settings changed since, so the sale can't be completed here either. Park the sale.";
 export const EARLIER_CASH_NOT_RECORDED = "Giving the cash back could not be recorded, so the payment was not cancelled. Don't hand out the cash. Try again.";
 export const EARLIER_CASH_ALREADY_RETURNED = "A cash payment on this sale was already given back and recorded as paid out, so it was taken off the sale. Check what is still due.";
 /** Why voidTender would refuse a payment now (#1495); sale.voidRefusal returns it, and voidTender maps it to its error. */
 export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'saving' | 'not_voidable' | 'later_cash_rounding' | 'partial_unresolved' | 'restart_unchecked' | 'restart_lookup_first' | 'earlier_session';
 export type EarlierCash = {
-  returnEarlierCash(input: { paymentId: string; takenIn: string; amountMinor: number; reason: string }): Promise<'recorded' | 'same_session' | 'still_open' | 'unknown_session' | 'closing'>;
+  returnEarlierCash(input: { paymentId: string; takenIn: string; takenAt?: string; amountMinor: number; reason: string }): Promise<'recorded' | 'same_session' | 'still_open' | 'unknown_session' | 'closing' | 'nothing_to_record' | 'unproven'>;
   earlierCashReturned(paymentId: string): Promise<boolean>;
+  sessionsOff?(): boolean;
 };
 /** On the receipt the finished sale refuses edits and re-tender with this; `add` starts the next sale instead (v2 #2861). */
 export const SALE_FINISHED = 'This sale is finished. Start a new sale to change it.';
@@ -629,7 +633,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const now = autosaveNow.current.opts;
     return leg.method === 'cash' && countsTowardPaid(leg) && !leg.locked && !leg.reopened
       && typeof leg.sessionId === 'string' && leg.sessionId.length > 0 && leg.sessionId !== now.session?.id
-      && (!!now.earlierCash || leg.sessionId !== tenderSession.current?.session?.id);
+      && !now.earlierCash?.sessionsOff?.() && (!!now.earlierCash || leg.sessionId !== tenderSession.current?.session?.id);
   }
   function voidRefusalOf(paymentId: string): VoidRefusal | undefined {
     if (moving.current > 0) return 'saving';
@@ -2194,7 +2198,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (returningCash.current?.paymentId === paymentId) return returningCash.current.answer;
       if (voidRefusalOf(paymentId) !== 'earlier_session') return Promise.resolve(result.voidTender(paymentId));
       const { earlierCash } = autosaveNow.current.opts;
-      if (!earlierCash) { setError(EARLIER_CASH_NOT_SET_UP); return Promise.resolve(false); }
+      if (!earlierCash) { setError(settleOnlyNow.current ? EARLIER_CASH_SETTLE_ONLY : EARLIER_CASH_NOT_SET_UP); return Promise.resolve(false); }
       const builder = builderNow.current;
       const here = () => builder === builderNow.current && !unmounted.current;
       startMove();
@@ -2202,11 +2206,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const order = builder.getSnapshot(), leg = order.payments.find(p => p.id === paymentId)!;
         const amountMinor = cashToReturnMinor(order, leg);
         const outcome = amountMinor === 0 ? 'same_session' : await earlierCash.returnEarlierCash({
-          paymentId, takenIn: leg.sessionId!, amountMinor, reason: `Cash given back, sale ${order.id}`.slice(0, 500),
+          paymentId, takenIn: leg.sessionId!, takenAt: leg.takenAt, amountMinor, reason: `Cash given back, sale ${order.id}`.slice(0, 500),
         });
         if (!here()) return false;
-        if (outcome === 'recorded' || outcome === 'same_session') return markVoided(paymentId);
-        setError(outcome === 'still_open' ? EARLIER_CASH_STILL_OPEN : outcome === 'unknown_session' ? EARLIER_CASH_UNKNOWN_SESSION : EARLIER_CASH_NOT_RECORDED);
+        if (outcome === 'recorded' || outcome === 'same_session' || outcome === 'nothing_to_record') return markVoided(paymentId);
+        setError(outcome === 'still_open' ? EARLIER_CASH_STILL_OPEN
+          : outcome === 'unproven' ? EARLIER_CASH_UNPROVEN
+          : settleOnlyNow.current ? EARLIER_CASH_SETTLE_ONLY
+          : outcome === 'unknown_session' ? EARLIER_CASH_UNKNOWN_SESSION : EARLIER_CASH_CLOSING);
         return false;
       })().catch(error => {
         if (here()) setError(error instanceof RegisterSessionRequiredError || error instanceof RegisterSessionClosedError ? EARLIER_CASH_NO_SESSION : EARLIER_CASH_NOT_RECORDED);
@@ -2474,8 +2481,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
               legs.filter((_, i) => returned[i]).reverse().forEach(leg => markVoided(leg.id));
               setSaving(false); setError(EARLIER_CASH_ALREADY_RETURNED); return;
             }
-          } catch (error) {
-            setSaving(false); setError(`The sale could not be saved: ${error instanceof Error ? error.message : String(error)}`); return;
+          } catch {
+            setSaving(false); setError(EARLIER_CASH_UNPROVEN); return;
           }
         }
       }

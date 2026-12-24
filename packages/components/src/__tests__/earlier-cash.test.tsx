@@ -7,7 +7,7 @@ import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import {
   addPosOrderCollection, addRegisterSessionCollection, cashMovementSchema, cashReturnId, closeSession, closureSchema, createOrderBuilder, createTaxContext,
-  EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_NOT_SET_UP, ensureRegister, openSession, orderDraftSchema, TaxProvider, taxProviderProps, useRegisterSession,
+  EARLIER_CASH_CLOSING, EARLIER_CASH_NOT_SET_UP, ensureRegister, openSession, orderDraftSchema, TaxProvider, taxProviderProps, useRegisterSession,
   useSale, uuidv7, writeClosure, writeOrderDraft, type EarlierCash, type Payment,
 } from '@tallyui/pos';
 import { CancelPaymentView } from '../sale/cancel-payment-view';
@@ -17,7 +17,7 @@ import { click } from './sale-harness';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const registerId = 'register', storeKey = 'store';
-const note = 'This cash was taken in an earlier session. Giving it back is recorded as paid out in this one.';
+const note = "This cash was taken in another session. If that session's close counted it, giving it back is recorded as paid out in this one.";
 const question = (amount: number) => `Return ${formatMoney({ amount, currency: 'EUR' })} cash to the customer`;
 const press = (id: string) => fireEvent.click(screen.getByTestId(id));
 const text = (id: string) => screen.getByTestId(id).textContent;
@@ -35,17 +35,15 @@ beforeEach(async () => {
   await addRegisterSessionCollection(db);
   await ensureRegister(db.register_sessions, 'web');
   a = await open();
-  const session = await closeSession(db.register_sessions, a, { counted: { cash: 10000 } });
-  await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey, session, counted: 10000, otherTenders: {},
-    movements: [], orders: [], softwareVersion: '1.0.0' });
+  await closeSession(db.register_sessions, a, { counted: { cash: 10000 } });
   b = await open();
 });
 afterEach(async () => { cleanup(); await db.remove(); });
 
 type Options = {
-  net?: boolean;
+  net?: boolean; counted?: boolean;
   amounts?: number[]; current?: number; unconfigured?: boolean; refused?: boolean; both?: boolean; confirmVoid?: boolean;
-  beforeVoid?: (leg: Payment) => boolean; afterVoid?: (leg: Payment, voided: boolean) => void; wait?: Promise<void>;
+  beforeVoid?: (leg: Payment) => boolean | Promise<boolean>; afterVoid?: (leg: Payment, voided: boolean) => void; wait?: Promise<void>;
 };
 async function start(options: Options = {}) {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(pricing)),
@@ -57,7 +55,12 @@ async function start(options: Options = {}) {
     id: uuidv7(), method: 'cash', amountMinor, status: 'captured', takenAt: '2026-12-17T10:00:00.000Z', sessionId: options.current === index ? b : a,
   }));
   const order = builder.getSnapshot();
-  await writeOrderDraft(db.pos_drafts, order);
+  const session = await db.register_sessions.findOne(a).exec();
+  await writeOrderDraft(db.pos_drafts, options.counted ? { ...order, afterClose: {
+    sessionId: a, createdAt: session.closed_at_gmt, payments: order.payments, taxMinor: 0, fees: [], shipping: [],
+  } } : order);
+  await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey, session, counted: 10000, otherTenders: {},
+    movements: [], orders: [], drafts: await db.pos_drafts.find().exec(), softwareVersion: '1.0.0' });
   const register = renderHook(() => useRegisterSession({
     sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders,
     register: db.register_sessions, storeKey, registerId, enabled: true, actor: { id: '7', name: 'Pat' },
@@ -150,7 +153,7 @@ it.each(['ledger', 'view'])('E2 %s reports a failed record and leaves the pane s
   expect(beforeVoid.mock.invocationCallOrder[0]).toBeLessThan(record.mock.invocationCallOrder[0]);
   expect(afterVoid).toHaveBeenCalledWith(sale.order.payments[0], false);
   expect(screen.queryByTestId('tender-cancel-view')).toBeNull();
-  expect(screen.getByText(EARLIER_CASH_NOT_RECORDED)).toBeTruthy();
+  expect(screen.getByText(EARLIER_CASH_CLOSING)).toBeTruthy();
   expect(sale.order.payments[0].status).toBe('captured');
 });
 
@@ -191,6 +194,40 @@ it.each([false, true])('E4 both notes are only for configured earlier cash, unco
   }
 });
 
+it('N1 neither view offers to pay out a payment counted after close', async () => {
+  const { ids: [id] } = await start({ counted: true, both: true });
+  expect(sale.voidRefusal(id)).toBe('after_close');
+  expect(screen.getByTestId('tender-ledger')).toBeTruthy();
+  expect(screen.getByTestId('tender-cancel-view')).toBeTruthy();
+  expect(screen.queryByTestId(`tender-leg-${id}-earlier-cash`)).toBeNull();
+  expect(screen.queryByTestId(`tender-cancel-leg-${id}-earlier-cash`)).toBeNull();
+});
+
+it('T4 the store-refused button retries a failed record', async () => {
+  const { ids: [id], record } = await start({ refused: true, net: true });
+  const button = `tender-leg-${id}-refused-void`;
+  record.mockResolvedValueOnce('closing');
+  await act(async () => { press(button); });
+  expect(sale.error).toBe(EARLIER_CASH_CLOSING);
+  expect(sale.order.payments.find(p => p.id === id)?.status).toBe('captured');
+  await act(async () => { press(button); });
+  expect(sale.order.payments.find(p => p.id === id)?.status).toBe('voided');
+  expect(await movements()).toMatchObject([{ id: cashReturnId(id, 0), amountMinor: 400 }]);
+});
+
+it('T5 two presses on the store-refused button share one pending beforeVoid', async () => {
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const beforeVoid = vi.fn(async () => { await wait; return true; });
+  const { ids: [id], record } = await start({ refused: true, net: true, beforeVoid, afterVoid: vi.fn() });
+  const button = `tender-leg-${id}-refused-void`;
+  act(() => { press(button); press(button); });
+  expect(beforeVoid).toHaveBeenCalledOnce();
+  expect(record).not.toHaveBeenCalled();
+  await act(async () => { release(); });
+  expect(sale.order.payments.find(p => p.id === id)?.status).toBe('voided');
+});
+
 it('E5 the store-refused button goes through voidEarlierCash', async () => {
   const { ids: [id] } = await start({ refused: true });
   const cancel = vi.spyOn(sale, 'voidEarlierCash');
@@ -227,7 +264,7 @@ it.each(['ledger', 'view'])('F2 %s keeps earlier cash on closing without calling
   await act(async () => { press(surface === 'view' ? confirm : button); });
   expect(record).toHaveBeenCalledOnce();
   expect(screen.queryByTestId('tender-cancel-view')).toBeNull();
-  expect(screen.getByText(EARLIER_CASH_NOT_RECORDED)).toBeTruthy();
+  expect(screen.getByText(EARLIER_CASH_CLOSING)).toBeTruthy();
   expect(sale.order.payments[0].status).toBe('captured');
   expect(afterVoid).not.toHaveBeenCalled();
 });

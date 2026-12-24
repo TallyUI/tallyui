@@ -870,12 +870,14 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           reconcile();
         }
       },
-      returnEarlierCash: async (input: { paymentId: string; takenIn: string; amountMinor: number; reason: string }) => {
+      sessionsOff: () => !enabled,
+      returnEarlierCash: async (input: { paymentId: string; takenIn: string; takenAt?: string; amountMinor: number; reason: string }) => {
         try {
-          const { sessions, movements, closures, registerId } = live();
+          if (!sessions || !movements || !closures || !registerId) return 'unproven' as const;
           const sessionId = await requireOpen();
+          if (!sessionId) throw new RegisterSessionRequiredError();
           const result = await store.recordCashReturn(sessions, movements, closures, commands ?? undefined, {
-            ...input, sessionId: sessionId!, actor: actor.id,
+            ...input, sessionId, actor: actor.id,
           });
           if (typeof result === 'string') return result;
           const { row, isNew } = result;
@@ -889,7 +891,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         }
       },
       earlierCashReturned: async (paymentId: string) => {
-        const { sessions, movements, closures } = live();
+        if (!sessions || !movements || !closures || !registerId) throw new RegisterSessionRequiredError();
         const found = await store.findCashReturn(movements, sessions, closures, commands ?? undefined, paymentId);
         if (found.state === 'unproven') throw new Error('cash_return_unproven');
         return found.state === 'recorded';

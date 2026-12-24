@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
@@ -8,12 +8,13 @@ import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Payment } f
 import { addPosOrderCollection, uuidv7, type PosOrder } from '../pos-order';
 import { ensureRegister } from '../register/register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type CashMovement } from '../register/schemas';
-import { closeSession, openSession, RegisterMovementStrandedError, RegisterSessionClosedError, RegisterSessionRequiredError, writeClosure } from '../register/session-store';
-import { useRegisterSession } from '../register/use-register-session';
+import { closeSession, openSession, RegisterMovementStrandedError, RegisterSessionClosedError, RegisterSessionRequiredError, startCounting, writeClosure } from '../register/session-store';
+import { useRegisterSession, type UseRegisterSessionOptions } from '../register/use-register-session';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import {
   EARLIER_CASH_ALREADY_RETURNED, EARLIER_CASH_NEEDS_RECORD, EARLIER_CASH_NO_SESSION, EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_NOT_SET_UP,
+  EARLIER_CASH_CLOSING, EARLIER_CASH_UNPROVEN, EARLIER_CASH_SETTLE_ONLY,
   EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNKNOWN_SESSION, SALE_SAVING, useSale, VOID_LATER_CASH_FIRST, type EarlierCash,
 } from './use-sale';
 
@@ -22,14 +23,15 @@ const settings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { defa
 const rounding = { incrementMinor: 10, mode: 'nearest' } as const;
 const cash = { method: 'cash', amountMinor: 400, status: 'captured' } as const;
 let db: RxDatabase, a: string, actions: EarlierCash;
+let register: RenderHookResult<ReturnType<typeof useRegisterSession>, Partial<UseRegisterSessionOptions>>;
 const open = async () => (await openSession(db.register_sessions, {
   registerId, storeKey, expectedFloatMinor: 10000, countedFloatMinor: 10000, openedBy: '7', businessDay: { year: 2026, month: 9, day: 16 },
 })).id;
 const movements = async (): Promise<CashMovement[]> => db.cash_movements.find().exec();
-async function close(id: string) {
+async function close(id: string, liveLegs: Payment[] = [], currency = 'EUR') {
   const session = await closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
   return writeClosure({ closures: db.closures, register: db.register_sessions, storeKey, session, counted: 10000, otherTenders: {},
-    movements: await movements(), orders: [], drafts: await db.pos_drafts.find().exec(), currency: 'EUR', softwareVersion: '1.0.0' });
+    movements: await movements(), orders: [], drafts: await db.pos_drafts.find().exec(), liveLegs, currency, softwareVersion: '1.0.0' });
 }
 const session = (id: string) => ({ id, sessions: db.register_sessions });
 beforeEach(async () => {
@@ -40,11 +42,12 @@ beforeEach(async () => {
   await addPosOrderCollection(db);
   await ensureRegister(db.register_sessions, 'web');
   a = await open();
-  actions = renderHook(() => useRegisterSession({
+  register = renderHook((overrides: Partial<UseRegisterSessionOptions>) => useRegisterSession({
     sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders,
     register: db.register_sessions, storeKey, registerId, enabled: true, actor: { id: '7', name: 'Pat' },
-    timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
-  })).result.current.actions;
+    timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null, ...overrides,
+  }), { initialProps: {} });
+  actions = register.result.current.actions;
 });
 afterEach(async () => { cleanup(); await db.remove(); });
 
@@ -69,7 +72,7 @@ async function parked(earlierCash: EarlierCash | null = actions, amount = 400, c
   await line();
   const id = (await pay(amount))!, orderId = sale().order.id;
   expect(await act(() => sale().park())).toBeNull();
-  const first = await act(() => close(a));
+  const first = await act(() => close(a, [], currency));
   const b = await act(open);
   hook.rerender({ id: b, earlierCash: earlierCash ?? undefined });
   await resume(orderId);
@@ -85,15 +88,70 @@ it('A1 records the parked cash in B before voiding', async () => {
   expect(sale().order.payments).toMatchObject([{ id, status: 'voided' }]);
 });
 
-it('A2 only B counts the paid out on its closure', async () => {
+it('M1a a tender pinned to A takes cash after its close and voids in B without a paid-out', async () => {
+  const record = vi.fn(actions.returnEarlierCash);
+  const { sale, line, pay, rerender } = mount({ id: a });
+  await line();
+  act(() => sale().startTender('cash'));
+  const first = await act(() => close(a));
+  expect(first.breakdowns.held_payments).toEqual([]);
+  const b = await act(open);
+  rerender({ id: b, earlierCash: { ...actions, returnEarlierCash: record } });
+  const id = (await pay())!;
+  const leg = sale().order.payments[0];
+  expect(leg.sessionId).toBe(a);
+  expect(await act(() => sale().voidEarlierCash(id))).toBe(true);
+  expect(record).toHaveBeenCalledWith(expect.objectContaining({ paymentId: id, takenAt: leg.takenAt }));
+  expect(sale().order.payments[0].status).toBe('voided');
+  expect(await movements()).toEqual([]);
+  expect((await act(() => close(b))).expected.cash).toBe(10000);
+});
+
+it('A2 M1b only B counts the paid out on its closure', async () => {
   const { first, b, cancel } = await parked();
   const original = first.toJSON();
   expect(original.expected.cash).toBe(10400);
-  await cancel();
+  expect(await cancel()).toBe(true);
+  expect(await movements()).toMatchObject([{ type: 'paid_out', session_id: b, amountMinor: 400 }]);
   const second = await act(() => close(b));
   expect(second.expected.cash).toBe(9600);
   expect(second.movement_ids).toEqual([(await movements())[0].id]);
   expect((await db.closures.findOne(a).exec()).toJSON()).toEqual(original);
+});
+
+it.each(['M2a', 'M2b'])('%s resumes earlier cash with sessions switched off', async row => {
+  const { id, sale, rerender } = await parked();
+  register.rerender({ enabled: false });
+  const off = register.result.current.actions;
+  const read = vi.spyOn(off, 'earlierCashReturned');
+  rerender({ earlierCash: off });
+  expect(sale().isEarlierCash(id)).toBe(false);
+  expect(sale().voidRefusal(id)).toBeUndefined();
+  if (row === 'M2a') {
+    expect(await act(() => sale().voidTender(id))).toBe(true);
+    expect(sale().order.payments[0].status).toBe('voided');
+  } else {
+    await act(() => sale().complete());
+    expect((await db.pos_orders.findOne().exec()).payments).toMatchObject([{ id, sessionId: a }]);
+  }
+  expect(read).not.toHaveBeenCalled();
+  expect(sale().error).toBeNull();
+  expect(await movements()).toEqual([]);
+});
+
+it('M2d T3 complete waits for closures and succeeds on the next press', async () => {
+  const { id, b, sale, rerender } = await parked();
+  register.rerender({ closures: null });
+  rerender({ id: b, earlierCash: register.result.current.actions });
+  await act(() => sale().complete());
+  expect(sale().error).toBe(EARLIER_CASH_UNPROVEN);
+  expect(sale().saving).toBe(false);
+  expect(sale().order.payments).toMatchObject([{ id, status: 'captured' }]);
+  expect(await db.pos_orders.count().exec()).toBe(0);
+  register.rerender({});
+  rerender({ id: b, earlierCash: register.result.current.actions });
+  await act(() => sale().complete());
+  expect((await db.pos_orders.findOne().exec()).payments).toMatchObject([{ id }]);
 });
 
 it('A3 open session cash still voids directly', async () => {
@@ -127,7 +185,7 @@ it('A5 the tender is pinned to A but even an older closure sees B and the new re
   await line();
   await act(() => sale().startTender('cash'));
   const id = (await pay())!, old = sale();
-  await act(() => close(a));
+  await act(() => close(a, sale().registerView().takenLegs));
   const b = await act(open);
   rerender({ id: b, earlierCash: actions });
   expect(old.isEarlierCash(id)).toBe(true);
@@ -136,7 +194,8 @@ it('A5 the tender is pinned to A but even an older closure sees B and the new re
 });
 
 it.each([
-  ['still_open', EARLIER_CASH_STILL_OPEN], ['unknown_session', EARLIER_CASH_UNKNOWN_SESSION], ['closing', EARLIER_CASH_NOT_RECORDED],
+  ['still_open', EARLIER_CASH_STILL_OPEN], ['unknown_session', EARLIER_CASH_UNKNOWN_SESSION], ['closing', EARLIER_CASH_CLOSING],
+  ['unproven', EARLIER_CASH_UNPROVEN],
   [new RegisterSessionRequiredError(), EARLIER_CASH_NO_SESSION], [new RegisterSessionClosedError(), EARLIER_CASH_NO_SESSION],
   [new RegisterMovementStrandedError({ id: 'move', session_id: 'b' }), EARLIER_CASH_NOT_RECORDED], [new Error('disk'), EARLIER_CASH_NOT_RECORDED],
 ] as const)('A6 keeps the payment when recording fails with %s', async (outcome, sentence) => {
@@ -150,6 +209,44 @@ it.each([
   expect(sale().voidRefusal(id)).toBe('earlier_session');
 });
 
+it.each(['unknown_session', 'closing', 'unconfigured'] as const)('S2 a settle-only sale directs the cashier to park for %s', async outcome => {
+  const old = { ...settings, pricesIncludeTax: true, taxRatesPpm: { default: 190000 } };
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(old)) });
+  builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+  builder.addFee({ name: 'Wrapping', amountMinor: 1000, taxStatus: 'taxable' });
+  const id = builder.addPayment({ ...cash, takenAt: at, sessionId: a });
+  builder.addPayment({ method: 'external', status: 'pending', amountMinor: 500, takenAt: at });
+  const order = builder.getSnapshot();
+  await act(() => writeOrderDraft(db.pos_drafts, order));
+  await act(() => close(a));
+  const earlierCash = outcome === 'unconfigured' ? undefined : { ...actions, returnEarlierCash: async () => outcome };
+  const { sale, resume } = mount({ id: await act(open), earlierCash });
+  await resume(order.id);
+  expect(sale().settleOnly).toBe(true);
+  expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+  expect(sale().error).toBe(EARLIER_CASH_SETTLE_ONLY);
+  expect(sale().order.payments[0]).toMatchObject({ id, status: 'captured' });
+});
+
+it('S3 B is being counted', async () => {
+  const { b, sale, cancel } = await parked();
+  await act(() => startCounting(db.register_sessions, b));
+  expect(await cancel()).toBe(false);
+  expect(sale().error).toBe(EARLIER_CASH_NO_SESSION);
+  expect(sale().order.payments[0].status).toBe('captured');
+  expect(await movements()).toEqual([]);
+});
+
+it('T1 retries a failed record on the next press', async () => {
+  const record = vi.fn(actions.returnEarlierCash).mockRejectedValueOnce(new Error('disk'));
+  const { sale, cancel } = await parked({ ...actions, returnEarlierCash: record });
+  expect(await cancel()).toBe(false);
+  expect(sale().error).toBe(EARLIER_CASH_NOT_RECORDED);
+  expect(await cancel()).toBe(true);
+  expect(sale().order.payments[0].status).toBe('voided');
+  expect(await movements()).toMatchObject([{ type: 'paid_out', amountMinor: 400 }]);
+});
+
 it('A7 direct void refuses earlier cash', async () => {
   const { sale, id } = await parked();
   expect(await act(() => sale().voidTender(id))).toBe(false);
@@ -161,6 +258,7 @@ it('A8 no register option refuses earlier cash but honours the pinned tender', a
   const { sale, cancel, unmount } = await parked(null);
   expect(await cancel()).toBe(false);
   expect(sale().error).toBe(EARLIER_CASH_NOT_SET_UP);
+  expect(sale().order.payments[0].status).toBe('captured');
   unmount();
   const other = mount({});
   await other.line();
@@ -190,10 +288,11 @@ it.each([['B1', false], ['B3', true]] as const)('%s restoring and cancelling aga
   expect(await movements()).toMatchObject([{ session_id: b, amountMinor: 400 }]);
 });
 
-it('B2 complete removes returned cash and only a replacement payment reaches the order', async () => {
+it('B2 T2 complete removes returned cash and only a replacement payment reaches the order', async () => {
   const { sale, pay, id } = await interrupted();
   await act(() => sale().complete());
   expect(sale().error).toBe(EARLIER_CASH_ALREADY_RETURNED);
+  expect(sale().saving).toBe(false);
   expect(sale().order.payments).toMatchObject([{ id, status: 'voided' }]);
   expect(await db.pos_orders.count().exec()).toBe(0);
   const next = await pay();
@@ -241,7 +340,8 @@ it('B5 a failed read leaves even the payment already found untouched', async () 
   await pay(200); await pay(200);
   rerender({ id: 'b', earlierCash: { ...actions, earlierCashReturned: read } });
   await act(() => sale().complete());
-  expect(sale().error).toBe('The sale could not be saved: disk');
+  expect(sale().error).toBe(EARLIER_CASH_UNPROVEN);
+  expect(sale().saving).toBe(false);
   expect(sale().order.payments.map(p => p.status)).toEqual(['captured', 'captured']);
   expect(await db.pos_orders.count().exec()).toBe(0);
 });
@@ -322,7 +422,7 @@ it('C3 the rounded cash goes back with its rounding', async () => {
   await line(998);
   const id = (await act(() => sale().addTender({ ...cash, amountMinor: 1000, rounding })))!;
   expect(sale().order.cashRoundings).toMatchObject([{ paymentId: id, minor: 2 }]);
-  await act(() => close(a));
+  await act(() => close(a, sale().registerView().takenLegs));
   rerender({ id: await act(open), earlierCash: actions });
   expect(await act(() => sale().voidEarlierCash(id))).toBe(true);
   expect(await movements()).toMatchObject([{ amountMinor: 1000 }]);
@@ -335,7 +435,7 @@ it('C6 later cash rounding still comes first', async () => {
   await line(397); await line(601);
   const units = { [sale().order.lineItems[0].id]: 1 };
   const id = (await act(() => sale().addTender({ ...cash, amountMinor: 397, tenderedMinor: 400, units, rounding })))!;
-  await act(() => close(a));
+  await act(() => close(a, sale().registerView().takenLegs));
   rerender({ id: await act(open), earlierCash: actions });
   await act(() => sale().addTender({ ...cash, amountMinor: 610, rounding }));
   expect(sale().voidRefusal(id)).toBe('later_cash_rounding');
