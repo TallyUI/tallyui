@@ -1487,7 +1487,8 @@ interface OrderCreatePayload {
     - **A parked refund** stays `pending` and stores
       `error: { code: 'needs_admin', message, data: { reason, at } }`
       (pos_refunds schema unchanged). Only an applied (or `duplicate`) or
-      `rejected` answer settles it. A repeated `needs_admin` refreshes the
+      `rejected` answer settles it; a `rejected` one only with the mark of
+      the amendment below. A repeated `needs_admin` refreshes the
       marker's message, reason and `at`. A later `in_progress`, transport failure,
       `refused` or `unauthorized` answer leaves the marker in place, and a
       new envelope for the same refund is refused.
@@ -1502,6 +1503,33 @@ interface OrderCreatePayload {
 
     A row marked as needing an admin (above) may answer `409 needs_admin`
     instead of `409 in_progress`.
+
+    - **Amendment (front desk ruling, 2026-12-24, #3250): a rejected answer to a resend ends a refund only when the store says so.**
+      - **Why.** A store may check the cashier's right, the order, the amounts or the session before it looks up the command. A resend of a refund it has parked, or already paid, is then answered `rejected` by a check that knows nothing of the earlier send. The till dropped its record on that answer, and a second refund could pay the customer twice.
+      - **The mark: `released: true` on the `rejected` result**, beside `error`. The store sets it only when all of this holds for this command id: it looked the command up, it has made no payment or refund for it, and it never will, whether by a late copy of an earlier send, a retry of its own or a manager's action in the store admin. It means what `released` means in an `OrderRefundReading` (ADR-080 amendment 6). A replay of a stored refusal carries it when it is still true.
+      - **What the till does with a `rejected` answer:**
+
+        | Answer | The record |
+        |---|---|
+        | to the first send of a command | `rejected`, final, as before; no mark needed |
+        | to a resend, with `released: true` | `rejected`, final |
+        | to a resend the till made after reading `absent` from the store in the same call, the record not parked | `rejected`, final: the read showed that the store holds nothing from the earlier send |
+        | to any other resend | stays `pending` and parked |
+
+      - **Fail closed.** A missing mark, or any value other than `true`, frees nothing. The parked reason frees nothing either. `session_closed` says that no money had moved when the store parked the refund, but a manager may have finished it since.
+      - **What stays parked.** A record that already has a `needs_admin` marker keeps it unchanged. A record without one (the first answer was lost) gets the marker with the till's own reason `resend_rejected` and the store's message. The app gets the outcome `needs_admin`, never `rejected`, so an app that shows `RefundNeedsAdminNotice` needs no change to show it.
+      - **One unanswered refund holds its order, on every store.** While a refund of an order is `pending`, `submitOrderRefund` refuses another refund of that order with `RefundAnswerPendingError` and writes nothing. ADR-080 amendment 6 had this only for a store with a read. The command does not name the payment it gives back, so the till holds the order.
+      - **What the cashier sees:** "Not finished. A manager must check this refund in the store admin before any money is handed over.", the store's own message, and Check again. A new refund of that order is refused. A cashier without the manager right also reads that a manager can release it.
+      - **What the manager sees:** the same, and Release this refund. The dialog says that the till could not check the refund, names the amount and the order, and says to look it up both with the payment provider and in the store admin, and to close it in the store admin if it is still open there. It asks for a typed reason. It says plainly: if the provider paid it, don't release it.
+      - **A store on the contract before this amendment** never sends the mark, so none of its rejected resends frees a record, not even a manager's own "no" in the store admin. Such a record is freed only by an `applied` or `duplicate` answer, or by the manager's release on the till. This includes the harmless case: a first send that never reached the store, then a resend refused for its amounts.
+      - **The release** is offered only where the app passes a manager check; without one there is no button. It works on a `pending` record that is not being sent. The till first writes the register fact `register.refund-released` (who, when, the typed reason, the refund id, the command id, the order, the amount, the reason the store gave). If that write fails, nothing changes. Then the record becomes `rejected` with `error.code` `released_by_manager` and the same facts in `error.data`. It sends nothing to the store and counts in no figure. A new refund then takes a new id.
+      - **For stores.** Answer a resend of a parked command from the parked command, before any other check. Set the mark when the refund is given up for good.
+      - **No version bump.** `released` is a new optional field on `CommandResult`; older tills ignore it. A server that reads its stored results back with an older `@tallyui/core` loses the mark, and the till then keeps the record parked.
+      - **Limits.**
+        - An older till still drops the record on any `rejected` answer.
+        - A manager who releases a refund that the provider did pay, or that is later finished in the store admin, makes a second payout possible. The dialog and the audit record are the only guard.
+        - A refund the provider paid but the store refuses to record can't be settled as paid on the till (#3172). It holds its order there, and it is in no figure of the till.
+        - The hold is per till. Another till can start a refund of the same order.
   - The fingerprint is sha256 of canonical JSON of
     `{ type, version, payload }`, excluding `attempt`, `deviceId` and the
     envelope's `createdAt`.
@@ -5752,6 +5780,7 @@ interface OrderCreatePayload {
        never a new id, so the store either replays the outcome or applies it once.
        A store that can forget the id is read first (amendment 6).
      - After a `rejected` result, a new attempt is a new command with a new id; the old id replays its rejection.
+       A `rejected` answer to a resend ends the refund only when the store says so (ADR-039, amendment of 2026-12-24).
      - `@tallyui/pos` exports `sendOrderRefund(transport, envelope)` for this.
   3. **The payload (v1)**, strict per ADR-070: an unknown field is `invalid_payload` naming its path.
 
@@ -5877,7 +5906,7 @@ interface OrderCreatePayload {
     | `sendOrderRefund` outcome | Record |
     |---|---|
     | `applied` (or `duplicate`) | `applied`, with `result` and `duplicate` |
-    | `rejected` | `rejected`, with the store's `error` |
+    | `rejected` | `rejected`, with the store's `error`. A resend's `rejected` answer without `released: true` may leave it `pending` (ADR-039, amendment of 2026-12-24) |
     | `refused` or `unauthorized` | `unsent`: the store did not take the batch. A record this call did not write as `pending` (an earlier send's answer was unknown, or another call is sending it) may already be held by the store, so it stays `pending` (#1285) |
     | `unknown` | stays `pending` |
 
@@ -5886,6 +5915,7 @@ interface OrderCreatePayload {
       `RefundAnswerPendingError`, which carries the record so the app can resend it.
     - Calls for the same refund and envelope run one at a time in the till's process (one tab, one database), so
       a concurrent resend never answers over another send of the same envelope (#1290).
+      Since #3250 this holds for all refunds of one order, on every store.
     - A `rejected` record replays its rejection for the same envelope id. An `unsent` record may be sent again with
       the same envelope. Either one may take a new attempt with a new envelope id (decision 2), which replaces the
       record's attempt.
@@ -6014,6 +6044,7 @@ interface OrderCreatePayload {
   - **An optional read on the transport.** `submitOrderRefund` takes an `OrderRefundTransport`: a `CommandTransport`
     with an optional `readRefund({ envelope, lastSentAt })`, which answers an `OrderRefundReading`. A connector whose
     store replays for good (the Vendure plugin) leaves it out, and nothing changes for it.
+    Since 2026-12-24 such a store too has one unanswered refund hold its order (ADR-039, #3250).
   - **With the read,** a `pending` record this call did not write itself is read first:
 
     | Reading | Record | Sent? |
@@ -6027,6 +6058,7 @@ interface OrderCreatePayload {
   - **One unknown refund holds the order.** While a refund of an order is `pending`, another refund of that order is
     refused with `RefundAnswerPendingError`, which carries the pending record; nothing is written. Calls for one
     order run one at a time. Only the read clears it, never a timer or a cashier's tap.
+    Since 2026-12-24 a manager's release clears it too (ADR-039, #3250).
     After `absent`, a refused or unauthorized resend also stays `pending` and holds the order. An app must show that; none does yet.
   - `lastSentAt` is the record's `updatedAt`, stamped just before the last send, or when a `needs_admin` answer to it
     arrived. The store may receive a send after its stamp, by up to the send's timeout, so a connector adds that as

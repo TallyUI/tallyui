@@ -1000,6 +1000,17 @@ payload: `submitOrderRefund` and `sendOrderRefund` take a finished
 envelope (`packages/pos/src/refund/submit-order-refund.ts:18–21`,
 `packages/pos/src/refund/send-order-refund.ts:14–16`).
 
+### The answer to a resend: `released`
+
+A `rejected` result may carry `released: true` beside `error`. It says that
+the store looked this command id up, made no payment or refund for it, and
+never will. Without it the till keeps a resent refund `pending` and holds
+its order, so set it when a refund is given up for good, and on every
+replay of that refusal while it is still true. Any value other than `true`
+counts as missing. The first send of a command needs no mark. Answer a
+resend of a parked command from the parked command, before any other
+check. The rules are in ADR-039, amendment of 2026-12-24 (#3250).
+
 On Vendure the line's share is its cumulative share of
 `proratedLinePriceWithTax` (ADR-080 amendment 2,
 `docs/DECISIONS.md:5516–5528`). With `N` the line's quantity, `T` its

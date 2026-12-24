@@ -3,9 +3,13 @@ title: RefundNeedsAdminNotice
 description: A notice for a refund that needs a manager to finish it
 ---
 
-Shows a refund's manager-required lead line, an optional plain-text server message, and an optional Check again button.
+Shows a refund's manager-required lead line, an optional plain-text server message, an optional Check again button, and an optional release by a manager.
 
 Show it for the `needs_admin` outcome from `submitOrderRefund`, or a `pending` `pos_refunds` record whose `error.code` is `needs_admin`, using its `error.data.reason` and `error.message`. Check again resends the same refund envelope with the same id.
+
+A refund also gets this outcome when a resend was rejected and the store did not say that it will never pay the refund. The reason is then `resend_rejected`, with the store's own message.
+
+While a refund of an order is `pending`, `submitOrderRefund` refuses another refund of that order with `RefundAnswerPendingError`. The error carries the pending `record`. When that record has the `needs_admin` marker, show this notice for the record instead of the error, so the cashier sees what holds the order. A record without the marker got no answer yet: resend its own `envelope`.
 
 ## Usage
 
@@ -20,6 +24,40 @@ import { submitOrderRefund } from '@tallyui/pos';
 />
 ```
 
+## Release by a manager
+
+Some parked refunds never get an answer that ends them, for example when the store runs an older plugin. They hold their order on this till until a manager releases them. Pass `release` with a manager check in `approve`, and the notice shows "Release this refund". Without `approve` there is no button, only the line "A manager can release this refund."
+
+```tsx
+import { releaseRefund } from '@tallyui/pos';
+
+<RefundNeedsAdminNotice
+  reason={reason}
+  message={record.error?.message}
+  onCheckAgain={checkAgain}
+  release={{
+    refundId: record.id,
+    amount: moneyText(record.envelope.payload.totalMinor),
+    orderReference,
+    approve: askForManager,
+    onRelease: (input) => releaseRefund({
+      refunds, id: record.id, commandId: record.commandId, ...input, sessionId, registerId, currency,
+    }),
+  }}
+/>
+```
+
+The dialog names the amount and the order, asks the manager to look the refund up with the payment provider and in the store admin, and needs a typed reason. `releaseRefund` first writes the register fact `register.refund-released` with who, when and why. If that fails, nothing changes. Then the record becomes `rejected` with the code `released_by_manager`. Nothing is sent to the store, and the refund counts in no figure. A new refund can then be made.
+
+Limits:
+
+- The till can't know whether the provider paid the refund. A manager who releases one that was paid, or that someone later finishes in the store admin, makes a second payout possible.
+- A refund the provider did pay can't be marked as paid on the till. It keeps holding its order there; make later refunds of that order in the store admin.
+- The hold is per till. Another till can start a refund of the same order.
+- The dialog opens in a portal, so the screen needs a `PortalHost`.
+- Cancel no longer stops a release once the manager has approved it.
+- Keep the screen with the notice shown while `approve` runs. If it is hidden meanwhile, the approval is dropped and nothing is released; press Cancel and start again.
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -27,3 +65,4 @@ import { submitOrderRefund } from '@tallyui/pos';
 | `reason` | `string` | --- | Required server reason; only `session_closed` says "Not paid" |
 | `message` | `string` | --- | Optional server message, shown as plain text and cut to 500 UTF-16 units |
 | `onCheckAgain` | `() => void` | --- | Resends the same envelope; omit to hide the Check again button |
+| `release` | `object` | --- | Optional release by a manager: `refundId`, `amount` as shown, `orderReference`, `onRelease` (call `releaseRefund`) and `approve`, the manager check. `approve` answers `approvedBy` and an optional `approvedByName`, or `null`; without it there is no button |
