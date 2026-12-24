@@ -5,7 +5,7 @@ import type { PaymentTransport } from '../tender/tender-state';
 import { PAYMENT_STATE_UNKNOWN } from './payment-state-unknown';
 import type { CollectResult, PaymentDriver } from './types';
 
-/** The longest a write-ahead may hold up the reader. */
+/** The longest a write-ahead may hold up the reader, and the longest `collectRefusal` may after it. */
 export const BEFORE_COLLECT_WAIT_MS = 1500;
 
 /** The useSale leg calls collectTerminalLeg needs: pass the live sale object. */
@@ -13,6 +13,12 @@ export interface TerminalLegSale {
   addTender(input: { method: 'external'; methodId?: string; captureMode?: string; amountMinor: number; status: 'pending'; units?: Readonly<Record<string, number>> }): string | null;
   tenderAmount(paymentId: string): number | null;
   beforeCollect?(legId: string): Promise<void> | void;
+  /**
+   * Asked after the write-ahead, right before the reader. A string is the reason not to ask the reader: the leg is failed, except for
+   * `cancelled`, which says the leg is no longer pending. An answer that rejects or takes too long stops nothing; the hook is then
+   * asked once more, and only what it answers at once counts.
+   */
+  collectRefusal?(legId: string): string | null | Promise<string | null>;
   markPartialTender(paymentId: string, partial: NonNullable<Payment['partial']>): boolean;
   setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean;
   setTenderIntent?(paymentId: string, paymentIntentId: string): boolean;
@@ -37,12 +43,13 @@ export interface CollectTerminalLegInput {
 export type TerminalLegOutcome = 'refused' | 'captured' | 'authorized' | 'failed' | 'voided' | 'unrecorded' | 'held';
 
 export interface TerminalLegResult {
-  /** The leg's payment id; null when addTender refused and the driver was never called. */
+  /** The leg's payment id; null when addTender refused, or the sale took no leg (`refused`), and the driver was never called. */
   legId: string | null;
   /** The leg's recorded amount, which the reader was asked for; null when no leg was recorded. It can be less than requested: addTender caps an external leg at what is due. */
   amountMinor: number | null;
   outcome: TerminalLegOutcome;
-  /** The driver's reason, `invalid_amount`, `under_charge` or `over_charge` (partial recorded), `partial_unrecorded` (write refused), a rejection's message, or null. */
+  /** The driver's reason, `invalid_amount`, `under_charge` or `over_charge` (partial recorded), `partial_unrecorded` (write refused), a rejection's message, or null.
+   * When the reader was never asked: `finished_elsewhere` (another order finished this sale) or `cancelled` (the leg was voided or removed, or the sale replaced, meanwhile). */
   failureReason: string | null;
   /** The driver's result, or null when collect rejected or never ran. The caller reads providerRefs and receipt from it. */
   collect: CollectResult | null;
@@ -54,6 +61,21 @@ function unknownState(error: unknown): { paymentIntentId?: string; captureBarred
   if (!error || typeof error !== 'object' || !('code' in error) || error.code !== PAYMENT_STATE_UNKNOWN) return null;
   const intent = 'paymentIntentId' in error && error.paymentIntentId;
   return { ...(typeof intent === 'string' && intent ? { paymentIntentId: intent } : {}), captureBarred: 'captureBarred' in error && error.captureBarred === true };
+}
+
+/** Why the sale says not to ask the reader, or null. Only an answer that takes time is waited for. */
+function refusalOf(sale: TerminalLegSale, legId: string): string | null | Promise<string | null> {
+  const ask = () => { try { return sale.collectRefusal?.(legId) ?? null; } catch { return null; } };
+  const answer = ask();
+  if (answer === null || typeof answer === 'string') return answer;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => { timer = setTimeout(reject, BEFORE_COLLECT_WAIT_MS); });
+  return Promise.race([answer, timeout]).catch(() => {
+    const again = ask();
+    if (typeof again === 'string') return again;
+    void Promise.resolve(again).catch(() => undefined);
+    return null;
+  }).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -81,6 +103,11 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
       const timeout = new Promise<void>(resolve => { timer = setTimeout(resolve, BEFORE_COLLECT_WAIT_MS); });
       await Promise.race([Promise.resolve().then(() => sale.beforeCollect?.(legId)), timeout]).catch(() => undefined);
       clearTimeout(timer);
+    }
+    const asked = refusalOf(sale, legId), refusal = asked === null || typeof asked === 'string' ? asked : await asked;
+    if (refusal !== null) {
+      if (refusal !== 'cancelled') sale.setTenderStatus(legId, 'failed');
+      return { ...result, failureReason: refusal };
     }
     let collect: CollectResult;
     try {

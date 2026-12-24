@@ -640,7 +640,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         // Put the pick back for Choose another way (#1702). Try again uses the original units even if the pick changes.
         putPickBack();
         setTerminal((current) => current && { ...current, phase: 'final', outcome, failureReason: result.failureReason });
-      } else if (result.outcome === 'refused') { setTerminal(null); setRefusal(true); }
+      } else if (result.outcome === 'refused') { setTerminal(null); setRefusal(!latest.current.sale.finishedElsewhere); } // that sentence says why
       else if (result.outcome === 'held') { setTerminal(null); setHeld(true); }
       else { setTerminal(null); if (!PARTIAL_REASONS.includes(result.failureReason)) setUnrecorded(true); }
     } finally { releaseTake(orderId); }
@@ -716,7 +716,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </Pressable>
     </> : null}
   </>;
-  // Above every view, so it stays where it is when the view changes. The reader view has a Cancel, no Void. It tells; it blocks nothing.
+  // Above every view, so it stays where it is when the view changes. The reader view has a Cancel, no Void. It tells; only Send to a reader is refused, by the sale.
   const finishedElsewhere = sale.finishedElsewhere ? <Text accessibilityRole="alert" testID="tender-finished-elsewhere" className="text-destructive">
     {terminal && sale.finishedElsewhere === SALE_FINISHED_ELSEWHERE_IN_MOTION ? t('tender.finished_elsewhere_cancel') : saleErrorText(t, sale.finishedElsewhere)}
   </Text> : null;

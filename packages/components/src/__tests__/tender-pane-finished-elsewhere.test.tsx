@@ -123,11 +123,45 @@ describe('with a real sale and real stored orders', () => {
     expect(sale.order.id).not.toBe(order.id);
   });
 
-  it('the reader takes the money all the same: the pane says to ask a manager', timing, async () => {
-    const { order } = await start({ readerId: 'sim-approve' });
+  const everyAlert = () => screen.queryAllByRole('alert').map((alert) => alert.textContent);
+  it('CR row 1 S is there before Send: the reader is not asked, and the sentence is said once', timing, async () => {
+    const { order, driver } = await start(), asked = vi.spyOn(driver, 'collect');
     await finishElsewhere(order.id);
-    expect(alerts()).toEqual([OPEN]);
     await collect();
+    expect(asked).not.toHaveBeenCalled();
+    expect(sale.order.payments).toHaveLength(1);
+    expect(sale.error).toBe(OPEN);
+    expect(screen.queryByTestId('terminal-leg')).toBeNull();
+    expect(everyAlert()).toEqual([OPEN]);
+  });
+
+  it('CR row 2 and row 3 S arrives before the reader is asked: the failed view says why, and Try again closes it', timing, async () => {
+    const { order, driver } = await start(), asked = vi.spyOn(driver, 'collect'), storage = db.pos_orders.storageInstance, query = storage.query.bind(storage);
+    let letIn!: () => void;
+    const held = new Promise<void>((resolve) => { letIn = resolve; });
+    vi.spyOn(storage, 'query').mockImplementationOnce(async (prepared) => { await held; return query(prepared); });
+    await collect();
+    await finishElsewhere(order.id);
+    await act(async () => { letIn(); });
+    await waitFor(() => expect(screen.getByTestId('terminal-leg-status').textContent).toBe('Payment failed: This sale was already finished as another order, so the card reader was not asked.'));
+    expect(sale.order.payments[1].status).toBe('failed');
+    expect(alerts()).toEqual([OPEN]);
+    await press('terminal-leg-retry');
+    expect(screen.queryByTestId('terminal-leg')).toBeNull();
+    expect(everyAlert()).toEqual([OPEN]);
+    expect(sale.order.payments).toHaveLength(2);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('CR row 4 the reader takes the money while S arrives: the pane says to ask a manager', timing, async () => {
+    const { order, driver } = await start({ readerId: 'sim-approve' }), take = driver.collect.bind(driver);
+    let present!: () => void;
+    const card = new Promise<void>((resolve) => { present = resolve; });
+    driver.collect = async (input) => { await card; return take(input); };
+    await collect();
+    await finishElsewhere(order.id);
+    expect(alerts()).toEqual([CANCEL_IT]);
+    await act(async () => { present(); });
     await waitFor(() => expect(sale.order.payments[1]).toMatchObject({ status: 'captured' }));
     expect(screen.queryByTestId('terminal-leg')).toBeNull();
     expect(alerts()).toEqual([SALE_FINISHED_ELSEWHERE_READER]);
@@ -271,11 +305,11 @@ describe('the text in each view', () => {
 
   it('the reader view: "Cancel this payment" while it collects and cancels, the sale sentence once it is final', timing, async () => {
     const { order, driver } = await start();
-    await finishElsewhere(order.id);
     // The reader answers the cancel later, so the view stays on "cancelling".
     const cancel = driver.cancel!.bind(driver);
     driver.cancel = async () => {};
     await collect();
+    await finishElsewhere(order.id);
     expect(alerts()).toEqual([CANCEL_IT]);
     await press('terminal-leg-cancel');
     expect(screen.getByTestId('terminal-leg-status').textContent).toBe('Cancelling…');
@@ -290,8 +324,8 @@ describe('the text in each view', () => {
 
   it('a driver whose payment is cancelled on the reader: the same text, with the hint', timing, async () => {
     const { order } = await start({ cancel: 'on_device' });
-    await finishElsewhere(order.id);
     await collect();
+    await finishElsewhere(order.id);
     expect(alerts()).toEqual([CANCEL_IT]);
     expect(screen.queryByTestId('terminal-leg-cancel')).toBeNull();
     expect(screen.getByTestId('terminal-leg-cancel-hint').textContent).toBe('Cancel on the reader');

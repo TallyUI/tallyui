@@ -1106,6 +1106,21 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return queueLiveDraft(drafts);
   }
 
+  /** One press on Send: why the reader is not asked for this leg. The stored orders are read once; asked again, it only looks at the leg. */
+  function collectRefusal() {
+    let read = false;
+    return (legId: string): string | null | Promise<string | null> => {
+      const gone = () => {
+        const leg = builderNow.current.getSnapshot().payments.find(({ id }) => id === legId);
+        return leg && legStatus(leg) === 'pending' ? null : 'cancelled';
+      };
+      const sale = builderNow.current.getSnapshot(), refusal = gone();
+      if (refusal || read || !opts.orders || !canBeFinishedElsewhere(sale)) return refusal;
+      read = true;
+      return successorsOf(opts.orders, sale.id).then((rows) => gone() ?? (rows.length ? 'finished_elsewhere' : null));
+    };
+  }
+
   function begin(method: 'cash' | 'external', options?: { session?: { id: string; sessions: RegisterSessionCollection } }) {
     if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // a tender gate that answers after complete()
     if (locked()) return;
@@ -1273,7 +1288,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   const result = {
     order, stage, error,
-    /** What Complete would tell the cashier of a reopened sale that another order finished, live and without a press; null otherwise. Display only: it blocks nothing. */
+    /** What Complete would tell the cashier of a reopened sale that another order finished, live and without a press; null otherwise. While it is set `collectTerminalLeg` does not ask the reader; cash and a card recorded by hand are still taken. */
     finishedElsewhere,
     /** The sale stands at the figures it was parked with, which are not today's: only its payments can be settled, then it is parked again. */
     settleOnly,
@@ -1856,10 +1871,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         ? { ...input, sale: result, currency: builderNow.current.getSnapshot().currency }
         : { ...input, sale: result });
     },
-    /** collectTerminalLeg on this sale, in the sale's currency: records the pending leg, asks the reader, applies the outcome. Call it from a press, never an effect. */
+    /** collectTerminalLeg on this sale, in the sale's currency: records the pending leg, asks the reader, applies the outcome. Call it from a press, never an effect.
+     * A sale another order finished is not paid twice: `refused` with the `finishedElsewhere` sentence as the error and no leg while that is set;
+     * a leg `failed` with `finished_elsewhere` when the other order is found after the press, before the reader is asked. */
     collectTerminalLeg(input: Omit<CollectTerminalLegInput, 'sale' | 'currency'>): Promise<TerminalLegResult> {
+      if (finishedElsewhere !== null) {
+        setError(finishedElsewhere);
+        return Promise.resolve({ legId: null, amountMinor: null, outcome: 'refused', failureReason: null, collect: null, chargedMinor: null });
+      }
       collecting.current++;
-      return collectTerminalLegOf({ ...input, sale: { ...result, beforeCollect }, currency: builderNow.current.getSnapshot().currency })
+      return collectTerminalLegOf({ ...input, sale: { ...result, beforeCollect, collectRefusal: collectRefusal() }, currency: builderNow.current.getSnapshot().currency })
         .finally(() => { collecting.current--; });
     },
     /** Check payment and restore lookup read the held leg with the driver and apply the answer only while that restored leg is still held. */
@@ -2622,7 +2643,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return draftId === null ? null : resumeDuringSwitch(draftId);
       } finally { endMove(); }
     },
-    /** Null while `finishedElsewhere` is set: the order that finished the sale has settled its money. `discardAndPayBack()` refuses that by itself. */
+    /** Null while `finishedElsewhere` is set: the order that finished the sale has settled the payments it holds. `discardAndPayBack()` refuses that by itself. */
     discardPayBack: () => finishedElsewhere === null ? discardPayBack() : null,
     readerPaymentTaken,
     /**
