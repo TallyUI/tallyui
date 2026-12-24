@@ -1355,6 +1355,54 @@ describe('cash rounding on the Z (ADR-094)', () => {
       expect(closure.period_sales_total_minor).toBe(0);
     });
 
+    it.each([
+      ['K1', 'names a discarded entry when an order finished the sale'],
+      ['K2', 'names the discard without the cash already on the order'],
+      ['K3', 'names and counts cash the order does not hold'],
+      ['K4', 'omits an entry discarded in another session'],
+      ['K5', 'names a discarded entry in its own currency'],
+      ['K6', 'omits an entry that was not discarded'],
+      ['K7', 'omits the live sale'],
+    ])('(%s) %s', async (row) => {
+      await ensureRegister(db.register_sessions, 'web');
+      const opened = await openSession(db.register_sessions, input);
+      const amountMinor = row === 'K2' ? 600 : 1000;
+      const counted = 10000 + amountMinor + (row === 'K3' ? 600 : 0);
+      const session = await closeSession(db.register_sessions, opened.id, { counted: { cash: counted } });
+      const sessionId = session.id;
+      const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: true, getTaxRatePpm: () => 0 } });
+      builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: amountMinor, currency: 'EUR' } });
+      builder.addPayment({ method: 'cash', amountMinor, sessionId });
+      const order = { ...finalizeOrder(builder.getSnapshot()), sessionId, saleId: 'sale' };
+      const takenAt = '2026-12-16T09:00:00.000Z';
+      order.payments[0].takenAt = takenAt;
+      const enteredPayment = { paymentId: 'entry', method: 'external', amountMinor: 1000, at: takenAt };
+      const data = row === 'K2' || row === 'K3'
+        ? draftOf([leg(sessionId, row === 'K2' ? order.payments[0].id : 'new', {
+          amountMinor: 600, tenderedMinor: 600, takenAt: row === 'K2' ? takenAt : '2026-12-16T09:30:00.000Z',
+        })], [], 'EUR').data
+        : JSON.stringify({ currency: row === 'K5' ? 'usd' : 'eur', payments: [], enteredPayment });
+      const draft = { id: 'sale', data: row === 'K6' ? data : stampDiscarded(data, { ...approval, sessionId: row === 'K4' ? 'other' : sessionId }) };
+      const common = { storeKey: 'store', session, counted, otherTenders: {}, movements: [], orders: [order],
+        softwareVersion: '1.0.0', currency: 'EUR', liveSaleId: row === 'K7' ? 'sale' : undefined };
+      const plain = (await writeClosure({ ...common, closures: db.closures, register: db.register_sessions })).toJSON();
+      await db.remove();
+      await openDatabase(`discarded${Math.random().toString(36).slice(2)}`);
+      await ensureRegister(db.register_sessions, 'web');
+      const closure = await writeClosure({ ...common, closures: db.closures, register: db.register_sessions, drafts: [draft] });
+      if (row === 'K4' || row === 'K6' || row === 'K7') {
+        expect(closure.breakdowns).not.toHaveProperty('discarded_parked_sales');
+      } else {
+        expect(closure.breakdowns.discarded_parked_sales).toEqual([{ draft_id: 'sale', parked_at: null, customer: null, total_minor: null,
+          by_method: row === 'K3' ? { cash: 600 } : {}, approved_by: 'mgr', approved_by_name: null, discarded_at: approval.at,
+          ...(row === 'K5' ? { currency: 'USD' } : {}) }]);
+      }
+      expect(closure.breakdowns.other_currency_parked).toEqual(plain.breakdowns.other_currency_parked);
+      expect(closure.till_expected).toEqual(row === 'K3' ? { cash: 11600 } : plain.till_expected);
+      expect(closure.breakdowns.payment_methods).toEqual(row === 'K3' ? { cash: { sales_minor: 1600, refunds_minor: 0 } } : plain.breakdowns.payment_methods);
+      expect(closure.period_sales_total_minor).toBe(row === 'K3' ? 1600 : plain.period_sales_total_minor);
+    });
+
     it('Z13: the named sale explains its taken cash without changing the figures', async () => {
       await ensureRegister(db.register_sessions, 'web');
       const opened = await openSession(db.register_sessions, input);
