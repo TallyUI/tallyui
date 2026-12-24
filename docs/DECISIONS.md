@@ -5398,7 +5398,10 @@ interface OrderCreatePayload {
           payment the order does not hold it answers what to give back. `park()` from the tender stage, `closeSale` and
           `newSale` are unchanged.
           Still open: the customer who never comes back. Their money is on the closure and no order is in the store; the
-          only way to give it back is to open the sale and void the payment.
+          only way to give it back is to open the sale and void the payment. When that happens in a later register
+          session than the one that took the money, no closure shows the cash going out: the later one expects nothing
+          back and counts short by that amount, unless a pay-out is recorded by hand. That is older than this change
+          (a parked sale did it already) and is #3253.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.
