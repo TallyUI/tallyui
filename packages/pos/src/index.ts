@@ -209,6 +209,7 @@ export { heldUnitsByLine } from './tender';
 export type { PaymentTransport, TenderView, TenderLineId, TenderPlan, SplitTab, TenderState, TenderKey, TenderAction, PlanLeg, TenderVoid, PaymentLegStatus, TenderFacts, TenderFigures, SplitUnitLine, UnitAllocations } from './tender';
 
 // Register
+export { cashReturnId, isCashReturnId, RegisterMovementLinkedError, findCashReturn, recordCashReturn } from './register';
 export { toCheckLedgerRows } from './register';
 export { terminalRefundsOwedRows } from './register';
 export { normalizeAmount, isServerDecimal, movementFieldError, deriveExpected, deriveDrawerTerms, takingsByMethod, parseMinor, validAmount, countVariance, overThreshold, closeNeedsApproval, closureVariance, denominationTotal, varianceText, denominations } from './register';

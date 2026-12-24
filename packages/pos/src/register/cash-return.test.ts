@@ -1,0 +1,207 @@
+// @vitest-environment node
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createRxDatabase, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { cashReturnId } from './cash-return-id';
+import { movementCommand, reconcileRegisterCommands, registerCommandCollection, type RegisterCommandCollection } from './register-commands';
+import { ensureRegister } from './register-document';
+import { cashMovementSchema, closureSchema, registerSessionCreator, type CashMovement, type RegisterSession } from './schemas';
+import {
+  closeSession, findCashReturn, openSession, recordCashReturn, recordMovement, voidMovement, writeClosure,
+  RegisterMovementAmountError, RegisterMovementLinkedError, RegisterMovementReasonError, RegisterMovementStrandedError,
+  RegisterSessionClosedError, type CashMovementCollection, type ClosureCollection, type RegisterSessionCollection,
+} from './session-store';
+
+let db: RxDatabase<{
+  register_sessions: RegisterSessionCollection; cash_movements: CashMovementCollection;
+  closures: ClosureCollection; register_commands: RegisterCommandCollection;
+}>;
+const paymentId = 'leg-1';
+const first = cashReturnId(paymentId, 0);
+const second = cashReturnId(paymentId, 1);
+const registerId = 'register';
+const storeKey = 'store';
+const cash = { amountMinor: 400, reason: 'Cancelled', actor: '7' };
+let takenIn: string;
+let b: string;
+
+const open = () => openSession(db.register_sessions, {
+  registerId, storeKey, expectedFloatMinor: 10000, countedFloatMinor: 10000, openedBy: '7',
+  businessDay: { year: 2026, month: 9, day: 16 },
+});
+const close = (id: string) => closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
+const freeze = (session: RegisterSession, movements: CashMovement[] = []) => writeClosure({
+  closures: db.closures, register: db.register_sessions, storeKey, session, counted: 10000, otherTenders: {},
+  movements, orders: [], softwareVersion: '1.0.0',
+});
+const record = (overrides: Partial<Parameters<typeof recordCashReturn>[4]> = {}) =>
+  recordCashReturn(db.register_sessions, db.cash_movements, db.closures, db.register_commands,
+    { ...cash, paymentId, takenIn, sessionId: b, ...overrides });
+const rows = () => db.cash_movements.find().exec();
+const reconcile = () => reconcileRegisterCommands({
+  commands: db.register_commands, sessions: db.register_sessions, movements: db.cash_movements,
+  closures: db.closures, host: db.register_sessions, storeKey, registerId,
+});
+
+beforeEach(async () => {
+  db = await createRxDatabase({
+    name: 'returns' + Math.random().toString(36).slice(2), multiInstance: false,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }),
+  });
+  await db.addCollections({
+    register_sessions: registerSessionCreator(), cash_movements: { schema: cashMovementSchema },
+    closures: { schema: closureSchema }, register_commands: registerCommandCollection(),
+  });
+  await ensureRegister(db.register_sessions, 'web');
+  takenIn = (await open()).id;
+  await freeze(await close(takenIn));
+  b = (await open()).id;
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await db.remove();
+});
+
+it('A1 records one paid-out in B', async () => {
+  const row = { id: first, type: 'paid_out', session_id: b, amountMinor: 400, reason: cash.reason, created_by: cash.actor };
+  expect(await record()).toMatchObject({ isNew: true, row });
+  expect(await rows()).toMatchObject([row]);
+});
+
+it('A2 freezes the return in the expected cash and movement ids', async () => {
+  await record();
+  const closure = await freeze(await close(b), await rows());
+  expect(closure.expected.cash).toBe(9600);
+  expect(closure.till_expected.cash).toBe(9600);
+  expect(closure.movement_ids).toEqual([first]);
+});
+
+it('A3 refuses a payment from this session', async () => {
+  expect(await record({ takenIn: b })).toBe('same_session');
+  expect(await rows()).toEqual([]);
+});
+
+it.each(['open', 'counting', 'conflict'] as const)('A4 refuses a payment from a %s session', async (status) => {
+  const other = await open();
+  await other.incrementalPatch({ status });
+  expect(await record({ takenIn: other.id })).toBe('still_open');
+  expect(await rows()).toEqual([]);
+});
+
+it.each(['missing', 'superseded', 'abandoned'] as const)('A5 refuses a %s session', async (status) => {
+  const id = status === 'missing' ? 'missing' : (await (await open()).incrementalPatch({ status })).id;
+  expect(await record({ takenIn: id })).toBe('unknown_session');
+  expect(await rows()).toEqual([]);
+});
+
+function duringInsert(run: () => Promise<void>) {
+  const insert = db.cash_movements.insert.bind(db.cash_movements);
+  vi.spyOn(db.cash_movements, 'insert').mockImplementationOnce(async (input) => {
+    const row = await insert(input);
+    await run();
+    return row;
+  });
+}
+
+it.each([['A8', false], ['A9', true]] as const)('%s removes an uncounted insert and records in C (command %s)', async (_, sent) => {
+  duringInsert(async () => {
+    if (sent) expect(await reconcile()).toContain('movement.record:' + first);
+    await freeze(await close(b));
+  });
+  await expect(record()).rejects.toBeInstanceOf(RegisterSessionClosedError);
+  expect(await rows()).toEqual([]);
+  const sessionId = (await open()).id;
+  const id = sent ? second : first;
+  expect(await record({ sessionId })).toMatchObject({ isNew: true, row: { id, session_id: sessionId } });
+  expect(await rows()).toMatchObject([{ id, session_id: sessionId }]);
+  if (sent) expect(await reconcile()).toContain('movement.record:' + second);
+});
+
+it.each([true, false])('A10 waits for the closure of a stranded row (counted %s)', async (counted) => {
+  duringInsert(async () => { await close(b); });
+  await expect(record()).rejects.toBeInstanceOf(RegisterMovementStrandedError);
+  const sessionId = (await open()).id;
+  expect(await record({ sessionId })).toBe('closing');
+  expect(await rows()).toMatchObject([{ id: first }]);
+  await freeze(await db.register_sessions.findOne(b).exec(true), counted ? await rows() : []);
+  expect(await record({ sessionId })).toMatchObject({
+    isNew: !counted, row: { id: counted ? first : second, session_id: counted ? b : sessionId },
+  });
+  expect(await rows()).toHaveLength(counted ? 1 : 2);
+});
+
+it('A11 waits for the original session closure', async () => {
+  const other = await close((await open()).id);
+  expect(await record({ takenIn: other.id })).toBe('closing');
+  expect(await rows()).toEqual([]);
+});
+
+it('B1 reports the existing row on a second call', async () => {
+  await record();
+  expect(await record()).toMatchObject({ isNew: false, row: { id: first } });
+  expect(await rows()).toHaveLength(1);
+});
+
+it('B2 finds the counted row in B after opening C', async () => {
+  await record();
+  await freeze(await close(b), await rows());
+  expect(await record({ sessionId: (await open()).id })).toMatchObject({ isNew: false, row: { id: first } });
+  expect(await rows()).toMatchObject([{ session_id: b }]);
+});
+
+it('B3 resolves concurrent inserts to the same row', async () => {
+  const insert = vi.spyOn(db.cash_movements, 'insert');
+  const results = await Promise.all([record(), record()]);
+  expect(insert).toHaveBeenCalledTimes(2);
+  expect(results).toEqual(expect.arrayContaining([true, false].map((isNew) =>
+    expect.objectContaining({ isNew, row: expect.objectContaining({ id: first }) }))));
+  expect(await rows()).toHaveLength(1);
+});
+
+it.each(['superseded', 'abandoned'] as const)('B4 keeps the cash out when B is %s', async (status) => {
+  await record();
+  await db.register_sessions.findOne(b).incrementalPatch({ status });
+  expect(await record({ sessionId: (await open()).id })).toMatchObject({ isNew: false, row: { id: first } });
+  expect(await rows()).toHaveLength(1);
+});
+
+it('E1 refuses Undo before claiming the return and still voids an ordinary paid-out', async () => {
+  await record();
+  const [before] = await rows();
+  const undo = (id: string) => voidMovement(db.register_sessions, db.cash_movements, id, '7', db.closures);
+  await expect(undo(first)).rejects.toBeInstanceOf(RegisterMovementLinkedError);
+  expect((await rows()).map((row) => row.revision)).toEqual([before.revision]);
+  const ordinary = await recordMovement(db.register_sessions, db.cash_movements, db.closures, { ...cash, sessionId: b, type: 'paid_out' });
+  expect(await undo(ordinary.id)).toMatchObject({ type: 'void', voids: ordinary.id });
+});
+
+it('E3 sends the ordinary version 1 paid-out command shape', async () => {
+  await record();
+  const ordinary = await recordMovement(db.register_sessions, db.cash_movements, db.closures, { ...cash, sessionId: b, type: 'paid_out' });
+  const command = movementCommand(await db.cash_movements.findOne(first).exec(true));
+  const other = movementCommand(ordinary);
+  expect(command.version).toBe(1);
+  expect(Object.keys(command).sort()).toEqual(Object.keys(other).sort());
+  expect(Object.keys(command.payload).sort()).toEqual(Object.keys(other.payload).sort());
+});
+
+it.each([
+  { amountMinor: 0 }, { amountMinor: -1 }, { amountMinor: 0.5 }, { reason: '' }, { reason: 'x'.repeat(501) },
+])('E5 preserves movement validation errors (%#)', async (invalid) => {
+  await expect(record(invalid)).rejects.toBeInstanceOf('reason' in invalid ? RegisterMovementReasonError : RegisterMovementAmountError);
+  expect(await rows()).toEqual([]);
+});
+
+it('skips voided attempts and leaves exhaustion unproven', async () => {
+  const find = () => findCashReturn(db.cash_movements, db.register_sessions, db.closures, undefined, paymentId);
+  for (let attempt = 0; attempt < 16; attempt++) {
+    expect(await find()).toEqual({ state: 'free', attempt });
+    await db.cash_movements.insert({
+      id: cashReturnId(paymentId, attempt), session_id: b, type: 'paid_out', amountMinor: 400,
+      reason: cash.reason, created_at_gmt: new Date().toISOString(), voided_by: crypto.randomUUID(),
+    });
+  }
+  expect(await find()).toEqual({ state: 'unproven' });
+  expect(await record()).toBe('closing');
+});

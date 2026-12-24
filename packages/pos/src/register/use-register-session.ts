@@ -28,6 +28,7 @@ import { replacedOrderIds } from '../pos-order/reopened';
 import { countsAsZTransaction, drawerCountedPayments, zCountedPayments } from '../pos-order/till-payments';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
+import { isCashReturnId } from './cash-return-id';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
 import { closureFigures } from './closure-figures';
 import { closureRefunds, paymentMethodTotals } from './closure-payment-methods';
@@ -869,7 +870,32 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           reconcile();
         }
       },
+      returnEarlierCash: async (input: { paymentId: string; takenIn: string; amountMinor: number; reason: string }) => {
+        try {
+          const { sessions, movements, closures, registerId } = live();
+          const sessionId = await requireOpen();
+          const result = await store.recordCashReturn(sessions, movements, closures, commands ?? undefined, {
+            ...input, sessionId: sessionId!, actor: actor.id,
+          });
+          if (typeof result === 'string') return result;
+          const { row, isNew } = result;
+          if (isNew) recordRegisterFact({
+            kind: 'movement-recorded', actor, sessionId: row.session_id, registerId,
+            movementId: row.id, movementType: row.type, amount: row.amountMinor,
+          });
+          return 'recorded' as const;
+        } finally {
+          reconcile();
+        }
+      },
+      earlierCashReturned: async (paymentId: string) => {
+        const { sessions, movements, closures } = live();
+        const found = await store.findCashReturn(movements, sessions, closures, commands ?? undefined, paymentId);
+        if (found.state === 'unproven') throw new Error('cash_return_unproven');
+        return found.state === 'recorded';
+      },
       voidMovement: async (id: string) => {
+        if (isCashReturnId(id)) throw new store.RegisterMovementLinkedError();
         try {
         const { sessions, movements, closures, registerId } = live();
         await requireOpen();

@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { View } from 'react-native';
 import type { TFunction } from 'i18next';
 import type { CashMovement, DrawerTerm, DrawerTerms, RegisterSession } from '@tallyui/pos';
+import { isCashReturnId } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
 import { useT } from '../i18n';
@@ -249,7 +250,7 @@ export function RegisterSideLedger({ terms, blind, currency, movements, onUndo, 
                   <Text testID={`movement-row-${row.id}`} numberOfLines={1} className="min-w-0 flex-1">{row.reason}</Text>
                   {refusedMovementIds?.has(row.id) && <Text testID={`movement-refused-${row.id}`} className="text-destructive text-sm font-semibold">{t('register_panel.movement_refused')}</Text>}
                   {row.type !== 'no_sale' && <Text className="tabular-nums">{sign}{money(row.amountMinor)}</Text>}
-                  {onUndo && (
+                  {onUndo && !isCashReturnId(row.id) && (
                     <Button variant="ghost" size="sm" className="min-h-11" testID={`movement-void-${row.id}`}
                       disabled={undoDisabled} onPress={() => onUndo(row.id)}>
                       <Text>{t('register_panel.undo')}</Text>

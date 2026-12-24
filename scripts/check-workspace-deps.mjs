@@ -31,7 +31,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'displayLineOriginalMinor', 'displayLineTotalMinor',
   // register screens (ADR-032 amendment 1, register-screens-a): the pure movement/amount grammar
   // the register screens validate against before a money action, never a hook or the store.
-  'parseMinor', 'validAmount', 'movementFieldError', 'normalizeAmount',
+  'parseMinor', 'validAmount', 'movementFieldError', 'normalizeAmount', 'isCashReturnId',
   // register screens, job B (register-screens-b): the count/closure maths and one pure data
   // table (denomination faces by currency, not a hook or the store) RegisterCount/ClosureSheet
   // read, never write, from.

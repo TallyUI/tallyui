@@ -2,7 +2,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Path } from 'react-native-svg';
 import type { ApprovalNeeded, MovementType, useRegisterSession } from '@tallyui/pos';
-import { countVariance } from '@tallyui/pos';
+import { countVariance, isCashReturnId } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
@@ -342,7 +342,7 @@ export function RegisterPanel({
                   {blind ? type : t('register_panel.movement_line', { type, amount: formatMoney({ amount: row.amountMinor, currency }), reason: row.reason })}
                 </Text>
                 {refusedMovementIds?.has(row.id) && <Text testID={`movement-refused-${row.id}`} className="text-destructive text-sm font-semibold">{t('register_panel.movement_refused')}</Text>}
-                <Button
+                {!isCashReturnId(row.id) && <Button
                   variant="ghost"
                   size="sm"
                   className="min-h-11"
@@ -351,7 +351,7 @@ export function RegisterPanel({
                   onPress={() => attempt(() => actions.voidMovement(row.id))}
                 >
                   <Text>{t('register_panel.undo')}</Text>
-                </Button>
+                </Button>}
               </View>;
             })}
           </>}
