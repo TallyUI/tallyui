@@ -1,5 +1,11 @@
 # @tallyui/connector-woocommerce
 
+## 6.55.0
+
+### Patch Changes
+
+- @tallyui/core@6.55.0
+
 ## 6.54.0
 
 ### Minor Changes

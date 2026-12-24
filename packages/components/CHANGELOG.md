@@ -1,5 +1,68 @@
 # @tallyui/components
 
+## 6.55.0
+
+### Minor Changes
+
+- 7591787: A reopened sale that was already finished as another order no longer says "Finish or void the payment in progress" while a payment is running on it: finishing it would charge the customer twice. With `orders`, `complete()`, `resume` and `switchSale` now say "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it." A card reader payment that is already authorized cannot be voided at the till, so the message says to park the sale and ask a manager.
+
+  The message is exported as `SALE_FINISHED_ELSEWHERE_IN_MOTION`, with the catalogue key `pos_sale.finished_elsewhere_in_motion`.
+
+- fb1bd5b: The tender pane now tells the cashier when a reopened sale was already finished as another order, before anything is pressed. Until now the till only said so on Complete sale, after the customer could have paid a second time. With no payment taken, the pane says "This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it." While the card reader is collecting, it says to cancel the payment first. With a payment already taken, it says to give it back or to ask a manager, as Complete sale does. The pane does not block taking a payment.
+
+  `useSale` returns the sentence as `finishedElsewhere`, or `null`; it needs `orders`. The new message is exported as `SALE_FINISHED_ELSEWHERE_OPEN`, with the catalogue key `pos_sale.finished_elsewhere_open`. The reader's text has the key `tender.finished_elsewhere_cancel`.
+
+  A payment still in progress on the reopened sale that the other order already holds no longer makes the till say "Void it": that payment is part of the order that finished the sale. Resuming such a parked copy now clears it, also when the other order holds every payment taken on the copy. Until now only a copy with no payment of its own was cleared.
+
+  Back on the tender pane no longer offers to void a payment that the other order holds too. `useSale` lists those payments as `heldElsewhere`, and the cancel view leaves them out; when nothing else is left to void, Back goes to the cart, so the sale can be parked and resumed as the sentence says. Until now the cashier could void a payment that is part of the finished order. New sale, closing the sale and switching to another sale say the same sentence, instead of asking to take the rest of the payment.
+
+  While another order has finished the sale, the till no longer shows a pay-back, refund due or discard button on the copy, in the tender pane, its ledger and the cart, and no "refund the customer" text. That order has already settled the payments it holds. The change of cash taken on the copy that the other order does not hold still shows: nobody has handed that over. `discardPayBack()` returns `null`, closing the sale no longer asks for the discard, and the cart shows the sentence under its totals.
+
+- 63efb10: A sale the store refused with `coupon_invalid` or `total_mismatch` can be finished after a reopen makes it cheaper. Before, a card sale stopped at "finalize: change exceeds cash". The overpayment goes back as cash first, then on a payment whose method allows a part refund, recorded once as "Refund owed" on the receipt, in Orders and on the Z. When no payment can take it back, `complete()` and `TenderPane` say so with the amount and what to do. When the sale can't be finished, it can be discarded with the pay-back; for these two codes the discard also records a captured card reader payment, or a method the till can't refund, as owed. A person makes that refund with the payment provider: the till neither makes nor checks it. A sale that was completed after its register session closed can't be finished or discarded once it is cheaper, unless its own session is still open, cash included: `complete()` and the discard answer with the new `overpaidLateSale` sentence. A reopened payment that has no session of its own now keeps the session of its refused order. On a till without register sessions the finish, the discard and the reader payment's cancel and release work without one.
+
+  `reopenRefusedOrder` takes `paymentMethods`. A host whose store rounds cash must pass the till's methods, or a cheaper sale keeps its old rounding and `complete()` refuses it. `OrdersList` takes `paymentMethods` too, and then names the method of an owed refund the till doesn't know. On a receipt such a method is named by its id. `useSale` adds `readerPaymentTaken()`.
+
+  `complete()` now looks for an order that already finished a reopened sale before it checks the session, the cash rounding and the pay-back. Before, such a copy could ask the cashier to cancel or refund a payment that the finished order holds.
+
+### Patch Changes
+
+- 4ae2c03: A 12- or 13-digit barcode scanned into the amount of `ChargeForm`, the fixed amount of `DiscountForm`, or the shipping or adjustment of `RefundForm` is normally no longer taken as an amount; a shorter code still can be. An amount above 9,999,999.99 is now refused whole, with the message "That number is too large. Nothing was changed." The limit counts minor units, so it is 999,999,999 in a currency without decimals and 999,999.999 in one with three. The limit is higher when the amount it belongs to is large: ten times the charge being edited, the shipping left to refund, or the order's total for an adjustment. Percentages keep their own rules.
+- Known limits of this version:
+
+  - Finished as another order: the tender pane says that a reopened sale was already finished as another order. It warns and does not block: the till still takes a payment, and the card reader is still asked. A change that stops the reader is planned (#3235).
+  - Parked sale with an unfinished card payment: when the store's tax settings changed since it was parked, or a tax exemption no longer applies, so that its total or tax would differ, it can be neither resumed nor discarded. Put the settings or the exemption back as they were, then resume it. A fix is being built (#3212).
+  - Cash taken while the store is still pricing a kept coupon is taken at the total before the coupon, as in 6.54.0 (#3222).
+  - Cheaper reopened sales:
+    - A sale completed after its register session closed can't be finished or discarded once it is cheaper. The till says to ask a manager, but has no way out for the manager yet (#3229).
+    - A cheaper cash sale that the store refuses a second time can't be reopened (`paid_back`, #3230).
+    - Two tills that are offline from each other can both settle the same sale. For example, till 1 discards it and records 25.92 as owed, and till 2 finishes it at 23.10. The Z then shows card 23.10 and 2.82 owed, the 25.92 is on no Z, and it could be refunded while the customer keeps the goods.
+  - Number limits:
+    - Prices in the products table and the product edit sheet: a right price above 9,999,999.99 is refused unless the stored price is at least a tenth of it (#3205). Where a barcode was already saved as a price or stock count, another barcode is still accepted until the value is corrected.
+    - Fees, shipping, custom amounts, fixed discounts and refund adjustments: a right amount above 9,999,999.99 (999,999.999 in KWD, 999,999,999 in JPY) is refused, unless the amount it belongs to is large. A scanned barcode can still pass on an order worth a tenth of the code's value or more.
+    - Register counts, floats and cash movements: the largest amount taken is 99,999,999,999.99 (99,999,999,999 without decimals).
+    - In all of these a short code, such as an EAN-8 in a register amount, can still be taken as a number.
+  - A press on a row of a `Select` in the moment after its rows appear can be lost: nothing is chosen. It was seen in tests, not in a browser, and the fix is next (#3237).
+
+  For hosts:
+
+  - `RefundForm`, `RegisterCount`, `PrinterForm` and the keypads need a `PortalHost` from `@tallyui/primitives` on every screen that shows them; without it a refund can't be confirmed.
+  - No host should wire order pay or WooCommerce refunds yet (#3148, #3172).
+
+- 90c9d69: A 12- or 13-digit barcode scanned into an open price or stock cell of the products table or the product edit sheet is normally no longer sent to the store as a number; a shorter code still can be. A typed stock count above 9,999,999 or below -9,999,999, or a price above both 9,999,999.99 (999,999,999 in a currency without decimals) and ten times the stored price, is now refused whole, with the message "That number is too large. Nothing was changed." For a sale price, the stored price is the larger of the stored sale and regular prices. A stock count already over the limit in the store can stay as it is, or be corrected to any count up to its own size.
+- b27b0fb: `RefundForm`: the confirm step no longer changes its amount while it is open. When another refund or a new store quote changes the refund, the step closes and the form says so. It names both amounts when they differ and are final; it leaves them out when the order or the currency changed, and when the refund is stock only. The refund button also closes an open quantity keypad first, so the number typed there is in the refund before the step asks.
+- 4a48540: A barcode scanned into one of the register's cash amounts is no longer taken as money. In `OpenRegisterCard`, `RegisterCount`, `RecountSheet` and `MovementSheet`, a typed amount with 12 or more digits before the decimal separator, leading zeros included, is now refused whole: the screen says "That number is too large. Clear it to type an amount.", its confirm button is disabled, and nothing is recorded or sent. Amounts up to 99,999,999,999.99 work as before, and so does a cash count made with the notes and coins tiles. A stored count that is too long must be retyped before the register closes. A shorter code, such as an EAN-8, is still taken as a number.
+
+  `OpenRegisterCard`, `RegisterCount` and `RecountSheet` also say why an amount with too many decimal places is refused ("Enter an amount with at most 2 decimal places."). Before, only the button was disabled. `RegisterCount` checks its amounts again when the cashier confirms closing without a sale that is not in this session yet, so an amount changed behind that dialog cannot close the register.
+
+- Updated dependencies [7591787]
+- Updated dependencies [fb1bd5b]
+- Updated dependencies
+- Updated dependencies [63efb10]
+  - @tallyui/pos@6.55.0
+  - @tallyui/core@6.55.0
+  - @tallyui/primitives@6.55.0
+  - @tallyui/theme@6.55.0
+
 ## 6.54.0
 
 ### Minor Changes
