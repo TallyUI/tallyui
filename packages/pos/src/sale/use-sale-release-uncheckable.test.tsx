@@ -23,6 +23,7 @@ import { openSession } from '../register/session-store';
 import { useRegisterSession } from '../register/use-register-session';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
+import { lateTaken } from './mounted-sales';
 import { PAYMENT_NOT_RELEASABLE, PAYMENT_RELEASE_NOT_RECORDED, REGISTER_CLOSING, RELEASE_NEEDS_REASON, SALE_FINISHED, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
@@ -60,7 +61,7 @@ beforeEach(async () => {
 afterEach(async () => {
   registerFactsLogger.removeSink(sink.id); registerFactsLogger.removeSink('throws');
   closingByRegister.delete(registerId);
-  cleanup(); await db.remove();
+  cleanup(); lateTaken.clear(); await db.remove();
 });
 
 type Options = Partial<Parameters<typeof useSale>[1]>;
@@ -105,6 +106,7 @@ async function finish(sale: Sale, amountMinor = 1000): Promise<PosOrder> {
 it.each(['not_settled', 'not_possible'] as const)('R1 R2: a mark prevents %s release before the reason is read', async check => {
   const leg = card(), other = card(), { result } = await resume(cart([leg, other]));
   act(() => { expect(result.current.noteTenderTaken(leg.id)).toBe(true); });
+  lateTaken.clear(); // After an app restart only the mark on the payment is left.
   const before = result.current.order;
   expect(before.payments[0].providerTaken).toBe(true);
   for (const reason of ['', approval.reason]) {
@@ -167,6 +169,7 @@ it('K1 K3 T15: the mark survives parking without changing totals, order, receipt
   };
   const parked = async () => {
     await act(async () => { expect(await result.current.park()).toBeNull(); });
+    lateTaken.clear(); // After an app restart only the mark in the draft is left.
     const { total, data } = (await db.drafts.findOne(order.id).exec()).toJSON();
     await act(async () => { expect(await result.current.resume(order.id)).toBeNull(); });
     const { paidMinor, balanceDueMinor, totalMinor, taxMinor } = JSON.parse(data);
