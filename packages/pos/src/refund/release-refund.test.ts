@@ -137,6 +137,51 @@ describe('releaseRefund (#3250)', () => {
     expect((await release()).released).toBe(true);
   });
 
+  it('answers sending during the second of two queued resends after the first finishes', async () => {
+    await put();
+    let entered!: () => void, finish!: () => void;
+    const sending = new Promise<void>((resolve) => { entered = resolve; });
+    const gate = new Promise<void>((resolve) => { finish = resolve; });
+    send.mockRejectedValueOnce(new Error('network')).mockImplementationOnce(async () => {
+      entered();
+      await gate;
+      throw new Error('network');
+    });
+    const first = submit();
+    const second = submit();
+    expect((await first).record.status).toBe('pending');
+    await sending;
+    const answer = await release();
+    const during = await raw();
+    finish();
+    expect((await second).record.status).toBe('pending');
+    expect(answer).toMatchObject({ released: false, reason: 'sending' });
+    expect(during?.status).toBe('pending');
+    expect(facts).toHaveLength(0);
+  });
+
+  it('answers sending during a submit queued behind a release of the same order', async () => {
+    await put();
+    let entered!: () => void, finish!: () => void;
+    const sending = new Promise<void>((resolve) => { entered = resolve; });
+    const gate = new Promise<void>((resolve) => { finish = resolve; });
+    send.mockImplementationOnce(async () => {
+      entered();
+      await gate;
+      return { kind: 'results', results: [{ id: other.id, status: 'applied', refund }] };
+    });
+    let queued!: ReturnType<typeof submit>;
+    onFact = () => { queued = submit(other); };
+    expect((await release()).released).toBe(true);
+    onFact = undefined;
+    await sending;
+    const answer = await release({ id: other.payload.clientRefundId, commandId: other.id });
+    finish();
+    expect((await queued).record.status).toBe('applied');
+    expect(answer).toMatchObject({ released: false, reason: 'sending', record: { status: 'pending' } });
+    expect(facts).toHaveLength(1);
+  });
+
   it('C4: of two releases at the same moment one releases and the other answers sending', async () => {
     await put();
     const answers = await Promise.all([release(), release({ approvedBy: '9' })]);

@@ -333,3 +333,12 @@ it('keeps the released mark of a rejected result on the way to ISO units (#3250)
   expect(vendureRefundResultToIso(result, jpy)).toStrictEqual(result);
   expect(vendureRefundResultToIso(result, jpy).released).toBe(true);
 });
+
+it.each([
+  ['amount_mismatch', { expectedMinor: 19900, serverMinor: 20000 }, { expectedMinor: 199, serverMinor: 200 }],
+  ['cash_rounding_mismatch', { expectedRoundingMinor: 200 }, { expectedRoundingMinor: 2 }],
+  ['cash_rounding_mismatch', { expectedRoundingMinor: 250 }, { expectedRoundingOffGrid: true }],
+] as const)('keeps released when converting %s with %j to ISO units', (code, data, expected) => {
+  const result = vendureRefundResultToIso({ ...rejection(data, code), released: true }, jpy);
+  expect(result).toStrictEqual({ ...rejection(expected, code), released: true });
+});

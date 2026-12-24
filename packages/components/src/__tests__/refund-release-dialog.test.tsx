@@ -138,7 +138,7 @@ it.each([
 const REFUSALS: Record<RefundReleaseRefusal, string> = {
   empty_reason: 'Type what you found first.',
   sending: 'This refund is being checked right now. Try again in a moment.',
-  not_pending: 'This refund already has an answer. Nothing was released.',
+  not_pending: 'This refund is no longer waiting for an answer. Nothing was released.',
   not_recorded: 'The release could not be recorded, so the refund was not released.',
   not_saved: 'The release could not be saved. The refund is still held. Try again.',
 };

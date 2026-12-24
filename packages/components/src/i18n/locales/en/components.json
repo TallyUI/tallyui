@@ -613,7 +613,7 @@
 	"refund_needs_admin.release_reason": "What did you find?",
 	"refund_needs_admin.release_not_approved": "A manager did not approve this. The refund was not released.",
 	"refund_needs_admin.release_sending": "This refund is being checked right now. Try again in a moment.",
-	"refund_needs_admin.release_not_pending": "This refund already has an answer. Nothing was released.",
+	"refund_needs_admin.release_not_pending": "This refund is no longer waiting for an answer. Nothing was released.",
 	"refund_needs_admin.release_not_recorded": "The release could not be recorded, so the refund was not released.",
 	"refund_needs_admin.release_not_saved": "The release could not be saved. The refund is still held. Try again.",
 	"refund_needs_admin.release_empty_reason": "Type what you found first.",

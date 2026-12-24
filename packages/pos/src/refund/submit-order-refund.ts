@@ -205,10 +205,10 @@ async function submitOnce({ refunds, transport, envelope, wire, tax, openSession
       if (answer.kind === 'rejected') {
         const parked = stored.error?.code === 'needs_admin' ? stored.error : undefined;
         // A store may refuse a resend before it looks the command up, so the refusal alone says nothing of the earlier send (#3250).
-        // The parked reason frees nothing either: a manager may have finished a `session_closed` refund since.
         const ends = !mayBeHeld || readKind === 'released' || answer.released === true || (readKind === 'absent' && !parked);
         if (ends) return { ...stored, status: 'rejected', error: answer.error, updatedAt };
-        if (parked) {
+        // A manager may have finished a `session_closed` refund since, so we can no longer say "Not paid."
+        if (parked && parked.data?.reason !== 'session_closed') {
           const reason = parked.data?.reason;
           outcome = { kind: 'needs_admin', reason: typeof reason === 'string' && reason ? reason : RESEND_REJECTED, message: parked.message };
           return stored;
