@@ -203,6 +203,18 @@ it('B2 complete removes returned cash and only a replacement payment reaches the
   expect(next).not.toBe(id);
 });
 
+it('B2 complete takes off only the payment that was given back', async () => {
+  const read = vi.fn<EarlierCash['earlierCashReturned']>().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const { sale, line, pay, rerender } = mount({ id: a, earlierCash: { ...actions, earlierCashReturned: read } });
+  await line();
+  await pay(200); await pay(200);
+  rerender({ id: 'b', earlierCash: { ...actions, earlierCashReturned: read } });
+  await act(() => sale().complete());
+  expect(sale().error).toBe(EARLIER_CASH_ALREADY_RETURNED);
+  expect(sale().order.payments.map(p => p.status)).toEqual(['captured', 'voided']);
+  expect(await db.pos_orders.count().exec()).toBe(0);
+});
+
 function delayed() {
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });

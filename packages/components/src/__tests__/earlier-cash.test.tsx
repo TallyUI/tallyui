@@ -196,3 +196,13 @@ it('E5 the store-refused button goes through voidEarlierCash', async () => {
   expect(cancel).toHaveBeenCalledWith(id);
   expect(sale.order.payments.find(p => p.id === id)?.status).toBe('voided');
 });
+
+it('E5 the store-refused button honours beforeVoid false', async () => {
+  const beforeVoid = vi.fn(() => false), afterVoid = vi.fn();
+  const { ids: [id], record } = await start({ refused: true, beforeVoid, afterVoid });
+  await act(async () => { press(`tender-leg-${id}-refused-void`); });
+  expect(beforeVoid).toHaveBeenCalledOnce();
+  expect(afterVoid).not.toHaveBeenCalled();
+  expect(record).not.toHaveBeenCalled();
+  expect(sale.order.payments.find(p => p.id === id)?.status).toBe('captured');
+});
