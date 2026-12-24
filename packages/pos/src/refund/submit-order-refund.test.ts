@@ -3,8 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import type { CommandError, CommandResult, OrderRefundEnvelope, OrderRefundResult, OrderRefundWire } from '@tallyui/core';
+import {
+  NEEDS_ADMIN_MESSAGE_MAX, type CommandError, type CommandResult, type OrderRefundEnvelope, type OrderRefundResult, type OrderRefundWire,
+} from '@tallyui/core';
 import type { CommandTransport, TransportOutcome } from '../outbox/types';
+import { refundNeedsAdminLine } from './needs-admin-line';
 import { addPosRefundCollection } from './open';
 import { posRefundSchema, type PosRefundCollection } from './pos-refund';
 import { sendOrderRefund } from './send-order-refund';
@@ -22,6 +25,8 @@ const envelope: OrderRefundEnvelope = {
   },
 };
 const nextEnvelope: OrderRefundEnvelope = { ...envelope, id: '019d0e2e-0000-7000-8000-000000000003', attempt: 2 };
+/** Another refund of the same order. */
+const other: OrderRefundEnvelope = { ...nextEnvelope, payload: { ...envelope.payload, clientRefundId: '019d0e2e-0000-7000-8000-000000000004' } };
 const refund: OrderRefundResult = {
   totalMinor: 1000, byMethod: { cash: 1000 },
   refunds: [{ id: 'refund-1', paymentId: 'payment-1', totalMinor: 1000, state: 'Settled' }],
@@ -33,6 +38,9 @@ const needsAdmin: TransportOutcome = { kind: 'retry', reason: 'needs_admin:sessi
   needsAdmin: { id: envelope.id, reason: 'session_closed', message: 'Ask a manager.' } };
 const firstAt = '2026-10-07T10:00:00.000Z';
 const secondAt = '2026-10-07T10:00:01.000Z';
+const thirdAt = '2026-10-07T10:00:02.000Z';
+const resent = { kind: 'needs_admin', reason: 'resent', message: 'Ask a manager.' };
+const resentError = { code: 'needs_admin', message: resent.message, data: { reason: 'resent', at: secondAt } };
 let db: RxDatabase;
 let refunds: PosRefundCollection;
 let send: ReturnType<typeof vi.fn<CommandTransport<OrderRefundEnvelope>['send']>>;
@@ -143,37 +151,43 @@ describe('submitOrderRefund', () => {
     expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(record);
   });
 
-  it('preserves the stored marker through in_progress and a thrown transport on Check again', async () => {
-    send.mockResolvedValueOnce(needsAdmin)
-      .mockResolvedValueOnce({ kind: 'retry', reason: 'status_409' })
-      .mockRejectedValueOnce(new Error('network'));
+  it.each(['status_409', 'status_500', 'bad_body', 'transport_error'])('G1/G11: keeps resent through %s and a thrown transport on Check again', async (reason) => {
+    send.mockResolvedValueOnce(needsAdmin);
+    if (reason === 'transport_error') send.mockRejectedValueOnce(new Error('network'));
+    else send.mockResolvedValueOnce({ kind: 'retry', reason });
+    send.mockRejectedValueOnce(new Error('network'));
     const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
     const second = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
-    expect(second.outcome).toStrictEqual({ kind: 'unknown', reason: 'status_409' });
-    expect(second.record).toStrictEqual(first.record);
+    expect(second.outcome).toStrictEqual({ kind: 'unknown', reason });
+    expect(second.record).toStrictEqual({ ...first.record, error: resentError });
+    const saved = await stored();
+    expect(saved).toStrictEqual(second.record);
+    expect(refundNeedsAdminLine(String(saved.error?.data?.reason))).not.toContain('Not paid');
     const third = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
     expect(third.outcome).toStrictEqual({ kind: 'unknown', reason: 'transport_error' });
-    expect(third.record).toStrictEqual(first.record);
-    expect((await refunds.findOne(first.record.id).exec())!.toJSON()).toStrictEqual(first.record);
+    expect(third.record).toStrictEqual(saved);
+    expect(await stored()).toStrictEqual(saved);
     expect(send.mock.calls).toStrictEqual([[[envelope]], [[envelope]], [[envelope]]]);
   });
 
   it.each([
     { kind: 'refused', status: 403, reason: 'forbidden' },
     { kind: 'unauthorized' },
-  ] as const)('preserves a parked refund after $kind and blocks a new envelope', async (response) => {
+  ] as const)('G2/G3: keeps a refund parked as resent after $kind and blocks a new envelope', async (response) => {
     send.mockResolvedValueOnce(needsAdmin).mockResolvedValueOnce(response);
     const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
     const second = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
     expect(second.outcome).toStrictEqual(response);
     expect(second.record.status).toBe('pending');
-    expect(second.record.error).toStrictEqual(first.record.error);
+    expect(second.record.error).toStrictEqual(resentError);
     expect(second.record.updatedAt).toBe(first.record.updatedAt);
-    expect(second.record).toStrictEqual(first.record);
+    expect(second.record).toStrictEqual({ ...first.record, error: resentError });
     await expect(submitOrderRefund({ refunds, transport: { send }, envelope: nextEnvelope, now }))
       .rejects.toBeInstanceOf(RefundAnswerPendingError);
     expect(send.mock.calls).toStrictEqual([[[envelope]], [[envelope]]]);
-    expect((await refunds.findOne(first.record.id).exec())!.toJSON()).toStrictEqual(first.record);
+    const saved = await stored();
+    expect(saved).toStrictEqual(second.record);
+    expect(refundNeedsAdminLine(String(saved.error?.data?.reason))).not.toContain('Not paid');
   });
 
   it('settles a parked refund on duplicate and strips the marker', async () => {
@@ -187,14 +201,106 @@ describe('submitOrderRefund', () => {
     expect(send).toHaveBeenNthCalledWith(2, [envelope]);
   });
 
-  it('settles a parked refund on rejected and replaces the marker with the server error', async () => {
+  it('A3/G6: keeps the refund pending and replaces session_closed on rejected without the mark', async () => {
     send.mockResolvedValueOnce(needsAdmin).mockResolvedValueOnce({ kind: 'results', results: [rejected] });
+    const parked = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    expect(outcome).toStrictEqual(resent);
+    expect(record).toStrictEqual({ ...parked.record, error: resentError });
+    const saved = await stored();
+    expect(saved).toStrictEqual(record);
+    expect(refundNeedsAdminLine(String(saved.error?.data?.reason))).not.toContain('Not paid');
+    expect(send).toHaveBeenNthCalledWith(2, [envelope]);
+  });
+
+  it('A5/G7: settles a parked refund on rejected with the mark and replaces the marker with the server error', async () => {
+    send.mockResolvedValueOnce(needsAdmin).mockResolvedValueOnce({ kind: 'results', results: [{ ...rejected, released: true }] });
     await submitOrderRefund({ refunds, transport: { send }, envelope, now });
     const { outcome, record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
-    expect(outcome).toStrictEqual({ kind: 'rejected', error });
+    expect(outcome).toStrictEqual({ kind: 'rejected', error, released: true });
     expect(record.status).toBe('rejected');
     expect(record.error).toStrictEqual(error);
+    expect(record.updatedAt).toBe(thirdAt);
+    expect(await stored()).toStrictEqual(record);
     expect(send).toHaveBeenNthCalledWith(2, [envelope]);
+  });
+
+  it('G8: a new session_closed answer replaces resent and the first message', async () => {
+    send.mockResolvedValueOnce(needsAdmin).mockResolvedValueOnce({ kind: 'retry', reason: 'needs_admin:session_closed',
+      needsAdmin: { id: envelope.id, reason: 'session_closed', message: 'New message.' } });
+    const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'needs_admin', reason: 'session_closed', message: 'New message.' });
+    expect(record).toStrictEqual({ ...first.record, updatedAt: thirdAt,
+      error: { code: 'needs_admin', message: 'New message.', data: { reason: 'session_closed', at: thirdAt } } });
+    expect(await stored()).toStrictEqual(record);
+  });
+
+  it('G9: applied for the right total clears the marker', async () => {
+    send.mockResolvedValueOnce(needsAdmin);
+    await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'applied', refund, duplicate: false });
+    expect(record).toMatchObject({ status: 'applied', result: refund, updatedAt: thirdAt });
+    expect(record).not.toHaveProperty('error');
+    expect(await stored()).toStrictEqual(record);
+  });
+
+  it('G10: already stores resent while the send is open', async () => {
+    send.mockResolvedValueOnce(needsAdmin).mockReturnValueOnce(new Promise<TransportOutcome>(() => {}));
+    const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    void submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(await stored()).toStrictEqual({ ...first.record, error: resentError });
+  });
+
+  /** Runs `before` once, just ahead of the write that stores resent. */
+  async function beforeResentWrite(before: () => Promise<void>) {
+    const doc = (await refunds.findOne(envelope.payload.clientRefundId).exec())!;
+    const real = doc.incrementalModify.bind(doc);
+    let done = false;
+    // Not restored: a restored RxDB method loses its document. The document goes with the test's database.
+    return vi.spyOn(doc, 'incrementalModify').mockImplementation(async (change) => {
+      if (!done) { done = true; await before(); }
+      return real(change);
+    });
+  }
+
+  it('G14: a failed write of resent fails the call before any read or send, and the next try works', async () => {
+    send.mockResolvedValueOnce(needsAdmin);
+    const readRefund = vi.fn(async () => ({ kind: 'unknown' as const, reason: 'possible_match' as const }));
+    const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    await beforeResentWrite(async () => { throw new Error('disk full'); });
+    await expect(submitOrderRefund({ refunds, transport: { send, readRefund }, envelope, now })).rejects.toThrow('disk full');
+    expect(readRefund).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await stored()).toStrictEqual(first.record);
+    expect((await submitOrderRefund({ refunds, transport: { send }, envelope, now })).outcome.kind).toBe('applied');
+  });
+
+  it('G15: a record that got its answer just before the write of resent keeps that answer', async () => {
+    send.mockResolvedValueOnce(needsAdmin);
+    await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    const answered = { code: 'released_by_manager', message: 'Released.', data: { reason: 'session_closed' } };
+    let settled: unknown;
+    await beforeResentWrite(async () => {
+      const doc = (await refunds.findOne(envelope.payload.clientRefundId).exec())!;
+      settled = (await doc.incrementalPatch({ status: 'rejected', error: answered })).toJSON();
+    });
+    await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    expect(settled).toMatchObject({ status: 'rejected', error: answered });
+    expect(await stored()).toStrictEqual(settled);
+  });
+
+  it('G12: a lost resend still blocks a second refund of the order', async () => {
+    send.mockResolvedValueOnce(needsAdmin).mockRejectedValueOnce(new Error('network'));
+    const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    expect(outcome).toStrictEqual({ kind: 'unknown', reason: 'transport_error' });
+    expect(record).toStrictEqual({ ...first.record, error: resentError });
+    await expect(submitOrderRefund({ refunds, transport: { send }, envelope: other, now })).rejects.toBeInstanceOf(RefundAnswerPendingError);
+    expect(await allStored()).toStrictEqual([record]);
+    expect(send.mock.calls).toStrictEqual([[[envelope]], [[envelope]]]);
   });
 
   it('stores the full applied record and returns the sendOrderRefund outcome', async () => {
@@ -457,15 +563,13 @@ describe('submitOrderRefund', () => {
     await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
     expect(send).toHaveBeenCalledTimes(2);
     resolveSend();
-    const answers = await settled;
-    const fulfilled = answers.filter((answer) => answer.status === 'fulfilled');
-    const failed = answers.filter((answer) => answer.status === 'rejected');
-    expect(fulfilled).toHaveLength(1);
-    expect(failed).toHaveLength(1);
-    expect(failed[0].reason).toBeInstanceOf(RefundAnswerPendingError);
+    // One after the other (#3250): the second finds the refund applied.
+    expect(await settled).toMatchObject([
+      { status: 'fulfilled', value: { outcome: { kind: 'applied', duplicate: false } } },
+      { status: 'fulfilled', value: { outcome: { kind: 'applied', duplicate: true } } },
+    ]);
     expect(send).toHaveBeenCalledTimes(2);
-    const sentEnvelope = answers[0].status === 'fulfilled' ? nextEnvelope : otherEnvelope;
-    expect((await refunds.findOne(envelope.payload.clientRefundId).exec())!.toJSON().commandId).toBe(sentEnvelope.id);
+    expect((await refunds.findOne(envelope.payload.clientRefundId).exec())!.toJSON().commandId).toBe(nextEnvelope.id);
   });
 
   it('does not write a late answer over a newer pending attempt', async () => {
@@ -644,25 +748,22 @@ describe('submitOrderRefund', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it('concurrent first submits of two envelopes for one refund send one and refuse the other', async () => {
+  it('concurrent first submits of two envelopes for one refund send one and answer the other from the record', async () => {
     send.mockImplementation(async ([sent]) => ({ kind: 'results', results: [{ ...applied, id: sent.id }] }));
     const answers = await Promise.allSettled([
       submitOrderRefund({ refunds, transport: { send }, envelope, now }),
       submitOrderRefund({ refunds, transport: { send }, envelope: nextEnvelope, now }),
     ]);
-    const fulfilled = answers.filter((answer) => answer.status === 'fulfilled');
-    const failed = answers.filter((answer) => answer.status === 'rejected');
-    expect(fulfilled).toHaveLength(1);
-    expect(fulfilled[0].value.outcome.kind).toBe('applied');
-    expect(failed).toHaveLength(1);
-    expect(failed[0].reason).toBeInstanceOf(RefundAnswerPendingError);
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(answers).toMatchObject([
+      { status: 'fulfilled', value: { outcome: { kind: 'applied', duplicate: false } } },
+      { status: 'fulfilled', value: { outcome: { kind: 'applied', duplicate: true } } },
+    ]);
+    expect(send.mock.calls).toStrictEqual([[[envelope]]]);
     expect(await refunds.find().exec()).toHaveLength(1);
   });
 });
 
 describe('a transport that reads refunds', () => {
-  const other = { ...nextEnvelope, payload: { ...envelope.payload, clientRefundId: '019d0e2e-0000-7000-8000-000000000004' } };
   const readRefund = vi.fn<NonNullable<OrderRefundTransport['readRefund']>>();
   let transport: OrderRefundTransport;
 
@@ -670,6 +771,14 @@ describe('a transport that reads refunds', () => {
     readRefund.mockReset();
     transport = { send, readRefund };
   });
+
+  /** A second pending refund of the order, which only an older till could make (#3250). */
+  const leftByOlderTill = async (sent: OrderRefundEnvelope) => {
+    const at = now();
+    const { clientRefundId: id, orderId, sessionId, registerId } = sent.payload;
+    const doc = await refunds.insert({ id, commandId: sent.id, orderId, sessionId, registerId, envelope: sent, status: 'pending', createdAt: at, updatedAt: at });
+    return { record: doc.toJSON() };
+  };
 
   const returned = { totalMinor: 600, byMethod: { card: 600 },
     refunds: [{ id: 'refund-A', paymentId: 'A', totalMinor: 600, state: 'Settled' }] };
@@ -754,6 +863,32 @@ describe('a transport that reads refunds', () => {
     expect(record).not.toHaveProperty('result');
     expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(record);
     expect(send).toHaveBeenCalledTimes(route === 'found' ? 0 : 1);
+  });
+
+  it.each([
+    ['G4', 'absent', 'refund_total_differs'], ['G5', 'throws', 'refund_read_failed'],
+    ['G5', 'unknown', 'offline'], ['G5', 'found', 'refund_total_differs'],
+  ] as const)('%s: stores resent before a read that answers %s', async (_row, kind, reason) => {
+    send.mockResolvedValueOnce(needsAdmin).mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, refund: returned }] });
+    const first = await submitOrderRefund({ refunds, transport, envelope, now });
+    const expected = { ...first.record, error: resentError };
+    let atRead: unknown;
+    readRefund.mockImplementationOnce(async () => {
+      atRead = await stored();
+      if (kind === 'throws') throw new Error('offline');
+      if (kind === 'found') return { kind, refund: returned };
+      if (kind === 'unknown') return { kind, reason: 'offline' };
+      return { kind };
+    });
+    const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
+    expect(readRefund.mock.calls).toStrictEqual([[{ envelope, lastSentAt: secondAt }]]);
+    expect(atRead).toStrictEqual(expected);
+    expect(outcome).toStrictEqual({ kind: 'unknown', reason });
+    expect(record).toStrictEqual({ ...expected, updatedAt: kind === 'absent' ? thirdAt : secondAt });
+    const saved = await stored();
+    expect(saved).toStrictEqual(record);
+    expect(refundNeedsAdminLine(String(saved.error?.data?.reason))).not.toContain('Not paid');
+    expect(send).toHaveBeenCalledTimes(kind === 'absent' ? 2 : 1);
   });
 
   it('R1: sends a new refund once without reading', async () => {
@@ -884,12 +1019,13 @@ describe('a transport that reads refunds', () => {
     expect(readRefund).not.toHaveBeenCalled();
   });
 
-  it('R12: without readRefund another refund of the same order is sent normally', async () => {
+  it('R12, B1: without readRefund another refund of the same order is refused', async () => {
     send.mockRejectedValueOnce(new Error('network'));
-    await submitOrderRefund({ refunds, transport: { send }, envelope: other, now });
-    const { record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
-    expect(record.status).toBe('applied');
-    expect(send.mock.calls).toStrictEqual([[[other]], [[envelope]]]);
+    const { record } = await submitOrderRefund({ refunds, transport: { send }, envelope: other, now });
+    const second = submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    await expect(second).rejects.toBeInstanceOf(RefundAnswerPendingError);
+    await expect(second).rejects.toHaveProperty('record', record);
+    expect(send.mock.calls).toStrictEqual([[[other]]]);
   });
 
   it('R13: a found refund counts on the session open when the answer lands', async () => {
@@ -956,11 +1092,10 @@ describe('a transport that reads refunds', () => {
   });
 
   it('R18: reads both pending refunds of one order with their own envelopes without resending', async () => {
-    send.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network'));
+    send.mockRejectedValueOnce(new Error('network'));
     const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
-    const second = await submitOrderRefund({ refunds, transport: { send }, envelope: other, now });
+    const second = await leftByOlderTill(other);
     expect(first.record.status).toBe('pending');
-    expect(second.record.status).toBe('pending');
     readRefund.mockResolvedValueOnce({ kind: 'found', refund }).mockResolvedValueOnce({ kind: 'released', error });
     const found = await submitOrderRefund({ refunds, transport, envelope, now });
     const released = await submitOrderRefund({ refunds, transport, envelope: other, now });
@@ -970,7 +1105,7 @@ describe('a transport that reads refunds', () => {
       [{ envelope: first.record.envelope, lastSentAt: firstAt }],
       [{ envelope: second.record.envelope, lastSentAt: secondAt }],
     ]);
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it.each<{ kind: string; response: TransportOutcome }>([
@@ -999,18 +1134,17 @@ describe('a transport that reads refunds', () => {
   });
 
   it('R20: resends only the requested refund when both pending refunds read absent', async () => {
-    send.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network'));
+    send.mockRejectedValueOnce(new Error('network'));
     const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
-    const second = await submitOrderRefund({ refunds, transport: { send }, envelope: other, now });
+    const second = await leftByOlderTill(other);
     expect(first.record.status).toBe('pending');
-    expect(second.record.status).toBe('pending');
     readRefund.mockResolvedValueOnce({ kind: 'absent' }).mockResolvedValueOnce({ kind: 'absent' });
     await submitOrderRefund({ refunds, transport, envelope, now });
     expect(readRefund.mock.calls).toStrictEqual([
       [{ envelope: first.record.envelope, lastSentAt: firstAt }],
       [{ envelope: second.record.envelope, lastSentAt: secondAt }],
     ]);
-    expect(send.mock.calls).toStrictEqual([[[envelope]], [[other]], [[envelope]]]);
+    expect(send.mock.calls).toStrictEqual([[[envelope]], [[envelope]]]);
     expect((await refunds.findOne(second.record.id).exec())!.toJSON()).toStrictEqual(second.record);
   });
 
@@ -1020,19 +1154,350 @@ describe('a transport that reads refunds', () => {
     { kind: 'released', error },
     { kind: 'throws' },
   ] as const)('R21: leaves both refunds pending when the other read is $kind', async (reading) => {
-    send.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network'));
+    send.mockRejectedValueOnce(new Error('network'));
     const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
-    const second = await submitOrderRefund({ refunds, transport: { send }, envelope: other, now });
+    const second = await leftByOlderTill(other);
     expect(first.record.status).toBe('pending');
-    expect(second.record.status).toBe('pending');
     readRefund.mockResolvedValueOnce({ kind: 'absent' });
     if (reading.kind === 'throws') readRefund.mockRejectedValueOnce(new Error('network'));
     else readRefund.mockResolvedValueOnce(reading);
     const { outcome, record } = await submitOrderRefund({ refunds, transport, envelope, now });
     expect(outcome).toStrictEqual({ kind: 'unknown', reason: 'refund_answer_pending' });
     expect(record).toStrictEqual(first.record);
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(1);
     expect((await refunds.findOne(first.record.id).exec())!.toJSON()).toStrictEqual(first.record);
     expect((await refunds.findOne(second.record.id).exec())!.toJSON()).toStrictEqual(second.record);
+  });
+});
+
+/** A store's `rejected` answer to `sent`, with the raw value of its `released` mark when one is given. */
+const rejection = (sent: OrderRefundEnvelope, error: CommandError, ...mark: unknown[]): TransportOutcome => ({ kind: 'results', results: [
+  { id: sent.id, status: 'rejected', error, ...(mark.length ? { released: mark[0] } : {}) } as CommandResult,
+] });
+const parkedAs = (reason: string): TransportOutcome => ({ kind: 'retry', reason: `needs_admin:${reason}`,
+  needsAdmin: { id: envelope.id, reason, message: 'Ask a manager.' } });
+const forbidden: CommandError = { code: 'forbidden', message: 'You may not refund.' };
+const stored = async (id = envelope.payload.clientRefundId) => (await refunds.findOne(id).exec())!.toJSON();
+const allStored = async () => (await refunds.find().exec()).map((doc) => doc.toJSON());
+
+describe('a rejected answer to a resend (#3250)', () => {
+  const readRefund = vi.fn<NonNullable<OrderRefundTransport['readRefund']>>();
+  const submit = (sent = envelope, read = false) =>
+    submitOrderRefund({ refunds, transport: read ? { send, readRefund } : { send }, envelope: sent, now });
+  /** The first send: parked by the store with `reason`, or its answer lost. */
+  const first = async (reason: string | null) => {
+    if (reason === null) send.mockRejectedValueOnce(new Error('network'));
+    else send.mockResolvedValueOnce(parkedAs(reason));
+    const { record } = await submit();
+    expect(record.status).toBe('pending');
+    return record;
+  };
+  const stuck = { kind: 'needs_admin', reason: 'resend_rejected', message: forbidden.message };
+  const stuckError = (at: string) => ({ code: 'needs_admin', message: forbidden.message, data: { reason: 'resend_rejected', at } });
+
+  beforeEach(() => { readRefund.mockReset(); });
+
+  it.each([
+    ['a refund parked for a manager, resent by a cashier without the right and answered forbidden, stays parked, and a second refund of the order is never sent', 'compensation_failed'],
+    ['a refund whose first answer was lost, resent by a cashier without the right and answered forbidden, stays parked, and a second refund of the order is never sent', null],
+    ['F8: a refund parked with session_closed, resent by a cashier without the right and answered forbidden, stays parked, and a second refund of the order is never sent', 'session_closed'],
+  ])('%s', async (_name, reason) => {
+    await first(reason);
+    send.mockResolvedValueOnce(rejection(envelope, forbidden));
+    const { outcome, record } = await submit();
+    expect.soft(outcome.kind).toBe('needs_admin');
+    expect.soft(record).toMatchObject({ status: 'pending', error: { code: 'needs_admin' } });
+    if (reason === 'session_closed') {
+      expect.soft(outcome).toStrictEqual(resent);
+      expect.soft(record.error).toStrictEqual(resentError);
+      expect.soft(record.updatedAt).toBe(secondAt);
+      expect.soft(refundNeedsAdminLine(String((await stored()).error?.data?.reason))).not.toContain('Not paid');
+    }
+    const later = await Promise.allSettled([submit(other), submit(nextEnvelope)]);
+    expect.soft(later.map((answer) => answer.status === 'rejected' && answer.reason instanceof RefundAnswerPendingError)).toStrictEqual([true, true]);
+    expect.soft(await allStored()).toStrictEqual([record]);
+    expect(send.mock.calls).toStrictEqual([[[envelope]], [[envelope]]]);
+  });
+
+  it.each(['none', 'unsent', 'replaced'])('A1: a rejected answer to a first send is final without a mark (%s)', async (before) => {
+    if (before !== 'none') {
+      send.mockResolvedValueOnce(before === 'unsent' ? { kind: 'unauthorized' } : rejection(envelope, error));
+      await submit();
+    }
+    const sent = before === 'replaced' ? nextEnvelope : envelope;
+    send.mockResolvedValueOnce(rejection(sent, forbidden));
+    const { outcome, record } = await submit(sent);
+    expect(outcome).toStrictEqual({ kind: 'rejected', error: forbidden });
+    expect(record).toMatchObject({ status: 'rejected', commandId: sent.id });
+    expect(record.error).toStrictEqual(forbidden);
+  });
+
+  it('A2: a marked rejected answer to a first send is final', async () => {
+    send.mockResolvedValueOnce(rejection(envelope, forbidden, true));
+    const { outcome, record } = await submit();
+    expect(outcome).toMatchObject({ kind: 'rejected', error: forbidden });
+    expect(record.status).toBe('rejected');
+    expect(record.error).toStrictEqual(forbidden);
+  });
+
+  it('A4/F1/G6: an unmarked rejection keeps the first message even with a long refusal', async () => {
+    const parked = await first('session_closed');
+    const message = 'x'.repeat(NEEDS_ADMIN_MESSAGE_MAX);
+    send.mockResolvedValueOnce(rejection(envelope, { ...forbidden, message: message + '!' }));
+    const { outcome, record } = await submit();
+    expect(outcome).toStrictEqual(resent);
+    expect(record).toStrictEqual({ ...parked, error: resentError });
+    const saved = await stored();
+    expect(saved).toStrictEqual(record);
+    expect(refundNeedsAdminLine(String(saved.error?.data?.reason))).not.toContain('Not paid');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['compensation_failed', 'resend_rejected'])('A3/F2: an unmarked rejected answer leaves a refund parked as %s unchanged', async (reason) => {
+    const parked = await first(reason);
+    send.mockResolvedValueOnce(rejection(envelope, forbidden));
+    const { outcome, record } = await submit();
+    expect(outcome).toStrictEqual({ kind: 'needs_admin', reason, message: 'Ask a manager.' });
+    expect(record).toStrictEqual(parked);
+    expect(await stored()).toStrictEqual(parked);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['compensation_failed', 'session_closed'])('A5/F6: a marked rejected answer ends a refund parked as %s', async (reason) => {
+    await first(reason);
+    send.mockResolvedValueOnce(rejection(envelope, forbidden, true))
+      .mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, id: other.id }] });
+    const { outcome, record } = await submit();
+    expect(outcome).toMatchObject({ kind: 'rejected', error: forbidden });
+    expect(record.status).toBe('rejected');
+    expect(record.error).toStrictEqual(forbidden);
+    expect((await submit(other)).record.status).toBe('applied');
+  });
+
+  it('A6/F4: an unmarked rejected answer parks a refund whose first answer was lost', async () => {
+    const lost = await first(null);
+    send.mockResolvedValueOnce(rejection(envelope, forbidden));
+    const { outcome, record } = await submit();
+    expect(outcome).toStrictEqual(stuck);
+    expect(record).toStrictEqual({ ...lost, error: stuckError(secondAt), updatedAt: secondAt });
+    expect(await stored()).toStrictEqual(record);
+  });
+
+  it('A6: cuts the message of the store to what a needs_admin message may hold', async () => {
+    await first(null);
+    send.mockResolvedValueOnce(rejection(envelope, { code: 'forbidden', message: 'x'.repeat(NEEDS_ADMIN_MESSAGE_MAX + 1) }));
+    const { outcome, record } = await submit();
+    const message = 'x'.repeat(NEEDS_ADMIN_MESSAGE_MAX);
+    expect(outcome).toStrictEqual({ ...stuck, message });
+    expect(record.error?.message).toBe(message);
+  });
+
+  it('A7: a marked rejected answer ends a refund whose first answer was lost', async () => {
+    await first(null);
+    send.mockResolvedValueOnce(rejection(envelope, forbidden, true));
+    const { outcome, record } = await submit();
+    expect(outcome).toMatchObject({ kind: 'rejected', error: forbidden });
+    expect(record.status).toBe('rejected');
+    expect(record.error).toStrictEqual(forbidden);
+  });
+
+  it.each([false, 'true', 1, null])('A8: released %j is no mark', async (mark) => {
+    const lost = await first(null);
+    send.mockResolvedValue(rejection(envelope, forbidden, mark));
+    const second = await submit();
+    expect(second.outcome).toStrictEqual(stuck);
+    expect(second.record).toStrictEqual({ ...lost, error: stuckError(secondAt), updatedAt: secondAt });
+    const third = await submit();
+    expect(third.outcome).toStrictEqual(stuck);
+    expect(third.record).toStrictEqual(second.record);
+  });
+
+  it('A9: an unmarked rejected answer after an absent read in the same call is final for a refund that is not parked', async () => {
+    await first(null);
+    readRefund.mockResolvedValueOnce({ kind: 'absent' });
+    send.mockResolvedValueOnce(rejection(envelope, forbidden));
+    const { outcome, record } = await submit(envelope, true);
+    expect(outcome).toStrictEqual({ kind: 'rejected', error: forbidden });
+    expect(record.status).toBe('rejected');
+    expect(record.error).toStrictEqual(forbidden);
+  });
+
+  it('A9: an absent read in an earlier call frees nothing', async () => {
+    await first(null);
+    readRefund.mockResolvedValueOnce({ kind: 'absent' });
+    send.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(rejection(envelope, forbidden));
+    await submit(envelope, true);
+    const { outcome, record } = await submit();
+    expect(outcome).toStrictEqual(stuck);
+    expect(record.status).toBe('pending');
+  });
+
+  it.each(['compensation_failed', 'session_closed'])('A10/F7: an absent read does not free a refund parked as %s', async (reason) => {
+    const parked = await first(reason);
+    readRefund.mockResolvedValueOnce({ kind: 'absent' });
+    let atSend: unknown;
+    send.mockImplementationOnce(async () => { atSend = await stored(); return rejection(envelope, forbidden); });
+    const { outcome, record } = await submit(envelope, true);
+    // The till stamps updatedAt before the send, for the next read's lastSentAt (R14).
+    expect(atSend).toStrictEqual({ ...parked, updatedAt: thirdAt, error: reason === 'session_closed' ? resentError : parked.error });
+    if (reason === 'session_closed') {
+      expect(outcome).toStrictEqual(resent);
+      expect(record).toStrictEqual(atSend);
+      const saved = await stored();
+      expect(saved).toStrictEqual(record);
+      expect(refundNeedsAdminLine(String(saved.error?.data?.reason))).not.toContain('Not paid');
+    } else {
+      expect(outcome).toStrictEqual({ kind: 'needs_admin', reason, message: 'Ask a manager.' });
+      expect(record).toStrictEqual(atSend);
+    }
+  });
+
+  it('A11: a marked rejected answer after an absent read ends a parked refund', async () => {
+    await first('compensation_failed');
+    readRefund.mockResolvedValueOnce({ kind: 'absent' });
+    send.mockResolvedValueOnce(rejection(envelope, forbidden, true));
+    const { outcome, record } = await submit(envelope, true);
+    expect(outcome).toMatchObject({ kind: 'rejected', error: forbidden });
+    expect(record.status).toBe('rejected');
+    expect(record.error).toStrictEqual(forbidden);
+  });
+
+  it.each([null, 'compensation_failed'])('A12: a released reading ends a pending refund (parked as %s) without a send', async (reason) => {
+    await first(reason);
+    readRefund.mockResolvedValueOnce({ kind: 'released', error: forbidden });
+    const { outcome, record } = await submit(envelope, true);
+    expect(outcome).toStrictEqual({ kind: 'rejected', error: forbidden });
+    expect(record.status).toBe('rejected');
+    expect(record.error).toStrictEqual(forbidden);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['applied', 'duplicate'] as const)('A13: a refund the till parked itself settles on %s', async (status) => {
+    await first(null);
+    send.mockResolvedValueOnce(rejection(envelope, forbidden))
+      .mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, status }] });
+    expect((await submit()).outcome.kind).toBe('needs_admin');
+    const { outcome, record } = await submit();
+    expect(outcome).toStrictEqual({ kind: 'applied', refund, duplicate: status === 'duplicate' });
+    expect(record).toMatchObject({ status: 'applied', result: refund });
+    expect(record).not.toHaveProperty('error');
+  });
+
+  it.each([
+    [null, 'compensation_failed'], ['session_closed', 'session_closed'],
+  ] as const)('A14/F5: after %s and a rejected resend, the refund takes the new %s marker', async (before, reason) => {
+    await first(before);
+    send.mockResolvedValueOnce(rejection(envelope, forbidden)).mockResolvedValueOnce(parkedAs(reason));
+    expect((await submit()).outcome).toStrictEqual(before === 'session_closed' ? resent : stuck);
+    const { outcome, record } = await submit();
+    expect(outcome).toStrictEqual({ kind: 'needs_admin', reason, message: 'Ask a manager.' });
+    expect(record.status).toBe('pending');
+    expect(record.error).toStrictEqual({ code: 'needs_admin', message: 'Ask a manager.',
+      data: { reason, at: record.updatedAt } });
+  });
+
+  it.each(['status', 'command'])('A15: a record whose %s changed during the resend is returned as it is', async (what) => {
+    await first('compensation_failed');
+    let injected: unknown;
+    send.mockImplementationOnce(async () => {
+      const doc = (await refunds.findOne(envelope.payload.clientRefundId).exec())!;
+      injected = (await doc.incrementalModify((record) => what === 'status'
+        ? { ...record, status: 'applied', result: refund, duplicate: false }
+        : { ...record, commandId: nextEnvelope.id, envelope: nextEnvelope })).toJSON();
+      return rejection(envelope, forbidden);
+    });
+    const { outcome, record } = await submit();
+    expect(outcome).toStrictEqual({ kind: 'rejected', error: forbidden });
+    expect(record).toStrictEqual(injected);
+  });
+
+  it.each([{}, { reason: '' }])('F3: names resend_rejected without changing a marker with data %j', async (data) => {
+    await first('compensation_failed');
+    const doc = (await refunds.findOne(envelope.payload.clientRefundId).exec())!;
+    await doc.incrementalModify((record) => ({ ...record, error: { code: 'needs_admin', message: 'Old marker.', data } }));
+    const before = await stored();
+    send.mockResolvedValueOnce(rejection(envelope, forbidden));
+    const { outcome, record } = await submit();
+    expect(outcome).toStrictEqual({ kind: 'needs_admin', reason: 'resend_rejected', message: 'Old marker.' });
+    expect(record).toStrictEqual(before);
+    expect(await stored()).toStrictEqual(before);
+  });
+});
+
+describe('one unanswered refund holds its order on every store (#3250)', () => {
+  const readRefund = vi.fn<NonNullable<OrderRefundTransport['readRefund']>>();
+  const submit = (sent: OrderRefundEnvelope, read = false) =>
+    submitOrderRefund({ refunds, transport: read ? { send, readRefund } : { send }, envelope: sent, now });
+
+  beforeEach(() => { readRefund.mockReset(); });
+
+  it.each([
+    ['B1', 'parked', false], ['B1', 'lost', false], ['B2', 'parked', true], ['B2', 'lost', true],
+  ] as const)('%s: refuses another refund of the order while one is %s (read: %s)', async (_row, state, read) => {
+    if (state === 'lost') send.mockRejectedValueOnce(new Error('network'));
+    else send.mockResolvedValueOnce(needsAdmin);
+    const { record } = await submit(envelope, read);
+    const second = submit(other, read);
+    await expect(second).rejects.toBeInstanceOf(RefundAnswerPendingError);
+    await expect(second).rejects.toHaveProperty('record', record);
+    expect(await allStored()).toStrictEqual([record]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(readRefund).not.toHaveBeenCalled();
+  });
+
+  it('B3: resends the same command of the pending refund', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    await submit(envelope);
+    expect((await submit(envelope)).record.status).toBe('applied');
+    expect(send.mock.calls).toStrictEqual([[[envelope]], [[envelope]]]);
+  });
+
+  it('B4: sends a refund of another order', async () => {
+    const elsewhere = { ...other, payload: { ...other.payload, orderId: 'order-2' } };
+    send.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, id: elsewhere.id }] });
+    await submit(envelope);
+    expect((await submit(elsewhere)).record.status).toBe('applied');
+    expect(send.mock.calls).toStrictEqual([[[envelope]], [[elsewhere]]]);
+  });
+
+  it.each(['applied', 'rejected'])('B5: a refund waiting in the queue is sent after the first settles %s', async (status) => {
+    let settle!: (outcome: TransportOutcome) => void;
+    send.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }))
+      .mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, id: other.id }] });
+    const first = submit(envelope);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const second = submit(other);
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    expect(send).toHaveBeenCalledTimes(1);
+    settle(status === 'applied' ? { kind: 'results', results: [applied] } : rejection(envelope, forbidden));
+    expect((await first).record.status).toBe(status);
+    expect((await second).record.status).toBe('applied');
+    expect(send.mock.calls).toStrictEqual([[[envelope]], [[other]]]);
+  });
+
+  it('B6: two refunds of one order at the same moment are never in flight together', async () => {
+    let running = 0, most = 0;
+    send.mockImplementation(async ([sent]) => {
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => { setTimeout(resolve, 10); });
+      running--;
+      return { kind: 'results', results: [{ ...applied, id: sent.id }] };
+    });
+    const answers = await Promise.all([submit(envelope), submit(other)]);
+    expect(answers.map(({ record }) => record.status)).toStrictEqual(['applied', 'applied']);
+    expect(most).toBe(1);
+    expect(send.mock.calls).toStrictEqual([[[envelope]], [[other]]]);
+  });
+
+  it.each([false, true])('B7: refuses a new command of a rejected refund while another refund is pending (read: %s)', async (read) => {
+    send.mockResolvedValueOnce(rejection(envelope, forbidden)).mockRejectedValueOnce(new Error('network'));
+    await submit(envelope, read);
+    const { record } = await submit(other, read);
+    const before = await allStored();
+    const retry = submit({ ...nextEnvelope, id: '019d0e2e-0000-7000-8000-000000000005' }, read);
+    await expect(retry).rejects.toBeInstanceOf(RefundAnswerPendingError);
+    await expect(retry).rejects.toHaveProperty('record', record);
+    expect(await allStored()).toStrictEqual(before);
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });

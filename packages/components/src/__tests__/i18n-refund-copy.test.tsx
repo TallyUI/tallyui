@@ -62,6 +62,18 @@ const fr = { fr: {
   'refund_modal.title': 'Rembourser la commande n°{reference}',
   'refund_modal.close_panel': 'Fermer le panneau',
   'refund_needs_admin.check_again': 'Vérifier à nouveau',
+  'refund_needs_admin.release_by_manager': 'Un responsable peut libérer ce remboursement.',
+  'refund_needs_admin.release': 'Libérer ce remboursement',
+  'refund_needs_admin.release_title': 'Libérer ce remboursement ?',
+  'refund_needs_admin.release_body': 'La caisse n’a pas pu vérifier le remboursement de {amount} pour la commande {order}.',
+  'refund_needs_admin.release_warning': 'S’il a été payé, ne le libérez pas.',
+  'refund_needs_admin.release_reason': 'Qu’avez-vous constaté ?',
+  'refund_needs_admin.release_not_approved': 'Un responsable n’a pas donné son accord.',
+  'refund_needs_admin.release_sending': 'Vérification en cours.',
+  'refund_needs_admin.release_not_pending': 'Ce remboursement a déjà une réponse.',
+  'refund_needs_admin.release_not_recorded': 'La libération n’a pas pu être consignée.',
+  'refund_needs_admin.release_not_saved': 'La libération n’a pas pu être enregistrée.',
+  'refund_needs_admin.release_empty_reason': 'Indiquez d’abord ce que vous avez constaté.',
 } };
 
 const fixture = {
@@ -157,6 +169,38 @@ it('translates the admin notice action', () => {
     <RefundNeedsAdminNotice reason="session_closed" onCheckAgain={vi.fn()} />
   </I18nProvider>);
   expect(screen.getByTestId('refund-needs-admin-check-again').textContent).toBe('Vérifier à nouveau');
+});
+
+it('translates the release line, button, dialog and every refusal', async () => {
+  const release = { refundId: 'refund-1', amount: '10,00 €', orderReference: '1042' };
+  const onRelease = vi.fn();
+  const approve = vi.fn().mockResolvedValue({ approvedBy: '7' });
+  const notice = (withApprove: boolean) => <I18nProvider locale="fr" resources={fr}>
+    <RefundNeedsAdminNotice reason="session_closed" release={{ ...release, onRelease, ...(withApprove ? { approve } : {}) }} />
+    <PortalHost />
+  </I18nProvider>;
+  const { rerender } = render(notice(false));
+  expect(screen.getByTestId('refund-needs-admin-release-line').textContent).toBe('Un responsable peut libérer ce remboursement.');
+  rerender(notice(true));
+  expect(screen.getByTestId('refund-needs-admin-release').textContent).toBe('Libérer ce remboursement');
+  fireEvent.click(screen.getByTestId('refund-needs-admin-release'));
+  expect(screen.getByText('Libérer ce remboursement ?')).toBeTruthy();
+  expect(screen.getByText('La caisse n’a pas pu vérifier le remboursement de 10,00 € pour la commande 1042.')).toBeTruthy();
+  expect(screen.getByText('S’il a été payé, ne le libérez pas.')).toBeTruthy();
+  expect(screen.getByLabelText('Qu’avez-vous constaté ?')).toBe(screen.getByTestId('refund-release-dialog-reason'));
+  expect(screen.getByTestId('refund-release-dialog-cancel').textContent).toBe('Annuler');
+  expect(screen.getByTestId('refund-release-dialog-confirm').textContent).toBe('Libérer ce remboursement');
+  fireEvent.change(screen.getByTestId('refund-release-dialog-reason'), { target: { value: 'Non payé' } });
+  const confirm = async () => {
+    await act(async () => { fireEvent.click(screen.getByTestId('refund-release-dialog-confirm')); });
+    return screen.getByTestId('refund-release-dialog-error').textContent;
+  };
+  approve.mockResolvedValueOnce(null);
+  expect(await confirm()).toBe(fr.fr['refund_needs_admin.release_not_approved']);
+  for (const reason of ['empty_reason', 'sending', 'not_pending', 'not_recorded', 'not_saved'] as const) {
+    onRelease.mockResolvedValueOnce({ released: false, reason });
+    expect(await confirm()).toBe(fr.fr[`refund_needs_admin.release_${reason}`]);
+  }
 });
 
 it('translates the refund total, cancel action and missing reason', () => {

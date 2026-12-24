@@ -20,6 +20,8 @@
  * TallyUI addition (U3 (c)): 'restart-leg-released' records a cashier releasing a restored card payment the till could not check, written before the leg is voided.
  * 'restart-leg-reversed-after-close' records a declined re-check before voiding a card payment counted on a closed session.
  * 'restart-leg-amount-changed' records the till and store amounts before changing a restored payment.
+ * TallyUI addition (ADR-039, #3250): `refund-released` records a manager releasing a refund the store gave no usable answer for,
+ * written before the refund's record changes. `sessionId` is the open session, `refundSessionId` the refund's own.
  */
 import { createLogger } from '../logging';
 import { mintUuid } from './register-document';
@@ -49,6 +51,7 @@ export type RegisterFact =
   | (Pair & { kind: 'restart-leg-amount-changed'; orderId: string; legId: string; oldAmountMinor: number; serverAmountMinor: number; currency: string; legSessionId: string | undefined; actor: Actor })
   | (Pair & { kind: 'restart-leg-released'; orderId: string; legId: string; amountMinor: number; currency: string; legSessionId: string | undefined; actor: Actor; legStatus?: 'captured'; tillAmountMinor?: number; serverAmountMinor?: number; paymentIntentId?: string })
   | (Pair & { kind: 'restart-leg-reversed-after-close'; orderId: string; legId: string; amountMinor: number; currency: string; legSessionId: string; actor: Actor })
+  | (Pair & { kind: 'refund-released'; refundId: string; commandId: string; orderId: string; amountMinor: number; currency?: string; reason: string; storeReason?: string; refundSessionId?: string; actor: Actor })
   | (Pair & { kind: 'late-sale'; orderId: string; actor?: Actor });
 
 /** A human action without its own durable record gets a fresh attempt id; a durable action (a
@@ -64,6 +67,8 @@ function identity(fact: RegisterFact): { operationId: string } {
       return { operationId: fact.movementId.replace(/-/g, '') };
     case 'late-sale':
       return { operationId: fact.orderId.replace(/-/g, '') };
+    case 'refund-released':
+      return { operationId: fact.refundId.replace(/-/g, '') };
     case 'restart-leg-released':
     case 'restart-leg-reversed-after-close':
       return { operationId: fact.legId.replace(/-/g, '') };
@@ -98,6 +103,12 @@ export function recordRegisterFact(fact: RegisterFact): void {
       return emit('Unchecked card payment released after restart', 'register.restart-leg-released', { orderId, legId, amountMinor, currency, legSessionId,
         ...(legStatus !== undefined && { legStatus }), ...(tillAmountMinor !== undefined && { tillAmountMinor }),
         ...(serverAmountMinor !== undefined && { serverAmountMinor }), ...(paymentIntentId !== undefined && { paymentIntentId }) }, 'warn');
+    }
+    case 'refund-released': {
+      const { refundId, commandId, orderId, amountMinor, currency, reason, storeReason, refundSessionId } = fact;
+      return emit('Refund released by a manager without an answer from the store', 'register.refund-released', { refundId, commandId, orderId, amountMinor,
+        ...(currency !== undefined && { currency }), reason, ...(storeReason !== undefined && { storeReason }),
+        ...(refundSessionId !== undefined && { refundSessionId }) }, 'warn');
     }
     case 'sale-restored':
       return emit('Sale restored after restart', 'register.sale-restored', { orderId: fact.orderId, outcome: fact.outcome });

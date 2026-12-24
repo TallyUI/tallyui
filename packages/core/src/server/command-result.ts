@@ -250,5 +250,7 @@ export function parseCommandResult(value: unknown, orderCreateVersion?: number):
   if (result.status === 'rejected' && result.error === undefined) {
     throw new CommandResultError('Invalid error: required for rejected')
   }
+  // Fail closed (#3250): any value but `true` is no mark, and no other status carries it.
+  if (result.status === 'rejected' && input.released === true) result.released = true
   return result
 }
