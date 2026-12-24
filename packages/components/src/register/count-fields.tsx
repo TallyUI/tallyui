@@ -123,9 +123,11 @@ interface TenderAmountFieldProps {
   value: string;
   /** Receives the edited amount text. */
   onChangeText: (value: string) => void;
+  /** Why the amount is refused, drawn under the input. */
+  refusal?: string;
 }
 
-export function TenderAmountField({ testID, label, value, onChangeText }: TenderAmountFieldProps) {
+export function TenderAmountField({ testID, label, value, onChangeText, refusal }: TenderAmountFieldProps) {
   return (
     <View className="gap-2">
       <Label testID={`${testID}-label`} nativeID={`${testID}-label`}>{label}</Label>
@@ -139,6 +141,7 @@ export function TenderAmountField({ testID, label, value, onChangeText }: Tender
           accessibilityLabelledBy={`${testID}-label`}
         />
       </Input>
+      {refusal && <Text role="alert" testID={`${testID}-invalid`} className="text-destructive">{refusal}</Text>}
     </View>
   );
 }

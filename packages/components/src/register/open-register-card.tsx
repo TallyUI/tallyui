@@ -19,6 +19,7 @@ import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
+import { amountRefusal, amountRefusalText } from './amount-refusal';
 
 const AMOUNT_LABEL_ID = 'open-register-amount-label';
 const CONFIRM_PRESS_GUARD_MS = 500;
@@ -86,7 +87,8 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
     }
   }
   const canonical = readMoneyText(amount, format);
-  const valid = canonical !== undefined && validAmount(canonical, digits);
+  const digitsRefusal = amountRefusal(canonical, digits);
+  const valid = !digitsRefusal && canonical !== undefined && validAmount(canonical, digits);
   const countedMinor = valid ? parseMinor(canonical, digits) : NaN;
   const floatMinor = Math.max(0, countedMinor - heldCashMinor);
   // The figures can change while the opening request is in flight.
@@ -196,6 +198,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
           {t('register.opening_variance', { amount: formatMoney({ amount: floatMinor - expectedFloatMinor, currency }) })}
         </Text>
       )}
+      {digitsRefusal && <Text role="alert" testID="open-register-invalid" className="text-destructive">{amountRefusalText(t, digitsRefusal, digits)}</Text>}
       {!!error?.text && <Text className="text-destructive">{error.text}</Text>}
       <Button testID="open-register-button" size="lg" disabled={busy || !valid} onPress={open} {...ignoreHeldEnterProps()}>
         <Text>{busy ? t('register.opening') : refusal?.label ?? t('register.open_register')}</Text>

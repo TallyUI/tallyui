@@ -12,6 +12,7 @@ import { errorText } from '../lib/error-text';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { readMoneyText } from '../lib/money-input';
 import { useIsPhone } from '../lib/use-is-phone';
+import { tooManyDigits } from '../sale/entry-limits';
 import { Button } from '../ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { Input } from '../ui/input';
@@ -135,17 +136,18 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   const refused = !!format && type !== 'no_sale' && amount !== '' && canonical === undefined;
   const fieldError = refused ? 'amount' : movementFieldError({ type, amount: canonical ?? amount, reason });
   const typed = normalizeAmount(canonical ?? amount);
+  const tooLarge = type !== 'no_sale' && tooManyDigits(typed);
   const amountMinor = type === 'no_sale' ? 0 : fieldError === 'amount' ? NaN : parseMinor(typed, digits);
   // The server's grammar allows any decimal places and 15 integer digits; the currency and a safe integer allow fewer.
   // recordMovement refuses anything but a safe integer (ADR-068 6a) after the cash has moved, so the same test gates
   // the tap. The amount is checked before the reason.
-  const invalid = type === 'no_sale' || fieldError === 'amount' ? fieldError
+  const invalid = tooLarge ? 'too_large' : type === 'no_sale' || fieldError === 'amount' ? fieldError
     : Number.isNaN(amountMinor) ? 'places'
     : !Number.isSafeInteger(amountMinor) ? 'amount'
     : fieldError;
   // v2's confirm label (`movement-sheet.tsx:126`): it names the minor amount `confirm` records, in the store's format;
   // an amount the gate refuses (blank, zero, invalid, too many places, too large) reads the bare verb. A no sale keeps "Record".
-  const figure = type !== 'no_sale' && fieldError !== 'amount' && Number.isSafeInteger(amountMinor)
+  const figure = type !== 'no_sale' && !tooLarge && fieldError !== 'amount' && Number.isSafeInteger(amountMinor)
     ? formatMoney({ amount: amountMinor, currency }) : undefined;
   const drawerMinor = !register.blind && typeof register.expected.cash === 'number' ? register.expected.cash : undefined;
   const afterMinor = drawerMinor !== undefined && type !== 'no_sale' && figure !== undefined
@@ -292,7 +294,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
         {!!error && <Text className="text-destructive">{error}</Text>}
         {!!invalid && (
           <Text testID="movement-invalid" className="text-muted-foreground">
-            {invalid === 'amount' ? t('movement_sheet.invalid_amount') : invalid !== 'places' ? t('movement_sheet.invalid_reason')
+            {invalid === 'too_large' ? t('tender.entry_too_large') : invalid === 'amount' ? t('movement_sheet.invalid_amount') : invalid !== 'places' ? t('movement_sheet.invalid_reason')
               : digits === 0 ? t('movement_sheet.invalid_whole') : t('movement_sheet.invalid_places', { digits })}
           </Text>
         )}

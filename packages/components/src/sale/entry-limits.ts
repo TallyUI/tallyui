@@ -19,3 +19,8 @@ export function limitPrice(parsed: number | string, text: string, currency: stri
 
 /** Whether `message` refuses a typed number for its digits: too large, or more decimals than the currency has. */
 export const refusesDigits = (message: string) => message === NUMBER_TOO_LARGE || /^Use at most \d+ decimal places\.$/.test(message);
+
+/** Whether a register's cash amount (a count, a float, a paid in or out) is a scanned barcode: 12 or more digits before the
+ * decimal separator, leading zeros included (UPC-A has 12, EAN-13 and GTIN-14 more). It counts digits, not value: a sum limit
+ * could stop a currency with small units from closing, and one taken from the expected cash would tell it to a blind cashier. */
+export const tooManyDigits = (text: string | undefined) => /^\d{12}/.test(text ?? '');
