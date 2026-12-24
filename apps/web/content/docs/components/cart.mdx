@@ -42,6 +42,8 @@ When a reopened sale was already finished as another order (`sale.finishedElsewh
 
 When a parked sale is open only to settle its payment (`sale.settleOnly`), the same place says that the store's settings changed, that the sale can't be completed here, and to park it (test id `cart-settle-only`). The custom fields are read only then, and the sale refuses every other change.
 
+When a sale is opened again with a payment that was entered but never completed (`sale.enteredPayment`), the same place says so and asks the cashier to check whether it was taken (test id `cart-entered-payment`). "It was taken" records it on the sale; "It was not taken" drops it. Until one of them is pressed the sale can't be completed or changed, only parked, and the custom fields are read only.
+
 ## Props
 
 | Prop | Type | Default | Description |
