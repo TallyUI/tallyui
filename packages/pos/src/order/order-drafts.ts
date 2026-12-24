@@ -123,7 +123,7 @@ export function enteredPaymentOf(data: string): EnteredPayment | undefined {
     if (!enteredPayment || typeof enteredPayment !== 'object') return undefined;
     const { paymentId, registerId, method, methodId, amountMinor, reference, at } = enteredPayment;
     if (typeof paymentId === 'string' && paymentId && (method === 'cash' || method === 'external')
-      && (registerId === undefined || (typeof registerId === 'string' && registerId.length > 0))
+      && (registerId === undefined || typeof registerId === 'string')
       && Number.isInteger(amountMinor) && amountMinor > 0 && typeof at === 'string' && at
       && (methodId === undefined || typeof methodId === 'string')
       && (reference === undefined || typeof reference === 'string')) return enteredPayment;

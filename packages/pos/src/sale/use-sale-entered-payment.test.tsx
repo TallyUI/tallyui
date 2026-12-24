@@ -265,6 +265,24 @@ describe('opening a draft with an entry', () => {
     expect(await summaries()).toEqual([]);
   });
 
+  it('(J4) a sale saved under an empty register id is parked after a restart and asks when it is opened', async () => {
+    const options = { registerId: '' };
+    const { result, unmount } = line(1000, options);
+    act(() => result.current.startTender('external'));
+    const { id } = result.current.order;
+    await waitFor(async () => expect(await data(id)).toMatchObject({ enteredPayment: { registerId: '', method: 'external', amountMinor: 1000 } }));
+    unmount();
+    const next = renderSale(options).result;
+    await waitFor(async () => expect(await summaries()).toMatchObject([{ id }]));
+    expect(await act(() => next.current.resume(id))).toBeNull();
+    expect(next.current.order).toMatchObject({ id, payments: [], paidMinor: 0, balanceDueMinor: 1000 });
+    expect(next.current.enteredPayment).toEqual({ method: 'external', amountMinor: 1000, sentence });
+    expect(next.current.error).toBe(sentence);
+    await act(() => next.current.complete());
+    expect(next.current).toMatchObject({ stage: { kind: 'cart' }, error: sentence, order: { id, payments: [] } });
+    expect(await db.pos_orders.find().exec()).toEqual([]);
+  });
+
   it.each([true, false])('(B4) keeps the original entry on autosave, restart and re-park, orders %s', async withOrders => {
     const order = cart().getSnapshot();
     await writeOrderDraft(db.pos_drafts, order, undefined, { enteredPayment: note });

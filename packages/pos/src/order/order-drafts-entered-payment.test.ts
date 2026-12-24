@@ -67,7 +67,17 @@ it.each([
   expect(enteredPaymentOf(JSON.stringify({ enteredPayment: invalid }))).toBeUndefined();
 });
 
-it.each(['', null, 1])('(H10) rejects an invalid register id %j', registerId => {
+it('(J1) reads an entered payment with an empty register id', () => {
+  const note = { ...enteredPayment, registerId: '' };
+  expect(enteredPaymentOf(JSON.stringify({ enteredPayment: note }))).toEqual(note);
+});
+
+it.each([undefined, 'register-1'])('(J2) reads an entered payment with register id %j', registerId => {
+  const note = { ...enteredPayment, registerId };
+  expect(enteredPaymentOf(JSON.stringify({ enteredPayment: note }))).toEqual(note);
+});
+
+it.each([null, 1, {}])('(H10) (J3) rejects an invalid register id %j', registerId => {
   expect(enteredPaymentOf(JSON.stringify({ enteredPayment: { ...enteredPayment, registerId } }))).toBeUndefined();
 });
 
