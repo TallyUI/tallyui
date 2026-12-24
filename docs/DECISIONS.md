@@ -5383,6 +5383,22 @@ interface OrderCreatePayload {
           The reader is still asked when the read fails or takes longer than 1500 ms, because a till that can't read
           its orders must still be able to sell; and an order that arrives while the reader collects can't stop it. Cash
           and a card payment recorded by hand are still taken with the warning, because the till can give those back.
+        - *2026-12-24 (Front desk, switching away from a partly paid sale, #3236; amends the two entries of 2026-12-23
+          above):* `switchSale` refused a partly paid sale, and any sale in the tender stage, so a customer who went to
+          fetch the rest of the money blocked the till. It now parks the sale with its payments, from the cart and from
+          the tender stage, as v2 does. Opened again, the sale is in the cart, still paid, and Pay asks for the rest. The
+          amount on the keypad is dropped. The money stays in the register session that took it, so the closure counts it
+          while the sale is parked, also when the sale is finished in a later session.
+          It still refuses, and changes nothing, while the sale saves, a register close runs or a card reader collects;
+          with an unresolved partial charge or a payment in motion; and in the tender stage with nothing taken, with
+          nothing left to pay, or with a tender that was set but not taken, which would come back from the draft as money
+          taken. A payment recorded while the switch saves refuses it too, and the sale stays with both payments.
+          A copy that another order finished is parked when that order holds its payments, a payment in motion included,
+          and is cleared when it is opened again; `switchSale` no longer answers `SALE_FINISHED_ELSEWHERE_OPEN`. With a
+          payment the order does not hold it answers what to give back. `park()` from the tender stage, `closeSale` and
+          `newSale` are unchanged.
+          Still open: the customer who never comes back. Their money is on the closure and no order is in the store; the
+          only way to give it back is to open the sale and void the payment.
     - **Tests.** The first review's 21 reopen mutations were each killed on its head. On the final head, 15 mutations
       of the review fixes and the amended R5 were each killed by the pos and components tests. They are listed in the
       PR.
