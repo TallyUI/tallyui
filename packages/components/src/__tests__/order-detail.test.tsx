@@ -626,6 +626,74 @@ describe('OrderDetail', () => {
     expect(screen.queryByTestId('order-detail-tax-exempt-reason')).toBeNull();
   });
 
+  describe('released card payments', () => {
+    const first = { id: 'b', amount: '$12.00', reference: 'PAY-7', name: 'Ana', time: 'Dec 2 at 14:30', reason: 'Reader offline' };
+    const second = { id: 'a', amount: '$8.00', name: 'Sam', time: 'Dec 2 at 14:35', reason: 'Timed out' };
+    const title = 'Released card payments';
+    const warning = 'The till could not check this payment, and it is not part of what was paid.';
+    const firstLine = `$12.00, released by Ana on Dec 2 at 14:30: Reader offline. ${warning}`;
+    const secondLine = `$8.00, released by Sam on Dec 2 at 14:35: Timed out. ${warning}`;
+    const reference = 'Payment reference: PAY-7';
+    const noReference = 'It had no payment reference. Check the money with the card provider by hand.';
+
+    it('R1 omits the block and heading for absent and empty lists', () => {
+      const { rerender } = render(<OrderDetail {...base} />);
+      expect(screen.queryByTestId('order-detail-released')).toBeNull();
+      expect(screen.queryByText(title)).toBeNull();
+      rerender(<OrderDetail {...base} releasedPayments={[]} />);
+      expect(screen.queryByTestId('order-detail-released')).toBeNull();
+      expect(screen.queryByText(title)).toBeNull();
+    });
+
+    it('R2 shows the release and its reference between payment and footer', () => {
+      render(<OrderDetail {...base} paymentSlot={<Text>Paid</Text>} releasedPayments={[first]} footerSlot={<Text>Note</Text>} />);
+      const block = screen.getByTestId('order-detail-released');
+      expect(block.previousElementSibling?.textContent).toBe('Paid');
+      expect(block.nextElementSibling?.textContent).toBe('Note');
+      expect(block.dataset.class).toBe('-mx-4 border-t border-border px-4 pt-3');
+      expect(block.textContent).toBe(title + firstLine + reference);
+      expect(within(block).getByText(title).dataset.class).toBe('text-base font-semibold text-foreground');
+      const entry = within(block).getByTestId('order-detail-released-b');
+      expect(within(entry).getByText(firstLine).dataset.class).toBe('text-sm text-foreground');
+      const ref = within(entry).getByTestId('order-detail-released-reference-b');
+      expect(ref.textContent).toBe(reference);
+      expect(ref.dataset.class).toBe('text-sm text-muted-foreground');
+      expect(screen.queryByText(noReference)).toBeNull();
+    });
+
+    it.each([second, { ...second, reference: '  \t ' }])('R3 shows the manual check for a missing or blank reference (%#)', (payment) => {
+      render(<OrderDetail {...base} releasedPayments={[payment]} />);
+      const entry = screen.getByTestId('order-detail-released-a');
+      expect(entry.textContent).toBe(secondLine + noReference);
+      const check = within(entry).getByTestId('order-detail-released-no-reference-a');
+      expect(check.textContent).toBe(noReference);
+      expect(check.dataset.class).toBe('text-sm text-foreground');
+      expect(screen.queryByTestId('order-detail-released-reference-a')).toBeNull();
+    });
+
+    it('R4 keeps both entries in host order with their own second lines without a payment slot', () => {
+      render(<OrderDetail {...base} releasedPayments={[first, second]} footerSlot={<Text>Note</Text>} />);
+      const block = screen.getByTestId('order-detail-released');
+      expect(block.previousElementSibling).toBe(screen.getByTestId('order-detail-totals'));
+      expect(block.nextElementSibling?.textContent).toBe('Note');
+      expect(block.textContent).toBe(title + firstLine + reference + secondLine + noReference);
+      expect(within(block).getByTestId('order-detail-released-b').textContent).toBe(firstLine + reference);
+      expect(within(block).getByTestId('order-detail-released-a').textContent).toBe(secondLine + noReference);
+    });
+
+    it('R5 leaves all host totals and refund parts unchanged', () => {
+      const props = { ...base, ...extras, taxLines, refundParts: [{ label: 'Refund owed to Card', amount: '$4.00' }] };
+      const { rerender } = render(<OrderDetail {...props} />);
+      const before = screen.getByTestId('order-detail-totals').textContent;
+      rerender(<OrderDetail {...props} releasedPayments={[first, second]} />);
+      const totals = screen.getByTestId('order-detail-totals');
+      expect(totals.textContent).toBe(before);
+      for (const amount of [base.subtotal, base.tax, base.total, '$4.00']) {
+        expect(within(totals).getByText(amount)).toBeDefined();
+      }
+    });
+  });
+
   it('draws no actions row when no action is passed', () => {
     render(<OrderDetail {...base} footerSlot={<Text>Note</Text>} />);
     expect(screen.queryByTestId('order-detail-actions')).toBeNull();
