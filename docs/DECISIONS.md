@@ -5383,6 +5383,16 @@ interface OrderCreatePayload {
           The reader is still asked when the read fails or takes longer than 1500 ms, because a till that can't read
           its orders must still be able to sell; and an order that arrives while the reader collects can't stop it. Cash
           and a card payment recorded by hand are still taken with the warning, because the till can give those back.
+        - *2026-12-24 (a Cancel before the reader is asked, #3248 items 1 and 2; amends the entry above):* Cancel is
+          on screen while the till saves the sale and reads the stored orders, but it only told the driver, which had
+          nothing to stop yet. The press was lost and the reader then asked the customer to pay. `collectTerminalLeg`
+          now takes an optional `cancelRequested`. It looks at it after the write-ahead and again after that read, with
+          nothing awaited between the last look and the reader. A press ends the payment as a cancellation at the
+          reader does: voided, or `failed` when the till can't void it, with the reason `cancelled`. It comes before
+          `finished_elsewhere`; a payment that is already gone is left as it is. The pane counts each Send's own
+          Cancel, so Try again starts fresh, and it still tells the driver as well. The look after the read also uses
+          the warning the till shows by then, so an order that arrives during a read that fails or takes too long
+          still stops the reader. A till that restarts during these checks still lists the payment for a look-up.
         - *2026-12-24 (Front desk, switching away from a partly paid sale, #3236; amends the two entries of 2026-12-23
           above):* `switchSale` refused a partly paid sale, and any sale in the tender stage, so a customer who went to
           fetch the rest of the money blocked the till. It now parks the sale with its payments, from the cart and from

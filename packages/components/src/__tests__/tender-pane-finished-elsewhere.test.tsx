@@ -153,6 +153,37 @@ describe('with a real sale and real stored orders', () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  it.each([['CCL row 3 Cancel while the orders are read', false], ['CCL row 5 Cancel while the orders are read, and S arrives too', true]])('%s: voided, the reader is not asked', timing, async (_name, finishedToo) => {
+    const { order, driver } = await start({ readerId: 'sim-approve' }), asked = vi.spyOn(driver, 'collect'), storage = db.pos_orders.storageInstance, query = storage.query.bind(storage);
+    let letIn!: () => void;
+    const held = new Promise<void>((resolve) => { letIn = resolve; });
+    vi.spyOn(storage, 'query').mockImplementationOnce(async (prepared) => { await held; return query(prepared); });
+    await collect();
+    await press('terminal-leg-cancel');
+    if (finishedToo) await finishElsewhere(order.id);
+    await act(async () => { letIn(); });
+    await waitFor(() => expect(screen.getByTestId('terminal-leg-status').textContent).toBe('Payment cancelled'));
+    expect(screen.getByTestId('terminal-leg-retry')).toBeTruthy();
+    expect(screen.getByTestId('terminal-leg-another')).toBeTruthy();
+    expect(sale.order.payments[1].status).toBe('voided');
+    expect(everyAlert()).toEqual(finishedToo ? [OPEN] : []);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('CCL row 25 S arrives while beforeTake is open, which then says yes: the reader is not asked, and only the sentence is said', timing, async () => {
+    let approve!: (yes: boolean) => void;
+    const beforeTake = vi.fn(() => new Promise<boolean>((resolve) => { approve = resolve; }));
+    const { order, driver } = await start({ beforeTake }), asked = vi.spyOn(driver, 'collect');
+    await collect();
+    expect(beforeTake).toHaveBeenCalledTimes(1);
+    await finishElsewhere(order.id);
+    await act(async () => { approve(true); });
+    expect(screen.queryByTestId('terminal-leg')).toBeNull();
+    expect(everyAlert()).toEqual([OPEN]);
+    expect(sale.order.payments).toHaveLength(1);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it('CR row 4 the reader takes the money while S arrives: the pane says to ask a manager', timing, async () => {
     const { order, driver } = await start({ readerId: 'sim-approve' }), take = driver.collect.bind(driver);
     let present!: () => void;
