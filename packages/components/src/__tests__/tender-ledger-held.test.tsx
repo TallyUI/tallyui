@@ -274,7 +274,7 @@ it.each(['cart without drivers', 'driver without void'])('L16: an unsupported vo
   expect(sale.order.payments[0].captureBarred).not.toBe(true);
   if (cart) expect(reverse).not.toHaveBeenCalled();
   else expect(beforeVoid).not.toHaveBeenCalled();
-  expect(ledger.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: void_unsupported");
+  expect(ledger.getByTestId(id('held-error')).textContent).toBe(cart ? "The reader couldn't void it: void_unsupported" : "This till can't cancel this card payment.");
 });
 
 it('L17: Check payment clears the void error even when the leg stays held', timing, async () => {

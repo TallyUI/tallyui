@@ -65,7 +65,7 @@ it('R1: finding a pending intent shows an ordinary held leg without a void error
   await press(`tender-leg-${leg.id}-restart-check`);
   expect(screen.queryByTestId(`tender-leg-${leg.id}-held-error`)).toBeNull();
   expect(document.body.textContent).not.toContain('restart_lookup_retry');
-  expect(screen.getByTestId(`tender-leg-${leg.id}-unknown`)).toBeTruthy();
+  expect(screen.getByTestId(`tender-leg-${leg.id}-uncheckable`).textContent).toBe("This till can't cancel this card payment. Check it before you do anything else.");
   expect(sale.restartRelease(leg.id)).toBeNull();
 });
 

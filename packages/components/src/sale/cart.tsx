@@ -88,7 +88,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       /** The host's footer buttons on Order details (v2's Void); see OrderNoteSheet `actions`. */ actions?: ReactNode;
       /** v2's Hand over block on Order details; see OrderNoteSheet `handOver`. */ handOver?: ComponentProps<typeof OrderNoteSheet>['handOver'] };
     /** v2's checkout cart (stilled-cart.tsx): while `sale.stage` is tender, the payments ledger (each leg with its status and Cancel payment, then Total, Paid and Remaining) sits under the totals in place of the foot. On the receipt, the ledger and lines are read-only. `methods` names the legs, as on Tender. Pair it with `<Tender ledger={false} />`. `confirmVoid` asks v2's "Cancel this payment?" before a leg is voided (default `false`). `beforeVoid` runs before Cancel payment voids a leg, as on TenderLedger. `legNote` draws the host's muted line under a leg (e.g. Recorded offline). */
-    tenderLedger?: { methods?: PaymentMethodDescriptor[]; confirmVoid?: boolean; beforeVoid?: ComponentProps<typeof TenderLedger>['beforeVoid']; afterVoid?: ComponentProps<typeof TenderLedger>['afterVoid']; partialDriver?: ComponentProps<typeof TenderLedger>['partialDriver']; drivers?: ComponentProps<typeof TenderLedger>['drivers']; legNote?: ComponentProps<typeof TenderLedger>['legNote'];
+    tenderLedger?: { methods?: PaymentMethodDescriptor[]; confirmVoid?: boolean; beforeVoid?: ComponentProps<typeof TenderLedger>['beforeVoid']; afterVoid?: ComponentProps<typeof TenderLedger>['afterVoid']; approveRelease?: ComponentProps<typeof TenderLedger>['approveRelease']; partialDriver?: ComponentProps<typeof TenderLedger>['partialDriver']; drivers?: ComponentProps<typeof TenderLedger>['drivers']; legNote?: ComponentProps<typeof TenderLedger>['legNote'];
       /** Draws the lines read-only during tender, as with `picker`. Default `false`. */ readOnlyLines?: boolean };
     /** WCPOS v2's split-by-item bill (stilled-cart.tsx): the cart is read-only, and each line whose quantity is a positive
      * whole number, whose total is not negative and that has units left unpaid shows this payment's `− n of unpaid +`
@@ -417,7 +417,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         </Pressable> : null}
       </> : null}
       {tenderLedger && checkoutLike ? <>
-        <TenderLedger sale={sale} methods={tenderLedger.methods} confirmVoid={tenderLedger.confirmVoid} beforeVoid={tenderLedger.beforeVoid} afterVoid={tenderLedger.afterVoid} partialDriver={tenderLedger.partialDriver} drivers={tenderLedger.drivers} legNote={tenderLedger.legNote} closing />
+        <TenderLedger sale={sale} methods={tenderLedger.methods} confirmVoid={tenderLedger.confirmVoid} beforeVoid={tenderLedger.beforeVoid} afterVoid={tenderLedger.afterVoid} approveRelease={tenderLedger.approveRelease} partialDriver={tenderLedger.partialDriver} drivers={tenderLedger.drivers} legNote={tenderLedger.legNote} closing />
         {noteSheet && !finished ? <Pressable accessibilityRole="button" testID="cart-tender-order-details" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
           <Text className="text-primary">{t('pos_cart.order_details')}</Text>
         </Pressable> : null}
