@@ -1340,11 +1340,11 @@ describe('a payment the copy took itself (part 2)', () => {
     return { order, till, onSaleCompleted };
   }
   /** A press on Send. `asked`: every time the reader is asked; `answer` is what the reader says, returned as `collectTerminalLeg` reports it. */
-  function send(till: Till, amountMinor = REST, mode: 'server' | 'manual' = 'server') {
+  function send(till: Till, amountMinor = REST, mode: 'server' | 'manual' = 'server', cancelRequested?: () => boolean) {
     let say!: (result: CollectResult) => void, result!: ReturnType<Sale['collectTerminalLeg']>;
     const asked = vi.fn(() => new Promise<CollectResult>((resolve) => { say = resolve; }));
     const [cash] = defaultPaymentMethods(), method = { ...cash, id: 'card', kind: 'card', capture: { ...cash.capture, mode } } as typeof cash;
-    act(() => { result = till.result.current.collectTerminalLeg({ driver: { ...createSimulatedDriver(), collect: asked }, method, amountMinor, transport: 'bluetooth' }); });
+    act(() => { result = till.result.current.collectTerminalLeg({ driver: { ...createSimulatedDriver(), collect: asked }, method, amountMinor, transport: 'bluetooth', ...(cancelRequested ? { cancelRequested } : {}) }); });
     const answer = async (outcome: 'captured' | 'declined') => {
       let told!: Awaited<typeof result>;
       await act(async () => { say({ outcome, amountMinor: outcome === 'captured' ? amountMinor : null, providerRefs: { paymentIntentId: 'pi_new' }, receipt: {}, transport: 'bluetooth' }); told = await result; });
@@ -2089,12 +2089,12 @@ describe('a payment the copy took itself (part 2)', () => {
     return result;
   }
   /** Send refused outright: no payment written, no draft written, the sentence said. */
-  async function expectNotSent(till: Till, amountMinor: number) {
+  async function expectNotSent(till: Till, amountMinor: number, sentence = OPEN) {
     const before = till.result.current.order, { calls } = vi.spyOn(db.order_drafts.storageInstance, 'bulkWrite').mock, writes = calls.length, { asked, result } = send(till, amountMinor);
     await settle();
     expect(asked).not.toHaveBeenCalled();
     expect(await result).toEqual(NOT_ASKED);
-    expect(till.result.current).toMatchObject({ error: OPEN, finishedElsewhere: OPEN });
+    expect(till.result.current).toMatchObject({ error: sentence, finishedElsewhere: sentence });
     expect(till.result.current.order).toBe(before);
     expect(calls).toHaveLength(writes);
   }
@@ -2201,5 +2201,91 @@ describe('a payment the copy took itself (part 2)', () => {
     await holdToo(copy, copy.ids);
     expect(copy.till.result.current.heldElsewhere).toEqual(copy.ids);
     await expectNotSent(copy.till, copy.till.result.current.order.balanceDueMinor);
+  });
+
+  // CCL: a Cancel pressed before the reader is asked, and a sentence the till already shows, both stop the reader.
+  /** The next read of the stored orders stops until `letIn`, then fails. */
+  function holdFailingRead() {
+    let letIn!: () => void;
+    const held = new Promise<void>((resolve) => { letIn = resolve; });
+    const asked = vi.spyOn(db.pos_orders.storageInstance, 'query').mockImplementationOnce(async () => { await held; throw new Error('disk gone'); });
+    return { letIn, asked };
+  }
+  /** Send on a reopened copy, held by `holdNext`. `press` is the cashier's Cancel. */
+  async function heldSend(holdNext: () => { letIn: () => void }) {
+    const copy = await unfinishedCopy(), hold = holdNext(), press = vi.fn(() => false), sent = send(copy.till, REST, 'server', press);
+    await settle();
+    return { ...copy, hold, sent, press: () => { press.mockReturnValue(true); } };
+  }
+  const payment = (till: Till, status: string) => expect(till.result.current.order.payments).toMatchObject([{ reopened: true }, { status, amountMinor: REST }]);
+
+  it.each([
+    ['row 2 while the draft is saved', holdDraft, 0], ['row 3 and row 11 while the orders are read', holdRead, 0],
+    ['row 4 while the orders are read, and the read fails', holdFailingRead, 0], ['row 4 while the orders are read, and the read takes too long', holdRead, 1600],
+  ] as const)('CCL %s: Cancel voids the payment, the reader is not asked, and the sale parks', async (_name, holdNext, late) => {
+    const { order, till, hold, sent, press } = await heldSend(holdNext), reads = holdNext === holdDraft ? vi.spyOn(db.pos_orders.storageInstance, 'query') : null;
+    press();
+    if (late) { await pause(late); expect(await sent.result).toMatchObject({ outcome: 'voided' }); }
+    expect(await notAsked(hold, sent)).toMatchObject({ legId: expect.any(String), amountMinor: REST, outcome: 'voided', failureReason: 'cancelled', collect: null });
+    if (reads) expect(reads).not.toHaveBeenCalled();
+    payment(till, 'voided');
+    expect(till.result.current.error).toBeNull();
+    await park(till);
+    expect(await draftIds()).toEqual([order.id]);
+  });
+
+  it('CCL row 5 Cancel while the orders are read, and S arrives too: voided, not failed, and the sentence stays', async () => {
+    const { order, till, hold, sent, press } = await heldSend(holdRead);
+    press();
+    await store(order.id);
+    expect(await notAsked(hold, sent)).toMatchObject({ outcome: 'voided', failureReason: 'cancelled' });
+    payment(till, 'voided');
+    expect(till.result.current).toMatchObject({ error: null, finishedElsewhere: OPEN });
+  });
+
+  it.each([['row 20 fails', holdFailingRead, 0], ['row 21 takes too long', holdRead, 1600]] as const)('CCL %s: S arrives while the orders are read, and the sentence on screen stops the reader', async (_name, holdNext, late) => {
+    const { order, till, hold, sent } = await heldSend(holdNext);
+    await store(order.id);
+    await settle();
+    expect(told(till)).toBe(VOID_IT);
+    if (late) { await pause(late); expect(await sent.result).toMatchObject({ outcome: 'failed' }); }
+    expect(await notAsked(hold, sent)).toMatchObject({ outcome: 'failed', failureReason: 'finished_elsewhere', collect: null });
+    payment(till, 'failed');
+    expect(told(till)).toBe(OPEN);
+  });
+
+  it('CCL row 22 the live query failed, so nothing is told, and the read finds S: the reader is not asked', async () => {
+    const { order, till } = await unfinishedCopy(), broken = vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValue(new Error('disk gone'));
+    await store(order.id);
+    await settle();
+    expect(broken).toHaveBeenCalled();
+    broken.mockRestore();
+    const sent = send(till);
+    await settle();
+    expect(told(till)).toBeNull();
+    expect(await notAsked({ letIn: () => {} }, sent)).toMatchObject({ outcome: 'failed', failureReason: 'finished_elsewhere' });
+    payment(till, 'failed');
+  });
+
+  it('CCL row 23 the payment is voided while a failing read runs: the reader is not asked, nothing is written again', async () => {
+    const { till, hold, sent } = await heldSend(holdFailingRead);
+    act(() => { expect(till.result.current.voidTender(till.result.current.order.payments[1].id)).toBe(true); });
+    const after = till.result.current.order;
+    expect(await notAsked(hold, sent)).toMatchObject({ outcome: 'failed', failureReason: 'cancelled' });
+    expect(till.result.current.order).toBe(after);
+  });
+
+  it('CCL row 24 Send refused because S is there, then park and resume: parked, and the copy is cleared', async () => {
+    const { order, till } = await paidCopy([]);
+    await expectNotSent(till, REST);
+    await park(till);
+    await resume(till, order.id, FINISHED);
+    expect(await draftIds()).toEqual([]);
+    expect(till.result.current.order).toMatchObject({ lineItems: [], payments: [] });
+  });
+
+  it('CCL row 26 cash that S does not hold is on the copy: Send is refused with the give-it-back sentence', async () => {
+    const { till } = await paidCopy([partCash]);
+    await expectNotSent(till, till.result.current.order.balanceDueMinor, FINISHED_PAID);
   });
 });

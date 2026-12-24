@@ -47,7 +47,7 @@ type Sale = ReturnType<typeof useSale>;
 type Leg = Sale['order']['payments'][number];
 type Approval = { orderId: string; frozen: string; input: Parameters<Sale['addTender']>[0]; units: TenderState['pickedUnits'] };
 /** A terminal leg the pane is showing: while the reader collects, then a failed or voided ending until the cashier moves on. */
-type Terminal = { phase: TerminalLegPhase; amountMinor: number; units?: TenderState['pickedUnits']; outcome: 'failed' | 'voided' | null; failureReason: string | null; method: PaymentMethodDescriptor; driver: PaymentDriver };
+type Terminal = { phase: TerminalLegPhase; amountMinor: number; units?: TenderState['pickedUnits']; outcome: 'failed' | 'voided' | null; failureReason: string | null; method: PaymentMethodDescriptor; driver: PaymentDriver; cancel: () => void };
 /** collectTerminalLeg's `unrecorded` reasons that leave a partial leg, which TenderLedger's partial line shows: an under-charge and an over-charge. */
 const PARTIAL_REASONS: readonly (string | null)[] = ['under_charge', 'over_charge'];
 /** #1241: how long a completion this pane started may run before the pane says the store isn't answering (the Tally Woo checkout memo's 4 s). */
@@ -617,9 +617,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         if (snapshot() !== frozen) { setSaleChanged(true); return; }
         if (retry && !retryFits(latest.current.sale.order, retry)) { setRefusal(true); return; }
       }
-      setTerminal({ phase: 'collecting', amountMinor: shownMinor, ...(sent ? { units: sent } : {}), outcome: null, failureReason: null, method: deviceMethod, driver });
+      let cancelPressed = false; // this Send's own Cancel; Try again starts another
+      setTerminal({ phase: 'collecting', amountMinor: shownMinor, ...(sent ? { units: sent } : {}), outcome: null, failureReason: null, method: deviceMethod, driver, cancel: () => { cancelPressed = true; } });
       let result: Awaited<ReturnType<Sale['collectTerminalLeg']>>;
-      try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport, ...(sent ? { units: sent } : {}) }); }
+      try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport, cancelRequested: () => cancelPressed, ...(sent ? { units: sent } : {}) }); }
       catch {
         // collectTerminalLeg never throws, but a host's wrapped sale can: end on the failed view so the cashier has a way out, and put the pick back as on a decline (#1702).
         if (mounted.current) putPickBack();
@@ -674,7 +675,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       method={terminal.method} driver={terminal.driver} onChooseAnother={() => setTerminal(null)}
       onCancel={() => {
         setTerminal((current) => current && { ...current, phase: 'cancelling' });
-        // The collect's own cancelled result ends it; collectTerminalLeg voids the leg.
+        // Before the reader is asked, collectTerminalLeg sees the press and voids the leg; after that the collect's own cancelled result ends it.
+        terminal.cancel();
         void terminal.driver.cancel?.().catch(() => { /* the reader's own result still settles the collect */ });
       }}
       onRetry={() => { setTerminal(null); void collect(terminal.method, terminal); }} /> : cancelling ?

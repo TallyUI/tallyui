@@ -531,6 +531,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The latest capabilities, for a check that runs from an older render's closure (a tender gate's answer).
   const capabilitiesNow = useRef(opts.capabilities);
   capabilitiesNow.current = opts.capabilities;
+  // The latest sentence, for a collect that started before the other order arrived.
+  const finishedElsewhereNow = useRef(finishedElsewhere);
+  finishedElsewhereNow.current = finishedElsewhere;
   /** Shows SALE_SAVING during a draft move or from complete()'s entry through a pending retry. */
   function locked() {
     const active = busy() || moving.current > 0;
@@ -1105,18 +1108,19 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return queueLiveDraft(drafts);
   }
 
-  /** One press on Send: why the reader is not asked for this leg. The stored orders are read once; asked again, it only looks at the leg. */
+  /** One press on Send: why the reader is not asked for this leg. The stored orders are read once; asked again, it looks at the leg and at the sentence shown now. */
   function collectRefusal() {
     let read = false;
     return (legId: string): string | null | Promise<string | null> => {
-      const gone = () => {
+      const known = () => {
         const leg = builderNow.current.getSnapshot().payments.find(({ id }) => id === legId);
-        return leg && legStatus(leg) === 'pending' ? null : 'cancelled';
+        if (!leg || legStatus(leg) !== 'pending') return 'cancelled';
+        return finishedElsewhereNow.current === null ? null : 'finished_elsewhere';
       };
-      const sale = builderNow.current.getSnapshot(), refusal = gone();
+      const sale = builderNow.current.getSnapshot(), refusal = known();
       if (refusal || read || !opts.orders || !canBeFinishedElsewhere(sale)) return refusal;
       read = true;
-      return successorsOf(opts.orders, sale.id).then((rows) => gone() ?? (rows.length ? 'finished_elsewhere' : null));
+      return successorsOf(opts.orders, sale.id).then((rows) => known() ?? (rows.length ? 'finished_elsewhere' : null));
     };
   }
 
