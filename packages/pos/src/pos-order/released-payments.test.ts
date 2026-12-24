@@ -68,6 +68,7 @@ it('C10: receipts, print templates and customer display omit the release details
   display.update({ order: released, stage: { kind: 'cart' } });
   display.update({ order: paid, stage: { kind: 'receipt', order: paid, posOrder: order } });
   expect(link.showPayment).toHaveBeenCalled();
+  expect(link.showPayment).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ state: 'declined' }));
   expect(JSON.stringify([link.showCart.mock.calls, link.showPayment.mock.calls])).not.toMatch(hidden);
   display.close();
 });
