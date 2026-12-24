@@ -242,7 +242,7 @@ describe('useSale locked legs', () => {
     expect(result.current.order.storeOrder).toBeUndefined();
   });
 
-  it('switchSale refuses an unlocked captured leg with a balance due', async () => {
+  it('switchSale parks an unlocked captured leg with a balance due', async () => {
     const { result, drafts } = await emptySale();
     act(() => { expect(result.current.openStoreOrder(reopenedBuilder().getSnapshot())).toBeNull(); });
     act(() => { expect(result.current.addTender({ method: 'external', amountMinor: 100, status: 'captured' })).toEqual(expect.any(String)); });
@@ -251,9 +251,12 @@ describe('useSale locked legs', () => {
     expect(result.current.order.balanceDueMinor).toBeGreaterThan(0);
     expect(result.current.stage).toEqual({ kind: 'cart' });
     const before = result.current.order;
-    await act(async () => { expect(await result.current.switchSale(null)).toBe(SALE_PARTLY_PAID); });
-    expect(result.current.order).toBe(before);
-    expect(await drafts.find().exec()).toEqual([]);
+    await act(async () => { expect(await result.current.switchSale(null)).toBeNull(); });
+    expect(result.current.order).toMatchObject({ lineItems: [], payments: [] });
+    const [draft, ...more] = await drafts.find().exec();
+    expect(more).toEqual([]);
+    expect(draft).toMatchObject({ id: before.id });
+    expect(JSON.parse(draft.data).payments).toHaveLength(2);
   });
 
   it('resume keeps the store order, the kept line id and the locked leg', async () => {

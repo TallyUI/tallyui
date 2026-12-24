@@ -99,10 +99,9 @@ function legacyServerLeg(payment: Payment) {
 }
 export const PARTIAL_UNRESOLVED = 'The reader took a different amount on this payment. Void or refund what it took before trying again.';
 /**
- * `switchSale()` and `closeSale()` refuse a sale whose legs took money (u19). v2 keeps a partly paid order's legs on
- * switching, but a TallyUI draft keeps no tender stage; `startTender` keeps taken legs and legs in motion (ADR-072 d3,
- * amended 2026-11-22 and 2026-11-23), and `resume` keeps a paid draft's parked coupons (ADR-077 d3, amended 2026-11-19): so the
- * sale stays on the till until it is paid or its paid legs are voided.
+ * `closeSale()` refuses a sale whose legs took money (u19), and `switchSale()` one with no lines, fees or shipping that holds a taken
+ * payment. `switchSale()` parks any other partly paid sale with its legs, as v2 does: its draft opens again in the cart, `startTender`
+ * keeps the taken legs (ADR-072 d3) and `resume` keeps its parked coupons (ADR-077 d3).
  */
 export const SALE_PARTLY_PAID = 'This sale is partly paid. Take the rest of the payment or void the paid legs first.';
 /** newSale refuses with this while an unlocked payment leg is pending or authorized. */
@@ -2608,36 +2607,45 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * Opens the parked draft `draftId`, or an empty sale for null (New), as a tab switch (u19, v2 cart/tabs.tsx):
      * parks the current sale first when it has lines, fees or shipping (a receipt is done and is not parked).
      * The inner resume takes over the move until removal finishes, so its restore lookup starts after the move.
-     * Refused, changing nothing, while saving, for a partly paid sale or an empty sale holding a taken payment (SALE_PARTLY_PAID), a payment in motion or
-     * the tender stage; a payment in motion or a part payment on a copy that another order finished says so instead. Resolves to a refusal (park's, or `resume`'s for the chosen draft), or null.
+     * A partly paid sale parks with its payments, from the cart and from the tender stage. Refused, changing nothing: while saving, while a reader
+     * collect runs (park's sentence), an unresolved partial charge, a payment in motion, an amount entered but not taken, the tender stage with nothing
+     * taken or nothing due (SALE_IN_TENDER), and an empty sale holding a taken payment (SALE_PARTLY_PAID). A copy that another order finished parks
+     * when that order holds its payments; else the refusal says what to give back. Resolves to a refusal (park's, or `resume`'s for the chosen draft), or null.
      * Refused with `REGISTER_CLOSING` while a close for this register is in flight (#1275).
      */
     async switchSale(draftId: string | null): Promise<string | null> {
       if (locked()) return SALE_SAVING;
       if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
+      if (!opts.drafts) throw new Error('useSale: switchSale() needs the drafts option');
       const asked = builderNow.current;
-      const unsettled = () => { const sale = asked.getSnapshot(); return paymentInMotion(sale) || partlyPaid(sale); };
-      // Read before the move starts: a move refuses the reader's answer. A failed read leaves today's refusals below.
-      if (opts.drafts && opts.orders && draftId !== asked.getSnapshot().id && canBeFinishedElsewhere(asked.getSnapshot()) && unsettled()) {
-        const successors = await successorsOf(opts.orders, asked.getSnapshot().id).catch(() => []);
+      if (draftId === asked.getSnapshot().id) return null;
+      let successors: PosOrder[] = [];
+      // Read before the move starts: a move refuses the reader's answer. A failed read leaves the checks of any other sale below.
+      if (opts.orders && stageNow.current.kind !== 'receipt' && canBeFinishedElsewhere(asked.getSnapshot())) {
+        successors = await successorsOf(opts.orders, asked.getSnapshot().id).catch(() => []);
         if (builderNow.current !== asked || locked()) return SALE_SAVING;
         if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
-        const sentence = successors.length ? giveBackSentence(asked.getSnapshot(), successors) ?? (unsettled() ? SALE_FINISHED_ELSEWHERE_OPEN : null) : null;
-        if (sentence) return sentence;
       }
       startMove();
       try {
-        if (!opts.drafts) throw new Error('useSale: switchSale() needs the drafts option');
         const builder = builderNow.current;
-        const snapshot = builder.getSnapshot();
-        if (draftId === snapshot.id) return null;
-        if (partlyPaid(snapshot)) return SALE_PARTLY_PAID;
-        if (snapshot.payments.some(isInMotion)) return PAYMENT_IN_MOTION;
-        if (stageNow.current.kind === 'tender') return SALE_IN_TENDER;
-        if (stageNow.current.kind !== 'receipt' && !snapshot.lineItems.length && !snapshot.fees?.length && !snapshot.shipping?.length && holdsTakenPayment()) return SALE_PARTLY_PAID;
-        if (stageNow.current.kind !== 'receipt' && (snapshot.lineItems.length || snapshot.fees?.length || snapshot.shipping?.length)) {
-          const refused = await writeParked(opts.drafts, snapshot); if (refused) return refused;
-          if (builderNow.current !== builder || builder.getSnapshot() !== snapshot) return 'The sale changed while it was being parked; park it again';
+        const snapshot = builder.getSnapshot(), { payments } = snapshot;
+        if (stageNow.current.kind !== 'receipt') {
+          // A captured payment `setTender` would replace: nobody took it, but in a draft it would come back as taken.
+          const preFilled = (p: Payment) => legStatus(p) === 'captured' && !heldLeg(p);
+          const giveBack = successors.length ? giveBackSentence({ ...snapshot, payments: payments.filter((p) => !preFilled(p)) }, successors) : null;
+          if (giveBack) return giveBack;
+          // Another order finished this sale and holds every payment here: parked, and cleared when it is opened again.
+          const finishedCopy = successors.length > 0, inTender = stageNow.current.kind === 'tender';
+          if (collecting.current > 0) return 'Finish or cancel the payment before parking the sale';
+          if (payments.some(hasUnresolvedPartial)) return PARTIAL_UNRESOLVED;
+          if (!finishedCopy && payments.some(isInMotion)) return PAYMENT_IN_MOTION;
+          if (payments.some(preFilled) && (inTender || finishedCopy || snapshot.balanceDueMinor > 0)) return SALE_IN_TENDER;
+          if (inTender && !finishedCopy && !partlyPaid(snapshot)) return SALE_IN_TENDER;
+          if (snapshot.lineItems.length || snapshot.fees?.length || snapshot.shipping?.length) {
+            const refused = await writeParked(opts.drafts, snapshot); if (refused) return refused;
+            if (builderNow.current !== builder || builder.getSnapshot() !== snapshot) return 'The sale changed while it was being parked; park it again';
+          } else if (holdsTakenPayment()) return SALE_PARTLY_PAID;
         }
         resetSale();
         return draftId === null ? null : resumeDuringSwitch(draftId);
