@@ -6,8 +6,8 @@
  * method. The server chooses them too: the ones a closure's refundIds names (register 7, ADR-080 amendment 8), else
  * the ones whose own sessionId is this session.
  * A refund's ownPaymentMinor (#1914) never left a drawer: it lowers no expected figure and is not in refundsTotalMinor.
- * Servers must remove page methods from byMethod before calling deriveSessionFigures because it treats every key as a till tender.
- * A page method whose `cash` is true came out of the drawer: add its amount to cash.
+ * Servers must remove page methods from byMethod before calling deriveSessionFigures, after moving the ones with
+ * `cash: true` to cash, because it treats every key as a till tender.
  */
 export function deriveSessionFigures(input: {
   countedFloatMinor: number

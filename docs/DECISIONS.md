@@ -6116,8 +6116,8 @@ interface OrderCreatePayload {
     match, except for `external` when the order also has another card. Next it uses a valid `pageMethods` entry.
     Otherwise it uses the first local page card if there is no other card outside the page, or keeps the key.
     Page cash lowers drawer cash and other page refunds appear on the gateway's own Z line.
-  - A server must remove page methods from `byMethod` before calling `deriveSessionFigures` because that helper
-    treats every key as a till tender.
+  - A server must remove page methods from `byMethod` before calling `deriveSessionFigures`, after moving the ones with
+    `cash: true` to `cash`, because that helper treats every key as a till tender.
   - The WooCommerce refund transport sends this field (TallyUI#3058). No other connector does yet.
 - **Amendment 8 (front desk ruling, 2026-12-24): the closure names the refunds it counted (register contract 7, vendurepos/app#595).**
   - **Why.** Amendment 5 counts a late refund on the session that pays it out, but only on the till. The store still counts it in the
@@ -6141,9 +6141,9 @@ interface OrderCreatePayload {
     - An id it does not know is ignored, as an order id is. The difference shows as a variance.
     - Of a refund paid back partly to the store's own payment it counts only the till's part. A method in `pageMethods` (amendment 7)
       is left out, unless its `cash` is true: then its amount comes off `cash`.
-    - **Limit:** a refund the store recorded that no closure ever names is counted in no closure's `expected`. That happens when the till
-      never got its answer, when the answer landed while no session was open (TallyUI#1550) or the app passed no `openSessionId`, when a
-      manager released it, and when an admin rejected its sale. No variance points to it: it is seen in the store's own refund list. (If
+    - **Limit:** a refund the store recorded that no closure ever names, and that no closure without the list counted by decision 6, is in
+      no closure's `expected`. That happens when the till never got an answer it could use, when the answer landed while no session was
+      open (TallyUI#1550) or the app gave no open session, when a manager released it, and when an admin rejected its sale. No variance points to it: it is seen in the store's own refund list. (If
       the cash was handed over all the same, the drawer is short by it, and that shows as a variance.)
     - The live figure keeps the rule of decision 6, because no closure exists yet. Until the close it can differ by a late refund,
       by one the till has no answer for, and by one of a sale an admin rejected.
