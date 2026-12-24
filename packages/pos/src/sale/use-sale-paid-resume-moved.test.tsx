@@ -17,7 +17,7 @@ import { createTaxContext, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import { COUPONS_NEED_CONNECTION, COUPONS_UNSUPPORTED } from './discount-codes';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
-import { CUSTOMER_RETAX_REFUSED, PARTIAL_UNRESOLVED, PARKED_SALE_SETTINGS_CHANGED, saleLogger, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
+import { CUSTOMER_RETAX_REFUSED, PARTIAL_UNRESOLVED, PARKED_SALE_SETTINGS_CHANGED, SALE_SETTLE_ONLY, saleLogger, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
 
 // #3203 item 2: a parked sale that holds till money opens at the total and tax it was parked with, or not at all.
 // One that holds only the store's (locked) payments opens at today's, and the cashier is told when the total moved.
@@ -122,6 +122,18 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     expect(hook.result.current.error).toBeNull();
     return { order, before, ...hook };
   }
+  /** Parks `sale` in `from`, resumes it in `to`: a till payment is in motion, so it opens settle only at the `parked` figures. */
+  async function settleOnlyRow(from: Shop, to: Shop, sale: Parked, parked: readonly [number, number]) {
+    const order = paid(from, sale);
+    expect([order.totalMinor, order.taxMinor]).toEqual(parked);
+    await writeOrderDraft(db.pos_drafts, order);
+    const { result } = renderSale(to);
+    expect(await resume(result, order.id)).toBeNull();
+    expect(result.current).toMatchObject({ settleOnly: true, error: SALE_SETTLE_ONLY });
+    expect(figures(result.current.order)).toEqual(figures(order));
+    expect(result.current.order.payments).toEqual(order.payments);
+    return order;
+  }
   async function expectOpened(result: Sale, order: Order, answer: unknown) {
     expect(answer).toBeNull();
     expect(result.current.order.id).toBe(order.id);
@@ -178,8 +190,8 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     await refusedRow(GROSS, { ...GROSS, rounding: { granularity: 'per_line_items', mode: 'half_away_from_zero' } }, { prices: [10, 10, 10] }, [30, 5], [30, 6]);
   });
 
-  it('T11: a card payment in motion and no other: refused like cash', async () => {
-    const { order } = await refusedRow(NET, GROSS, { ...lineAndFee, leg: pendingCard }, [2380, 380], [2190, 350]);
+  it('T11: a card payment in motion and no other: opens settle only', async () => {
+    const order = await settleOnlyRow(NET, GROSS, { ...lineAndFee, leg: pendingCard }, [2380, 380]);
     expect(order.payments).toMatchObject([{ status: 'pending', amountMinor: 2380 }]);
   });
 
@@ -334,12 +346,16 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       expect(result.current.error).toBeNull();
     });
 
+    it('L8: a captured till payment beside the locked one: refused', async () => {
+      const { order } = await refusedRow(NET, GROSS, { ...lockedOnly, leg: { ...lockedLeg, amountMinor: 500 }, also: { method: 'cash', amountMinor: 1880 } }, [2380, 380], [2190, 350]);
+      expect(order.payments).toMatchObject([{ locked: true, amountMinor: 500 }, { amountMinor: 1880 }]);
+    });
+
     it.each([
-      ['L8: a captured', { method: 'cash', amountMinor: 1880 }],
       ['L9: a pending', { ...pendingCard, amountMinor: 1880 }],
       ['L10: an authorized', { ...pendingCard, status: 'authorized', amountMinor: 1880 }],
-    ] as const)('%s till payment beside the locked one: refused', async (_row, also) => {
-      const { order } = await refusedRow(NET, GROSS, { ...lockedOnly, leg: { ...lockedLeg, amountMinor: 500 }, also }, [2380, 380], [2190, 350]);
+    ] as const)('%s till payment beside the locked one: opens settle only', async (_row, also) => {
+      const order = await settleOnlyRow(NET, GROSS, { ...lockedOnly, leg: { ...lockedLeg, amountMinor: 500 }, also }, [2380, 380]);
       expect(order.payments).toMatchObject([{ locked: true, amountMinor: 500 }, { amountMinor: 1880 }]);
     });
 
@@ -508,8 +524,8 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     });
   });
 
-  it('L7: an authorized card payment and no other: refused', async () => {
-    await refusedRow(NET, GROSS, { ...lineAndFee, leg: { ...pendingCard, status: 'authorized' } }, [2380, 380], [2190, 350]);
+  it('L7: an authorized card payment and no other: opens settle only', async () => {
+    await settleOnlyRow(NET, GROSS, { ...lineAndFee, leg: { ...pendingCard, status: 'authorized' } }, [2380, 380]);
   });
 
   describe('when the last payment that holds the parked rates ends (#3222)', () => {

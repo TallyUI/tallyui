@@ -202,6 +202,8 @@ export interface OrderBuilderOptions {
   couponContext?: OrderCouponContext;
   /** A restored paid draft's parked tax lines by line, fee or shipping id (row 497); held only while one of `legIds` is captured or moving. */
   heldRates?: { legIds: readonly string[]; taxLines: ReadonlyMap<string, readonly LineTaxLine[]> };
+  /** A settle-only sale: its parked rates and coupon figures stay held once the payment they were kept for is voided. */
+  holdFigures?: boolean;
 }
 
 type RoundingInput = { minor: number; kind?: CashRoundingPart['kind']; dependsOn?: readonly string[]; rule?: CashRoundingPart['rule'] };
@@ -298,7 +300,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   // Row 497: a held item's parked tax lines, while a held leg is captured or moving; a void ends the hold at the next build.
   const heldFor = (id: string) => {
     const held = options.heldRates;
-    return held?.taxLines.has(id) && payments.some((p) => held.legIds.includes(p.id) && (countsTowardPaid(p) || isInMotion(p)))
+    return held?.taxLines.has(id) && (options.holdFigures || payments.some((p) => held.legIds.includes(p.id) && (countsTowardPaid(p) || isInMotion(p))))
       ? held.taxLines.get(id) : undefined;
   };
   const toWooRates = (held: readonly LineTaxLine[]): WooRate[] => held.map((t, i) =>
@@ -433,7 +435,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       couponContext as OrderCouponContext, (line) => { const held = heldFor(line.id); return held ? toWooRates(held) : taxContext.getTaxRates!(line.taxClass); },
       currency, woo.roundAtSubtotal, taxContext.pricesIncludeTax) : undefined;
     // Kept figures go only on the lines they were parked for, so a line edit never meets them (it goes stale instead).
-    const keptOn = kept && couponCodes.length > 0 && payments.some((p) => isLiveLeg(p) && kept.legIds.includes(p.id))
+    const keptOn = kept && couponCodes.length > 0 && (options.holdFigures || payments.some((p) => isLiveLeg(p) && kept.legIds.includes(p.id)))
       && couponPricingBasis({ currency, customer: null, lineItems, discounts: orderDiscounts }) === kept.linesBasis ? kept : undefined;
     let lines = replay?.lines ?? (keptOn ? displaySourceLines.map((li) => {
       const k = keptOn.lines.get(li.id);
@@ -714,7 +716,9 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     if (!input.custom && (input.virtual || input.downloadable)) throw new RangeError('Only a custom line has virtual or downloadable');
     // A rate from the tax class carries the backend's name for it when one is mapped (#287, #288).
     const code = woo || input.taxRates ? undefined : taxContext.getTaxRateCode?.(input.taxClass);
+    const parked = options.holdFigures && input.id !== undefined ? heldFor(input.id) : undefined;
     const taxRates = woo ? wooLine(lineGrossMinor(unitPrice.amount, quantity), input.taxClass, unitPrice.taxInclusive ?? taxContext.pricesIncludeTax, input.taxStatus === 'none', false, input.id).taxLines
+      : parked ? parked.map(({ code, ratePpm }) => ({ ...(code !== undefined ? { code } : {}), ratePpm }))
       : input.taxStatus === 'none' ? [{ ...(code !== undefined ? { code } : {}), ratePpm: 0 }]
       : input.taxRates ?? [{ ...(code !== undefined ? { code } : {}), ratePpm: taxContext.getTaxRatePpm(input.taxClass) }];
     const taxInclusive = unitPrice.taxInclusive ?? taxContext.pricesIncludeTax;

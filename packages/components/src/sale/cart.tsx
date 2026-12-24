@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { buildReceiptData, capturedMinor, displayLineOriginalMinor, displayLineTotalMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
+import { buildReceiptData, capturedMinor, displayLineOriginalMinor, displayLineTotalMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, SALE_SETTLE_ONLY, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
 import type { useSale } from '@tallyui/pos';
 import type { SaleRemoval } from '@tallyui/pos';
 import { ORDER_CUSTOM_LINE_SKU_MAX, ORDER_LINE_SKU_MAX, useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
@@ -129,6 +129,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const unavailableKey = { remove: 'pos_cart.line_unavailable', discard: 'pos_cart.line_unavailable_discard', cancel_payment: 'pos_cart.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'];
   /** In the tender stage the pane says it. */
   const finishedElsewhere = sale.finishedElsewhere && sale.stage.kind === 'cart' ? sale.finishedElsewhere : null;
+  /** Said for as long as the sale is settle only, so a cleared error never hides why nothing can change. */
+  const settleOnly = sale.settleOnly === true && !sale.finishedElsewhere && sale.stage.kind === 'cart' ? SALE_SETTLE_ONLY : null;
   const [noteOpen, setNoteOpen] = useState(false);
   const [taxExemptRefused, setTaxExemptRefused] = useState(false);
   const [metaRefused, setMetaRefused] = useState(false);
@@ -400,7 +402,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         taxLines={taxRows} taxInclusive={order.taxExempt === true ? undefined : totals.taxInclusive} afterSubtotal={afterSubtotal} showTotal={showTotal} />
       <DiscardPayBack sale={sale} testID="cart-discard-pay-back" />
       {finishedElsewhere ? <Text accessibilityRole="alert" testID="cart-finished-elsewhere" className="text-destructive">{saleErrorText(t, finishedElsewhere)}</Text> : null}
-      {sale.error && sale.error !== finishedElsewhere ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+      {settleOnly ? <Text accessibilityRole="alert" testID="cart-settle-only" className="text-destructive">{saleErrorText(t, settleOnly)}</Text> : null}
+      {sale.error && sale.error !== finishedElsewhere && sale.error !== settleOnly ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
       {reasonAlert && sale.taxExemptReasonMissing ? <>
         <Text accessibilityRole="alert" testID="cart-tax-exempt-reason-alert" className="text-destructive">
           {noteSheet ? t('pos_cart.exempt_reason_in_details') : t('pos_cart.exempt_reason_needed')}
@@ -428,7 +431,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         side={noteSheet.side} actions={noteSheet.actions} handOver={noteSheet.handOver}
         customFields={noteSheet.customFields ? {
           entries: order.meta ?? [],
-          readOnly: sale.stage.kind !== 'cart' || capturedMinor(order.payments) !== 0 || order.payments.some(isInMotion),
+          readOnly: sale.stage.kind !== 'cart' || sale.settleOnly === true || capturedMinor(order.payments) !== 0 || order.payments.some(isInMotion),
           onDismissError: () => setMetaRefused(false),
           onSet: (key, value) => { const ok = sale.setMeta(key, value); setMetaRefused(!ok); return ok; },
           error: metaRefused && sale.error && [META_INVALID, META_CHANGE_REFUSED].includes(sale.error) ? saleErrorText(t, sale.error) : null,
