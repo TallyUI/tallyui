@@ -1,0 +1,15 @@
+---
+"@tallyui/core": minor
+"@tallyui/pos": minor
+"@tallyui/components": minor
+"@tallyui/connector-vendure": patch
+---
+
+The store can now tell which register session took each payment. Until now it put all of an order's money in the order's own session. With 6.00 taken in one session, the sale parked, and 4.00 taken in the next, the store was 6.00 short on the first closure and 6.00 over on the second, while both drawers were right.
+
+- `order.create` 17 carries an optional `payments[].sessionId`, only on a payment that was taken in another session than the order's.
+- Register contract 7 carries an optional `heldPayments` on the closure: the money it counted that is on no order the store holds. That is money on a parked sale or the live cart, on a discarded parked sale, and on a sale the store refused that has not been finished again.
+- `useRegisterSession` has the new action `closureApprovalInput(counted)`, which returns the variance and that list together for an approval request. `closeSession` takes the approved list back as `approvedHeldPayments` and refuses the close when it has changed.
+- A cash or external payment has one id from the moment it is added. It keeps it when the sale is parked, finished, or reopened after the store refused it.
+
+A store should claim `order.create` 17 and register 7 together. With only one of them, one of the two closures is still wrong. A store that claims neither gets the same commands as before, but it must accept a payment id it has seen on a refused order when the replacement order brings it.

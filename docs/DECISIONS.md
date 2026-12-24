@@ -6105,6 +6105,8 @@ interface OrderCreatePayload {
   - A server must remove page methods from `byMethod` before calling `deriveSessionFigures` because that helper
     treats every key as a till tender.
   - The WooCommerce refund transport sends this field (TallyUI#3058). No other connector does yet.
+- **See ADR-107 (2026-12-24):** register contract 7 also carries the closure's `heldPayments`, the money it counted that is on no order the
+  store holds.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
@@ -8364,7 +8366,7 @@ interface OrderCreatePayload {
   - ADR-038 (the `order.create` contract: `clientPaymentId` is a UUIDv7);
   - PR #1799 (`feat/server-leg-persistence`), its review `~/agent/handoff/tallyui-vets/2026-12-04-rev-1799-server-leg.md` (Q4), and the specs `2026-12-04-spec-server-leg-a2.md` and `2026-12-04-spec-server-leg-legacy-refuse.md` in the same folder.
 - **Ruling.**
-  - Front desk, 2026-12-04, ruling A: "the stored payment keeps the till leg id as clientPaymentId in order.create and stores capture mode and payment intent; no wire change". Non-server legs keep the fresh `newId()` finalize gives them.
+  - Front desk, 2026-12-04, ruling A: "the stored payment keeps the till leg id as clientPaymentId in order.create and stores capture mode and payment intent; no wire change". Non-server legs keep the fresh `newId()` finalize gives them. (Changed by ADR-107, 2026-12-24: a cash or external payment also has one id from when it is added; only a payment of an older draft still gets a new one.)
   - Front desk, 2026-12-04, on the review's Q4, verbatim: "complete() refuses before finalize with "This card payment was taken before an update and can't be sent with this sale. Refund it with the card provider, then void it here and take the card again."; voidTender allows only a captured server leg whose id is not a UUID (becomes voided, sale stays). Remove serverPaymentId, legacyLegId, payment_id_renewed and the v27 legacyLegId field; keep ruling A's one id for 6.11+."
 - **Context.**
   - A server-capture card leg (`captureMode: 'server'`) is charged by the store's server, which records the payment under the `clientPaymentId` the till gave the reader collect (`CollectInput.legId`). order.create must send that same id. The one store that captures (vendurepos) writes the collect id into the PaymentIntent metadata, and order.create refuses with `payment_unverified` when the tender's `clientPaymentId` differs. medusapos has no server capture.
@@ -8686,3 +8688,71 @@ interface OrderCreatePayload {
     drawer when that session was counted. The next opening still says it was taken before the session opened and asks
     for it in the count, so that float comes out low by the amount and the earlier session over by it. The two net out
     and both figures are on record.
+
+## ADR-107 A payment names the session that took it
+
+- **Date:** 2026-12-24 · **Status:** Accepted (front desk ruling, 2026-12-24, on #3262).
+
+**Context.** The till counts a payment in the session that took it. The store was never told which session that was, so it put all of an
+order's money in the order's own session. With 6.00 taken in session 1, the sale parked, and 4.00 taken in session 2, the store was 6.00 short
+on closure 1 and 6.00 over on closure 2, while both drawers were right.
+
+**Decision.**
+
+1. **The order.** `order.create` version 17 is 16 plus an optional `payments[].sessionId`. The till sends 17 only when a payment's session
+   differs from the order's `sessionId`, only on the payments where it differs, and only to a store that claims 17. Every other sale keeps its
+   version and its bytes. `order.update` carries the same field at `createVersion` 17. Claiming 17 does not turn on part quantities; that still
+   needs `decimalQuantity`.
+2. **The closure.** Register contract 7 carries an optional `heldPayments: { clientPaymentId, method, amountMinor }[]` beside `refundIds`: the
+   money this closure's `tillExpected` counts that is on no order the store holds. It has three sources: a parked sale or the live cart; a
+   discarded parked sale whose money still counts; and a sale the store refused that has not been finished again. A sale the store has not
+   answered is not in the list: its order is on its way and `unsyncedCount` names it. When a refusal left an order in the store with some
+   payments recorded on it, only the other payments are in the list. Absent means the till did not say. `[]` means there is none. The approval
+   request before a close carries the same list, from the same read as its variance.
+3. **One id for one payment.** A cash or external payment gets a UUIDv7 when it is added to the sale, and keeps it when the sale is finished,
+   parked, resumed, or reopened after the store refused it. Reader payments already worked this way.
+
+**Why ruling A (4 December) wanted a fresh id, and why that no longer holds.** Ids made by the order builder looked like `<milliseconds>-<n>`.
+The store's ledger needs a UUID, so finishing a sale gave each payment a new one, and ruling A kept the till's own id for reader payments only.
+A payment that is given a UUIDv7 when it is added already has an id the ledger takes. A payment from an older draft still has the old kind of
+id, and finishing still gives that one a new UUID.
+
+**What the store does**
+
+- Expected for a session = payments whose own session is this one (else the order's), plus the closure's `heldPayments`, each
+  `clientPaymentId` once. For an id in both, the closure's amount stands, because the drawer was counted against it.
+- A payment that names a session already closed changes neither that closure nor the open one.
+- A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took
+  it. If the cash is given back in a later session, that is the `paid_out` there (#3253).
+
+| Store | Till | Result |
+|---|---|---|
+| older | new | Neither field is sent. Same bytes as today, same false variance as today. |
+| claims 17 only | new | Closure 2 right, closure 1 still short. |
+| claims 7 only | new | Closure 1 right, closure 2 still over. |
+| claims both | new | Both right. |
+| claims both | older | Neither field arrives. Today's rule. |
+
+So a host claims 17 and 7 together, in one release of its store side.
+
+**Consequences.**
+
+- A sale reopened after the store refused it keeps its cash and external payment ids too, not only its reader ids. A store must accept a
+  `clientPaymentId` it has seen on a refused order when the replacement order brings it (ADR-101 said this for reader payments).
+- A payment removed and added again is a new payment with a new id. An amount changed while the sale was parked keeps its id, and the closure's
+  amount stands.
+
+**Limits.**
+
+- A payment in a draft written by an older version has no lasting id. The closure still names its amount. If the order reaches the store
+  before that closure does, the store can count that one payment twice.
+- A store that claims only one of the two numbers is right on only one of the two closures.
+- Until #3253 is built, cash given back in a later session is not recorded as a `paid_out` there. That drawer is short by it, as today.
+- An order at a version below 4, or with a coupon that has no line shares, can't go at 17. Its payments' sessions are not sent.
+- A list with a payment that can't be sent (an id that is empty, longer than 64 characters or holds a NUL character) is left out whole, and the
+  store reads it as "the till did not say". It is never sent shortened.
+- WooCommerce does not take either field here. Its connector gets the payment's session in a later change, and money still on a parked sale at
+  close stays unseen by that store.
+- **A sale refused after the close.** At the close it had no answer, so it is in `unsyncedCount` and not in `heldPayments`, and a closure that
+  was sent does not change. If the store then refuses it, the store's figure for that closure stays short by it, also after the sale is
+  reopened and finished.

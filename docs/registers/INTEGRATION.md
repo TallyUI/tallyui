@@ -126,7 +126,7 @@ reports no session rather than throwing.
   the app never parks a sale. A parked sale's taken legs count on the Z of
   the session that took them.
 - `currency` (optional) — pass the session currency from the host. A parked sale in another currency stays off the tender sums; the Z lists its legs taken in this session by currency and method in `breakdowns.other_currency_parked`.
-- A parked sale discarded with an approval (`discardWithApproval`) stays in `order_drafts` and its legs keep counting. The Z of each session whose legs it holds lists it in `breakdowns.discarded_parked_sales` (draft id, parked time, customer, total, `by_method`, approver, discard time; `unreadable` when its payments could not be read, `currency` when it is not the session's). The Z of the session that discarded it always lists it too, with only that session's own legs in `by_method` (empty when it took none, or when an order of that session already holds the sale).
+- A parked sale discarded with an approval (`discardWithApproval`) stays in `order_drafts` and its legs keep counting. The Z of each session whose legs it holds lists it in `breakdowns.discarded_parked_sales` (draft id, parked time, customer, total, `by_method`, approver, discard time; `unreadable` when its payments could not be read, `currency` when it is not the session's). The Z of the session that discarded it always lists it too, with only that session's own legs in `by_method` (empty when it took none, or when an order of that session already holds all of them).
 - `liveSale` (required) — a getter returning `{ takenLegs, saving, cashRoundings, saleId }`
   (`sale.registerView()`), or `null` if the app has no live sale. A leg still
   in the cart (after `cancelTender`, say) then counts on its session's Z.
@@ -394,8 +394,43 @@ take over and supersede are ADR-078.
     as WCPOS v2's `breakdowns.variance_note`. A store that prints the note or
     exports it to a spreadsheet must escape it, because it is the cashier's own
     text. A closure queued below version 5 keeps its bytes. Renumbering keeps
-    the note only on a version 5 row, and reapproval keeps it only for a
-    version 5 row at contract 5.
+    the note only on a row of version 5 or later, and reapproval keeps it only
+    for such a row at contract 5 or later.
+  - **Version 6** is version 5 with the money in the store's own units. It is
+    sent only to a store that advertises `moneyUnits: 'store'`.
+  - **Version 7** adds `heldPayments` (ADR-107): the payments this closure's
+    `tillExpected` counts that are on no order the store holds, as
+    `{ clientPaymentId, method, amountMinor }`. That is money on a parked sale
+    or the live cart, on a discarded parked sale, and on a sale the store
+    refused that has not been finished again. A sale the store has not answered
+    is not in the list; `unsyncedCount` names it. No field means the till does
+    not say, and `[]` means there is none. A closure queued below version 7
+    never gets the list. A store that advertises 7 without `moneyUnits` gets
+    plain minor units.
+
+    What the store does with it, together with `payments[].sessionId` of
+    [`order.create` version 17](../contract/order-create-v17.md):
+
+    - Expected for a session = payments whose own session is this one (else the order's), plus the closure's `heldPayments`, each `clientPaymentId` once. For an id in both, the closure's amount stands, because the drawer was counted against it.
+    - A payment that names a session already closed changes neither that closure nor the open one.
+    - A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took it. If the cash is given back in a later session, that is the `paid_out` there (#3253).
+
+    | Store | Till | Result |
+    |---|---|---|
+    | older | new | Neither field is sent. Same bytes as today, same false variance as today. |
+    | claims 17 only | new | Closure 2 right, closure 1 still short. |
+    | claims 7 only | new | Closure 1 right, closure 2 still over. |
+    | claims both | new | Both right. |
+    | claims both | older | Neither field arrives. Today's rule. |
+
+    So a host claims order.create 17 and register 7 together, in one release of its store side.
+
+    Before a close that needs an approval, read `actions.closureApprovalInput(counted)`.
+    It returns the variance and, at version 7, the same `heldPayments` the
+    closure will carry. Give both to your approval route, and return them as
+    `approvedVariance` and `approvedHeldPayments`. The close is refused when
+    either has changed since. `approvalNeeded` carries `heldPayments` for a
+    refused closure.
 - **A local command ledger.** `reconcileRegisterCommands` appends each fact to
   `register_commands` with a fixed key, a per-register `seq` and fixed bytes,
   so a retry sends the same command. The ledger is never pruned.
