@@ -6,7 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderManager } from './order-manager';
 import { couponPricingBasis, createOrderBuilder } from './order-builder';
-import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, stampDiscarded, writeOrderDraft } from './order-drafts';
+import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { ProductTraits } from '@tallyui/core';
 import type { TaxContext } from '../tax/types';
 import type { DisplayTotals } from './types';
@@ -359,6 +359,29 @@ describe('OrderManager', () => {
 
     const parked = await firstValueFrom(mgr.parkedOrders$);
     expect(parked).toHaveLength(0);
+  });
+
+  it.each([
+    ['(C1) refuses deletion for an entered payment', undefined, PARKED_PAYMENT_ENTERED],
+    ['(C3) checks for payment in motion first', 'pending', PARKED_PAYMENT_IN_MOTION],
+    ['(C4) checks the entered payment before approval', 'captured', PARKED_PAYMENT_ENTERED],
+  ] as const)('%s', async (_name, status, message) => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    if (status) builder.addPayment({ method: 'external', amountMinor: 400, status, sessionId: 'session' });
+    const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot(), undefined, {
+      enteredPayment: { paymentId: 'entered', method: 'cash', amountMinor: 600, at: '2026-12-20T12:00:00.000Z' },
+    });
+    const before = (await db.pos_drafts.findOne(id).exec())!;
+    await expect(mgr.deleteParkedOrder(id)).rejects.toThrow(message);
+    expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before.revision);
+  });
+
+  it('(C5) deletes a draft without an entered payment or other holds', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const id = await writeOrderDraft(db.pos_drafts, createOrderBuilder({ currency: 'USD', taxContext }).getSnapshot());
+    await mgr.deleteParkedOrder(id);
+    expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
   });
 
   it('M1: refuses to delete a parked order with a pending server leg', async () => {

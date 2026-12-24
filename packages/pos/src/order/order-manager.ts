@@ -4,7 +4,7 @@ import type { TaxContext } from '../tax/types';
 import { createOrderBuilder, DisplayFiguresError, type OrderBuilder } from './order-builder';
 import type { Order } from './types';
 import { capturedMinor, isInMotion } from '../tender/payment-legs';
-import { writeOrderDraft, restoreOrderDraft, draftKeeps, paidDraftMoved, discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PARKED_PENDING_SETTINGS_CHANGED, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
+import { writeOrderDraft, restoreOrderDraft, draftKeeps, paidDraftMoved, discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, enteredPaymentOf, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PARKED_PENDING_SETTINGS_CHANGED, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
 
 export type { ParkedOrderSummary } from './order-drafts';
 
@@ -92,6 +92,7 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
       const { data } = doc.toJSON();
       if (discardedRecord(data)) return;
       if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
+      if (enteredPaymentOf(data)) throw new Error(PARKED_PAYMENT_ENTERED);
       if (draftNeedsDiscardApproval(data)) throw new Error(PARKED_DISCARD_NEEDS_APPROVAL);
       await doc.remove();
     },

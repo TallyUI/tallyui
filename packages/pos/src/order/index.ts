@@ -8,6 +8,7 @@ export { displayLineOriginalMinor, displayLineTotalMinor } from './order-builder
 export type { OrderBuilder, OrderBuilderOptions, OrderCouponContext, StorePricedCoupon, StorePricedCouponContext } from './order-builder';
 export { createOrderManager } from './order-manager';
 export { orderDraftSchema, writeOrderDraft, restoreOrderDraft, parkedOrderSummaries$, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, draftHoldsPaymentInMotion } from './order-drafts';
+export { enteredPaymentOf, PARKED_PAYMENT_ENTERED, type EnteredPayment } from './order-drafts';
 export { PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, discardedRecord, draftNeedsDiscardApproval, stampDiscarded, type ParkedDiscardApproval, type ParkedDiscardRecord } from './order-drafts';
 export { useParkedSales } from './use-parked-sales';
 export { parkedFor, openCartCounts } from './parked-by';

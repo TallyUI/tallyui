@@ -4,7 +4,7 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder } from './order-builder';
-import { discardedRecord, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, writeOrderDraft } from './order-drafts';
+import { discardedRecord, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, writeOrderDraft } from './order-drafts';
 import { useParkedSales } from './use-parked-sales';
 
 let db: RxDatabase;
@@ -82,6 +82,34 @@ it('P4: discards a draft with only voided and failed legs', async () => {
 
 const approval = { sessionId: 'session', approvedBy: 'manager', approvedByName: 'Alex', reason: 'Abandoned sale' };
 const paidData = JSON.stringify({ payments: [{ id: 'leg', amountMinor: 1000, method: 'cash', sessionId: 'session', status: 'captured' }] });
+
+it.each([
+  ['(C2) an entered payment blocks both discards', undefined, PARKED_PAYMENT_ENTERED],
+  ['(C3) a payment in motion takes precedence over an entered payment', 'pending', PARKED_PAYMENT_IN_MOTION],
+  ['(C4) approval cannot override an entered payment on a paid draft', 'captured', PARKED_PAYMENT_ENTERED],
+] as const)('%s', async (_name, status, message) => {
+  const builder = createOrderBuilder(options);
+  if (status) builder.addPayment({ method: 'external', amountMinor: 400, status, sessionId: 'session' });
+  const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot(), undefined, {
+    enteredPayment: { paymentId: 'entered', method: 'external', amountMinor: 600, at: '2026-12-20T12:00:00.000Z' },
+  });
+  const before = (await db.pos_drafts.findOne(id).exec())!;
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await waitFor(() => expect(result.current.parked).toContainEqual(expect.objectContaining({ id })));
+  await expect(result.current.discard(id)).rejects.toThrow(message);
+  await expect(result.current.discardWithApproval(id, approval)).rejects.toThrow(message);
+  expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before.revision);
+});
+
+it.each([false, true])('(C5) removes a draft without an entered payment or other holds (approval: %s)', async approved => {
+  const id = await writeOrderDraft(db.pos_drafts, createOrderBuilder(options).getSnapshot());
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await act(async () => {
+    if (approved) await result.current.discardWithApproval(id, approval);
+    else await result.current.discard(id);
+  });
+  expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
+});
 
 it('P3/P7: unreadable data needs approval and is preserved on discard', async () => {
   const id = await writeOrderDraft(db.pos_drafts, createOrderBuilder(options).getSnapshot());

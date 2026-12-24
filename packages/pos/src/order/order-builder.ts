@@ -281,6 +281,7 @@ export interface OrderBuilder {
   setCoupons(codes: readonly string[], context?: OrderCouponContext | StorePricedCouponContext | KeptCouponContext): void;
   clear(): void;
   getSnapshot(): Order;
+  snapshotWithout(paymentIds: readonly string[]): { order: Order; parts: CashRoundingPart[] };
 }
 
 export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
@@ -327,6 +328,9 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   let parts: CashRoundingPart[] = [];
   function appendPart(paymentId: string, { minor, kind = 'unknown', dependsOn = [], rule }: RoundingInput) {
     parts.push({ paymentId, minor, kind, dependsOn: [...dependsOn], ...(rule ? { rule: { ...rule } } : {}) });
+  }
+  function getCashRoundingParts() {
+    return parts.map(part => ({ ...part, dependsOn: [...part.dependsOn], ...(part.rule ? { rule: { ...part.rule } } : {}) }));
   }
   let customer: CustomerSummary | null = null;
   let saleAddressState: Pick<Order, 'addresses' | 'addressSource'> = {};
@@ -997,9 +1001,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       emit();
     },
 
-    getCashRoundingParts() {
-      return parts.map(part => ({ ...part, dependsOn: [...part.dependsOn], ...(part.rule ? { rule: { ...part.rule } } : {}) }));
-    },
+    getCashRoundingParts,
 
     setPaymentPartial(id, partial) {
       const payment = payments.find((p) => p.id === id);
@@ -1167,6 +1169,21 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
 
     getSnapshot() {
       return subject.getValue();
+    },
+
+    snapshotWithout(paymentIds) {
+      // buildOrder also recalculates fees and shipping when a payment stops holding figures.
+      const livePayments = payments, liveParts = parts, liveFees = fees, liveShipping = shipping;
+      try {
+        payments = payments.filter(payment => !paymentIds.includes(payment.id));
+        parts = parts.filter(part => !paymentIds.includes(part.paymentId));
+        return { order: buildOrder(), parts: getCashRoundingParts() };
+      } finally {
+        payments = livePayments;
+        parts = liveParts;
+        fees = liveFees;
+        shipping = liveShipping;
+      }
     },
   };
 }
