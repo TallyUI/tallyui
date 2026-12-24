@@ -49,11 +49,13 @@ function isCategory(row: Partial<HeldCategory> | null | undefined) {
   return typeof row?.id === 'string' && typeof row.name === 'string';
 }
 
-async function productOf(response: Response): Promise<Product> {
+async function productOf(response: Response, listed: Map<string, Category> | string): Promise<Product> {
   const product = (await json(response))?.product;
+  // Medusa can leave the categories out for an account that may not read them; they are read-only then.
+  const categories = product?.categories ?? (typeof listed === 'string' ? [] : undefined);
   if (typeof product?.title !== 'string' || typeof product.status !== 'string' ||
-      !Array.isArray(product.categories) || !product.categories.every(isCategory)) throw unexpected(response);
-  return product;
+      !Array.isArray(categories) || !categories.every(isCategory)) throw unexpected(response);
+  return { ...product, categories };
 }
 
 /** One page of the category list, or null when the store account may not read categories. */
@@ -142,7 +144,7 @@ export async function readProduct(context: SyncContext, productId: string) {
   const listed = await listCategories(context);
   const response = await request(context, path);
   if (response.status === 404) return null;
-  return { path, listed, snapshot: snapshotOf(await productOf(response), listed) };
+  return { path, listed, snapshot: snapshotOf(await productOf(response, listed), listed) };
 }
 
 /** Whether core refused well-formed categories, which leaves only an id the store no longer lists. */
@@ -169,7 +171,7 @@ export async function updateProduct(context: SyncContext, productId: string, cha
   }
   const refused = await refusalOf(response);
   if (refused) return refused;
-  const snapshot = snapshotOf(await productOf(response), fresh.listed);
+  const snapshot = snapshotOf(await productOf(response, fresh.listed), fresh.listed);
   // The answer holds the value sent exactly when the same change has nothing left to write.
   const kept = decideProductEdit(change, snapshot);
   if (!('status' in kept) || kept.status !== 'already') throw unexpected(response);

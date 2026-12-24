@@ -24,8 +24,8 @@ const snapshot = ({ title = 'Shirt', status = 'draft', ids = ['a'] } = {}) => ({
 });
 
 const CATEGORY_GONE = 'One of these categories is no longer in the store.';
-const readOnlySnapshot = (reason: string, title = 'Shirt'): ProductEditSnapshot => ({
-  name: { value: title }, status: { value: 'draft', options: STATUSES }, readOnly: { categories: { reason } },
+const readOnlySnapshot = (reason: string, title = 'Shirt', status = 'draft'): ProductEditSnapshot => ({
+  name: { value: title }, status: { value: status, options: STATUSES }, readOnly: { categories: { reason } },
 });
 
 const nameChange = { field: 'name', from: 'Shirt', to: 'Tee' } as const;
@@ -174,6 +174,16 @@ describe('Medusa product target', () => {
     expect(await edit.update(context, target, categoriesChange)).toStrictEqual({ status: 'conflict', snapshot: expected() });
   });
 
+  it('F5: leaves categories read-only past 20 pages when the product comes without them', async () => {
+    const reads = () => [...Array.from({ length: 20 }, () => page([a], 21)), product({ categories: undefined })];
+    const expected = (title?: string) => readOnlySnapshot('This store has too many categories to edit here.', title);
+    const { context, posts } = fixture(...reads(), ...reads(), product({ title: 'Tee', categories: undefined }), ...reads());
+    expect(await edit.read(context, target)).toStrictEqual(expected());
+    expect(await edit.update(context, target, nameChange)).toStrictEqual({ status: 'saved', snapshot: expected('Tee') });
+    expect(await edit.update(context, target, categoriesChange)).toStrictEqual({ status: 'conflict', snapshot: expected() });
+    expect(posts()).toEqual([{ title: 'Tee' }]);
+  });
+
   it('M21: stops at the same limit when a page comes back empty', async () => {
     const { context, send } = fixture(page([a], 2), ...Array.from({ length: 19 }, () => page([], 2)), product());
     expect(await edit.read(context, target)).not.toHaveProperty('categories');
@@ -207,6 +217,39 @@ describe('Medusa product target', () => {
       const { context, requests } = fixture(refused(), product());
       expect(await edit.update(context, target, categoriesChange)).toStrictEqual({ status: 'conflict', snapshot: readOnlySnapshot(reason) });
       expect(requests()).toEqual(READ);
+    });
+
+    // `Response.json` drops an undefined key, so the field is absent from the answer.
+    it.each([{ answer: 'without', categories: undefined }, { answer: 'with null for', categories: null }])('F1: reads a product $answer the categories', async ({ categories }) => {
+      const { context, requests } = fixture(refused(), product({ categories }));
+      expect(await edit.read(context, target)).toStrictEqual(readOnlySnapshot(reason));
+      expect(requests()).toEqual(READ);
+    });
+
+    it.each([
+      { change: nameChange, body: { title: 'Tee' }, saved: readOnlySnapshot(reason, 'Tee') },
+      { change: statusChange, body: { status: 'published' }, saved: readOnlySnapshot(reason, 'Shirt', 'published') },
+    ])('F2: saves the $change.field when both answers leave the categories out', async ({ change, body, saved }) => {
+      const { context, requests, posts } = fixture(refused(), product({ categories: undefined }), product({ ...body, categories: undefined }));
+      expect(await edit.update(context, target, change)).toStrictEqual({ status: 'saved', snapshot: saved });
+      expect(requests()).toEqual([...READ, `POST ${PRODUCT}`]);
+      expect(posts()).toEqual([body]);
+    });
+
+    it('F3: writes no categories when the product comes without them', async () => {
+      const { context, requests } = fixture(refused(), product({ categories: undefined }));
+      expect(await edit.update(context, target, categoriesChange)).toStrictEqual({ status: 'conflict', snapshot: readOnlySnapshot(reason) });
+      expect(requests()).toEqual(READ);
+    });
+
+    it.each([{ categories: [null] }, { categories: [{ id: 'a' }] }, { categories: 'a' }])('F4: still rejects malformed categories $categories', async ({ categories }) => {
+      const unexpected = { name: 'CustomerServiceError', code: 'server', message: 'unexpected response', status: 200 };
+      await expect(edit.read(fixture(refused(), product({ categories })).context, target)).rejects.toMatchObject(unexpected);
+      for (const change of [nameChange, categoriesChange]) {
+        const { context, requests } = fixture(refused(), product({ categories }));
+        await expect(edit.update(context, target, change)).rejects.toMatchObject(unexpected);
+        expect(requests()).toEqual(READ);
+      }
     });
   });
 
@@ -266,11 +309,11 @@ describe('Medusa product target', () => {
     expect(requests()).toEqual([...[0, 100, 200].map(offset => `GET ${categoriesUrl(offset)}`), `GET ${PRODUCT}`]);
   });
 
-  it('M26: answers a missing product', async () => {
+  it.each(changes)('M26: answers a missing product, read or saved with a new $change.field', async ({ change }) => {
     const gone = () => new Response(null, { status: 404 });
     const { context, requests } = fixture(page(), gone(), page(), gone());
     expect(await edit.read(context, target)).toBeNull();
-    expect(await edit.update(context, target, nameChange)).toStrictEqual({ status: 'refused', code: 'not_found' });
+    expect(await edit.update(context, target, change)).toStrictEqual({ status: 'refused', code: 'not_found' });
     expect(requests()).toEqual([...READ, ...READ]);
   });
 
