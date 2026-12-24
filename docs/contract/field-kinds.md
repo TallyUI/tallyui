@@ -213,7 +213,7 @@ must equal the order's tax mode when charges are present; subtotal excludes char
 | `payload.taxMinor` | informational | 1 |
 | `payload.totalMinor` | instruction | 1 |
 | `payload.payments` | instruction | 1 |
-| `payload.payments[].clientPaymentId` | informational | 1 |
+| `payload.payments[].clientPaymentId` | identity (one id per payment for its whole life; the server accepts an id it saw on a refused order when a replacement order brings it) | 1 |
 | `payload.payments[].method` | instruction (honoured by recording) | 1 |
 | `payload.payments[].amountMinor` | instruction | 1 |
 | `payload.payments[].tenderedMinor` | informational | 1 |
@@ -331,7 +331,7 @@ must equal the order's tax mode when charges are present; subtotal excludes char
 - `payload.customer.taxIds`, a catalogue line's `payload.lines[].sku` and `payload.meta` (version 12, ADR-092) are the sale's tax ids, an edited SKU and the order's custom fields: informational, stored on the order (`docs/contract/order-create-v12.md`). Below 12 they are dropped, and a payload below 12 that carries one is `invalid_payload` (`<field> requires version 12`).
 - `payload.taxExemptReason` (version 13) is why a tax-exempt sale is exempt, plus an optional certificate number: informational and staff-only, never on a receipt, the customer display, the note or an error (`docs/contract/order-create-v13.md`). It needs the server's `taxExemptReason` capability. Under `'optional'` a cap below 13 drops it; under `'required'` an exempt sale never goes below 13.
 - `payload.lines[].custom.virtual` and `payload.lines[].custom.downloadable` (version 14, ADR-099) are a custom line's facts: informational, no figure depends on them (`docs/contract/order-create-v14.md`). Only `true` is sent. The till sends them only when the server's `customLineFacts` lists every fact on the sale; otherwise the sale goes at 13 or lower without them and the order view marks them not sent. A payload below 14 that carries one is `invalid_payload` (`lines[<i>].custom.<fact> requires version 14`).
-- `payload.payments[].sessionId` (version 17, ADR-107) is the register session that took this payment, 1 to 36 characters. Without it the payment belongs to the order's session. The server's expected figure for a session counts the payment there (`docs/contract/order-create-v17.md`). A payload below 17 that carries one is `invalid_payload` (`payments[<i>].sessionId requires version 17`).
+- `payload.payments[].sessionId` (version 17, ADR-107) is the register session that took this payment, 1 to 36 characters. Without it a new payment belongs to the session of the command that brings it, and a payment the server already has keeps the session it was recorded with. The server's figure for a session leaves out a payment that another session took (`docs/contract/order-create-v17.md`). A payload below 17 that carries one is `invalid_payload` (`payments[<i>].sessionId requires version 17`).
 - `payload.sessionId` is the session the server's register figures count
   the sale in (ADR-068 decision 13), and `payload.registerId` is the
   till's device id, never the drawer (ADR-068 decision 7a). A server
@@ -1121,8 +1121,9 @@ only.
 the server's figures; `orderIds` and `movementIds` decide which orders and
 movements the server's closed figure counts (ADR-068 decision 13).
 `heldPayments` (version 7, ADR-107) is the money `tillExpected` counts that
-is on no order the server holds. The server adds it to its own figure, each
-`clientPaymentId` once (`docs/contract/order-create-v17.md`).
+is on no order the server holds. The server adds it to the payments of the
+orders in `orderIds` that this session took, each `clientPaymentId` once
+(`docs/contract/order-create-v17.md`).
 
 ## Declared maps
 

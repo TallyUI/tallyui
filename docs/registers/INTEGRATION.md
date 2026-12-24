@@ -411,7 +411,10 @@ take over and supersede are ADR-078.
     What the store does with it, together with `payments[].sessionId` of
     [`order.create` version 17](../contract/order-create-v17.md):
 
-    - Expected for a session = payments whose own session is this one (else the order's), plus the closure's `heldPayments`, each `clientPaymentId` once. For an id in both, the closure's amount stands, because the drawer was counted against it.
+    - **A closed session.** Expected = the float, the closure's movements and refunds as before, the payments of the orders in the closure's `orderIds` whose own session is this one, and the closure's `heldPayments`, each `clientPaymentId` once. For an id in both, the closure's amount stands, because the drawer was counted against it.
+    - An order that is not in the closure's `orderIds` adds nothing to that closure. So a late sale stays out of it, as it stays out of the till's Z.
+    - **An open session.** Expected so far counts the payments whose own session is this one, on the orders the store has. Money on a parked sale is not known to the store until the closure names it.
+    - **A payment's own session** is its `sessionId`, else the session of the command that brought it. On an `order.update`, a payment the store already has (it comes with its `paymentId`) keeps the session the store recorded for it, and the till sends no `sessionId` on it.
     - A payment that names a session already closed changes neither that closure nor the open one.
     - A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took it. If the cash is given back in a later session, that is the `paid_out` there (#3253).
 
@@ -429,7 +432,8 @@ take over and supersede are ADR-078.
     It returns the variance and, at version 7, the same `heldPayments` the
     closure will carry. Give both to your approval route, and return them as
     `approvedVariance` and `approvedHeldPayments`. The close is refused when
-    either has changed since. `approvalNeeded` carries `heldPayments` for a
+    either has changed since. A host that does not return
+    `approvedHeldPayments` skips the check on the list. `approvalNeeded` carries `heldPayments` for a
     refused closure.
 - **A local command ledger.** `reconcileRegisterCommands` appends each fact to
   `register_commands` with a fixed key, a per-register `seq` and fixed bytes,

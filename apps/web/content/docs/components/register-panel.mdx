@@ -25,7 +25,7 @@ Renders a register dialog with session sales count, movement actions, an expanda
 
 With a written closure (`register.lastClosure`), a **Last closure** row sits above Close register, as in WCPOS v2: the closure's number, its date, the cash counted and how the count ended, Exact, Short or Over. Blind cashiers see only the number and the date.
 
-When the store refused a closure's manager approval (`register.approvalNeeded`), the panel shows an "Approval needed" card. With `reapprove`, its Approve button asks the host for a new approval and sends it with `register.actions.reapproveClosure`; without it, the card explains and has no button.
+When the store refused a closure's manager approval (`register.approvalNeeded`), the panel shows an "Approval needed" card. With `reapprove`, its Approve button asks the host for a new approval and sends it with `register.actions.reapproveClosure`; without it, the card explains and has no button. For a store at register version 7, `register.approvalNeeded` also carries the closure's `heldPayments`, the counted money that is on no order the store holds. Show it to the manager beside the variance.
 
 ## Props
 

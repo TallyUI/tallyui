@@ -3847,12 +3847,18 @@ interface OrderCreatePayload {
          - That excludes late sales, as the till does, and matches the till
            exactly once every order has landed.
          - Order ids not yet received are the closure's unsynced figures.
+         - Amended by ADR-107 for a store that takes order.create 17 and
+           register 7: a payment another session took is left out, and the
+           closure's `heldPayments` is added.
       3. **Rejected orders:** the till counts their cash, which was taken,
          and lists them in `orderIds`. The server never records them, so
          its figure is lower by that cash. This is correct, and shown as
          a discrepancy with its cause (clause above). An order later
          applied, for example after a `store_configuration` retry
          (backlog 52), closes the gap.
+         - With register 7 (ADR-107) the closure's `heldPayments` names
+           the money of an order that was refused before the close, so
+           there is no gap for it.
       4. **Orders sent without a `sessionId`** (versions 1 and 2, or a
          version 3 order downgraded by the outbox fallback): the server's
          live figure misses them until the closure binds them by
@@ -8717,13 +8723,21 @@ The store's ledger needs a UUID, so finishing a sale gave each payment a new one
 A payment that is given a UUIDv7 when it is added already has an id the ledger takes. A payment from an older draft still has the old kind of
 id, and finishing still gives that one a new UUID.
 
-**What the store does**
+**What the store does.** This amends ADR-068 decision 13.2 for a store that claims both numbers. The closure's `orderIds` still decide which
+orders count. What changes is that a payment another session took is left out of those orders, and `heldPayments` is added.
 
-- Expected for a session = payments whose own session is this one (else the order's), plus the closure's `heldPayments`, each
-  `clientPaymentId` once. For an id in both, the closure's amount stands, because the drawer was counted against it.
+- **A closed session.** Expected = the float, the closure's movements and refunds as before, the payments of the orders in the closure's
+  `orderIds` whose own session is this one, and the closure's `heldPayments`, each `clientPaymentId` once. For an id in both, the
+  closure's amount stands, because the drawer was counted against it.
+- An order that is not in the closure's `orderIds` adds nothing to that closure. So a late sale stays out of it, as it stays out of the
+  till's Z.
+- **An open session.** Expected so far counts the payments whose own session is this one, on the orders the store has. Money on a parked
+  sale is not known to the store until the closure names it.
+- **A payment's own session** is its `sessionId`, else the session of the command that brought it. On an `order.update`, a payment the
+  store already has (it comes with its `paymentId`) keeps the session the store recorded for it, and the till sends no `sessionId` on it.
 - A payment that names a session already closed changes neither that closure nor the open one.
-- A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took
-  it. If the cash is given back in a later session, that is the `paid_out` there (#3253).
+- A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that
+  took it. If the cash is given back in a later session, that is the `paid_out` there (#3253).
 
 | Store | Till | Result |
 |---|---|---|
@@ -8739,16 +8753,19 @@ So a host claims 17 and 7 together, in one release of its store side.
 
 - A sale reopened after the store refused it keeps its cash and external payment ids too, not only its reader ids. A store must accept a
   `clientPaymentId` it has seen on a refused order when the replacement order brings it (ADR-101 said this for reader payments).
+  WooCommerce does: WCPOS 2.0.11 looks for a repeated id only inside one order, and its one search across orders is for a late card answer.
 - A payment removed and added again is a new payment with a new id. An amount changed while the sale was parked keeps its id, and the closure's
   amount stands.
 
 **Limits.**
 
-- A payment in a draft written by an older version has no lasting id. The closure still names its amount. If the order reaches the store
-  before that closure does, the store can count that one payment twice.
 - A store that claims only one of the two numbers is right on only one of the two closures.
 - Until #3253 is built, cash given back in a later session is not recorded as a `paid_out` there. That drawer is short by it, as today.
-- An order at a version below 4, or with a coupon that has no line shares, can't go at 17. Its payments' sessions are not sent.
+- An order at a version below 4, with a coupon that has no line shares, or with a custom-line fact the store does not take, can't go at 17.
+  Its payments' sessions are not sent.
+- The till's order store moves to schema version 33. Its migration changes nothing in a row, but it is one-way: after a rollback the older app
+  doesn't see the orders stored at version 33.
+- The till checks the approved list only when the host returns it as `approvedHeldPayments`.
 - A list with a payment that can't be sent (an id that is empty, longer than 64 characters or holds a NUL character) is left out whole, and the
   store reads it as "the till did not say". It is never sent shortened.
 - WooCommerce does not take either field here. Its connector gets the payment's session in a later change, and money still on a parked sale at
