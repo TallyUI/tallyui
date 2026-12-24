@@ -53,22 +53,22 @@ async function seed(legs: Payment[], price: number, restart?: RestartLegs) {
   await writeOrderDraft(db.pos_drafts, order, undefined, { restart, live: { sessionId: 's1', registerId, at } });
   return order.id;
 }
-async function restored(legs = [pending()], options: { price?: number; option?: boolean; capability?: boolean; sessions?: RegisterSessionCollection; restart?: RestartLegs; via?: 'switch' } = {}) {
+async function restored(legs = [pending()], options: { price?: number; option?: boolean; capability?: boolean; sessions?: RegisterSessionCollection; restart?: RestartLegs; via?: 'switch'; autosave?: boolean } = {}) {
   const id = legs[0].id, orderId = await seed(legs, options.price ?? 1000, options.restart);
   const driver: PaymentDriver = {
     provider: 'stripe_terminal', captureModes: ['server'], capabilities: { discovery: 'harness', cancel: 'app', refund: false, ...(options.capability !== false && { lookup: true }) },
     availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} }, collect: vi.fn(), settle,
   };
   const drivers = createPaymentDriverRegistry(); drivers.register(driver);
-  const { result, rerender } = renderHook(({ sessionId }) => useSale(pricing, { registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12 },
-    drafts: db.pos_drafts, orders: db.pos_orders, autosave: false, session: { id: sessionId, sessions: options.sessions ?? {} as RegisterSessionCollection },
+  const { result, rerender, unmount } = renderHook(({ sessionId }) => useSale(pricing, { registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12 },
+    drafts: db.pos_drafts, orders: db.pos_orders, autosave: options.autosave ?? false, session: { id: sessionId, sessions: options.sessions ?? {} as RegisterSessionCollection },
     ...(options.option !== false && { restartLookup: { drivers, methods: [method] } }),
   }), { initialProps: { sessionId: 's1' }, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
   const automatic = vi.spyOn(result.current, 'settleTerminalLeg');
   await act(async () => { expect(await (options.via === 'switch' ? result.current.switchSale(orderId) : result.current.resume(orderId))).toBeNull(); });
   const check = () => act(() => result.current.settleTerminalLeg({ legId: id, driver, method, transport: 'network' }));
   const release = (confirm: Parameters<typeof result.current.releaseUncheckedLeg>[1]) => act(() => result.current.releaseUncheckedLeg(id, confirm));
-  return { id, orderId, result, rerender, check, release, kind: () => result.current.restartRelease(id), leg: () => result.current.order.payments[0],
+  return { id, orderId, result, rerender, unmount, check, release, kind: () => result.current.restartRelease(id), leg: () => result.current.order.payments[0],
     reply: () => automatic.mock.results[0].value };
 }
 
@@ -129,10 +129,11 @@ it('R5: a larger capture blocks completion of a mixed tender sale', async () => 
   await act(() => result.current.complete()); expect(result.current.error).toBe(SERVER_AMOUNT_OVER);
 });
 
-it('R6: keeps the intent but not a zero capture', async () => {
+it('T11 R6: keeps the intent but not a zero capture', async () => {
   settle.mockResolvedValue(answer('captured', 0));
   const { reply, leg } = await restored();
   expect(await reply()).toMatchObject({ outcome: 'held', failureReason: 'invalid_amount' });
+  expect(leg().providerTaken).toBe(true);
   expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' });
   expect(facts()).toEqual([]);
 });
@@ -265,15 +266,18 @@ it('R21: ignores the reply after park and starts a fresh lookup at the next resu
   const original = leg();
   await act(async () => { expect(await result.current.park()).toBeNull(); });
   finish(); expect(await reply()).toMatchObject({ outcome: 'refused', failureReason: 'not_held' });
-  const saved = JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data);
-  expect(saved.payments).toEqual([original]); expect(facts()).toEqual([]);
+  await waitFor(async () => {
+    const saved = JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data);
+    expect(saved.payments).toEqual([{ ...original, providerTaken: true }]);
+  });
+  expect(facts()).toEqual([]);
   settle.mockRejectedValueOnce(unknown(false));
   await act(async () => { expect(await result.current.resume(orderId)).toBeNull(); });
   expect(settle.mock.calls.map(([input]) => input.legId)).toEqual([original.id, original.id]);
 });
 
 it('R22: ignores the old answer after parking and opening another sale with the same leg id', async () => {
-  const finish = delayReply(), { id, result, leg, reply } = await restored();
+  const finish = delayReply(), { id, orderId, result, leg, reply } = await restored();
   const other = await seed([pending(id)], 1000);
   await act(async () => { expect(await result.current.park()).toBeNull(); });
   settle.mockRejectedValueOnce(unknown(false));
@@ -281,6 +285,74 @@ it('R22: ignores the old answer after parking and opening another sale with the 
   const original = leg(); finish();
   expect(await reply()).toMatchObject({ outcome: 'refused', failureReason: 'not_held' });
   expect(leg()).toEqual(original); expect(leg().paymentIntentId).toBeUndefined(); expect(facts()).toEqual([]);
+  await waitFor(async () => expect(JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data).payments[0]).toMatchObject({ id, providerTaken: true }));
+});
+
+it.each(['captured', 'authorized', 'error'] as const)('W5: a late restart %s stays with the parked sale', async outcome => {
+  let finish!: () => void;
+  settle.mockReturnValueOnce(new Promise((resolve, reject) => {
+    finish = () => outcome === 'error' ? reject(new PaymentStateUnknownError(undefined, false, false, true)) : resolve(answer(outcome));
+  }));
+  const { id, orderId, result, leg, reply } = await restored();
+  expect(result.current.restartLegs.unknown).toEqual([id]);
+  await act(async () => { expect(await result.current.park()).toBeNull(); });
+  finish(); expect(await reply()).toMatchObject({ outcome: 'refused', failureReason: 'not_held' });
+  await waitFor(async () => expect(JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data).payments[0]).toMatchObject({ id, providerTaken: true }));
+  settle.mockRejectedValueOnce(unknown(false));
+  await act(async () => { expect(await result.current.resume(orderId)).toBeNull(); });
+  expect(leg()).toMatchObject({ id, status: 'pending', providerTaken: true });
+});
+
+it.each(['captured', 'authorized'] as const)('G1: a restart %s while parking marks the pending leg', async outcome => {
+  let finish!: (value: CollectResult) => void;
+  settle.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { id, orderId, result, leg, reply } = await restored();
+  await act(async () => {
+    const parking = result.current.park();
+    finish(answer(outcome));
+    expect(await reply()).toMatchObject({ outcome: 'held', failureReason: 'saving' });
+    await parking;
+  });
+  const held = result.current.order.id === orderId ? leg() : JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data).payments[0];
+  expect(held).toMatchObject({ id, status: 'pending', providerTaken: true });
+});
+
+it('W5b: a restart capture that lands after the screen is gone marks the saved draft', async () => {
+  let finish!: (value: CollectResult) => void;
+  settle.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { id, orderId, reply, unmount } = await restored([pending()], { autosave: true });
+  const saved = async () => {
+    const doc = await db.pos_drafts.findOne(orderId).exec();
+    return doc && JSON.parse(doc.toJSON().data).payments[0];
+  };
+  await waitFor(async () => expect(await saved()).toMatchObject({ id, status: 'pending' }));
+  expect((await saved()).providerTaken).toBeUndefined();
+  const answered = reply();
+  unmount(); finish(answer());
+  expect(await answered).toMatchObject({ outcome: 'captured' });
+  await waitFor(async () => expect(await saved()).toMatchObject({ id, status: 'pending', providerTaken: true }));
+});
+
+it('F2b: a status write that throws in the restart path leaves the card marked as taken', async () => {
+  let finish!: (value: CollectResult) => void;
+  settle.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { id, leg, reply } = await restored();
+  const answered = reply(), clock = vi.spyOn(Date.prototype, 'toISOString').mockImplementationOnce(() => { throw new Error('clock down'); });
+  // Without a payment reference the status is the first thing written.
+  const { providerRefs: _, ...capture } = answer();
+  await act(async () => { finish(capture as CollectResult); await expect(answered).rejects.toThrow('clock down'); });
+  clock.mockRestore();
+  expect(leg()).toMatchObject({ id, status: 'pending', providerTaken: true });
+});
+
+it('F3: a restart capture without providerRefs records the leg without an intent', async () => {
+  const { providerRefs: _, ...capture } = answer();
+  settle.mockResolvedValueOnce(capture as CollectResult);
+  const { leg, reply } = await restored();
+  expect(await reply()).toMatchObject({ outcome: 'captured' });
+  expect(leg().status).toBe('captured');
+  expect(leg().paymentIntentId).toBeUndefined();
+  expect(leg().providerTaken).toBeUndefined();
 });
 
 it('R23: a failed amount fact leaves the pending card and its amount intact but retains the intent', async () => {
@@ -311,6 +383,13 @@ it('R25: a legacy captured server leg still gets the pre-update completion refus
   const { result } = await restored([captured('leg-0')]);
   expect(result.current.restartLegs.recheck).toEqual([]);
   await act(() => result.current.complete()); expect(result.current.error).toBe(SERVER_LEG_BEFORE_UPDATE);
+});
+
+it('T12: an unknown lookup with money taken marks the held leg', async () => {
+  settle.mockRejectedValueOnce(new PaymentStateUnknownError('pi_9', true, false, true));
+  const { leg, reply } = await restored();
+  expect(await reply()).toMatchObject({ outcome: 'held', failureReason: PAYMENT_STATE_UNKNOWN });
+  expect(leg()).toMatchObject({ status: 'pending', providerTaken: true, paymentIntentId: 'pi_9' });
 });
 
 it('R26: an automatic lookup keeps a cancel-uncertain card pending and barred from capture', async () => {
@@ -352,11 +431,12 @@ it('R29: a captured UUID leg without an intent completes without the lookup opti
   expect(result.current.error).toBeNull(); expect(result.current.stage.kind).toBe('receipt');
 });
 
-it.each([['R30', 'Check payment'], ['R32', 'park and resume']] as const)('%s: %s applies the server amount after the fact sink recovers', async (_row, retry) => {
+it.each([['R30', 'Check payment'], ['R32', 'park and resume']] as const)('T11 T13 %s: %s applies the server amount after the fact sink recovers', async (_row, retry) => {
   settle.mockResolvedValue(answer('captured', 800));
   registerFactsLogger.addSink({ id: 'restart-lookup', levels: ['warn'], write: () => { throw new Error('sink down'); } });
   const { id, orderId, result, leg, reply, check } = await restored();
   expect(await reply()).toMatchObject({ outcome: 'unrecorded', failureReason: 'fact_unrecorded' });
+  expect(leg().providerTaken).toBe(true);
   expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' });
   expect(result.current.restartLegs.unknown).toEqual([id]);
   registerFactsLogger.removeSink('restart-lookup');
@@ -367,20 +447,23 @@ it.each([['R30', 'Check payment'], ['R32', 'park and resume']] as const)('%s: %s
     await act(async () => { expect(await result.current.resume(orderId)).toBeNull(); });
   }
   expect(leg()).toMatchObject({ status: 'captured', amountMinor: 800, paymentIntentId: 'pi_9' });
+  expect(leg()).not.toHaveProperty('providerTaken');
   expect(leg().partial).toBeUndefined(); expect(result.current.order.balanceDueMinor).toBe(200);
   expect(facts()).toMatchObject([{ type: changed, legId: id, oldAmountMinor: 1000, serverAmountMinor: 800 }]);
 });
 
-it('R31: Check payment applies the server amount once register closing ends', async () => {
+it('T11 T13 R31: Check payment applies the server amount once register closing ends', async () => {
   const finish = delayReply(800), { id, result, leg, reply, check } = await restored();
   closingByRegister.set(registerId, Promise.resolve() as never);
   await act(async () => { finish(); expect(await reply()).toMatchObject({ outcome: 'held', failureReason: 'register_closing' }); });
+  expect(leg().providerTaken).toBe(true);
   expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' });
   expect(result.current.restartLegs.unknown).toEqual([id]); expect(facts()).toEqual([]);
   closingByRegister.delete(registerId);
   settle.mockResolvedValue(answer('captured', 800));
   expect(await check()).toMatchObject({ outcome: 'captured' });
   expect(leg()).toMatchObject({ status: 'captured', amountMinor: 800, paymentIntentId: 'pi_9' });
+  expect(leg()).not.toHaveProperty('providerTaken');
   expect(leg().partial).toBeUndefined(); expect(result.current.order.balanceDueMinor).toBe(200);
   expect(facts()).toMatchObject([{ type: changed, legId: id, oldAmountMinor: 1000, serverAmountMinor: 800 }]);
 });

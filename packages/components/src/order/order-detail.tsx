@@ -41,6 +41,15 @@ export interface OrderDetailTaxLine {
   amount: string;
 }
 
+export interface OrderDetailReleasedPayment {
+  id: string;
+  amount: string;
+  reference?: string;
+  name: string;
+  time: string;
+  reason: string;
+}
+
 /** One part of the meta line: plain text, or text drawn in the foreground colour (v2's store name). */
 export type OrderDetailMetaPart = string | { text: string; emphasis?: boolean };
 
@@ -79,6 +88,9 @@ export interface OrderDetailProps extends Omit<ViewProps, 'children'>, Omit<Orde
   taxExemptReason?: { text: string; certificateId?: string; notSent?: boolean };
   customerSlot?: ReactNode;
   paymentSlot?: ReactNode;
+  /** Staff-only: pass it only to a manager, never to a customer-facing view.
+   * All strings are formatted by the host. */
+  releasedPayments?: OrderDetailReleasedPayment[];
   footerSlot?: ReactNode;
   className?: string;
 }
@@ -104,6 +116,7 @@ export function OrderDetail({
   taxExemptReason,
   customerSlot,
   paymentSlot,
+  releasedPayments,
   footerSlot,
   onReopen,
   onSync,
@@ -318,6 +331,23 @@ export function OrderDetail({
         </View>
 
         {draws(paymentSlot) ? <View className="-mx-4 border-t border-border px-4 pt-3">{paymentSlot}</View> : null}
+        {releasedPayments?.length ? <View testID="order-detail-released" className="-mx-4 border-t border-border px-4 pt-3">
+          <Text className="text-base font-semibold text-foreground">{t('order_detail.released_title')}</Text>
+          {releasedPayments.map(({ id, amount, reference, name, time, reason }) => (
+            <View key={id} testID={`order-detail-released-${id}`}>
+              <Text className="text-sm text-foreground">{t('order_detail.released_line', { amount, name, time, reason })}</Text>
+              {reference?.trim() ? (
+                <Text testID={`order-detail-released-reference-${id}`} className="text-sm text-muted-foreground">
+                  {t('order_detail.released_reference', { reference })}
+                </Text>
+              ) : (
+                <Text testID={`order-detail-released-no-reference-${id}`} className="text-sm text-foreground">
+                  {t('order_detail.released_no_reference')}
+                </Text>
+              )}
+            </View>
+          ))}
+        </View> : null}
         {draws(footerSlot) ? <View className="-mx-4 border-t border-border px-4 pt-3">{footerSlot}</View> : null}
       </View>
     </ScrollView>

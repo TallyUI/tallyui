@@ -8,7 +8,7 @@ import { PARTIAL_UNRESOLVED, PAYMENT_IN_MOTION, useSale } from '../sale/use-sale
 import { TaxProvider } from '../tax';
 import { capturedMinor, inMotionMinor } from '../tender/payment-legs';
 import { heldUnitsByLine } from '../tender/split-units';
-import { BEFORE_COLLECT_WAIT_MS, collectTerminalLeg, type TerminalLegResult, type TerminalLegSale } from './collect-terminal-leg';
+import { BEFORE_COLLECT_WAIT_MS, collectTerminalLeg, settleTerminalLeg, type TerminalLegResult, type TerminalLegSale } from './collect-terminal-leg';
 import { PaymentStateUnknownError } from './payment-state-unknown';
 import { createServerTerminalDriver } from './server-terminal-driver';
 import { createSimulatedDriver, SIMULATED_TIMING, type SimulatedReaderId } from './simulated-driver';
@@ -292,6 +292,76 @@ describe('server leg id and intent (desk ruling A)', () => {
   const serverMethod = { ...method, capture: { ...method.capture, mode: 'server' } } as PaymentMethodDescriptor;
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   const withIntent = { ...authorized, providerRefs: { paymentIntentId: 'pi_1' } };
+
+  it.each([
+    ['T2', -1, false, 'invalid_amount'], ['T2', 0.5, false, 'invalid_amount'],
+    ['T3', 600, false, 'partial_unrecorded'], ['T4', 600, true, 'under_charge'],
+    ['T5', 1000, false, null], ['T6', 1000, true, null],
+  ] as const)('%s: collect and settle mark only unrecorded server money (%s)', async (_row, amountMinor, recorded, failureReason) => {
+    for (const action of ['collect', 'settle']) for (const outcome of ['captured', 'authorized'] as const) {
+      const { result } = liveSale(), sale = { ...result.current };
+      if (!recorded) sale.markPartialTender = sale.setTenderStatus = () => false;
+      const answer = async () => ({ ...withIntent, outcome, amountMinor });
+      const driver = { ...stub(answer), settle: answer };
+      const request = { ...input, driver, method: serverMethod, sale };
+      if (action === 'settle') act(() => { sale.addTender({ method: 'external', captureMode: 'server', status: 'pending', amountMinor: 1000 }); });
+      const reply = await act(() => action === 'collect' ? collectTerminalLeg(request) : settleTerminalLeg({ ...request, leg: result.current.order.payments[0] }));
+      expect(reply).toMatchObject({ outcome: recorded && amountMinor === 1000 ? outcome : 'unrecorded', failureReason });
+      const leg = result.current.order.payments[0];
+      if (recorded) expect(leg).not.toHaveProperty('providerTaken');
+      else expect(leg).toMatchObject({ status: 'pending', providerTaken: true });
+      if (recorded && amountMinor !== 1000) expect(leg.partial?.chargedMinor).toBe(amountMinor);
+    }
+  });
+
+  it.each([true, false])('F1: a partial capture without providerRefs, recorded: %s', async recorded => {
+    const { result } = liveSale(), sale = { ...result.current };
+    act(() => { sale.addTender({ method: 'external', captureMode: 'server', status: 'pending', amountMinor: 1000 }); });
+    if (!recorded) sale.markPartialTender = () => false;
+    const settle = async () => ({ outcome: 'captured', amountMinor: 600, receipt: {}, transport: 'bluetooth' } as CollectResult);
+    const driver = { ...stub(settle), settle };
+    const reply = await act(() => settleTerminalLeg({ ...input, driver, method: serverMethod, sale, leg: result.current.order.payments[0] }));
+    expect(reply).toMatchObject({ outcome: 'unrecorded', failureReason: recorded ? 'under_charge' : 'partial_unrecorded' });
+    const leg = result.current.order.payments[0];
+    if (recorded) {
+      expect(leg.partial).toMatchObject({ status: 'captured', chargedMinor: 600 });
+      expect(leg.providerTaken).toBeUndefined();
+    } else expect(leg.providerTaken).toBe(true);
+  });
+
+  it.each(['setTenderStatus', 'markPartialTender', 'setTenderIntent'] as const)('F2: %s throws after money was taken', async write => {
+    for (const action of ['collect', 'settle']) {
+      const { result } = liveSale(), sale = { ...result.current };
+      sale[write] = () => { throw new Error('write failed'); };
+      const settle = async () => ({ ...withIntent, amountMinor: write === 'markPartialTender' ? 600 : 1000 });
+      const request = { ...input, driver: { ...stub(settle), settle }, method: serverMethod, sale };
+      if (action === 'settle') act(() => { sale.addTender({ method: 'external', captureMode: 'server', status: 'pending', amountMinor: 1000 }); });
+      const reply = await act(() => action === 'collect' ? collectTerminalLeg(request) : settleTerminalLeg({ ...request, leg: result.current.order.payments[0] }));
+      expect(reply).toMatchObject({ outcome: action === 'settle' ? 'held' : write === 'setTenderIntent' ? 'failed' : 'unrecorded', failureReason: 'write failed' });
+      expect(result.current.order.payments[0]).toMatchObject({ status: 'pending', providerTaken: true });
+    }
+  });
+
+  it.each(['declined', 'cancelled', 'error'] as const)('T10: %s never marks the server leg', async outcome => {
+    const { result, start } = liveSale();
+    const collection = start(stub(async () => {
+      if (outcome === 'error') throw new Error('offline');
+      return { ...authorized, outcome };
+    }), serverMethod);
+    await act(async () => { await collection; });
+    expect(result.current.order.payments[0]).not.toHaveProperty('providerTaken');
+    expect(result.current.order.payments[0].status).toBe(outcome === 'cancelled' ? 'voided' : 'failed');
+  });
+
+  it.each(['device', 'server'])('T14 T5: %s only asks for a server mark and a throw cannot change the result', async mode => {
+    const sale = { ...fakeSale(), noteTenderTaken: vi.fn(() => { throw new Error('write'); }) };
+    sale.setTenderStatus.mockReturnValue(false);
+    const request = { ...input, method: mode === 'server' ? serverMethod : method, sale };
+    expect(await collectTerminalLeg({ ...request, driver: stub(async () => authorized) })).toMatchObject({ outcome: 'unrecorded', failureReason: null });
+    expect(await collectTerminalLeg({ ...request, driver: stub(async () => { throw { code: 'payment_state_unknown', providerTaken: true }; }) }))
+      .toMatchObject({ outcome: 'held', failureReason: 'payment_state_unknown' });
+    expect(sale.noteTenderTaken.mock.calls).toEqual(mode === 'server' ? [['leg-1'], ['leg-1']] : []);
+  });
 
   it.each([['R12', serverMethod], ['R13', method]] as const)('%s: forwards intents during server collect only', async (_label, descriptor) => {
     const sale = { ...fakeSale(), setTenderIntent: vi.fn() };

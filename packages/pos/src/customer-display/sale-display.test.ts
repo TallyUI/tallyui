@@ -280,6 +280,123 @@ describe('createSaleDisplayPublisher', () => {
     expect(calls.at(-1)![1]!.payments.map(({ method, amountMinor }) => ({ method, amountMinor }))).toEqual([leg(400, 'cash')]);
   });
 
+  const authorized = { method: 'card', amountMinor: 600, status: 'authorized' } as const;
+  const release = { reason: 'Provider offline', approvedBy: '7', at: '2026-12-24T10:00:00.000Z', status: 'authorized' } as const;
+
+  it('F1: releasing an authorized card clears the held approval in tender', () => {
+    const { link, payments } = recorder(), sale = newSale();
+    const publisher = createSaleDisplayPublisher(link);
+    const card = sale.addPayment(authorized);
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    sale.releasePayment(card, release);
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    expect(payments()).toStrictEqual([{ state: 'approved', leg: leg(600, '') }, { state: 'started' }]);
+  });
+
+  it('F2: releasing a pending card clears its held leg in tender', () => {
+    const { link, payments } = recorder(), sale = newSale();
+    const publisher = createSaleDisplayPublisher(link);
+    const card = sale.addPayment({ ...authorized, status: 'pending' });
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    sale.releasePayment(card, { ...release, status: 'pending' });
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    expect(payments()).toStrictEqual([{ state: 'started', leg: leg(600, '') }, { state: 'started' }]);
+  });
+
+  it('F3: releasing a card in the cart stage shows the cart', () => {
+    const { link, calls } = recorder(), sale = newSale();
+    const publisher = createSaleDisplayPublisher(link);
+    const card = sale.addPayment(authorized);
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    sale.releasePayment(card, release);
+    publisher.update({ order: sale.getSnapshot(), stage: cart });
+    expect(calls.at(-1)).toEqual(['cart', expect.objectContaining({ lineItems: [expect.objectContaining({ name: 'Tea' })] })]);
+  });
+
+  it('F4: an unchanged tender update after release stays started without a leg', () => {
+    const { link, payments } = recorder(), sale = newSale();
+    const publisher = createSaleDisplayPublisher(link);
+    const card = sale.addPayment(authorized);
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    sale.releasePayment(card, release);
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    expect(payments()).toStrictEqual([{ state: 'approved', leg: leg(600, '') }, { state: 'started' }]);
+  });
+
+  it('F5: a first update with a released card shows the cart or starts tender without a leg', () => {
+    const sale = newSale(), inCart = recorder(), inTender = recorder();
+    const card = sale.addPayment(authorized);
+    sale.releasePayment(card, release);
+    const order = sale.getSnapshot();
+    createSaleDisplayPublisher(inCart.link).update({ order, stage: cart });
+    createSaleDisplayPublisher(inTender.link).update({ order, stage: tender });
+    expect(inCart.calls).toEqual([['cart', expect.any(Object)]]);
+    expect(inTender.payments()).toStrictEqual([{ state: 'started' }]);
+  });
+
+  it('F6: a new pending card in the same update as a release shows its own leg', () => {
+    const { link, payments } = recorder(), sale = newSale();
+    const publisher = createSaleDisplayPublisher(link);
+    const card = sale.addPayment(authorized);
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    sale.releasePayment(card, release);
+    sale.addPayment({ method: 'card', amountMinor: 1000, status: 'pending' });
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    expect(payments().at(-1)).toEqual({ state: 'started', leg: leg(1000, '') });
+  });
+
+  it('F7: cash covering the sale after release completes with only the cash leg', () => {
+    const { link, payments } = recorder(), sale = newSale();
+    const publisher = createSaleDisplayPublisher(link);
+    const card = sale.addPayment(authorized);
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    sale.releasePayment(card, release);
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    sale.addPayment({ method: 'cash', amountMinor: 1000 });
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    expect(payments().at(-1)).toStrictEqual({ state: 'complete', leg: leg(1000, 'Cash') });
+  });
+
+  it('F8: a void or failure without a release is declined', () => {
+    for (const status of ['voided', 'failed'] as const) {
+      const { link, payments } = recorder(), sale = newSale();
+      const publisher = createSaleDisplayPublisher(link);
+      const card = sale.addPayment(authorized);
+      publisher.update({ order: sale.getSnapshot(), stage: tender });
+      sale.setPaymentStatus(card, status);
+      publisher.update({ order: sale.getSnapshot(), stage: tender });
+      expect(payments().at(-1)).toEqual({ state: 'declined', leg: leg(600, '') });
+    }
+  });
+
+  it('F9: a failure after an earlier release declines the failed leg', () => {
+    const { link, payments } = recorder(), sale = newSale();
+    const publisher = createSaleDisplayPublisher(link);
+    const card = sale.addPayment(authorized);
+    sale.releasePayment(card, release);
+    const next = sale.addPayment({ method: 'card', amountMinor: 1000, status: 'pending' });
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    sale.setPaymentStatus(next, 'failed');
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    expect(payments().at(-1)).toEqual({ state: 'declined', leg: leg(1000, '') });
+  });
+
+  it('F10: an old release leaves a later approval held on an unchanged tender update', () => {
+    const { link, payments } = recorder(), sale = newSale();
+    const publisher = createSaleDisplayPublisher(link);
+    const card = sale.addPayment(authorized);
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    sale.releasePayment(card, release);
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    sale.addPayment({ ...authorized, amountMinor: 1000 });
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    publisher.update({ order: sale.getSnapshot(), stage: tender });
+    expect(payments()).toStrictEqual([
+      { state: 'approved', leg: leg(600, '') }, { state: 'started' }, { state: 'approved', leg: leg(1000, '') },
+    ]);
+  });
+
   it('4: a failed leg is declined, with the configured message', () => {
     const { link, payments } = recorder();
     const publisher = createSaleDisplayPublisher(link, { declinedMessage: 'Payment declined' });

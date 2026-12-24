@@ -3,7 +3,7 @@
  * each leg with its status, Next and Cancel payment. On the receipt the ledger is read-only, as in v2's LedgerLegs. `closing` is v2's checkout cart (cart/stilled-cart.tsx): a Payments
  * heading, the legs, then Total, Paid and a Remaining (or Paid in full) lead row. Internal: TenderPane and Cart render it.
  */
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useReducer, useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { defaultPaymentMethods, useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { canVoidLeg, countsTowardPaid, driverForMethod, HOLD_RELEASE_NOT_SAVED, legStatus, REGISTER_CLOSING, SALE_SAVING, type Payment, type PaymentDriver, type PaymentDriverRegistry, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
@@ -12,6 +12,7 @@ import { useIntlLocale, useT } from '../i18n';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
+import { PaymentReleaseDialog } from './payment-release-dialog';
 import { legRecordedAt, RestartReleaseDialog } from './restart-release-dialog';
 import { shortTime } from './since-text';
 import { copyChangeMinor, payBackCuts, payBackLine, payBackRefused, refundDueMinor, tillChangeMinor } from './till-change';
@@ -46,11 +47,13 @@ export function cancelLine(t: ReturnType<typeof useT>, money: (minor: number) =>
     : t('pos_checkout.void_on_method', { amount: money(leg.amountMinor), title: descriptor?.title ?? title ?? leg.methodId ?? leg.method });
 }
 
-export function TenderLedger({ sale, methods, closing = false, confirmVoid = false, beforeVoid, afterVoid, partialDriver, drivers, legNote }: { sale: ReturnType<typeof useSale>; methods?: PaymentMethodDescriptor[]; closing?: boolean;
+export function TenderLedger({ sale, methods, closing = false, confirmVoid = false, beforeVoid, afterVoid, approveRelease, partialDriver, drivers, legNote }: { sale: ReturnType<typeof useSale>; methods?: PaymentMethodDescriptor[]; closing?: boolean;
   /** A host's own muted line under a leg (e.g. "Recorded offline"); null or '' draws none. Already translated. */
   legNote?: (leg: Payment) => string | null;
-  /** The host's payment drivers: a held server leg's Check payment and its reader-side void go through its provider's driver (ruling B). Absent (or its driver has no `void`), a held leg offers Cancel payment only: a leg with a payment intent stays held and shows `void_unsupported`, and only a leg with no intent voids locally (#1889). */
+  /** The host's payment drivers: a held server leg's Check payment and its reader-side void go through its provider's driver (ruling B). Absent (or its driver has no `void`), Cancel payment leaves a leg with a payment intent held with `void_unsupported`, and only a leg with no intent voids locally (#1889). A till without a driver passes an empty registry so the ledger can say so and offer release. */
   drivers?: PaymentDriverRegistry;
+  /** The host checks the manager right. Without it an uncheckable payment can only be parked. */
+  approveRelease?: (input: { orderId: string; legId: string; amountMinor: number; currency: string; reference?: string; status: 'pending' | 'authorized'; reason: string }) => Promise<{ approvedBy: string; approvedByName?: string } | null>;
   /** The payment driver that took a leg, for its `void` (#1662 S1b). Absent, or returning a driver without `void`, the cashier refunds on the reader instead. */
   partialDriver?: (leg: Payment) => PaymentDriver | undefined;
   /** v2's "Cancel this payment?" before a leg is voided (use-tender-flow.ts cancelOne). Default false: Cancel payment voids at once. */
@@ -74,11 +77,14 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const [resolving, setResolving] = useState<ReadonlySet<string>>(new Set());
   const [heldBusy, setHeldBusy] = useState<ReadonlySet<string>>(new Set());
   const [heldErrors, setHeldErrors] = useState<Record<string, string | undefined>>({});
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
   const [results, setResults] = useState<Record<string, ResolvePartialLegResult | undefined>>({});
   /** The ids of the legs whose beforeVoid is in flight here: drives their disabled Cancel payment. The guard is the shared set in void-in-flight.ts. */
   const [voiding, setVoiding] = useState<ReadonlySet<string>>(new Set());
   const { order, stage } = sale;
   const taking = useTakeInFlight(order.id);
+  const [, driversChanged] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => drivers?.subscribe(driversChanged), [drivers]);
   useEffect(() => { warnUnpairedBeforeVoid(beforeVoid, afterVoid); }, [beforeVoid, afterVoid]);
   const finished = stage.kind === 'receipt';
   if (stage.kind !== 'tender' && !finished) return null;
@@ -90,8 +96,9 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const isReopenedHold = (leg: Payment) => leg.reopened && leg.captureMode === 'server' && !!leg.paymentIntentId && legStatus(leg) !== 'voided' && !leg.partial && !taking;
   const heldDriver = (leg: Payment) => {
     const descriptor = (methods ?? defaultPaymentMethods()).find((method) => method.id === (leg.methodId ?? leg.method) && wireMethodOf(method) === leg.method && method.capture.mode === 'server');
-    const driver = drivers && descriptor ? driverForMethod(drivers, descriptor) : undefined;
-    return descriptor && driver ? { descriptor, driver } : undefined;
+    if (!descriptor) return null;
+    const driver = drivers && driverForMethod(drivers, descriptor);
+    return driver ? { descriptor, driver } : undefined;
   };
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
   const balance = order.balanceDueMinor;
@@ -125,6 +132,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   };
 
   const voidHeld = async (leg: Payment) => {
+    const orderId = order.id;
     setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
     const driver = heldDriver(leg)?.driver;
     if (leg.paymentIntentId) {
@@ -140,12 +148,14 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         const result = await driver.void({ legId: leg.id, providerRefs: { paymentIntentId: leg.paymentIntentId }, amountMinor: leg.amountMinor, currency: order.currency });
         if (result?.ok !== true) {
           const reason = result?.ok === false && typeof result.reason === 'string' ? result.reason : 'void_failed';
+          if (reason === 'already_captured' || reason === 'payment_recorded') sale.noteTenderTaken(leg.id, orderId);
           setHeldErrors((errors) => ({ ...errors, [leg.id]: reason }));
           return;
         }
       } catch (error) {
         // #1889: only a confirmed cancel releases the leg; a refused or failed one keeps it held (ruling B H2: the cashier voids after the provider check)
         const reason = error instanceof Error && error.message ? error.message : 'void_failed';
+        if (reason === 'already_captured' || reason === 'payment_recorded') sale.noteTenderTaken(leg.id, orderId);
         setHeldErrors((errors) => ({ ...errors, [leg.id]: reason }));
         return;
       } finally {
@@ -231,6 +241,17 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       const check = lookup || (restartRecheck && kind !== 'store_cannot_find') ? heldDriver(leg) : undefined;
       const heldDisabled = heldBusy.has(leg.id) || voiding.has(leg.id);
       const { partial } = leg;
+      const { release } = leg;
+      const checked = checks[leg.id];
+      const sentence = finished || taking || kind || restartUnknown || restartRecheck || partial || heldTillLeg(order, leg) || leg.captureMode !== 'server' ? null
+        : status === 'authorized' ? 'pos_checkout.release_authorized'
+        : held && leg.providerTaken && heldErrors[leg.id] !== 'already_captured' && heldErrors[leg.id] !== 'payment_recorded'
+          ? typeof provider?.driver.void === 'function' || !leg.paymentIntentId || releasable(leg) ? 'pos_checkout.release_taken_check' : 'pos_checkout.release_taken'
+        : !held || !leg.paymentIntentId || !drivers || typeof provider?.driver.void === 'function' || releasable(leg) ? null
+        : provider === null && drivers.list().length > 0 ? 'pos_checkout.release_unknown_method'
+        : typeof provider?.driver.settle !== 'function' ? 'pos_checkout.release_no_driver'
+        : checked ? 'pos_checkout.release_checked' : 'pos_checkout.release_check_first';
+      const offer = sentence === 'pos_checkout.release_authorized' || sentence === 'pos_checkout.release_no_driver' || sentence === 'pos_checkout.release_checked';
       const taken = partial ? money(partial.chargedMinor) : '';
       const driver = partial && !partial.resolution ? partialDriver?.(leg) : undefined;
       const busy = resolving.has(leg.id), disabled = busy || taking;
@@ -240,8 +261,12 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         <View className="flex-row items-center gap-2">
           <Text className={cn('flex-1 font-semibold text-foreground', voided && 'line-through')}>{descriptor?.title ?? legTitle(methods, leg) ?? leg.methodId ?? leg.method}</Text>
           <Text className={cn('text-foreground', voided && 'line-through')}>{money(leg.amountMinor)}</Text>
-          <Text testID={`tender-leg-${leg.id}-status`} className={cn('text-sm font-semibold', STATUS_TONE[status])}>{voided ? t('pos_checkout.cancelled') : t(STATUS_LABEL[status])}</Text>
+          <Text testID={`tender-leg-${leg.id}-status`} className={cn('text-sm font-semibold', STATUS_TONE[status])}>{release ? t('pos_checkout.status_released') : voided ? t('pos_checkout.cancelled') : t(STATUS_LABEL[status])}</Text>
         </View>
+        {release ? <>
+          <Text testID={`tender-leg-${leg.id}-released`}>{t('pos_checkout.release_done', { name: release.approvedByName || release.approvedBy, time: shortTime(release.at, locale), reason: release.reason })}</Text>
+          {!leg.paymentIntentId?.trim() ? <Text testID={`tender-leg-${leg.id}-released-no-reference`}>{t('pos_checkout.release_no_reference')}</Text> : null}
+        </> : null}
         {leg.reference ? <Text className="text-sm text-muted-foreground">{leg.reference}</Text> : null}
         {closing && leg.method === 'cash' && leg.tenderedMinor !== undefined && !voided ? <Text testID={`tender-leg-${leg.id}-tendered`} className="text-sm text-muted-foreground">{t('pos_checkout.tendered_change', { tendered: money(leg.tenderedMinor), change: money(leg.changeMinor ?? 0) })}</Text> : null}
         {leg.takenAt ? <Text testID={`tender-leg-${leg.id}-time`} className="text-sm text-muted-foreground">{shortTime(leg.takenAt, locale)}</Text> : null}
@@ -293,16 +318,25 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         {!finished && (over || (!change && ((restartUnknown && kind === 'no_charge_found') || (restartRecheck && kind === 'store_cannot_find')))) ? <Pressable testID={`tender-leg-${leg.id}-restart-release`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.release_payment')}
           disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={() => setRestartReleasing(leg.id)}>
           <Text className="text-destructive">{t('pos_checkout.release_payment')}</Text></Pressable> : null}
+        {sentence ? <Text testID={`tender-leg-${leg.id}-uncheckable`}>{t(sentence)}</Text> : null}
+        {offer && !approveRelease ? <Text testID={`tender-leg-${leg.id}-release-needs-manager`}>{t('pos_checkout.release_needs_manager')}</Text> : null}
+        {offer && approveRelease ? <PaymentReleaseDialog key={`${order.id}:${status}:${leg.amountMinor}`} sale={sale} leg={leg} amount={money(leg.amountMinor)}
+          check={sentence === 'pos_checkout.release_checked' ? 'not_settled' : 'not_possible'} disabled={heldDisabled}
+          approveRelease={approveRelease} beforeVoid={beforeVoid} afterVoid={afterVoid} /> : null}
         {held ? <>
-          {!releasable(leg) ? <Text testID={`tender-leg-${leg.id}-unknown`}>{t('pos_checkout.server_leg_unknown')}</Text> : null}
+          {!sentence && !releasable(leg) ? <Text testID={`tender-leg-${leg.id}-unknown`}>{t('pos_checkout.server_leg_unknown')}</Text> : null}
           {!finished && leg.paymentIntentId && typeof provider?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
               const refusals = cancelRefusals(stage);
               setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
               setHeldBusy((ids) => new Set(ids).add(leg.id));
               const { driver, descriptor } = provider;
+              setChecks((prev) => ({ ...prev, [leg.id]: false }));
               // a server leg's reader is on the network; the transport is only echoed into the result
               const reply = await sale.settleTerminalLeg({ driver, method: descriptor, legId: leg.id, transport: driver.status$.get().reader?.transport ?? 'network' });
+              if (reply.outcome === 'held' && reply.failureReason !== 'saving' && reply.failureReason !== 'register_closing' && reply.failureReason !== 'settle_unsupported' && reply.failureReason !== 'capture_barred') {
+                setChecks((prev) => ({ ...prev, [leg.id]: true }));
+              }
               if (stage.kind === 'tender' && cancelRefusals(stage) === refusals && (reply.outcome === 'captured' || reply.outcome === 'authorized')) setCompleteArm(stage, order.id, leg.id);
               setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
             }}><Text>{t('pos_checkout.check_payment')}</Text></Pressable> : null}
@@ -314,13 +348,14 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
           </Pressable>}
           {heldErrors[leg.id] !== undefined && heldErrors[leg.id] !== 'restart_lookup_retry' && heldErrors[leg.id] !== 'restart_pending' ? <Text testID={`tender-leg-${leg.id}-held-error`} className="text-sm text-destructive">{releasable(leg) ? t('pos_checkout.server_leg_unknown')
             : heldErrors[leg.id] === 'already_captured' || heldErrors[leg.id] === 'payment_recorded' ? t('pos_checkout.held_void_already_taken')
+            : held && drivers && heldErrors[leg.id] === 'void_unsupported' ? t('pos_checkout.cannot_cancel_here')
             : heldErrors[leg.id] === 'declined' ? t('pos_checkout.held_void_declined') : t('pos_checkout.partial_void_failed', { reason: heldErrors[leg.id] })}</Text> : null}
           {!finished && releasable(leg) ? <Pressable testID={`tender-leg-${leg.id}-release`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.release_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={() => setReleasing(leg.id)}>
             <Text className="text-destructive">{t('pos_checkout.release_payment')}</Text>
           </Pressable> : null}
         </> : null}
-        {!finished && !partial && descriptor && canVoidLeg(leg, descriptor) && !heldTillLeg(order, leg) && !restartUnknown ? <Pressable testID={`tender-leg-${leg.id}-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
+        {!finished && sentence !== 'pos_checkout.release_authorized' && !partial && descriptor && canVoidLeg(leg, descriptor) && !heldTillLeg(order, leg) && !restartUnknown ? <Pressable testID={`tender-leg-${leg.id}-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
           disabled={inFlight} accessibilityState={{ disabled: inFlight }}
           onPress={() => (confirmVoid ? setAsking(leg.id) : void cancel(leg))} className="self-start min-h-11 justify-center px-2">
           <Text className="text-destructive">{t('pos_checkout.cancel_payment')}</Text>

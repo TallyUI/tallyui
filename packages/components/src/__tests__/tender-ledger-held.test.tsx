@@ -75,15 +75,16 @@ it.each([['cancelled', 'voided'], ['declined', 'failed'], ['captured', 'captured
   },
 );
 
-it.each(['captured', 'authorized'] as const)('L3: a barred leg stays held without new text on a %s read', timing, async (outcome) => {
+it.each(['captured', 'authorized'] as const)('L3: a barred leg stays held with the provider warning on a %s read', timing, async (outcome) => {
   const { id, settle } = await send({ result: new PaymentStateUnknownError('pi_1', true) });
   settle.mockResolvedValue(answer(outcome));
   const before = ledgerText();
   await press(id('check'));
   expect(settle).toHaveBeenCalledWith(expect.objectContaining({ captureBarred: true }));
   expect(sale.order.payments[0].status).toBe('pending');
-  expect(screen.getByTestId(id('unknown')).textContent).toBe(SERVER_LEG_UNKNOWN);
-  expect(ledgerText()).toBe(before);
+  const warning = "The card provider says this payment went through. Look it up with the card provider before you cancel it here or take any money again.";
+  expect(screen.getByTestId(id('uncheckable')).textContent).toBe(warning);
+  expect(ledgerText()).toBe(before?.replace(SERVER_LEG_UNKNOWN, warning));
 });
 
 it('L4: a held leg without an intent offers only a local void', timing, async () => {
@@ -274,7 +275,7 @@ it.each(['cart without drivers', 'driver without void'])('L16: an unsupported vo
   expect(sale.order.payments[0].captureBarred).not.toBe(true);
   if (cart) expect(reverse).not.toHaveBeenCalled();
   else expect(beforeVoid).not.toHaveBeenCalled();
-  expect(ledger.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: void_unsupported");
+  expect(ledger.getByTestId(id('held-error')).textContent).toBe(cart ? "The reader couldn't void it: void_unsupported" : "This till can't cancel this card payment.");
 });
 
 it('L17: Check payment clears the void error even when the leg stays held', timing, async () => {

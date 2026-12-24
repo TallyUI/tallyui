@@ -196,3 +196,14 @@ it('leaves unknown parts of a released refund out of its context', () => {
   });
   for (const key of ['currency', 'storeReason', 'refundSessionId']) expect((last().data as { context: object }).context).not.toHaveProperty(key);
 });
+
+it.each([undefined, '', '  ', 'pi_card'])('E4: manager release with reference %j', paymentIntentId => {
+  const details = { orderId: 'o', legId: 'leg-id', amountMinor: 800, currency: 'EUR', legStatus: 'authorized', check: 'not_possible',
+    reason: 'No charge', legSessionId: 'prior', cashierRef: 'cashier' } as const;
+  recordRegisterFact({ kind: 'payment-released', ...input, ...details, paymentIntentId });
+  expect(last()).toMatchObject({ actor, level: 'warn', message: paymentIntentId?.trim()
+    ? 'Card payment released by a manager without an answer from the provider'
+    : 'Card payment released by a manager without an answer from the provider. It had no payment reference: check the money with the provider by hand' });
+  expect(last().data).toStrictEqual({ actor, terminal: { operationId: 'legid' }, context: { type: 'register.payment-released',
+    sessionId: 's', registerId: 'r', ...details, ...(paymentIntentId?.trim() ? { paymentIntentId } : {}) } });
+});

@@ -155,7 +155,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
           }
         } catch { mapping = null; }
       }
-      if (!mapping || cancels.get(input.legId) !== seen || !capturable(input.legId, mapping)) throw new PaymentStateUnknownError(hasIntent ? paymentIntentId : intents.get(input.legId), barred.has(input.legId), notFound);
+      if (!mapping || cancels.get(input.legId) !== seen || !capturable(input.legId, mapping)) throw new PaymentStateUnknownError(hasIntent ? paymentIntentId : intents.get(input.legId), barred.has(input.legId), notFound, mapping?.outcome === 'captured');
       return result(input, mapping);
     },
     async collect(input) {
@@ -197,7 +197,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
           const mapping = answer && settled(answer);
           // C1, P1: a settled answer wins unless Cancel raced an authorization.
           if (mapping && (!cancelRequested || mapping.outcome !== 'captured')) {
-            if (!capturable(legId, mapping)) throw new PaymentStateUnknownError(intents.get(legId), true);
+            if (!capturable(legId, mapping)) throw new PaymentStateUnknownError(intents.get(legId), true, false, true);
             return result(input, mapping);
           }
           if (cancelRequested) break; // C5
@@ -227,7 +227,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
         // #1944: only a cancelled or captured (money taken, the safe side) cancel answer may stand in for the status read; a declined one leaves the leg unknown.
         const cancelMapping = 'answer' in cancelled ? settled(cancelled.answer) : null;
         const mapping = checked ?? (cancelMapping?.outcome === 'cancelled' || cancelMapping?.outcome === 'captured' ? cancelMapping : null);
-        if (!mapping || !capturable(legId, mapping)) throw new PaymentStateUnknownError(intent, barred.has(legId));
+        if (!mapping || !capturable(legId, mapping)) throw new PaymentStateUnknownError(intent, barred.has(legId), false, mapping?.outcome === 'captured');
         if (pollLimit && mapping.outcome === 'cancelled') mapping.failureReason = 'timed_out';
         return result(input, mapping);
       } catch (error) {

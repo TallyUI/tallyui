@@ -22,6 +22,10 @@ const fr = { fr: {
   'order_detail.exemption_reason': "Motif d'exonération",
   'order_detail.certificate': 'Certificat',
   'order_detail.not_sent': 'Conservée sur cette caisse ; non envoyée à la boutique.',
+  'order_detail.released_title': 'Paiements par carte retirés',
+  'order_detail.released_line': '{amount} retiré par {name} le {time} : {reason}.',
+  'order_detail.released_reference': 'Référence du paiement : {reference}',
+  'order_detail.released_no_reference': 'Aucune référence de paiement.',
   'order_detail_actions.delete': 'Supprimer',
   'order_detail_actions.refund': 'Rembourser',
   'order_detail_actions.sync': 'Synchroniser',
@@ -78,6 +82,18 @@ describe('French order copy', () => {
     for (const label of ['Articles', 'Qté', 'Article', 'Prix', 'Montant', 'Totaux',
       'Sous-total', 'Remise', 'Livraison', 'Frais', 'Taxe', 'Total TTC',
       "Motif d'exonération", 'Certificat', 'Conservée sur cette caisse ; non envoyée à la boutique.']) {
+      expect(screen.getByText(label)).toBeDefined();
+    }
+  });
+
+  it('labels released payments with and without a reference', () => {
+    const payment = { amount: '10 €', name: 'Léa', time: '2 décembre', reason: 'Délai dépassé' };
+    render(<I18nProvider locale="fr" resources={fr}>
+      <OrderDetail orderNumber="#1042" status="completed" lineItems={[]} subtotal="20.00" total="20.00"
+        releasedPayments={[{ ...payment, id: 'a', reference: 'REF-7' }, { ...payment, id: 'b', amount: '5 €' }]} />
+    </I18nProvider>);
+    for (const label of ['Paiements par carte retirés', '10 € retiré par Léa le 2 décembre : Délai dépassé.',
+      'Référence du paiement : REF-7', '5 € retiré par Léa le 2 décembre : Délai dépassé.', 'Aucune référence de paiement.']) {
       expect(screen.getByText(label)).toBeDefined();
     }
   });

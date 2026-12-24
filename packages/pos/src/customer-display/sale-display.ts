@@ -58,6 +58,8 @@ export function derivePaymentEvent(
   if (!wasCompleted && completed) return complete();
   const before = new Map(previous.map((payment) => [payment.id, payment]));
   const row = next.filter((payment) => {
+    // The till could not check a released payment, so don't tell the customer it was declined.
+    if (payment.release) return false;
     const old = before.get(payment.id);
     return !old || legStatus(old) !== legStatus(payment);
   }).at(-1);
@@ -93,7 +95,8 @@ export function createSaleDisplayPublisher(link: DisplayLink, options: SaleDispl
       const completed = stage.kind === 'receipt';
       const shown: SentOrder = stage.kind === 'receipt' ? stage.order : order;
       const sameOrder = prior === null || prior.orderId === shown.id;
-      if (!sameOrder) lastPayment = null;
+      if (!sameOrder || shown.payments.some((payment) =>
+        payment.release && !prior?.payments.find((old) => old.id === payment.id)?.release)) lastPayment = null;
       const remember = () => { prior = { orderId: shown.id, payments: shown.payments, completed }; };
       // An empty order shows idle; the link holds it back until afterCompleteMs after a complete.
       if (!shown.lineItems.length && !shown.fees?.length && !shown.shipping?.length) {

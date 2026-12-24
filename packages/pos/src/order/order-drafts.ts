@@ -4,6 +4,7 @@ import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
+import { lateTaken, lateTakenKey } from '../sale/mounted-sales';
 import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { addressPersonName, saleAddresses } from './sale-addresses';
@@ -100,6 +101,28 @@ export async function demoteLiveDraft(drafts: RxCollection, id: string, at: stri
     if (!live) return current;
     const { live: _, ...saved } = JSON.parse(current.data);
     return { ...current, data: JSON.stringify({ ...saved, unfinished: { sessionId: live.sessionId, at } }) };
+  });
+}
+
+function withTakenPayments(saved: Partial<Order>, matches: (leg: Payment) => boolean): Partial<Order> {
+  let changed = false;
+  const mark = (leg: Payment): Payment => {
+    if (leg.status !== 'pending' || leg.locked || leg.captureMode !== 'server' || leg.providerTaken || !matches(leg)) return leg;
+    changed = true;
+    return { ...leg, providerTaken: true };
+  };
+  const payments = saved.payments?.map(mark), taxed = saved.exemptedFrom;
+  const exemptedFrom = taxed && { ...taxed, payments: taxed.payments?.map(mark) };
+  return changed ? { ...saved, payments, ...(exemptedFrom ? { exemptedFrom } : {}) } : saved;
+}
+
+export async function markDraftTaken(drafts: RxCollection, orderId: string, paymentId: string): Promise<void> {
+  const doc = await drafts.findOne(orderId).exec();
+  await doc?.incrementalModify((current: { data: string }) => {
+    try {
+      const saved = savedDraft(current.data), marked = withTakenPayments(saved, leg => leg.id === paymentId);
+      return marked === saved ? current : { ...current, data: JSON.stringify(marked) };
+    } catch { return current; }
   });
 }
 
@@ -235,9 +258,12 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 /** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
 export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
+  // Another hook may have restored this sale before the late answer arrived.
+  const kept = (leg: Payment) => lateTaken.has(lateTakenKey(snapshot.id, leg.id));
+  const waiting = snapshot.payments.filter(leg => !kept(leg));
   await drafts.upsert({
     id: snapshot.id,
-    data: JSON.stringify({ ...saved, ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
+    data: JSON.stringify({ ...withTakenPayments(saved, kept), ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
       ...(options?.enteredPayment ? { enteredPayment: options.enteredPayment } : {}),
       ...(options?.restart?.recheck.length || options?.restart?.unknown.length ? { restart: options.restart } : {}) }),
     customerName: snapshot.customer?.name ?? '',
@@ -245,6 +271,7 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
     total: snapshot.totalMinor,
     parkedAt: new Date().toISOString(),
   });
+  for (const leg of waiting) if (kept(leg)) await markDraftTaken(drafts, snapshot.id, leg.id);
   return snapshot.id;
 }
 
@@ -342,6 +369,7 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
   // Restore payments
   for (const payment of saved.payments) {
     const captureMode = legCaptureMode(payment.captureMode);
+    const release = payment.release;
     builder.addPayment({
       id: payment.id,
       method: payment.method,
@@ -351,6 +379,11 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
       reference: payment.reference,
       ...(payment.status !== undefined ? { status: payment.status } : {}),
       ...restorePartial(payment),
+      ...(payment.status === 'voided' && release && (release.status === 'pending' || release.status === 'authorized')
+        && typeof release.reason === 'string' && release.reason.trim() && release.reason.length <= 500 && isTakenAt(release.at)
+        && typeof release.approvedBy === 'string' && release.approvedBy.trim() && release.approvedBy.length <= 255
+        && (release.approvedByName === undefined || (typeof release.approvedByName === 'string' && release.approvedByName.length <= 255))
+        ? { release } : {}),
       ...(payment.storePaymentId !== undefined ? { storePaymentId: payment.storePaymentId } : {}),
       ...(payment.locked !== undefined ? { locked: payment.locked } : {}),
       ...(payment.reopened !== undefined ? { reopened: payment.reopened } : {}),
@@ -358,6 +391,7 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
       ...(captureMode !== undefined ? { captureMode } : {}),
       ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 && !payment.paymentIntentId.includes('\u0000') ? { paymentIntentId: payment.paymentIntentId } : {}),
       ...(payment.captureBarred === true ? { captureBarred: true } : {}),
+      ...(payment.status === 'pending' && captureMode === 'server' && payment.providerTaken === true ? { providerTaken: true } : {}),
       ...(payment.units !== undefined ? { units: payment.units } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       ...(typeof payment.sessionId === 'string' ? { sessionId: payment.sessionId } : {}),

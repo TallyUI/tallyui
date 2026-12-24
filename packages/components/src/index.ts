@@ -177,7 +177,6 @@ export {
   type OrderDetailProps,
   type OrderDetailLineItem,
   type OrderDetailFeeLine,
-  type OrderDetailTaxLine,
   type OrderDetailMetaPart,
   OrderDetailActions,
   type OrderDetailActionsProps,
@@ -213,6 +212,8 @@ export {
   useRowKeyboard,
   type RowKeyboard,
 } from './order';
+export type { OrderDetailTaxLine } from './order';
+export type { OrderDetailReleasedPayment } from './order/order-detail';
 
 export {
   JsonTree,
