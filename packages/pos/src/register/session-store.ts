@@ -495,13 +495,17 @@ export async function findCashReturn(
 
 export async function recordCashReturn(
   sessions: RegisterSessionCollection, movements: CashMovementCollection, closures: ClosureCollection,
-  commands: RegisterCommandCollection | undefined,
-  input: { paymentId: string; takenIn: string; takenAt?: string; sessionId: string; amountMinor: number; reason: string; actor: string },
-): Promise<{ row: CashMovement; isNew: boolean } | 'same_session' | 'still_open' | 'unknown_session' | 'closing' | 'nothing_to_record' | 'unproven'> {
+  commands: RegisterCommandCollection | undefined, orders: RxCollection<PosOrder> | null,
+  input: { saleId: string; paymentId: string; takenIn: string; takenAt?: string; sessionId: string; amountMinor: number; reason: string; actor: string },
+): Promise<{ row: CashMovement; isNew: boolean } | 'same_session' | 'still_open' | 'unknown_session' | 'closing' | 'nothing_to_record' | 'unproven' | 'sale_finished'> {
   if (input.takenIn === input.sessionId) return 'same_session';
   const found = await findCashReturn(movements, sessions, closures, commands, input.paymentId);
   if (found.state === 'recorded') return { row: found.row, isNew: false };
   if (found.state === 'unproven') return 'unproven';
+  if (orders) {
+    const stored = await readFresh(orders, { selector: { saleId: input.saleId } });
+    if (stored.some(order => order.payments.some(payment => payment.id === input.paymentId))) return 'sale_finished';
+  }
 
   const taken = await readSession(sessions, input.takenIn);
   if (taken?.status === 'open' || taken?.status === 'counting' || taken?.status === 'conflict') return 'still_open';
@@ -510,9 +514,9 @@ export async function recordCashReturn(
   if (!closure) return 'closing';
   const held = closure.breakdowns.held_payments;
   if (Array.isArray(held)) {
-    if (!held.some(entry => entry?.clientPaymentId === input.paymentId)) return 'nothing_to_record';
+    if (!held.some(entry => entry?.clientPaymentId === input.paymentId)) return orders ? 'nothing_to_record' : 'unproven';
   } else if (input.takenAt && Date.parse(input.takenAt) > Date.parse(closure.closed_at)) {
-    return 'nothing_to_record';
+    return orders ? 'nothing_to_record' : 'unproven';
   }
 
   try {

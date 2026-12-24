@@ -74,7 +74,7 @@ async function start(options: Options = {}) {
   function Checkout() {
     sale = useSale(pricing, { registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12 }, drafts: db.pos_drafts,
       autosave: false, session: { id: b, sessions: db.register_sessions },
-      earlierCash: options.unconfigured ? undefined : { returnEarlierCash: record, earlierCashReturned: register.result.current.actions.earlierCashReturned } });
+      earlierCash: options.unconfigured ? undefined : { ...register.result.current.actions, returnEarlierCash: record } });
     return <>
       {/* Offline, Back opens cancellation even on a fully paid sale. */}
       <Tender sale={sale} offline confirmVoid={options.confirmVoid} {...callbacks} />

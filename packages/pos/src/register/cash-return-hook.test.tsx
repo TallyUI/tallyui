@@ -25,7 +25,7 @@ const facts: LogEntry[] = [];
 registerFactsLogger.addSink({ id: 'cash-returns', levels: ['info'], write: (entry) => facts.push(entry) });
 const paymentId = 'leg-1';
 const first = cashReturnId(paymentId, 0);
-const input = { takenIn: '', paymentId, amountMinor: 400, reason: 'Cancelled' };
+const input = { saleId: 'sale', takenIn: '', paymentId, amountMinor: 400, reason: 'Cancelled' };
 const open = () => openSession(db.register_sessions, {
   registerId: 'register', storeKey: 'store', expectedFloatMinor: 10000, countedFloatMinor: 10000,
   openedBy: '7', businessDay: { year: 2026, month: 9, day: 16 },
@@ -84,6 +84,11 @@ it.each(['sessions', 'movements', 'closures', 'registerId'])('M2d cannot prove a
   expect(await result.current.actions.returnEarlierCash(input)).toBe('unproven');
   await expect(result.current.actions.earlierCashReturned(paymentId)).rejects.toBeInstanceOf(RegisterSessionRequiredError);
   expect(await db.cash_movements.count().exec()).toBe(0);
+});
+
+it('T7 sessions stay enabled without a register id', () => {
+  const { result } = mount({ registerId: null });
+  expect(result.current.actions.sessionsOff()).toBe(false);
 });
 
 it('A6 requires an open session before recording', async () => {

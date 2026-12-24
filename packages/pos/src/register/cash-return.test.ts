@@ -1,8 +1,10 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createRxDatabase, type RxDatabase } from 'rxdb';
+import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { posOrderCollection } from '../pos-order/schema';
+import type { PosOrder } from '../pos-order/types';
 import { cashReturnId } from './cash-return-id';
 import { movementCommand, reconcileRegisterCommands, registerCommandCollection, type RegisterCommandCollection } from './register-commands';
 import { ensureRegister } from './register-document';
@@ -16,7 +18,9 @@ import {
 let db: RxDatabase<{
   register_sessions: RegisterSessionCollection; cash_movements: CashMovementCollection;
   closures: ClosureCollection; register_commands: RegisterCommandCollection;
+  pos_orders: RxCollection<PosOrder>;
 }>;
+const saleId = 'sale';
 const paymentId = 'leg-1';
 const first = cashReturnId(paymentId, 0);
 const second = cashReturnId(paymentId, 1);
@@ -36,9 +40,9 @@ const freeze = (session: RegisterSession, movements: CashMovement[] = []) => wri
   movements, orders: [], softwareVersion: '1.0.0',
   liveLegs: session.id === takenIn ? [{ id: paymentId, sessionId: takenIn, method: 'cash', amountMinor: 400 }] : [],
 });
-const record = (overrides: Partial<Parameters<typeof recordCashReturn>[4]> = {}) =>
-  recordCashReturn(db.register_sessions, db.cash_movements, db.closures, db.register_commands,
-    { ...cash, paymentId, takenIn, sessionId: b, ...overrides });
+const record = (overrides: Partial<Parameters<typeof recordCashReturn>[5]> = {}, orders: RxCollection<PosOrder> | null = db.pos_orders) =>
+  recordCashReturn(db.register_sessions, db.cash_movements, db.closures, db.register_commands, orders,
+    { ...cash, saleId, paymentId, takenIn, sessionId: b, ...overrides });
 const rows = () => db.cash_movements.find().exec();
 const reconcile = () => reconcileRegisterCommands({
   commands: db.register_commands, sessions: db.register_sessions, movements: db.cash_movements,
@@ -53,6 +57,7 @@ beforeEach(async () => {
   await db.addCollections({
     register_sessions: registerSessionCreator(), cash_movements: { schema: cashMovementSchema },
     closures: { schema: closureSchema }, register_commands: registerCommandCollection(),
+    pos_orders: posOrderCollection(),
   });
   await ensureRegister(db.register_sessions, 'web');
   takenIn = (await open()).id;
@@ -80,6 +85,59 @@ it('A2 freezes the return in the expected cash and movement ids', async () => {
 
 it('M1c ignores another payment of the same amount', async () => {
   expect(await record({ paymentId: 'other' })).toBe('nothing_to_record');
+  expect(await rows()).toEqual([]);
+});
+
+const at = '2026-12-17T10:00:00Z';
+const storeOrder = (saleId: string, id: string) => db.pos_orders.insert({
+  id: 'order', saleId, currency: 'EUR', createdAt: at, updatedAt: at, sessionId: takenIn,
+  lines: [], payments: [{ id, method: 'cash', amountMinor: 400, takenAt: at, sessionId: takenIn }],
+  customer: null, pricesIncludeTax: true, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false },
+  subtotalMinor: 400, discountMinor: 0, taxMinor: 0, totalMinor: 400, commandId: 'order', syncStatus: 'pending',
+});
+
+it.each([['F1', false], ['F2', true]] as const)('%s keeps cash held by a pending order (listed %s)', async (_, listed) => {
+  if (!listed) await db.closures.findOne(takenIn).incrementalPatch({ breakdowns: { held_payments: [] } });
+  await storeOrder(saleId, paymentId);
+  expect(await record()).toBe('sale_finished');
+  expect(await rows()).toEqual([]);
+});
+
+it.each([
+  ['F3', saleId, 'other-payment'], ['F4', 'other-sale', paymentId],
+])('%s records when the order holds a different sale or payment (%s, %s)', async (_, sale, payment) => {
+  await storeOrder(sale, payment);
+  expect(await record()).toMatchObject({ isNew: true, row: { id: first } });
+  expect(await rows()).toMatchObject([{ id: first }]);
+});
+
+it('F5 finds an existing pay-out before checking the finished order', async () => {
+  expect(await record()).toMatchObject({ isNew: true });
+  await storeOrder(saleId, paymentId);
+  expect(await record()).toMatchObject({ isNew: false, row: { id: first } });
+  expect(await rows()).toMatchObject([{ id: first }]);
+});
+
+it('F6 records listed cash while orders load', async () => {
+  expect(await record({}, null)).toMatchObject({ isNew: true, row: { id: first } });
+  expect(await rows()).toMatchObject([{ id: first }]);
+});
+
+it('F7 leaves an empty list unproven while orders load', async () => {
+  await db.closures.findOne(takenIn).incrementalPatch({ breakdowns: { held_payments: [] } });
+  expect(await record({}, null)).toBe('unproven');
+  expect(await rows()).toEqual([]);
+});
+
+it('F8 leaves cash taken after an older closure unproven while orders load', async () => {
+  await db.closures.findOne(takenIn).incrementalPatch({ breakdowns: {}, closed_at: at });
+  expect(await record({ takenAt: '2026-12-17T10:00:01Z' }, null)).toBe('unproven');
+  expect(await rows()).toEqual([]);
+});
+
+it('T6 an empty list rules out even cash taken before close', async () => {
+  await db.closures.findOne(takenIn).incrementalPatch({ breakdowns: { held_payments: [] }, closed_at: at });
+  expect(await record({ takenAt: '2026-12-17T09:59:59Z' })).toBe('nothing_to_record');
   expect(await rows()).toEqual([]);
 });
 

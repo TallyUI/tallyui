@@ -871,12 +871,12 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         }
       },
       sessionsOff: () => !enabled,
-      returnEarlierCash: async (input: { paymentId: string; takenIn: string; takenAt?: string; amountMinor: number; reason: string }) => {
+      returnEarlierCash: async (input: { saleId: string; paymentId: string; takenIn: string; takenAt?: string; amountMinor: number; reason: string }) => {
         try {
           if (!sessions || !movements || !closures || !registerId) return 'unproven' as const;
           const sessionId = await requireOpen();
           if (!sessionId) throw new RegisterSessionRequiredError();
-          const result = await store.recordCashReturn(sessions, movements, closures, commands ?? undefined, {
+          const result = await store.recordCashReturn(sessions, movements, closures, commands ?? undefined, orders, {
             ...input, sessionId, actor: actor.id,
           });
           if (typeof result === 'string') return result;

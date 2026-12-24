@@ -5,7 +5,7 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Payment } from '../order';
-import { addPosOrderCollection, uuidv7, type PosOrder } from '../pos-order';
+import { addPosOrderCollection, finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { ensureRegister } from '../register/register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type CashMovement } from '../register/schemas';
 import { closeSession, openSession, RegisterMovementStrandedError, RegisterSessionClosedError, RegisterSessionRequiredError, startCounting, writeClosure } from '../register/session-store';
@@ -14,7 +14,7 @@ import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import {
   EARLIER_CASH_ALREADY_RETURNED, EARLIER_CASH_NEEDS_RECORD, EARLIER_CASH_NO_SESSION, EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_NOT_SET_UP,
-  EARLIER_CASH_CLOSING, EARLIER_CASH_UNPROVEN, EARLIER_CASH_SETTLE_ONLY,
+  EARLIER_CASH_CLOSING, EARLIER_CASH_UNPROVEN, EARLIER_CASH_SALE_FINISHED, EARLIER_CASH_SETTLE_ONLY,
   EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNKNOWN_SESSION, SALE_SAVING, useSale, VOID_LATER_CASH_FIRST, type EarlierCash,
 } from './use-sale';
 
@@ -28,10 +28,10 @@ const open = async () => (await openSession(db.register_sessions, {
   registerId, storeKey, expectedFloatMinor: 10000, countedFloatMinor: 10000, openedBy: '7', businessDay: { year: 2026, month: 9, day: 16 },
 })).id;
 const movements = async (): Promise<CashMovement[]> => db.cash_movements.find().exec();
-async function close(id: string, liveLegs: Payment[] = [], currency = 'EUR') {
+async function close(id: string, liveLegs: Payment[] = [], currency = 'EUR', orders: PosOrder[] = []) {
   const session = await closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
   return writeClosure({ closures: db.closures, register: db.register_sessions, storeKey, session, counted: 10000, otherTenders: {},
-    movements: await movements(), orders: [], drafts: await db.pos_drafts.find().exec(), liveLegs, currency, softwareVersion: '1.0.0' });
+    movements: await movements(), orders, drafts: await db.pos_drafts.find().exec(), liveLegs, currency, softwareVersion: '1.0.0' });
 }
 const session = (id: string) => ({ id, sessions: db.register_sessions });
 beforeEach(async () => {
@@ -86,6 +86,26 @@ it('A1 records the parked cash in B before voiding', async () => {
   expect(await cancel()).toBe(true);
   expect(await movements()).toMatchObject([{ type: 'paid_out', session_id: b, amountMinor: 400, reason: `Cash given back, sale ${orderId}` }]);
   expect(sale().order.payments).toMatchObject([{ id, status: 'voided' }]);
+});
+
+it('F9 cancelling twice on a parked copy keeps the cash held by its finished order', async () => {
+  const { sale, line, pay, rerender, resume } = mount({ id: a, earlierCash: actions });
+  await line();
+  const id = (await pay())!;
+  const order = { ...finalizeOrder(sale().order, { registerId, capabilities: { orderCreate: 12 } }), sessionId: a };
+  expect(order.payments).toMatchObject([{ id, sessionId: a }]);
+  await act(() => db.pos_orders.insert(order));
+  expect(await act(() => sale().park())).toBeNull();
+  const first = await act(() => close(a, [], 'EUR', [order]));
+  expect(first.breakdowns.held_payments).toEqual([]);
+  rerender({ id: await act(open), earlierCash: actions });
+  await resume(order.saleId!);
+  for (let press = 0; press < 2; press++) {
+    expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+    expect(sale().error).toBe(EARLIER_CASH_SALE_FINISHED);
+    expect(sale().order.payments).toMatchObject([{ id, status: 'captured' }]);
+    expect(await movements()).toEqual([]);
+  }
 });
 
 it('M1a a tender pinned to A takes cash after its close and voids in B without a paid-out', async () => {
@@ -209,7 +229,11 @@ it.each([
   expect(sale().voidRefusal(id)).toBe('earlier_session');
 });
 
-it.each(['unknown_session', 'closing', 'unconfigured'] as const)('S2 a settle-only sale directs the cashier to park for %s', async outcome => {
+it.each([
+  ['S2', 'unknown_session', EARLIER_CASH_SETTLE_ONLY], ['S2', 'closing', EARLIER_CASH_SETTLE_ONLY],
+  ['S2', 'unconfigured', EARLIER_CASH_SETTLE_ONLY], ['F10', 'sale_finished', EARLIER_CASH_SALE_FINISHED],
+  ['T8', 'unproven', EARLIER_CASH_UNPROVEN],
+] as const)('%s a settle-only sale gives the right message for %s', async (_, outcome, sentence) => {
   const old = { ...settings, pricesIncludeTax: true, taxRatesPpm: { default: 190000 } };
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(old)) });
   builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
@@ -224,7 +248,7 @@ it.each(['unknown_session', 'closing', 'unconfigured'] as const)('S2 a settle-on
   await resume(order.id);
   expect(sale().settleOnly).toBe(true);
   expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
-  expect(sale().error).toBe(EARLIER_CASH_SETTLE_ONLY);
+  expect(sale().error).toBe(sentence);
   expect(sale().order.payments[0]).toMatchObject({ id, status: 'captured' });
 });
 
@@ -272,7 +296,7 @@ async function interrupted(closeB = false) {
   const { id, b, orderId, sale, unmount } = await parked();
   expect(await act(() => sale().park())).toBeNull();
   await act(async () => {
-    expect(await actions.returnEarlierCash({ paymentId: id, takenIn: a, amountMinor: 400, reason: 'Cash given back, sale ' + orderId })).toBe('recorded');
+    expect(await actions.returnEarlierCash({ saleId: orderId, paymentId: id, takenIn: a, amountMinor: 400, reason: 'Cash given back, sale ' + orderId })).toBe('recorded');
   });
   unmount();
   if (closeB) await act(() => close(b));
