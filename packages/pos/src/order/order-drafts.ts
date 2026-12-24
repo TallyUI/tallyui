@@ -103,6 +103,18 @@ export async function demoteLiveDraft(drafts: RxCollection, id: string, at: stri
   });
 }
 
+export async function markDraftTaken(drafts: RxCollection, orderId: string, paymentId: string): Promise<void> {
+  const doc = await drafts.findOne(orderId).exec();
+  await doc?.incrementalModify((current: { data: string }) => {
+    try {
+      const saved = savedDraft(current.data), leg = saved.payments?.find(p => p.id === paymentId);
+      if (!leg || leg.locked || leg.captureMode !== 'server' || leg.status !== 'pending' || leg.providerTaken) return current;
+      leg.providerTaken = true;
+      return { ...current, data: JSON.stringify(saved) };
+    } catch { return current; }
+  });
+}
+
 function unfinishedRecord(data: unknown): UnfinishedRecord | undefined {
   try {
     const { unfinished } = savedDraft(data) as { unfinished?: UnfinishedRecord };

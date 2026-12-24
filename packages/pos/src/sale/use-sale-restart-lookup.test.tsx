@@ -266,15 +266,18 @@ it('R21: ignores the reply after park and starts a fresh lookup at the next resu
   const original = leg();
   await act(async () => { expect(await result.current.park()).toBeNull(); });
   finish(); expect(await reply()).toMatchObject({ outcome: 'refused', failureReason: 'not_held' });
-  const saved = JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data);
-  expect(saved.payments).toEqual([original]); expect(facts()).toEqual([]);
+  await waitFor(async () => {
+    const saved = JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data);
+    expect(saved.payments).toEqual([{ ...original, providerTaken: true }]);
+  });
+  expect(facts()).toEqual([]);
   settle.mockRejectedValueOnce(unknown(false));
   await act(async () => { expect(await result.current.resume(orderId)).toBeNull(); });
   expect(settle.mock.calls.map(([input]) => input.legId)).toEqual([original.id, original.id]);
 });
 
 it('R22: ignores the old answer after parking and opening another sale with the same leg id', async () => {
-  const finish = delayReply(), { id, result, leg, reply } = await restored();
+  const finish = delayReply(), { id, orderId, result, leg, reply } = await restored();
   const other = await seed([pending(id)], 1000);
   await act(async () => { expect(await result.current.park()).toBeNull(); });
   settle.mockRejectedValueOnce(unknown(false));
@@ -282,6 +285,46 @@ it('R22: ignores the old answer after parking and opening another sale with the 
   const original = leg(); finish();
   expect(await reply()).toMatchObject({ outcome: 'refused', failureReason: 'not_held' });
   expect(leg()).toEqual(original); expect(leg().paymentIntentId).toBeUndefined(); expect(facts()).toEqual([]);
+  await waitFor(async () => expect(JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data).payments[0]).toMatchObject({ id, providerTaken: true }));
+});
+
+it.each(['captured', 'authorized', 'error'] as const)('W5: a late restart %s stays with the parked sale', async outcome => {
+  let finish!: () => void;
+  settle.mockReturnValueOnce(new Promise((resolve, reject) => {
+    finish = () => outcome === 'error' ? reject(new PaymentStateUnknownError(undefined, false, false, true)) : resolve(answer(outcome));
+  }));
+  const { id, orderId, result, leg, reply } = await restored();
+  expect(result.current.restartLegs.unknown).toEqual([id]);
+  await act(async () => { expect(await result.current.park()).toBeNull(); });
+  finish(); expect(await reply()).toMatchObject({ outcome: 'refused', failureReason: 'not_held' });
+  await waitFor(async () => expect(JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data).payments[0]).toMatchObject({ id, providerTaken: true }));
+  settle.mockRejectedValueOnce(unknown(false));
+  await act(async () => { expect(await result.current.resume(orderId)).toBeNull(); });
+  expect(leg()).toMatchObject({ id, status: 'pending', providerTaken: true });
+});
+
+it.each(['captured', 'authorized'] as const)('G1: a restart %s while parking marks the pending leg', async outcome => {
+  let finish!: (value: CollectResult) => void;
+  settle.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { id, orderId, result, leg, reply } = await restored();
+  await act(async () => {
+    const parking = result.current.park();
+    finish(answer(outcome));
+    expect(await reply()).toMatchObject({ outcome: 'held', failureReason: 'saving' });
+    await parking;
+  });
+  const held = result.current.order.id === orderId ? leg() : JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data).payments[0];
+  expect(held).toMatchObject({ id, status: 'pending', providerTaken: true });
+});
+
+it('F3: a restart capture without providerRefs records the leg without an intent', async () => {
+  const { providerRefs: _, ...capture } = answer();
+  settle.mockResolvedValueOnce(capture as CollectResult);
+  const { leg, reply } = await restored();
+  expect(await reply()).toMatchObject({ outcome: 'captured' });
+  expect(leg().status).toBe('captured');
+  expect(leg().paymentIntentId).toBeUndefined();
+  expect(leg().providerTaken).toBeUndefined();
 });
 
 it('R23: a failed amount fact leaves the pending card and its amount intact but retains the intent', async () => {

@@ -148,6 +148,8 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
     }
     return applyCollectResult(result, collect, sale, method, legId, legAmount);
   } catch (error) {
+    if (method.capture.mode === 'server' && result.legId && (result.collect?.outcome === 'captured' || result.collect?.outcome === 'authorized'))
+      try { sale.noteTenderTaken?.(result.legId); } catch { /* keep the write error */ }
     return { ...result, failureReason: error instanceof Error ? error.message : String(error) };
   }
 }
@@ -169,7 +171,7 @@ function applyCollectResult(result: TerminalLegResult, collect: CollectResult, s
     result.outcome = 'unrecorded';
     if (typeof collect.amountMinor === 'number' && collect.amountMinor !== legAmount) {
       const recorded = sale.markPartialTender(legId, { chargedMinor: collect.amountMinor, status: collect.outcome, providerRefs: collect.providerRefs,
-        ...(typeof collect.providerRefs.reference === 'string' ? { reference: collect.providerRefs.reference } : {}) });
+        ...(typeof collect.providerRefs?.reference === 'string' ? { reference: collect.providerRefs.reference } : {}) });
       if (!recorded && taken) try { sale.noteTenderTaken?.(legId); } catch { /* keep the driver's answer */ }
       return { ...result, failureReason: !recorded ? 'partial_unrecorded' : collect.amountMinor < legAmount ? 'under_charge' : 'over_charge' };
     }
@@ -210,6 +212,8 @@ export async function settleTerminalLeg(input: SettleTerminalLegInput): Promise<
     }
     return applyCollectResult(result, collect, sale, method, legId, legAmount);
   } catch (error) {
+    if (method.capture.mode === 'server' && result.legId && (result.collect?.outcome === 'captured' || result.collect?.outcome === 'authorized'))
+      try { sale.noteTenderTaken?.(result.legId); } catch { /* keep the write error */ }
     const state = unknownState(error);
     if (state?.providerTaken && leg.captureMode === 'server') try { sale.noteTenderTaken?.(legId); } catch { /* keep the driver's answer */ }
     if (state?.paymentIntentId && state.paymentIntentId !== leg.paymentIntentId && leg.captureMode === 'server') {

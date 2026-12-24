@@ -264,6 +264,7 @@ export interface OrderBuilder {
   setPaymentIntent(paymentId: string, paymentIntentId: string): boolean;
   /** Bar a pending server leg (or a reopened captured one with an intent) from being recorded captured after an uncertain or confirmed cancel; permanent for a live leg, lifted only by liftPaymentCaptureBar (#1905). */
   barPaymentCapture(paymentId: string): boolean;
+  /** Mark an unlocked pending server leg when the provider reports money the till did not record. */
   noteProviderTaken(paymentId: string): boolean;
   /** #1905: lift the bar from a reopened, captured server leg with an intent once its provider says the hold is already taken. False (nothing changes) for any other leg; a live leg's bar stays permanent. */
   liftPaymentCaptureBar(paymentId: string): boolean;

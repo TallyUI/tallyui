@@ -314,6 +314,34 @@ describe('server leg id and intent (desk ruling A)', () => {
     }
   });
 
+  it.each([true, false])('F1: a partial capture without providerRefs, recorded: %s', async recorded => {
+    const { result } = liveSale(), sale = { ...result.current };
+    act(() => { sale.addTender({ method: 'external', captureMode: 'server', status: 'pending', amountMinor: 1000 }); });
+    if (!recorded) sale.markPartialTender = () => false;
+    const settle = async () => ({ outcome: 'captured', amountMinor: 600, receipt: {}, transport: 'bluetooth' } as CollectResult);
+    const driver = { ...stub(settle), settle };
+    const reply = await act(() => settleTerminalLeg({ ...input, driver, method: serverMethod, sale, leg: result.current.order.payments[0] }));
+    expect(reply).toMatchObject({ outcome: 'unrecorded', failureReason: recorded ? 'under_charge' : 'partial_unrecorded' });
+    const leg = result.current.order.payments[0];
+    if (recorded) {
+      expect(leg.partial).toMatchObject({ status: 'captured', chargedMinor: 600 });
+      expect(leg.providerTaken).toBeUndefined();
+    } else expect(leg.providerTaken).toBe(true);
+  });
+
+  it.each(['setTenderStatus', 'markPartialTender', 'setTenderIntent'] as const)('F2: %s throws after money was taken', async write => {
+    for (const action of ['collect', 'settle']) {
+      const { result } = liveSale(), sale = { ...result.current };
+      sale[write] = () => { throw new Error('write failed'); };
+      const settle = async () => ({ ...withIntent, amountMinor: write === 'markPartialTender' ? 600 : 1000 });
+      const request = { ...input, driver: { ...stub(settle), settle }, method: serverMethod, sale };
+      if (action === 'settle') act(() => { sale.addTender({ method: 'external', captureMode: 'server', status: 'pending', amountMinor: 1000 }); });
+      const reply = await act(() => action === 'collect' ? collectTerminalLeg(request) : settleTerminalLeg({ ...request, leg: result.current.order.payments[0] }));
+      expect(reply).toMatchObject({ outcome: action === 'settle' ? 'held' : write === 'setTenderIntent' ? 'failed' : 'unrecorded', failureReason: 'write failed' });
+      expect(result.current.order.payments[0]).toMatchObject({ status: 'pending', providerTaken: true });
+    }
+  });
+
   it.each(['declined', 'cancelled', 'error'] as const)('T10: %s never marks the server leg', async outcome => {
     const { result, start } = liveSale();
     const collection = start(stub(async () => {

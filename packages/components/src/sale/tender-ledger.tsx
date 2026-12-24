@@ -132,6 +132,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   };
 
   const voidHeld = async (leg: Payment) => {
+    const orderId = order.id;
     setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
     const driver = heldDriver(leg)?.driver;
     if (leg.paymentIntentId) {
@@ -147,12 +148,14 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         const result = await driver.void({ legId: leg.id, providerRefs: { paymentIntentId: leg.paymentIntentId }, amountMinor: leg.amountMinor, currency: order.currency });
         if (result?.ok !== true) {
           const reason = result?.ok === false && typeof result.reason === 'string' ? result.reason : 'void_failed';
+          if (reason === 'already_captured' || reason === 'payment_recorded') sale.noteTenderTaken(leg.id, orderId);
           setHeldErrors((errors) => ({ ...errors, [leg.id]: reason }));
           return;
         }
       } catch (error) {
         // #1889: only a confirmed cancel releases the leg; a refused or failed one keeps it held (ruling B H2: the cashier voids after the provider check)
         const reason = error instanceof Error && error.message ? error.message : 'void_failed';
+        if (reason === 'already_captured' || reason === 'payment_recorded') sale.noteTenderTaken(leg.id, orderId);
         setHeldErrors((errors) => ({ ...errors, [leg.id]: reason }));
         return;
       } finally {
@@ -242,8 +245,9 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       const checked = checks[leg.id];
       const sentence = finished || taking || kind || restartUnknown || restartRecheck || partial || heldTillLeg(order, leg) || leg.captureMode !== 'server' ? null
         : status === 'authorized' ? 'pos_checkout.release_authorized'
+        : held && leg.providerTaken && heldErrors[leg.id] !== 'already_captured' && heldErrors[leg.id] !== 'payment_recorded'
+          ? typeof provider?.driver.void === 'function' || !leg.paymentIntentId || releasable(leg) ? 'pos_checkout.release_taken_check' : 'pos_checkout.release_taken'
         : !held || !leg.paymentIntentId || !drivers || typeof provider?.driver.void === 'function' || releasable(leg) ? null
-        : leg.providerTaken ? 'pos_checkout.release_taken'
         : provider === null && drivers.list().length > 0 ? 'pos_checkout.release_unknown_method'
         : typeof provider?.driver.settle !== 'function' ? 'pos_checkout.release_no_driver'
         : checked ? 'pos_checkout.release_checked' : 'pos_checkout.release_check_first';

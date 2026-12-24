@@ -137,6 +137,25 @@ it.each(['moving', 'saving'])('T15: the sale remembers money taken while %s', as
   expect(result.current.error).toBe(error);
 });
 
+it.each([true, false])('W16 G2: a late capture cannot mark a finished sale, barred: %s', async barred => {
+  const leg = card({ amountMinor: 1000, captureBarred: barred ? true : undefined }), { result } = await resume(cart([leg]));
+  let finishCheck!: () => void;
+  settle.mockReturnValueOnce(new Promise(resolve => {
+    finishCheck = () => resolve({ outcome: 'captured', amountMinor: 1000, providerRefs: {}, receipt: {}, transport: 'network' });
+  }));
+  const pending = result.current.settleTerminalLeg({ legId: leg.id, driver, method, transport: 'network' });
+  act(() => { expect(result.current.voidTender(leg.id)).toBe(true); });
+  await finish(result);
+  expect(result.current.stage.kind).toBe('receipt');
+  const before = result.current.order, error = result.current.error;
+  await act(async () => { finishCheck(); await pending; });
+  expect(result.current.error).toBe(error);
+  expect(result.current.noteTenderTaken(leg.id, before.id)).toBe(false);
+  expect(result.current.noteTenderTaken(leg.id)).toBe(false);
+  expect(result.current.order).toBe(before);
+  expect(result.current.order.payments[0].providerTaken).toBeUndefined();
+});
+
 it('K1 K3 T15: the mark survives parking without changing totals, order, receipt or payload', async () => {
   const leg = card({ amountMinor: 1000 }), order = cart([leg]), { result } = await resume(order);
   const ids = [uuidv7(), uuidv7(), uuidv7()];

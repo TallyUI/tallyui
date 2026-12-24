@@ -1,10 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { createPaymentDriverRegistry, createServerTerminalDriver, createSimulatedDriver, orderDraftSchema, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER, type CollectResult, type Payment, type PaymentDriver } from '@tallyui/pos';
+import { createPaymentDriverRegistry, createServerTerminalDriver, createSimulatedDriver, orderDraftSchema, PAYMENT_NOT_RELEASABLE, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER, type CollectResult, type Payment, type PaymentDriver } from '@tallyui/pos';
 import { Cart } from '../sale/cart';
 import { claimTake, releaseTake } from '../sale/take-in-flight';
 import { Tender } from '../sale/tender';
@@ -14,7 +14,8 @@ import { blue, SaleHarness, sale, traits } from './sale-harness';
 const method: PaymentMethodDescriptor = { ...paymentMethodOf('external'), id: 'card', capture: { mode: 'server', provider: SIMULATED_PROVIDER, hardware: null } };
 const checkFirst = "This till can't cancel this card payment. Check it before you do anything else.";
 const taken = "The card provider says this payment went through, so it can't be released on this till. Park the sale and sort the payment out with the card provider first.";
-const missing = "This payment method isn't set up on this till right now, so the till can't check or cancel this payment. Turn the method on again, or park the sale.";
+const takenCheck = "The card provider says this payment went through. Look it up with the card provider before you cancel it here or take any money again.";
+const missing = "This payment method isn't set up on this till the way it was for this payment, so the till can't check or cancel it. Set the method up again, or park the sale.";
 const noDriver = "This till can't check or cancel this card payment. Look it up with the card provider before you take any money again.";
 const checked = "This till checked this card payment and got no final answer, and it can't cancel it. Look it up with the card provider before you take any money again.";
 const answer = (outcome: CollectResult['outcome']): CollectResult => ({ outcome, amountMinor: 400, providerRefs: {}, receipt: {}, transport: 'bluetooth' });
@@ -53,7 +54,7 @@ function show(mode: 'missing' | 'empty' | 'neither' | 'settle' | 'void' = 'empty
     expect(query('uncheckable')).toBeNull();
     expect(query('release-needs-manager')).toBeNull();
   };
-  return { id, get, query, settle, unchanged, add, props, change: (patch: Partial<typeof sale>, host?: string) => view.rerender(tree(patch, host)) };
+  return { id, get, query, settle, unchanged, add, props, driver, change: (patch: Partial<typeof sale>, host?: string) => view.rerender(tree(patch, host)) };
 }
 
 it('A1 receipt has no buttons or new warning', () => {
@@ -269,16 +270,94 @@ it.each(['pending', 'authorized'] as const)('L9 L12 missing method still offers 
   expect(get('manager-release')).toBeTruthy();
 });
 
-it('L13 a driver with void keeps the same warning and buttons', () => {
-  const { id, unchanged, get } = show('void');
-  const row = () => screen.getByTestId('tender-leg-' + id).innerHTML;
-  const before = row();
+it('L13 S1 a driver with void keeps both buttons under the provider warning', () => {
+  const { id, get, query } = show('void');
   act(() => { expect(sale.noteTenderTaken(id)).toBe(true); });
   expect(sale.order.payments[0].providerTaken).toBe(true);
-  expect(row()).toBe(before);
-  unchanged();
+  expect(get('uncheckable').textContent).toBe(takenCheck);
+  expect(query('manager-release')).toBeNull();
+  expect(query('unknown')).toBeNull();
   expect(get('check')).toBeTruthy();
   expect(get('held-void')).toBeTruthy();
+});
+
+it('S2 a marked payment without a reference still has plain Cancel payment', async () => {
+  const { id, get, query } = show('missing', 'pending', false);
+  act(() => { expect(sale.noteTenderTaken(id)).toBe(true); });
+  expect(get('uncheckable').textContent).toBe(takenCheck);
+  expect(query('manager-release')).toBeNull();
+  await press(get('held-void'));
+  expect(sale.order.payments[0].status).toBe('voided');
+});
+
+it('S3 unknown_payment keeps the original Release payment below the warning', async () => {
+  const { id, get, query } = show('void');
+  act(() => { expect(sale.noteTenderTaken(id)).toBe(true); });
+  await press(get('held-void'));
+  expect(get('uncheckable').textContent).toBe(takenCheck);
+  expect(get('release')).toBeTruthy();
+  expect(query('manager-release')).toBeNull();
+});
+
+it.each(['settle', 'empty', 'missing'] as const)('S5 marked payment with a reference and %s driver', mode => {
+  const { id, get, query } = show(mode);
+  act(() => { expect(sale.noteTenderTaken(id)).toBe(true); });
+  expect(get('uncheckable').textContent).toBe(taken);
+  expect(query('manager-release')).toBeNull();
+});
+
+it('S6 the provider warning takes precedence over a missing method', () => {
+  const { id, props, change, get, query } = show('settle');
+  props.methods = []; change({});
+  expect(get('uncheckable').textContent).toBe(missing);
+  act(() => { expect(sale.noteTenderTaken(id)).toBe(true); });
+  expect(get('uncheckable').textContent).toBe(taken);
+  expect(query('manager-release')).toBeNull();
+});
+
+it.each([
+  ['already_captured', false], ['payment_recorded', false], ['already_captured', true], ['payment_recorded', true],
+] as const)('V1 S4 void reports %s (throws: %s), then the driver is removed', async (reason, throws) => {
+  const { id, driver, props, change, get, query } = show('void');
+  driver.void = async () => { if (throws) throw new Error(reason); return { ok: false, reason }; };
+  await press(get('held-void'));
+  expect(sale.order.payments[0].providerTaken).toBe(true);
+  expect(get('held-error').textContent).toBe("This card payment was already taken, so it can't be cancelled here. Ask a manager.");
+  expect(get('unknown').textContent).toBe(SERVER_LEG_UNKNOWN);
+  expect(query('uncheckable')).toBeNull();
+  expect(query('manager-release')).toBeNull();
+  change({}, 'off');
+  props.drivers = createPaymentDriverRegistry(); change({});
+  expect(get('uncheckable').textContent).toBe(taken);
+  expect(query('manager-release')).toBeNull();
+  expect(sale.releaseUncheckableLeg(id, { approvedBy: '7', check: 'not_possible', reason: 'No charge' })).toBe(PAYMENT_NOT_RELEASABLE);
+});
+
+it.each(['unknown_payment', 'declined', 'void_failed', 'ok'])('V2 void %s leaves no mark', async reason => {
+  const { driver, get } = show('void');
+  driver.void = async () => reason === 'ok' ? { ok: true } : { ok: false, reason };
+  await press(get('held-void'));
+  expect(sale.order.payments[0].status).toBe(reason === 'ok' ? 'voided' : 'pending');
+  expect(sale.order.payments[0].providerTaken).toBeUndefined();
+});
+
+it.each([false, true])('V3 void answers after park (throws: %s)', async throws => {
+  const db = await createRxDatabase({ name: 'ledger' + Math.random().toString(36).slice(2), storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+  try {
+    await db.addCollections({ drafts: { schema: orderDraftSchema } });
+    const { id, driver, get } = show('void', 'pending', true, true, db.drafts);
+    const orderId = sale.order.id;
+    let finish!: () => void;
+    driver.void = () => new Promise((resolve, reject) => {
+      finish = () => throws ? reject(new Error('payment_recorded')) : resolve({ ok: false, reason: 'already_captured' });
+    });
+    await press(get('held-void'));
+    act(() => sale.cancelTender());
+    await act(async () => { expect(await sale.park()).toBeNull(); });
+    await act(async () => finish());
+    await waitFor(async () => expect(JSON.parse((await db.drafts.findOne(orderId).exec()).toJSON().data).payments[0])
+      .toMatchObject({ id, status: 'pending', providerTaken: true }));
+  } finally { cleanup(); await db.remove(); }
 });
 
 it.each(['captured', 'declined', 'cancelled'] as const)('A13 %s ends the hold', async (outcome) => {

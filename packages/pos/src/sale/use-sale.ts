@@ -11,7 +11,7 @@ import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
-import { demoteLiveDraft, discardedRecord, draftKeeps, liveRecord, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, draftKeeps, liveRecord, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -38,7 +38,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { mountedSales, paymentMadeFrom } from './mounted-sales';
+import { lateTaken, mountedSales, paymentMadeFrom } from './mounted-sales';
 import { heldByStoredOrder, ownDraftPayments, paymentsToGiveBack } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -782,6 +782,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const next = restored ?? createOrderBuilder({ currency: settings.currency, taxContext: tax.taxContext });
     if (customer !== null) next.setCustomer(customer);
     if (!restored && kept) next.setAddresses(kept.addresses, kept.addressSource);
+    if (restored) for (const leg of restored.getSnapshot().payments) {
+      if (leg.status === 'pending' && lateTaken.has(JSON.stringify([restored.getSnapshot().id, leg.id]))) restored.noteProviderTaken(leg.id);
+    }
     builderNow.current = next;
     resets.current++;
     taxNow.current = tax;
@@ -1963,8 +1966,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return Promise.resolve({ legId: null, amountMinor: null, outcome: 'refused', failureReason: null, collect: null, chargedMinor: null });
       }
       collecting.current++;
-      return collectTerminalLegOf({ ...input, sale: { ...result, beforeCollect, collectRefusal: collectRefusal() }, currency: builderNow.current.getSnapshot().currency })
-        .finally(() => { collecting.current--; });
+      const { id: orderId, currency } = builderNow.current.getSnapshot();
+      return collectTerminalLegOf({ ...input, sale: { ...result, beforeCollect, collectRefusal: collectRefusal(),
+        noteTenderTaken: id => result.noteTenderTaken(id, orderId) }, currency }).then(reply => {
+          const { legId, outcome } = reply;
+          if (unmounted.current && input.method.capture.mode === 'server' && legId && (outcome === 'captured' || outcome === 'authorized' || (outcome === 'unrecorded' && result.tenderPartial(legId)))) result.noteTenderTaken(legId, orderId);
+          return reply;
+        }).finally(() => { collecting.current--; });
     },
     /** Check payment and restore lookup read the held leg with the driver and apply the answer only while that restored leg is still held. */
     async settleTerminalLeg(input: Omit<SettleTerminalLegInput, 'sale' | 'currency' | 'leg'> & { legId: string }): Promise<TerminalLegResult> {
@@ -1983,7 +1991,19 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       let collect, failure: unknown;
       settling.current.set(legId, (settling.current.get(legId) ?? 0) + 1);
       try {
-        if (!unknown && !legs.recheck.includes(legId)) return await settleTerminalLegOf({ ...rest, leg, sale: result, currency });
+        if (!unknown && !legs.recheck.includes(legId)) {
+          // A different sale can have a leg of the same id.
+          const here = () => builderNow.current.getSnapshot().id === orderId && stageNow.current.kind !== 'receipt';
+          const reply = await settleTerminalLegOf({ ...rest, leg, currency, sale: { ...result,
+            setTenderIntent: (id, intent) => here() && result.setTenderIntent(id, intent),
+            setTenderStatus: (id, status) => here() && result.setTenderStatus(id, status),
+            markPartialTender: (id, partial) => here() && result.markPartialTender(id, partial),
+            barTenderCapture: id => here() && result.barTenderCapture(id), voidTender: id => here() && result.voidTender(id),
+            noteTenderTaken: id => result.noteTenderTaken(id, orderId),
+          } });
+          if (unmounted.current && (reply.outcome === 'captured' || reply.outcome === 'authorized' || (reply.outcome === 'unrecorded' && result.tenderPartial(legId)))) result.noteTenderTaken(legId, orderId);
+          return reply;
+        }
         if (typeof driver.settle !== 'function') return { ...base, failureReason: 'settle_unsupported' };
         try {
           collect = await driver.settle({ legId, providerRefs: { paymentIntentId: leg.paymentIntentId }, amountMinor, currency, transport });
@@ -1998,10 +2018,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         else settling.current.delete(legId);
       }
       const current = builderNow.current.getSnapshot();
-      if (current.id !== orderId || !restartLegsOf(current.payments, restart.current, canLookUp)[unknown ? 'unknown' : 'recheck'].includes(legId)) return { ...base, outcome: 'refused', failureReason: 'not_held' };
+      const taking = collect?.outcome === 'captured' || collect?.outcome === 'authorized';
+      if (current.id !== orderId || !restartLegsOf(current.payments, restart.current, canLookUp)[unknown ? 'unknown' : 'recheck'].includes(legId)) {
+        if (taking || (failure instanceof PaymentStateUnknownError && failure.providerTaken)) result.noteTenderTaken(legId, orderId);
+        return { ...base, outcome: 'refused', failureReason: 'not_held' };
+      }
       if (unknown && failure instanceof PaymentStateUnknownError && failure.providerTaken) result.noteTenderTaken(legId);
       if (moving.current > 0) {
-        if (unknown && (collect?.outcome === 'captured' || collect?.outcome === 'authorized')) result.noteTenderTaken(legId);
+        if (unknown && taking) result.noteTenderTaken(legId);
         setError(SALE_SAVING); return { ...base, collect: collect ?? null, failureReason: 'saving' };
       }
       const held = current.payments.find(payment => payment.id === legId)!;
@@ -2019,8 +2043,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         return { ...base, failureReason: PAYMENT_STATE_UNKNOWN };
       }
-      const taking = collect.outcome === 'captured' || collect.outcome === 'authorized', intent = collect.providerRefs.paymentIntentId;
-      if ((unknown || taking) && !held.paymentIntentId && typeof intent === 'string' && intent) builderNow.current.setPaymentIntent(legId, intent);
+      const intent = collect.providerRefs?.paymentIntentId;
+      if ((unknown || taking) && !held.paymentIntentId && typeof intent === 'string' && intent) try { builderNow.current.setPaymentIntent(legId, intent); }
+      catch (error) { if (taking) result.noteTenderTaken(legId); throw error; }
       if (taking) {
         const server = opts.restartLookup ? collect.amountMinor : undefined;
         if (typeof server === 'number' && (!Number.isSafeInteger(server) || server <= 0)) {
@@ -2040,15 +2065,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
             if (unknown) result.noteTenderTaken(legId);
             setError(RESTART_AMOUNT_NOT_RECORDED); return { ...base, collect, outcome: 'unrecorded', failureReason: 'fact_unrecorded' };
           }
-          builderNow.current.setServerPaymentAmount(legId, server);
+          try { builderNow.current.setServerPaymentAmount(legId, server); } catch (error) { result.noteTenderTaken(legId); throw error; }
           if (!tillAmountOf.current.has(legId)) tillAmountOf.current.set(legId, leg.amountMinor);
         }
         if (unknown) {
-          builderNow.current.setPaymentStatus(legId, 'captured', new Date().toISOString(), legSessionId());
+          try { builderNow.current.setPaymentStatus(legId, 'captured', new Date().toISOString(), legSessionId()); } catch (error) { result.noteTenderTaken(legId); throw error; }
           clearStaleError();
         } else restart.current = { ...restart.current, recheck: restart.current.recheck.filter(id => id !== legId) };
         bumpRestart(count => count + 1);
-        if (opts.drafts && opts.autosave !== false && stageNow.current.kind !== 'receipt') void queueLiveDraft(opts.drafts);
+        if (unmounted.current) result.noteTenderTaken(legId, orderId);
+        else if (opts.drafts && opts.autosave !== false && stageNow.current.kind !== 'receipt') void queueLiveDraft(opts.drafts);
         return { ...base, outcome: 'captured', collect };
       }
       if (collect.outcome === 'declined' || collect.outcome === 'cancelled') {
@@ -2095,8 +2121,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return false;
       return builderNow.current.barPaymentCapture(paymentId);
     },
-    noteTenderTaken(paymentId: string): boolean {
-      return stageNow.current.kind !== 'receipt' && builderNow.current.noteProviderTaken(paymentId);
+    noteTenderTaken(paymentId: string, orderId = builderNow.current.getSnapshot().id): boolean {
+      const here = builderNow.current.getSnapshot().id === orderId, drafts = opts.drafts;
+      if (here && stageNow.current.kind === 'receipt') return false;
+      if (here && !unmounted.current) return builderNow.current.noteProviderTaken(paymentId);
+      lateTaken.add(JSON.stringify([orderId, paymentId]));
+      if (drafts) void queueAutosave(orderId, legSessionId(), () => markDraftTaken(drafts, orderId, paymentId));
+      if (here && !result.tenderPartial(paymentId)) builderNow.current.noteProviderTaken(paymentId);
+      return true;
     },
     /** ADR-094 item 8: the read-only parts used to check a void. */
     cashRoundingParts() {
@@ -2133,9 +2165,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (moving.current > 0 || busy()) return SALE_SAVING;
       if (stageNow.current.kind === 'receipt') return SALE_FINISHED;
       const builder = builderNow.current, snapshot = builder.getSnapshot(), leg = snapshot.payments.find(p => p.id === paymentId);
+      const kept = leg?.status === 'pending' && lateTaken.has(JSON.stringify([snapshot.id, paymentId]));
+      if (kept) builder.noteProviderTaken(paymentId);
       if (!leg || (leg.status !== 'pending' && leg.status !== 'authorized') || leg.captureMode !== 'server'
         || (leg.status === 'pending' && !leg.paymentIntentId?.trim()) || leg.locked || leg.reopened || countedLeg(leg)
-        || leg.providerTaken || hasUnresolvedPartial(leg) || releaseKindOf(paymentId) !== undefined
+        || leg.providerTaken || kept || hasUnresolvedPartial(leg) || releaseKindOf(paymentId) !== undefined
         || collecting.current > 0 || settling.current.has(paymentId)) return PAYMENT_NOT_RELEASABLE;
       const reason = input.reason.trim().slice(0, 500).replace(/[\uD800-\uDBFF]$/, '');
       if (!reason) return RELEASE_NEEDS_REASON;
@@ -2611,7 +2645,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const liveSnapshot = live.getSnapshot();
         if (stageNow.current.kind !== 'cart' || liveSnapshot.lineItems.length || liveSnapshot.fees?.length || liveSnapshot.shipping?.length) return 'Park or clear the current sale first';
         if (holdsTakenPayment()) return SALE_PARTLY_PAID;
-        const doc = await opts.drafts.findOne(draftId).exec();
+        let doc = await opts.drafts.findOne(draftId).exec();
         if (!doc) return 'That parked sale is no longer there';
         if (discardedRecord(doc.toJSON().data)) return PARKED_SALE_DISCARDED;
         const data = doc.toJSON().data;
@@ -2724,6 +2758,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         const heldSnapshot = builder.getSnapshot();
         const heldResets = resets.current;
+        // A late patch can win the race with removal. Accept only the marks we restored.
+        if (heldSnapshot.payments.some(p => p.providerTaken)) {
+          const latest = doc.getLatest(), payments = saved.payments.map(p => heldSnapshot.payments.some(leg => leg.id === p.id && leg.providerTaken) ? { ...p, providerTaken: true } : p);
+          if (latest.toJSON().data === JSON.stringify({ ...saved, payments })) doc = latest;
+        }
         const stored = doc.toJSON();
         // #2496: park changes made during removal if the held sale cannot stay live.
         try { await doc.remove(); }
