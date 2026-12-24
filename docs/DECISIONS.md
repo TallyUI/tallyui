@@ -1490,7 +1490,8 @@ interface OrderCreatePayload {
       `rejected` answer settles it; a `rejected` one only with the mark of
       the amendment below. A repeated `needs_admin` refreshes the
       marker's message, reason and `at`. A later `in_progress`, transport failure,
-      `refused` or `unauthorized` answer leaves the marker in place, and a
+      `refused` or `unauthorized` answer leaves the marker in place (a resend
+      turns the reason `session_closed` into `resent`, amendment below), and a
       new envelope for the same refund is refused.
 
     Whether the reason guarantees that no money moved:
@@ -1532,6 +1533,7 @@ interface OrderCreatePayload {
         - An older till still drops the record on any `rejected` answer. This version can't bring back a record that was dropped before.
         - A manager who releases a refund that the provider did pay, or that is later finished in the store admin, makes a second payout possible. The dialog and the audit record are the only guard.
         - A refund the provider paid but the store refuses to record can't be settled as paid on the till (#3172). It holds its order there, and it is in no figure of the till.
+        - The new `clientRefundId` after a release gives up one check. A store that refuses an id it has already applied (ADR-080 amendment 3) would catch a refund that was released by mistake if the id stayed the same. With a new id only its checks of quantity and amount are left, and a partial refund can pass those.
         - The hold is per till. Another till can start a refund of the same order.
   - The fingerprint is sha256 of canonical JSON of
     `{ type, version, payload }`, excluding `attempt`, `deviceId` and the
@@ -5921,7 +5923,8 @@ interface OrderCreatePayload {
       Since #3250 this holds for all refunds of one order, on every store.
     - A `rejected` record replays its rejection for the same envelope id. An `unsent` record may be sent again with
       the same envelope. Either one may take a new attempt with a new envelope id (decision 2), which replaces the
-      record's attempt.
+      record's attempt. A refund a manager released is the exception: the app takes a new `clientRefundId`
+      (ADR-039, amendment of 2026-12-24).
     - The answer is written only while the record is still that attempt's `pending`, so a late answer never
       overwrites a newer attempt or an applied record.
   - **Register figures at the till count the session's applied records**, by the record's `sessionId`, the same way
@@ -6061,7 +6064,8 @@ interface OrderCreatePayload {
   - **One unknown refund holds the order.** While a refund of an order is `pending`, another refund of that order is
     refused with `RefundAnswerPendingError`, which carries the pending record; nothing is written. Calls for one
     order run one at a time. Only the read clears it, never a timer or a cashier's tap.
-    Since 2026-12-24 a manager's release clears it too (ADR-039, #3250).
+    Since 2026-12-24 a manager's release clears it too (ADR-039, #3250), and "unchanged" in the table has one
+    exception: a record parked as `session_closed` gets the reason `resent` before the read.
     After `absent`, a refused or unauthorized resend also stays `pending` and holds the order. An app must show that; none does yet.
   - `lastSentAt` is the record's `updatedAt`, stamped just before the last send, or when an answer to it
     parked the refund (`needs_admin`, or a `rejected` that ends nothing). The store may receive a send after its stamp, by up to the send's timeout, so a connector adds that as

@@ -254,6 +254,44 @@ describe('submitOrderRefund', () => {
     expect(await stored()).toStrictEqual({ ...first.record, error: resentError });
   });
 
+  /** Runs `before` once, just ahead of the write that stores resent. */
+  async function beforeResentWrite(before: () => Promise<void>) {
+    const doc = (await refunds.findOne(envelope.payload.clientRefundId).exec())!;
+    const real = doc.incrementalModify.bind(doc);
+    let done = false;
+    // Not restored: a restored RxDB method loses its document. The document goes with the test's database.
+    return vi.spyOn(doc, 'incrementalModify').mockImplementation(async (change) => {
+      if (!done) { done = true; await before(); }
+      return real(change);
+    });
+  }
+
+  it('G14: a failed write of resent fails the call before any read or send, and the next try works', async () => {
+    send.mockResolvedValueOnce(needsAdmin);
+    const readRefund = vi.fn(async () => ({ kind: 'unknown' as const, reason: 'possible_match' as const }));
+    const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    await beforeResentWrite(async () => { throw new Error('disk full'); });
+    await expect(submitOrderRefund({ refunds, transport: { send, readRefund }, envelope, now })).rejects.toThrow('disk full');
+    expect(readRefund).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await stored()).toStrictEqual(first.record);
+    expect((await submitOrderRefund({ refunds, transport: { send }, envelope, now })).outcome.kind).toBe('applied');
+  });
+
+  it('G15: a record that got its answer just before the write of resent keeps that answer', async () => {
+    send.mockResolvedValueOnce(needsAdmin);
+    await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    const answered = { code: 'released_by_manager', message: 'Released.', data: { reason: 'session_closed' } };
+    let settled: unknown;
+    await beforeResentWrite(async () => {
+      const doc = (await refunds.findOne(envelope.payload.clientRefundId).exec())!;
+      settled = (await doc.incrementalPatch({ status: 'rejected', error: answered })).toJSON();
+    });
+    await submitOrderRefund({ refunds, transport: { send }, envelope, now });
+    expect(settled).toMatchObject({ status: 'rejected', error: answered });
+    expect(await stored()).toStrictEqual(settled);
+  });
+
   it('G12: a lost resend still blocks a second refund of the order', async () => {
     send.mockResolvedValueOnce(needsAdmin).mockRejectedValueOnce(new Error('network'));
     const first = await submitOrderRefund({ refunds, transport: { send }, envelope, now });

@@ -19,12 +19,22 @@ While a refund of an order is `pending`, `submitOrderRefund` refuses another ref
 import { RefundNeedsAdminNotice } from '@tallyui/components';
 import { submitOrderRefund } from '@tallyui/pos';
 
+// `record` is app state: the refund record of the last submit, or of the RefundAnswerPendingError.
 <RefundNeedsAdminNotice
-  reason={outcome.reason}
-  message={outcome.message}
-  onCheckAgain={() => { void submitOrderRefund({ refunds, transport, envelope }); }}
+  reason={String(record.error?.data?.reason ?? 'no_answer')}
+  message={record.error?.message}
+  onCheckAgain={async () => {
+    try {
+      const { record: next } = await submitOrderRefund({ refunds, transport, envelope: record.envelope });
+      setRecord(next);
+    } catch (error) {
+      showError(error);
+    }
+  }}
 />
 ```
+
+Show the notice while the record is `pending`. Take the record again after each resend: the resend can change its reason even when no answer comes.
 
 ## Release by a manager
 
