@@ -7,9 +7,9 @@ Shows a refund's manager-required lead line, an optional plain-text server messa
 
 Show it for the `needs_admin` outcome from `submitOrderRefund`, or a `pending` `pos_refunds` record whose `error.code` is `needs_admin`, using its `error.data.reason` and `error.message`. Check again resends the same refund envelope with the same id.
 
-A refund also gets this outcome when a resend was rejected and the store did not say that it will never pay the refund. The reason is then `resend_rejected`, with the store's own message.
+A refund also gets this outcome when a resend was rejected and the store did not say that it will never pay the refund. The reason is then `resend_rejected`, with the store's own message, also for a refund that was parked as `session_closed`. A refund parked for any other reason keeps its reason and message.
 
-While a refund of an order is `pending`, `submitOrderRefund` refuses another refund of that order with `RefundAnswerPendingError`. The error carries the pending `record`. When that record has the `needs_admin` marker, show this notice for the record instead of the error, so the cashier sees what holds the order. A record without the marker got no answer yet: resend its own `envelope`.
+While a refund of an order is `pending`, `submitOrderRefund` refuses another refund of that order with `RefundAnswerPendingError`. The error carries the pending `record`. When that record has the `needs_admin` marker, show this notice for the record instead of the error, so the cashier sees what holds the order. A record without the marker got no usable answer yet: resend its own `envelope`. If that doesn't settle it, show the notice for it too, with `release` and a reason of your own such as `no_answer`. It holds the order just the same, and `releaseRefund` works on it.
 
 ## Usage
 
@@ -47,7 +47,9 @@ import { releaseRefund } from '@tallyui/pos';
 />
 ```
 
-The dialog names the amount and the order, asks the manager to look the refund up with the payment provider and in the store admin, and needs a typed reason. `releaseRefund` first writes the register fact `register.refund-released` with who, when and why. If that fails, nothing changes. Then the record becomes `rejected` with the code `released_by_manager`. Nothing is sent to the store, and the refund counts in no figure. A new refund can then be made.
+The dialog names the amount and the order, asks the manager to look the refund up with the payment provider and in the store admin, and needs a typed reason. `releaseRefund` first writes the register fact `register.refund-released` with who, when and why. If a log sink throws on it, nothing changes. Then the record becomes `rejected` with the code `released_by_manager` and the same facts in `error.data`. Nothing is sent to the store, and the refund counts in no figure. A new refund can then be made.
+
+Attach a sink to `registerFactsLogger` that takes `warn` entries and whose `write` throws when it can't keep one. The till can't see a missing sink, or one that fails later, and then releases the refund with the facts only on the refund record.
 
 Limits:
 
@@ -62,7 +64,7 @@ Limits:
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `reason` | `string` | --- | Required server reason; only `session_closed` says "Not paid" |
+| `reason` | `string` | --- | Required reason; only `session_closed` says "Not paid" |
 | `message` | `string` | --- | Optional server message, shown as plain text and cut to 500 UTF-16 units |
 | `onCheckAgain` | `() => void` | --- | Resends the same envelope; omit to hide the Check again button |
 | `release` | `object` | --- | Optional release by a manager: `refundId`, `amount` as shown, `orderReference`, `onRelease` (call `releaseRefund`) and `approve`, the manager check. `approve` answers `approvedBy` and an optional `approvedByName`, or `null`; without it there is no button |

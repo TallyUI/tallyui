@@ -8,7 +8,9 @@ import { sendOrderRefund, type OrderRefundOutcome } from './send-order-refund';
 
 /** A refund transport. With `readRefund`, a refund whose answer is unknown is read from the store before it is sent again. */
 export interface OrderRefundTransport extends CommandTransport<OrderRefundEnvelope> {
-  /** `envelope` is the stored one. The till stamps `lastSentAt` just before its last send, or when a `needs_admin` answer to it arrives.
+  /** Send each command once per `send`: a retry inside the transport can hide what became of the earlier send (#3250).
+   * Answer `absent` only when no earlier send of this command can still reach the store.
+   * `envelope` is the stored one. The till stamps `lastSentAt` just before its last send, or when a `needs_admin` answer to it arrives.
    * The store may receive that send later, by up to the send's own timeout.
    * The read must settle (give it a timeout) because every refund of the order waits for it.
    * The store may answer `found` with `owed` listing every part still owed. */
@@ -207,7 +209,7 @@ async function submitOnce({ refunds, transport, envelope, wire, tax, openSession
         // A store may refuse a resend before it looks the command up, so the refusal alone says nothing of the earlier send (#3250).
         const ends = !mayBeHeld || readKind === 'released' || answer.released === true || (readKind === 'absent' && !parked);
         if (ends) return { ...stored, status: 'rejected', error: answer.error, updatedAt };
-        // A manager may have finished a `session_closed` refund since, so we can no longer say "Not paid."
+        // A manager may have finished a `session_closed` refund since, so the till can no longer say "Not paid."
         if (parked && parked.data?.reason !== 'session_closed') {
           const reason = parked.data?.reason;
           outcome = { kind: 'needs_admin', reason: typeof reason === 'string' && reason ? reason : RESEND_REJECTED, message: parked.message };

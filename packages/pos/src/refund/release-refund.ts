@@ -3,7 +3,7 @@ import { recordRegisterFact } from '../register/facts';
 import { refundOrderKey, refundsInFlight } from './refunds-in-flight';
 
 /** Why nothing was released. `sending`: a send, a read or another release of the order runs. `not_pending`: the refund
- * has an answer, or is another attempt. `not_recorded`: the audit record could not be written. `not_saved`: the audit
+ * has an answer, or is another attempt. `not_recorded`: a log sink threw on the audit record. `not_saved`: the audit
  * record exists, but the refund is still held. */
 export type RefundReleaseRefusal = 'empty_reason' | 'sending' | 'not_pending' | 'not_recorded' | 'not_saved';
 export type RefundReleaseResult =
@@ -12,7 +12,8 @@ export type RefundReleaseResult =
 
 /** A manager ends a pending refund the store gives no usable answer for (ADR-039, #3250), so that a new refund, with a new id,
  * can be made. The app checks the manager first. If the provider did pay it, the customer can be paid twice.
- * Writes the register fact `register.refund-released`, then the record; when the fact can't be written nothing changes.
+ * Writes the register fact `register.refund-released`, then the record. When a log sink throws on the fact, nothing changes.
+ * A missing sink, or one that fails later, is not seen here: the record's `error.data` holds the same facts.
  * Sends nothing to the store, and the refund counts in no figure. */
 export async function releaseRefund({ refunds, id, commandId, reason: typed, approvedBy, approvedByName, sessionId, registerId, currency, now = () => new Date().toISOString() }: {
   refunds: PosRefundCollection; id: string; commandId: string;
