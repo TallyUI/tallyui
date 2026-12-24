@@ -4,14 +4,16 @@ import type { CommandTransport } from '../outbox/types';
 
 export type OrderRefundOutcome =
   | { kind: 'applied'; refund: OrderRefundResult; duplicate: boolean }
-  | { kind: 'rejected'; error: CommandError }
+  | { kind: 'rejected'; error: CommandError; /** The store made no payment or refund for this command and never will (#3250). */ released?: true }
   | { kind: 'needs_admin'; reason: string; message: string }
   | { kind: 'unknown'; reason: string; retryAfterMs?: number }
   | { kind: 'refused'; status: number; reason: string }
   | { kind: 'unauthorized' };
 
 /** Online only, never queued (ADR-080). On unknown or needs_admin, resend the same envelope (same id; Check again).
- * After rejected, a new attempt needs a new id. Refused and unauthorized mean the store did not take the batch.
+ * Rejected ends the attempt when this was its first send, or when `released` is set: a new attempt needs a new id. Without the mark,
+ * a rejected resend says nothing about the earlier send (#3250; submitOrderRefund keeps such a refund pending).
+ * Refused and unauthorized mean the store did not take the batch.
  * A stored wire replaces the ISO payload on send without sending the wire key itself. */
 export async function sendOrderRefund(
   transport: CommandTransport<OrderRefundEnvelope>, envelope: OrderRefundEnvelope & { wire?: OrderRefundWire },
@@ -50,5 +52,5 @@ export async function sendOrderRefund(
     if (!result.refund) return { kind: 'unknown', reason: 'bad_result' };
     return { kind: 'applied', refund: result.refund, duplicate: result.status === 'duplicate' };
   }
-  return { kind: 'rejected', error: result.error! };
+  return { kind: 'rejected', error: result.error!, ...(result.released ? { released: true } : {}) };
 }

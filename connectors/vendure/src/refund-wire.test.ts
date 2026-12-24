@@ -327,3 +327,9 @@ it('P1: USD at p2 returns each payload unchanged without reading an order', asyn
     expect(fetch, message).not.toHaveBeenCalled();
   }
 });
+
+it('keeps the released mark of a rejected result on the way to ISO units (#3250)', () => {
+  const result = parseCommandResult({ id: 'c', status: 'rejected', error: { code: 'forbidden', message: 'No.' }, released: true });
+  expect(vendureRefundResultToIso(result, jpy)).toStrictEqual(result);
+  expect(vendureRefundResultToIso(result, jpy).released).toBe(true);
+});

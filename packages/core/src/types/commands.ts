@@ -258,6 +258,8 @@ export interface CommandResult {
   serverRefs?: CommandServerRefs;
   warnings?: CommandWarning[];
   error?: CommandError;
+  /** Only on `rejected`: the store looked this command id up, made no payment or refund for it, and never will (ADR-039, #3250). */
+  released?: true;
   register?: RegisterCommandResult;
   refund?: OrderRefundResult;
   reopen?: OrderReopenResult;

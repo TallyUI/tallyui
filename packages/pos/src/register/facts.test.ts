@@ -171,3 +171,28 @@ it.each(cases)('$fact.kind maps its type, actor, searchable pair and identity', 
     expect((second.terminal as { operationId?: string }).operationId).toBe(identity);
   }
 });
+
+it('logs a refund released by a manager with everything the audit needs (#3250)', () => {
+  recordRegisterFact({
+    kind: 'refund-released', sessionId: 'open', registerId: 'r', refundId: '019d0e2e-0000-7000-8000-000000000002', commandId: 'command',
+    orderId: 'o', amountMinor: 1000, currency: 'EUR', reason: 'Not at the provider', storeReason: 'session_closed', refundSessionId: 'closed',
+    actor: { id: '8', name: 'Sam' },
+  });
+  expect(last()).toMatchObject({ level: 'warn', message: 'Refund released by a manager without an answer from the store', actor: { id: '8', name: 'Sam' } });
+  expect(last().data).toStrictEqual({
+    actor: { id: '8', name: 'Sam' },
+    terminal: { operationId: '019d0e2e000070008000000000000002' },
+    context: {
+      type: 'register.refund-released', sessionId: 'open', registerId: 'r', refundId: '019d0e2e-0000-7000-8000-000000000002', commandId: 'command',
+      orderId: 'o', amountMinor: 1000, currency: 'EUR', reason: 'Not at the provider', storeReason: 'session_closed', refundSessionId: 'closed',
+    },
+  });
+});
+
+it('leaves unknown parts of a released refund out of its context', () => {
+  recordRegisterFact({
+    kind: 'refund-released', sessionId: undefined, registerId: undefined, refundId: 'refund', commandId: 'command',
+    orderId: 'o', amountMinor: 1000, reason: 'Not at the provider', actor: { id: '8', name: '' },
+  });
+  for (const key of ['currency', 'storeReason', 'refundSessionId']) expect((last().data as { context: object }).context).not.toHaveProperty(key);
+});
