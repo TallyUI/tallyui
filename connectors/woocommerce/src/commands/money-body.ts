@@ -21,9 +21,10 @@ export function wooRecordMethods(body: unknown): WooRecordMethods {
  * A WCPOS 2.0 ledger `record` body uses the till's own method id when the store lists it as recordable, else `pos_cash`
  * or `pos_card`. Only cash methods that support change take `tendered`; change is never sent. `digits` is the
  * decimal places of the amounts, the currency's unless the sale carries a display exponent.
+ * The session is sent because the store counts a payment only in the session it names.
  */
 export function paymentRecordBody(payment: { id: string; method: PaymentMethodKind; methodId?: string; amountMinor: number; tenderedMinor?: number },
-  currency: string, digits = minorUnitDigits(currency), methods?: WooRecordMethods) {
+  currency: string, digits = minorUnitDigits(currency), methods?: WooRecordMethods, sessionId?: string) {
   const major = (minor: number) => (minor / 10 ** digits).toFixed(digits);
   const cash = payment.method === 'cash';
   const own = payment.methodId !== undefined ? methods?.get(payment.methodId) : undefined;
@@ -32,5 +33,6 @@ export function paymentRecordBody(payment: { id: string; method: PaymentMethodKi
   return { payment: {
     id: payment.id, method_id, amount: major(payment.amountMinor), currency,
     ...(tenders && payment.tenderedMinor !== undefined ? { tendered: major(payment.tenderedMinor) } : {}),
+    ...(typeof sessionId === 'string' && sessionId ? { session_id: sessionId } : {}),
   } };
 }

@@ -16,7 +16,7 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 // call without revision 428 and a close without a uuid command_id 400 (Money_Command.php:71-77), an old revision 409
 // wcpos_revision_stale with data.currentRevision (Command_Log.php:251-273), else 200 with the next top-level revision
 // (Payments_Controller.php:376-405; Test_Payments_Controller.php:85-101,865-902). `queue` overrides answers per path (an
-// `undefined` entry lets that call through). A `payments` call whose payment.id was already recorded is a replay: 200 with
+// `undefined` entry lets that call through). A recorded payment.id with a changed payment conflicts, else it replays: 200 with
 // the revision stored for that id, whatever revision it carries, and the revision does not advance (Ledger.php:585-595,
 // Command_Log.php:93-124). `lose` counts answers per path that the store acts on and the client never receives.
 function store({ version = '2.0.4' as unknown, ledgerPayments = undefined as boolean | undefined, total = '3.000000', number = '115',
@@ -24,6 +24,7 @@ function store({ version = '2.0.4' as unknown, ledgerPayments = undefined as boo
   let revision = 1;
   const calls: Array<{ path: string; body?: ReturnType<typeof JSON.parse> }> = [];
   const recorded: Array<{ id: string; revision: string }> = [];
+  const payments = new Map<string, string>();
   const answer = (path: string, body: ReturnType<typeof JSON.parse>): Response => {
     const queued = queue[path]?.shift();
     if (queued) return queued;
@@ -33,10 +34,14 @@ function store({ version = '2.0.4' as unknown, ledgerPayments = undefined as boo
     if (typeof body?.revision !== 'string' || !body.revision) return json(428, { code: 'wcpos_revision_required' });
     if (path.endsWith('/close') && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.command_id)) return json(400, { code: 'rest_invalid_param' });
     const replayed = path.endsWith('/payments') ? recorded.find(({ id }) => id === body.payment?.id) : undefined;
+    if (replayed && payments.get(replayed.id) !== JSON.stringify(body.payment)) return json(422, { code: 'wcpos_command_conflict' });
     if (replayed) return json(200, { payment: { id: replayed.id, status: 'captured' }, revision: replayed.revision });
     if (body.revision !== `r${revision}`) return json(409, { code: 'wcpos_revision_stale', data: { status: 409, currentRevision: `r${revision}` } });
     revision += 1;
-    if (path.endsWith('/payments')) recorded.push({ id: body.payment?.id, revision: `r${revision}` });
+    if (path.endsWith('/payments')) {
+      payments.set(body.payment.id, JSON.stringify(body.payment));
+      recorded.push({ id: body.payment.id, revision: `r${revision}` });
+    }
     return json(200, { payment: { id: body.payment?.id, status: 'captured' }, revision: `r${revision}` });
   };
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
@@ -234,6 +239,137 @@ describe('WCPOS 2.0 payment ledger: amendment 2', () => {
       expect(error.data).toMatchObject({ orderId: '115', displayId: '1001' });
       expect(error.message).toContain('#1001');
     }
+  });
+});
+
+describe('the register session on WooCommerce payments', () => {
+  const sessionId = uuid(8);
+  const single = order(), pair = order(split);
+  const cashSale = { ...single, payload: { ...single.payload, sessionId } };
+  const splitSale = { ...pair, payload: { ...pair.payload, sessionId } };
+  const path = 'orders/115/payments';
+  const oldCash = { id: uuid(5), method_id: 'pos_cash', amount: '3.00', currency: 'EUR', tendered: '5.00' };
+  const cash = { ...oldCash, session_id: sessionId };
+  const oldPart = { ...oldCash, amount: '1.00', tendered: '2.00' };
+  const part = { ...oldPart, session_id: sessionId };
+  const card = { id: uuid(6), method_id: 'pos_card', amount: '2.00', currency: 'EUR', session_id: sessionId };
+  const first = { path, body: { payment: cash, revision: 'r1' } };
+  const original = { path, body: { payment: oldCash, revision: 'r1' } };
+  const conflict = () => json(422, { code: 'wcpos_command_conflict', message: 'Conflict.' });
+  const stale = () => json(409, { code: 'wcpos_revision_stale', data: { currentRevision: 'r7' } });
+  const rejected = { kind: 'results', results: [{ id: uuid(1), status: 'rejected', error: { code: 'invalid_payload',
+    message: 'WooCommerce order #115 was created but not paid: Conflict.', data: { orderId: '115', displayId: '115', storeCode: 'wcpos_command_conflict' } } }] };
+
+  it('W1: cash names the session', async () => {
+    const { calls, transport } = store({ ledgerPayments: true });
+    expect(await transport.send([cashSale])).toEqual(applied);
+    expect(calls.slice(1)).toStrictEqual([first]);
+    expect(JSON.stringify(calls[1].body)).toBe(JSON.stringify(first.body));
+  });
+  it('W2: both payments name the session', async () => {
+    const { calls, transport } = store({ ledgerPayments: true });
+    expect(await transport.send([splitSale])).toEqual(applied);
+    expect(calls.slice(2)).toStrictEqual([{ path, body: { payment: part, revision: 'r1' } }, { path, body: { payment: card, revision: 'r2' } }]);
+  });
+  it('W3: without a session, or with an empty one, the record bytes stay the same', async () => {
+    for (const sale of [single, { ...single, payload: { ...single.payload, sessionId: '' } }]) {
+      const { calls, transport } = store({ ledgerPayments: true });
+      expect(await transport.send([sale])).toEqual(applied);
+      expect(calls.slice(1)).toStrictEqual([original]);
+      expect(JSON.stringify(calls[1].body)).toBe(JSON.stringify(original.body));
+    }
+  });
+  it('W4: replays an older till’s payment without the session and uses its stored revision next', async () => {
+    const { calls, recorded, transport } = store({ ledgerPayments: true, lose: { [path]: 1 }, queue: {
+      'push/orders': [undefined, json(200, { document: { id: 115, total: '3.00' }, currentRevision: 'r1' })] } });
+    expect(await transport.send([pair])).toEqual({ kind: 'retry', reason: 'network' });
+    expect(await transport.send([splitSale])).toEqual(applied);
+    expect(calls.filter(call => call.path === path)).toStrictEqual([
+      { path, body: { payment: oldPart, revision: 'r1' } },
+      { path, body: { payment: part, revision: 'r1' } }, { path, body: { payment: oldPart, revision: 'r1' } },
+      { path, body: { payment: card, revision: 'r2' } },
+    ]);
+    expect(recorded).toEqual([{ id: uuid(5), revision: 'r2' }, { id: uuid(6), revision: 'r3' }]);
+  });
+  it('W5: a second conflict rejects the sale', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [conflict(), conflict()] } });
+    expect(await transport.send([cashSale])).toEqual(rejected);
+    expect(calls.slice(1)).toStrictEqual([first, original]);
+  });
+  it('W6: a conflict without a session rejects the sale immediately', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [conflict()] } });
+    expect(await transport.send([single])).toEqual(rejected);
+    expect(calls.slice(1)).toStrictEqual([original]);
+  });
+  it('W7: another 422 rejects the sale immediately', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [json(422, { code: 'wcpos_invalid_amount', message: 'Invalid.' })] } });
+    expect(await transport.send([cashSale])).toEqual({ kind: 'results', results: [{ id: uuid(1), status: 'rejected', error: { code: 'invalid_payload',
+      message: 'WooCommerce order #115 was created but not paid: Invalid.', data: { orderId: '115', displayId: '115', storeCode: 'wcpos_invalid_amount' } } }] });
+    expect(calls.slice(1)).toStrictEqual([first]);
+  });
+  it('W8: a stale revision keeps the session on resend', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [stale(), json(200, { revision: 'r8' })] } });
+    expect(await transport.send([cashSale])).toEqual(applied);
+    expect(calls.slice(1)).toStrictEqual([first, { path, body: { payment: cash, revision: 'r7' } }]);
+  });
+  it('W9: the payment after a conflict still names the session', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [conflict(), json(200, { revision: 'r4' }), json(200, { revision: 'r5' })] } });
+    expect(await transport.send([splitSale])).toEqual(applied);
+    expect(calls.slice(2)).toStrictEqual([{ path, body: { payment: part, revision: 'r1' } },
+      { path, body: { payment: oldPart, revision: 'r1' } }, { path, body: { payment: card, revision: 'r4' } }]);
+  });
+  it('W10: a lost answer replays the same record once for the whole envelope', async () => {
+    const { calls, recorded, transport } = store({ ledgerPayments: true, lose: { [path]: 1 }, queue: {
+      'push/orders': [undefined, json(200, { document: { id: 115, total: '3.00' }, currentRevision: 'r1' })] } });
+    expect(await transport.send([cashSale])).toEqual({ kind: 'retry', reason: 'network' });
+    expect(await transport.send([cashSale])).toEqual(applied);
+    expect(calls).toStrictEqual([calls[0], first, calls[0], first]);
+    expect(recorded).toEqual([{ id: uuid(5), revision: 'r2' }]);
+  });
+  it('W11: a server error or lost answer on the older body retries the sale', async () => {
+    for (const [response, reason] of [[json(503, {}), 'status_503'], [Response.error(), 'network']] as const) {
+      const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [conflict(), response] } });
+      expect(await transport.send([cashSale])).toEqual({ kind: 'retry', reason });
+      expect(calls.slice(1)).toStrictEqual([first, original]);
+    }
+  });
+  it('W12: a free sale closes without the session', async () => {
+    const free = order([{ clientPaymentId: uuid(5), method: 'cash', amountMinor: 0 }], 0);
+    const { calls, transport } = store({ ledgerPayments: true, total: '0.00' });
+    expect(await transport.send([{ ...free, payload: { ...free.payload, sessionId } }])).toMatchObject({ results: [{ status: 'applied' }] });
+    expect(calls.slice(1)).toStrictEqual([{ path: 'orders/115/close', body: { command_id: '019965af-0000-8000-8000-000000000001', revision: 'r1' } }]);
+  });
+  it('W13: a stale revision on the older body retries the sale', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [conflict(), stale()] } });
+    expect(await transport.send([cashSale])).toEqual({ kind: 'retry', reason: 'wcpos_revision_stale' });
+    expect(calls.slice(1)).toStrictEqual([first, original]);
+  });
+  it('W14: a conflict after a stale revision resends the older body with the fresh revision', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [stale(), conflict(), json(200, { revision: 'r8' })] } });
+    expect(await transport.send([cashSale])).toEqual(applied);
+    expect(calls.slice(1)).toStrictEqual([first, { path, body: { payment: cash, revision: 'r7' } }, { path, body: { payment: oldCash, revision: 'r7' } }]);
+  });
+  it('W15: each payment an older till recorded gets its own resend', async () => {
+    const { calls, recorded, transport } = store({ ledgerPayments: true, queue: {
+      'push/orders': [undefined, json(200, { document: { id: 115, total: '3.00' }, currentRevision: 'r1' })] } });
+    // The older app recorded both payments and stopped before it kept the answers.
+    expect(await transport.send([pair])).toEqual(applied);
+    const { session_id: _session, ...oldCard } = card;
+    expect(await transport.send([splitSale])).toEqual(applied);
+    expect(calls.filter(call => call.path === path).slice(2)).toStrictEqual([
+      { path, body: { payment: part, revision: 'r1' } }, { path, body: { payment: oldPart, revision: 'r1' } },
+      { path, body: { payment: card, revision: 'r2' } }, { path, body: { payment: oldCard, revision: 'r2' } },
+    ]);
+    expect(recorded).toEqual([{ id: uuid(5), revision: 'r2' }, { id: uuid(6), revision: 'r3' }]);
+  });
+  it('L1: a legacy store receives the unchanged push', async () => {
+    const { calls, transport } = store({ version: '1.10.20' });
+    expect(await transport.send([cashSale])).toEqual(applied);
+    expect(calls).toStrictEqual([{ path: 'site', body: undefined }, { path: 'push/orders', body: {
+      mutationId: uuid(1), operation: 'create', collection: 'orders', recordId: uuid(3), baseRevision: null,
+      payload: { status: 'completed', set_paid: true, currency: 'EUR', payment_method: 'pos_cash', payment_method_title: 'Cash',
+        line_items: [line], meta_data: [{ key: '_woocommerce_pos_uuid', value: uuid(3) }] },
+    } }]);
   });
 });
 
