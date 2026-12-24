@@ -53,22 +53,22 @@ async function seed(legs: Payment[], price: number, restart?: RestartLegs) {
   await writeOrderDraft(db.pos_drafts, order, undefined, { restart, live: { sessionId: 's1', registerId, at } });
   return order.id;
 }
-async function restored(legs = [pending()], options: { price?: number; option?: boolean; capability?: boolean; sessions?: RegisterSessionCollection; restart?: RestartLegs; via?: 'switch' } = {}) {
+async function restored(legs = [pending()], options: { price?: number; option?: boolean; capability?: boolean; sessions?: RegisterSessionCollection; restart?: RestartLegs; via?: 'switch'; autosave?: boolean } = {}) {
   const id = legs[0].id, orderId = await seed(legs, options.price ?? 1000, options.restart);
   const driver: PaymentDriver = {
     provider: 'stripe_terminal', captureModes: ['server'], capabilities: { discovery: 'harness', cancel: 'app', refund: false, ...(options.capability !== false && { lookup: true }) },
     availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} }, collect: vi.fn(), settle,
   };
   const drivers = createPaymentDriverRegistry(); drivers.register(driver);
-  const { result, rerender } = renderHook(({ sessionId }) => useSale(pricing, { registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12 },
-    drafts: db.pos_drafts, orders: db.pos_orders, autosave: false, session: { id: sessionId, sessions: options.sessions ?? {} as RegisterSessionCollection },
+  const { result, rerender, unmount } = renderHook(({ sessionId }) => useSale(pricing, { registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12 },
+    drafts: db.pos_drafts, orders: db.pos_orders, autosave: options.autosave ?? false, session: { id: sessionId, sessions: options.sessions ?? {} as RegisterSessionCollection },
     ...(options.option !== false && { restartLookup: { drivers, methods: [method] } }),
   }), { initialProps: { sessionId: 's1' }, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
   const automatic = vi.spyOn(result.current, 'settleTerminalLeg');
   await act(async () => { expect(await (options.via === 'switch' ? result.current.switchSale(orderId) : result.current.resume(orderId))).toBeNull(); });
   const check = () => act(() => result.current.settleTerminalLeg({ legId: id, driver, method, transport: 'network' }));
   const release = (confirm: Parameters<typeof result.current.releaseUncheckedLeg>[1]) => act(() => result.current.releaseUncheckedLeg(id, confirm));
-  return { id, orderId, result, rerender, check, release, kind: () => result.current.restartRelease(id), leg: () => result.current.order.payments[0],
+  return { id, orderId, result, rerender, unmount, check, release, kind: () => result.current.restartRelease(id), leg: () => result.current.order.payments[0],
     reply: () => automatic.mock.results[0].value };
 }
 
@@ -315,6 +315,34 @@ it.each(['captured', 'authorized'] as const)('G1: a restart %s while parking mar
   });
   const held = result.current.order.id === orderId ? leg() : JSON.parse((await db.pos_drafts.findOne(orderId).exec()).toJSON().data).payments[0];
   expect(held).toMatchObject({ id, status: 'pending', providerTaken: true });
+});
+
+it('W5b: a restart capture that lands after the screen is gone marks the saved draft', async () => {
+  let finish!: (value: CollectResult) => void;
+  settle.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { id, orderId, reply, unmount } = await restored([pending()], { autosave: true });
+  const saved = async () => {
+    const doc = await db.pos_drafts.findOne(orderId).exec();
+    return doc && JSON.parse(doc.toJSON().data).payments[0];
+  };
+  await waitFor(async () => expect(await saved()).toMatchObject({ id, status: 'pending' }));
+  expect((await saved()).providerTaken).toBeUndefined();
+  const answered = reply();
+  unmount(); finish(answer());
+  expect(await answered).toMatchObject({ outcome: 'captured' });
+  await waitFor(async () => expect(await saved()).toMatchObject({ id, status: 'pending', providerTaken: true }));
+});
+
+it('F2b: a status write that throws in the restart path leaves the card marked as taken', async () => {
+  let finish!: (value: CollectResult) => void;
+  settle.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { id, leg, reply } = await restored();
+  const answered = reply(), clock = vi.spyOn(Date.prototype, 'toISOString').mockImplementationOnce(() => { throw new Error('clock down'); });
+  // Without a payment reference the status is the first thing written.
+  const { providerRefs: _, ...capture } = answer();
+  await act(async () => { finish(capture as CollectResult); await expect(answered).rejects.toThrow('clock down'); });
+  clock.mockRestore();
+  expect(leg()).toMatchObject({ id, status: 'pending', providerTaken: true });
 });
 
 it('F3: a restart capture without providerRefs records the leg without an intent', async () => {
