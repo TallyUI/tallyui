@@ -103,6 +103,9 @@ it('A3 excludes own refunds already stamped for a later session', async () => {
 it.each([['A4', 'pending'], ['A5', 'rejected'], ['A5', 'unsent']] as const)('%s omits a %s refund', async (_, status) => {
   expect((await close(await live([{ ...refund('r'), status }]))).refundIds).toStrictEqual([]);
 });
+it('A5 omits a refund stamped for this session that was not applied', async () => {
+  expect((await close(await live([{ ...late(refund('late')), status: 'rejected' }]))).refundIds).toStrictEqual([]);
+});
 it('A6 omits own and late refunds of an admin-rejected sale', async () => {
   await db.pos_orders.insert({
     id: 'sale', saleId: 'sale', storeOrderId: 'store-sale', currency: 'EUR', createdAt: now, updatedAt: now, sessionId,

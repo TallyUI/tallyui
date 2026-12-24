@@ -6131,18 +6131,22 @@ interface OrderCreatePayload {
     - Empty: the till counted no refund, and neither does the store.
     - An id that is empty, longer than 64 characters or holds a NUL character can't be sent. The whole list is then left out, never
       sent shortened, and the store reads it as "the till does not say".
-  - **What the till leaves out:** a refund with no answer yet at close, a refund of a sale an admin rejected, and a refund that moved only
-    the store's own payment.
+  - **What the till leaves out:** a refund with no answer yet at close, and a refund of a sale an admin rejected. A refund that moved only
+    the store's own payment takes nothing off either figure. The till leaves it out, or names it when it holds that payment itself.
   - **What the store does.** The closed `expected` falls by the named refunds, at the store's own amounts and methods, never the till's.
     - It takes only refunds this store recorded from a till, in its own scope (the channel, on Vendure).
-    - A refund counts in one closure only. An id that another closure already named is left out, checked under a lock.
+    - Each id counts once, and in one closure only. An id that another closure already named is left out, checked under a lock.
+      A closure without the list has named no refund, also when the store took one off it by decision 6. So while a store moves to
+      contract 7, one refund can come off both closures: the earlier one is as wrong as before, the later one is right.
     - An id it does not know is ignored, as an order id is. The difference shows as a variance.
-    - Of a refund paid back partly to the store's own payment it counts only the till's part (amendment 7: page methods come out of
-      `byMethod` first).
-    - **Limit:** a refund the store recorded that no closure ever names, because the till never got its answer and never sent it again,
-      is counted in no closure's `expected`. No variance points to it: it is seen in the store's own refund list. (If the cash was handed
-      over all the same, the drawer is short by it, and that shows as a variance.)
-    - The live figure keeps the rule of decision 6, because no closure exists yet. It can differ by a late refund until the close.
+    - Of a refund paid back partly to the store's own payment it counts only the till's part. A method in `pageMethods` (amendment 7)
+      is left out, unless its `cash` is true: then its amount comes off `cash`.
+    - **Limit:** a refund the store recorded that no closure ever names is counted in no closure's `expected`. That happens when the till
+      never got its answer, when the answer landed while no session was open (TallyUI#1550) or the app passed no `openSessionId`, when a
+      manager released it, and when an admin rejected its sale. No variance points to it: it is seen in the store's own refund list. (If
+      the cash was handed over all the same, the drawer is short by it, and that shows as a variance.)
+    - The live figure keeps the rule of decision 6, because no closure exists yet. Until the close it can differ by a late refund,
+      by one the till has no answer for, and by one of a sale an admin rejected.
   - **Totals.** `periodRefundsTotalMinor` and `perpetualRefundsTotalMinor` keep amendment 5's meaning: a late refund is in `expected` and
     not in the period total.
   - **The approval.** Where a store asks for a manager's approval of a counted drawer before the closure, that request takes the same
