@@ -199,6 +199,11 @@ export default function OrderDetailScreen() {
                     <Text testID="order-detail-paid-in-full" className="text-sm text-success">Paid in full</Text>
                   </View>
                 }
+                // A host shows this list to a manager only.
+                releasedPayments={[
+                  { id: 'card-1', amount: '$50.00', reference: 'PAY-35895', name: 'Ana', time: 'Dec 2 at 14:31', reason: 'Reader offline' },
+                  { id: 'card-2', amount: '$63.62', name: 'Ana', time: 'Dec 2 at 14:33', reason: 'Reader timed out' },
+                ]}
                 footerSlot={refundNote || actionNote ? (
                   <View className="gap-1">
                     {refundNote ? <Text testID="order-detail-refund-note" className="text-sm text-foreground">{refundNote}</Text> : null}

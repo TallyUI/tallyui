@@ -29,6 +29,11 @@ it('translates the five sentences for a copy that another order finished, with t
   expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_OPEN)).toBe('T:pos_sale.finished_elsewhere_open');
   expect(catalogue['pos_sale.finished_elsewhere_open']).toBe('This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.');
 });
+it('B3 B5 B7: translates the manager release refusals, sharing the identical restart sentence', () => {
+  expect(saleErrorText(t, pos.PAYMENT_NOT_RELEASABLE)).toBe('T:pos_sale.payment_not_releasable');
+  expect(saleErrorText(t, pos.RELEASE_NEEDS_REASON)).toBe('T:pos_sale.release_needs_reason');
+  expect(saleErrorText(t, pos.PAYMENT_RELEASE_NOT_RECORDED)).toBe('T:pos_sale.restart_release_not_recorded');
+});
 const exported = pos as unknown as Record<string, unknown>;
 const posSource = (path: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../pos/src', path), 'utf8');
 // `export const NAME = '…'`, "…" or `…`, optionally `: string`, the value maybe on the next line; or the leg refusal (value undefined).

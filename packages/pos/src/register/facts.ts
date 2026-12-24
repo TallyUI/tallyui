@@ -17,6 +17,7 @@
  * tried, and its durable subject is the order.
  * TallyUI addition (U3 (b)): `sale-autosave-failed` warns when a live sale draft could not be updated.
  * TallyUI addition (U3 (b)): `sale-restored` records the outcome for a live draft found after restart.
+ * 'payment-released' records a manager releasing a card payment without a provider answer, before the leg is voided.
  * TallyUI addition (U3 (c)): 'restart-leg-released' records a cashier releasing a restored card payment the till could not check, written before the leg is voided.
  * 'restart-leg-reversed-after-close' records a declined re-check before voiding a card payment counted on a closed session.
  * 'restart-leg-amount-changed' records the till and store amounts before changing a restored payment.
@@ -49,6 +50,8 @@ export type RegisterFact =
   | (Pair & { kind: 'sale-autosave-failed'; orderId: string; error: string })
   | (Pair & { kind: 'sale-restored'; orderId: string; outcome: 'restored' | 'unfinished' | 'stored' })
   | (Pair & { kind: 'restart-leg-amount-changed'; orderId: string; legId: string; oldAmountMinor: number; serverAmountMinor: number; currency: string; legSessionId: string | undefined; actor: Actor })
+  | (Pair & { kind: 'payment-released'; orderId: string; legId: string; amountMinor: number; currency: string; legStatus: 'pending' | 'authorized';
+    check: 'not_possible' | 'not_settled'; reason: string; paymentIntentId?: string; legSessionId: string | undefined; actor: Actor; cashierRef?: string })
   | (Pair & { kind: 'restart-leg-released'; orderId: string; legId: string; amountMinor: number; currency: string; legSessionId: string | undefined; actor: Actor; legStatus?: 'captured'; tillAmountMinor?: number; serverAmountMinor?: number; paymentIntentId?: string })
   | (Pair & { kind: 'restart-leg-reversed-after-close'; orderId: string; legId: string; amountMinor: number; currency: string; legSessionId: string; actor: Actor })
   | (Pair & { kind: 'refund-released'; refundId: string; commandId: string; orderId: string; amountMinor: number; currency?: string; reason: string; storeReason?: string; refundSessionId?: string; actor: Actor })
@@ -69,6 +72,7 @@ function identity(fact: RegisterFact): { operationId: string } {
       return { operationId: fact.orderId.replace(/-/g, '') };
     case 'refund-released':
       return { operationId: fact.refundId.replace(/-/g, '') };
+    case 'payment-released':
     case 'restart-leg-released':
     case 'restart-leg-reversed-after-close':
       return { operationId: fact.legId.replace(/-/g, '') };
@@ -97,6 +101,13 @@ export function recordRegisterFact(fact: RegisterFact): void {
     case 'restart-leg-amount-changed': {
       const { orderId, legId, oldAmountMinor, serverAmountMinor, currency, legSessionId } = fact;
       return emit('Card payment amount changed to the store amount after restart', 'register.restart-leg-amount-changed', { orderId, legId, oldAmountMinor, serverAmountMinor, currency, legSessionId }, 'warn');
+    }
+    case 'payment-released': {
+      const { orderId, legId, amountMinor, currency, legStatus, check, reason, paymentIntentId, legSessionId, cashierRef } = fact;
+      const message = 'Card payment released by a manager without an answer from the provider';
+      return emit(paymentIntentId?.trim() ? message : message + '. It had no payment reference: check the money with the provider by hand',
+        'register.payment-released', { orderId, legId, amountMinor, currency, legStatus, check, reason, legSessionId,
+          ...(paymentIntentId?.trim() && { paymentIntentId }), ...(cashierRef && { cashierRef }) }, 'warn');
     }
     case 'restart-leg-released': {
       const { orderId, legId, amountMinor, currency, legSessionId, legStatus, tillAmountMinor, serverAmountMinor, paymentIntentId } = fact;

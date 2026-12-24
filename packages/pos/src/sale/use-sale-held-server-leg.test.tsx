@@ -158,12 +158,13 @@ it.each(['captured', 'failed', 'voided', 'manual', 'partial'] as const)('HL12 re
 });
 
 it.each([['captured', 'held', 'pending'], ['cancelled', 'voided', 'voided'], ['declined', 'failed', 'failed']] as const)(
-  'HL13: checking a barred leg with %s leaves it %s', async (answer, outcome, status) => {
+  'T1 T10 HL13: checking a barred leg with %s leaves it %s', async (answer, outcome, status) => {
     const { result, driver, check } = await heldSale('pi_1', true);
     driver.settle.mockResolvedValue({ outcome: answer, amountMinor: answer === 'captured' ? 500 : null, providerRefs: { paymentIntentId: 'pi_1' }, receipt: {}, transport: 'network' });
     expect(await check()).toMatchObject({ outcome, ...(answer === 'captured' ? { failureReason: 'capture_barred' } : {}) });
     expect(driver.settle).toHaveBeenCalledWith(expect.objectContaining({ captureBarred: true }));
     expect(result.current.order.payments[0]).toMatchObject({ status, captureBarred: true });
+    expect(result.current.order.payments[0].providerTaken).toBe(answer === 'captured' ? true : undefined);
   });
 
 it('HL15: a throw then two busy refusals leave the live sale held', async () => {

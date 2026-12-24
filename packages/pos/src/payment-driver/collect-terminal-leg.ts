@@ -23,6 +23,7 @@ export interface TerminalLegSale {
   setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean;
   setTenderIntent?(paymentId: string, paymentIntentId: string): boolean;
   barTenderCapture?(paymentId: string): boolean;
+  noteTenderTaken?(paymentId: string): boolean;
   voidTender(paymentId: string): boolean;
 }
 
@@ -60,10 +61,11 @@ export interface TerminalLegResult {
   chargedMinor: number | null;
 }
 
-function unknownState(error: unknown): { paymentIntentId?: string; captureBarred: boolean } | null {
+function unknownState(error: unknown): { paymentIntentId?: string; captureBarred: boolean; providerTaken: boolean } | null {
   if (!error || typeof error !== 'object' || !('code' in error) || error.code !== PAYMENT_STATE_UNKNOWN) return null;
   const intent = 'paymentIntentId' in error && error.paymentIntentId;
-  return { ...(typeof intent === 'string' && intent ? { paymentIntentId: intent } : {}), captureBarred: 'captureBarred' in error && error.captureBarred === true };
+  return { ...(typeof intent === 'string' && intent ? { paymentIntentId: intent } : {}), captureBarred: 'captureBarred' in error && error.captureBarred === true,
+    providerTaken: 'providerTaken' in error && error.providerTaken === true };
 }
 
 /** Why the sale says not to ask the reader, or null. Only an answer that takes time is waited for. */
@@ -136,6 +138,7 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
       const state = unknownState(error);
       if (state) {
         result.outcome = 'held';
+        if (method.capture.mode === 'server' && state.providerTaken) try { sale.noteTenderTaken?.(legId); } catch { /* keep the driver's answer */ }
         if (method.capture.mode === 'server' && state.paymentIntentId) sale.setTenderIntent?.(legId, state.paymentIntentId);
         if (method.capture.mode === 'server' && state.captureBarred) sale.barTenderCapture?.(legId);
         return { ...result, failureReason: PAYMENT_STATE_UNKNOWN };
@@ -145,6 +148,8 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
     }
     return applyCollectResult(result, collect, sale, method, legId, legAmount);
   } catch (error) {
+    if (method.capture.mode === 'server' && result.legId && (result.collect?.outcome === 'captured' || result.collect?.outcome === 'authorized'))
+      try { sale.noteTenderTaken?.(result.legId); } catch { /* keep the write error */ }
     return { ...result, failureReason: error instanceof Error ? error.message : String(error) };
   }
 }
@@ -152,8 +157,10 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
 function applyCollectResult(result: TerminalLegResult, collect: CollectResult, sale: TerminalLegSale, method: PaymentMethodDescriptor, legId: string, legAmount: number): TerminalLegResult {
   result.collect = collect;
   const intent = collect.providerRefs?.paymentIntentId;
-  if ((collect.outcome === 'captured' || collect.outcome === 'authorized') && method.capture.mode === 'server' && typeof intent === 'string') sale.setTenderIntent?.(legId, intent);
+  const taken = (collect.outcome === 'captured' || collect.outcome === 'authorized') && method.capture.mode === 'server';
+  if (taken && typeof intent === 'string') sale.setTenderIntent?.(legId, intent);
   if (collect.amountMinor != null && (!Number.isSafeInteger(collect.amountMinor) || collect.amountMinor < 0)) {
+    if (taken) try { sale.noteTenderTaken?.(legId); } catch { /* keep the driver's answer */ }
     return { ...result, outcome: 'unrecorded', failureReason: 'invalid_amount' };
   }
   result.chargedMinor = typeof collect.amountMinor === 'number' && collect.amountMinor !== legAmount ? collect.amountMinor : null;
@@ -164,10 +171,12 @@ function applyCollectResult(result: TerminalLegResult, collect: CollectResult, s
     result.outcome = 'unrecorded';
     if (typeof collect.amountMinor === 'number' && collect.amountMinor !== legAmount) {
       const recorded = sale.markPartialTender(legId, { chargedMinor: collect.amountMinor, status: collect.outcome, providerRefs: collect.providerRefs,
-        ...(typeof collect.providerRefs.reference === 'string' ? { reference: collect.providerRefs.reference } : {}) });
+        ...(typeof collect.providerRefs?.reference === 'string' ? { reference: collect.providerRefs.reference } : {}) });
+      if (!recorded && taken) try { sale.noteTenderTaken?.(legId); } catch { /* keep the driver's answer */ }
       return { ...result, failureReason: !recorded ? 'partial_unrecorded' : collect.amountMinor < legAmount ? 'under_charge' : 'over_charge' };
     }
     if (sale.setTenderStatus(legId, collect.outcome)) result.outcome = collect.outcome;
+    else if (taken) try { sale.noteTenderTaken?.(legId); } catch { /* keep the driver's answer */ }
   } else {
     sale.setTenderStatus(legId, 'failed');
   }
@@ -197,10 +206,16 @@ export async function settleTerminalLeg(input: SettleTerminalLegInput): Promise<
     if (!driver.settle) return { ...result, outcome: 'held', failureReason: 'settle_unsupported' };
     const collect = await driver.settle({ legId, providerRefs: paymentIntentId ? { paymentIntentId } : {}, amountMinor: legAmount, currency, transport, ...(leg.captureBarred === true ? { captureBarred: true } : {}) });
     if (typeof collect?.outcome !== 'string') throw new Error('invalid collect result');
-    if (leg.captureBarred === true && (collect.outcome === 'captured' || collect.outcome === 'authorized')) return { ...result, collect, outcome: 'held', failureReason: 'capture_barred' };
+    if (leg.captureBarred === true && (collect.outcome === 'captured' || collect.outcome === 'authorized')) {
+      try { sale.noteTenderTaken?.(legId); } catch { /* keep the driver's answer */ }
+      return { ...result, collect, outcome: 'held', failureReason: 'capture_barred' };
+    }
     return applyCollectResult(result, collect, sale, method, legId, legAmount);
   } catch (error) {
+    if (method.capture.mode === 'server' && result.legId && (result.collect?.outcome === 'captured' || result.collect?.outcome === 'authorized'))
+      try { sale.noteTenderTaken?.(result.legId); } catch { /* keep the write error */ }
     const state = unknownState(error);
+    if (state?.providerTaken && leg.captureMode === 'server') try { sale.noteTenderTaken?.(legId); } catch { /* keep the driver's answer */ }
     if (state?.paymentIntentId && state.paymentIntentId !== leg.paymentIntentId && leg.captureMode === 'server') {
       try { sale.setTenderIntent?.(legId, state.paymentIntentId); } catch (intentWriteError) { void intentWriteError; }
     }

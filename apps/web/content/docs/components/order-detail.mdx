@@ -79,6 +79,7 @@ A host that does not want the JSON tab keeps `OrderDetail` alone.
 | `taxExemptReason` | `{ text: string; certificateId?: string; notSent?: boolean }` | — | Staff-only reason and optional certificate under Tax. Set `notSent` from `taxExemptReasonDelivery(order) === 'not_sent'` in `@tallyui/pos`. |
 | `customerSlot` | `ReactNode` | — | Content shown below the header |
 | `paymentSlot` | `ReactNode` | — | Payment info below the totals |
+| `releasedPayments` | `OrderDetailReleasedPayment[]` | — | Card payments a manager released without the till being able to check them, below the payment info. Pass it to a manager only, never to a customer-facing view. Omit it or pass an empty array to hide the block. |
 | `footerSlot` | `ReactNode` | — | Actions or notes at the bottom |
 | `onReopen` | `() => void` | — | Draws Re-open in the actions row and calls this on press |
 | `onSync` | `() => void` | — | Draws Sync in the actions row and calls this on press |
@@ -132,6 +133,21 @@ interface OrderDetailTaxLine {
   amount: string;
 }
 ```
+
+### OrderDetailReleasedPayment
+
+```ts
+interface OrderDetailReleasedPayment {
+  id: string;
+  amount: string; // Formatted by the host
+  reference?: string; // The payment reference at the card provider
+  name: string; // The manager who released it
+  time: string; // Formatted by the host
+  reason: string; // What the manager typed
+}
+```
+
+Build the rows from the stored order's `releasedPayments`: `approvedByName`, or `approvedBy` when there is no name, and `releasedAt` as the time. An entry without a `reference` says that there was none and that the money must be checked with the card provider by hand. The amounts are in no total on this screen.
 
 ## Refunds
 
