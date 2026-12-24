@@ -186,6 +186,10 @@ it('A24 paid back to zero on a refused sale', async () => {
   await order([paidBack, card]);
   await check([row(card)], { cash: 1100, external: 400 });
 });
+it('A27 the recorded payment skips a payment paid back to zero', async () => {
+  await order([{ ...paidBack, id: 'back' }, card, cash], { error: { ...refusal, data: { orderId: 'store', recorded: 1 } } });
+  await check([row(cash)], { cash: 1700, external: 400 });
+});
 
 const approved = { counted, approvedBy: 'mgr' };
 async function refuses(result: Register, approvedHeldPayments: ReturnType<typeof row>[], approvedVariance?: Record<string, number>) {
@@ -278,6 +282,14 @@ it('D14 closureVariance still returns the tender map', async () => {
   const result = await register();
   expect(await result.current.actions.closureVariance({ cash: 1650, external: 420 }, {})).toStrictEqual({ cash: -50, external: 20 });
 });
+it('D15 approval and closure omit a refused order replaced by a pending successor', async () => {
+  await order([cash, card]);
+  await order([cash, card], { id: 'next', syncStatus: 'pending' });
+  const result = await register();
+  const input = await result.current.actions.closureApprovalInput(counted);
+  expect(input.heldPayments).toStrictEqual([]);
+  expect((await close(result, { ...approved, approvedHeldPayments: input.heldPayments })).heldPayments).toStrictEqual([]);
+});
 
 function sale() {
   const hook = renderHook((id: string) => useSale(settings, { registerId, cashierRef: 'cashier', capabilities,
@@ -350,23 +362,35 @@ async function sendOrder() {
   return sent[0].payload;
 }
 
-// Store model. A closure freezes the value for each payment id even when the order arrives later.
+// Store model. The closure's amount wins when a payment also arrives on an order.
 type Submit = RegisterClosureSubmitPayload;
 type Sale = OrderCreateEnvelope['payload'];
-function store(...commands: (Submit | Sale)[]) {
-  const closures = new Map<string, Submit>(), orders: Sale[] = [];
-  for (const command of commands) {
-    if ('closureId' in command) closures.set(command.sessionId, command);
-    else orders.push(command);
-    for (const [id, closure] of closures) {
-      const payments = new Map<string, ReturnType<typeof row>>();
-      for (const order of orders) for (const p of order.payments) {
-        if ((p.sessionId ?? order.sessionId) === id) payments.set(p.clientPaymentId, p);
+function storeFigures(commands: (Submit | Sale)[]) {
+  const figures = new Map<string, Record<string, number>>();
+  const orders = commands.filter((command): command is Sale => 'clientOrderId' in command);
+  for (const closure of commands) {
+    if (!('closureId' in closure)) continue;
+    const payments = new Map<string, ReturnType<typeof row>>();
+    for (const order of orders) {
+      if (!closure.orderIds.includes(order.clientOrderId)) continue;
+      for (const p of order.payments) {
+        if ((p.sessionId ?? order.sessionId) === closure.sessionId) payments.set(p.clientPaymentId, p);
       }
-      for (const p of closure.heldPayments!) payments.set(p.clientPaymentId, p);
-      const expected: Record<string, number> = { cash: closure.openingFloat!.countedMinor };
-      for (const p of payments.values()) expected[p.method] = (expected[p.method] ?? 0) + p.amountMinor;
-      expect(expected).toEqual(closure.tillExpected);
+    }
+    for (const p of closure.heldPayments!) payments.set(p.clientPaymentId, p);
+    const expected: Record<string, number> = { cash: closure.openingFloat!.countedMinor };
+    for (const p of payments.values()) expected[p.method] = (expected[p.method] ?? 0) + p.amountMinor;
+    figures.set(closure.sessionId, expected);
+  }
+  return figures;
+}
+function store(...commands: (Submit | Sale)[]) {
+  const received: (Submit | Sale)[] = [];
+  for (const command of commands) {
+    received.push(command);
+    const figures = storeFigures(received);
+    for (const closure of received) {
+      if ('closureId' in closure) expect(figures.get(closure.sessionId)).toEqual(closure.tillExpected);
     }
   }
 }
@@ -433,14 +457,15 @@ it('F5 late completion after closing on live cash counts once', async () => {
 
 // Only an exact coupon carry can reopen after the original session closes.
 const taxContext = createTaxContext(taxProviderProps(settings));
-async function refusedSale() {
+const couponRefusal = { code: 'coupon_invalid', message: 'Refused' };
+async function refusedSale(syncStatus: 'pending' | 'rejected' = 'rejected') {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext });
   const lineId = builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 1100, currency: 'EUR' } });
   builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
     priced: new Map([['save', { couponId: 'save', lines: [{ lineId, amountMinor: 100 }] }]]) });
   for (const amountMinor of [600, 400]) builder.addPayment({ method: 'cash', amountMinor, sessionId });
-  const saved = { ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId, syncStatus: 'rejected' as const,
-    error: { code: 'coupon_invalid', message: 'Refused' } };
+  const saved = { ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId, syncStatus,
+    ...(syncStatus === 'rejected' && { error: couponRefusal }) };
   await db.pos_orders.insert(saved);
   return saved;
 }
@@ -492,4 +517,33 @@ it.each([['F9', 'applied'], ['F10', 'rejected']] as const)('%s pending at close 
   if (syncStatus === 'applied') store(sent, one);
   // A later refusal leaves the store short. The closure was already queued.
   expect(await queued(one.sessionId)).toStrictEqual(one);
+});
+it.each([['F11', 0, 1100], ['F12', 600, 1700]] as const)('%s late sale with %i cash taken before close', async (_, before, cash) => {
+  const cart = sale();
+  cart.line();
+  const held = before ? [row(cart.take(before))] : [];
+  const one = await close(await register({ liveSale: () => cart.result.current.registerView() }), { counted: { cash } });
+  expect(one.tillExpected).toEqual({ cash });
+  expect(one.heldPayments).toStrictEqual(held);
+  cart.take(1000 - before);
+  expect((await cart.finish()).lateSessionId).toBe(sessionId);
+  const sent = await act(() => sendOrder());
+  store(one, sent);
+  store(sent, one);
+});
+it('F13 a sale refused after the close leaves the store short even after it is finished again', async () => {
+  const saved = await refusedSale('pending');
+  const result = await register();
+  const one = await close(result, { counted: { cash: 2100 } });
+  expect(one).toMatchObject({ tillExpected: { cash: 2100 }, heldPayments: [], unsyncedCount: 1 });
+  await act(async () => {
+    await (await db.pos_orders.findOne(saved.id).exec()).incrementalPatch({ syncStatus: 'rejected', error: couponRefusal });
+  });
+  await next(result);
+  const sent = await redo(saved);
+  const two = await close(result, { counted: { cash: 0 } });
+  expect(two.tillExpected).toEqual({ cash: 0 });
+  const figures = storeFigures([one, sent, two]);
+  expect(figures.get(one.sessionId)).toEqual({ cash: 1100 });
+  expect(figures.get(two.sessionId)).toEqual(two.tillExpected);
 });

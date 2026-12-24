@@ -133,11 +133,11 @@ const reportPaths = ['orders.salesMinor', 'orders.taxMinor', 'orders.discountsMi
   'categories[].salesMinor', 'cashRounding.salesMinor', 'cashRounding.refundedMinor', 'cashRounding.netMinor', 'cashiers[].salesMinor',
   'brands[].salesMinor', 'online.salesMinor'];
 
-/** POST /tally/v1/register-approvals body: variance.* ISO → store, exact or VendureRegisterPrecisionError. A body without variance is returned as is.
+/** POST /tally/v1/register-approvals converts variance.* and heldPayments[].amountMinor from ISO to store units, exact or VendureRegisterPrecisionError.
  * Exact only when the variance was computed in store units; at k ≠ 0 a host approves by closureId. */
 export function vendureRegisterApprovalToStore<T extends object>(body: T, units: VendureMoneyUnits): T {
   const scale = conversion(units);
-  return scale ? scalePaths(body, ['variance.*'], scale.write) : body;
+  return scale ? scalePaths(body, ['variance.*', 'heldPayments[].amountMinor'], scale.write) : body;
 }
 
 /** GET /tally/v1/registers/:id: the Register read paths, store → ISO; each closures.items[] element as vendureClosureReadToIso. */

@@ -52,7 +52,7 @@ import type { PosOrder } from './types';
  * Version 29 adds a payment's optional paidBackMinor and paidBackKind, the till's pay-back on a reopened unknown_variant sale (uvp, desk ruling 5 Dec 2026; never sent); identity migration, one-way like version 28.
  * Version 30 adds a payment's optional holdCancelledMinor, the provider-confirmed hold cancellation on a reopened sale (never sent); identity migration, one-way like version 29.
  * Version 32 lets a line's quantity be a fraction on the 10^-6 grid (ADR-091; the > 0 and grid checks are core's shape check and the builder's) and lets sentVersion and downgradedFrom be 16 (order.create version 16); identity migration, one-way like version 31.
- * Version 33 lets sentVersion and downgradedFrom be 17 (payment sessions). Its migration is the identity.
+ * Version 33 lets sentVersion and downgradedFrom be 17 (payment sessions); identity migration, one-way like version 32.
  */
 /** A customer's address on an order (#722, OrderAddress): ten optional strings. */
 const orderAddressSchema = { type: 'object', additionalProperties: false, properties: {
