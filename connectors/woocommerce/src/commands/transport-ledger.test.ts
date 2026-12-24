@@ -271,11 +271,13 @@ describe('the register session on WooCommerce payments', () => {
     expect(await transport.send([splitSale])).toEqual(applied);
     expect(calls.slice(2)).toStrictEqual([{ path, body: { payment: part, revision: 'r1' } }, { path, body: { payment: card, revision: 'r2' } }]);
   });
-  it('W3: without a session the record bytes stay the same', async () => {
-    const { calls, transport } = store({ ledgerPayments: true });
-    expect(await transport.send([single])).toEqual(applied);
-    expect(calls.slice(1)).toStrictEqual([original]);
-    expect(JSON.stringify(calls[1].body)).toBe(JSON.stringify(original.body));
+  it('W3: without a session, or with an empty one, the record bytes stay the same', async () => {
+    for (const sale of [single, { ...single, payload: { ...single.payload, sessionId: '' } }]) {
+      const { calls, transport } = store({ ledgerPayments: true });
+      expect(await transport.send([sale])).toEqual(applied);
+      expect(calls.slice(1)).toStrictEqual([original]);
+      expect(JSON.stringify(calls[1].body)).toBe(JSON.stringify(original.body));
+    }
   });
   it('W4: replays an older till’s payment without the session and uses its stored revision next', async () => {
     const { calls, recorded, transport } = store({ ledgerPayments: true, lose: { [path]: 1 }, queue: {
@@ -341,6 +343,11 @@ describe('the register session on WooCommerce payments', () => {
     const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [conflict(), stale()] } });
     expect(await transport.send([cashSale])).toEqual({ kind: 'retry', reason: 'wcpos_revision_stale' });
     expect(calls.slice(1)).toStrictEqual([first, original]);
+  });
+  it('W14: a conflict after a stale revision resends the older body with the fresh revision', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [stale(), conflict(), json(200, { revision: 'r8' })] } });
+    expect(await transport.send([cashSale])).toEqual(applied);
+    expect(calls.slice(1)).toStrictEqual([first, { path, body: { payment: cash, revision: 'r7' } }, { path, body: { payment: oldCash, revision: 'r7' } }]);
   });
   it('L1: a legacy store receives the unchanged push', async () => {
     const { calls, transport } = store({ version: '1.10.20' });
