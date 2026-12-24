@@ -206,7 +206,11 @@ describe('switchSale from a part-paid sale', () => {
   it('SPP row 10c cart, a pre-fill for the whole amount: parked, as before', async () => {
     const result = sale();
     preFill(result, 202);
-    await parks(result);
+    const { id } = result.current.order;
+    expect(await switchTo(result)).toBeNull();
+    expect(result.current).toMatchObject({ stage: { kind: 'cart' }, switching: false, saving: false, error: null, order: { id: other, payments: [], totalMinor: 1000 } });
+    expect((await drafts()).map(({ id }) => id)).toEqual([id]);
+    expect(await saved(id)).toMatchObject({ totalMinor: 202, balanceDueMinor: 202, payments: [], enteredPayment: { method: 'external', amountMinor: 202 } });
   });
 
   it.each(stages)('SPP row 11 coupons priced again while money is held, %s: refused', async (stage) => {

@@ -222,7 +222,7 @@ describe('settleEnteredPayment', () => {
     expect(result.current).toMatchObject({ stage: { kind: 'tender' }, order: { payments: [{ amountMinor: 900 }] } });
   });
 
-  it('(D2) (D7) (C9) a double confirmation records exactly one payment and completes', async () => {
+  it('(D2) (D7) (C9) (F9) a double confirmation records exactly one payment and completes', async () => {
     const { result } = await open(undefined, { ...note, methodId: 'voucher', reference: 'abc' });
     const before = Date.now();
     act(() => {
@@ -230,7 +230,7 @@ describe('settleEnteredPayment', () => {
       expect(result.current.settleEnteredPayment(true)).toBeNull();
     });
     const { payments, balanceDueMinor } = result.current.order;
-    expect(payments).toMatchObject([{ method: 'external', methodId: 'voucher', reference: 'abc', amountMinor: 1000, sessionId }]);
+    expect(payments).toMatchObject([{ id: note.paymentId, method: 'external', methodId: 'voucher', reference: 'abc', amountMinor: 1000, sessionId }]);
     expect(Date.parse(payments[0].takenAt!)).toBeGreaterThanOrEqual(before);
     expect(balanceDueMinor).toBe(0);
     expect(result.current.enteredPayment).toBeNull();
@@ -242,6 +242,15 @@ describe('settleEnteredPayment', () => {
     expect(result.current.error).toBe(SALE_FINISHED);
   });
 
+  it('(F10) keeps the payment id when dropping the reference', async () => {
+    const { result } = await open(undefined, { ...note, reference: 'abc\0def' });
+    act(() => { expect(result.current.settleEnteredPayment(true)).toBeNull(); });
+    expect(result.current.order.payments).toMatchObject([{ id: note.paymentId, method: 'external', amountMinor: 1000, takenAt: expect.any(String), sessionId }]);
+    expect(result.current.order.payments[0].reference).toBeUndefined();
+    expect(result.current.error).toContain('NUL character');
+    expect(result.current.enteredPayment).toBeNull();
+  });
+
   it('(D3) retains both payments on a split sale', async () => {
     const b = cart();
     b.addPayment({ method: 'cash', amountMinor: 400, takenAt: at });
@@ -250,13 +259,13 @@ describe('settleEnteredPayment', () => {
     expect(result.current.order).toMatchObject({ balanceDueMinor: 0, payments: [{ amountMinor: 400 }, { amountMinor: 600, takenAt: expect.any(String) }] });
   });
 
-  it.each([[1002, 1000, 0], [800, 800, 200]])('(D4) cash on %i applies %i with %i change', async (price, amountMinor, changeMinor) => {
+  it.each([[1000, 1000, 0], [1002, 1000, 0], [800, 800, 200]])('(D4) (F9) cash on %i applies %i with %i change', async (price, amountMinor, changeMinor) => {
     const cash = paymentMethodOf('cash');
     const { result } = await open(cart(price).getSnapshot(), { ...note, method: 'cash' },
       { paymentMethods: [{ ...cash, defaults: { ...cash.defaults, rounding: { mode: 'nearest', incrementMinor: 5 } } }] });
     act(() => { expect(result.current.settleEnteredPayment(true)).toBeNull(); });
     expect(result.current.order).toMatchObject({ balanceDueMinor: 0, totalMinor: amountMinor,
-      payments: [{ method: 'cash', tenderedMinor: 1000, amountMinor, changeMinor, takenAt: expect.any(String) }] });
+      payments: [{ id: note.paymentId, method: 'cash', tenderedMinor: 1000, amountMinor, changeMinor, takenAt: expect.any(String) }] });
     if (price === 1002) expect(result.current.order.cashRoundings).toMatchObject([{ minor: -2 }]);
   });
 

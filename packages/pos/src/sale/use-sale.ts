@@ -910,7 +910,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     }
   }, []);
 
-  function addOne({ captureMode: rawMode, ...fields }: { method: 'cash' | 'external'; methodId?: string; captureMode?: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number; reference?: string; units?: Readonly<Record<string, number>>; status?: 'pending' | 'authorized' | 'captured' }, stamp: boolean, rounding?: Parameters<OrderBuilder['addPayment']>[1]): string {
+  function addOne({ captureMode: rawMode, ...fields }: { id?: string; method: 'cash' | 'external'; methodId?: string; captureMode?: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number; reference?: string; units?: Readonly<Record<string, number>>; status?: 'pending' | 'authorized' | 'captured' }, stamp: boolean, rounding?: Parameters<OrderBuilder['addPayment']>[1]): string {
     const captureMode = legCaptureMode(rawMode);
     const tender = { ...fields, ...(captureMode !== undefined ? { captureMode } : {}) };
     // A terminal reference finalize would refuse is dropped as it's entered, never the payment (the money is
@@ -925,6 +925,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const captured = stamp && legStatus({ status: tender.status }) === 'captured', sessionId = captured ? legSessionId() : undefined;
     const takenAt = { ...(captured ? { takenAt: new Date().toISOString() } : {}), ...(sessionId !== undefined ? { sessionId } : {}) };
     const kept = dropped ? { method: tender.method, amountMinor: tender.amountMinor, ...takenAt,
+      ...(tender.id !== undefined ? { id: tender.id } : {}),
       ...(tender.captureMode !== undefined ? { captureMode: tender.captureMode } : {}),
       ...(tender.tenderedMinor !== undefined ? { tenderedMinor: tender.tenderedMinor } : {}),
       ...(tender.changeMinor !== undefined ? { changeMinor: tender.changeMinor } : {}),
@@ -1242,7 +1243,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       try { successors = await successorsOf(orders, builder.getSnapshot().id); }
       catch (error) { failed = `The sale could not be saved: ${(error as Error).message}`; }
       if (builderNow.current !== builder || unmounted.current || locked()) return;
-      const sale = builder.getSnapshot(), sentence = failed ?? (successors.length ? giveBackSentence(sale, successors) : settleOnlyNow.current ? SALE_SETTLE_ONLY : paymentInMotion(sale) ? PAYMENT_IN_MOTION : null);
+      const sale = builder.getSnapshot();
+      const sentence = failed ?? (successors.length
+        ? enteredNow.current && unmatchedEntry(sale, enteredNow.current, successors) ? enteredSentence() : giveBackSentence(sale, successors)
+        : settleOnlyNow.current ? SALE_SETTLE_ONLY : enteredSentence() ?? (paymentInMotion(sale) ? PAYMENT_IN_MOTION : null));
       if (sentence) return setError(sentence);
       if (!successors.length) return setError((current) => current === PAYMENT_IN_MOTION ? null : current);
       if (isRegisterClosing(opts.registerId)) return setError(REGISTER_CLOSING);
@@ -1801,7 +1805,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const note = enteredNow.current;
       if (!note) return null;
       if (locked()) return SALE_SAVING;
-      if (!taken) { markEntered(); setError(null); return null; }
+      if (!taken || (successors.length && !unmatchedEntry(builderNow.current.getSnapshot(), note, successors))) {
+        markEntered(); setError(null); return null;
+      }
       if (settleOnlyNow.current) return settleOnlyRefusal();
       if (couponsUnpriced()) {
         const refusal = carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING;
@@ -1816,7 +1822,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const rounding = method === 'cash' ? payBackDescriptor(result.paymentMethods, note)?.defaults.rounding : undefined;
       enteredNow.current = undefined;
       tenderRefusal = null;
-      const id = result.addTender({ method, methodId, amountMinor, reference, rounding });
+      const tender = { id: note.paymentId, method, methodId, amountMinor, reference, rounding };
+      const id = result.addTender(tender);
       if (id === null) {
         enteredNow.current = note;
         return tenderRefusal;
@@ -2297,14 +2304,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * unless it's the Retry of a pending completion, which was built with the options as they were.
      * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
      * Refused with `REGISTER_CLOSING`, changing nothing, while a close for this register is in flight (#1275).
-     * A reopened sale with a payment in motion first asks whether another order finished it (`answerInMotion`).
+     * A reopened sale with a payment in motion or an entered payment first asks whether another order finished it (`answerInMotion`).
      */
     complete: () => moving.current > 0 ? (setError(SALE_SAVING), Promise.resolve())
       : configError && !pending.current && !inFlight.current ? Promise.resolve()
       : isRegisterClosing(opts.registerId) ? (setError(REGISTER_CLOSING), Promise.resolve())
-      : enteredNow.current && settleOnlyRefusal(finishedElsewhere) ? Promise.resolve()
       : opts.orders && !busy() && (asking.current?.builder === builderNow.current || finishedInMotion()
-        || (settleOnlyNow.current && canBeFinishedElsewhere(builderNow.current.getSnapshot()))) ? answerInMotion(opts.orders)
+        || ((enteredNow.current || settleOnlyNow.current) && canBeFinishedElsewhere(builderNow.current.getSnapshot()))) ? answerInMotion(opts.orders)
       : settleOnlyRefusal(finishedElsewhere) ? Promise.resolve()
       : once(async () => {
       attempts.current++;

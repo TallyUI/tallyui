@@ -6,6 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
 import { posOrderCollection } from '../pos-order';
+import { deriveExpected, liveLedgerRows, paymentLedgerRows } from '../register/expected';
 import { registerSessionCreator } from '../register/schemas';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
@@ -41,21 +42,89 @@ function cart(price = 1000) {
   return builder;
 }
 const sentence = enteredNotCompleted('€10.00');
-async function copy({ live = false, matched = false, extra = false, reader = false, reopened = true } = {}) {
+async function copy({ live = false, matched = false, extra = false, reader = false, reopened = true, later = false } = {}) {
   const b = cart(1400);
   const legId = b.addPayment({ id: uuidv7(), method: reader ? 'external' : 'cash', amountMinor: 400, takenAt: at,
     ...(reader ? { captureMode: 'server', paymentIntentId: 'pi_1' } : {}), ...(reopened ? { reopened: true } : {}) });
   const base = b.getSnapshot();
   b.addPayment({ method: matched ? 'external' : 'cash', amountMinor: 1000, takenAt: '2026-12-23T10:01:00.000Z' });
   const stored = finalizeOrder(b.getSnapshot(), { capabilities, registerId });
-  await db.pos_orders.insert(stored);
+  if (!later) await db.pos_orders.insert(stored);
   const own = { id: 'own', method: 'cash', amountMinor: 100, takenAt: '2026-12-23T10:02:00.000Z' };
   const draft = extra ? { ...base, payments: [...base.payments, own], paidMinor: 500, balanceDueMinor: 900 } : base;
   await writeOrderDraft(db.pos_drafts, draft, undefined, { enteredPayment: note, ...(live ? { live: { sessionId, registerId, at } } : {}) });
   return { id: base.id, legId, stored };
 }
 
+async function restoredCopy(extra = false) {
+  const { id, stored } = await copy({ live: true, matched: true, extra, later: true });
+  const { result } = renderSale();
+  await waitFor(() => expect(result.current.restored).not.toBeNull());
+  expect(result.current).toMatchObject({ order: { id }, enteredPayment: { sentence }, finishedElsewhere: null });
+  return { id, result, stored: { ...stored, sessionId } };
+}
+
 describe('a sale finished by another copy', () => {
+  it.each([['F1', false], ['F12', true]] as const)('(%s) Complete clears the matched copy once, double press %s', async (_, twice) => {
+    const { id, result, stored } = await restoredCopy();
+    await db.pos_orders.insert(stored);
+    await act(async () => {
+      const first = result.current.complete();
+      if (twice) expect(result.current.complete()).toBe(first);
+      await first;
+    });
+    expect(result.current).toMatchObject({ error: SALE_FINISHED_ELSEWHERE, enteredPayment: null, saving: false, order: { lineItems: [], payments: [] } });
+    expect(result.current.order.id).not.toBe(id);
+    expect(await data(id)).toBeNull();
+    const orders = (await db.pos_orders.find().exec()).map(row => row.toJSON());
+    expect(orders).toHaveLength(1);
+    const ledgerRowsBySession = [...paymentLedgerRows(orders), ...liveLedgerRows(result.current.registerView().takenLegs)];
+    expect(deriveExpected({ session: { id: sessionId, countedFloatMinor: 0 }, movements: [], ledgerRowsBySession })).toEqual({ cash: 400, external: 1000 });
+  });
+
+  it('(F2) a matched entry leaves the copy and its own cash to give back', async () => {
+    const { id, result, stored } = await restoredCopy(true);
+    const before = result.current.order;
+    await db.pos_orders.insert(stored);
+    await act(() => result.current.complete());
+    expect(result.current.error).toBe(SALE_FINISHED_ELSEWHERE_PAID);
+    expect(result.current.order).toBe(before);
+    expect(result.current.enteredPayment?.sentence).toBe(sentence);
+    expect((await data(id)).enteredPayment).toEqual(note);
+    expect(await db.pos_orders.find().exec()).toHaveLength(1);
+  });
+
+  it('(F4) (F5) keeps the note with no successor and when the read fails', async () => {
+    const { id, result } = await restoredCopy();
+    const before = result.current.order;
+    await act(() => result.current.complete());
+    expect(result.current.error).toBe(sentence);
+    expect(result.current.enteredPayment?.sentence).toBe(sentence);
+    vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
+    await act(() => result.current.complete());
+    expect(result.current.error).toBe('The sale could not be saved: disk gone');
+    expect(result.current.order).toBe(before);
+    expect(result.current.enteredPayment?.sentence).toBe(sentence);
+    expect((await data(id)).enteredPayment).toEqual(note);
+    expect(await db.pos_orders.find().exec()).toEqual([]);
+  });
+
+  it.each([['F6', true], ['F7', false]] as const)('(%s) the finished order holds the entry, taken %s', async (_, taken) => {
+    const { id, result, stored } = await restoredCopy();
+    const before = result.current.order.payments;
+    await db.pos_orders.insert(stored);
+    await waitFor(() => expect(result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN));
+    act(() => { expect(result.current.settleEnteredPayment(taken)).toBeNull(); });
+    expect(result.current.enteredPayment).toBeNull();
+    expect(result.current.order.payments).toEqual(before);
+    expect(result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN);
+    await act(() => result.current.complete());
+    expect(result.current.error).toBe(SALE_FINISHED_ELSEWHERE);
+    expect(result.current.order.id).not.toBe(id);
+    expect(result.current.order.lineItems).toEqual([]);
+    expect(await db.pos_orders.find().exec()).toHaveLength(1);
+  });
+
   it.each([true, false])('(E1) removes the matched entry, live %s', async live => {
     const { id } = await copy({ live, matched: true });
     const { result } = renderSale();
