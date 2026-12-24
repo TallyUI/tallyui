@@ -40,6 +40,8 @@ Pressing a product line's Total opens its strip onto Edit and Remove, as WCPOS v
 
 When a reopened sale was already finished as another order (`sale.finishedElsewhere` from [useSale](/docs/pos)), an alert under the totals says so and what to do next (test id `cart-finished-elsewhere`), and a line whose product is gone no longer says to refund the customer. In the tender step [TenderPane](/docs/components/tender-pane) says it instead.
 
+When a parked sale is open only to settle its payment (`sale.settleOnly`), the same place says that the store's settings changed, that the sale can't be completed here, and to park it (test id `cart-settle-only`). The custom fields are read only then, and the sale refuses every other change.
+
 ## Props
 
 | Prop | Type | Default | Description |
