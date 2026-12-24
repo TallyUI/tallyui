@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
+import type { RegisterHeldPayment } from '@tallyui/core';
 import type { UnbookedPageSale, useRegisterSession } from '@tallyui/pos';
 import {
   closeNeedsApproval,
@@ -78,7 +79,8 @@ export interface RegisterCountProps {
    * Above `register.varianceThreshold`, Close asks for this first, with the count it would close
    * on. `null` refuses and the count stays; without it, Close refuses outright with
    * `APPROVAL_REQUIRED_TEXT`. Its `approvedBy`, `approvedByName`, `approval` (the store's opaque
-   * proof, ADR-082) and `approvedVariance` (from `actions.closureVariance`) go to `closeSession`,
+   * proof, ADR-082), `approvedVariance` and (at register version 7) `approvedHeldPayments`
+   * from `actions.closureApprovalInput` go to `closeSession`,
    * which enforces the same gate and puts the approver on the Z. A count edited while this is
    * pending, or a variance that moved since (the hook's gate), asks again on the next Close.
    * Also asked on every close that leaves a sale out, whatever the count. Pass the same
@@ -90,6 +92,7 @@ export interface RegisterCountProps {
     approvedByName?: string;
     approval?: string;
     approvedVariance?: Record<string, number>;
+    approvedHeldPayments?: RegisterHeldPayment[];
     /** The error from this close's approval request when it could not reach the store.
      * Only an error `neutralFailureClass` calls `'offline'` counts, and the value is never stored. */
     storeUnreachable?: unknown;
@@ -290,6 +293,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         close.approvedByName = result.approvedByName;
         if (result.approval) close.approval = result.approval;
         if (result.approvedVariance) close.approvedVariance = result.approvedVariance;
+        if (result.approvedHeldPayments !== undefined) close.approvedHeldPayments = result.approvedHeldPayments;
         if (result.storeUnreachable !== undefined) close.storeUnreachable = result.storeUnreachable;
       }
       await saving(() => actions.closeSession(close));

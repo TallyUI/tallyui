@@ -53,3 +53,11 @@ it('covers every register command type', () => {
 it.each(commands.map(command => [command.key, command] as const))('the core check accepts command %# (%s)', (_key, command) => {
   expect(registerPayloadErrors(command.type, command.payload)).toEqual([])
 })
+
+it('B4 the core check accepts held payments sent by the till', () => {
+  const heldPayments = [{ clientPaymentId: 'p', method: 'cash', amountMinor: 600 }]
+  const command = closureCommand({ ...closureRow, breakdowns: { ...closureRow.breakdowns, held_payments: heldPayments } }, { registerContract: 7 })
+  expect(command.version).toBe(7)
+  expect(command.payload.heldPayments).toStrictEqual(heldPayments)
+  expect(registerPayloadErrors(command.type, command.payload, command.version)).toEqual([])
+})

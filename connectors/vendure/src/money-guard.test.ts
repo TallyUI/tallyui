@@ -30,7 +30,8 @@ const REGISTER_PAYLOAD = {
   'register.closure.submit': [{ path: 'tillExpected{}', rule: 'scale' }, { path: 'counted{}', rule: 'scale' },
     { path: 'periodSalesTotalMinor', rule: 'scale' }, { path: 'periodRefundsTotalMinor', rule: 'scale' },
     { path: 'perpetualSalesTotalMinor', rule: 'scale' }, { path: 'perpetualRefundsTotalMinor', rule: 'scale' }, { path: 'unsyncedTotalMinor', rule: 'scale' },
-    { path: 'openingFloat.countedMinor', rule: 'scale' }, { path: 'openingFloat.expectedMinor', rule: 'scale' }, { path: 'openingFloat.varianceMinor', rule: 'scale' }],
+    { path: 'openingFloat.countedMinor', rule: 'scale' }, { path: 'openingFloat.expectedMinor', rule: 'scale' }, { path: 'openingFloat.varianceMinor', rule: 'scale' },
+    { path: 'heldPayments[].amountMinor', rule: 'scale' }],
 } as const satisfies { readonly [K in RegisterCommandType]: readonly { path: MoneyPaths<RegisterPayloads[K]>; rule: Rule }[] };
 type _PayloadMismatches = AssertNever<{
   [K in RegisterCommandType]: Equal<MoneyPaths<RegisterPayloads[K]>, (typeof REGISTER_PAYLOAD)[K][number]['path']> extends true ? never : K
@@ -113,7 +114,8 @@ const payloads = {
   'register.session.open': { countedFloatMinor: 70, expectedFloatMinor: 70, openingVarianceMinor: 70 },
   'register.session.transition': { counted: totals }, 'register.movement.record': { amountMinor: 70 }, 'register.movement.void': {},
   'register.closure.submit': { tillExpected: totals, counted: totals, periodSalesTotalMinor: 70, periodRefundsTotalMinor: 70, perpetualSalesTotalMinor: 70,
-    perpetualRefundsTotalMinor: 70, unsyncedTotalMinor: 70, openingFloat: { countedMinor: 70, expectedMinor: 70, varianceMinor: 70 }, number: 4, unsyncedCount: 4 },
+    perpetualRefundsTotalMinor: 70, unsyncedTotalMinor: 70, openingFloat: { countedMinor: 70, expectedMinor: 70, varianceMinor: 70 },
+    heldPayments: [{ clientPaymentId: 'p1', method: 'cash', amountMinor: 70 }, { clientPaymentId: 'p2', method: 'card', amountMinor: 70 }], number: 4, unsyncedCount: 4 },
 } satisfies Record<RegisterCommandType, object>;
 const closure = { type: 'register.closure.submit', id: 'closure', version: 1, payload: payloads['register.closure.submit'] };
 const registerTypes = Object.keys(REGISTER_PAYLOAD) as RegisterCommandType[];

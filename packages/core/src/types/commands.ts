@@ -328,6 +328,7 @@ export interface RegisterMovementRecordPayload {
 export interface RegisterMovementVoidPayload {
   movementId: string; sessionId: string; voids: string; createdAt: string; createdBy?: string;
 }
+export type RegisterHeldPayment = { clientPaymentId: string; method: string; amountMinor: number };
 export interface RegisterClosureSubmitPayload {
   closureId: string; sessionId: string; registerId: string; number: number; businessDay?: string;
   openedAt: string; closedAt: string; closedBy?: string; approvedBy?: string;
@@ -340,6 +341,8 @@ export interface RegisterClosureSubmitPayload {
   openingFloat?: { countedMinor: number; expectedMinor?: number; varianceMinor?: number };
   /** Register v5 only (contract 5, #1218): the cashier's count note as countNoteOf cleans it (WCPOS v2 sends it as breakdowns.variance_note); absent when the closure has none. */
   countNote?: string;
+  /** Register version 7 only. Payments this closure's tillExpected counts that are on no order the store holds. Absent means the till does not say. An empty array means none. */
+  heldPayments?: RegisterHeldPayment[];
   orderIds: string[]; movementIds: string[];
 }
 

@@ -9,11 +9,12 @@
  * `refunded_amount`) are not ported: the store attributes each refund to a tender in `byMethod`.
  * A refund's ownPaymentMinor (#1914), the store's own payment refunded outside the till, is never a tender and never counted.
  */
-import { type CommandError, legMethodId } from '@tallyui/core';
+import { type CommandError, type RegisterHeldPayment, legMethodId } from '@tallyui/core';
 import { parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
 import { draftWithoutStoredPayments, ownDraftPayments, ownPayments, withoutStoredPayments } from '../order/own-payments';
 import type { CashRounding, Payment } from '../order/types';
 import { sentPayments } from '../pos-order/pay-back';
+import { storeOrderLeft } from '../pos-order/store-order-left';
 import { drawerCountedPayments, paymentsToCheck, zCountedPayments } from '../pos-order/till-payments';
 import type { PosOrder, PosOrderPayment, PosOrderStoreSettlement } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
@@ -116,10 +117,32 @@ export function paymentLedgerRows<P extends { id?: string; method: string; amoun
   orders: readonly { sessionId?: string; payments: readonly P[]; storeSettlement?: TillOrder['storeSettlement']; syncStatus?: string; error?: CommandError; warnings?: unknown }[],
 ): LedgerRow[] {
   // uvp, ruling Q6: a leg paid back to zero stays on the order but is not a ledger row.
-  return orders.flatMap((order) => sentPayments(drawerCountedPayments(order)).map((payment) => ({
+  return orders.flatMap((order) => ledgerPayments(order).map((payment) => ({
     session_id: payment.sessionId ?? order.sessionId, kind: payment.method === 'cash' ? 'cash' : 'other', method_id: payment.method,
     status: 'captured', amountMinor: payment.amountMinor,
   })));
+}
+
+function ledgerPayments<P extends TillLeg>(order: Parameters<typeof paymentLedgerRows<P>>[0][number]) {
+  return sentPayments(drawerCountedPayments(order));
+}
+
+/** Payments counted in this session without a store order. Pass the session's orders after removing replacements. */
+export function heldPaymentsOf(sessionId: string, sale: ReturnType<typeof countEachSaleOnce>, orders: readonly PosOrder[]): RegisterHeldPayment[] {
+  const held: RegisterHeldPayment[] = [];
+  const legs = [...sale.drafts.flatMap((draft) => parkedTakenLegs(draft.data)), ...sale.liveLegs];
+  for (const payment of ledgerPayments({ payments: legs })) {
+    if (payment.sessionId === sessionId) held.push({ clientPaymentId: payment.id, method: payment.method, amountMinor: payment.amountMinor });
+  }
+  for (const order of orders) {
+    if (order.syncStatus !== 'rejected') continue;
+    const onStore = sentPayments(order.payments).slice(0, storeOrderLeft(order)?.recorded ?? 0);
+    for (const payment of ledgerPayments(order)) {
+      if ((payment.sessionId ?? order.sessionId) !== sessionId || payment.orderPayAttemptId !== undefined || onStore.includes(payment)) continue;
+      held.push({ clientPaymentId: payment.id, method: payment.method, amountMinor: payment.amountMinor });
+    }
+  }
+  return held;
 }
 
 /** Page cash joins drawer cash. Other page keys always include a colon to separate them from till tenders. */

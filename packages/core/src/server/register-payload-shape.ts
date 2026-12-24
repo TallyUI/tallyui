@@ -96,6 +96,22 @@ export function registerPayloadErrors(type: string, payload: unknown, version?: 
           'countNote', `a non-blank string of at most ${COUNT_NOTE_MAX_CODE_POINTS} code points`)
         noNul(note, 'countNote')
       }
+      if (payload.heldPayments !== undefined) {
+        check(version === undefined || version >= 7, 'heldPayments', 'register version 7 or later')
+        check(Array.isArray(payload.heldPayments), 'heldPayments', 'an array')
+        const ids = new Set<string>()
+        if (Array.isArray(payload.heldPayments)) payload.heldPayments.forEach((row, index) => {
+          const field = 'heldPayments[' + index + ']'
+          if (!isPlainObject(row)) return check(false, field, 'an object')
+          const { clientPaymentId, method, amountMinor } = row
+          check(typeof clientPaymentId === 'string' && clientPaymentId.length > 0 && clientPaymentId.length <= 64 && !ids.has(clientPaymentId),
+            field + '.clientPaymentId', 'a unique non-empty string of at most 64 characters')
+          noNul(clientPaymentId, field + '.clientPaymentId')
+          if (typeof clientPaymentId === 'string') ids.add(clientPaymentId)
+          check(typeof method === 'string' && method.length > 0, field + '.method', 'a non-empty string')
+          check(Number.isSafeInteger(amountMinor) && (amountMinor as number) > 0, field + '.amountMinor', 'a positive safe integer')
+        })
+      }
       for (const field of ['orderIds', 'movementIds']) {
         const value = payload[field]
         check(Array.isArray(value), field, 'an array of ids')

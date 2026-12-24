@@ -184,3 +184,22 @@ it('rejects a NUL in an approval proof', () => {
   expect(registerPayloadErrors('register.closure.submit', { ...closure, approval: 'pro\u0000of' }))
     .toEqual(['approval: expected no NUL character'])
 })
+
+const held = { clientPaymentId: 'p'.repeat(64), method: 'cash', amountMinor: 50 }
+const submit = 'register.closure.submit'
+it.each([undefined, 1, 2, 3, 4, 5, 6, 7])('E1 no held list at version %s', version => {
+  expect(registerPayloadErrors(submit, closure, version)).toEqual([])
+})
+it.each([undefined, 7])('E2 empty and populated lists at version %s', version => {
+  for (const heldPayments of [[], [held]]) expect(registerPayloadErrors(submit, { ...closure, heldPayments }, version)).toEqual([])
+})
+it.each([1, 2, 3, 4, 5, 6])('E3 refuses heldPayments at version %i', version => {
+  expect(registerPayloadErrors(submit, { ...closure, heldPayments: [] }, version)).toContain('heldPayments: expected register version 7 or later')
+})
+it('E4 rejects malformed held payments and duplicate ids', () => {
+  for (const heldPayments of [null, {}, [null], ['p'], [held, { ...held, amountMinor: 12 }], [{ ...held, method: '' }],
+    ...['', 'a\0b', 'p'.repeat(65), 42].map(clientPaymentId => [{ ...held, clientPaymentId }]),
+    ...[0, -1, 1.5, '5', 2 ** 53].map(amountMinor => [{ ...held, amountMinor }])]) {
+    expect(registerPayloadErrors(submit, { ...closure, heldPayments }, 7).join(' '), JSON.stringify(heldPayments)).toContain('heldPayments')
+  }
+})

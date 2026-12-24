@@ -22,6 +22,7 @@ import type {
   OrderUpdatePayload,
   RegisterCommandEnvelope,
   RegisterClosureNumberInvalidData,
+  RegisterClosureSubmitPayload,
   RegisterCommandType,
   ServerCapabilities,
 } from '@tallyui/core';
@@ -107,4 +108,10 @@ describe('command types', () => {
     expectTypeOf<OrderCreatePayload['taxAddress']>().toEqualTypeOf<'billing' | 'shipping' | undefined>();
     expectTypeOf<NonNullable<OrderCreatePayload['customer']>['billing']>().toEqualTypeOf<OrderAddress | undefined>();
   });
+});
+
+it('E2 a closure may list the payments the store does not hold', () => {
+  expectTypeOf<RegisterClosureSubmitPayload['heldPayments']>().toEqualTypeOf<
+    { clientPaymentId: string; method: string; amountMinor: number }[] | undefined
+  >();
 });

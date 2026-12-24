@@ -669,7 +669,16 @@ async function renderSpied(approve: RegisterCountProps['approve']) {
 }
 const closedRows = async () => (await db.register_sessions.find({ selector: { status: 'closed' } }).exec()).length;
 
-it('closes as before for an old zero-argument approve', async () => {
+it.each([[], [{ clientPaymentId: 'p', method: 'cash', amountMinor: 600 }]].map(approvedHeldPayments => ({ approvedHeldPayments })))(
+  'D15 passes approvedHeldPayments $approvedHeldPayments to closeSession', async ({ approvedHeldPayments }) => {
+    const { closeSession } = await renderSpied(async () => ({ approvedBy: 'm1', approvedHeldPayments }));
+    enter('1.00');
+    fireEvent.click(closeButton());
+    await waitFor(() => expect(closeSession).toHaveBeenCalledTimes(1));
+    expect(closeSession.mock.calls[0][0]).toHaveProperty('approvedHeldPayments', approvedHeldPayments);
+  });
+
+it('D16 closes as before for an old zero-argument approve', async () => {
   const oldShape: RegisterCountProps['approve'] = async () => ({ approvedBy: 'm1' });
   const { session, closeSession } = await renderSpied(oldShape);
   enter('1.00');

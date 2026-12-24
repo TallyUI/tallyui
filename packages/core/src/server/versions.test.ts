@@ -22,7 +22,7 @@ describe('SUPPORTED_ORDER_CREATE_VERSIONS', () => {
 })
 
 describe('SUPPORTED_REGISTER_VERSIONS', () => {
-  it("the till's register versions are 1, 2, 3, 4 and 5 (register-commands.ts)", () => {
-    expect(SUPPORTED_REGISTER_VERSIONS).toEqual([1, 2, 3, 4, 5])
+  it("E9 the till supports register versions 1 to 5 and 7 (register-commands.ts)", () => {
+    expect(SUPPORTED_REGISTER_VERSIONS).toEqual([1, 2, 3, 4, 5, 7])
   })
 })

@@ -139,3 +139,16 @@ it('holds a refused EUR closure until reapproved and resends its count in store 
   expect(send.mock.calls[1][0][0].payload.counted).toEqual({ cash: 10010 });
   expect((await stored(closure)).syncStatus).toBe('applied');
 });
+
+it('E5 the outbox sends v7 held amounts in store units and keeps the original row', async () => {
+  const { collection, closureAt, send, outbox, stored } = await setup('EUR', 3, () => ({ register: 7, moneyUnits: 'store' }));
+  const closure = closureAt(1);
+  closure.version = 7;
+  const payment = { clientPaymentId: 'p', method: 'cash', amountMinor: 600 };
+  closure.payload.heldPayments = [payment];
+  send.mockResolvedValue({ kind: 'retry', reason: 'offline' });
+  await collection.insert(closure);
+  await outbox.flush();
+  expect(send.mock.calls[0][0]).toMatchObject([{ version: 7, payload: { heldPayments: [{ ...payment, amountMinor: 6000 }] } }]);
+  expect((await stored(closure)).payload.heldPayments).toStrictEqual([payment]);
+});

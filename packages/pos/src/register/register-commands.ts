@@ -40,7 +40,7 @@ export const registerCommandSchema: RxJsonSchema<RegisterCommand> = {
 };
 export const registerCommandCollection = () => ({ schema: registerCommandSchema });
 
-type BuiltCommand = Pick<RegisterCommand, 'key' | 'type' | 'payload'> & { version: 1 | 2 | 3 | 4 | 5 };
+type BuiltCommand = Pick<RegisterCommand, 'key' | 'type' | 'payload'> & { version: 1 | 2 | 3 | 4 | 5 | 7 };
 
 /** ADR-078: 1 to 64 characters after trim. */
 export function deviceNameOf(name: string | null | undefined): string | undefined {
@@ -85,19 +85,34 @@ export function movementCommand(m: CashMovement): BuiltCommand {
         payload: { ...common, type: m.type, amountMinor: m.amountMinor, reason: m.reason } satisfies RegisterMovementRecordPayload };
 }
 
-/** ADR-082 d1: version 3 with the store's opaque approval at register contract 3; version 4 adds the opening float at contract 4 (desk ruling, 2026-12-04); version 5 adds the count note at contract 5 (#1218); below 3 or unknown, version 1 and the 6.9.0 bytes. */
+/** A partial list would tell the store that the missing payments do not count. */
+export function sendableHeldPayments(rows: unknown): RegisterClosureSubmitPayload['heldPayments'] {
+  if (!Array.isArray(rows)) return undefined;
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return undefined;
+    const { clientPaymentId, method, amountMinor } = row;
+    if (typeof clientPaymentId !== 'string' || !clientPaymentId || clientPaymentId.length > 64 || clientPaymentId.includes('\0')
+      || ids.has(clientPaymentId) || typeof method !== 'string' || !method || !Number.isSafeInteger(amountMinor) || amountMinor <= 0) return undefined;
+    ids.add(clientPaymentId);
+  }
+  return rows;
+}
+
+/** ADR-082 d1: version 3 with the store's opaque approval at register contract 3; version 4 adds the opening float at contract 4 (desk ruling, 2026-12-04); version 5 adds the count note at contract 5 (#1218); version 7 adds heldPayments at contract 7; below 3 or unknown, version 1 and the 6.9.0 bytes. */
 export function closureCommand(c: Closure, v3: { registerContract?: number; approval?: string | null } = {}): BuiltCommand {
   const contract = v3.registerContract ?? 0;
   const at3 = contract >= 3;
   const at4 = contract >= 4;
   const at5 = contract >= 5;
+  const heldPayments = contract >= 7 ? sendableHeldPayments(c.breakdowns.held_payments) : undefined;
   const countNote = at5 ? countNoteOf(c.breakdowns.variance_note) : undefined;
   const { countedMinor, expectedMinor, varianceMinor } = closureFigures(c).openingFloat;
   // The float is informational: omit figures the store would refuse rather than block the closure.
   const sendable = countedMinor !== undefined && Number.isSafeInteger(countedMinor) && countedMinor >= 0
     && (expectedMinor === undefined || (Number.isSafeInteger(expectedMinor) && expectedMinor >= 0))
     && (varianceMinor === undefined || Number.isSafeInteger(varianceMinor));
-  return { key: `closure.submit:${c.id}`, type: 'register.closure.submit', version: at5 ? 5 : at4 ? 4 : at3 ? 3 : 1, payload: {
+  return { key: `closure.submit:${c.id}`, type: 'register.closure.submit', version: contract >= 7 ? 7 : at5 ? 5 : at4 ? 4 : at3 ? 3 : 1, payload: {
     closureId: c.id, sessionId: c.session_id, registerId: c.register_id, number: c.number,
     openedAt: c.opened_at, closedAt: c.closed_at,
     ...(c.business_day == null ? {} : { businessDay: c.business_day }),
@@ -114,6 +129,7 @@ export function closureCommand(c: Closure, v3: { registerContract?: number; appr
       ...(varianceMinor === undefined ? {} : { varianceMinor }),
     } }),
     ...(countNote === undefined ? {} : { countNote }),
+    ...(heldPayments === undefined ? {} : { heldPayments }),
     ...(at3 && v3.approval ? { approval: v3.approval } : {}),
   } satisfies RegisterClosureSubmitPayload };
 }
