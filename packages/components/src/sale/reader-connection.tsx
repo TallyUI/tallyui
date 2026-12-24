@@ -5,7 +5,7 @@
  * connect one. The remembered reader reconnects once on mount, so the usual sale needs no trip to settings.
  * v2's bootstrap, remember, online and router are the host's: it passes `handoff`, stores the reader and opens settings.
  */
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { View } from 'react-native';
 import type { PaymentMethodDescriptor } from '@tallyui/core';
 import type { PaymentDriver, PaymentTransport, ReaderInfo } from '@tallyui/pos';
@@ -46,7 +46,7 @@ export function ReaderConnection({
   const reconnect = useRef<{ cancelled: boolean } | null>(null);
   // The latest callback and handoff, so a host passing fresh ones each render does not cancel the run.
   const latest = useRef({ onTransport, handoff });
-  useEffect(() => { latest.current = { onTransport, handoff }; }, [onTransport, handoff]);
+  useLayoutEffect(() => { latest.current = { onTransport, handoff }; }, [onTransport, handoff]);
   // Reconnect the remembered reader once when this method's line mounts.
   useEffect(() => {
     if (reconnect.current?.cancelled) {

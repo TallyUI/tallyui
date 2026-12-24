@@ -530,7 +530,7 @@ export function Catalogue<Doc>({ products, noResults, traits, currency, onSelect
     return sortProducts(filtered, state.sort, sortValue ?? ((doc, field) => productSortValue(doc, field, traits, { currency })));
   }, [items, suppliedItems, shown, query, traits, searchText, state.sort, state.view, columns, currency, showCategoryNav, browsing, activeCategory, stockFiltered, hiddenStock, saleFiltered, featuredFiltered, activeTerms]);
   const latestOnQueryChange = useRef(onQueryChange);
-  useEffect(() => { latestOnQueryChange.current = onQueryChange; }, [onQueryChange]);
+  useLayoutEffect(() => { latestOnQueryChange.current = onQueryChange; }, [onQueryChange]);
   const latestOnResultsChange = useRef(onResultsChange);
   useEffect(() => { latestOnResultsChange.current = onResultsChange; }, [onResultsChange]);
   const lastReportedCount = useRef<number | undefined>(undefined);
