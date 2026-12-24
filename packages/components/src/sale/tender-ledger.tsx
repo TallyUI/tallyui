@@ -128,7 +128,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       }
       const answer = voidLeg(sale, leg.id);
       const voided = typeof answer === 'boolean' ? answer : await answer;
-      try { afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
+      try { if (beforeVoid) afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
     } finally {
       releaseVoid(order.id, leg.id);
       setVoiding((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });

@@ -927,7 +927,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
               try { if (await beforeVoid(leg) === false) return; } catch { return; }
             }
             const voided = await voidLeg(sale, leg.id);
-            try { afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
+            try { if (beforeVoid) afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
           } finally { releaseVoid(order.id, leg.id); }
         }} className={button}>
           <Text className="text-center text-foreground">{t('pos_checkout.cancel_payment')}</Text>

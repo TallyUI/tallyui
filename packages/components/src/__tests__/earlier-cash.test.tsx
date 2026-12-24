@@ -43,6 +43,7 @@ beforeEach(async () => {
 afterEach(async () => { cleanup(); await db.remove(); });
 
 type Options = {
+  net?: boolean;
   amounts?: number[]; current?: number; unconfigured?: boolean; refused?: boolean; both?: boolean; confirmVoid?: boolean;
   beforeVoid?: (leg: Payment) => boolean; afterVoid?: (leg: Payment, voided: boolean) => void; wait?: Promise<void>;
 };
@@ -52,6 +53,7 @@ async function start(options: Options = {}) {
   builder.addLine({ productId: 'coffee', name: 'Coffee', ...(options.refused && { storeLineId: '7' }), unitPrice: { amount: 400, currency: 'EUR' } });
   if (options.refused) builder.addPayment({ method: 'external', amountMinor: 400, storePaymentId: 'p1', locked: true });
   const ids = (options.amounts ?? [400]).map((amountMinor, index) => builder.addPayment({
+    ...(options.net && { tenderedMinor: amountMinor, changeMinor: 0 }),
     id: uuidv7(), method: 'cash', amountMinor, status: 'captured', takenAt: '2026-12-17T10:00:00.000Z', sessionId: options.current === index ? b : a,
   }));
   const order = builder.getSnapshot();
@@ -205,4 +207,37 @@ it('E5 the store-refused button honours beforeVoid false', async () => {
   expect(afterVoid).not.toHaveBeenCalled();
   expect(record).not.toHaveBeenCalled();
   expect(sale.order.payments.find(p => p.id === id)?.status).toBe('captured');
+});
+
+it.each(['ledger', 'view', 'refused'])('F1 %s voids earlier cash without calling afterVoid alone', async surface => {
+  const afterVoid = vi.fn(), refused = surface === 'refused';
+  const { ids: [id], button } = await start({ refused, net: refused, afterVoid });
+  if (surface === 'view') click('Back');
+  await act(async () => { press(refused ? `tender-leg-${id}-refused-void` : surface === 'view' ? confirm : button); });
+  await waitFor(() => expect(sale.order.payments.find(p => p.id === id)?.status).toBe('voided'));
+  expect(await movements()).toMatchObject([{ id: cashReturnId(id, 0), amountMinor: 400 }]);
+  expect(afterVoid).not.toHaveBeenCalled();
+});
+
+it.each(['ledger', 'view'])('F2 %s keeps earlier cash on closing without calling afterVoid alone', async surface => {
+  const afterVoid = vi.fn();
+  const { button, record } = await start({ afterVoid });
+  record.mockResolvedValueOnce('closing');
+  if (surface === 'view') click('Back');
+  await act(async () => { press(surface === 'view' ? confirm : button); });
+  expect(record).toHaveBeenCalledOnce();
+  expect(screen.queryByTestId('tender-cancel-view')).toBeNull();
+  expect(screen.getByText(EARLIER_CASH_NOT_RECORDED)).toBeTruthy();
+  expect(sale.order.payments[0].status).toBe('captured');
+  expect(afterVoid).not.toHaveBeenCalled();
+});
+
+it('F3 the store-refused button reports the void after beforeVoid approves', async () => {
+  const beforeVoid = vi.fn(() => true), afterVoid = vi.fn();
+  const { ids: [id] } = await start({ refused: true, net: true, beforeVoid, afterVoid });
+  const leg = sale.order.payments.find(p => p.id === id);
+  await act(async () => { press(`tender-leg-${id}-refused-void`); });
+  expect(beforeVoid).toHaveBeenCalledWith(leg);
+  expect(afterVoid).toHaveBeenCalledOnce();
+  expect(afterVoid).toHaveBeenCalledWith(leg, true);
 });

@@ -82,7 +82,7 @@ export function CancelPaymentView({ sale, methods, onClose, onRefused, beforeVoi
           }
           const answer = voidLeg(sale, leg.id);
           const voided = typeof answer === 'boolean' ? answer : await answer;
-          try { afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
+          try { if (beforeVoid) afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
           if (!voided) return onRefused();
         } finally { releaseVoid(order.id, leg.id); }
       }
