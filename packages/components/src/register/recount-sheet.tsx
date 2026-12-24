@@ -7,7 +7,6 @@ import type { ApproverCredentials, Cashier, StoreClosure } from '@tallyui/core';
 import { minorUnitDigits, useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
 import { useT } from '../i18n';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
-import { tooManyDigits } from '../sale/entry-limits';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
@@ -15,6 +14,7 @@ import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
+import { amountRefusal, amountRefusalText } from './amount-refusal';
 import { DenominationGrid, TenderAmountField } from './count-fields';
 import { tenderText } from './register-count';
 
@@ -83,7 +83,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
   const cashText = usingTiles ? moneyInputText(denominationTotal(pieces), currency, format) : texts.cash ?? '';
   const textOf = (method: string) => (method === 'cash' ? cashText : texts[method] ?? '');
   const canonical = Object.fromEntries(tenders.map((method) => [method, readMoneyText(textOf(method), format) ?? '']));
-  const tooLarge = (method: string) => !(method === 'cash' && usingTiles) && tooManyDigits(canonical[method]);
+  const refusalOf = (method: string) => (method === 'cash' && usingTiles ? undefined : amountRefusal(canonical[method], digits));
   const amounts = recountCounted(tenders, canonical, digits);
   const sentReason = recountReason(reason);
   const reasonTooLong = [...reason.trim()].length > RECOUNT_REASON_LIMIT;
@@ -91,7 +91,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
   const user = username.trim();
   const approvalFilled = !!user && !!password;
   const approvalPartial = !!user !== !!password;
-  const disabled = !online || busy || recorded || 'invalid' in amounts || tenders.some(tooLarge) || sentReason === null
+  const disabled = !online || busy || recorded || 'invalid' in amounts || tenders.some(refusalOf) || sentReason === null
     || (mode === 'required' && !approvalFilled) || (mode === 'optional' && approvalPartial);
 
   const release = () => {
@@ -130,20 +130,21 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
   };
 
   const addPieces = (value: number, n: number) => setPieces((previous) => ({ ...previous, [value]: (previous[value] ?? 0) + n }));
-  const field = (method: string) => (
-    <TenderAmountField
+  const field = (method: string) => {
+    const refusal = refusalOf(method);
+    return <TenderAmountField
       key={method}
       testID={`recount-tender-${method}`}
       label={t('register_count.tender_counted', { tender: tenderText(method, t), symbol: currencySymbol(currency) })}
       value={textOf(method)}
-      tooLarge={tooLarge(method)}
+      refusal={refusal && amountRefusalText(t, refusal, digits)}
       onChangeText={(value) => {
         // Typing cash clears the tiles, as RegisterCount (LEDGER 65).
         if (method === 'cash') setPieces({});
         setTexts((previous) => ({ ...previous, [method]: value }));
       }}
-    />
-  );
+    />;
+  };
   const credential = (id: 'username' | 'password', label: string, value: string, onChangeText: (value: string) => void) => (
     <View className="gap-2">
       <Label nativeID={`recount-${id}-label`}>{label}</Label>

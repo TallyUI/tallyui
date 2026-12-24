@@ -24,7 +24,7 @@ import { RegisterCount } from '@tallyui/components';
 
 Renders the cash amount with its keypad, which folds away once a valid amount loses focus (tap the amount to edit it again), a closed "Count by notes and coins" section of denomination tiles, other tender inputs, a header back button (Back to selling), an optional Cancel, and a Close register button. With `registerName` the title reads `Close {registerName}`, as WCPOS v2's close sheet; `description` adds a muted line under it. With `onPrint`, Close reads "Close & print" and prints the Z report once the close lands. Non-blind counts show expected cash and variance; closing above the variance threshold requires approval, and no session renders nothing.
 
-A typed amount, cash or another tender, with 12 or more digits before the decimal separator, leading zeros included, is refused as a scanned barcode: the message "That number is too large. Clear it to type an amount." shows and Close is disabled. The rule never looks at the expected amount, and a total counted by notes and coins is never refused.
+A typed amount, cash or another tender, with 12 or more digits before the decimal separator, leading zeros included, is refused as a scanned barcode: the message "That number is too large. Clear it to type an amount." shows and Close is disabled. An amount with more decimal places than the currency has is refused too: "Enter an amount with at most 2 decimal places.", or "Enter a whole amount." for a currency without decimals. The rule never looks at the expected amount, and a total counted by notes and coins is never refused.
 
 A Note field, shown blind or not, sends the cashier's explanation of any difference with the close.
 

@@ -18,7 +18,6 @@ import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
 import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
 import { useIsPhone } from '../lib/use-is-phone';
-import { tooManyDigits } from '../sale/entry-limits';
 import { useHeroFieldFit } from '../scale/hero-figure';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -34,6 +33,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
+import { amountRefusal, amountRefusalText } from './amount-refusal';
 import { DenominationGrid, TenderAmountField } from './count-fields';
 
 const AMOUNT_LABEL_ID = 'count-amount-label';
@@ -168,8 +168,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const displayAmount = usingTiles ? moneyInputText(tilesTotal, currency, format) : cashText;
   const hero = useHeroFieldFit(displayAmount);
   const cashCanonical = readMoneyText(cashText, format);
-  const cashTooLarge = !usingTiles && tooManyDigits(cashCanonical);
-  const valid = usingTiles || (!cashTooLarge && cashCanonical !== undefined && validAmount(cashCanonical, digits));
+  const cashRefusal = usingTiles ? undefined : amountRefusal(cashCanonical, digits);
+  const valid = usingTiles || (!cashRefusal && cashCanonical !== undefined && validAmount(cashCanonical, digits));
   const amountMinor = usingTiles ? tilesTotal : valid && cashCanonical !== undefined ? parseMinor(cashCanonical, digits) : NaN;
   const variance = countVariance(amountMinor, expected.cash ?? 0);
   const tone = variance < 0 ? 'bad' : variance > 0 ? 'ok' : 'muted';
@@ -181,8 +181,9 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
     .map((method) => [method, others[method] ?? ''] as const)
     .filter(([, value]) => value !== '');
   const otherCanonical = otherCounted.map(([method, value]) => [method, readMoneyText(value, format)] as const);
-  const tooLargeTenders = otherCanonical.filter(([, value]) => tooManyDigits(value)).map(([method]) => method);
-  const otherTendersInvalid = tooLargeTenders.length > 0 || otherCanonical.some(([, value]) => value === undefined || !validAmount(value, digits));
+  const otherRefusals = new Map(otherCanonical.map(([method, value]) => [method, amountRefusal(value, digits)]));
+  const firstOtherRefusal = [...otherRefusals.values()].find(Boolean);
+  const otherTendersInvalid = !!firstOtherRefusal || otherCanonical.some(([, value]) => value === undefined || !validAmount(value, digits));
   const counted: Record<string, number> = {
     cash: amountMinor,
     ...Object.fromEntries(otherCanonical.map(([method, value]) => [method, value === undefined ? NaN : parseMinor(value, digits)])),
@@ -262,6 +263,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   };
 
   const onClose = (leaveOut?: { saleId: string; amountMinor: number }[]) => {
+    // The leave-out dialog can stay open while a scan changes a field behind it.
+    if (!valid || otherTendersInvalid) return;
     setRefusal('');
     if (!leaveOut && needsApproval && !approve) {
       setError('');
@@ -367,7 +370,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             <Text testID="count-tap-to-change" className="text-muted-foreground">{t('register_count.tap_to_edit')}</Text>
           )}
           </View>
-          {cashTooLarge && <Text role="alert" testID="count-too-large" className="text-destructive">{t('tender.entry_too_large')}</Text>}
+          {cashRefusal && <Text role="alert" testID="count-invalid" className="text-destructive">{amountRefusalText(t, cashRefusal, digits)}</Text>}
           {/* v2's result box: Expected, then a tinted band with the word and the unsigned amount. */}
           {!blind && valid && (
             <View testID="count-result" className="overflow-hidden rounded-lg border border-border">
@@ -440,20 +443,21 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             <View className="text-muted-foreground">{tendersOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
             <Text>{t('register_count.other_tenders')}</Text>
           </Button>
-          {!tendersOpen && tooLargeTenders.length > 0 && (
-            <Text role="alert" testID="count-other-tenders-too-large" className="text-destructive">{t('tender.entry_too_large')}</Text>
+          {!tendersOpen && firstOtherRefusal && (
+            <Text role="alert" testID="count-other-tenders-invalid" className="text-destructive">{amountRefusalText(t, firstOtherRefusal, digits)}</Text>
           )}
           </View>
           )}
           {tendersOpen && otherMethods.map((method) => {
             const label = t('register_count.tender_counted', { tender: tenderText(method, t), symbol: currencySymbol(currency) });
+            const refused = otherRefusals.get(method);
             return (
               <TenderAmountField
                 key={method}
                 testID={`count-tender-${method}`}
                 label={label}
                 value={others[method] ?? ''}
-                tooLarge={tooLargeTenders.includes(method)}
+                refusal={refused && amountRefusalText(t, refused, digits)}
                 onChangeText={(value) => setOthers((previous) => ({ ...previous, [method]: value }))}
               />
             );
