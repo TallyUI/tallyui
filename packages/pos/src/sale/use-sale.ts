@@ -38,7 +38,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { lateTaken, mountedSales, paymentMadeFrom } from './mounted-sales';
+import { lateTaken, lateTakenKey, mountedSales, paymentMadeFrom } from './mounted-sales';
 import { heldByStoredOrder, ownDraftPayments, paymentsToGiveBack } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -783,7 +783,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (customer !== null) next.setCustomer(customer);
     if (!restored && kept) next.setAddresses(kept.addresses, kept.addressSource);
     if (restored) for (const leg of restored.getSnapshot().payments) {
-      if (leg.status === 'pending' && lateTaken.has(JSON.stringify([restored.getSnapshot().id, leg.id]))) restored.noteProviderTaken(leg.id);
+      if (leg.status === 'pending' && lateTaken.has(lateTakenKey(restored.getSnapshot().id, leg.id))) restored.noteProviderTaken(leg.id);
     }
     builderNow.current = next;
     resets.current++;
@@ -2125,7 +2125,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const here = builderNow.current.getSnapshot().id === orderId, drafts = opts.drafts;
       if (here && stageNow.current.kind === 'receipt') return false;
       if (here && !unmounted.current) return builderNow.current.noteProviderTaken(paymentId);
-      lateTaken.add(JSON.stringify([orderId, paymentId]));
+      lateTaken.add(lateTakenKey(orderId, paymentId));
       if (drafts) void queueAutosave(orderId, legSessionId(), () => markDraftTaken(drafts, orderId, paymentId));
       if (here && !result.tenderPartial(paymentId)) builderNow.current.noteProviderTaken(paymentId);
       return true;
@@ -2165,7 +2165,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (moving.current > 0 || busy()) return SALE_SAVING;
       if (stageNow.current.kind === 'receipt') return SALE_FINISHED;
       const builder = builderNow.current, snapshot = builder.getSnapshot(), leg = snapshot.payments.find(p => p.id === paymentId);
-      const kept = leg?.status === 'pending' && lateTaken.has(JSON.stringify([snapshot.id, paymentId]));
+      const kept = leg?.status === 'pending' && lateTaken.has(lateTakenKey(snapshot.id, paymentId));
       if (kept) builder.noteProviderTaken(paymentId);
       if (!leg || (leg.status !== 'pending' && leg.status !== 'authorized') || leg.captureMode !== 'server'
         || (leg.status === 'pending' && !leg.paymentIntentId?.trim()) || leg.locked || leg.reopened || countedLeg(leg)

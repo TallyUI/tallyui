@@ -4,6 +4,7 @@ import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
+import { lateTaken, lateTakenKey } from '../sale/mounted-sales';
 import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { addressPersonName, saleAddresses } from './sale-addresses';
@@ -247,9 +248,12 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 /** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
 export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
+  // Another hook may have restored this sale before the late answer arrived.
+  const payments = snapshot.payments.map(leg => leg.status === 'pending' && !leg.locked && leg.captureMode === 'server'
+    && lateTaken.has(lateTakenKey(snapshot.id, leg.id)) ? { ...leg, providerTaken: true } : leg);
   await drafts.upsert({
     id: snapshot.id,
-    data: JSON.stringify({ ...saved, ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
+    data: JSON.stringify({ ...saved, payments, ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
       ...(options?.enteredPayment ? { enteredPayment: options.enteredPayment } : {}),
       ...(options?.restart?.recheck.length || options?.restart?.unknown.length ? { restart: options.restart } : {}) }),
     customerName: snapshot.customer?.name ?? '',

@@ -1,6 +1,11 @@
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createRxDatabase, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { uuidv7 } from '../pos-order/uuidv7';
+import { lateTaken, lateTakenKey } from '../sale/mounted-sales';
 import { createOrderBuilder } from './order-builder';
-import { restoreOrderDraft, restoreSettleOnly } from './order-drafts';
+import { orderDraftSchema, restoreOrderDraft, restoreSettleOnly, writeOrderDraft } from './order-drafts';
 import type { Payment } from './types';
 
 const options = { currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } };
@@ -88,4 +93,44 @@ it.each([card, voided])('X5: older $status draft still has no release', payment 
   const restored = restoreOrderDraft(draft(payment).getSnapshot(), options).getSnapshot();
   expect(restored.payments).toEqual([payment]);
   expect(restored.payments[0]).not.toHaveProperty('release');
+});
+
+describe('late answers when writing drafts', () => {
+  let db: RxDatabase;
+  beforeEach(async () => {
+    db = await createRxDatabase({ name: 'drafts' + uuidv7().replaceAll('-', ''),
+      storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+    await db.addCollections({ drafts: { schema: orderDraftSchema } });
+  });
+  afterEach(async () => { lateTaken.clear(); await db.remove(); });
+
+  it.each<Partial<Payment>>([{ status: 'authorized' }, { status: 'captured' }, { status: 'voided' },
+    { locked: true }, { captureMode: 'device' }])('X3: a kept answer leaves %j unchanged', async patch => {
+    const order = draft({ ...card, ...patch }).getSnapshot(), before = JSON.stringify(order);
+    lateTaken.add(lateTakenKey(order.id, card.id));
+    await writeOrderDraft(db.drafts, order);
+    expect((await db.drafts.findOne(order.id).exec()).toJSON().data).toBe(before);
+  });
+
+  it('X4: a kept answer for another sale with the same leg id does not mark the draft', async () => {
+    const order = draft(card).getSnapshot();
+    lateTaken.add(lateTakenKey(uuidv7(), card.id));
+    await writeOrderDraft(db.drafts, order);
+    expect(JSON.parse((await db.drafts.findOne(order.id).exec()).toJSON().data).payments).toEqual([card]);
+  });
+
+  it('X5: writes only the matching marks without changing the order', async () => {
+    const builder = draft(card);
+    builder.addPayment({ ...card, id: 'b' });
+    builder.addPayment({ ...card, id: 'c' });
+    const order = builder.getSnapshot(), before = structuredClone(order);
+    lateTaken.add(lateTakenKey(order.id, card.id));
+    lateTaken.add(lateTakenKey(order.id, 'c'));
+    await writeOrderDraft(db.drafts, order);
+    expect(order).toStrictEqual(before);
+    const [a, b, c] = before.payments;
+    expect(JSON.parse((await db.drafts.findOne(order.id).exec()).toJSON().data)).toEqual({
+      ...before, payments: [{ ...a, providerTaken: true }, b, { ...c, providerTaken: true }],
+    });
+  });
 });

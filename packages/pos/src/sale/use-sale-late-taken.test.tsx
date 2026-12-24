@@ -243,3 +243,38 @@ it('W19: a second park keeps the mark on the draft', async () => {
   await restore(); await park();
   expect(await saved(orderId)).toEqual({ ...leg, providerTaken: true });
 });
+
+it('X1: a second hook autosaves its edit with the late capture mark', async () => {
+  const { orderId, leg, finish, pending, unmount } = await checking(false, true);
+  await waitFor(async () => expect(await saved(orderId)).toEqual(leg));
+  unmount();
+  const { result } = await resume(orderId, true);
+  await waitFor(async () => expect(await saved(orderId)).toEqual(leg));
+  finish(); await pending;
+  const marked = { ...leg, providerTaken: true };
+  await waitFor(async () => expect(await saved(orderId)).toEqual(marked));
+  expect(result.current.order.payments).toEqual([leg]);
+  act(() => { result.current.setNote('Gift'); });
+  await waitFor(async () => {
+    const doc = await db.drafts.findOne(orderId).exec();
+    expect(JSON.parse(doc.toJSON().data)).toMatchObject({ note: 'Gift', payments: [marked] });
+  });
+});
+
+it('X2: a second hook parks the late capture mark and release is refused after restart', async () => {
+  const { orderId, leg, finish, pending, unmount } = await checking(false, true);
+  await waitFor(async () => expect(await saved(orderId)).toEqual(leg));
+  unmount();
+  const second = await resume(orderId, true);
+  await waitFor(async () => expect(await saved(orderId)).toEqual(leg));
+  finish(); await pending;
+  const marked = { ...leg, providerTaken: true };
+  await waitFor(async () => expect(await saved(orderId)).toEqual(marked));
+  expect(second.result.current.order.payments).toEqual([leg]);
+  await act(async () => { expect(await second.result.current.park()).toBeNull(); });
+  expect(await saved(orderId)).toEqual(marked);
+  second.unmount(); lateTaken.clear();
+  const { result } = await resume(orderId);
+  expect(result.current.order.payments).toEqual([marked]);
+  expect(result.current.releaseUncheckableLeg(leg.id, approval)).toBe(PAYMENT_NOT_RELEASABLE);
+});
