@@ -46,6 +46,87 @@ describe('useControllableState', () => {
     act(() => result.current[1]('a'));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('SPL row 1: a press in the task that commits the new rows runs the newest onChange', async () => {
+    const calls: string[] = [];
+    let showRows!: (rows: string) => void;
+    let press!: () => void;
+    function Rows() {
+      const [rows, setRows] = React.useState('none');
+      showRows = setRows;
+      const [, setValue] = useControllableState<string>({
+        controlled: true,
+        prop: undefined,
+        onChange: (value) => calls.push(`${rows}:${value}`),
+      });
+      press = () => setValue('alice');
+      return <div data-testid="rows">{rows}</div>;
+    }
+    const { getByTestId } = render(<Rows />);
+    // Microtasks run after the commit and before React's next task; act() would run every effect first.
+    const observer = new MutationObserver(() => press());
+    observer.observe(getByTestId('rows'), { childList: true, characterData: true, subtree: true });
+    const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    environment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      showRows('loaded');
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+    } finally {
+      environment.IS_REACT_ACT_ENVIRONMENT = true;
+      observer.disconnect();
+    }
+    expect(calls).toEqual(['loaded:alice']);
+  });
+
+  it('SPL row 3: an uncontrolled change calls the newest onChange once with the new value', () => {
+    const older = vi.fn();
+    const newest = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ onChange }) => useControllableState({ defaultProp: 'a', onChange }),
+      { initialProps: { onChange: older } }
+    );
+
+    act(() => {
+      result.current[1]('b');
+      rerender({ onChange: newest });
+    });
+    expect(result.current[0]).toBe('b');
+    expect(newest).toHaveBeenCalledExactlyOnceWith('b');
+    expect(older).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { mode: 'controlled', props: { prop: 'a' } },
+    { mode: 'uncontrolled', props: { defaultProp: 'a' } },
+  ])('SPL row 4: the $mode setter stays the same across renders', ({ props }) => {
+    const { result, rerender } = renderHook(() =>
+      useControllableState<string>({ ...props, onChange: () => {} })
+    );
+    const first = result.current[1];
+    rerender();
+    expect(result.current[1]).toBe(first);
+  });
+
+  it('SPL row 5: renders on the server without a warning', async () => {
+    // react-dom has no type declarations in this workspace.
+    const { renderToString } = await vi.importActual<{
+      renderToString: (element: React.ReactElement) => string;
+    }>('react-dom/server');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    function Value() {
+      const [value] = useControllableState({ defaultProp: 'a', onChange: () => {} });
+      return <p>{value}</p>;
+    }
+    try {
+      expect(renderToString(<Value />)).toBe('<p>a</p>');
+      expect(error).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+      warn.mockRestore();
+    }
+  });
 });
 
 describe('useRelativePosition', () => {
