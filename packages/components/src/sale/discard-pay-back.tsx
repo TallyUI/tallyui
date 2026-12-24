@@ -14,6 +14,7 @@ export function DiscardPayBack({ sale, testID }: { sale: Sale; testID: string })
   const [open, setOpen] = useState(false);
   const preview = sale.discardPayBack();
   if (!preview) return null;
+  if ('refusal' in preview && preview.refusal === sale.enteredPayment?.sentence) return null;
   if ('refusal' in preview) return <Text testID={`${testID}-refused`} className="text-destructive">{saleErrorText(t, preview.refusal)}</Text>;
   const money = (amount: number) => formatMoney({ amount, currency: sale.order.currency }) ?? '';
   const total = money(preview.totalMinor), label = t('pos_checkout.discard_pay_back', { total });

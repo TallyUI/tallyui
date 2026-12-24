@@ -26,6 +26,7 @@ import { useIsPhone } from '../lib/use-is-phone';
 import { useShortcut } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
 import { DiscardPayBack } from './discard-pay-back';
+import { EnteredPaymentAlert } from './entered-payment-alert';
 
 // v2's empty cart draws its cart glyph at Icon size 3xl (size-8, 32 px).
 const EMPTY_ICON_SIZE = 32;
@@ -131,6 +132,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const finishedElsewhere = sale.finishedElsewhere && sale.stage.kind === 'cart' ? sale.finishedElsewhere : null;
   /** Said for as long as the sale is settle only, so a cleared error never hides why nothing can change. */
   const settleOnly = sale.settleOnly === true && !sale.finishedElsewhere && sale.stage.kind === 'cart' ? SALE_SETTLE_ONLY : null;
+  const error = sale.enteredPayment ? sale.error?.split(sale.enteredPayment.sentence).map(part => part.trim()).filter(Boolean).join(' ') : sale.error;
   const [noteOpen, setNoteOpen] = useState(false);
   const [taxExemptRefused, setTaxExemptRefused] = useState(false);
   const [metaRefused, setMetaRefused] = useState(false);
@@ -334,7 +336,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         className="text-muted-foreground"><TextClassContext.Provider value="text-muted-foreground">{emptyIcon}</TextClassContext.Provider></View>}
       <Text testID="cart-empty-text" className="text-foreground text-center font-medium">{emptyText ?? t('pos_cart.empty_cart_hint')}</Text>
       {/* The footer is gone, so a resume or coupon message on an empty cart shows here. */}
-      {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+      <EnteredPaymentAlert sale={sale} />
+      {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
     </View> : undefined}
     afterItems={<>
       {(['fees', 'shipping'] as const).map((kind) => <MotionRows key={kind} items={order[kind] ?? []} keyOf={(charge) => charge.id}
@@ -403,7 +406,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       <DiscardPayBack sale={sale} testID="cart-discard-pay-back" />
       {finishedElsewhere ? <Text accessibilityRole="alert" testID="cart-finished-elsewhere" className="text-destructive">{saleErrorText(t, finishedElsewhere)}</Text> : null}
       {settleOnly ? <Text accessibilityRole="alert" testID="cart-settle-only" className="text-destructive">{saleErrorText(t, settleOnly)}</Text> : null}
-      {sale.error && sale.error !== finishedElsewhere && sale.error !== settleOnly ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+      <EnteredPaymentAlert sale={sale} />
+      {error && error !== finishedElsewhere && error !== settleOnly ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
       {reasonAlert && sale.taxExemptReasonMissing ? <>
         <Text accessibilityRole="alert" testID="cart-tax-exempt-reason-alert" className="text-destructive">
           {noteSheet ? t('pos_cart.exempt_reason_in_details') : t('pos_cart.exempt_reason_needed')}
@@ -417,7 +421,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         {noteSheet && !finished ? <Pressable accessibilityRole="button" testID="cart-tender-order-details" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
           <Text className="text-primary">{t('pos_cart.order_details')}</Text>
         </Pressable> : null}
-      </> : checkout ? <CartFoot total={money(totals.totalMinor)} onCheckout={() => payWithReason(checkout.onCheckout)}
+      </> : picker ? null : checkout ? <CartFoot total={money(totals.totalMinor)} onCheckout={() => payWithReason(checkout.onCheckout)}
         more={noteSheet ? { label: t('pos_cart.order_details'), onPress: () => onNoteOpenChange(true) } : undefined} actions={checkout.actions}
         note={noteSheet ? { text: order.note, onPress: () => onNoteOpenChange(true) } : checkout.note} disabled={!order.lineItems.length} /> : <View className="flex-row gap-3">
         <Pressable accessibilityRole="button" disabled={!order.lineItems.length} onPress={() => payWithReason(() => sale.startTender('cash'))} className={pay}>
@@ -431,7 +435,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         side={noteSheet.side} actions={noteSheet.actions} handOver={noteSheet.handOver}
         customFields={noteSheet.customFields ? {
           entries: order.meta ?? [],
-          readOnly: sale.stage.kind !== 'cart' || sale.settleOnly === true || capturedMinor(order.payments) !== 0 || order.payments.some(isInMotion),
+          readOnly: sale.stage.kind !== 'cart' || sale.settleOnly === true || !!sale.enteredPayment || capturedMinor(order.payments) !== 0 || order.payments.some(isInMotion),
           onDismissError: () => setMetaRefused(false),
           onSet: (key, value) => { const ok = sale.setMeta(key, value); setMetaRefused(!ok); return ok; },
           error: metaRefused && sale.error && [META_INVALID, META_CHANGE_REFUSED].includes(sale.error) ? saleErrorText(t, sale.error) : null,

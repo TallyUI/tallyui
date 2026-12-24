@@ -50,7 +50,7 @@ export type { Repository } from './repository';
 export { createOrderBuilder, createOrderManager, allocateOrderDiscount, taxFiguresForBasket, normalizeTaxExemptReason } from './order';
 export { orderDraftSchema, writeOrderDraft, restoreOrderDraft, parkedOrderSummaries$ } from './order';
 export type { RestartLegs } from './order/order-drafts';
-export { useParkedSales, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, draftHoldsPaymentInMotion } from './order';
+export { useParkedSales, PARKED_PAYMENT_IN_MOTION, PARKED_PAYMENT_ENTERED, type EnteredPayment, ACTIVE_SALE_HAS_PAYMENT, draftHoldsPaymentInMotion } from './order';
 export { PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, discardedRecord, draftNeedsDiscardApproval, stampDiscarded, type ParkedDiscardApproval, type ParkedDiscardRecord } from './order';
 export { parkedFor, openCartCounts } from './order';
 export { salesRangeQuery, useOrderEdit, useStoreOrdersInRange, useStoreRefundsInRange } from './store-orders';
@@ -169,7 +169,7 @@ export type {
 } from './print';
 
 // Sale
-export { PARTIAL_UNRESOLVED } from './sale';
+export { PARTIAL_UNRESOLVED, enteredNotCompleted, enteredMoreThanDue } from './sale';
 export { useSale, INVALID_QUANTITY, DISCOUNTS_UNSUPPORTED, SALE_SAVING, REGISTER_CLOSING, PAYMENT_IN_MOTION, SALE_PARTLY_PAID, SALE_CARD_IN_PROGRESS, SALE_IN_TENDER, PARKED_SALE_SETTINGS_CHANGED, PARKED_PENDING_SETTINGS_CHANGED, SALE_SETTLE_ONLY, SALE_HAS_PAYMENT, REOPEN_LAST_LINE, REOPEN_COUPON_LINES, REOPEN_SERVER_LEG, REOPEN_LEG_NOT_REFUNDABLE, reopenLegNotRefundable, REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, goneLineWayOut, type GoneLineWayOut, REOPEN_LINE_STILL_SOLD, SALE_FINISHED, openSales, isPartlyPaid, saleLogger, addEntryToCart, CartError, NOT_FOR_SALE, catalogueEntries, findEntryByCode, variantPriceLabel, woocommerceDiscountCodes, COUPONS_UNSUPPORTED, COUPONS_NEED_CONNECTION, COUPONS_REPRICING, COUPON_CODE_EMPTY, COUPON_SALE_CHANGED, COUPON_CARRIED, COUPON_CARRY_STALE, TENDER_GATE_FAILED, TENDER_SALE_CHANGED, createStorePricedDiscountCodes, cartQuantities, SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY, variantFits, matchVariant, disabledOptions, orderFiltersQuery, REOPEN_DISCARD_PAY_BACK, REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, DISCARD_SERVER_LEG, DISCARD_PAY_BACK_DONE, DISCARD_PAY_BACK_FAILED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_OPEN, discardLegNotRefundable, overpaidOnReader, overpaidNotRefundable, overpaidSessionClosed, overpaidLateSale, overpaidCaptured, overpaidNewPayment, parkedTotalChanged } from './sale';
 export { REOPEN_LINE_UNAVAILABLE_CANCEL } from './sale';
 export type { SaleStage, SaleWarning, SalePaidBack, OpenSale, CatalogueEntry, CouponRefusal, SaleDiscountCodes, SaleDiscountState, StorePricedAccepted, StorePricedCodePricing, StorePricedDiscountCodesOptions, CartQuantityLine, OptionPicks, OrderFilterValue } from './sale';
