@@ -179,6 +179,9 @@ it.each([6, 7])('D7 unknown fresh ids at contract %i cannot match an approved em
 it('D8 checks ids without approvedVariance', async () => {
   await refuses(await live([refund('r')]), { ...approved, approvedRefundIds: ['other'] });
 });
+it('D16 refuses an approval that names a refund the closure no longer counts', async () => {
+  await refuses(await live([refund('r')]), { ...approved, approvedRefundIds: ['r', 'other'] });
+});
 it('D9 absent approved ids still allow a matching variance', async () => {
   await close(await live([refund('r')]), { ...approved, approvedVariance: { cash: 300 } });
 });

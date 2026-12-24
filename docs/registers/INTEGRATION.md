@@ -408,10 +408,23 @@ take over and supersede are ADR-078.
     never gets the list. A store that advertises 7 without `moneyUnits` gets
     plain minor units.
 
+    It also adds `refundIds` (ADR-080 amendment 8): the ids
+    (`clientRefundId`) of the refunds this closure counted, the session's
+    own and the late ones it paid out. No field means the till does not say,
+    and the store counts refunds by their own `sessionId`. `[]` means the
+    till counted none, and neither does the store. A refund with no answer at
+    the close, one of a sale an admin rejected, and one that moved only the
+    store's own payment are not in the list. On the store:
+
+    - Take only refunds the store recorded from a till, in its own scope. An id it does not know is ignored, and the difference shows as a variance.
+    - Count a refund in one closure only. Leave out an id that another closure already named, and check that under a lock.
+    - Of a refund paid back partly to the store's own payment, count only the till's part.
+    - A refund the store recorded that no closure ever names, because the till never got its answer and never sent it again, is counted in no closure's expected. No variance points to it: it is seen in the store's own refund list.
+
     What the store does with it, together with `payments[].sessionId` of
     [`order.create` version 17](../contract/order-create-v17.md):
 
-    - **A closed session.** Expected = the float, the closure's movements and refunds as before, the payments of the orders in the closure's `orderIds` whose own session is this one or that name no session, and the closure's `heldPayments`, each `clientPaymentId` once. For an id in both, the closure's amount stands, because the drawer was counted against it.
+    - **A closed session.** Expected = the float, the closure's movements, the payments of the orders in the closure's `orderIds` whose own session is this one or that name no session, and the closure's `heldPayments`, each `clientPaymentId` once. For an id in both, the closure's amount stands, because the drawer was counted against it. Refunds come off it: the ones the closure's `refundIds` names, at the store's own amounts and methods (ADR-080 amendment 8), or this session's own when the closure has no `refundIds`.
     - An order that is not in the closure's `orderIds` adds nothing to that closure. So a late sale stays out of it, as it stays out of the till's Z. `orderIds` lists `clientOrderId`s. For a payment an `order.update` brought, the one that counts is the update's own, not the one the store order was created with.
     - **An open session.** Expected so far counts the payments whose own session is this one, on the orders the store has. Money on a parked sale is not known to the store until the closure names it.
     - **A payment's own session** is its `sessionId`, else the session of the command that brought it. On an `order.update`, a payment the store already has (it comes with its `paymentId`) keeps the session the store recorded for it, and the till sends no `sessionId` on it.
@@ -430,12 +443,14 @@ take over and supersede are ADR-078.
     So a host claims order.create 17 and register 7 together, in one release of its store side.
 
     Before a close that needs an approval, read `actions.closureApprovalInput(counted)`.
-    It returns the variance and, at version 7, the same `heldPayments` the
-    closure will carry. Give both to your approval route, and return them as
-    `approvedVariance` and `approvedHeldPayments`. The close is refused when
-    either has changed since. A host that does not return
-    `approvedHeldPayments` skips the check on the list. `approvalNeeded` carries `heldPayments` for a
-    refused closure.
+    It returns the variance and, at version 7, the same `refundIds` and
+    `heldPayments` the closure will carry. `refundIds` is missing when the app
+    passes no `refunds` collection. Give all of them to your approval route,
+    and return them as `approvedVariance`, `approvedRefundIds` and
+    `approvedHeldPayments`. The close is refused when one of them has changed
+    since; the order of the ids does not matter. A list the host does not
+    return is not checked. `approvalNeeded` carries both lists for a refused
+    closure.
 - **A local command ledger.** `reconcileRegisterCommands` appends each fact to
   `register_commands` with a fixed key, a per-register `seq` and fixed bytes,
   so a retry sends the same command. The ledger is never pruned.

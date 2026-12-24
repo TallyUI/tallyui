@@ -21,7 +21,7 @@ The till sends 17 only when a payment's session differs from the order's, puts t
 
 ## What the store does
 
-- **A closed session.** Expected = the float, the closure's movements and refunds as before, the payments of the orders in the closure's `orderIds` whose own session is this one or that name no session, and the closure's `heldPayments`, each `clientPaymentId` once. For an id in both, the closure's amount stands, because the drawer was counted against it.
+- **A closed session.** Expected = the float, the closure's movements, the payments of the orders in the closure's `orderIds` whose own session is this one or that name no session, and the closure's `heldPayments`, each `clientPaymentId` once. For an id in both, the closure's amount stands, because the drawer was counted against it. Refunds come off it: the ones the closure's `refundIds` names, at the store's own amounts and methods (ADR-080 amendment 8), or this session's own when the closure has no `refundIds`.
 - An order that is not in the closure's `orderIds` adds nothing to that closure. So a late sale stays out of it, as it stays out of the till's Z. `orderIds` lists `clientOrderId`s. For a payment an `order.update` brought, the one that counts is the update's own, not the one the store order was created with.
 - **An open session.** Expected so far counts the payments whose own session is this one, on the orders the store has. Money on a parked sale is not known to the store until the closure names it.
 - **A payment's own session** is its `sessionId`, else the session of the command that brought it. On an `order.update`, a payment the store already has (it comes with its `paymentId`) keeps the session the store recorded for it, and the till sends no `sessionId` on it.

@@ -1110,6 +1110,7 @@ only.
 | `payload.openingFloat.expectedMinor` (optional) | informational | 1 |
 | `payload.openingFloat.varianceMinor` (optional, signed) | informational | 1 |
 | `payload.countNote` (string, 1 to 1000 code points, no NUL; omitted when the till has no note) | informational | 5 |
+| `payload.refundIds` (list of 1 to 64 characters each, no NUL; omitted when the till does not say, `[]` when it counted none) | instruction | 7 |
 | `payload.heldPayments` (list; omitted when the till does not say, `[]` when there is none) | instruction | 7 |
 | `payload.heldPayments[].clientPaymentId` (1 to 64 characters, no NUL, each once) | identity (the same id a later order may bring) | 7 |
 | `payload.heldPayments[].method` | instruction | 7 |
@@ -1120,6 +1121,8 @@ only.
 `tillExpected` and `counted` are the fiscal record, never overwritten by
 the server's figures; `orderIds` and `movementIds` decide which orders and
 movements the server's closed figure counts (ADR-068 decision 13).
+`refundIds` (version 7, ADR-080 amendment 8) decides which refunds that figure
+is less by. Without it, refunds count by their own `sessionId`.
 `heldPayments` (version 7, ADR-107) is the money `tillExpected` counts that
 is on no order the server holds. The server adds it to the payments of the
 orders in `orderIds` that this session took or that name no session, each
