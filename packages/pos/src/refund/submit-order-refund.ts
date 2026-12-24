@@ -19,6 +19,8 @@ export interface OrderRefundTransport extends CommandTransport<OrderRefundEnvelo
 
 /** The till's own parked reason: the store refused a resend without saying what became of the earlier send. */
 const RESEND_REJECTED = 'resend_rejected';
+/** The till's own parked reason for a resend of a refund parked as session_closed. */
+const RESENT = 'resent';
 
 export class RefundAnswerPendingError extends Error {
   readonly code = 'REFUND_ANSWER_PENDING';
@@ -126,6 +128,15 @@ async function submitOnce({ refunds, transport, envelope, wire, tax, openSession
     record = doc.toJSON() as PosRefund;
     if (record.commandId === envelope.id) break;
   }
+  // A manager may have finished the refund since, and this send may pay it, so the till can no longer say "Not paid."
+  if (mayBeHeld && record.status === 'pending' && record.error?.code === 'needs_admin' && record.error.data?.reason === 'session_closed') {
+    doc = await doc.incrementalModify((stored) => {
+      if (!mayBeHeld || stored.status !== 'pending' || stored.commandId !== envelope.id ||
+          stored.error?.code !== 'needs_admin' || stored.error.data?.reason !== 'session_closed') return stored;
+      return { ...stored, error: { ...stored.error, data: { ...stored.error.data, reason: RESENT } } };
+    });
+    record = doc.toJSON() as PosRefund;
+  }
   let toSend = envelope;
   if (record.envelope.wire !== undefined) toSend = record.envelope;
   else if (Object.hasOwn(envelope, 'wire')) {
@@ -209,8 +220,7 @@ async function submitOnce({ refunds, transport, envelope, wire, tax, openSession
         // A store may refuse a resend before it looks the command up, so the refusal alone says nothing of the earlier send (#3250).
         const ends = !mayBeHeld || readKind === 'released' || answer.released === true || (readKind === 'absent' && !parked);
         if (ends) return { ...stored, status: 'rejected', error: answer.error, updatedAt };
-        // A manager may have finished a `session_closed` refund since, so the till can no longer say "Not paid."
-        if (parked && parked.data?.reason !== 'session_closed') {
+        if (parked) {
           const reason = parked.data?.reason;
           outcome = { kind: 'needs_admin', reason: typeof reason === 'string' && reason ? reason : RESEND_REJECTED, message: parked.message };
           return stored;

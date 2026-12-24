@@ -96,6 +96,19 @@ describe('releaseRefund (#3250)', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('G13: a manager releasing a refund after a lost resend records resent', async () => {
+    await put({ error: { ...marker, data: { ...marker.data, reason: 'session_closed' } } });
+    send.mockRejectedValueOnce(new Error('network'));
+    const { outcome, record } = await submit();
+    expect(outcome).toStrictEqual({ kind: 'unknown', reason: 'transport_error' });
+    expect(record).toMatchObject({ status: 'pending', updatedAt: firstAt, error: { message: marker.message, data: { reason: 'resent' } } });
+    const answer = await release();
+    expect(answer).toMatchObject({ released: true, record: { status: 'rejected', updatedAt: releasedAt, error: { data: { storeReason: 'resent' } } } });
+    expect((await refunds.findOne(id).exec())!.toJSON()).toStrictEqual(answer.record);
+    expect(facts[0]!.data).toMatchObject({ context: { storeReason: 'resent' } });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('C2: releases a pending refund without a marker, leaving what is unknown out', async () => {
     await put({});
     const answer = await release({ approvedByName: undefined, currency: undefined, sessionId: undefined, registerId: undefined });
