@@ -210,14 +210,15 @@ Pass the register's `actions` to `useSale`'s `earlierCash` option as well. A
 sale can be parked with a cash payment and resumed after that session closed.
 The closed Z counted the cash in, so giving it back belongs to the session
 that is open now. With `earlierCash`, cancelling such a payment records a
-`paid_out` movement here first, and only then voids the payment. Without it,
-the till refuses to cancel the payment and says to finish the sale and refund
-it. Don't write a paid-out for it yourself, for example in `beforeVoid`: the
+`paid_out` movement here first, and only then voids the payment. When that
+close didn't count the payment, it is only voided. With `enabled: false` it is
+only voided too. Without `earlierCash`, the till refuses to cancel the payment
+and says to finish the sale and refund it. Don't write a paid-out for it yourself, for example in `beforeVoid`: the
 drawer would be short by it twice. `voidMovement` refuses such a movement with
 `RegisterMovementLinkedError`, because its payment is voided.
 
 ```ts
-const sale = useSale({ ...options, session: register.saleSession, earlierCash: register.actions });
+const sale = useSale(settings, { ...options, session: register.saleSession, earlierCash: register.actions });
 ```
 
 **The tender gate has two points**, per ADR-032.
@@ -446,7 +447,7 @@ take over and supersede are ADR-078.
     - **A payment's own session** is its `sessionId`, else the session of the command that brought it. On an `order.update`, a payment the store already has (it comes with its `paymentId`) keeps the session the store recorded for it, and the till sends no `sessionId` on it.
     - **A payment that names no session.** A command at version 1 or 2 names none, and cash taken on the store's pay page comes with no command. Such a payment counts in the closure whose `orderIds` lists the command's `clientOrderId`, or that of the order the page was opened for. Until that closure arrives, the open session's figure misses it. Other money on the order that no till took, such as a card payment on the pay page or a payment made in the web shop, was never in a till's drawer and counts in no closure.
     - A payment that names a session already closed changes neither that closure nor the open one.
-    - A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took it. When the cash is given back in a later session, the till records a `paid_out` there (#3253).
+    - A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took it. When such a payment is cancelled in a later session, the till records a `paid_out` there (#3253). Discarding the sale records none (#3273).
 
     | Store | Till | Result |
     |---|---|---|
