@@ -156,6 +156,40 @@ describe('terminal collect write-ahead', () => {
   });
 });
 
+describe('terminal collect refusal', () => {
+  it('CR row 8: a synchronous answer holds nothing up', () => {
+    const collect = vi.fn(async () => authorized);
+    void collectTerminalLeg({ ...input, sale: { ...fakeSale(), collectRefusal: () => null }, driver: stub(collect) });
+    expect(collect).toHaveBeenCalledOnce();
+  });
+
+  it.each([['finished_elsewhere', [['leg-1', 'failed']]], ['cancelled', []]])('CR rows 2 and 9: %s stops the reader, and only a pending leg is written', async (reason, writes) => {
+    const sale = { ...fakeSale(), beforeCollect: vi.fn(), collectRefusal: vi.fn(async () => reason) }, collect = vi.fn(async () => authorized);
+    expect(await collectTerminalLeg({ ...input, sale, driver: stub(collect) })).toEqual({ legId: 'leg-1', amountMinor: 1000, outcome: 'failed', failureReason: reason, collect: null, chargedMinor: null });
+    expect(sale.beforeCollect.mock.invocationCallOrder[0]).toBeLessThan(sale.collectRefusal.mock.invocationCallOrder[0]);
+    expect(sale.setTenderStatus.mock.calls).toEqual(writes);
+    expect(collect).not.toHaveBeenCalled();
+  });
+
+  it.each([['rejects', () => Promise.reject(new Error('read failed'))], ['throws', () => { throw new Error('read failed'); }]])('CR row 6: a hook that %s lets the reader be asked', async (_label, collectRefusal) => {
+    expect((await collectTerminalLeg({ ...input, sale: { ...fakeSale(), collectRefusal }, driver: stub(async () => authorized) })).outcome).toBe('authorized');
+  });
+
+  it('CR row 7: waits only up to the limit, and clears its timer', async () => {
+    vi.useFakeTimers();
+    try {
+      const collect = vi.fn(async () => authorized);
+      const collecting = collectTerminalLeg({ ...input, sale: { ...fakeSale(), collectRefusal: () => new Promise<null>(() => {}) }, driver: stub(collect) });
+      await vi.advanceTimersByTimeAsync(BEFORE_COLLECT_WAIT_MS - 1);
+      expect(collect).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await collecting).outcome).toBe('authorized');
+      await collectTerminalLeg({ ...input, sale: { ...fakeSale(), collectRefusal: async () => null }, driver: stub(collect) });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe('server leg id and intent (desk ruling A)', () => {
   const serverMethod = { ...method, capture: { ...method.capture, mode: 'server' } } as PaymentMethodDescriptor;
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

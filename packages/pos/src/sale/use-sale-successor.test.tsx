@@ -1331,26 +1331,33 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(till.result.current.error).toBe(VOID_IT);
   });
 
-  /** The copy with a card payment the reader still works on; `answer` is what the reader says, returned as `collectTerminalLeg` reports it. */
-  async function collecting(successor: boolean) {
-    const copy = successor ? { ...await paidCopy([]) } : await (async () => {
-      const order = await refused(), onSaleCompleted = vi.fn(async () => {}), till = mount({ onSaleCompleted });
-      await reopen(order.id, { withoutCoupons: true });
-      await resume(till, order.id);
-      await act(async () => { await till.result.current.startTender('cash'); });
-      return { order, till, onSaleCompleted };
-    })();
+  /** O reopened with no finished order, in the tender stage. */
+  async function unfinishedCopy(options: Options = {}) {
+    const order = await refused(), onSaleCompleted = vi.fn(async (sale: PosOrder) => { await db.pos_orders.insert(sale); }), till = mount({ onSaleCompleted, ...options });
+    await reopen(order.id, { withoutCoupons: true });
+    await resume(till, order.id);
+    await act(async () => { await till.result.current.startTender('cash'); });
+    return { order, till, onSaleCompleted };
+  }
+  /** A press on Send. `asked`: every time the reader is asked; `answer` is what the reader says, returned as `collectTerminalLeg` reports it. */
+  function send(till: Till, amountMinor = REST, mode: 'server' | 'manual' = 'server') {
     let say!: (result: CollectResult) => void, result!: ReturnType<Sale['collectTerminalLeg']>;
-    const driver = { ...createSimulatedDriver(), collect: () => new Promise<CollectResult>((resolve) => { say = resolve; }) };
-    const [cash] = defaultPaymentMethods(), method = { ...cash, id: 'card', kind: 'card', capture: { ...cash.capture, mode: 'server' } } as typeof cash;
-    act(() => { result = copy.till.result.current.collectTerminalLeg({ driver, method, amountMinor: REST, transport: 'bluetooth' }); });
-    await settle();
-    expect(copy.till.result.current.order.payments).toMatchObject([{ reopened: true }, { method: 'external', captureMode: 'server', status: 'pending', amountMinor: REST }]);
+    const asked = vi.fn(() => new Promise<CollectResult>((resolve) => { say = resolve; }));
+    const [cash] = defaultPaymentMethods(), method = { ...cash, id: 'card', kind: 'card', capture: { ...cash.capture, mode } } as typeof cash;
+    act(() => { result = till.result.current.collectTerminalLeg({ driver: { ...createSimulatedDriver(), collect: asked }, method, amountMinor, transport: 'bluetooth' }); });
     const answer = async (outcome: 'captured' | 'declined') => {
       let told!: Awaited<typeof result>;
-      await act(async () => { say({ outcome, amountMinor: outcome === 'captured' ? REST : null, providerRefs: { paymentIntentId: 'pi_new' }, receipt: {}, transport: 'bluetooth' }); told = await result; });
+      await act(async () => { say({ outcome, amountMinor: outcome === 'captured' ? amountMinor : null, providerRefs: { paymentIntentId: 'pi_new' }, receipt: {}, transport: 'bluetooth' }); told = await result; });
       return told;
     };
+    return { asked, result, answer };
+  }
+  /** The copy with a card payment the reader still works on. `successor`: S is stored once the reader was asked. */
+  async function collecting(successor: boolean) {
+    const copy = await unfinishedCopy(), { answer } = send(copy.till);
+    await settle();
+    expect(copy.till.result.current.order.payments).toMatchObject([{ reopened: true }, { method: 'external', captureMode: 'server', status: 'pending', amountMinor: REST }]);
+    if (successor) { await act(async () => { await storeSuccessor(copy.order.id); }); await settle(); }
     return { ...copy, answer };
   }
 
@@ -1951,5 +1958,138 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(await draftIds()).toEqual([]);
     expect(await finished(order.id)).toEqual(before);
     expect(till.result.current.order).toMatchObject({ lineItems: [], payments: [] });
+  });
+
+  // CR: the reader is not asked for a payment on a sale this till can see was finished as another order.
+  const NOT_ASKED = { legId: null, amountMinor: null, outcome: 'refused', failureReason: null, collect: null, chargedMinor: null };
+  const store = (saleId: string) => act(async () => { await storeSuccessor(saleId); });
+  const pause = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+  /** The next write of a draft stops until `letIn`. */
+  function holdDraft() {
+    let letIn!: () => void;
+    const held = new Promise<void>((resolve) => { letIn = resolve; }), storage = db.order_drafts.storageInstance, write = storage.bulkWrite.bind(storage);
+    vi.spyOn(storage, 'bulkWrite').mockImplementationOnce(async (rows, context) => { await held; return write(rows, context); });
+    return { letIn };
+  }
+  /** The held read or write ends: the reader was not asked, and this is what Send answered. */
+  async function notAsked({ letIn }: { letIn: () => void }, { asked, result }: ReturnType<typeof send>) {
+    await act(async () => { letIn(); });
+    await settle();
+    expect(asked).not.toHaveBeenCalled();
+    return result;
+  }
+  /** Send refused outright: no payment written, no draft written, the sentence said. */
+  async function expectNotSent(till: Till, amountMinor: number) {
+    const before = till.result.current.order, { calls } = vi.spyOn(db.order_drafts.storageInstance, 'bulkWrite').mock, writes = calls.length, { asked, result } = send(till, amountMinor);
+    await settle();
+    expect(asked).not.toHaveBeenCalled();
+    expect(await result).toEqual(NOT_ASKED);
+    expect(till.result.current).toMatchObject({ error: OPEN, finishedElsewhere: OPEN });
+    expect(till.result.current.order).toBe(before);
+    expect(calls).toHaveLength(writes);
+  }
+
+  it('CR row 1 finished before the press: the reader is not asked, nothing is written', async () => {
+    await expectNotSent((await paidCopy([])).till, REST);
+  });
+
+  it.each([['the write-ahead runs', holdDraft], ['the orders are read', holdRead]])('CR row 2 and row 3 S arrives while %s: the payment failed, the reader is not asked; Try again is refused', async (_name, holdNext) => {
+    const { order, till } = await unfinishedCopy(), hold = holdNext(), sent = send(till);
+    await settle();
+    expect(told(till)).toBeNull();
+    await store(order.id);
+    expect(await notAsked(hold, sent)).toMatchObject({ legId: expect.any(String), amountMinor: REST, outcome: 'failed', failureReason: 'finished_elsewhere', collect: null });
+    expect(till.result.current.order.payments).toMatchObject([{ reopened: true }, { status: 'failed', amountMinor: REST }]);
+    expect(told(till)).toBe(OPEN);
+    await expectNotSent(till, REST);
+  });
+
+  it.each([
+    ['row 5 no other order', {}, () => {}],
+    ['row 6 the read of the other orders fails', {}, () => { vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone')); }],
+  ] as [string, Options, () => void][])('CR %s: the reader takes the payment', async (_name, options, before) => {
+    const { till } = await unfinishedCopy(options);
+    before();
+    const { asked, answer } = send(till);
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(await answer('captured')).toMatchObject({ outcome: 'captured' });
+    expect(till.result.current).toMatchObject({ error: null, order: { balanceDueMinor: 0, payments: [{ reopened: true }, { status: 'captured' }] } });
+  });
+
+  it('CR row 7 the read takes too long: the reader is asked after 1500 ms, and the late answer changes nothing', async () => {
+    const { order, till } = await unfinishedCopy(), { letIn } = holdRead(), { asked, answer } = send(till);
+    await pause(1200);
+    expect(asked).not.toHaveBeenCalled();
+    await pause(600);
+    expect(asked).toHaveBeenCalledTimes(1);
+    await store(order.id);
+    const before = till.result.current.order;
+    await act(async () => { letIn(); });
+    await settle();
+    expect(till.result.current.order).toBe(before);
+    expect(await answer('captured')).toMatchObject({ outcome: 'captured' });
+    expect(told(till)).toBe(FINISHED_READER);
+  });
+
+  it('CR row 8 an ordinary sale: the reader is asked, the orders are not read', async () => {
+    const till = await ordinarySale('cash', []), query = vi.spyOn(db.pos_orders.storageInstance, 'query'), { asked, answer } = send(till, 360);
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(await answer('captured')).toMatchObject({ outcome: 'captured' });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['voided while the write-ahead runs', 'voided', holdDraft, 0], ['voided while the orders are read', 'voided', holdRead, 0],
+    ['removed while the orders are read', 'removed', holdRead, 0], ['voided during a read that takes too long', 'voided', holdRead, 1600],
+  ] as const)('CR row 9 the payment is %s: the reader is not asked', async (_name, how, holdNext, late) => {
+    const { till } = await unfinishedCopy(), hold = holdNext(), sent = send(till, REST, how === 'removed' ? 'manual' : 'server');
+    await settle();
+    const { id } = till.result.current.order.payments[1];
+    act(() => { if (how === 'removed') till.result.current.removeTender(id); else expect(till.result.current.voidTender(id)).toBe(true); });
+    const after = till.result.current.order;
+    expect(after.payments).toMatchObject([{ reopened: true }, ...(how === 'removed' ? [] : [{ id, status: 'voided' }])]);
+    if (late) { await pause(late); expect(sent.asked).not.toHaveBeenCalled(); expect(await sent.result).toMatchObject({ outcome: 'failed' }); }
+    expect(await notAsked(hold, sent)).toMatchObject({ legId: id, outcome: 'failed', failureReason: 'cancelled', collect: null });
+    expect(till.result.current.order).toBe(after);
+    expect(till.result.current.error).toBeNull();
+  });
+
+  it.each([['', 0], [', and the read takes too long', 1600]])('CR row 10 the copy is cleared and another sale rung up meanwhile%s: the reader is not asked, the new sale is untouched', async (_name, late) => {
+    const { order, till } = await unfinishedCopy(), hold = holdRead(), sent = send(till);
+    await settle();
+    act(() => { expect(till.result.current.voidTender(till.result.current.order.payments[1].id)).toBe(true); });
+    await store(order.id);
+    await complete(till);
+    expect(till.result.current.error).toBe(FINISHED);
+    act(() => { expect(till.result.current.addCustomLine({ name: 'Mug', priceMinor: 300 })).toHaveProperty('id'); });
+    const { order: next, error } = till.result.current;
+    expect(next).toMatchObject({ payments: [], lineItems: [{ name: 'Mug' }] });
+    if (late) await pause(late);
+    expect(await notAsked(hold, sent)).toMatchObject({ outcome: 'failed', failureReason: 'cancelled' });
+    expect(till.result.current).toMatchObject({ order: next, error });
+  });
+
+  it.each(['cash', 'external'] as const)('CR row 11 a %s payment recorded by hand on a finished sale: taken, with a warning', async (method) => {
+    const { till, ids } = await paidCopy([{ method, amountMinor: REST }]);
+    expect(till.result.current).toMatchObject({ error: null, finishedElsewhere: FINISHED_PAID, order: { balanceDueMinor: 0, payments: [{ reopened: true }, { id: ids[0] }] } });
+  });
+
+  it('CR row 12 no orders option: the reader is asked, the orders are not read', async () => {
+    const { order, till } = await unfinishedCopy({ orders: undefined }), query = vi.spyOn(db.pos_orders.storageInstance, 'query');
+    await store(order.id);
+    const { asked, answer } = send(till);
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(await answer('captured')).toMatchObject({ outcome: 'captured' });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('CR row 13 S holds the payment taken here too: Send for the rest is refused the same way', async () => {
+    const copy = await paidCopy([partCash]);
+    await holdToo(copy, copy.ids);
+    expect(copy.till.result.current.heldElsewhere).toEqual(copy.ids);
+    await expectNotSent(copy.till, copy.till.result.current.order.balanceDueMinor);
   });
 });

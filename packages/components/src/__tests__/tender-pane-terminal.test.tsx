@@ -706,6 +706,24 @@ it('T-pick-another: Choose another way after a decline keeps the pick', { timeou
   expect(screen.getByTestId('tender-take').textContent).toContain(money);
 });
 
+it('CR row 2: a Send that failed because another order finished the sale says so and puts the pick back', { timeout: 20_000 }, async () => {
+  let stop!: () => void;
+  const read = new Promise<void>((resolve) => { stop = resolve; });
+  saleWith = { collectTerminalLeg: async ({ method, amountMinor, units }) => {
+    const legId = sale.addTender({ method: 'external', methodId: method.id, captureMode: 'device', status: 'pending', amountMinor, units })!;
+    await read;
+    sale.setTenderStatus(legId, 'failed');
+    return { legId, amountMinor, outcome: 'failed', failureReason: 'finished_elsewhere', collect: null, chargedMinor: null };
+  } };
+  await startOn('sim-approve', {}, false, 3);
+  pickUnits(2);
+  await act(async () => { press('tender-take'); });
+  expect(host.state.pickedUnits).toEqual({ [sale.order.lineItems[0].id]: 1 }); // the leg holds the other two
+  await act(async () => { stop(); });
+  expect(screen.getByTestId('terminal-leg-status').textContent).toBe('Payment failed: This sale was already finished as another order, so the card reader was not asked.');
+  expect(host.state.pickedUnits).toEqual({ [sale.order.lineItems[0].id]: 2 });
+});
+
 it('T-pick-cancel: a cancelled Send puts the pick back', { timeout: 20_000 }, async () => {
   await startOn('sim-cancel', {}, false, 3);
   const id = sale.order.lineItems[0].id;

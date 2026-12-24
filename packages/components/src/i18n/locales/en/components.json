@@ -1169,6 +1169,7 @@
 	"pos_checkout.reason_amount_mismatch": "The terminal confirmed a different amount",
 	"pos_checkout.reason_stripe_refused": "The card provider refused it, so no payment was started. Try again.",
 	"pos_checkout.reason_store_configuration": "A setting on the store needs changing. Ask the store owner to fix it.",
+	"pos_checkout.reason_finished_elsewhere": "This sale was already finished as another order, so the card reader was not asked.",
 	"pos_checkout.reader_session_lost": "Reader session was lost",
 	"pos_products.add_to_cart": "Add to cart",
 	"pos_products.add_to_cart_price": "Add to Cart: {price}",
