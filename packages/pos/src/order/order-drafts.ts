@@ -104,14 +104,24 @@ export async function demoteLiveDraft(drafts: RxCollection, id: string, at: stri
   });
 }
 
+function withTakenPayments(saved: Partial<Order>, matches: (leg: Payment) => boolean): Partial<Order> {
+  let changed = false;
+  const mark = (leg: Payment): Payment => {
+    if (leg.status !== 'pending' || leg.locked || leg.captureMode !== 'server' || leg.providerTaken || !matches(leg)) return leg;
+    changed = true;
+    return { ...leg, providerTaken: true };
+  };
+  const payments = saved.payments?.map(mark), taxed = saved.exemptedFrom;
+  const exemptedFrom = taxed && { ...taxed, payments: taxed.payments?.map(mark) };
+  return changed ? { ...saved, payments, ...(exemptedFrom ? { exemptedFrom } : {}) } : saved;
+}
+
 export async function markDraftTaken(drafts: RxCollection, orderId: string, paymentId: string): Promise<void> {
   const doc = await drafts.findOne(orderId).exec();
   await doc?.incrementalModify((current: { data: string }) => {
     try {
-      const saved = savedDraft(current.data), leg = saved.payments?.find(p => p.id === paymentId);
-      if (!leg || leg.locked || leg.captureMode !== 'server' || leg.status !== 'pending' || leg.providerTaken) return current;
-      leg.providerTaken = true;
-      return { ...current, data: JSON.stringify(saved) };
+      const saved = savedDraft(current.data), marked = withTakenPayments(saved, leg => leg.id === paymentId);
+      return marked === saved ? current : { ...current, data: JSON.stringify(marked) };
     } catch { return current; }
   });
 }
@@ -249,11 +259,11 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
   // Another hook may have restored this sale before the late answer arrived.
-  const payments = snapshot.payments.map(leg => leg.status === 'pending' && !leg.locked && leg.captureMode === 'server'
-    && lateTaken.has(lateTakenKey(snapshot.id, leg.id)) ? { ...leg, providerTaken: true } : leg);
+  const kept = (leg: Payment) => lateTaken.has(lateTakenKey(snapshot.id, leg.id));
+  const waiting = snapshot.payments.filter(leg => !kept(leg));
   await drafts.upsert({
     id: snapshot.id,
-    data: JSON.stringify({ ...saved, payments, ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
+    data: JSON.stringify({ ...withTakenPayments(saved, kept), ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
       ...(options?.enteredPayment ? { enteredPayment: options.enteredPayment } : {}),
       ...(options?.restart?.recheck.length || options?.restart?.unknown.length ? { restart: options.restart } : {}) }),
     customerName: snapshot.customer?.name ?? '',
@@ -261,6 +271,7 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
     total: snapshot.totalMinor,
     parkedAt: new Date().toISOString(),
   });
+  for (const leg of waiting) if (kept(leg)) await markDraftTaken(drafts, snapshot.id, leg.id);
   return snapshot.id;
 }
 

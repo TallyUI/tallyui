@@ -2124,10 +2124,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     noteTenderTaken(paymentId: string, orderId = builderNow.current.getSnapshot().id): boolean {
       const here = builderNow.current.getSnapshot().id === orderId, drafts = opts.drafts;
       if (here && stageNow.current.kind === 'receipt') return false;
-      if (here && !unmounted.current) return builderNow.current.noteProviderTaken(paymentId);
+      if (here && !unmounted.current) {
+        const marked = builderNow.current.noteProviderTaken(paymentId);
+        if (marked) lateTaken.add(lateTakenKey(orderId, paymentId));
+        return marked;
+      }
       lateTaken.add(lateTakenKey(orderId, paymentId));
       if (drafts) void queueAutosave(orderId, legSessionId(), () => markDraftTaken(drafts, orderId, paymentId));
-      if (here && !result.tenderPartial(paymentId)) builderNow.current.noteProviderTaken(paymentId);
+      if (here) builderNow.current.noteProviderTaken(paymentId);
       return true;
     },
     /** ADR-094 item 8: the read-only parts used to check a void. */
@@ -2760,8 +2764,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const heldResets = resets.current;
         // A late patch can win the race with removal. Accept only the marks we restored.
         if (heldSnapshot.payments.some(p => p.providerTaken)) {
-          const latest = doc.getLatest(), payments = saved.payments.map(p => heldSnapshot.payments.some(leg => leg.id === p.id && leg.providerTaken) ? { ...p, providerTaken: true } : p);
-          if (latest.toJSON().data === JSON.stringify({ ...saved, payments })) doc = latest;
+          const latest = doc.getLatest(), taxed = saved.exemptedFrom;
+          const mark = (p: Payment) => heldSnapshot.payments.some(leg => leg.id === p.id && leg.providerTaken) ? { ...p, providerTaken: true } : p;
+          const expected = { ...saved, payments: saved.payments.map(mark),
+            ...(taxed ? { exemptedFrom: { ...taxed, payments: taxed.payments.map(mark) } } : {}) };
+          if (latest.toJSON().data === JSON.stringify(expected)) doc = latest;
         }
         const stored = doc.toJSON();
         // #2496: park changes made during removal if the held sale cannot stay live.
@@ -2780,7 +2787,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (unmounted.current) {
           const now = builderNow.current;
           if (resets.current === heldResets && now.getSnapshot() !== heldSnapshot) await writeHeld(opts.drafts, now);
-          else await opts.drafts.upsert(stored);
+          else {
+            await opts.drafts.upsert(stored);
+            for (const leg of saved.payments) {
+              if (lateTaken.has(lateTakenKey(draftId, leg.id))) await markDraftTaken(opts.drafts, draftId, leg.id);
+            }
+          }
           lookUp = undefined;
           return RESUME_SCREEN_CLOSED;
         }
