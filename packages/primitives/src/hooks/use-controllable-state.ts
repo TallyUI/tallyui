@@ -74,7 +74,8 @@ function useCallbackRef<T extends (...args: any[]) => any>(
 ): T {
   const callbackRef = React.useRef(callback);
 
-  React.useEffect(() => {
+  // A layout effect: a press can land after the commit and before React runs the effects (#3237).
+  React.useLayoutEffect(() => {
     callbackRef.current = callback;
   });
 
