@@ -8867,12 +8867,17 @@ later drawer gives the cash back, so its expected cash falls by that amount.
 - Undo is refused for such a movement, because the payment it belongs to is voided.
 - The till says before the press that the cash was taken in another session and that, if that session's close counted it, giving it back is
   recorded as paid out in this one.
-- A store that switched register sessions off cancels and completes as before, with no movement.
+- When a stored order of the same sale already holds the payment, nothing is recorded or voided, and the till says to refund that order. A
+  close counts such a payment through the order, so its held payments don't list it. While the orders are still loading, a payment the
+  closure doesn't list stays unproven and is kept.
+- A store that switched register sessions off cancels and completes as before, with no movement, when the app passes `earlierCash`.
 
 Limits of this amendment:
 
 - The app passes the register's `actions` to the sale as `earlierCash`. Without it such a payment can't be cancelled, only kept: the sale is
   finished and refunded. A sale that can't be completed, because the store's settings changed, is parked.
+- A closure without the list (written before #3266) is judged by the time on the payment. If the device's clock was set back between the sale
+  and that close, a payment the close did count can look later than it: it is then voided with no movement, and the drawer is short.
 - A cash payment taken after its session closed is in no session's figures. That was so before; when its sale is completed, it stays so.
 - If the app stops between the two writes and nobody opens the sale again, the drawer shows a pay-out nobody made. If the store switches
   sessions off in between, the till no longer looks for the movement, and completing the sale keeps the payment.
