@@ -6,7 +6,8 @@ import type { Payment } from './types';
 type StoredPayment = Pick<PosOrderPayment, 'id' | 'method' | 'takenAt'>;
 
 /**
- * True when a stored order of the same sale holds this payment. `finalizeOrder` keeps a server payment's id; any other payment gets a
+ * True when a stored order of the same sale holds this payment. Match a till payment by method and `takenAt` because
+ * `finalizeOrder` keeps the payment's `takenAt` and its id if the id is a UUID. A payment from an older draft gets a
  * new id and keeps its `takenAt`. Amounts are not compared: finalize nets change off a cash payment.
  */
 export function heldByStoredOrder(leg: Payment, stored: readonly StoredPayment[]): boolean {

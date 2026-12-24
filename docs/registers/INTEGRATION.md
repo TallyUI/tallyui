@@ -126,7 +126,7 @@ reports no session rather than throwing.
   the app never parks a sale. A parked sale's taken legs count on the Z of
   the session that took them.
 - `currency` (optional) — pass the session currency from the host. A parked sale in another currency stays off the tender sums; the Z lists its legs taken in this session by currency and method in `breakdowns.other_currency_parked`.
-- A parked sale discarded with an approval (`discardWithApproval`) stays in `order_drafts` and its legs keep counting. The Z of each session whose legs it holds lists it in `breakdowns.discarded_parked_sales` (draft id, parked time, customer, total, `by_method`, approver, discard time; `unreadable` when its payments could not be read, `currency` when it is not the session's). The Z of the session that discarded it always lists it too, with only that session's own legs in `by_method` (empty when it took none, or when an order of that session already holds the sale).
+- A parked sale discarded with an approval (`discardWithApproval`) stays in `order_drafts` and its legs keep counting. The Z of each session whose legs it holds lists it in `breakdowns.discarded_parked_sales` (draft id, parked time, customer, total, `by_method`, approver, discard time; `unreadable` when its payments could not be read, `currency` when it is not the session's). The Z of the session that discarded it always lists it too, with only that session's own legs in `by_method` (empty when it took none, or when an order of that session already holds all of them).
 - `liveSale` (required) — a getter returning `{ takenLegs, saving, cashRoundings, saleId }`
   (`sale.registerView()`), or `null` if the app has no live sale. A leg still
   in the cart (after `cancelTender`, say) then counts on its session's Z.
@@ -394,8 +394,65 @@ take over and supersede are ADR-078.
     as WCPOS v2's `breakdowns.variance_note`. A store that prints the note or
     exports it to a spreadsheet must escape it, because it is the cashier's own
     text. A closure queued below version 5 keeps its bytes. Renumbering keeps
-    the note only on a version 5 row, and reapproval keeps it only for a
-    version 5 row at contract 5.
+    the note only on a row of version 5 or later, and reapproval keeps it only
+    for such a row at contract 5 or later.
+  - **Version 6** is version 5 with the money in the store's own units. It is
+    sent only to a store that advertises `moneyUnits: 'store'`.
+  - **Version 7** adds `heldPayments` (ADR-107): the payments this closure's
+    `tillExpected` counts that are on no order the store holds, as
+    `{ clientPaymentId, method, amountMinor }`. That is money on a parked sale
+    or the live cart, on a discarded parked sale, and on a sale the store
+    refused that has not been finished again. A sale the store has not answered
+    is not in the list; `unsyncedCount` names it. No field means the till does
+    not say, and `[]` means there is none. A closure queued below version 7
+    never gets the list. A store that advertises 7 without `moneyUnits` gets
+    plain minor units.
+
+    It also adds `refundIds` (ADR-080 amendment 8): the ids
+    (`clientRefundId`) of the refunds this closure counted, the session's
+    own and the late ones it paid out. No field means the till does not say,
+    and the store counts refunds by their own `sessionId`. `[]` means the
+    till counted none, and neither does the store. A refund with no answer at
+    the close and one of a sale an admin rejected are not in the list. One
+    that moved only the store's own payment takes nothing off either figure:
+    it is left out, or named when the till holds that payment itself. On the
+    store:
+
+    - Take only refunds the store recorded from a till, in its own scope. An id it does not know is ignored, and the difference shows as a variance.
+    - Count each id once, and a refund in one closure only. Leave out an id that another closure already named, and check that under a lock. A closure without the list has named no refund, also when you took one off it by its own `sessionId`. So while a store moves to contract 7, one refund can come off both closures: the earlier one is as wrong as before, the later one is right.
+    - Of a refund paid back partly to the store's own payment, count only the till's part. A method in the refund's `pageMethods` is left out, unless its `cash` is true: then its amount comes off `cash`.
+    - A refund the store recorded that no closure ever names, and that no closure without the list counted by its own `sessionId`, is in no closure's expected. That happens when the till never got an answer it could use, when the answer landed while no session was open (TallyUI#1550) or the app gave no open session, when a manager released it, and when an admin rejected its sale. No variance points to it: it is seen in the store's own refund list. (If the cash was handed over all the same, the drawer is short by it, and that shows as a variance.)
+
+    What the store does with it, together with `payments[].sessionId` of
+    [`order.create` version 17](../contract/order-create-v17.md):
+
+    - **A closed session.** Expected = the float, the closure's movements, the payments of the orders in the closure's `orderIds` whose own session is this one or that name no session, and the closure's `heldPayments`, each `clientPaymentId` once. For an id in both, the closure's amount stands, because the drawer was counted against it. Refunds come off it: the ones the closure's `refundIds` names, at the store's own amounts and methods (ADR-080 amendment 8), or this session's own when the closure has no `refundIds`.
+    - An order that is not in the closure's `orderIds` adds nothing to that closure. So a late sale stays out of it, as it stays out of the till's Z. `orderIds` lists `clientOrderId`s. For a payment an `order.update` brought, the one that counts is the update's own, not the one the store order was created with.
+    - **An open session.** Expected so far counts the payments whose own session is this one, on the orders the store has. Money on a parked sale is not known to the store until the closure names it.
+    - **A payment's own session** is its `sessionId`, else the session of the command that brought it. On an `order.update`, a payment the store already has (it comes with its `paymentId`) keeps the session the store recorded for it, and the till sends no `sessionId` on it.
+    - **A payment that names no session.** A command at version 1 or 2 names none, and cash taken on the store's pay page comes with no command. Such a payment counts in the closure whose `orderIds` lists the command's `clientOrderId`, or that of the order the page was opened for. Until that closure arrives, the open session's figure misses it. Other money on the order that no till took, such as a card payment on the pay page or a payment made in the web shop, was never in a till's drawer and counts in no closure.
+    - A payment that names a session already closed changes neither that closure nor the open one.
+    - A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took it. If the cash is given back in a later session, that is the `paid_out` there (#3253).
+
+    | Store | Till | Result |
+    |---|---|---|
+    | older | new | Neither field is sent. Same bytes as today, same false variance as today. |
+    | claims 17 only | new | Closure 2 right, closure 1 still short. |
+    | claims 7 only | new | Closure 1 right, closure 2 still over. |
+    | claims both | new | Both right. |
+    | claims both | older | Neither field arrives. Today's rule. |
+
+    So a host claims order.create 17 and register 7 together, in one release of its store side.
+
+    Before a close that needs an approval, read `actions.closureApprovalInput(counted)`.
+    It returns the variance and, at version 7, the same `refundIds` and
+    `heldPayments` the closure will carry. `refundIds` is missing when the app
+    passes no `refunds` collection, or when an id can't be sent. Give all of them to your approval route,
+    and return them as `approvedVariance`, `approvedRefundIds` and
+    `approvedHeldPayments`. The close is refused when one of them has changed
+    since; the order of the ids does not matter. A list the host does not
+    return is not checked. `approvalNeeded` carries both lists for a refused
+    closure.
 - **A local command ledger.** `reconcileRegisterCommands` appends each fact to
   `register_commands` with a fixed key, a per-register `seq` and fixed bytes,
   so a retry sends the same command. The ledger is never pruned.

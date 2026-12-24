@@ -36,7 +36,7 @@ const payloadPaths: Record<RegisterCommandType, string[]> = {
   'register.movement.record': ['amountMinor'],
   'register.movement.void': [],
   'register.closure.submit': ['tillExpected.*', 'counted.*', 'periodSalesTotalMinor', 'periodRefundsTotalMinor', 'perpetualSalesTotalMinor',
-    'perpetualRefundsTotalMinor', 'unsyncedTotalMinor', 'openingFloat.countedMinor', 'openingFloat.expectedMinor', 'openingFloat.varianceMinor'],
+    'perpetualRefundsTotalMinor', 'unsyncedTotalMinor', 'openingFloat.countedMinor', 'openingFloat.expectedMinor', 'openingFloat.varianceMinor', 'heldPayments.*.amountMinor'],
 };
 const counters = ['counters.perpetualSalesTotalMinor', 'counters.perpetualRefundsTotalMinor'];
 const registerPaths = ['session.expected.*', 'session.openingFloatMinor', ...counters, 'closure.expected.*', 'closure.variance.*'];
@@ -54,7 +54,7 @@ function mapMoney<Row>(row: Row, paths: string[], scale: (amount: unknown, field
       const next = tail.length ? mapMoney(value, [tail.join('.')], scale, field + '.') : scale(value, field);
       if (!Object.is(value, next)) changes.push([key, next]);
     }
-    if (changes.length) mapped = { ...mapped, ...Object.fromEntries(changes) };
+    if (changes.length) mapped = Object.assign(Array.isArray(mapped) ? [...mapped] : { ...mapped }, Object.fromEntries(changes));
   }
   return mapped as Row;
 }
@@ -78,7 +78,7 @@ export function createVendureRegisterTransport<T extends { send(batch: any[], co
       if (!isRegister(envelope)) { toSend.push(envelope); continue; }
       try {
         const payload = mapMoney(envelope.payload, payloadPaths[envelope.type], exact);
-        toSend.push({ ...envelope, version: 6, payload });
+        toSend.push({ ...envelope, version: envelope.version >= 7 ? envelope.version : 6, payload });
       } catch (error) {
         if (!(error instanceof VendureRegisterPrecisionError)) throw error;
         local.push({ id: envelope.id, status: 'rejected', error: { code: 'store_precision', message: error.message, data: { field: error.field, ...error.data } } });

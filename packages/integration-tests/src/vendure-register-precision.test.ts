@@ -139,3 +139,33 @@ it('holds a refused EUR closure until reapproved and resends its count in store 
   expect(send.mock.calls[1][0][0].payload.counted).toEqual({ cash: 10010 });
   expect((await stored(closure)).syncStatus).toBe('applied');
 });
+
+it('E5 the outbox sends v7 held amounts in store units and keeps the original row', async () => {
+  const { collection, closureAt, send, outbox, stored } = await setup('EUR', 3, () => ({ register: 7, moneyUnits: 'store' }));
+  const closure = closureAt(1);
+  closure.version = 7;
+  const payment = { clientPaymentId: 'p', method: 'cash', amountMinor: 600 };
+  closure.payload.heldPayments = [payment];
+  send.mockResolvedValue({ kind: 'retry', reason: 'offline' });
+  await collection.insert(closure);
+  await outbox.flush();
+  expect(send.mock.calls[0][0]).toMatchObject([{ version: 7, payload: { heldPayments: [{ ...payment, amountMinor: 6000 }] } }]);
+  expect((await stored(closure)).payload.heldPayments).toStrictEqual([payment]);
+});
+
+it('E5 resends the same v7 refund ids and converted money after reapproval', async () => {
+  const { collection, closureAt, send, outbox, stored } = await setup('EUR', 3, () => ({ register: 7, moneyUnits: 'store' }));
+  const base = closureAt(1), refundIds = ['own', 'late'];
+  const closure = { ...base, key: 'closure.submit:closure', version: 7, payload: { ...base.payload, closureId: 'closure', refundIds } };
+  send.mockResolvedValueOnce({ kind: 'results', results: [{ id: closure.commandId, status: 'rejected',
+    error: { code: 'register_approval_required', message: 'Approval required' } }] });
+  await collection.insert(closure);
+  await outbox.flush();
+  expect((await stored(closure)).syncStatus).toBe('rejected');
+  await reapproveClosure({ commands: collection, closureId: 'closure', approval: 'proof', approvedBy: '9', registerContract: 7 });
+  const pending = await stored(closure);
+  send.mockResolvedValueOnce({ kind: 'results', results: [{ id: pending.commandId, status: 'applied' }] });
+  await outbox.flush();
+  expect(send.mock.calls[1][0]).toMatchObject([{ id: pending.commandId, version: 7, payload: { approval: 'proof', counted: { cash: 10010 }, refundIds } }]);
+  expect((await stored(closure)).syncStatus).toBe('applied');
+});

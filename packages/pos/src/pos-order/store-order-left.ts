@@ -9,7 +9,7 @@ import type { PosOrder } from './types';
  * refusal, not the order's state now.
  */
 export function storeOrderLeft(order: Pick<PosOrder, 'syncStatus' | 'storeOrderId' | 'error' | 'payments'>):
-  { orderId: string; reference: string; recordedMinor: number } | undefined {
+  { orderId: string; reference: string; recorded?: number; recordedMinor: number } | undefined {
   const data = order.error?.data;
   if (order.syncStatus !== 'rejected' || order.storeOrderId !== undefined || typeof data?.orderId !== 'string' || !data.orderId) return undefined;
   const { orderId, displayId, recorded } = data;
@@ -17,6 +17,7 @@ export function storeOrderLeft(order: Pick<PosOrder, 'syncStatus' | 'storeOrderI
   return {
     orderId,
     reference: typeof displayId === 'string' && displayId ? displayId : orderId,
+    ...(count ? { recorded: count } : {}),
     recordedMinor: sentPayments(order.payments).slice(0, count).reduce((sum, payment) => sum + payment.amountMinor, 0),
   };
 }

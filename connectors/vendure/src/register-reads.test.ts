@@ -130,7 +130,7 @@ function salesReport(amount: number) {
 
 it.each([{ ...jpy, capabilities: undefined }, { ...eur, precision: 2 }])('V1: returns inputs by reference when conversion is inactive: %o', units => {
   const raw = Number.MAX_SAFE_INTEGER + 1;
-  const approval = { variance: { cash: raw, external: -raw }, reason: 'r' };
+  const approval = { variance: { cash: raw, external: -raw }, reason: 'r', heldPayments: [{ clientPaymentId: 'p', method: 'cash', amountMinor: raw }] };
   const register = registerRead(raw, raw), closure = closureRead(raw), report = salesReport(raw);
   const fullReport = { ...report, orders: { ...report.orders, largestMinor: raw }, online: { salesMinor: raw } };
   const method = { code: 'cash', rounding: { incrementMinor: raw, mode: 'nearest' } };
@@ -156,6 +156,33 @@ it('V3: names the inexact approval variance', () => {
 it('V4: a closureId approval has no variance to convert', () => {
   const body = { closureId: 'c' };
   expect(vendureRegisterApprovalToStore(body, jpy)).toBe(body);
+});
+
+it('V4a: converts approval variance and held payments without changing the body', () => {
+  const body = { variance: { cash: -7 }, reason: 'r', heldPayments: [
+    { clientPaymentId: 'p', method: 'cash', amountMinor: 3 }, { clientPaymentId: 'q', method: 'external', amountMinor: 12 },
+  ] };
+  const before = structuredClone(body);
+  expect(vendureRegisterApprovalToStore(body, jpy)).toStrictEqual({ variance: { cash: -700 }, reason: 'r', heldPayments: [
+    { clientPaymentId: 'p', method: 'cash', amountMinor: 300 }, { clientPaymentId: 'q', method: 'external', amountMinor: 1200 },
+  ] });
+  expect(body).toStrictEqual(before);
+});
+
+it('V4b: names the inexact held payment in an approval', () => {
+  const body = { variance: { cash: 250 }, heldPayments: [{ clientPaymentId: 'p', method: 'cash', amountMinor: 255 }] };
+  const convert = () => vendureRegisterApprovalToStore(body, kwd);
+  expect(convert).toThrowError(VendureRegisterPrecisionError);
+  expect(convert).toThrowError(expect.objectContaining({ field: 'heldPayments[0].amountMinor' }));
+});
+
+it('V4c: preserves an empty list of held payments in an approval', () => {
+  expect(vendureRegisterApprovalToStore({ variance: { cash: -7 }, heldPayments: [] }, jpy))
+    .toStrictEqual({ variance: { cash: -700 }, heldPayments: [] });
+});
+
+it('V4d: leaves held payments absent from an approval', () => {
+  expect(vendureRegisterApprovalToStore({ variance: { cash: -7 } }, jpy)).toStrictEqual({ variance: { cash: -700 } });
 });
 
 it('V5: rounds each register figure and both embedded closures', () => {

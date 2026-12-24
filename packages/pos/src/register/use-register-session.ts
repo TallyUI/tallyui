@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { combineLatest, map, of, switchMap } from 'rxjs';
 import type { RxCollection } from 'rxdb';
-import { neutralFailureClass, type RegisterSessionAlreadyOpenData, type ServerCapabilities } from '@tallyui/core';
+import { neutralFailureClass, type RegisterHeldPayment, type RegisterSessionAlreadyOpenData, type ServerCapabilities } from '@tallyui/core';
 import { CLOSURE_HOLDING_REJECTIONS } from '../outbox/register-outbox';
 import { safeErrorString } from '../outbox/safe-error';
 import type { CashRounding, Payment } from '../order/types';
@@ -30,15 +30,15 @@ import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
 import { closureFigures } from './closure-figures';
-import { paymentMethodTotals } from './closure-payment-methods';
-import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
+import { closureRefunds, paymentMethodTotals } from './closure-payment-methods';
+import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, heldPaymentsOf, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
 import { refundedOrderSelector, splitPageRefunds } from './page-refunds';
 import { closeNeedsApproval, closureVariance } from './register-count.helpers';
 import {
   abandonSession, adoptRegisterResults, closureApprovalStatus, isLiveAtStore, reapproveClosure, takeOverSession, type ClosureApprovalStatus,
 } from './register-adoption';
-import { reconcileRegisterCommands, registerCommandsLogger, type RegisterCommand, type RegisterCommandCollection } from './register-commands';
+import { reconcileRegisterCommands, registerCommandsLogger, sendableHeldPayments, sendableRefundIds, type RegisterCommand, type RegisterCommandCollection } from './register-commands';
 import { observeRegister$, readRegister, type RegisterBucket, type RegisterDocument, type RegisterHost } from './register-document';
 import type { CashMovement, Closure, RegisterSession } from './schemas';
 import * as store from './session-store';
@@ -243,6 +243,8 @@ export interface ApprovalNeeded {
   closureId: string; sessionId: string;
   /** The variance to send to the approval route: the refusal's, else counted minus tillExpected from the row. */
   variance: Record<string, number>;
+  refundIds?: string[];
+  heldPayments?: RegisterHeldPayment[];
   code: 'register_approval_required' | 'register_approval_invalid';
   reason?: string;
   /** `isLiveAtStore` for the refused closure's session: the approval route can be used for it. */
@@ -253,13 +255,18 @@ const isTenderMap = (value: unknown): value is Record<string, number> => typeof 
   && !Array.isArray(value) && Object.values(value).every((figure) => typeof figure === 'number');
 
 /** The lowest-`seq` closure row refused with either approval code; the outbox holds every later closure behind it. */
-function approvalNeededOf(commandRows: readonly RegisterCommand[], sessions: readonly RegisterSession[]): ApprovalNeeded | null {
+function approvalNeededOf(commandRows: readonly RegisterCommand[], sessions: readonly RegisterSession[], contract?: number): ApprovalNeeded | null {
   const row = commandRows.filter((command) => command.type === 'register.closure.submit' && command.syncStatus === 'rejected'
     && CLOSURE_HOLDING_REJECTIONS.has(command.error?.code ?? '')).sort((a, b) => a.seq - b.seq)[0];
   if (!row) return null;
   const { closureId, sessionId, counted, tillExpected } = row.payload as { closureId: string; sessionId: string; counted?: unknown; tillExpected?: unknown };
   const data = row.error?.data;
+  const at7 = (contract ?? 0) >= 7 && row.version >= 7;
+  const refundIds = at7 ? sendableRefundIds(row.payload.refundIds) : undefined;
+  const heldPayments = at7 ? sendableHeldPayments(row.payload.heldPayments) : undefined;
   return {
+    ...(refundIds === undefined ? {} : { refundIds: [...refundIds] }),
+    ...(heldPayments === undefined ? {} : { heldPayments: heldPayments.map(payment => ({ ...payment })) }),
     closureId, sessionId, code: row.error!.code as ApprovalNeeded['code'],
     variance: isTenderMap(data?.variance) ? data.variance
       : closureVariance(isTenderMap(counted) ? counted : {}, isTenderMap(tillExpected) ? tillExpected : {}),
@@ -562,12 +569,30 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     const standing = refundRows.length ? refundsOfStandingSales(refundRows,
       adminRejectedOrderIds(await readFresh(orders, { selector: { syncStatus: 'rejected' } })), refundedOrders) : [];
     const countedSale = countEachSaleOnce({ sessionId: row.id, currency: options.currency, orders: sales, drafts: await parkedFresh(), ...liveTaken() });
-    return deriveExpected({
+    const replaced = replacedOrderIds(sales);
+    const bound = sales.filter(order => !replaced.has(order.id));
+    const split = splitPageRefunds(standing, refundedOrders);
+    const expected = deriveExpected({
       session: { id: row.id, countedFloatMinor: row.counted_float_minor },
       movements: await readFresh(movements, { selector: { session_id: row.id } }),
-      ledgerRowsBySession: ledgerRows(sales, [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]),
-      refunds: splitPageRefunds(standing, refundedOrders).refunds,
+      ledgerRowsBySession: [...paymentLedgerRows(bound), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)],
+      refunds: split.refunds,
     });
+    const at7 = (options.capabilities?.register ?? 0) >= 7;
+    let refundIds: string[] | undefined;
+    if (at7 && refunds) {
+      const { countedRefunds, lateRefunds } = closureRefunds(split.refunds, split.pageRefundRows, row.id);
+      refundIds = sendableRefundIds([...countedRefunds, ...lateRefunds].map(refund => refund.id));
+    }
+    const heldPayments = at7 ? sendableHeldPayments(heldPaymentsOf(row.id, countedSale, bound)) : undefined;
+    return { expected, refundIds, heldPayments };
+  };
+  const closureApprovalInput = async (counted: Record<string, number>, confirm?: { leaveOut?: LeaveOut }) => {
+    const { orders, sessions, registerId } = live();
+    const { stored } = pageSalesForClose(await bookPageSales(orders, sessions, registerId, current().id, options.currency), confirm?.leaveOut);
+    const { expected, refundIds, heldPayments } = await freshExpected(stored);
+    return { variance: closureVariance(closedCount(counted), expected),
+      ...(refundIds === undefined ? {} : { refundIds }), ...(heldPayments === undefined ? {} : { heldPayments }) };
   };
   const refuseDuringTender = () => {
     if (tender.current) throw new RegisterTenderInProgressError();
@@ -604,7 +629,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     /** ADR-082 d4: the store holds the current session (`isLiveAtStore`), so the app's approval route can be used. */
     liveAtStore: isLiveAtStore(session, open),
     /** ADR-082 d7: a closure the store refused with either approval code, or `null`; recover it with `actions.reapproveClosure`. */
-    approvalNeeded: approvalNeededOf(commandRows, data?.rows ?? []),
+    approvalNeeded: approvalNeededOf(commandRows, data?.rows ?? [], options.capabilities?.register),
     /** ADR-082 d9: each listed closure's approval status by closure id; show `unverified` beside the approver's name. */
     closureApprovalStatus: Object.fromEntries((data?.closureRows ?? []).map((closure) => [closure.id, closureApprovalStatus(closure,
       commandRows.find((row) => row.key === `closure.submit:${closure.id}`), options.capabilities)])) as Record<string, ClosureApprovalStatus>,
@@ -731,13 +756,14 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        * A resumed close (the stored session already closed) isn't gated again. `approvedBy` reaches the Z
        * (`breakdowns.approved_by`), and `approvedByName` its `approved_by_name`.
        * `approval` is the store's opaque proof (ADR-082): it goes to the session's
-       * `approver_token` and from there only onto a version 3 closure command, never onto the Z, a fact or a log. With
+       * `approver_token` and from there only onto a version 3 or later closure command, never onto the Z, a fact or a log. With
        * `approvedVariance` (the variance the app sent to its approval route), a close whose `closureVariance` differs
-       * throws `RegisterApprovalRequiredError` before any write. A resumed close checks neither.
+       * throws `RegisterApprovalRequiredError` before any write. At version 7, `approvedRefundIds` and `approvedHeldPayments`
+       * must each match the fresh list in any order if supplied. A resumed close skips these checks.
        * One close per register runs at a time, in any hook instance: a call while one is in flight joins
        * it, getting its closure or error, and its own `counted`, `approvedBy` and `approvedByName` are ignored.
        */
-      closeSession: async (input: { counted: Record<string, number>; approvedBy?: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number>; storeUnreachable?: unknown; note?: string; leaveOut?: LeaveOut }) => {
+      closeSession: async (input: { counted: Record<string, number>; approvedBy?: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number>; approvedRefundIds?: string[]; approvedHeldPayments?: RegisterHeldPayment[]; storeUnreachable?: unknown; note?: string; leaveOut?: LeaveOut }) => {
         refuseDuringTender();
         const key = registerId ?? '';
         if (closingByRegister.has(key)) return closingByRegister.get(key)!;
@@ -750,8 +776,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         if (closedWithout.length && varianceThreshold != null && !input.approvedBy) throw new RegisterApprovalRequiredError();
         // ADR-082 d5: at contract 3 with the store's threshold, a close without the store's proof may still need one.
         const proofChecked = (options.capabilities?.register ?? 0) >= 3 && options.capabilities?.registerApproval != null && !input.approval;
-        if (stored.status !== 'closed' && (!input.approvedBy || input.approvedVariance || proofChecked)) {
-          const fresh = await freshExpected(stored);
+        if (stored.status !== 'closed' && (!input.approvedBy || input.approvedVariance || input.approvedRefundIds !== undefined || input.approvedHeldPayments !== undefined || proofChecked)) {
+          const { expected: fresh, refundIds, heldPayments } = await freshExpected(stored);
           const over = closeNeedsApproval(input.counted.cash ?? 0, fresh.cash ?? 0, varianceThreshold);
           if (over && !input.approvedBy) throw new RegisterApprovalRequiredError();
           // Once the store has applied the open, only an offline failure of this close's approval request lets
@@ -760,6 +786,17 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
             (await readFresh(commandTarget.commands, { selector: { key: `session.open:${stored.id}` } }))[0])) throw new RegisterApprovalRequiredError();
           // ADR-082 d5: a sale or a movement since the approval moved the variance the proof is bound to; ask again.
           if (input.approvedVariance && !sameVariance(input.approvedVariance, closureVariance(closedCount(input.counted), fresh))) throw new RegisterApprovalRequiredError();
+          if (input.approvedRefundIds !== undefined) {
+            const approved = new Set(input.approvedRefundIds);
+            if (!refundIds || approved.size !== new Set(refundIds).size || !refundIds.every(id => approved.has(id))) throw new RegisterApprovalRequiredError();
+          }
+          if (input.approvedHeldPayments !== undefined) {
+            const approved = new Map(input.approvedHeldPayments.map(payment => [payment.clientPaymentId, payment]));
+            if (!heldPayments || heldPayments.length !== input.approvedHeldPayments.length || !heldPayments.every(payment => {
+              const match = approved.get(payment.clientPaymentId);
+              return match?.method === payment.method && match.amountMinor === payment.amountMinor;
+            })) throw new RegisterApprovalRequiredError();
+          }
         }
         // By id, not `open` (plain data): `store.closeSession`'s guard runs again inside
         // `incrementalModify` on the stored document, so a close that already landed keeps its count, time, actor and approver.
@@ -813,12 +850,10 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           reconcile();
         }
       },
-      /** ADR-082 d3: the variance this count would close with, read as the gate reads it; the app sends it to its approval route and back as `approvedVariance`. */
-      closureVariance: async (counted: Record<string, number>, confirm?: { leaveOut?: LeaveOut }) => {
-        const { orders, sessions, registerId } = live();
-        const { stored } = pageSalesForClose(await bookPageSales(orders, sessions, registerId, current().id, options.currency), confirm?.leaveOut);
-        return closureVariance(closedCount(counted), await freshExpected(stored));
-      },
+      /** The variance and, at contract 7, known refund ids and held payments for this approval, read together as the gate reads them. */
+      closureApprovalInput,
+      closureVariance: async (counted: Record<string, number>, confirm?: { leaveOut?: LeaveOut }) =>
+        (await closureApprovalInput(counted, confirm)).variance,
       recordMovement: async (input: { type: 'paid_in' | 'paid_out' | 'no_sale'; amountMinor: number; reason: string }) => {
         try {
         // `live()` first: missing collections or host refuse before `requireOpen` writes anything.

@@ -191,7 +191,7 @@ describe('string bounds and NUL', () => {
     expect(payloadShapeErrors(at('sessionId', 'x'.repeat(37)))).toEqual(['sessionId: expected a string of at most 36 characters'])
   })
 
-  it.each(['clientOrderId', 'lines[0].title', 'customer.email', 'sessionId', 'customer.customerId', 'payments[0].reference', 'payments[0].methodId'])('refuses a NUL in %s', field => {
+  it.each(['clientOrderId', 'lines[0].title', 'customer.email', 'sessionId', 'customer.customerId', 'payments[0].reference', 'payments[0].methodId', 'payments[0].sessionId'])('refuses a NUL in %s', field => {
     expect(payloadShapeErrors(at(field, 'a\u0000b'))).toEqual([`${field}: expected no NUL character`])
   })
 

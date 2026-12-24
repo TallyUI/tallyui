@@ -23,8 +23,8 @@ import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
-import { countEachSaleOnce, deriveExpected, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
-import { countedOwnRefunds, escapeKey, paymentMethodTotals, refundMovedMoney } from './closure-payment-methods';
+import { countEachSaleOnce, deriveExpected, heldPaymentsOf, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
+import { closureRefunds, escapeKey, paymentMethodTotals } from './closure-payment-methods';
 import { recordRegisterFact } from './facts';
 import { splitPageRefunds } from './page-refunds';
 import { refundOwnPaymentMinor, tillShareOfRefundTax } from './refund-till-share';
@@ -609,12 +609,10 @@ export async function writeClosure({
   const owed = terminalRefundsOwedRows(orders.filter((order) => !replaced.has(order.id) && order.sessionId === session.id))
     .concat(refundOwedRows(standing))
     .filter((row) => row.session_id === session.id);
-  const countedRefunds = countedOwnRefunds(standingRefunds, pageRefundRows, session.id);
   // #1537, Front desk 30 Nov: "the cash leaves B's drawer, so B counts it." A late refund is in till_expected (deriveExpected
   // counts it) and in breakdowns.late_refunds with its own tax by rate and rounding, but out of this Z's tax_rates,
   // cash_rounding_minor, period_refunds_total_minor and the refund lists, which stay this session's own refunds.
-  const lateRefunds = standingRefunds.filter((refund) => refund.status === 'applied' && refund.appliedSessionId === session.id
-    && refund.sessionId !== session.id && refundMovedMoney(refund, pageRefundRows));
+  const { countedRefunds, lateRefunds } = closureRefunds(standingRefunds, pageRefundRows, session.id);
   // S3: a leg counts in the session that took it, here or on another session's Z, never on both.
   const countedSale = countEachSaleOnce({ sessionId: session.id, currency, orders, drafts: drafts ?? [], liveSaleId, liveLegs: liveLegs ?? [], liveRoundings: liveRoundings ?? [] });
   // Information only: these parked amounts are in no tender sum.
@@ -810,6 +808,7 @@ export async function writeClosure({
       // v2's key; the Z shows it when it is not blank.
       ...(session.count_note?.trim() ? { variance_note: session.count_note } : {}),
       payment_methods,
+      held_payments: heldPaymentsOf(session.id, countedSale, bound),
       ...(held_out_sales.length ? { held_out_sales } : {}),
       ...(heldNotInSales > 0 ? { held_cash_not_in_sales: { amount_minor: heldNotInSales, order_ids: missingCashIds } } : {}),
       ...(other_currency_parked.length ? { other_currency_parked } : {}),

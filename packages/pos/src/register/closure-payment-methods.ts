@@ -24,6 +24,13 @@ export function countedOwnRefunds(refunds: readonly PosRefund[], pageRefundRows:
     && refundCountingSession(refund) === sessionId && refundMovedMoney(refund, pageRefundRows));
 }
 
+export function closureRefunds(refunds: readonly PosRefund[], pageRefundRows: readonly PageRefundRow[], sessionId: string) {
+  const countedRefunds = countedOwnRefunds(refunds, pageRefundRows, sessionId);
+  const lateRefunds = refunds.filter((refund) => refund.status === 'applied' && refund.appliedSessionId === sessionId
+    && refund.sessionId !== sessionId && refundMovedMoney(refund, pageRefundRows));
+  return { countedRefunds, lateRefunds };
+}
+
 /** The session's sales and own refunds per method, in order of first appearance. Late refunds stay out: the Z lists them apart (#1537). */
 export function paymentMethodTotals({ sessionId, rows, pageRows, refunds, pageRefundRows }: {
   sessionId: string;

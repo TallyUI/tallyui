@@ -935,7 +935,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const builder = builderNow.current;
     const { units, ...payment } = kept;
     clearHoldEnded('payment');
-    const paymentId = builder.addPayment({ ...payment, ...(payment.captureMode === 'server' ? { id: uuidv7() } : {}), ...(units && Object.keys(units).length ? { units } : {}) }, rounding);
+    const paymentId = builder.addPayment({ ...payment, id: payment.id ?? uuidv7(), ...(units && Object.keys(units).length ? { units } : {}) }, rounding);
     if (dropped) {
       droppedReferences.current.add(paymentId);
       setError(`${REFERENCE_DROPPED} (${dropped}); the payment is recorded without it.`);

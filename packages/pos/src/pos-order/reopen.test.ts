@@ -601,10 +601,10 @@ async function reopenedServerLeg() {
   return { server, cash, saved: await draft(await reopenRefusedOrder(order.id, deps())) };
 }
 
-it('SR1 reopens the collected server id, mode and intent but assigns cash a new id', async () => {
+it('SR1 reopens the collected server id, mode and intent and keeps the cash id', async () => {
   const { saved, server, cash } = await reopenedServerLeg();
   expect(saved.payments[0]).toMatchObject({ id: server.id, captureMode: 'server', paymentIntentId: 'pi_1', reopened: true });
-  expect(saved.payments[1].id).not.toBe(cash.id);
+  expect(saved.payments[1].id).toBe(cash.id);
 });
 
 it('SR2 sends the original server clientPaymentId after reopening and finalizing', async () => {

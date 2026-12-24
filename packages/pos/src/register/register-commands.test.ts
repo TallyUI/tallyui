@@ -250,7 +250,7 @@ describe('register versions', () => {
       sessionOpenCommand(session), sessionOpenCommand(session, { registerContract: 2 }), sessionOpenCommand(session, { registerContract: 3 }),
       closureCommand(closure, {}), closureCommand(closure, { registerContract: 3 }),
       closureCommand(closure, { registerContract: 4 }),
-      closureCommand(closure, { registerContract: 5 }),
+      closureCommand(closure, { registerContract: 5 }), closureCommand(closure, { registerContract: 7 }),
     ];
     expect([...new Set(built.map((command) => command.version))].sort((a, b) => a - b)).toEqual([...SUPPORTED_REGISTER_VERSIONS]);
   });
@@ -281,6 +281,21 @@ describe('register command ledger', () => {
   const ledger = async () => (await readFresh(db.register_commands, { selector: {} })).sort((a, b) => a.seq - b.seq);
   const write = (closed: RegisterSession) => writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store',
     session: closed, counted: 8600, otherTenders: {}, movements: [], orders: [], softwareVersion: '1.0.0' });
+
+  it('B9 an upgrade to 7 leaves the queued v5 closure alone', async () => {
+    const s = await open();
+    const z = await write(await closeSession(db.register_sessions, s.id, { counted: { cash: 8600 } }));
+    expect(z.breakdowns.held_payments).toEqual([]);
+    await z.incrementalPatch({ breakdowns: { ...z.toJSON().breakdowns, refund_ids: ['own'] } });
+    const queued = async () => (await ledger()).find(row => row.key === `closure.submit:${z.id}`)!;
+    await reconcile(undefined, undefined, { registerContract: 5 });
+    const before = await queued();
+    expect(before.version).toBe(5);
+    expect(before.payload).not.toHaveProperty('heldPayments');
+    expect(before.payload).not.toHaveProperty('refundIds');
+    await reconcile(undefined, undefined, { registerContract: 7 });
+    expect(await queued()).toStrictEqual(before);
+  });
 
   it("a contract 3 closure carries the session's approval", async () => {
     const s = await open();
@@ -740,5 +755,106 @@ describe('register command ledger', () => {
     const stored = row.toJSON();
     expect(stored.error?.data).toStrictEqual({ sessionId: 'winner' });
     expect(stored.result?.closure).toStrictEqual({ serverClosureId: 'server', number: 2 });
+  });
+});
+
+describe('closureCommand held payments', () => {
+  const payment = { clientPaymentId: 'p'.repeat(64), method: 'cash', amountMinor: 600 };
+  const build = (held_payments: unknown, registerContract?: number) =>
+    closureCommand({ ...closure, breakdowns: { ...closure.breakdowns, held_payments } }, { registerContract, approval: 'proof' });
+
+  it.each([undefined, 1, 2])('B1 contract %s keeps v1 without held payments', registerContract => {
+    expect(build([payment], registerContract)).toStrictEqual(closureCommand(closure));
+  });
+  it.each([['B2', 3, 3], ['B2', 4, 4], ['B2', 5, 5], ['B3', 6, 5]] as const)(
+    '%s contract %i keeps the earlier bytes', (_, contract, version) => {
+      const command = build([payment], contract);
+      expect(command.version).toBe(version);
+      expect(command.payload).not.toHaveProperty('heldPayments');
+      expect(JSON.stringify(command.payload)).toBe(JSON.stringify(closureCommand(closure, { registerContract: 5, approval: 'proof' }).payload));
+    });
+  it.each([7, 8])('B4 contract %i sends rows between the note and proof', registerContract => {
+    const command = closureCommand({ ...closure, breakdowns: { held_payments: [payment], variance_note: 'note', opening_float: { counted_minor: 10 } } },
+      { registerContract, approval: 'proof' });
+    expect(command.version).toBe(7);
+    expect(command.payload).toMatchObject({ openingFloat: { countedMinor: 10 }, countNote: 'note', heldPayments: [payment], approval: 'proof' });
+    expect(Object.keys(command.payload).slice(-3)).toEqual(['countNote', 'heldPayments', 'approval']);
+  });
+  it('B5 sends an empty list', () => {
+    expect(build([], 7)).toMatchObject({ version: 7, payload: { heldPayments: [] } });
+  });
+  it('B6 omits an unknown list on an older closure', () => {
+    const command = closureCommand(closure, { registerContract: 7 });
+    expect(command.version).toBe(7);
+    expect(command.payload).not.toHaveProperty('heldPayments');
+  });
+  it.each(['', 'p'.repeat(65), 'p\0'])('B7 omits the whole list for bad id %j', clientPaymentId => {
+    expect(build([payment, { ...payment, clientPaymentId }], 7).payload).not.toHaveProperty('heldPayments');
+  });
+  it('B8 omits the whole list for duplicate ids, bad amounts and empty methods', () => {
+    for (const bad of [payment, { method: '' }, ...[0, -1, 0.1, '1', 2 ** 53].map(amountMinor => ({ amountMinor }))]) {
+      expect(build([payment, { ...payment, clientPaymentId: 'q', ...bad }], 7).payload).not.toHaveProperty('heldPayments');
+    }
+  });
+});
+
+describe('closureCommand refund ids', () => {
+  const build = (breakdowns: Closure['breakdowns'], registerContract?: number) =>
+    closureCommand({ ...closure, breakdowns }, { registerContract, approval: 'proof' });
+  const own = ['second', 'first', 'x'.repeat(64)];
+  const late = [{ refund_id: 'late-b' }, { refund_id: 'late-a' }];
+  const both = { refund_ids: own, late_refunds: late };
+  it.each([undefined, 1, 2])('B1 contract %s stays at v1 without ids', registerContract => {
+    const command = build(both, registerContract);
+    expect(command.version).toBe(1);
+    expect(command.payload).not.toHaveProperty('refundIds');
+  });
+  it.each([['B2', 3], ['B2', 4], ['B2', 5], ['B3', 6]] as const)('%s contract %i keeps the earlier bytes', (_, contract) => {
+    const command = build(both, contract);
+    expect(command.version).toBe(Math.min(contract, 5));
+    expect(command.payload).not.toHaveProperty('refundIds');
+    expect(JSON.stringify(command.payload)).toBe(JSON.stringify(build({}, 5).payload));
+  });
+  it.each([7, 8])('B4 contract %i sends own ids', contract => {
+    expect(build({ refund_ids: own }, contract)).toMatchObject({ version: 7, payload: { refundIds: own } });
+  });
+  it('B5 appends late ids in stored order', () => {
+    expect(build(both, 7)).toMatchObject({ version: 7, payload: { refundIds: [...own, 'late-b', 'late-a'] } });
+  });
+  it('B6 sends a known empty list', () => {
+    expect(build({ refund_ids: [] }, 7)).toMatchObject({ version: 7, payload: { refundIds: [] } });
+  });
+  it('B7 omits unknown own ids even with late refunds', () => {
+    for (const data of [{}, { late_refunds: late }, { refund_ids: null }, { refund_ids: 'id' }]) {
+      const command = build(data, 7);
+      expect(command.version).toBe(7);
+      expect(command.payload).not.toHaveProperty('refundIds');
+    }
+  });
+  it('B8 omits the entire list for malformed rows or unsendable ids', () => {
+    for (const invalid of ['', 'x'.repeat(65), 1, null, undefined, 'x\0y']) {
+      for (const data of [{ ...both, refund_ids: [...own, invalid] }, { ...both, late_refunds: [...late, { refund_id: invalid }] },
+        { ...both, late_refunds: invalid }, { ...both, late_refunds: [invalid] }, { ...both, late_refunds: [{}] }]) {
+        const command = build(data, 7);
+        expect(command.version).toBe(7);
+        expect(command.payload).not.toHaveProperty('refundIds');
+      }
+    }
+  });
+  const payment = { clientPaymentId: 'p', method: 'cash', amountMinor: 10 };
+  it('G1 keeps held payments alone if refund ids cannot be sent', () => {
+    const command = build({ refund_ids: [''], held_payments: [payment] }, 7);
+    expect(command).toMatchObject({ version: 7, payload: { heldPayments: [payment] } });
+    expect(command.payload).not.toHaveProperty('refundIds');
+  });
+  it('G2 keeps refund ids alone if held payments cannot be sent', () => {
+    const command = build({ refund_ids: own, held_payments: [{}] }, 7);
+    expect(command).toMatchObject({ version: 7, payload: { refundIds: own } });
+    expect(command.payload).not.toHaveProperty('heldPayments');
+  });
+  it('G3 orders both lists between count note and approval', () => {
+    const command = build({ refund_ids: own, held_payments: [payment], variance_note: 'note', opening_float: { counted_minor: 10 } }, 7);
+    expect(command.payload).toMatchObject({ openingFloat: { countedMinor: 10 }, countNote: 'note', refundIds: own, heldPayments: [payment], approval: 'proof' });
+    expect(Object.keys(command.payload).slice(-4)).toEqual(['countNote', 'refundIds', 'heldPayments', 'approval']);
   });
 });

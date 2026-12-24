@@ -17,8 +17,9 @@ export interface CommandEnvelope<P = unknown> {
    *  13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale.
    *  14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099).
    *  15 is 14 plus the optional cashierCheckId, carried only when the sale has one.
-   *  16 is 15 plus a line quantity that may be a fraction on the 10^-6 grid (ADR-091); a whole-number sale never needs 16. */
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16;
+   *  16 is 15 plus a line quantity that may be a fraction on the 10^-6 grid (ADR-091); a whole-number sale never needs 16.
+   *  17 adds the session that took a payment. */
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17;
   payload: P;
   createdAt: string; // ISO 8601, client clock
   deviceId: string;
@@ -138,8 +139,9 @@ export interface OrderUpdateReopenRequiredData { orderStatus: string }
  * 13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale.
  * 14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099).
  * 15 is 14 plus the optional cashierCheckId, carried only when the sale has one.
- * 16 is 15 plus a line quantity that may be a fraction on the 10^-6 grid (ADR-091); a whole-number sale never needs 16. */
-export type OrderCreateEnvelope = CommandEnvelope<OrderCreatePayload> & { type: 'order.create'; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 };
+ * 16 is 15 plus a line quantity that may be a fraction on the 10^-6 grid (ADR-091); a whole-number sale never needs 16.
+ * 17 adds the session that took a payment. */
+export type OrderCreateEnvelope = CommandEnvelope<OrderCreatePayload> & { type: 'order.create'; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 };
 
 /** Outcome of processing a command. */
 export type CommandStatus = 'applied' | 'duplicate' | 'rejected';
@@ -326,6 +328,7 @@ export interface RegisterMovementRecordPayload {
 export interface RegisterMovementVoidPayload {
   movementId: string; sessionId: string; voids: string; createdAt: string; createdBy?: string;
 }
+export type RegisterHeldPayment = { clientPaymentId: string; method: string; amountMinor: number };
 export interface RegisterClosureSubmitPayload {
   closureId: string; sessionId: string; registerId: string; number: number; businessDay?: string;
   openedAt: string; closedAt: string; closedBy?: string; approvedBy?: string;
@@ -338,6 +341,10 @@ export interface RegisterClosureSubmitPayload {
   openingFloat?: { countedMinor: number; expectedMinor?: number; varianceMinor?: number };
   /** Register v5 only (contract 5, #1218): the cashier's count note as countNoteOf cleans it (WCPOS v2 sends it as breakdowns.variance_note); absent when the closure has none. */
   countNote?: string;
+  /** Register v7 only (contract 7, ADR-080 amendment 8). The till's refund ids (clientRefundId) counted by this closure, own and late. Absent means the till does not say. An empty array means it counted none. */
+  refundIds?: string[];
+  /** Register version 7 only. Payments this closure's tillExpected counts that are on no order the store holds. Absent means the till does not say. An empty array means none. */
+  heldPayments?: RegisterHeldPayment[];
   orderIds: string[]; movementIds: string[];
 }
 
@@ -451,6 +458,8 @@ export interface OrderCreatePayment {
   reference?: string;
   /** Version 10: the payment method's own id on the platform (a Woo gateway id, a Medusa provider id, a Vendure PaymentMethod code), 1–64 characters, no NUL. Informational: `method` still decides cash; core refuses no value by meaning. */
   methodId?: string;
+  /** Version 17: the register session that took this payment, when it is not the order's own. */
+  sessionId?: string;
 }
 
 /** Version 3 (ADR-065): the receipt's display figures, integer minor units of `currency` at `exponent`. */

@@ -98,7 +98,7 @@ async function closeRegister() {
 it('D1: discarding returns all cash, resets the sale and removes its drawer expectation', async () => {
   const { sale, row } = await reopened({ legs: [{ ...cash(100), tenderedMinor: 120, changeMinor: 20 }] });
   const draft = sale.current.order;
-  expect(draft.payments[0].id).not.toBe(row.payments[0].id);
+  expect(draft.payments[0].id).toBe(row.payments[0].id);
   expect(sale.current.discardPayBack()).toStrictEqual({ cuts: [{ paymentId: draft.payments[0].id, minor: 100, kind: 'cash_returned' }], totalMinor: 100 });
   await writeOrderDraft(db.order_drafts, draft);
   await payBack(sale);

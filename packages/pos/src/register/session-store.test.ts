@@ -890,9 +890,9 @@ describe('store settlements on the Z', () => {
     expect(storedTerms(id, orders).terminalRefundsOwed).toEqual({ count: 0, amountMinor: 0 });
     const { breakdowns } = await close(id, 11000, orders);
     expect(breakdowns).not.toHaveProperty('terminal_refunds_owed');
-    expect(Object.keys(breakdowns).sort()).toEqual(['approved_by', 'cashiers', 'items_sold', 'movements', 'opened_by', 'opening_float',
+    expect(Object.keys(breakdowns).sort()).toEqual(['approved_by', 'cashiers', 'held_payments', 'items_sold', 'movements', 'opened_by', 'opening_float',
       'payment_methods', 'refund_count', 'tax_rates', 'transaction_count']);
-    expect(breakdowns).toEqual({ approved_by: null, cashiers: [], items_sold: 0, movements: [], opened_by: '7',
+    expect(breakdowns).toEqual({ approved_by: null, cashiers: [], held_payments: [], items_sold: 0, movements: [], opened_by: '7',
       opening_float: { expected_minor: 10000, counted_minor: 10000, variance_minor: 0 }, payment_methods: { cash: { sales_minor: 1000, refunds_minor: 0 } },
       refund_count: 0, tax_rates: {}, transaction_count: 1 });
   });
@@ -1115,6 +1115,16 @@ describe('store settlements on the Z', () => {
     expect(closure.order_ids).toEqual([own.id]);
     expect(closure.breakdowns.transaction_count).toBe(1);
     expect(Object.keys(closure.breakdowns.tax_rates as object)).toEqual(['200000:']);
+  });
+
+  it('G8: a sale finished after the close is not in the closure\'s order list', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const session = await openSession(db.register_sessions, input);
+    const own = sale(session.id, 200_000), late = sale(session.id, 100_000);
+    delete late.sessionId;
+    late.lateSessionId = session.id;
+    const closure = await close(session.id, 11200, [own, late]);
+    expect(closure.order_ids).toEqual([own.id]);
   });
 
   it.each(['payment_capture_failed', 'payment_capture_uncertain'] as const)('ZX1: %s excludes the sale from Z tax and count', async (code) => {

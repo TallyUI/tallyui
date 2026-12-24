@@ -548,6 +548,23 @@ describe('adoptRegisterResults', () => {
       expect(payload).not.toHaveProperty('openingFloat');
     });
 
+    const held = [{ clientPaymentId: 'one', method: 'cash', amountMinor: 10 }];
+    it.each([['C1', 7, held], ['C1', 7, []], ['C2', 5, held]] as const)('%s renumber v%i with %j', async (_, version, heldPayments) => {
+      const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      await reconcile();
+      const row = await submit(id);
+      const refundIds = heldPayments.length ? ['own', 'late'] : [];
+      await row.incrementalPatch({ version, payload: { ...row.toJSON().payload, refundIds, heldPayments } });
+      await refuse(id, counters(41, 500000, 2000));
+      await renumber();
+      const after = (await submit(id)).toJSON();
+      expect(after).toMatchObject({ version, payload: { number: 42 } });
+      if (version === 7) expect(after.payload.heldPayments).toStrictEqual(heldPayments);
+      else expect(after.payload).not.toHaveProperty('heldPayments');
+      if (version === 7) expect(after.payload.refundIds).toStrictEqual(refundIds);
+      else expect(after.payload).not.toHaveProperty('refundIds');
+    });
+
     it.each([5, 4])('(RN-note%s) renumber keeps the note only on a v5 row', async (version) => {
       const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
       await reconcile();
@@ -1279,6 +1296,22 @@ describe('ADR-082 unit 4: live at the store, approval status and reapproval', ()
         expect(await db.register_commands.find().exec()).toHaveLength(1);
       });
     }
+
+    const held = [{ clientPaymentId: 'one', method: 'cash', amountMinor: 10 }];
+    it.each([
+      ['C3', 7, 7, 7, held], ['C3', 7, 7, 7, []], ['C4', 7, 6, 5, held], ['C4', 7, 5, 5, held],
+      ['C5', 7, 4, 4, held], ['C5', 7, 3, 3, held], ['C6', 5, 7, 5, held],
+    ] as const)('%s reapprove v%i at contract %i as %i with %j', async (_, version, registerContract, next, heldPayments) => {
+      const openingFloat = { countedMinor: 10000 }, countNote = 'Short';
+      const refundIds = heldPayments.length ? ['own', 'late'] : [];
+      await seed({ version, payload: { ...payload, openingFloat, countNote, refundIds, heldPayments } });
+      await reapprove({ registerContract });
+      const after = await current();
+      expect(after.version).toBe(next);
+      expect(after.payload).toStrictEqual({ ...payload, ...(next >= 4 ? { openingFloat } : {}), ...(next >= 5 ? { countNote } : {}),
+        ...(next >= 7 ? { refundIds, heldPayments } : {}), approval: 'new-proof', approvedBy: '9' });
+      if (next === 7) expect(Object.keys(after.payload).slice(-4)).toEqual(['countNote', 'refundIds', 'heldPayments', 'approval']);
+    });
 
     it.each([['R-note5', 5], ['R-note5-down', 4]] as const)('(%s) reapproves a v5 row at contract %i', async (_label, registerContract) => {
       const openingFloat = { countedMinor: 10000 };

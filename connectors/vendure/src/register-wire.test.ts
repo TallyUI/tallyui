@@ -91,3 +91,51 @@ it.each([failure('rejected', 'other', { x: 19950 }), applied({ session: { openin
 it.each(['retry', 'refused', 'unauthorized'])('returns %s by identity', async kind => {
   const outcome = { kind }; expect(await setup('JPY', 2, outcome).wire.send(batch(10))).toBe(outcome);
 });
+
+const seven = { ...active, register: 7 };
+const heldClosure = (unit: number) => envelope('closure.submit', { heldPayments: [
+  { clientPaymentId: 'p', method: 'cash', amountMinor: unit }, { clientPaymentId: 'q', method: 'external', amountMinor: 2 * unit },
+] }, 7);
+it.each([[3, 100], [1, 1]])('E5 converts every held payment at EUR precision %i and keeps v7', async (precision, unit) => {
+  const { wire, send } = setup('EUR', precision, results(), () => seven);
+  const input = heldClosure(10);
+  await wire.send([input]);
+  const sent = send.mock.calls[0][0][0] as { payload: { heldPayments: unknown } };
+  expect(Array.isArray(sent.payload.heldPayments)).toBe(true);
+  expect(sent).toStrictEqual(heldClosure(unit));
+  expect(input).toStrictEqual(heldClosure(10));
+});
+it('E6 keeps earlier commands including a v5 closure on wire version 6', async () => {
+  const { wire, send } = setup('EUR', 3, results(), () => seven);
+  const input = batch(10);
+  input[4].version = 5;
+  await wire.send(input);
+  expect(send.mock.calls[0][0]).toStrictEqual(batch(100, 6));
+});
+it('E7 refuses an inexact held amount by its indexed path', async () => {
+  const { wire, send } = setup('EUR', 1, results(), () => seven);
+  expect(await wire.send([heldClosure(11)])).toMatchObject({ results: [{ status: 'rejected',
+    error: { code: 'store_precision', data: { field: 'heldPayments.0.amountMinor' } } }] });
+  expect(send).not.toHaveBeenCalled();
+});
+it.each([[2, seven], [3, { register: 7 }]] as const)('E8 passes v7 through by identity at precision %i', async (precision, caps) => {
+  const { wire, send } = setup('EUR', precision, results(), () => caps);
+  const input = [heldClosure(10)];
+  await wire.send(input);
+  expect(send.mock.calls[0][0]).toBe(input);
+});
+
+const refundClosure = (cash: number) => envelope('closure.submit', { counted: { cash }, refundIds: ['own', 'late'] }, 7);
+it('E5 converts money and keeps v7 refund ids alongside v6 commands', async () => {
+  const { wire, send } = setup('EUR', 3, results(), () => seven);
+  const input = batch(10);
+  input[4].version = 5;
+  await wire.send([...input, refundClosure(10)]);
+  expect(send.mock.calls[0][0]).toStrictEqual([...batch(100, 6), refundClosure(100)]);
+});
+it.each([['E6', 2, seven], ['E7', 3, { register: 7 }]] as const)('%s passes refund ids through by identity at precision %i', async (_, precision, caps) => {
+  const { wire, send } = setup('EUR', precision, results(), () => caps);
+  const input = [...batch(10), refundClosure(10)];
+  await wire.send(input);
+  expect(send.mock.calls[0][0]).toBe(input);
+});

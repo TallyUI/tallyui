@@ -39,7 +39,7 @@ it('V14-1 sends the golden order.create 14 bytes with both facts after taxStatus
   expect(precheckCommand(sent, supported)).toBeUndefined();
   expect(payloadShapeErrors(sent.payload)).toEqual([]);
   expect(payloadBoundErrors(sent.payload)).toEqual([]);
-  expect([ORDER_CREATE_MAX_VERSION, CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION]).toStrictEqual([16, 14]);
+  expect([ORDER_CREATE_MAX_VERSION, CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION]).toStrictEqual([17, 14]);
 });
 
 it('V14-2 at cap 13 sends 13 or lower with no fact, byte for byte the sale without facts', () => {

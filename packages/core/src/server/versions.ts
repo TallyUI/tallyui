@@ -13,16 +13,18 @@
  * 14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099).
  * 15 is 14 plus the optional cashierCheckId.
  * 16 is 15 plus a fractional line quantity on the 10^-6 grid (ADR-091).
+ * 17 adds each payment's optional sessionId.
  */
-export const SUPPORTED_ORDER_CREATE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+export const SUPPORTED_ORDER_CREATE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
 /**
  * The till's capability for the contract versions shared by all five register commands; a server passes its own.
  * The till builds 1 (every command), 2 (session.open, contract ≥ 2) and 3 (session.open and closure.submit,
  * contract ≥ 3; ADR-082).
  * 4 (closure.submit, contract ≥ 4) is 3 plus the optional openingFloat (desk ruling, 2026-12-04).
  * 5 (closure.submit, contract ≥ 5) is 4 plus the optional countNote (#1218).
+ * 7 (closure.submit, contract ≥ 7) adds refundIds and heldPayments. Version 6 is reserved for transport in store units.
  */
-export const SUPPORTED_REGISTER_VERSIONS: readonly number[] = [1, 2, 3, 4, 5]
+export const SUPPORTED_REGISTER_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 7]
 /** Core order.refund versions (ADR-080); a server passes its own. 2 (ADR-080 amendment 4) is 1 plus the optional cashRoundingMinor; 3 adds the optional cashierCheckId. */
 export const SUPPORTED_ORDER_REFUND_VERSIONS: readonly number[] = [1, 2, 3]
 /** The till's capability for order.reopen versions (ADR-090); a server passes its own. */

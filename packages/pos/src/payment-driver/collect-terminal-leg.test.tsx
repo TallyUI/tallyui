@@ -350,14 +350,14 @@ describe('server leg id and intent (desk ruling A)', () => {
     expect(leg).toMatchObject({ id: collect.mock.calls[0][0].legId, status: 'authorized', captureMode: 'server', paymentIntentId: 'pi_1' });
   });
 
-  it('SA2: a device leg uses the builder id and does not keep the intent', async () => {
+  it('SA2: a device leg has one UUIDv7 id too and does not keep the intent', async () => {
     const sale = liveSale();
     const collect = vi.fn<PaymentDriver['collect']>().mockResolvedValue(withIntent);
     const collection = sale.start(stub(collect), method);
     await act(async () => { await collection; });
     const leg = sale.result.current.order.payments[0];
     expect(leg).toMatchObject({ id: collect.mock.calls[0][0].legId, status: 'authorized', captureMode: 'device' });
-    expect(leg.id).not.toMatch(uuid);
+    expect(leg.id).toMatch(uuid);
     expect(leg.paymentIntentId).toBeUndefined();
   });
 
