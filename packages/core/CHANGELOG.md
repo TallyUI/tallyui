@@ -1,5 +1,31 @@
 # @tallyui/core
 
+## 6.57.0
+
+### Minor Changes
+
+- 2574a6b: The store can now tell which register session took each payment. Until now it put all of an order's money in the order's own session. With 6.00 taken in one session, the sale parked, and 4.00 taken in the next, the store was 6.00 short on the first closure and 6.00 over on the second, while both drawers were right.
+
+  - `order.create` 17 carries an optional `payments[].sessionId`, only on a payment that was taken in another session than the order's.
+  - Register contract 7 carries an optional `heldPayments` on the closure: the money it counted that is on no order the store holds. That is money on a parked sale or the live cart, on a discarded parked sale, and on a sale the store refused that has not been finished again.
+  - Register contract 7 also carries an optional `refundIds`: the refunds the closure counted. A refund made in one session and paid out in a later one was counted by the till in the session that paid it, and by the store in the other. A store that claims contract 7 takes off the refunds the closure names.
+  - `useRegisterSession` has the new action `closureApprovalInput(counted)`, which returns the variance and both lists together for an approval request. `closeSession` takes the approved lists back as `approvedRefundIds` and `approvedHeldPayments` and refuses the close when one has changed.
+  - A cash or external payment has one id from the moment it is added. It keeps it when the sale is parked, finished, or reopened after the store refused it. This includes a reader payment that a driver in the app charges: its `collect` now gets a UUIDv7 as `legId`, 36 characters, where it got a shorter id before. Check that your provider takes a reference of that length.
+
+  A store should claim `order.create` 17 and register 7 together. With only one of them, one of the two closures is still wrong. A store that claims neither gets the same commands as before, but it must accept a payment id it has seen on a refused order when the replacement order brings it.
+
+  The till's order store moves to schema version 33. The migration changes nothing in a row, but it is one-way: an older app version doesn't see the orders stored after it.
+
+- eec024a: A refund that waits for a manager is no longer dropped when it is sent again and the store refuses the resend. Until now, "Check again" pressed by a cashier without the refund right could end the till's record of a refund the provider had paid, and a second refund could then pay the customer twice.
+
+  The till now ends such a refund only when the store says that it will never pay it, with the new optional `released: true` on a `rejected` command result. A first send that is refused ends as before. A resend that is refused without the mark keeps the refund, and `submitOrderRefund` answers `needs_admin`. A refund that had no answer yet then has the reason `resend_rejected`. One that was parked as `session_closed` gets the reason `resent` as soon as it is sent again, whatever the answer, so the notice no longer says "Not paid." about it.
+
+  While one refund of an order has no final answer, `submitOrderRefund` refuses another refund of that order on every store. Before, only stores with `readRefund` had this.
+
+  New: `releaseRefund` in `@tallyui/pos` and the `release` prop of `RefundNeedsAdminNotice` let a manager release such a refund by hand, with a typed reason and an audit record. The button only appears when the app passes a manager check.
+
+  Apps and stores should do five things when they take this version: set `released: true` when a refund is given up for good, answer a resend from the parked command before any other check, pass the manager check, attach a log sink to `registerFactsLogger` that takes `warn` entries and throws when it can't keep one, and give the refund after a release a new `clientRefundId`. Without the manager check a refund the store never releases keeps holding its order on the till. Without the sink the release is recorded only on the refund itself.
+
 ## 6.56.0
 
 ## 6.55.0

@@ -1,5 +1,122 @@
 # @tallyui/components
 
+## 6.57.0
+
+### Minor Changes
+
+- f016e48: Discarding a parked sale asks whether its cash was given back, and the drawer follows the answer.
+
+  - `useParkedSales(drafts, { cash: { earlierCash: register.actions, orders, currency } })` has a new `discardCash(id)`: the amount to ask about, or null. `discardWithApproval` takes the answer as `cash: { answer: 'given_back' | 'kept', amountMinor }` and refuses without one when there is a question.
+  - "Given back" records cash of a closed session as paid out in the open one, with the same movement a cancel makes, so it is never paid out twice. Cash of the open session is taken off its takings. "Kept" records nothing.
+  - A register close waits for such a discard, and one asked for during a close is refused. A sale that was resumed or removed in the meantime is not discarded, and the till says so.
+  - `<ParkedSales>` takes `discardCash`, asks the question with no answer picked, and passes the answer as the second argument of `onDiscard`.
+  - The close and its document show how much was given back and how much was kept.
+  - Pass both parts together: the `cash` option to `useParkedSales` and its `discardCash` to `<ParkedSales>`. With the option alone the dialog can't ask, and a sale that holds cash can't be discarded.
+  - Cash that names no session, is in another currency than the register's or is on a locked payment is not asked about, as before.
+  - Without the new option nothing changes: the sale is discarded without a question and nothing is recorded as paid out.
+
+- 441e118: A card payment that the till can't cancel no longer locks its sale. When a payment's provider has no reader driver on this till, when its driver can't cancel, or when the provider may be holding the money, nobody could settle the payment: the sale could only be parked, for ever.
+
+  A manager can now release such a payment. They look it up with the card provider and type what it shows; the till records who, when, why, the amount and the payment reference, and takes the payment off the sale. It cancels nothing and says so. When the driver can check a pending payment, the check comes first. When the provider says the money was taken and the till can't record it, the till remembers that answer on the sale, also when it comes after the sale was parked, and offers no such release.
+
+  For an app:
+
+  - Pass `approveRelease` to `Tender`, `TenderPane` or `Cart`'s `tenderLedger`. It is the app's own manager check. Without it the row says that only a manager can do this, and offers nothing.
+  - Attach a sink to `registerFactsLogger` that takes `warn` entries and throws when it can't keep one. The release is refused when the sink throws.
+  - Pass `methods` with the payment's method. On a till with a reader driver, a pending payment with a reference whose method is missing says so and gets no release. An `authorized` one can still be released.
+  - A till without a reader driver passes an empty registry as `drivers`, also in `Cart`'s `tenderLedger`.
+  - Show a finished order's `releasedPayments` to a manager with the new `releasedPayments` prop of `OrderDetail`. The list is never sent to the store, printed or counted in a total.
+
+  `useSale` has the new actions `releaseUncheckableLeg` and `noteTenderTaken`. The customer display goes back to the sale instead of showing "Declined" when a payment is released.
+
+  The till's order store moves to schema version 34. The migration changes no row, but it is one-way: an app rolled back to an older version doesn't see the orders stored at version 34.
+
+- 8cb5a7d: Opening the register asks about a cash refund that is on no session's report.
+
+  - A refund the store answered while no session was open was on no report. `useRegisterSession` now lists it in `unlistedRefunds`.
+  - `OpenRegisterCard` asks "Was this refund paid out already?" for each one with cash, with no answer picked, and opens the register only when all are answered.
+  - `openSession` takes the answers as `lateRefunds`. With "paid_out" the drawer does not change and the Z report lists the refund with the closure it belongs to. With "not_yet" the cash comes off this session's expected cash. A refund without cash is only listed.
+  - `openSession` throws the new `RegisterLateRefundsChangedError` when the refunds changed since the cashier answered.
+  - The closure has a new breakdown, `noted_late_refunds`; the Z report and `ClosureSheet` print it with the sentence of `notedLateRefundNote(rows)`.
+  - A refund answered for a session that was then taken over or abandoned is asked about again at the next opening.
+  - Without `lateRefunds`, `openSession` works as before.
+  - Refund records move to schema version 3. After an app rollback the older version does not see records stored at version 3.
+
+- bd5aafa: Cash that was taken in an earlier, closed register session and is given back now is recorded as paid out in the open session. Until now the till only voided the payment, so the open drawer came up short by that amount and no report said why.
+
+  - **Pass `earlierCash: register.actions` to `useSale`.** Without it, cash of an earlier session can no longer be cancelled on a resumed sale: the till says to finish the sale and refund it. Pass it also when the store has register sessions switched off: such a cancel is then a plain void, as before. An app that never had register sessions is not affected.
+  - If your app already writes a paid-out for this case, for example in `beforeVoid`, take that out. The drawer would be short twice.
+  - The register's `actions` have three new functions, `returnEarlierCash`, `earlierCashReturned` and `sessionsOff`. The sale calls them; an app has no need to.
+  - `useSale` returns `isEarlierCash(id)` and `voidEarlierCash(id)`. `voidTender` refuses such a payment, and `voidRefusal` answers `'earlier_session'` for it.
+  - The payments list and the cancel-payment view say before the press that the cash was taken in another session.
+  - Only cash that the earlier session's close counted is paid out. A payment taken after that close is voided as before, with no movement.
+  - When a finished order already holds the payment, a leftover copy of that sale can't cancel it: nothing is recorded or voided, and the till says to refund the order. From then on that copy can't be completed into a second order: with `orders` passed to `useSale`, completing or resuming it clears it.
+  - When the cash was already given back but the payment is still on the sale, for example after a crash, completing the sale takes that payment off, says so and stops. `beforeVoid` and `afterVoid` don't run for it.
+  - The Undo of such a paid-out is refused, because its payment is voided.
+
+- 319d82f: A leftover copy of a finished sale is found after an app restart too, and no draft is deleted while it holds a payment that no stored order has.
+
+  - With `orders`, `resume` and `complete()` look for the finished order on every resumed sale, not only on a reopened one. An order opened from the store's own list is not looked up.
+  - Pass `orders: null` while the collection is still loading (`useOrderOutbox().orders` is null until it is ready). The till then says that it couldn't check, leaves the sale parked or unfinished, and removes nothing. `undefined` still means that the app has no orders, and behaves as before.
+  - `resume` now resolves with `PARKED_SALE_UNCHECKED` when the stored orders can't be read. For a reopened sale it used to reject.
+  - Trying again after a failed save asks for the finished order every time, for the same sales. It delivers the pending order when no other order finished the sale, or when the pending order itself is already stored.
+  - When the register finds that a finished order holds a payment, the parked sale remembers it after a restart. An older app ignores this.
+  - At start-up a draft of a stored order is removed only when the order holds every payment on it. A payment that only has the same method and amount as one of the order's keeps the draft, and opening it says to give that payment back. The exception is a payment saved by 6.56.0 or older under an id of the old form: that draft becomes a parked sale, and opening it still clears it as finished, as before.
+  - Discarding a parked sale that was resumed or removed in the meantime now always says so. `discardWithApproval` used to return without an error when there was no question about cash.
+  - New exported sentences: `PARKED_SALE_UNCHECKED` and `SALE_UNCHECKED`.
+
+- 2574a6b: The store can now tell which register session took each payment. Until now it put all of an order's money in the order's own session. With 6.00 taken in one session, the sale parked, and 4.00 taken in the next, the store was 6.00 short on the first closure and 6.00 over on the second, while both drawers were right.
+
+  - `order.create` 17 carries an optional `payments[].sessionId`, only on a payment that was taken in another session than the order's.
+  - Register contract 7 carries an optional `heldPayments` on the closure: the money it counted that is on no order the store holds. That is money on a parked sale or the live cart, on a discarded parked sale, and on a sale the store refused that has not been finished again.
+  - Register contract 7 also carries an optional `refundIds`: the refunds the closure counted. A refund made in one session and paid out in a later one was counted by the till in the session that paid it, and by the store in the other. A store that claims contract 7 takes off the refunds the closure names.
+  - `useRegisterSession` has the new action `closureApprovalInput(counted)`, which returns the variance and both lists together for an approval request. `closeSession` takes the approved lists back as `approvedRefundIds` and `approvedHeldPayments` and refuses the close when one has changed.
+  - A cash or external payment has one id from the moment it is added. It keeps it when the sale is parked, finished, or reopened after the store refused it. This includes a reader payment that a driver in the app charges: its `collect` now gets a UUIDv7 as `legId`, 36 characters, where it got a shorter id before. Check that your provider takes a reference of that length.
+
+  A store should claim `order.create` 17 and register 7 together. With only one of them, one of the two closures is still wrong. A store that claims neither gets the same commands as before, but it must accept a payment id it has seen on a refused order when the replacement order brings it.
+
+  The till's order store moves to schema version 33. The migration changes nothing in a row, but it is one-way: an older app version doesn't see the orders stored after it.
+
+- 99d7d64: A payment amount that was filled in but never completed is no longer saved as money taken. `setTender()` and `startTender('external')` fill in an amount before anybody has paid. After a restart, or when the sale was parked and opened again, the sale came back with that amount as paid, and `complete()` finished it without any payment and without a message.
+
+  Such a sale now comes back unpaid, with a sentence that asks the cashier to check whether the payment was taken. Completing and changing it are refused until the cashier answers. `Cart` shows the sentence with "It was taken" and "It was not taken". An app with its own cart must show `sale.enteredPayment.sentence` and call `sale.settleEnteredPayment(taken)`.
+
+  Discarding such a parked sale now needs a manager: `discard` and `deleteParkedOrder` refuse it with `PARKED_PAYMENT_ENTERED`, and `discardWithApproval` keeps it in `order_drafts` as a record. An app that sends `PARKED_DISCARD_NEEDS_APPROVAL` to its approval step must send `PARKED_PAYMENT_ENTERED` there too.
+
+  The Z now names every parked sale a manager discarded in its session. One that an order of the same session had already finished was missing from `discarded_parked_sales`. No figure on the Z changes.
+
+  The parked list no longer shows such an amount as paid. A sale parked by an older version still opens with it as paid.
+
+  `Cart` no longer draws its Cash, Card terminal and Checkout buttons while it is the phone's Pick items list. The tender pane around the list takes the payment. Card terminal there filled in the whole amount as a payment.
+
+- eec024a: A refund that waits for a manager is no longer dropped when it is sent again and the store refuses the resend. Until now, "Check again" pressed by a cashier without the refund right could end the till's record of a refund the provider had paid, and a second refund could then pay the customer twice.
+
+  The till now ends such a refund only when the store says that it will never pay it, with the new optional `released: true` on a `rejected` command result. A first send that is refused ends as before. A resend that is refused without the mark keeps the refund, and `submitOrderRefund` answers `needs_admin`. A refund that had no answer yet then has the reason `resend_rejected`. One that was parked as `session_closed` gets the reason `resent` as soon as it is sent again, whatever the answer, so the notice no longer says "Not paid." about it.
+
+  While one refund of an order has no final answer, `submitOrderRefund` refuses another refund of that order on every store. Before, only stores with `readRefund` had this.
+
+  New: `releaseRefund` in `@tallyui/pos` and the `release` prop of `RefundNeedsAdminNotice` let a manager release such a refund by hand, with a typed reason and an audit record. The button only appears when the app passes a manager check.
+
+  Apps and stores should do five things when they take this version: set `released: true` when a refund is given up for good, answer a resend from the parked command before any other check, pass the manager check, attach a log sink to `registerFactsLogger` that takes `warn` entries and throws when it can't keep one, and give the refund after a release a new `clientRefundId`. Without the manager check a refund the store never releases keeps holding its order on the till. Without the sink the release is recorded only on the refund itself.
+
+### Patch Changes
+
+- 657d2ab: A shortcut pressed in the moment after the screen changes now runs the current action. Until now it could run the action of the screen before, or still answer to a shortcut that had just been rebound or switched off. The same goes for a product search that reports to `onQueryChange` and for a card reader found just after the app passed `ReaderConnection` a new `handoff` or `onTransport`.
+- Updated dependencies [f016e48]
+- Updated dependencies [441e118]
+- Updated dependencies [8cb5a7d]
+- Updated dependencies [bd5aafa]
+- Updated dependencies [319d82f]
+- Updated dependencies [a70780d]
+- Updated dependencies [2574a6b]
+- Updated dependencies [99d7d64]
+- Updated dependencies [eec024a]
+- Updated dependencies [2978d11]
+  - @tallyui/pos@6.57.0
+  - @tallyui/core@6.57.0
+  - @tallyui/primitives@6.57.0
+  - @tallyui/theme@6.57.0
+
 ## 6.56.0
 
 ### Minor Changes
