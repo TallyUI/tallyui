@@ -5,6 +5,8 @@ export type { EscPosBarcodeOptions, EscPosBuilder, EscPosQrOptions, PrinterLangu
 export { starLine, starPrnt } from './star-commands';
 export { encodeEscPos } from './encode';
 export type { EncodeEscPosOptions } from './encode';
+export { encodeReceiptImage } from './receipt-image';
+export type { DrawReceipt, EncodeReceiptImageOptions } from './receipt-image';
 export { createEscPosTransport } from './transport';
 export type { EscPosSink, EscPosTransportOptions } from './transport';
 export { createEpsonEposSink, createStarWebPrntSink, networkSinkFor } from './network-sinks';

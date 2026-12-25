@@ -169,6 +169,8 @@ export type {
   WebBluetoothDevice, WebBluetoothSinkOptions, ResolvePrinterOptions, RenderEscposOptions,
   RgbaPixels, ThermalBitmap, PrepareThermalImagesOptions,
 } from './print';
+export { encodeReceiptImage } from './print/escpos';
+export type { DrawReceipt, EncodeReceiptImageOptions } from './print/escpos';
 
 // Sale
 export { PAYMENT_NOT_RELEASABLE, RELEASE_NEEDS_REASON, PAYMENT_RELEASE_NOT_RECORDED, PARTIAL_UNRESOLVED, enteredNotCompleted, enteredMoreThanDue } from './sale';

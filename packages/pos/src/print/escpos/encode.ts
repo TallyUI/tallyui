@@ -10,7 +10,7 @@ import { AWAITING_STORE_LINE, type ReceiptData } from '../../receipt/types';
 import { receiptTemplateData, type ReceiptTemplateOptions } from '../../receipt-template/template-data';
 import type { DrawerConnector } from '../../receipt-template/types';
 import { escposMoney, foldText, resolveCodePage } from './code-page';
-import { printerCommands, type PrinterLanguage } from './commands';
+import { printerCommands, type EscPosBuilder, type PrinterLanguage } from './commands';
 
 export interface EncodeEscPosOptions extends ReceiptTemplateOptions {
   /** Characters per line: 32 for 58 mm, 42, 48 or 64 for 80 mm. ESC/POS jobs always select Font A. */
@@ -51,7 +51,7 @@ export function wrapText(text: string, width: number): string[] {
 }
 
 export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions): Uint8Array {
-  const { columns, cut = true, openDrawer = false, drawerConnector = 'pin2' } = options;
+  const { columns } = options;
   const page = resolveCodePage(options.codePage);
   const fold = (text: string) => foldText(text, page);
   const money = options.formatMoney ?? escposMoney(page);
@@ -136,7 +136,14 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   }
   out.feed(1).align('center');
   print(['Thank you']);
-  out.align('left').feed(3);
+  return finishReceipt(out.align('left'), options);
+}
+
+export function finishReceipt(
+  out: EscPosBuilder,
+  { cut = true, openDrawer = false, drawerConnector = 'pin2' }: Pick<EncodeEscPosOptions, 'cut' | 'openDrawer' | 'drawerConnector'>,
+): Uint8Array {
+  out.feed(3);
   if (openDrawer) out.pulse(drawerConnector);
   if (cut) out.cut();
   return out.bytes();
