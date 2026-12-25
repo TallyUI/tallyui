@@ -392,14 +392,15 @@ To count this till's own orders the way the drawer and the Z report do, use `sal
 
 Leave out the orders in `replacedOrderIds(orders)` first: another order holds those sales. For one register session, use only the payments whose `sessionId`, or the order's when the payment has none, is that session. Refunds and money the store had taken before the sale came to the till are not in these figures. An order the store has not answered yet counts, and its warnings are read only once the store has applied it.
 
-These figures can still differ from the drawer and the Z report of one session:
+For a closed session, read the figures from its Z report (the closure), not from `saleFigures`. The two can differ, and so can the open drawer:
 
-- `counts`, `toCheckMinor` and `failedMinor` are for the whole sale, and `counts` belongs to the order's own `sessionId`. A payment of another session on the same sale can't be split out of the last two.
-- A sale that was saved after its session closed has a `lateSessionId` and no `sessionId`. Its payments still name the session, but that session's Z does not hold them, so leave such orders out of a session's figures.
-- The drawer also holds payments already taken on sales that are still open or parked. They are on no stored order.
+- `counts`, `toCheckMinor` and `failedMinor` are for the whole sale, and `counts` belongs to the order's own `sessionId`. `saleFigures` doesn't split the last two by session. A card the store could not confirm until after its session closed is on the drawer and the Z of the session that was open then.
+- The drawer and the Z also hold payments already taken on sales that are still open or parked. They are on no stored order yet.
+- A sale that was saved after its session closed has a `lateSessionId` and no `sessionId`, and is not in that session's number of sales. The Z holds the payments taken on it before the close and not the ones taken after. `saleFigures` can't tell them apart.
+- A refused sale that was finished again after its session closed is another case: the Z counted the first order, and the new one has no `sessionId`.
 - A closed Z does not change. When a card fails after the close, `saleFigures` gives the new answer and the Z keeps the old one.
 
- `reportOrderFromPosOrder` and `salesFigures` keep counting every order you give them, so for a "Sales" figure that matches the drawer pass only the orders that count, and read the takings from `taken`.
+`reportOrderFromPosOrder` and `salesFigures` keep counting every order you give them, so for a "Sales" figure that matches the drawer pass only the orders that count, and read the takings from `taken`.
 
 ### Store refunds in a range
 
