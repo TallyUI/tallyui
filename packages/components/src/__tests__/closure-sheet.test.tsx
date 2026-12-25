@@ -272,6 +272,34 @@ it('DS4: formats the discarded amount in the currency of the sale', async () => 
   expect(amount).not.toContain('€');
 });
 
+it('L1: shows only the recorded cash figures in each discarded sale’s currency', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, discarded_parked_sales: [
+    { draft_id: 'both', by_method: {}, cash_given_back_minor: 400, cash_kept_minor: 300 },
+    { draft_id: 'one', by_method: {}, cash_kept_minor: 300 },
+    { draft_id: 'yen', by_method: {}, currency: 'JPY', cash_given_back_minor: 1500 },
+    { draft_id: 'none', by_method: {} },
+  ] } });
+  await renderClosure({ blind: false });
+  expect(screen.getByTestId('closure-discarded-both-given-back').textContent).toBe('Cash given back €4.00');
+  expect(screen.getByTestId('closure-discarded-both-kept').textContent).toBe('Cash kept in the drawer €3.00');
+  expect(screen.getByTestId('closure-discarded-one-kept').textContent).toBe('Cash kept in the drawer €3.00');
+  expect(screen.queryByTestId('closure-discarded-one-given-back')).toBeNull();
+  expect(screen.getByTestId('closure-discarded-yen-given-back').textContent).toBe('Cash given back ¥1,500');
+  expect(screen.queryByTestId('closure-discarded-yen-kept')).toBeNull();
+  expect(screen.getByTestId('closure-discarded-none').textContent).toBe('Discarded parked sale none');
+});
+
+it('L2: blind closure hides both cash figures', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+    discarded_parked_sales: [{ draft_id: 'both', by_method: {}, cash_given_back_minor: 400, cash_kept_minor: 300 }],
+  } });
+  await renderClosure({ blind: true });
+  expect(screen.queryByTestId('closure-discarded-both-given-back')).toBeNull();
+  expect(screen.queryByTestId('closure-discarded-both-kept')).toBeNull();
+});
+
 it('DS5: omits discarded sale rows without a frozen summary', async () => {
   await closeWithCount(10000);
   await renderClosure({ blind: false });

@@ -316,12 +316,23 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       } : {}),
       ...(discardedParkedSales.length ? {
         has_discarded_parked_sales: true,
-        discarded_parked_sales: discardedParkedSales.map(({ draftId, customer, approvedBy, approvedByName, discardedAt, unreadable, currency, totalMinor, byMethod }) => {
+        discarded_parked_sales: discardedParkedSales.map(({ draftId, customer, approvedBy, approvedByName, discardedAt, unreadable, currency, totalMinor, byMethod, cashGivenBackMinor, cashKeptMinor }) => {
           const minor = unreadable ? totalMinor : Object.keys(byMethod).length === 0 ? undefined : Object.values(byMethod).reduce((sum, value) => sum + value, 0);
-          const amount = minor === undefined ? null : minorToDecimal(minor, currency === undefined ? context.exponent : minorUnitDigits(currency));
+          const exponent = currency === undefined ? context.exponent : minorUnitDigits(currency);
+          const amount = minor === undefined ? null : minorToDecimal(minor, exponent);
+          const notes = unreadable ? [context.i18n.discarded_unreadable] : [];
+          const cash: { cash_given_back?: string; cash_kept?: string } = {};
+          if (cashGivenBackMinor !== undefined) {
+            cash.cash_given_back = minorToDecimal(cashGivenBackMinor, exponent);
+            notes.push(`${context.i18n.discarded_cash_given_back} ${currency === undefined ? context.formatMoney(cash.cash_given_back) : `${cash.cash_given_back} ${currency}`}`);
+          }
+          if (cashKeptMinor !== undefined) {
+            cash.cash_kept = minorToDecimal(cashKeptMinor, exponent);
+            notes.push(`${context.i18n.discarded_cash_kept} ${currency === undefined ? context.formatMoney(cash.cash_kept) : `${cash.cash_kept} ${currency}`}`);
+          }
           return { draft_id: draftId, name: `${context.i18n.discarded_parked_sale} ${draftId}`, customer: customer ?? '',
             approved_by: approvedBy ?? '', approved_by_name: approvedByName ?? approvedBy ?? '', discarded_at: formatClosureDate(discardedAt, context),
-            unreadable, note: unreadable ? context.i18n.discarded_unreadable : '', currency: currency ?? context.currency,
+            unreadable, note: notes.join('; '), ...cash, currency: currency ?? context.currency,
             amount, amount_display: amount === null ? '' : currency === undefined ? context.formatMoney(amount) : `${amount} ${currency}` };
         }),
       } : {}),

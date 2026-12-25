@@ -662,6 +662,27 @@ it('E2: a discarded JPY sale uses yen units and not the EUR formatter', () => {
   expect(closure.discarded_parked_sales).toMatchObject([{ currency: 'JPY', amount: '1500', amount_display: '1500 JPY' }]);
 });
 
+it('L3: discarded cash fields appear only when recorded, with amounts after the unreadable note', () => {
+  const eur = createClosureContext({ currency: 'EUR', locale: 'en-US', store: {} });
+  const discarded_parked_sales = [
+    { draft_id: 'both', by_method: {}, cash_given_back_minor: 400, cash_kept_minor: 300 },
+    { draft_id: 'one', by_method: {}, currency: 'JPY', cash_kept_minor: 1500 },
+    { draft_id: 'none', by_method: {} },
+    { draft_id: 'raw', by_method: {}, unreadable: true, cash_given_back_minor: 400 },
+  ];
+  const { closure } = buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, discarded_parked_sales } }, eur);
+  const empty = { customer: '', approved_by: '', approved_by_name: '', discarded_at: Object.fromEntries(dateKeys.map(key => [key, ''])),
+    unreadable: false, currency: 'EUR', amount: null, amount_display: '' };
+  expect(closure.discarded_parked_sales).toStrictEqual([
+    { ...empty, draft_id: 'both', name: 'Discarded parked sale both', cash_given_back: '4.00', cash_kept: '3.00',
+      note: 'Cash given back €4.00; Cash kept in the drawer €3.00' },
+    { ...empty, draft_id: 'one', name: 'Discarded parked sale one', currency: 'JPY', cash_kept: '1500', note: 'Cash kept in the drawer 1500 JPY' },
+    { ...empty, draft_id: 'none', name: 'Discarded parked sale none', note: '' },
+    { ...empty, draft_id: 'raw', name: 'Discarded parked sale raw', unreadable: true, cash_given_back: '4.00',
+      note: 'Recorded at park, payments unreadable; Cash given back €4.00' },
+  ]);
+});
+
 it('E3: without discarded sales the closure has no discarded sale section', () => {
   const { closure } = buildClosureDocument(row, context);
   expect(closure).not.toHaveProperty('has_discarded_parked_sales');
