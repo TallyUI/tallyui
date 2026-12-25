@@ -89,7 +89,8 @@ test('E5 embeds readable logos and omits blocked or stalled ones', async ({ cont
     if (url.endsWith('stalled')) return;
     return route.fulfill({
       contentType: 'image/png', body: Buffer.from(png, 'base64'),
-      headers: url.endsWith('allowed') ? { 'Access-Control-Allow-Origin': '*' } : {},
+      // Playwright adds a matching CORS header to a fulfilled answer that has none, so the blocked one names another origin.
+      headers: { 'Access-Control-Allow-Origin': url.endsWith('blocked') ? 'http://other.example' : '*' },
     });
   });
   for (const kind of ['local', 'allowed', 'blocked', 'stalled']) {
