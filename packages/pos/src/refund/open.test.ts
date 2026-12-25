@@ -6,7 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { addPosRefundCollection } from './open';
 import { posRefundCollection, posRefundSchema, type PosRefund } from './pos-refund';
 
-function versionZero(): RxJsonSchema<Omit<PosRefund, 'tax' | 'appliedSessionId'>> {
+function versionZero(): RxJsonSchema<Omit<PosRefund, 'tax' | 'appliedSessionId' | 'lateAnswer'>> {
   return {
     title: 'POS refunds', version: 0, primaryKey: 'id', type: 'object', additionalProperties: false,
     properties: {
@@ -27,7 +27,7 @@ function versionZero(): RxJsonSchema<Omit<PosRefund, 'tax' | 'appliedSessionId'>
 }
 
 // Version 1 as it shipped: version 0 plus the optional tax (ADR-097), before appliedSessionId (#1537).
-function versionOne(): RxJsonSchema<Omit<PosRefund, 'appliedSessionId'>> {
+function versionOne(): RxJsonSchema<Omit<PosRefund, 'appliedSessionId' | 'lateAnswer'>> {
   const zero = versionZero();
   return { ...zero, version: 1, properties: { ...zero.properties,
     tax: { type: 'object', additionalProperties: false, required: ['taxMinor'], properties: {
@@ -36,7 +36,12 @@ function versionOne(): RxJsonSchema<Omit<PosRefund, 'appliedSessionId'>> {
         code: { type: 'string' }, ratePpm: { type: 'integer' }, netMinor: { type: 'integer' }, taxMinor: { type: 'integer' },
       } } },
     } },
-  } } as RxJsonSchema<Omit<PosRefund, 'appliedSessionId'>>;
+  } } as RxJsonSchema<Omit<PosRefund, 'appliedSessionId' | 'lateAnswer'>>;
+}
+
+function versionTwo(): RxJsonSchema<Omit<PosRefund, 'lateAnswer'>> {
+  const one = versionOne();
+  return { ...one, version: 2, properties: { ...one.properties, appliedSessionId: { type: 'string', maxLength: 64 } } };
 }
 
 // Each stored document of `pos_refunds` at one schema version, read from the raw storage.
@@ -72,7 +77,7 @@ const record: PosRefund = {
   createdAt: '2026-10-07T10:00:00.000Z', updatedAt: '2026-10-07T10:00:01.000Z',
 };
 
-it('A2: a version 0 refund record migrates to version 2 with every field intact', async () => {
+it('A2: a version 0 refund record migrates to version 3 with every field intact', async () => {
   const name = `refundopen${Math.random().toString(36).slice(2)}`;
   const storage = getRxStorageMemory();
   const old = await createRxDatabase({ name, storage, multiInstance: false });
@@ -87,15 +92,15 @@ it('A2: a version 0 refund record migrates to version 2 with every field intact'
     const migrated = (await refunds.findOne(record.id).exec())!.toJSON();
     expect(migrated).toStrictEqual(record);
     expect(migrated).not.toHaveProperty('tax');
-    expect(posRefundSchema.version).toBe(2);
+    expect(posRefundSchema.version).toBe(3);
     // Only the current version's storage holds the record: version 0's is emptied, and no version 1 copy is left.
-    for (const schema of [versionZero(), versionOne(), posRefundSchema]) {
-      expect(await rawDocuments(storage, name, schema as RxJsonSchema<PosRefund>)).toStrictEqual(schema.version === 2 ? [record] : []);
+    for (const schema of [versionZero(), versionOne(), versionTwo(), posRefundSchema]) {
+      expect(await rawDocuments(storage, name, schema as RxJsonSchema<PosRefund>)).toStrictEqual(schema.version === 3 ? [record] : []);
     }
   } finally { await db.close(); }
 });
 
-it('A5 #1537: version 1 records, with and without tax, migrate to version 2 with every field intact', async () => {
+it('A5 #1537: version 1 records, with and without tax, migrate to version 3 with every field intact', async () => {
   const name = `refundv1${Math.random().toString(36).slice(2)}`;
   const storage = getRxStorageMemory();
   const taxed: PosRefund = { ...record, id: 'taxed', tax: { taxMinor: 91, rates: [{ code: 'GST', ratePpm: 100000, netMinor: 909, taxMinor: 91 }] } };
@@ -151,5 +156,23 @@ it('A3b: refuses a multiInstance database', async () => {
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: true });
   try {
     await expect(addPosRefundCollection(db)).rejects.toThrow('addPosRefundCollection: multiInstance databases are not supported (ADR-061)');
+  } finally { await db.close(); }
+});
+
+it('S1 opens a version 2 refund at version 3 unchanged', async () => {
+  const name = `refundv2${Math.random().toString(36).slice(2)}`;
+  const storage = getRxStorageMemory();
+  const stamped = { ...record, appliedSessionId: 'later', tax: { taxMinor: 91 } };
+  const old = await createRxDatabase({ name, storage, multiInstance: false });
+  try {
+    const { pos_refunds } = await old.addCollections({ pos_refunds: { schema: versionTwo() } });
+    await pos_refunds.insert(stamped);
+  } finally { await old.close(); }
+  const db = await createRxDatabase({ name, storage: wrappedValidateAjvStorage({ storage }), multiInstance: false });
+  try {
+    const refunds = await addPosRefundCollection(db);
+    expect((await refunds.findOne(record.id).exec(true)).toJSON()).toStrictEqual(stamped);
+    expect(await rawDocuments(storage, name, versionTwo() as RxJsonSchema<PosRefund>)).toStrictEqual([]);
+    expect(await rawDocuments(storage, name, posRefundSchema)).toStrictEqual([stamped]);
   } finally { await db.close(); }
 });

@@ -40,9 +40,10 @@ import {
   abandonSession, adoptRegisterResults, closureApprovalStatus, isLiveAtStore, reapproveClosure, takeOverSession, type ClosureApprovalStatus,
 } from './register-adoption';
 import { reconcileRegisterCommands, registerCommandsLogger, sendableHeldPayments, sendableRefundIds, type RegisterCommand, type RegisterCommandCollection } from './register-commands';
-import { observeRegister$, readRegister, type RegisterBucket, type RegisterDocument, type RegisterHost } from './register-document';
+import { mintUuid, observeRegister$, readRegister, type RegisterBucket, type RegisterDocument, type RegisterHost } from './register-document';
 import type { CashMovement, Closure, RegisterSession } from './schemas';
 import * as store from './session-store';
+import { unlistedRefunds, type UnlistedRefund } from './unlisted-refunds';
 import { RegisterSessionRequiredError, type CashMovementCollection, type ClosureCollection, type RegisterSessionCollection } from './session-store';
 
 /** A sale is at tender, so the till can't count or close under it. Its message can be shown to a cashier as it is. */
@@ -66,6 +67,13 @@ export class RegisterSessionAlreadyOpenError extends Error {
   constructor() {
     super('This register already has an open session.');
     this.name = 'RegisterSessionAlreadyOpenError';
+  }
+}
+
+export class RegisterLateRefundsChangedError extends Error {
+  constructor() {
+    super('Some refunds of an earlier session changed. Answer for them again.');
+    this.name = 'RegisterLateRefundsChangedError';
   }
 }
 
@@ -227,6 +235,7 @@ function pageSalesForClose({ stored, stillHeld, sales }: Awaited<ReturnType<type
 }
 
 type Snapshot = {
+  unlistedRefunds?: UnlistedRefund[];
   retryId?: string;
   refundedOrders: PosOrder[];
   heldCashMinor: number;
@@ -373,7 +382,14 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     ]).pipe(switchMap(([rows, closureRows, reservation, commandRows]) => {
       const current = currentSession(rows, closureRows, reservation);
       if (!current) {
-        return watchFresh(orders, unstamped).pipe(map((waiting): Snapshot => ({
+        return combineLatest([
+          watchFresh(orders, unstamped),
+          refunds ? watchFresh(refunds, { selector: { registerId, status: 'applied' } }).pipe(switchMap((applied) =>
+            applied.length ? watchFresh(orders, { selector: { $or: [{ syncStatus: 'rejected' }, ...refundedOrderSelector(applied).$or] } })
+              .pipe(map((known) => unlistedRefunds({ refunds: applied, orders: known, sessions: rows, closures: closureRows, registerId })))
+              : of([]))) : of([]),
+        ]).pipe(map(([waiting, unlistedRefunds]): Snapshot => ({
+          unlistedRefunds,
           rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], refundedOrders: [], parked: [], rejectedIds: [], commandRows,
           heldCashMinor: heldOrderPayCashMinor(waiting, registerId, options.currency),
           ...lastCountFigures(closureRows, waiting, registerId, options.currency),
@@ -385,8 +401,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         watchFresh(movements, { selector: { session_id: current.id } }),
         watchFresh(orders, { selector: { sessionId: current.id } }),
         watchFresh(orders, { selector: { toCheckSessionId: current.id } }),
-        // #1537: its own refunds and late ones paid out from its drawer.
-        (refunds ? watchFresh(refunds, { selector: { $or: [{ sessionId: current.id }, { appliedSessionId: current.id }] } }) : of([] as PosRefund[]))
+        // Noted refunds keep their earlier counting session, so they contribute no live terms.
+        (refunds ? watchFresh(refunds, { selector: { $or: [{ sessionId: current.id }, { appliedSessionId: current.id }, { 'lateAnswer.sessionId': current.id }] } }) : of([] as PosRefund[]))
           .pipe(switchMap((refundRows) => refundRows.length
             ? watchFresh(orders, { selector: refundedOrderSelector(refundRows) }).pipe(map((refundedOrders) => ({ refundRows, refundedOrders })))
             : of({ refundRows, refundedOrders: [] }))),
@@ -565,7 +581,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const freshExpected = async (row: RegisterSession) => {
     const { movements, orders, refunds } = live();
     const sales = await readFresh(orders, { selector: { sessionId: row.id } });
-    const refundRows = refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: row.id }, { appliedSessionId: row.id }] } }) : [];
+    const refundRows = refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: row.id }, { appliedSessionId: row.id }, { 'lateAnswer.sessionId': row.id }] } }) : [];
     const refundedOrders = refundRows.length ? await readFresh(orders, { selector: refundedOrderSelector(refundRows) }) : [];
     const standing = refundRows.length ? refundsOfStandingSales(refundRows,
       adminRejectedOrderIds(await readFresh(orders, { selector: { syncStatus: 'rejected' } })), refundedOrders) : [];
@@ -603,6 +619,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
 
   return {
     session,
+    unlistedRefunds: data?.unlistedRefunds ?? [],
     heldCashMinor: data?.heldCashMinor ?? 0,
     /** Cash still held from sales left out of the last closure, in minor units. */
     lastCountHeldCashMinor: data?.lastCountHeldCashMinor ?? 0,
@@ -669,6 +686,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       openSession: async (input: {
         expectedFloatMinor: number | null;
         countedFloatMinor: number;
+        lateRefunds?: { refundId: string; cashMinor: number; answer: 'paid_out' | 'not_yet' }[];
         heldCashMinor?: number;
         /** The left-out cash used to calculate the expected float. If omitted, it is not checked. */
         lastCountHeldCashMinor?: number;
@@ -700,10 +718,52 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
               input.lastCountHeldCashMinor !== lastCountFigures(closureRows, waiting, registerId, options.currency).lastCountHeldCashMinor) {
             throw new RegisterHeldCashChangedError();
           }
+          const { lateRefunds, ...opening } = input;
+          let id: string | undefined;
+          if (lateRefunds !== undefined) {
+            // Run the store's held-cash guard before writing any answers.
+            if (!Number.isSafeInteger(cashMinor) || cashMinor < 0 || (input.acceptBelowHeld
+              ? !Number.isSafeInteger(input.countedFloatMinor) || input.countedFloatMinor < 0 : input.countedFloatMinor < cashMinor)) {
+              throw new store.RegisterOpeningCountBelowHeldError();
+            }
+            const applied = refunds ? await readFresh(refunds, { selector: { registerId, status: 'applied' } }) : [];
+            const pending = unlistedRefunds({
+              refunds: applied, registerId,
+              orders: await readFresh(orders, { selector: { $or: [{ syncStatus: 'rejected' }, ...refundedOrderSelector(applied).$or] } }),
+              sessions: await readFresh(sessions, { selector: { register_id: registerId } }),
+              closures: await readFresh(closures, { selector: { register_id: registerId } }),
+            });
+            const answers = new Map(lateRefunds.map((entry) => [entry.refundId, entry]));
+            const cash = pending.filter((row) => row.cashMinor > 0);
+            if (answers.size !== lateRefunds.length || cash.length !== answers.size ||
+                cash.some((row) => {
+                  const entry = answers.get(row.refundId);
+                  return !entry?.answer || entry.cashMinor !== row.cashMinor;
+                })) {
+              throw new RegisterLateRefundsChangedError();
+            }
+            id = mintUuid();
+            const at = new Date().toISOString();
+            // A crash or failed insert leaves answers for a missing session. The next opening finds them again.
+            for (const { refundId } of pending) {
+              const before = applied.find((refund) => refund.id === refundId)!;
+              const answer = answers.get(refundId)?.answer ?? 'no_cash';
+              const lateAnswer: PosRefund['lateAnswer'] = { sessionId: id, answer, by: actor.id, at };
+              const doc = await refunds!.findOne(refundId).exec();
+              if (!doc) throw new RegisterLateRefundsChangedError();
+              await doc.incrementalModify((stored) => {
+                const previous = before.lateAnswer, current = stored.lateAnswer;
+                if (stored.status !== 'applied' || stored.appliedSessionId !== before.appliedSessionId ||
+                    previous?.sessionId !== current?.sessionId || previous?.answer !== current?.answer ||
+                    previous?.by !== current?.by || previous?.at !== current?.at) throw new RegisterLateRefundsChangedError();
+                return { ...stored, lateAnswer, ...(answer === 'not_yet' ? { appliedSessionId: lateAnswer.sessionId } : {}) };
+              });
+            }
+          }
           const orderIds = waiting.filter((sale) => heldOrderPayCashMinor([sale], registerId, options.currency) > 0).map((sale) => sale.id);
           const [year, month, day] = store.businessDayOf(new Date().toISOString(), timezone).split('-').map(Number);
           const row = await store.openSession(sessions, {
-            ...input, held: { cashMinor, orderIds }, registerId, openedBy: actor.id, businessDay: { year, month, day }, storeKey: options.storeKey,
+            ...opening, id, held: { cashMinor, orderIds }, registerId, openedBy: actor.id, businessDay: { year, month, day }, storeKey: options.storeKey,
           });
           await bookPageSales(orders, sessions, registerId, row.id, options.currency).catch((error: unknown) => {
             registerFactsLogger.error('Register page sale read failed', { context: { registerId, error: safeErrorString(error) } });
@@ -811,7 +871,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         const approvedByName = (input.approvedBy && closed.approved_by === input.approvedBy && input.approvedByName) || nameOf(closed.approved_by);
         const { cash = 0, ...otherTenders } = closed.counted ?? input.counted;
         // Read past the query cache: the Z's figures are derived from these rows.
-        const refundRows = refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: closed.id }, { appliedSessionId: closed.id }] } }) : undefined;
+        const refundRows = refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: closed.id }, { appliedSessionId: closed.id }, { 'lateAnswer.sessionId': closed.id }] } }) : undefined;
         const closure = await store.writeClosure({
           currency: options.currency,
           closures, register, storeKey, session: closed,

@@ -821,6 +821,10 @@ describe('closureCommand refund ids', () => {
   it('B5 appends late ids in stored order', () => {
     expect(build(both, 7)).toMatchObject({ version: 7, payload: { refundIds: [...own, 'late-b', 'late-a'] } });
   });
+  it('O10 leaves noted refunds out of the closure command', () => {
+    const noted_late_refunds = [{ refund_id: 'paid', answer: 'paid_out' }, { refund_id: 'card', answer: 'no_cash' }];
+    expect(build({ ...both, noted_late_refunds }, 7)).toEqual(build(both, 7));
+  });
   it('B6 sends a known empty list', () => {
     expect(build({ refund_ids: [] }, 7)).toMatchObject({ version: 7, payload: { refundIds: [] } });
   });

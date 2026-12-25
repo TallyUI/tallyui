@@ -38,8 +38,8 @@ beforeEach(async () => {
 afterEach(async () => { await db.remove(); });
 
 describe('posRefundSchema', () => {
-  it('has version 2, the refund primary key, session index and exact required fields', () => {
-    expect(posRefundSchema.version).toBe(2);
+  it('has version 3, the refund primary key, session index and exact required fields', () => {
+    expect(posRefundSchema.version).toBe(3);
     expect(posRefundSchema.primaryKey).toBe('id');
     expect(posRefundSchema.indexes).toStrictEqual([['sessionId']]);
     expect(posRefundSchema.required).toStrictEqual([
@@ -54,6 +54,11 @@ describe('posRefundSchema', () => {
   it('round-trips a full applied record through validated storage', async () => {
     await db.pos_refunds.insert(record);
     expect((await db.pos_refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(record);
+  });
+
+  it('S2 refuses an unknown late answer', async () => {
+    const lateAnswer = { sessionId: 'later', answer: 'maybe', by: '7', at: record.updatedAt };
+    await expect(db.pos_refunds.insert({ ...record, lateAnswer })).rejects.toThrow();
   });
 
   it('refuses an unknown status', async () => {
