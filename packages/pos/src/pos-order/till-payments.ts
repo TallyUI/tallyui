@@ -30,7 +30,9 @@ export function captureWarnedPayments(order: { syncStatus?: string; warnings?: u
 /** This till's captured payments, excluding confirmed voids and sales settled away, admin-rejected or discarded with pay-back. */
 export function countedTillPayments<P extends { id?: string; storePaymentId?: string; amountMinor?: number; paidBackMinor?: number }>(order: {
   syncStatus?: string; error?: CommandError; warnings?: unknown;
-  payments: readonly P[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state' | 'legs'>;
+  payments: readonly P[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state'> & {
+    legs?: readonly Readonly<NonNullable<PosOrderStoreSettlement['legs']>[number]>[];
+  };
 }): P[] {
   return countedPayments(order, tillPayments(order.payments));
 }

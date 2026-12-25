@@ -1,7 +1,8 @@
+import type { RxDocument } from 'rxdb';
 import { expect, it } from 'vitest';
 import { paymentLedgerRows, toCheckLedgerRows } from '../register/expected';
 import { countedTillPayments, countsAsZTransaction, paymentsToCheck, saleFigures, tillPayments } from './till-payments';
-import type { PosOrderPayment } from './types';
+import type { PosOrder, PosOrderPayment } from './types';
 
 it("keeps the till's payments and drops the store's locked legs", () => {
   const cash: PosOrderPayment = { id: 'c', method: 'cash', amountMinor: 500 };
@@ -222,4 +223,29 @@ it('F17: earlier store money named by a failed warning is in none of the figures
   expect(saleFigures({ ...applied, payments: [earlier, cashLeg], warnings: [firstFailed] })).toEqual({
     counts: true, taken: [cashLeg], toCheckMinor: 0, failedMinor: 0,
   });
+});
+
+it('F18: reads a reversal under way from stored order JSON just like a plain order', () => {
+  const at = '2026-01-01T00:00:00Z';
+  const order: PosOrder = {
+    id: 'sale', commandId: 'create', createdAt: at, updatedAt: at, syncStatus: 'rejected',
+    currency: 'EUR', pricesIncludeTax: false, customer: null, payments: [first, second],
+    lines: [{
+      id: 'line', productId: 'shirt', name: 'Shirt', sku: 'S', quantity: 1,
+      unitPriceMinor: 1000, discountMinor: 0, netMinor: 1000, taxLines: [],
+    }],
+    subtotalMinor: 1000, discountMinor: 0, taxMinor: 0, totalMinor: 1000,
+    taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' },
+    storeSettlement: {
+      kind: 'reverse', state: 'sending', attemptId: 'reverse', at,
+      legs: [
+        { paymentId: first.id, commandId: 'void-a', done: true },
+        { paymentId: second.id, commandId: 'void-b' },
+      ],
+    },
+  };
+  const json: ReturnType<RxDocument<PosOrder>['toJSON']> = order;
+  expect(saleFigures(json)).toEqual(saleFigures(order));
+  expect(countedTillPayments(json)).toEqual(countedTillPayments(order));
+  expect(countsAsZTransaction(json)).toBe(countsAsZTransaction(order));
 });
