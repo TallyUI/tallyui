@@ -112,6 +112,11 @@ describe.each(CONTROLS)('%s', (name, Control) => {
     }
   });
 
+  it('S13: a caller max-height does not override the sheet cap', () => {
+    open(<Control style={{ maxHeight: 900 }} />);
+    expect(byId('panel').style.maxHeight).toBe('');
+  });
+
   it('S5: a phone on its side, 844 x 390, gives the sheet', () => {
     setWindow(844, 390);
     open(<Control />);
