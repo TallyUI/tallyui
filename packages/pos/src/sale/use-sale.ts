@@ -117,7 +117,9 @@ export const SALE_IN_TENDER = 'Finish or cancel the payment before switching sal
 export { PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PARKED_PENDING_SETTINGS_CHANGED };
 /** While a payment is in motion on a settle-only sale, it can be checked, cancelled or voided. */
 export const SALE_SETTLE_ONLY = "The store's settings changed since this sale was parked, so it can't be completed here. Check or cancel the payment in progress, then park the sale.";
+/** The same refusal once no payment is in motion any more: parking is all that is left. */
 export const SALE_SETTLE_ONLY_PARK = "The store's settings changed since this sale was parked, so it can't be completed here. Park the sale.";
+/** What every refused change of a settle-only sale says. */
 export function settleOnlySentence(order: Pick<Order, 'payments'>): string {
   return order.payments.some(isInMotion) ? SALE_SETTLE_ONLY : SALE_SETTLE_ONLY_PARK;
 }
