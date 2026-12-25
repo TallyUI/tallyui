@@ -129,7 +129,7 @@ function DatePill({ value, onPick, onClear, timezone, now = () => new Date(), ic
         <View className="flex-row justify-end pt-2">
           {/* v2 parity: Done at text-base (14 px), as v2's default Button and the preset rows */}
           <Pressable testID={`${id}-done`} accessibilityRole="button" onPress={done}
-            className="h-10 justify-center rounded-md bg-primary px-4 active:opacity-90">
+            className="h-11 justify-center rounded-md bg-primary px-4 active:opacity-90">
             <Text className="text-base font-medium text-primary-foreground">{t('common.done')}</Text>
           </Pressable>
         </View>
