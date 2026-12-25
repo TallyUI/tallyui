@@ -157,6 +157,7 @@ export type { OrderPayRecordPayment, OrderPayRecord, OrderPayCheckReason, OrderP
 export {
   PrintError, toPrintError, createPrintQueue, SYSTEM_PRINTER_ID, PRINTER_PROFILES_COLLECTION, printerProfileSchema,
   printerProfileCollection, addPrinterProfileCollection, createSystemPrintTransport, SYSTEM_PRINT_TIMING,
+  PrinterProfileOpenClosedError, printerProfilesLogger,
   escpos, starPrnt, starLine, printerCommands, encodeEscPos, createEscPosTransport, createEpsonEposSink, createStarWebPrntSink, networkSinkFor, createWebUsbSink, createWebBluetoothSink,
   BLUETOOTH_PRINT_SERVICES, canOpenDrawer,
   openDrawerJob, ESCPOS_CODE_PAGES, resolvePrinter, templateColumns, renderEscpos, encodeThermalTemplate,

@@ -4,6 +4,7 @@ export { createPrintQueue, SYSTEM_PRINTER_ID } from './print-queue';
 export type { PrintQueue, PrintQueueOptions, PrintQueueState } from './print-queue';
 export {
   PRINTER_PROFILES_COLLECTION, printerProfileSchema, printerProfileCollection, addPrinterProfileCollection,
+  PrinterProfileOpenClosedError, printerProfilesLogger,
 } from './printer-profiles';
 export type { PrinterProfile, PrinterProfileCollection } from './printer-profiles';
 export { resolvePrinter, templateColumns } from './resolve-printer';
