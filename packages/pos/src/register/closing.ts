@@ -13,3 +13,24 @@ export const subscribeClosing = (listener: () => void) => {
 export function isRegisterClosing(registerId: string): boolean {
   return closingByRegister.has(registerId);
 }
+
+export const REGISTER_CLOSING = 'The register is closing. Wait for the close to finish, then try again.';
+const holds = new Map<string, Set<Promise<unknown>>>();
+
+export async function holdClose<T>(registerId: string, run: () => Promise<T>): Promise<T> {
+  if (isRegisterClosing(registerId)) throw new Error(REGISTER_CLOSING);
+  const pending = holds.get(registerId) ?? new Set<Promise<unknown>>();
+  const task = Promise.resolve().then(run);
+  pending.add(task);
+  holds.set(registerId, pending);
+  try { return await task; }
+  finally {
+    pending.delete(task);
+    if (!pending.size) holds.delete(registerId);
+  }
+}
+
+export function waitForHolds(registerId: string) {
+  const pending = holds.get(registerId);
+  return pending && Promise.allSettled(pending);
+}

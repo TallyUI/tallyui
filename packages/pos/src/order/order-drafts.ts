@@ -53,7 +53,7 @@ export interface ParkedOrderSummary {
 }
 
 /** A draft's saved order; throws on data that is not JSON. */
-const savedDraft = (data: unknown) => JSON.parse(String(data)) as Partial<Order>;
+export const savedDraft = (data: unknown) => JSON.parse(String(data)) as Partial<Order>;
 
 /** Desk ruling A3 (4 Dec 2026): a parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded. */
 export const PARKED_PAYMENT_IN_MOTION = 'This parked sale has a payment in progress. Resume it and finish or void the payment before you discard it.';
@@ -70,10 +70,11 @@ export interface EnteredPayment {
   at: string;
 }
 
+export type ParkedCashAnswer = { answer: 'given_back' | 'kept'; amountMinor: number };
 /** U6: who approved a discard of a parked sale that holds money, and on which open session it happened. */
-export interface ParkedDiscardApproval { sessionId: string; approvedBy: string; approvedByName?: string; reason?: string }
+export interface ParkedDiscardApproval { sessionId: string; approvedBy: string; approvedByName?: string; reason?: string; cash?: ParkedCashAnswer }
 /** U6: the record stamped on a discarded parked draft, a top-level `discarded` key of its `data` JSON (as T10's `parkedBy`). */
-export interface ParkedDiscardRecord extends ParkedDiscardApproval { at: string }
+export type ParkedDiscardRecord = Omit<ParkedDiscardApproval, 'cash'> & { at: string; cash?: { givenBackMinor: number; keptMinor: number } };
 export const PARKED_DISCARD_NEEDS_APPROVAL = 'This parked sale holds a payment. Discarding it needs a manager approval, and it stays on the register report.';
 export const PARKED_SALE_DISCARDED = 'That parked sale was discarded';
 /** #3202, #3203: a resume's refusal of a draft whose figures do not add up under today's settings, or that holds till money (`isLiveLeg`) and would open at another total or tax; the draft stays parked, unchanged. */
@@ -164,9 +165,14 @@ export function draftNeedsDiscardApproval(data: unknown): boolean {
   } catch { return true; }
 }
 
-export function stampDiscarded(data: unknown, record: ParkedDiscardRecord): string {
+export function stampDiscarded(data: unknown, record: ParkedDiscardRecord, voided?: ReadonlySet<string>): string {
   let saved: Partial<Order> | undefined;
   try { saved = savedDraft(data); } catch { saved = undefined; }
+  if (voided?.size) {
+    for (const payments of [saved?.payments, saved?.exemptedFrom?.payments]) {
+      for (const leg of payments ?? []) if (voided.has(leg.id)) leg.status = 'voided';
+    }
+  }
   return JSON.stringify(saved !== null && typeof saved === 'object' ? { ...saved, discarded: record } : { discarded: record, raw: String(data) });
 }
 

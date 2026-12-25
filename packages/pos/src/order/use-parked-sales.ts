@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RxCollection } from 'rxdb';
+import { approveCash, classifyCash, inDiscardOrder, PARKED_CASH_CHANGED, PARKED_SALE_GONE, type ParkedCashOptions, type ParkedCashQuestion } from './parked-cash';
 import { discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, enteredPaymentOf, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, parkedOrderSummaries$, stampDiscarded, type ParkedDiscardApproval, type ParkedOrderSummary } from './order-drafts';
 
 /** The parked sales in `drafts`, newest first, live; and a discard that removes one. */
-export function useParkedSales(drafts: RxCollection | undefined): {
+export function useParkedSales(drafts: RxCollection | undefined, options?: { cash?: ParkedCashOptions }): {
   parked: ParkedOrderSummary[];
   discard: (id: string) => Promise<void>;
+  discardCash: (id: string) => Promise<ParkedCashQuestion | null>;
   discardWithApproval: (id: string, approval: ParkedDiscardApproval) => Promise<void>;
 } {
+  const cash = useRef(options?.cash);
+  cash.current = options?.cash;
   const [parked, setParked] = useState<ParkedOrderSummary[]>([]);
   useEffect(() => {
     if (!drafts) { setParked([]); return; }
@@ -28,21 +32,42 @@ export function useParkedSales(drafts: RxCollection | undefined): {
     if (draftNeedsDiscardApproval(data)) throw new Error(PARKED_DISCARD_NEEDS_APPROVAL);
     await doc.remove();
   };
-  const discardWithApproval = async (id: string, approval: ParkedDiscardApproval): Promise<void> => {
+  const discardCash = async (id: string) => {
+    const data = (await drafts?.findOne(id).exec())?.toJSON().data;
+    if (!data || discardedRecord(data) || draftHoldsPaymentInMotion(data)) return null;
+    return (await classifyCash(id, data, cash.current))?.question ?? null;
+  };
+  const discardWithApproval = (id: string, approval: ParkedDiscardApproval) => inDiscardOrder(id, async () => {
     if (!drafts) throw new Error('useParkedSales: discardWithApproval() needs the drafts collection');
-    const { sessionId, approvedBy, approvedByName, reason } = approval;
+    const { sessionId, approvedBy } = approval;
     if (typeof sessionId !== 'string' || !sessionId || typeof approvedBy !== 'string' || !approvedBy) throw new TypeError('Discard approval needs a sessionId and approvedBy');
+    const options = cash.current;
+    const run = () => discardApproved(drafts, id, approval, options);
+    return options ? options.earlierCash.holdClose(run) : run();
+  });
+  const discardApproved = async (drafts: RxCollection, id: string, approval: ParkedDiscardApproval, options?: ParkedCashOptions) => {
+    const { sessionId, approvedBy, approvedByName, reason } = approval;
     const doc = await drafts.findOne(id).exec();
+    if (!doc && approval.cash !== undefined) throw new Error(PARKED_SALE_GONE);
     if (!doc) return;
     const { data } = doc.toJSON();
     if (discardedRecord(data)) return;
     if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
     if (!draftNeedsDiscardApproval(data)) { await doc.remove(); return; }
-    await doc.incrementalModify((current: { data: string } & Record<string, unknown>) => discardedRecord(current.data) ? current : { ...current, data: stampDiscarded(current.data, {
-      at: new Date().toISOString(), sessionId, approvedBy,
-      ...(typeof approvedByName === 'string' && approvedByName ? { approvedByName } : {}),
-      ...(typeof reason === 'string' && reason ? { reason } : {}),
-    }) });
+    const result = await approveCash(id, data, options, approval.cash);
+    let deleted = false;
+    const written = await doc.incrementalModify((current: { data: string } & Record<string, unknown>) => {
+      if (current._deleted) { deleted = true; return current; }
+      if (discardedRecord(current.data)) return current;
+      if (result && current.data !== data) throw new Error(PARKED_CASH_CHANGED);
+      return { ...current, data: stampDiscarded(current.data, {
+        at: new Date().toISOString(), sessionId, approvedBy,
+        ...(typeof approvedByName === 'string' && approvedByName ? { approvedByName } : {}),
+        ...(typeof reason === 'string' && reason ? { reason } : {}),
+        ...(result?.cash ? { cash: result.cash } : {}),
+      }, result?.voided) };
+    });
+    if (deleted || written.deleted) throw new Error(PARKED_SALE_GONE);
   };
-  return { parked, discard, discardWithApproval };
+  return { parked, discard, discardCash, discardWithApproval };
 }

@@ -262,6 +262,12 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                     <Text>{t('closure_sheet.discarded_parked_sale', { id: entry.draftId })}</Text>
                     {amount !== undefined && <Text testID={`closure-discarded-${entry.draftId}-amount`}>{formatMoney({ amount, currency: entry.currency ?? currency })}</Text>}
                   </View>
+                  {entry.cashGivenBackMinor !== undefined && <Text testID={`closure-discarded-${entry.draftId}-given-back`} className="text-muted-foreground text-xs">
+                    {t('closure_sheet.discarded_cash_given_back', { amount: formatMoney({ amount: entry.cashGivenBackMinor, currency: entry.currency ?? currency }) })}
+                  </Text>}
+                  {entry.cashKeptMinor !== undefined && <Text testID={`closure-discarded-${entry.draftId}-kept`} className="text-muted-foreground text-xs">
+                    {t('closure_sheet.discarded_cash_kept', { amount: formatMoney({ amount: entry.cashKeptMinor, currency: entry.currency ?? currency }) })}
+                  </Text>}
                   {!!(entry.approvedByName ?? entry.approvedBy) && (
                     <Text className="text-muted-foreground text-xs">{t('closure_panel.approved_by', { name: entry.approvedByName ?? entry.approvedBy })}</Text>
                   )}

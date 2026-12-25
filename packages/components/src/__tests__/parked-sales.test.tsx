@@ -39,7 +39,7 @@ afterEach(async () => {
   await db.remove();
 });
 
-function renderSheet(overrides: Partial<Pick<ParkedSalesProps, 'parked' | 'onPark' | 'onResume'>> = {}, wrapper?: React.ComponentType<{ children: React.ReactNode }>, settings = pricing) {
+function renderSheet(overrides: Partial<Pick<ParkedSalesProps, 'parked' | 'onPark' | 'onResume' | 'onDiscard'>> = {}, wrapper?: React.ComponentType<{ children: React.ReactNode }>, settings = pricing) {
   const onOpenChange = vi.fn();
   function Harness() {
     const [open, setOpen] = useState(true);
@@ -183,6 +183,18 @@ it('refuses resume over a cart with lines and keeps the draft', async () => {
   expect(sale.order).toEqual(current);
   expect(await db.pos_drafts.findOne(id).exec()).not.toBeNull();
   expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+it('K1: without discardCash, confirms with just the id and no radios', async () => {
+  const onDiscard = vi.fn(async () => {});
+  renderSheet({ onDiscard });
+  addLines();
+  const id = await parkCurrentSale();
+  fireEvent.click(screen.getByTestId(`parked-discard-${id}`));
+  expect(screen.queryByRole('radio')).toBeNull();
+  fireEvent.click(screen.getByTestId(`parked-discard-confirm-${id}`));
+  await screen.findByTestId(`parked-discard-${id}`);
+  expect(onDiscard.mock.calls).toEqual([[id]]);
 });
 
 it('asks before discarding, keeps the draft on Cancel, and removes it on Confirm', async () => {
