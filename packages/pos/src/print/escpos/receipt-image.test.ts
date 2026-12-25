@@ -8,6 +8,7 @@ import {
   createEscPosTransport, encodeEscPos, encodeReceiptImage, openDrawerJob, printerCommands, rasterizeImage,
   type DrawReceipt, type EscPosTransportOptions, type RgbaPixels,
 } from './index';
+import { receiptImageHtml } from './receipt-image';
 
 const receipt: ReceiptData = {
   schemaVersion: '1.4.0',
@@ -86,12 +87,14 @@ it.each([
   expect(writes).toEqual([encodeReceiptImage(drawing, { columns: columns ?? 42 })]);
 });
 
-it.each([false, true])('R4 draws the formatted Arabic receipt HTML with awaitingStore %s', async (awaitingStore) => {
-  const { transport, drawReceipt } = setup();
+it.each([
+  [32, '58mm', false], [32, '58mm', true], [48, '80mm', false], [48, '80mm', true],
+] as const)('R4 draws the formatted Arabic receipt HTML for %i columns (%s), awaitingStore %s', async (columns, paper, awaitingStore) => {
+  const { transport, drawReceipt } = setup({ profile: { ...imageProfile, columns } });
   const data: ReceiptData = awaitingStore ? { ...receipt, awaitingStore: true } : receipt;
   await transport.print({ ...job, receipt: data });
   const html = drawReceipt.mock.calls[0][0];
-  expect(html).toBe(renderReceiptHtml(data, { ...format, paper: '58mm' }));
+  expect(html).toBe(receiptImageHtml(data, { ...format, paper }));
   expect(html).toContain('شاي بالنعناع');
   if (awaitingStore) expect(html).toContain(AWAITING_STORE_LINE);
 });
@@ -239,7 +242,7 @@ it('R18 preserves HTML rendering without a global DOMParser', async () => {
   vi.stubGlobal('DOMParser', undefined);
   const { transport, drawReceipt } = setup();
   await transport.print(job);
-  expect(drawReceipt).toHaveBeenCalledWith(renderReceiptHtml(receipt, { ...format, paper: '58mm' }), {
+  expect(drawReceipt).toHaveBeenCalledWith(receiptImageHtml(receipt, { ...format, paper: '58mm' }), {
     widthDots: 384, paper: '58mm',
   });
 });
@@ -252,4 +255,24 @@ it('R18 refuses a receipt when HTML rendering throws before drawing', async () =
   });
   expect(drawReceipt).not.toHaveBeenCalled();
   expect(writes).toEqual([]);
+});
+
+it.each([[32, '58mm'], [48, '80mm']] as const)('R19 omits the cut mark and feed for %i columns (%s)', async (columns, paper) => {
+  const { transport, drawReceipt } = setup({ profile: { ...imageProfile, columns } });
+  await transport.print(job);
+  const html = drawReceipt.mock.calls[0][0];
+  const scissors = /\u2702|&#9986;/;
+  expect(renderReceiptHtml(receipt, { ...format, paper })).toMatch(scissors);
+  expect(html).not.toMatch(scissors);
+  expect(html).not.toContain('1px dashed #ccc');
+  expect(html).not.toMatch(/<div style="height: 4\.2em;?"><\/div>\s*<\/div>\s*$/);
+});
+
+it.each(['58mm', '80mm'] as const)('R20 preserves the receipt through Thank you on %s', (paper) => {
+  const preview = renderReceiptHtml(receipt, { ...format, paper });
+  const image = receiptImageHtml(receipt, { ...format, paper });
+  const lastLine = 'Thank you';
+  expect(preview).toContain(lastLine);
+  const end = preview.lastIndexOf(lastLine) + lastLine.length;
+  expect(image.slice(0, end)).toBe(preview.slice(0, end));
 });

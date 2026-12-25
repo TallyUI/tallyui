@@ -5,13 +5,12 @@
  * through `createPrintQueue`, like the system transport, so one printer prints one job at a time. A `job.bytes` job is
  * written as is, so the app encodes it in the profile's language (`encodeThermalTemplate(…, { language })`).
  */
-import { renderReceiptHtml } from '../../receipt-template/render-receipt';
 import type { ReceiptTemplateOptions } from '../../receipt-template/template-data';
 import type { PrinterProfile } from '../printer-profiles';
 import { PrintError, toPrintError, type PrintJob, type PrintTransport } from '../types';
 import { encodeEscPos } from './encode';
 import { maxImageDots, THERMAL_IMAGE_DOTS } from './raster';
-import { encodeReceiptImage, type DrawReceipt } from './receipt-image';
+import { encodeReceiptImage, receiptImageHtml, type DrawReceipt } from './receipt-image';
 
 // A stalled drawing must not hold up the printer's queue for more than 10 seconds.
 const DRAW_RECEIPT_TIMEOUT_MS = 10_000;
@@ -50,7 +49,7 @@ export function createEscPosTransport({ sink, profile, format, drawReceipt }: Es
           let timer: ReturnType<typeof setTimeout> | undefined;
           let pixels;
           try {
-            const html = renderReceiptHtml(job.receipt, { ...format, paper });
+            const html = receiptImageHtml(job.receipt, { ...format, paper });
             const timeout = new Promise<void>((resolve) => {
               timer = setTimeout(resolve, DRAW_RECEIPT_TIMEOUT_MS);
             });
