@@ -68,8 +68,14 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
     const states = captureStates(order);
     const payments = sentPayments(tillPayments(order.payments)).filter(p => p.orderPayAttemptId === undefined && states.has(p.id));
     const sale = order.sessionId && closed.get(order.sessionId);
+    const origins = new Map<string, Closure>();
+    for (const payment of payments) {
+      const id = payment.sessionId ?? order.sessionId;
+      const origin = id && closed.get(id);
+      if (origin && origin.id !== session.id && origin.register_id === session.register_id) origins.set(payment.id, origin);
+    }
     let last: string | undefined, saleDiff = 0, unknownSale: Closure | undefined;
-    if (sale && sale.id !== session.id && sale.order_ids.includes(order.id)
+    if (sale && sale.register_id === session.register_id && sale.id !== session.id && sale.order_ids.includes(order.id)
       && !payments.some(p => states.get(p.id)?.state === 'uncertain')) {
       const times = new Map<string, string>();
       for (const { paymentId, at } of order.paymentOutcomes ?? []) {
@@ -77,6 +83,7 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
       }
       let newest = '';
       for (const payment of payments) {
+        if (origins.size && !origins.has(payment.id)) continue;
         const time = times.get(payment.id) ?? '';
         if (time >= newest) { last = payment.id; newest = time; }
       }
@@ -88,13 +95,13 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
     for (const payment of payments) {
       const { id, amountMinor, method, methodId } = payment;
       const state = states.get(id)!;
-      const originId = payment.sessionId ?? order.sessionId;
-      const origin = originId && closed.get(originId);
-      if (!origin || origin.id === session.id || origin.register_id !== session.register_id || state.state === 'uncertain') continue;
-      const held = origin.breakdowns?.held_payments;
+      const origin = origins.get(id);
+      const source = origin ?? (id === last && sale);
+      if (!source || state.state === 'uncertain') continue;
+      const held = origin?.breakdowns?.held_payments;
       let recorded: number | undefined, missing = id === last ? unknownSale : undefined;
       if (Array.isArray(held) && held.some(row => row?.clientPaymentId === id)) recorded = amountMinor;
-      else if (origin.order_ids.includes(order.id) || (order.saleId && origin.order_ids.includes(order.saleId))) {
+      else if (origin && (origin.order_ids.includes(order.id) || (order.saleId && origin.order_ids.includes(order.saleId)))) {
         const omitted = leftOut(origin);
         if (!omitted) missing = origin;
         else recorded = omitted.payment_ids.includes(id) ? 0 : amountMinor;
@@ -107,9 +114,9 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
         state: state.state, ...(state.state === 'failed' ? { hold_released: state.holdReleased } : {}),
       };
       if (missing && !listed.has(id)) unknown.push({ ...row, session_id: missing.id, closure_number: missing.number,
-        closed_at: missing.closed_at, amount_minor: amountMinor });
+        closed_at: missing.closed_at, amount_minor: origin ? amountMinor : 0 });
       if (!amount_minor && !change) continue;
-      const line: Line = { ...row, session_id: origin.id, closure_number: origin.number, closed_at: origin.closed_at, amount_minor };
+      const line: Line = { ...row, session_id: source.id, closure_number: source.number, closed_at: source.closed_at, amount_minor };
       if (change) {
         const rates = new Map<string, Tax>();
         addSaleTax(rates, order, change);

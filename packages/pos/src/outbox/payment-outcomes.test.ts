@@ -321,3 +321,48 @@ it('R36: stop cancels the timer after a failed start read', async () => {
   expect(reads).toHaveBeenCalledTimes(1);
   expect(read).not.toHaveBeenCalled();
 });
+
+it('H12 times out a stalled read, ignores its late answer and retries all ages', async () => {
+  const { start, askNow, read, stored } = await setup(sale('a'), sale('old', 30 * day));
+  clock();
+  const warning = vi.spyOn(outboxLogger, 'warn');
+  await start();
+  let finish!: () => void;
+  read.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([captured('a')]); }));
+  const run = askNow();
+  await vi.advanceTimersByTimeAsync(59_999);
+  expect(warning).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(warning).toHaveBeenCalledTimes(1);
+  await expect(run).resolves.toBeUndefined();
+  finish();
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await stored()).paymentOutcomes).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(interval - 60_000);
+  expect(read).toHaveBeenNthCalledWith(3, [query('old'), query('a')]);
+});
+
+it('H13 asks and stores the second batch after the first fails, then retries the first', async () => {
+  const sales = Array.from({ length: 51 }, (_, i) => sale(String(i), (51 - i) * 1000));
+  const { read, start, stored, askNow } = await setup(...sales);
+  const warning = vi.spyOn(outboxLogger, 'warn');
+  await start();
+  read.mockClear().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([captured('50')]);
+  await askNow();
+  const first = sales.slice(0, 50).map(order => query(order.id));
+  expect(read.mock.calls).toEqual([[first], [[query('50')]]]);
+  expect(warning).toHaveBeenCalledTimes(1);
+  expect((await stored('50')).paymentOutcomes).toEqual([capturedRow]);
+  await askNow();
+  expect(read).toHaveBeenNthCalledWith(3, first);
+});
+
+it('H14 clears the 60 second timer when a read settles in time', async () => {
+  const { start } = await setup(sale('a'));
+  clock();
+  const timers = vi.mocked(setTimeout), clears = vi.mocked(clearTimeout);
+  await start();
+  const deadlines = timers.mock.calls.flatMap(([, ms], i) => ms === 60_000 ? [timers.mock.results[i].value] : []);
+  expect(deadlines).toHaveLength(1);
+  expect(clears.mock.calls.filter(([timer]) => deadlines.includes(timer))).toHaveLength(1);
+});

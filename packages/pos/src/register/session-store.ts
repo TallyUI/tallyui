@@ -772,8 +772,10 @@ export async function writeClosure({
     }
     return counts;
   });
+  const carriedIds = new Set(carried.map(row => row.order_id));
   const late_card_payments = decidedOrders?.length
-    ? lateCardPayments(decidedOrders, await readFresh(closures, { selector: {} }), session, currency) : undefined;
+    ? lateCardPayments(decidedOrders.filter(order => !carriedIds.has(order.id)),
+      await readFresh(closures, { selector: {} }), session, currency) : undefined;
   const discounts = transactions.flatMap(({ display }) => display ? [display.discountMinor] : []);
   for (const order of transactions) {
     // Grouped by the rule applied: a `custom` sale used the default figures, so it joins the default's group.

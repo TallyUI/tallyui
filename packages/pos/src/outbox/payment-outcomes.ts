@@ -9,6 +9,8 @@ import { outboxLogger } from './logger';
 // Poll every 15 minutes for 7 days after the sale. Start and reconnect cover all ages.
 const interval = 15 * 60_000;
 const maxAge = 7 * 24 * 60 * 60_000;
+// Give each store read 60 seconds so a stalled request cannot block later batches or polls.
+const readTimeout = 60_000;
 
 export function createPaymentOutcomesAsker({ collection, ask, now = Date.now }: {
   collection: RxCollection<PosOrder>;
@@ -60,9 +62,21 @@ export function createPaymentOutcomesAsker({ collection, ask, now = Date.now }: 
       const ids = [...open].filter(([, created]) => full || now() - created < maxAge).map(([id]) => id);
       const orders = await collection.storageInstance.findDocumentsById(ids, false);
       const payments = orders.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).flatMap(openCaptures);
+      let success = true;
       for (let i = 0; i < payments.length && subscription; i += PAYMENT_OUTCOMES_MAX) {
         const batch = payments.slice(i, i + PAYMENT_OUTCOMES_MAX);
-        const answer = await read(batch);
+        let answer: PaymentOutcome[], timeout: ReturnType<typeof setTimeout> | undefined;
+        try {
+          answer = await Promise.race([read(batch), new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => reject(new Error('Payment outcomes read timed out')), readTimeout);
+          })]);
+        } catch (cause) {
+          success = false;
+          outboxLogger.warn('Failed to read payment outcomes', { cause });
+          continue;
+        } finally {
+          clearTimeout(timeout);
+        }
         if (!subscription) return true;
         for (const outcome of parsePaymentOutcomes({ payments: answer }, batch)) {
           if (outcome.state === 'unknown') continue;
@@ -74,8 +88,8 @@ export function createPaymentOutcomesAsker({ collection, ask, now = Date.now }: 
           });
         }
       }
-      if (full) owed = false;
-      return true;
+      if (full) owed = !success;
+      return success;
     } catch (cause) {
       changedDuringRead = undefined;
       owed ||= full;
