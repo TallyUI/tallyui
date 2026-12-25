@@ -20,6 +20,8 @@ export function createPaymentOutcomesAsker({ collection, ask, now = Date.now }: 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<boolean> | undefined;
   let owed = false;
+  let loaded = false;
+  let changedDuringRead: Set<string> | undefined;
 
   function track(order: PosOrder) {
     if (openCaptures(order).length) open.set(order.id, Date.parse(order.createdAt));
@@ -27,7 +29,7 @@ export function createPaymentOutcomesAsker({ collection, ask, now = Date.now }: 
   }
 
   function schedule() {
-    if (!subscription || ![...open.values()].some(created => now() - created < maxAge)) {
+    if (!subscription || (loaded && ![...open.values()].some(created => now() - created < maxAge))) {
       clearTimeout(timer);
       timer = undefined;
     } else if (!timer && !running) {
@@ -38,11 +40,16 @@ export function createPaymentOutcomesAsker({ collection, ask, now = Date.now }: 
     }
   }
 
-  async function check(full: boolean, initial: boolean) {
+  async function check(full: boolean) {
     try {
-      if (initial) {
+      if (!loaded) {
+        changedDuringRead = new Set();
         const orders = await readFresh(collection, { selector: { syncStatus: 'applied', warnings: { $exists: true } } });
-        for (const order of orders) track(order);
+        for (const order of orders) {
+          if (!changedDuringRead.has(order.id)) track(order);
+        }
+        loaded = true;
+        changedDuringRead = undefined;
       }
       if (!subscription) return true;
       const read = ask();
@@ -70,14 +77,15 @@ export function createPaymentOutcomesAsker({ collection, ask, now = Date.now }: 
       if (full) owed = false;
       return true;
     } catch (cause) {
+      changedDuringRead = undefined;
       owed ||= full;
       outboxLogger.warn('Failed to read payment outcomes', { cause });
       return false;
     }
   }
 
-  function run(full: boolean, initial = false) {
-    return running ??= check(full, initial).finally(() => {
+  function run(full: boolean) {
+    return running ??= check(full).then(success => success && full).finally(() => {
       running = undefined;
       schedule();
     });
@@ -86,11 +94,12 @@ export function createPaymentOutcomesAsker({ collection, ask, now = Date.now }: 
   return {
     start() {
       subscription = collection.$.subscribe(event => {
+        changedDuringRead?.add(event.documentId);
         if (event.operation === 'DELETE') open.delete(event.documentId);
         else track(event.documentData);
         schedule();
       });
-      void run(true, true);
+      void run(true);
     },
     async askNow() {
       if (running && await running) return;

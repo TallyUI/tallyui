@@ -47,7 +47,7 @@ async function setup(...orders: PosOrder[]) {
     vi.useRealTimers();
     await db.remove();
   });
-  return { ...asker, start, read, ask, collection, stored };
+  return { ...asker, startOnly: asker.start, start, read, ask, collection, stored };
 }
 
 function clock() {
@@ -228,4 +228,96 @@ it('R22: one whole read, two orders in one answer, later reads by id', async () 
   expect((await stored('a')).paymentOutcomes).toEqual([capturedRow]);
   expect((await stored('b')).paymentOutcomes).toEqual([capturedRow]);
   expect(reads).toHaveBeenCalledTimes(1);
+});
+
+it.each([1, 2])('R31: %i askNow calls during a successful timed run share one full follow-up', async count => {
+  const { start, askNow, read } = await setup(sale('a'), sale('old', 30 * day));
+  clock();
+  await start();
+  let finish!: () => void;
+  read.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([]); }));
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).toHaveBeenNthCalledWith(2, [query('a')]);
+  const joining = Array.from({ length: count }, () => askNow());
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read).toHaveBeenCalledTimes(2);
+  finish();
+  await Promise.all(joining);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(read).toHaveBeenLastCalledWith([query('old'), query('a')]);
+});
+
+it('R32: askNow joins a successful full run owed when the timer fires', async () => {
+  const { start, askNow, ask, read } = await setup(sale('a'), sale('old', 30 * day));
+  clock();
+  ask.mockReturnValueOnce(undefined);
+  await start();
+  let finish!: () => void;
+  read.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([]); }));
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).toHaveBeenCalledWith([query('old'), query('a')]);
+  const joining = askNow();
+  finish();
+  await joining;
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it('R33: askNow reads stored orders after the start read failed', async () => {
+  const { startOnly, askNow, collection, read } = await setup(sale('a'), sale('old', 30 * day));
+  clock();
+  const warning = vi.spyOn(outboxLogger, 'warn');
+  vi.spyOn(collection.storageInstance, 'query').mockRejectedValueOnce(new Error('disk'));
+  startOnly();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read).not.toHaveBeenCalled();
+  expect(warning).toHaveBeenCalledTimes(1);
+  await askNow();
+  expect(read.mock.calls).toEqual([[[query('old'), query('a')]]]);
+});
+
+it('R34: the timer retries the failed start read once and asks about all ages', async () => {
+  const { startOnly, collection, read } = await setup(sale('a'), sale('old', 30 * day));
+  const timers = clock();
+  const reads = vi.spyOn(collection.storageInstance, 'query').mockRejectedValueOnce(new Error('disk'));
+  startOnly();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(timers()).toBe(1);
+  expect(read).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read.mock.calls).toEqual([[[query('old'), query('a')]]]);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).toHaveBeenNthCalledWith(2, [query('a')]);
+  expect(reads).toHaveBeenCalledTimes(2);
+});
+
+it('R35: a capture during the start read keeps the sale out of requests and the timer', async () => {
+  const { start, collection, read, stored } = await setup(sale('a'));
+  const timers = clock();
+  const queryOrders = collection.storageInstance.query.bind(collection.storageInstance);
+  vi.spyOn(collection.storageInstance, 'query').mockImplementationOnce(async prepared => {
+    const result = await queryOrders(prepared);
+    await (await collection.findOne('a').exec())!.incrementalModify(data => {
+      addPaymentOutcome(data, captured('a'), at);
+      return data;
+    });
+    return result;
+  });
+  await start();
+  expect((await stored()).paymentOutcomes).toEqual([capturedRow]);
+  expect(read).not.toHaveBeenCalled();
+  expect(timers()).toBe(0);
+});
+
+it('R36: stop cancels the timer after a failed start read', async () => {
+  const { startOnly, stop, collection, read } = await setup(sale('a'));
+  const timers = clock();
+  const reads = vi.spyOn(collection.storageInstance, 'query').mockRejectedValueOnce(new Error('disk'));
+  startOnly();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(timers()).toBe(1);
+  stop();
+  expect(timers()).toBe(0);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(reads).toHaveBeenCalledTimes(1);
+  expect(read).not.toHaveBeenCalled();
 });
