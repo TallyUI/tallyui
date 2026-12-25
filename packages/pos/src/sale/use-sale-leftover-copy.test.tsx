@@ -449,6 +449,39 @@ describe('completion', () => {
     expect(sale().stage.kind).toBe('receipt');
   });
 
+  it('V11 Retry delivers the pending order when it and another order of the sale are both stored', async () => {
+    const { sale, complete, completed, id, pending } = await failedSave({});
+    await db.pos_orders.insert(pending);
+    await store(id);
+    completed.mockResolvedValueOnce(undefined);
+    await complete();
+    expect(completed).toHaveBeenCalledTimes(2);
+    expect(completed.mock.calls[1][0]).toBe(pending);
+    expect(sale().stage.kind).toBe('receipt');
+  });
+
+  it('V12 a payment in motion gets the save error, not "finish it", when the orders cannot be read', async () => {
+    const id = await draft({ ...cash(), method: 'external', status: 'pending' });
+    const { sale, resume, complete, completed } = mount();
+    expect(await resume(id)).toBeNull();
+    vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk'));
+    await complete();
+    expect(completed).not.toHaveBeenCalled();
+    expect(sale()).toMatchObject({ error: 'The sale could not be saved: disk', order: { id } });
+    await complete();
+    expect(sale().error).toBe(PAYMENT_IN_MOTION);
+    expect(seenFinished.has(id)).toBe(false);
+  });
+
+  it('V13 a resumed store order is completed without asking the orders', async () => {
+    const leg = cash(), id = await draft(leg, {}, true);
+    const { sale, resume, complete } = mount({ orders: null });
+    expect(await resume(id)).toBeNull();
+    await complete();
+    expect(sale().error).not.toBe(SALE_UNCHECKED);
+    expect(sale().stage.kind).toBe('receipt');
+  });
+
   it('V8 C6 a checked completion retries after one read when no order is stored', async () => {
     const { sale, complete, completed } = await failedSave({});
     const reads = vi.spyOn(db.pos_orders.storageInstance, 'query');
