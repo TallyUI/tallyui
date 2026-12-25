@@ -9,12 +9,13 @@ import { ensureRegister } from '../register/register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type CashMovement } from '../register/schemas';
 import { closeSession, openSession, RegisterSessionClosedError, RegisterSessionRequiredError, writeClosure } from '../register/session-store';
 import { useRegisterSession } from '../register/use-register-session';
-import { EARLIER_CASH_NO_SESSION, EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNPROVEN, type EarlierCash } from '../sale/earlier-cash';
+import { EARLIER_CASH_NO_SESSION, EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNPROVEN } from '../sale/earlier-cash';
 import { cashToReturnMinor } from '../tender/cash-to-return';
 import { createOrderBuilder } from './order-builder';
 import { discardedRecord, orderDraftSchema, PARKED_PAYMENT_IN_MOTION, stampDiscarded, writeOrderDraft, type ParkedCashAnswer } from './order-drafts';
 import {
-  PARKED_CASH_ANSWER_NEEDED, PARKED_CASH_CHANGED, PARKED_CASH_CLOSING, PARKED_CASH_NOT_RECORDED, PARKED_CASH_UNKNOWN_SESSION, type ParkedCashOptions,
+  PARKED_CASH_ANSWER_NEEDED, PARKED_CASH_CHANGED, PARKED_CASH_CLOSING, PARKED_CASH_NOT_RECORDED, PARKED_CASH_PARTLY,
+  PARKED_CASH_UNKNOWN_SESSION, PARKED_SALE_GONE, type ParkedCashOptions,
 } from './parked-cash';
 import type { Order, Payment } from './types';
 import { useParkedSales } from './use-parked-sales';
@@ -23,7 +24,7 @@ const registerId = 'register', storeKey = 'store', currency = 'EUR';
 const at = '2026-12-17T10:00:00.000Z';
 const given = { answer: 'given_back', amountMinor: 400 } as const;
 const kept = { answer: 'kept', amountMinor: 400 } as const;
-let db: RxDatabase, id: string, a: string, current: string, actions: EarlierCash;
+let db: RxDatabase, id: string, a: string, current: string, actions: ParkedCashOptions['earlierCash'];
 const open = async (register = registerId) => (await openSession(db.register_sessions, {
   registerId: register, storeKey, expectedFloatMinor: 10000, countedFloatMinor: 10000, openedBy: '7', businessDay: { year: 2026, month: 9, day: 16 },
 })).id;
@@ -76,7 +77,7 @@ async function earlier(legs = [cash()], price = 400) {
 }
 const draft = () => db.pos_drafts.findOne(id).exec();
 const data = async (): Promise<string> => (await draft()).data;
-const options = (earlierCash: EarlierCash = actions): ParkedCashOptions => ({ earlierCash, currency, orders: db.pos_orders });
+const options = (earlierCash = actions): ParkedCashOptions => ({ earlierCash, currency, orders: db.pos_orders });
 const approval = () => ({ sessionId: current, approvedBy: 'manager' });
 async function mount(initialProps: ParkedCashOptions | null = options()) {
   const hook = await act(async () => renderHook((cash: ParkedCashOptions | null) => useParkedSales(db.pos_drafts, cash ? { cash } : undefined), { initialProps }));
@@ -161,25 +162,25 @@ async function failedStamp() {
 }
 it('C1 retries a failed stamp without another payout or answer', async () => {
   const { ask, discard } = await failedStamp();
-  expect(await ask()).toBeNull();
+  expect(await ask()).toEqual({ amountMinor: 0, alreadyGivenBackMinor: 400 });
   await discard();
   await checkStamp(400, 0, 'voided');
   expect(await movements()).toHaveLength(1);
 });
 
-it('C2 refuses to keep cash after a failed stamp', async () => {
+it.each([kept, given])('C2 R16 refuses $answer after a failed stamp', async answer => {
   const { approve } = await failedStamp();
   const original = await data();
-  await expect(approve(kept)).rejects.toThrow(PARKED_CASH_CHANGED);
+  await expect(approve(answer)).rejects.toThrow(PARKED_CASH_CHANGED);
   expect(await data()).toBe(original);
   expect(await movements()).toHaveLength(1);
 });
 
-it('C3 recognizes a payout left by an interrupted cancel', async () => {
+it('C3 R15 recognizes a payout left by an interrupted cancel', async () => {
   const { payments: [leg] } = await earlier();
   await alreadyReturned(leg);
   const { ask, discard } = await mount();
-  expect(await ask()).toBeNull();
+  expect(await ask()).toEqual({ amountMinor: 0, alreadyGivenBackMinor: 400 });
   await discard();
   await checkStamp(400, 0, 'voided');
   expect(await movements()).toMatchObject([{ id: cashReturnId(leg.id, 0) }]);
@@ -246,15 +247,47 @@ it.each([['D2', given], ['D3', kept]] as const)('%s separates cash already retur
   }
 });
 
-it('D4 a still-open session stops the discard after the earlier payout', async () => {
+it('D4 R17 a still-open session stops the discard after the earlier payout', async () => {
   const first = cash(), c = await act(() => open('another'));
   await earlier([first, second(c)], 700);
   const { ask, approve } = await mount();
   const original = await data();
-  await act(async () => { await expect(approve({ ...given, amountMinor: 700 })).rejects.toThrow(EARLIER_CASH_STILL_OPEN); });
+  await act(async () => { await expect(approve({ ...given, amountMinor: 700 })).rejects.toThrow(PARKED_CASH_PARTLY); });
   expect(await data()).toBe(original);
   expect(await movements()).toMatchObject([{ id: cashReturnId(first.id, 0), amountMinor: 400 }]);
   expect(await ask()).toEqual({ amountMinor: 300, alreadyGivenBackMinor: 400 });
+  await expect(approve({ ...given, amountMinor: 300 })).rejects.toThrow(EARLIER_CASH_STILL_OPEN);
+  expect(await data()).toBe(original);
+  expect(await movements()).toHaveLength(1);
+});
+
+it('R18 retries just the second payout after it throws', async () => {
+  const first = cash(), last = second();
+  await earlier([first, last], 700);
+  const original = await data();
+  const record = vi.fn(actions.returnEarlierCash).mockImplementationOnce(actions.returnEarlierCash).mockRejectedValueOnce(new Error('disk'));
+  const { ask, approve, discard } = await mount(options({ ...actions, returnEarlierCash: record }));
+  await act(async () => { await expect(approve({ ...given, amountMinor: 700 })).rejects.toThrow(PARKED_CASH_PARTLY); });
+  expect(await data()).toBe(original);
+  expect(await movements()).toMatchObject([{ id: cashReturnId(first.id, 0), amountMinor: 400 }]);
+  expect(await ask()).toEqual({ amountMinor: 300, alreadyGivenBackMinor: 400 });
+  await discard({ ...given, amountMinor: 300 });
+  expect(record.mock.calls.map(([input]) => input.paymentId)).toEqual([first.id, last.id, last.id]);
+  expect((await movements()).map(m => m.id).sort()).toEqual([cashReturnId(first.id, 0), cashReturnId(last.id, 0)].sort());
+  await checkStamp(700, 0, 'voided', 'voided');
+});
+
+it('R19 a same-session return before a refusal does not count as a payout', async () => {
+  const other = await act(() => open('another'));
+  await park([cash(), second(other)], 700);
+  const original = await data();
+  const record = vi.fn(actions.returnEarlierCash);
+  const { approve } = await mount(options({ ...actions, returnEarlierCash: record }));
+  await expect(approve({ ...given, amountMinor: 700 })).rejects.toThrow(EARLIER_CASH_STILL_OPEN);
+  expect(record).toHaveNthResolvedWith(1, 'same_session');
+  expect(record).toHaveNthResolvedWith(2, 'still_open');
+  expect(await data()).toBe(original);
+  expect(await movements()).toEqual([]);
 });
 
 it.each([['E1', { amountMinor: 500 }], ['E3', { tenderedMinor: 500 }]] as const)('%s returns only net cash', async (_, amounts) => {
@@ -492,7 +525,30 @@ it('H5 never restores a draft removed during the return', async () => {
     await (await draft()).remove();
     return outcome;
   } }));
-  await act(async () => { await Promise.allSettled([hook.approve(given)]); });
+  await act(async () => { await expect(hook.approve(given)).rejects.toThrow(PARKED_SALE_GONE); });
   expect(await draft()).toBeNull();
   expect(await movements()).toHaveLength(1);
+});
+
+it('R13 a missing draft refuses a cash answer but resolves without one', async () => {
+  await park();
+  const { approve } = await mount();
+  await act(async () => { await (await draft()).remove(); });
+  await expect(approve(given)).rejects.toThrow(PARKED_SALE_GONE);
+  await expect(approve()).resolves.toBeUndefined();
+  expect(await draft()).toBeNull();
+  expect(await movements()).toEqual([]);
+});
+
+it('R14 preserves another caller’s discard written after the cash check', async () => {
+  await park();
+  const first = stampDiscarded(await data(), { ...approval(), approvedBy: 'first', at, cash: { givenBackMinor: 0, keptMinor: 400 } });
+  const hook = await mount(options({ ...actions, returnEarlierCash: async input => {
+    const outcome = await actions.returnEarlierCash(input);
+    await (await draft()).incrementalPatch({ data: first });
+    return outcome;
+  } }));
+  await hook.discard(given);
+  expect(await data()).toBe(first);
+  expect(await movements()).toEqual([]);
 });

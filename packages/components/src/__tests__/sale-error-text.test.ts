@@ -185,6 +185,18 @@ describe('entered payment sentences (#3249)', () => {
   });
 });
 
+it.each([
+  [pos.PARKED_SALE_GONE, 'pos_sale.parked_sale_gone', 'La vente en attente a été reprise ou supprimée.'],
+  [pos.PARKED_CASH_PARTLY, 'pos_sale.parked_cash_partly', 'Seule une partie du remboursement en espèces a été enregistrée.'],
+] as const)('R24 translates %s through %s in French', (refusal, key, french) => {
+  const resources = { fr: { [key]: french } };
+  const { result } = renderHook(() => useT(), {
+    wrapper: ({ children }) => createElement(I18nProvider, { locale: 'fr', resources, children }),
+  });
+  expect(catalogue[key]).toBe(refusal);
+  expect(saleErrorText(result.current, refusal)).toBe(french);
+});
+
 describe('the moved total of a resumed parked sale has a catalogue key (#3203)', () => {
   const moved = parkedTotalChanged('€23.80', '€21.90');
 

@@ -101,6 +101,32 @@ it('K5: shows prior returns only above zero and excludes them from the answer', 
   expect(screen.queryByTestId('parked-cash-already-a')).toBeNull();
 });
 
+it('R20: shows the full return and discards without an answer', async () => {
+  const { discardCash, onDiscard } = setup();
+  discardCash.mockResolvedValueOnce({ amountMinor: 0, alreadyGivenBackMinor: 400 });
+  await ask();
+  expect(get('cash-already-a').textContent).toBe("€4.00 of this sale's cash was already given back and is recorded.");
+  expect(screen.queryByText(/Was it given back to the customer/)).toBeNull();
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(disabled(confirm)).toBe(false);
+  click(confirm);
+  await screen.findByTestId('parked-discard-a');
+  expect(onDiscard.mock.calls).toEqual([['a']]);
+});
+
+it('R21: asks and answers only for the remaining cash', async () => {
+  const { discardCash, onDiscard } = setup();
+  discardCash.mockResolvedValueOnce({ amountMinor: 300, alreadyGivenBackMinor: 400 });
+  await ask();
+  expect(get('cash-already-a').textContent).toContain('€4.00');
+  expect(get('cash-a').getAttribute('aria-label')).toContain('€3.00');
+  unanswered();
+  click(back);
+  click(confirm);
+  await screen.findByTestId('parked-discard-a');
+  expect(onDiscard.mock.calls).toEqual([['a', { answer: 'given_back', amountMinor: 300 }]]);
+});
+
 it('K6: a failed lookup translates EARLIER_CASH_UNPROVEN and leaves the list', async () => {
   const { discardCash, onDiscard } = setup(true);
   discardCash.mockRejectedValue(new Error(EARLIER_CASH_UNPROVEN));
@@ -158,6 +184,19 @@ it('K9: an unchanged question keeps the answer for a retry', async () => {
   click(confirm);
   await screen.findByTestId('parked-discard-a');
   expect(onDiscard.mock.calls).toEqual([['a', given], ['a', given]]);
+});
+
+it('R22: shows the error alongside the full return found on rechecking', async () => {
+  const { discardCash, onDiscard } = setup();
+  onDiscard.mockRejectedValueOnce(new Error('Stamp failed'));
+  await ask();
+  click(back);
+  discardCash.mockResolvedValueOnce({ amountMinor: 0, alreadyGivenBackMinor: 400 });
+  click(confirm);
+  expect((await screen.findByTestId('parked-cash-already-a')).textContent).toContain('€4.00');
+  expect(get('sales-error').textContent).toBe('Stamp failed');
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(disabled(confirm)).toBe(false);
 });
 
 it.each([[500, 0, '€5.00'], [400, 300, '€4.00']] as const)(
@@ -267,4 +306,21 @@ it('K15: a discard that fails while closed reports the error on reopening', asyn
   await act(async () => fail(new Error('Failed while closed')));
   show(true);
   expect(get('sales-error').textContent).toBe('Failed while closed');
+});
+
+it('R23: reopening during a discard keeps the confirmation and pick after failure', async () => {
+  const { onDiscard, show } = setup();
+  let fail!: (e: Error) => void;
+  onDiscard.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+  await ask();
+  click(kept);
+  click(confirm);
+  click('sales-dismiss');
+  expect(screen.queryByTestId('parked-sales')).toBeNull();
+  show(true);
+  expect(disabled(confirm)).toBe(true);
+  await act(async () => fail(new Error('Try later')));
+  expect(get('sales-error').textContent).toBe('Try later');
+  expect(get(kept).getAttribute('aria-checked')).toBe('true');
+  expect(disabled(confirm)).toBe(false);
 });
