@@ -13,7 +13,7 @@ import { reopenRefusedOrder } from '../pos-order/reopen';
 import { registerSessionCreator } from '../register/schemas';
 import { createTaxContext, TaxProvider } from '../tax';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
-import { COUPON_CARRIED, COUPON_CARRY_STALE, PARKED_SALE_SETTINGS_CHANGED, useSale } from './use-sale';
+import { COUPON_CARRIED, COUPON_CARRY_STALE, PARKED_SALE_SETTINGS_CHANGED_DISCARD, useSale } from './use-sale';
 
 const currency = 'EUR', code = 'refused-save';
 const taxProps = { pricesIncludeTax: true, ratesPpm: { default: 190000 } };
@@ -193,11 +193,11 @@ describe('useSale carried coupons', () => {
   }
 
   it('P1: a part-paid carried sale resumed under a changed price setting is refused at resume', async () => {
-    await expectRefused(await resume(feeDraft(500), {}, PARKED_SALE_SETTINGS_CHANGED));
+    await expectRefused(await resume(feeDraft(500), {}, PARKED_SALE_SETTINGS_CHANGED_DISCARD));
   });
 
   it('P2: a paid carried sale resumed under a changed price setting is refused and stores no payment', async () => {
-    const till = await resume(feeDraft(2261), {}, PARKED_SALE_SETTINGS_CHANGED);
+    const till = await resume(feeDraft(2261), {}, PARKED_SALE_SETTINGS_CHANGED_DISCARD);
     await expectRefused(till);
     expect(till.onSaleCompleted).not.toHaveBeenCalled();
     expect(await db.pos_orders.find().exec()).toHaveLength(0);
@@ -227,14 +227,14 @@ describe('useSale carried coupons', () => {
     await act(async () => { expect(await result.current.park()).toBeNull(); });
     const { data } = (await db.pos_drafts.findOne(saved.id).exec())!.toJSON();
     expect(figures(JSON.parse(data))).toEqual(figures(saved));
-    await act(async () => { expect(await result.current.resume(saved.id)).toBe(PARKED_SALE_SETTINGS_CHANGED); });
+    await act(async () => { expect(await result.current.resume(saved.id)).toBe(PARKED_SALE_SETTINGS_CHANGED_DISCARD); });
     await expectRefused(till, data);
   }
 
   it.each([['M1', 2261], ['M2', 500]] as const)('%s: a paid sale of %i without a class is refused at resume once prices include tax', async (_name, paidMinor) => {
     const saved = feeDraft(paidMinor, { taxRates: [{ ratePpm: 190000 }] });
     expect(saved.lineItems[0].taxClass).toBeUndefined();
-    await expectRefused(await resume(saved, {}, PARKED_SALE_SETTINGS_CHANGED));
+    await expectRefused(await resume(saved, {}, PARKED_SALE_SETTINGS_CHANGED_DISCARD));
   });
 
   it.each([['M6', 2261], ['M7', 500]] as const)('%s: a paid class sale of %i parked twice is refused at resume once prices include tax', async (_name, paidMinor) => {
@@ -278,7 +278,7 @@ describe('useSale carried coupons', () => {
   it('N9: a reopened exempt sale whose exemption is no longer offered is refused at resume and shows no notice', async () => {
     const store = priceSetting();
     // #3203: taxed again it would owe 22.61 where 19.00 was paid, so it is refused now and shows no notice.
-    await expectRefused(await resume(await reopenedExempt(store.net), store.options, PARKED_SALE_SETTINGS_CHANGED));
+    await expectRefused(await resume(await reopenedExempt(store.net), store.options, PARKED_SALE_SETTINGS_CHANGED_DISCARD));
   });
 
   it('retax keeps carried coupons and marks them stale even when the new context has the same rates', async () => {

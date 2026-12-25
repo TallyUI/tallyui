@@ -13,7 +13,7 @@ import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
-import { demoteLiveDraft, discardedRecord, draftKeeps, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -114,9 +114,15 @@ export const SALE_PARTLY_PAID = 'This sale is partly paid. Take the rest of the 
 /** newSale refuses with this while an unlocked payment leg is pending or authorized. */
 export const SALE_CARD_IN_PROGRESS = 'A card payment is still in progress. Finish or cancel it before starting a new sale.';
 export const SALE_IN_TENDER = 'Finish or cancel the payment before switching sales';
-export { PARKED_SALE_SETTINGS_CHANGED, PARKED_PENDING_SETTINGS_CHANGED };
-/** Every change of a sale opened settle only (`settleOnly`) is refused with this: only its payments can be checked, cancelled or voided. */
+export { PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PARKED_PENDING_SETTINGS_CHANGED };
+/** While a payment is in motion on a settle-only sale, it can be checked, cancelled or voided. */
 export const SALE_SETTLE_ONLY = "The store's settings changed since this sale was parked, so it can't be completed here. Check or cancel the payment in progress, then park the sale.";
+/** The same refusal once no payment is in motion any more: parking is all that is left. */
+export const SALE_SETTLE_ONLY_PARK = "The store's settings changed since this sale was parked, so it can't be completed here. Park the sale.";
+/** What every refused change of a settle-only sale says. */
+export function settleOnlySentence(order: Pick<Order, 'payments'>): string {
+  return order.payments.some(isInMotion) ? SALE_SETTLE_ONLY : SALE_SETTLE_ONLY_PARK;
+}
 /** #3203: `resume` says this of a sale that holds only the store's payments and opens at another total; both amounts as the screen writes them. */
 export function parkedTotalChanged(from: string, to: string): string {
   return `The total of this sale was ${from} when it was parked. It is now ${to}.`;
@@ -580,7 +586,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   function enteredSentence() { return enteredNow.current ? enteredNotCompleted(enteredAmount(enteredNow.current)) : null; }
   function settleOnlyRefusal(sentence: string | null = null): string | null {
-    const reason = settleOnlyNow.current ? sentence ?? SALE_SETTLE_ONLY : enteredSentence();
+    const reason = settleOnlyNow.current ? sentence ?? settleOnlySentence(builderNow.current.getSnapshot()) : enteredSentence();
     if (!reason) return null;
     const refusal = busy() || moving.current > 0 ? SALE_SAVING : reason;
     setError(refusal);
@@ -590,7 +596,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function busy() { return !!(inFlight.current || pending.current); }
   /** Line and total changes' guard: SALE_SAVING while saving or moving, SALE_FINISHED on the receipt, SALE_HAS_PAYMENT while an unlocked leg is captured or in motion; sets it as the error. */
   function editRefusal(): string | null {
-    const refusal = busy() || moving.current > 0 ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : settleOnlyNow.current ? SALE_SETTLE_ONLY : enteredSentence() ?? (liveLeg() ? SALE_HAS_PAYMENT : null);
+    const refusal = busy() || moving.current > 0 ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : settleOnlyNow.current ? settleOnlySentence(builderNow.current.getSnapshot()) : enteredSentence() ?? (liveLeg() ? SALE_HAS_PAYMENT : null);
     if (refusal) setError(refusal);
     return refusal;
   }
@@ -1286,7 +1292,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (successors.length) seenFinished.add(sale.id);
       const sentence = failed ?? (successors.length
         ? enteredNow.current && unmatchedEntry(sale, enteredNow.current, successors) ? enteredSentence() : giveBackSentence(sale, successors)
-        : settleOnlyNow.current ? SALE_SETTLE_ONLY : enteredSentence() ?? (paymentInMotion(sale) ? PAYMENT_IN_MOTION : null));
+        : settleOnlyNow.current ? settleOnlySentence(sale) : enteredSentence() ?? (paymentInMotion(sale) ? PAYMENT_IN_MOTION : null));
       if (sentence) return setError(sentence);
       if (!successors.length) return setError((current) => current === PAYMENT_IN_MOTION ? null : current);
       if (isRegisterClosing(opts.registerId)) return setError(REGISTER_CLOSING);
@@ -2765,7 +2771,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         let refuse: (() => string) | undefined;
         const refusal = (message: string, facts: Record<string, unknown>) => () => {
           saleLogger.error(message, { draftId, ...facts });
-          return inMotion ? PARKED_PENDING_SETTINGS_CHANGED : PARKED_SALE_SETTINGS_CHANGED;
+          return inMotion ? PARKED_PENDING_SETTINGS_CHANGED : draftNeedsDiscardApproval(data) ? PARKED_SALE_SETTINGS_CHANGED : PARKED_SALE_SETTINGS_CHANGED_DISCARD;
         };
         // Nobody can discard a payment in motion, so its sale opens at its own figures to settle it.
         const ownFigures = () => inMotion ? restoreSettleOnly(saved, settings.currency, restoredTax.taxContext) : null;

@@ -168,6 +168,13 @@ export function RegisterPanel({
       await actions.startCounting();
       onOpenChange(false);
     });
+  const closeButton = (
+    <DialogClose asChild>
+      <IconButton variant="ghost" size="sm" className={side ? 'absolute right-1 top-1 h-11 w-11' : 'absolute right-1 top-3 h-11 w-11'} testID="register-panel-dismiss" accessibilityLabel={t('register_panel.close_panel')}>
+        <XIcon size={side ? 16 : 18} />
+      </IconButton>
+    </DialogClose>
+  );
   // The side sheet is full height, so it needs no cap; its header and footer stay put, and only the body scrolls.
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -184,18 +191,17 @@ export function RegisterPanel({
       >
         {/* The heading stays visible; a phone-height viewport must never push it under the page
             header (the Front desk review, 2026-09-28) — only the body below it scrolls. */}
-        <View className={side ? 'relative flex-row items-center gap-2 py-4 pl-4 pr-14' : 'flex-row items-center justify-between gap-2'}>
-          {side ? (
+        {side ? (
+          <View className="relative flex-row items-center gap-2 py-4 pl-4 pr-14">
             <RegisterSideHeader session={session} registerName={registerName} storeName={storeName} now={now} openedBy={openedBy} />
-          ) : (
-            <DialogTitle testID="register-panel-amount">{registerName ?? t('register_panel.register')}</DialogTitle>
-          )}
-          <DialogClose asChild>
-            <IconButton variant="ghost" size="sm" className={side ? 'absolute right-1 top-1 h-11 w-11' : undefined} testID="register-panel-dismiss" accessibilityLabel={t('register_panel.close_panel')}>
-              <XIcon size={16} />
-            </IconButton>
-          </DialogClose>
-        </View>
+            {closeButton}
+          </View>
+        ) : (
+          <>
+            <DialogTitle testID="register-panel-amount" className="pr-6">{registerName ?? t('register_panel.register')}</DialogTitle>
+            {closeButton}
+          </>
+        )}
         {/* v2 register.jpg shows the count only in the session line when it is visible. */}
         {!step && !(side && !blind && terms) && (
           <Text testID="register-panel-sales-count" className={side ? 'px-4' : undefined}>{t('register_panel.sales_this_session', { count: salesCount })}</Text>

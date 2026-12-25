@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions } from 'react-native';
 import { useT } from '../i18n';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
@@ -19,14 +19,12 @@ export function RefundModal({ open, onOpenChange, ...formProps }: RefundModalPro
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent testID="refund-modal" className="max-w-2xl flex-col overflow-hidden" style={{ maxHeight }}>
-        <View className="flex-row items-center justify-between gap-2">
-          <DialogTitle>{t('refund_modal.title', { reference: formProps.orderReference })}</DialogTitle>
-          <DialogClose asChild>
-            <IconButton variant="ghost" size="sm" testID="refund-modal-dismiss" accessibilityLabel={t('refund_modal.close_panel')}>
-              <XIcon size={16} />
-            </IconButton>
-          </DialogClose>
-        </View>
+        <DialogTitle className="pr-6">{t('refund_modal.title', { reference: formProps.orderReference })}</DialogTitle>
+        <DialogClose asChild>
+          <IconButton variant="ghost" size="sm" className="absolute right-1 top-3 h-11 w-11" testID="refund-modal-dismiss" accessibilityLabel={t('refund_modal.close_panel')}>
+            <XIcon size={18} />
+          </IconButton>
+        </DialogClose>
         <RefundForm {...formProps} layout="dialog" onCancel={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>

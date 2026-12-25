@@ -14,7 +14,7 @@ import { taxProviderProps } from '../store-settings';
 import { saleTaxContexts, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import { COUPONS_NEED_CONNECTION } from './discount-codes';
-import { PARKED_SALE_SETTINGS_CHANGED, PAYMENT_IN_MOTION, SALE_FINISHED, SALE_SAVING, TAX_EXEMPT_CONVERTED_LINE, TAX_EXEMPT_COUPONS, TAX_EXEMPT_LOCKED, TAX_EXEMPT_PAYMENT_TAKEN, TAX_EXEMPT_REMOVED, TAX_EXEMPT_UNAVAILABLE, useSale } from './use-sale';
+import { PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, SALE_FINISHED, SALE_SAVING, TAX_EXEMPT_CONVERTED_LINE, TAX_EXEMPT_COUPONS, TAX_EXEMPT_LOCKED, TAX_EXEMPT_PAYMENT_TAKEN, TAX_EXEMPT_REMOVED, TAX_EXEMPT_UNAVAILABLE, useSale } from './use-sale';
 import { createDiscountCodes } from './woocommerce/discount-codes';
 import { TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_NOT_SENDABLE, TAX_EXEMPT_REASON_REMOVED, TAX_EXEMPT_REASON_REQUIRED, TAX_EXEMPT_REASON_UNAVAILABLE } from './use-sale';
 
@@ -168,7 +168,7 @@ it.each([['S10', true], ['S11', false]] as const)('%s resumes a partly paid exem
   const parked = result.current.order;
   await act(async () => { expect(await result.current.park()).toBeNull(); });
   if (!available) rerender({ ...options, capabilities: { orderCreate: 12 } });
-  await act(async () => { expect(await result.current.resume(parked.id)).toBe(available ? null : PARKED_SALE_SETTINGS_CHANGED); });
+  await act(async () => { expect(await result.current.resume(parked.id)).toBe(available ? null : PARKED_SALE_SETTINGS_CHANGED_DISCARD); });
   if (!available) return expect(result.current.order).toMatchObject({ lineItems: [], payments: [] }); // #3203: it would be taxed, so it stays parked.
   expect(result.current.order.payments).toEqual(parked.payments);
   expect(result.current.taxExempt).toBe(true);

@@ -12,10 +12,10 @@ import { registerFactsLogger } from '../register/facts';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { PARKED_SALE_SETTINGS_CHANGED, SALE_SETTLE_ONLY, saleLogger, useSale } from './use-sale';
+import { PARKED_SALE_SETTINGS_CHANGED_DISCARD, SALE_SETTLE_ONLY, saleLogger, useSale } from './use-sale';
 
 const TEXT = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. "
-  + 'It can be resumed once the settings are as they were when it was parked, or a manager can discard it.';
+  + 'It can be resumed once the settings are as they were when it was parked, or it can be discarded.';
 const VAT = 190000;
 const settingsOf = (pricesIncludeTax: boolean, ratePpm = VAT): StoreSettings => ({ currency: 'EUR', pricesIncludeTax, taxRatesPpm: { default: ratePpm } });
 const NET = false, GROSS = true;
@@ -78,7 +78,7 @@ describe('useSale resume of a paid coupon sale after the store changed its price
   }
   /** The refusal, whole: nothing on the sale, the stored draft as it was, and one error in the log with no more than the id and the message. */
   async function expectRefused(result: Sale, id: string, before: unknown, answer: unknown) {
-    expect(answer).toBe(PARKED_SALE_SETTINGS_CHANGED);
+    expect(answer).toBe(PARKED_SALE_SETTINGS_CHANGED_DISCARD);
     expect(answer).toBe(TEXT);
     expectEmptyCart(result, id);
     expect(before).toBeDefined();

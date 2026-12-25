@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { buildReceiptData, capturedMinor, displayLineOriginalMinor, displayLineTotalMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, SALE_SETTLE_ONLY, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
+import { buildReceiptData, capturedMinor, displayLineOriginalMinor, displayLineTotalMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK, settleOnlySentence, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
 import type { useSale } from '@tallyui/pos';
 import type { SaleRemoval } from '@tallyui/pos';
 import { ORDER_CUSTOM_LINE_SKU_MAX, ORDER_LINE_SKU_MAX, useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
@@ -131,7 +131,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   /** In the tender stage the pane says it. */
   const finishedElsewhere = sale.finishedElsewhere && sale.stage.kind === 'cart' ? sale.finishedElsewhere : null;
   /** Said for as long as the sale is settle only, so a cleared error never hides why nothing can change. */
-  const settleOnly = sale.settleOnly === true && !sale.finishedElsewhere && sale.stage.kind === 'cart' ? SALE_SETTLE_ONLY : null;
+  const settleOnly = sale.settleOnly === true && !sale.finishedElsewhere && sale.stage.kind === 'cart' ? settleOnlySentence(order) : null;
   const error = sale.enteredPayment ? sale.error?.split(sale.enteredPayment.sentence).map(part => part.trim()).filter(Boolean).join(' ') : sale.error;
   const [noteOpen, setNoteOpen] = useState(false);
   const [taxExemptRefused, setTaxExemptRefused] = useState(false);
@@ -407,7 +407,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       {finishedElsewhere ? <Text accessibilityRole="alert" testID="cart-finished-elsewhere" className="text-destructive">{saleErrorText(t, finishedElsewhere)}</Text> : null}
       {settleOnly ? <Text accessibilityRole="alert" testID="cart-settle-only" className="text-destructive">{saleErrorText(t, settleOnly)}</Text> : null}
       <EnteredPaymentAlert sale={sale} />
-      {error && error !== finishedElsewhere && error !== settleOnly ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
+      {error && error !== finishedElsewhere && !(sale.settleOnly && [SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK].includes(error)) ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
       {reasonAlert && sale.taxExemptReasonMissing ? <>
         <Text accessibilityRole="alert" testID="cart-tax-exempt-reason-alert" className="text-destructive">
           {noteSheet ? t('pos_cart.exempt_reason_in_details') : t('pos_cart.exempt_reason_needed')}
