@@ -16,6 +16,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessibilityInfo } from 'react-native';
+import { I18nProvider } from '../i18n';
 import { ClosureSheet } from '../register/closure-sheet';
 import { ownClassName } from './fiber';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
@@ -1092,5 +1093,103 @@ describe('noted late refunds', () => {
     await show({ late_refunds: [{ refund_id: 'l', amount_minor: 300, by_method: { cash: 300 } }], noted_late_refunds: [paid] });
     expect(screen.getByTestId('closure-late-refund-note')).toBeTruthy();
     expect(note()).toBeTruthy();
+  });
+});
+
+describe('card payments from earlier sessions', () => {
+  const confirmed = { order_id: 'o', payment_id: 'p', state: 'captured', session_id: 's', method: 'card',
+    closure_number: 12, closed_at: '2026-12-21T12:00:00Z', amount_minor: 800, sale_count: 1 };
+  const failed = { ...confirmed, order_id: 'f', payment_id: 'q', state: 'failed', amount_minor: -500, sale_count: -1 };
+  const unknown = [{ ...failed, payment_id: 'u', amount_minor: 700 }];
+  const vat = { rate_ppm: 200000, code: 'VAT', net_minor: 667, tax_minor: 133 };
+  const late = { lines: [confirmed, failed], in_minor: 800, out_minor: 500, net_minor: 300, sale_count: 0,
+    tax_rates: [vat, { rate_ppm: 0, net_minor: -500, tax_minor: 0 }] };
+  const heading = 'Card payments decided after their session closed';
+  const note = "These payments belong to earlier sessions. They are not in this report's sales, takings or tax.";
+  const cards = { count: 1, amount_minor: 800, carried: [confirmed] };
+  const totals = 'Added€8.00Taken off-€5.00Net change€3.00Sales0Tax 20% on €6.67€1.33Tax 0% on -€5.00€0.00';
+
+  async function show(breakdowns: Closure['breakdowns'], presentation: 'dialog' | 'side' = 'dialog', blind = false) {
+    const closure = await closeWithCount(10000);
+    await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, ...breakdowns } });
+    render(<I18nProvider locale="en-GB">
+      <RegisterHarness db={db} overrides={{ blind }}>
+        {register => <ClosureSheet register={register} currency="EUR" presentation={presentation} onDone={vi.fn()} />}
+      </RegisterHarness>
+    </I18nProvider>);
+    await screen.findByTestId('closure-sheet');
+  }
+
+  it.each(['dialog', 'side'] as const)('S1 shows the signed changes and separate totals in %s', async presentation => {
+    await show({ late_card_payments: late }, presentation);
+    const block = within(screen.getByTestId('closure-late-card-payments'));
+    expect(block.getByText(heading)).toBeTruthy();
+    expect(block.getByTestId('closure-late-card-note').textContent).toBe(note);
+    expect(block.getByTestId('closure-late-card-p').textContent)
+      .toBe('Confirmed · session #12, 21 Dec · €8.00Adds this sale to the number of sales and the tax.');
+    expect(block.getByTestId('closure-late-card-q').textContent)
+      .toBe('Not taken · session #12, 21 Dec · -€5.00Takes this sale off the number of sales and the tax.');
+    expect(block.getByTestId('closure-late-card-totals').textContent).toBe(totals);
+  });
+
+  it('S2 blind shows just the heading and note, hiding carried and decided payments', async () => {
+    await show({ late_card_payments: { ...late, unknown }, cards_to_check: cards }, 'side', true);
+    expect(screen.getByTestId('closure-late-card-payments').textContent).toBe(heading + note);
+    expect(screen.getByTestId('closure-late-card-note').textContent).toBe(note);
+    for (const id of ['late-card-p', 'late-card-q', 'late-card-totals', 'late-card-unknown-u', 'cards-to-check', 'cards-to-check-carried-p']) {
+      expect(screen.queryByTestId(`closure-${id}`)).toBeNull();
+    }
+    expect(screen.getByTestId('closure-sheet').textContent).not.toContain('€');
+  });
+
+  it.each([true, false])('S3 puts unsigned unknown payments after any totals (has lines: %s)', async hasLines => {
+    await show({ late_card_payments: { ...late, lines: hasLines ? late.lines : [], unknown } });
+    const row = screen.getByTestId('closure-late-card-unknown-u');
+    expect(row.textContent).toBe("Not taken · session #12, 21 Dec · €7.00Session #12 was closed by an earlier version, so this till can't tell whether its report counted this payment.");
+    if (hasLines) {
+      const summary = screen.getByTestId('closure-late-card-totals');
+      expect(summary.textContent).toBe(totals);
+      expect(summary.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } else expect(screen.queryByTestId('closure-late-card-totals')).toBeNull();
+  });
+
+  it.each([1, -1])('S4 says what a sale-only change of %i does even at zero', async sale_count => {
+    const line = sale_count === 1 ? confirmed : failed;
+    await show({ late_card_payments: { lines: [{ ...line, amount_minor: 0 }], sale_count, in_minor: 0, out_minor: 0 } });
+    expect(screen.getByTestId(`closure-late-card-${line.payment_id}`).textContent).toBe(sale_count === 1
+      ? 'Confirmed · session #12, 21 Dec · €0.00Adds this sale to the number of sales and the tax.'
+      : 'Not taken · session #12, 21 Dec · €0.00Takes this sale off the number of sales and the tax.');
+    expect(screen.getByTestId('closure-late-card-totals').textContent).toBe(sale_count === 1 ? 'Sales+1' : 'Sales-1');
+  });
+
+  it.each([true, false])('S5 adds tax codes only for a repeated percentage (repeated: %s)', async repeated => {
+    await show({ late_card_payments: { lines: [confirmed], tax_rates: repeated ? [vat, { ...vat, code: 'GST' }] : [vat] } });
+    expect(screen.getByTestId('closure-late-card-totals').textContent).toBe(repeated
+      ? 'Tax 20% (VAT) on €6.67€1.33Tax 20% (GST) on €6.67€1.33' : 'Tax 20% on €6.67€1.33');
+  });
+
+  it('S6 leaves the ordinary closure body alone without late payments', async () => {
+    await show({});
+    expect(screen.queryByTestId('closure-late-card-payments')).toBeNull();
+    expect(screen.getByTestId('closure-body').textContent).toBe('Closure #1Variance · Exact€0.00Counted€100.00Expected€100.00');
+  });
+
+  it('S7 lists carried rows under the summary with the available origin information', async () => {
+    const older = { order_id: 'old', payment_id: 'c', session_id: 'old', amount_minor: 100 };
+    await show({ cards_to_check: { count: 3, amount_minor: 1000, carried: [confirmed, { ...older, payment_id: 'b', closure_number: 11 }, older] } });
+    const summary = screen.getByTestId('closure-cards-to-check');
+    expect(summary.textContent).toBe('Card payments to check · 3€10.00');
+    expect(summary.nextElementSibling).toBe(screen.getByTestId('closure-cards-to-check-carried-p'));
+    expect(screen.getByTestId('closure-cards-to-check-carried-p').textContent).toBe('Of these, session #12, 21 Dec€8.00');
+    expect(screen.getByTestId('closure-cards-to-check-carried-b').textContent).toBe('Of these, session #11€1.00');
+    expect(screen.getByTestId('closure-cards-to-check-carried-c').textContent).toBe('Of these, from an earlier session€1.00');
+  });
+
+  it('S8 omits the comma and date for an unreadable closed_at', async () => {
+    const row = { ...failed, closed_at: 'bad-date', hold_released: false, sale_count: null };
+    await show({ late_card_payments: { lines: [row] }, cards_to_check: { ...cards, carried: [{ ...confirmed, closed_at: 'bad-date' }] } });
+    expect(screen.getByTestId('closure-late-card-q').textContent).toBe('Not taken, hold still open · session #12 · -€5.00');
+    expect(screen.getByTestId('closure-cards-to-check-carried-p').textContent).toBe('Of these, session #12€8.00');
+    expect(screen.getByTestId('closure-sheet').textContent).not.toContain('Invalid Date');
   });
 });

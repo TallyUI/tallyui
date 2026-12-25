@@ -126,7 +126,7 @@ it.each([null, { count: 0, amount_minor: 300 }, { count: -1, amount_minor: 300 }
 
 it('reads the frozen count and amount of card payments to check', () => {
   expect(closureFigures(withBreakdowns({ cards_to_check: { count: 2, amount_minor: 1200 } })).cardsToCheck)
-    .toEqual({ count: 2, amountMinor: 1200 });
+    .toEqual({ count: 2, amountMinor: 1200, carried: [] });
 });
 
 it.each([{}, { cards_to_check: null }, { cards_to_check: { count: '2', amount_minor: 1200 } },
@@ -170,4 +170,61 @@ it('keeps the original drawer count and held cash alongside the opening float', 
   const opening_float = { counted_minor: 10000, drawer_count_minor: 10600, held_minor: 600 };
   expect(closureFigures(withBreakdowns({ opening_float })).openingFloat)
     .toStrictEqual({ countedMinor: 10000, drawerCountMinor: 10600, heldMinor: 600 });
+});
+
+const card = { order_id: 'o', payment_id: 'p', state: 'captured', session_id: 's', method: 'card',
+  closure_number: 12, closed_at: '2026-12-21T12:00:00Z', amount_minor: 800 };
+const failed = { ...card, order_id: 'f', payment_id: 'q', state: 'failed', amount_minor: -500 };
+const readLate = (late_card_payments: unknown) => closureFigures(withBreakdowns({ late_card_payments })).lateCardPayments;
+
+it('D1 reads both signs, sale counts and the stored late card totals by rate', () => {
+  expect(readLate({ lines: [{ ...card, sale_count: 1 }, { ...failed, sale_count: -1 }],
+    in_minor: 800, out_minor: 500, net_minor: 300, sale_count: 0,
+    tax_rates: [{ rate_ppm: 200000, code: 'VAT', net_minor: 667, tax_minor: 133 }, { rate_ppm: 0, net_minor: -500, tax_minor: 0 }],
+  })).toStrictEqual({
+    lines: [
+      { orderId: 'o', paymentId: 'p', state: 'captured', holdOpen: false, closureNumber: 12, closedAt: card.closed_at, amountMinor: 800, saleCount: 1 },
+      { orderId: 'f', paymentId: 'q', state: 'failed', holdOpen: false, closureNumber: 12, closedAt: card.closed_at, amountMinor: -500, saleCount: -1 },
+    ], unknown: [], inMinor: 800, outMinor: 500, netMinor: 300, saleCount: 0,
+    taxRates: [{ ratePpm: 200000, code: 'VAT', netMinor: 667, taxMinor: 133 }, { ratePpm: 0, netMinor: -500, taxMinor: 0 }],
+  });
+});
+
+it('D2 only an explicitly unreleased failed payment has an open hold', () => {
+  const lines = [{ ...failed, hold_released: false }, { ...failed, hold_released: true }, failed, { ...card, hold_released: false }];
+  expect(readLate({ lines })?.lines.map(line => line.holdOpen)).toEqual([true, false, false, false]);
+});
+
+it('D3 unknown alone keeps the unsigned amount outside the totals', () => {
+  expect(readLate({ lines: [], unknown: [{ ...failed, amount_minor: 500 }] })).toStrictEqual({
+    lines: [], taxRates: [], unknown: [{ orderId: 'f', paymentId: 'q', state: 'failed', holdOpen: false,
+      closureNumber: 12, closedAt: card.closed_at, amountMinor: 500 }],
+  });
+});
+
+it.each([undefined, null, [], { lines: [] }, { lines: [null], unknown: [{}] }])('D4 omits empty late cards %j', value => {
+  expect(closureFigures(withBreakdowns({ late_card_payments: value }))).not.toHaveProperty('lateCardPayments');
+});
+
+it('D5 drops bad rows and omits malformed totals independently', () => {
+  const lines = [{ ...card, amount_minor: '5' }, { ...card, order_id: '' }, { ...card, payment_id: 1 },
+    { ...card, state: 'uncertain' }, { ...card, closure_number: 1.2 }, { ...card, closed_at: 4, sale_count: '1' }];
+  const rates = [{ rate_ppm: '0', net_minor: 5, tax_minor: 0 }, { rate_ppm: 0, net_minor: 5, tax_minor: null }];
+  expect(readLate({ lines, unknown: [null], in_minor: '5', out_minor: NaN, net_minor: 1.2, sale_count: null, tax_rates: rates }))
+    .toStrictEqual({ lines: [{ orderId: 'o', paymentId: 'p', state: 'captured', holdOpen: false, closureNumber: 12, amountMinor: 800 }],
+      unknown: [], taxRates: [] });
+});
+
+it('D6 keeps a zero change with a sale count', () => {
+  expect(readLate({ lines: [{ ...card, amount_minor: 0, sale_count: 1 }] })?.lines).toMatchObject([{ amountMinor: 0, saleCount: 1 }]);
+});
+
+it('D9 reads carried origins when known and skips malformed entries', () => {
+  const summary = (carried: unknown) => closureFigures(withBreakdowns({ cards_to_check: { count: 2, amount_minor: 1200, carried } })).cardsToCheck;
+  const older = { order_id: 'a', payment_id: 'b', session_id: 'earlier', amount_minor: 400 };
+  expect(summary([card, older, { ...card, session_id: null }, { ...card, amount_minor: '7' }])?.carried).toStrictEqual([
+    { orderId: 'o', paymentId: 'p', sessionId: 's', closureNumber: 12, closedAt: card.closed_at, amountMinor: 800 },
+    { orderId: 'a', paymentId: 'b', sessionId: 'earlier', amountMinor: 400 },
+  ]);
+  expect(summary({})?.carried).toEqual([]);
 });

@@ -20,6 +20,12 @@ const TABLE = {
   'orders.warning_figure_till_store': '{label}: till {till}, store {store}.',
   'orders.warning_line_figures_single': 'The online store worked out different figures for one line of this sale.',
   'orders.warning_line_figures_several': 'The online store worked out different figures for {n} lines of this sale.',
+  'orders.capture_decided_confirmed_amount': 'Card payment of {amount} confirmed by the store',
+  'orders.capture_decided_confirmed': 'A card payment was confirmed by the store',
+  'orders.capture_decided_released_amount': 'Card payment of {amount} was not taken',
+  'orders.capture_decided_released': 'A card payment was not taken',
+  'orders.capture_decided_hold_amount': 'Card payment of {amount} was not taken, hold still open',
+  'orders.capture_decided_hold': 'A card payment was not taken, hold still open',
   'orders.capture_uncertain_amount': 'The {amount} card payment may or may not have gone through. Check it with the card payment provider before taking payment again; the store has not recorded this sale as paid.',
   'orders.capture_uncertain': 'A card payment may or may not have gone through. Check it with the card payment provider before taking payment again; the store has not recorded this sale as paid.',
   'orders.capture_failed_released_amount': 'The {amount} card payment did not go through. The customer was not charged. This sale is not paid.',
@@ -56,6 +62,12 @@ const fr = { fr: {
   'orders.warning_figure_till_store': '{label} : {store} en boutique, {till} en caisse.',
   'orders.warning_line_figures_single': 'La boutique a calculé des montants différents pour une ligne de cette vente.',
   'orders.warning_line_figures_several': 'La boutique a calculé des montants différents pour {n} lignes de cette vente.',
+  'orders.capture_decided_confirmed_amount': 'Paiement par carte de {amount} confirmé par la boutique',
+  'orders.capture_decided_confirmed': 'Un paiement par carte a été confirmé par la boutique',
+  'orders.capture_decided_released_amount': 'Le paiement par carte de {amount} n’a pas été encaissé',
+  'orders.capture_decided_released': 'Un paiement par carte n’a pas été encaissé',
+  'orders.capture_decided_hold_amount': 'Le paiement par carte de {amount} n’a pas été encaissé, le montant reste bloqué',
+  'orders.capture_decided_hold': 'Un paiement par carte n’a pas été encaissé, le montant reste bloqué',
   'orders.capture_uncertain_amount': 'Le paiement par carte de {amount} n’est pas confirmé. Vérifiez auprès du prestataire avant de réessayer ; la vente n’est pas marquée comme payée.',
   'orders.capture_uncertain': 'Un paiement par carte n’est pas confirmé. Vérifiez auprès du prestataire avant de réessayer ; la vente n’est pas marquée comme payée.',
   'orders.capture_failed_released_amount': 'Le paiement par carte de {amount} a échoué. Le client n’a pas été débité. La vente reste impayée.',
@@ -90,6 +102,19 @@ describe.each(LOCALES)('$name', ({ wrap, copy }) => {
   const figure = (label: string, till: number, store: number) => phrase('orders.warning_figure_till_store', { label, till: money(till), store: money(store) });
   const stockText = phrase('orders.warning_sold_without_stock', { quantity: '1', name: 'Blue shirt' });
   const totalText = phrase('orders.warning_total_mismatch', { store: money(1000), pos: money(1200) });
+
+  it.each([
+    [{ state: 'captured' }, 'orders.capture_decided_confirmed_amount', 'orders.capture_decided_confirmed'],
+    [{ state: 'failed', holdReleased: true }, 'orders.capture_decided_released_amount', 'orders.capture_decided_released'],
+    [{ state: 'failed', holdReleased: false }, 'orders.capture_decided_hold_amount', 'orders.capture_decided_hold'],
+  ] as const)('renders the later answer %j with and without a payment', (answer, withAmount, withoutAmount) => {
+    const decided: PosOrder = { ...order, warnings: [{ ...capture, code: 'payment_capture_uncertain' }],
+      paymentOutcomes: [{ ...answer, paymentId: capture.clientPaymentId, at: order.createdAt }] };
+    const { container, rerender } = render(wrap(<OrderSyncNotices order={decided} />));
+    expect(container.textContent).toBe(phrase(withAmount, { amount: money(1200) }));
+    rerender(wrap(<OrderSyncNotices order={{ ...decided, payments: [] }} />));
+    expect(container.textContent).toBe(phrase(withoutAmount));
+  });
 
   it.each<[string, NonNullable<PosOrder['warnings']>, string]>([
     ['stock', [stock], stockText],

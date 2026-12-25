@@ -78,7 +78,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   if (!closure) return null;
   const drawerMethods = new Set([...Object.keys(closure.counted), ...Object.keys(closure.expected)]);
   const { cardsToCheck, terminalRefundsOwed, heldCashNotInSales, discardedParkedSales, cashiers, transactionCount, movements,
-    itemsSold, discountMinor, discountCount, paymentMethods, heldOutSales } = closureFigures(closure);
+    itemsSold, discountMinor, discountCount, paymentMethods, heldOutSales, lateCardPayments: late } = closureFigures(closure);
   const methods = [...drawerMethods];
   for (const { id, salesMinor, refundsMinor } of paymentMethods) {
     if (id !== 'cash' && !drawerMethods.has(id) && (salesMinor !== 0 || refundsMinor !== 0)) methods.push(id);
@@ -89,6 +89,22 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const approvedById = closure.breakdowns.approved_by;
   const note = closure.breakdowns.variance_note;
   const noted = closure.breakdowns.noted_late_refunds;
+  const cardDate = (closedAt?: string) => {
+    const date = closedAt && new Date(closedAt);
+    return date && Number.isFinite(date.getTime()) ? date.toLocaleDateString(locale, { day: 'numeric', month: 'short' }) : undefined;
+  };
+  const cardText = (card: NonNullable<typeof late>['lines'][number]) => {
+    const date = cardDate(card.closedAt);
+    const values = { n: card.closureNumber, date, amount: formatMoney({ amount: card.amountMinor, currency }) };
+    if (card.state === 'captured') return t(date ? 'closure_sheet.late_card_confirmed_date' : 'closure_sheet.late_card_confirmed', values);
+    if (card.holdOpen) return t(date ? 'closure_sheet.late_card_hold_open_date' : 'closure_sheet.late_card_hold_open', values);
+    return t(date ? 'closure_sheet.late_card_not_taken_date' : 'closure_sheet.late_card_not_taken', values);
+  };
+  const cardTotal = (label: string, value: string | undefined, key = label) => (
+    <View key={key} className="flex-row justify-between">
+      <Text>{label}</Text><Text className="tabular-nums">{value}</Text>
+    </View>
+  );
   const approvedBy =
     typeof approvedByName === 'string' && approvedByName
       ? approvedByName
@@ -248,6 +264,16 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                 <Text>{formatMoney({ amount: cardsToCheck.amountMinor, currency })}</Text>
               </View>
             )}
+            {cardsToCheck?.carried.map(card => {
+              const date = cardDate(card.closedAt);
+              return (
+                <View key={card.paymentId} testID={`closure-cards-to-check-carried-${card.paymentId}`} className="flex-row justify-between">
+                  <Text>{card.closureNumber === undefined ? t('closure_sheet.cards_to_check_carried')
+                    : t(date ? 'closure_sheet.cards_to_check_carried_date' : 'closure_sheet.cards_to_check_carried_number', { n: card.closureNumber, date })}</Text>
+                  <Text>{formatMoney({ amount: card.amountMinor, currency })}</Text>
+                </View>
+              );
+            })}
             {terminalRefundsOwed && terminalRefundsOwed.count > 0 && <View testID="closure-terminal-refunds-owed" className="flex-row justify-between">
               <Text>{t('register.label_count', { label: t('register_panel.refunds_owed'), number: terminalRefundsOwed.count })}</Text>
               <Text>{formatMoney({ amount: terminalRefundsOwed.amountMinor, currency })}</Text></View>}
@@ -399,6 +425,41 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
               {notedLateRefundNote(noted)}
             </Text>
           </>
+        )}
+        {late && (
+          <View testID="closure-late-card-payments" className="gap-2">
+            <Text className="text-base font-medium">{t('closure_sheet.late_card_payments')}</Text>
+            <Text testID="closure-late-card-note" className="text-muted-foreground">{t('closure_sheet.late_card_note')}</Text>
+            {!blind && late.lines.map(card => (
+              <View key={card.paymentId} testID={`closure-late-card-${card.paymentId}`}>
+                <Text>{cardText(card)}</Text>
+                {card.saleCount !== undefined && <Text className="text-muted-foreground">
+                  {t(card.saleCount === 1 ? 'closure_sheet.late_card_add_sale' : 'closure_sheet.late_card_remove_sale')}
+                </Text>}
+              </View>
+            ))}
+            {!blind && late.lines.length > 0 && (
+              <View testID="closure-late-card-totals" className="gap-1">
+                {late.inMinor !== undefined && late.inMinor > 0 && cardTotal(t('closure_sheet.late_card_in'), formatMoney({ amount: late.inMinor, currency }))}
+                {late.outMinor !== undefined && late.outMinor > 0 && cardTotal(t('closure_sheet.late_card_out'), formatMoney({ amount: -late.outMinor, currency }))}
+                {late.netMinor !== undefined && cardTotal(t('closure_sheet.late_card_net'), formatMoney({ amount: late.netMinor, currency }))}
+                {late.saleCount !== undefined && cardTotal(t('closure_sheet.late_card_sales'), `${late.saleCount > 0 ? '+' : ''}${late.saleCount}`)}
+                {late.taxRates.map(({ ratePpm, code, netMinor, taxMinor }, index) => {
+                  const rate = (ratePpm / 10000).toLocaleString(locale, { maximumFractionDigits: 4 });
+                  const net = formatMoney({ amount: netMinor, currency });
+                  const label = code && late.taxRates.some((other, i) => i !== index && other.ratePpm === ratePpm)
+                    ? t('closure_sheet.late_card_tax_code', { rate, code, net }) : t('closure_sheet.late_card_tax', { rate, net });
+                  return cardTotal(label, formatMoney({ amount: taxMinor, currency }), String(index));
+                })}
+              </View>
+            )}
+            {!blind && late.unknown.map(card => (
+              <View key={card.paymentId} testID={`closure-late-card-unknown-${card.paymentId}`}>
+                <Text>{cardText(card)}</Text>
+                <Text className="text-muted-foreground">{t('closure_sheet.late_card_unknown', { n: card.closureNumber })}</Text>
+              </View>
+            ))}
+          </View>
         )}
       </>
   );
