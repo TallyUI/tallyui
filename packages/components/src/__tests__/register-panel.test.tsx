@@ -1064,11 +1064,17 @@ it('side E2: the ✕ is a 44 px corner target', async () => {
   expect(renderedClasses(screen.getByTestId('register-panel-dismiss'))).toEqual(expect.arrayContaining(['absolute', 'right-1', 'top-1', 'h-11', 'w-11']));
 });
 
-it('centred keeps its insets', async () => {
+it('CC3: centred keeps its insets and places the 44 px close button in the corner directly after the title', async () => {
   contentClasses.length = 0;
   await renderPanel();
   expect((contentClasses.at(-1) ?? '').split(/\s+/)).not.toContain('p-0');
-  expect(renderedClasses(screen.getByTestId('register-panel-dismiss'))).not.toContain('absolute');
+  const close = screen.getByTestId('register-panel-dismiss');
+  const classes = renderedClasses(close);
+  expect(classes).toEqual(expect.arrayContaining(['absolute', 'right-1', 'top-3', 'h-11', 'w-11']));
+  expect(classes).not.toContain('h-8');
+  expect(classes).not.toContain('w-8');
+  expect(close.parentElement).toBe(screen.getByTestId('register-panel'));
+  expect(screen.getByTestId('register-panel-amount').nextElementSibling).toBe(close);
   expect(String(scrollProps.get('register-panel-body')?.contentContainerClassName)).toBe('gap-3');
 });
 
