@@ -142,7 +142,7 @@ exports[`renders RefundModal as on main 2`] = `
                          |text-muted-foreground|
                           |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                             |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
-                           |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
+                           |flex h-11 flex-row items-center rounded-md border border-input bg-card px-3|
                              refund-adjustment|text-right|
                               refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
                                refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
@@ -168,15 +168,15 @@ exports[`renders RefundModal as on main 2`] = `
                   refund-invalid|web:select-text text-base text-muted-foreground|
                 |-mx-6 flex-row justify-end gap-2 border-t border-border px-6 pt-4|
                   refund-cancel||
-                    refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-                     refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-                      refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
+                    refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+                     refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+                      refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
                          |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
                           |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
                   refund-submit||true
-                    refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2 opacity-50 web:pointer-events-none|true
-                     refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2 opacity-50 web:pointer-events-none|true
-                      refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2 opacity-50 web:pointer-events-none|
+                    refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2 opacity-50 web:pointer-events-none|true
+                     refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2 opacity-50 web:pointer-events-none|true
+                      refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2 opacity-50 web:pointer-events-none|
                          |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
                           |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
                    refund-confirm-dialog||"
@@ -301,7 +301,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                 |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
-               |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
+               |flex h-11 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-shipping|text-right|
                   refund-shipping|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
                    refund-shipping|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
@@ -312,7 +312,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                 |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
-               |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
+               |flex h-11 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-adjustment|text-right|
                   refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
                    refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
@@ -351,15 +351,15 @@ exports[`renders a filled form, its confirm step and its payload as on main 2`] 
                refund-total|text-foreground web:select-text text-base font-semibold|
     |flex-row justify-end gap-2 border-t border-border pt-4|
       refund-cancel||
-        refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
+        refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
              |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
               |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
       refund-submit||false
-        refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2|false
-         refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2|false
-          refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2|
+        refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2|false
+         refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2|false
+          refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2|
              |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
               |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
        refund-confirm-dialog||"
@@ -484,7 +484,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 4`] 
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                 |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
-               |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
+               |flex h-11 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-shipping|text-right|
                   refund-shipping|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
                    refund-shipping|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
@@ -495,7 +495,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 4`] 
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                 |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
-               |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
+               |flex h-11 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-adjustment|text-right|
                   refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
                    refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
@@ -534,15 +534,15 @@ exports[`renders a filled form, its confirm step and its payload as on main 4`] 
                refund-total|text-foreground web:select-text text-base font-semibold|
     |flex-row justify-end gap-2 border-t border-border pt-4|
       refund-cancel||
-        refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
+        refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
              |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
               |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
       refund-submit||false
-        refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2|false
-         refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2|false
-          refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2|
+        refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2|false
+         refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2|false
+          refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2|
              |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
               |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
        refund-confirm-dialog||"
@@ -694,7 +694,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                 |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
-               |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
+               |flex h-11 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-shipping|text-right|
                   refund-shipping|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
                    refund-shipping|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
@@ -705,7 +705,7 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                 |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
-               |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
+               |flex h-11 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-adjustment|text-right|
                   refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
                    refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
@@ -744,15 +744,15 @@ exports[`renders a filled form, its confirm step and its payload as on main 7`] 
                refund-total|text-foreground web:select-text text-base font-semibold|
     |flex-row justify-end gap-2 border-t border-border pt-4|
       refund-cancel||
-        refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
+        refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
              |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
               |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
       refund-submit||false
-        refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2|false
-         refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2|false
-          refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2|
+        refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2|false
+         refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2|false
+          refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2|
              |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
               |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
        refund-confirm-dialog||"
@@ -879,7 +879,7 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                 |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
-               |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
+               |flex h-11 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-adjustment|text-right|
                   refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
                    refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
@@ -911,15 +911,15 @@ exports[`renders the emptying refund and an over-cap refusal as on main 2`] = `
       refund-invalid|web:select-text text-base text-muted-foreground|
     |flex-row justify-end gap-2 border-t border-border pt-4|
       refund-cancel||
-        refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
+        refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
              |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
               |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
       refund-submit||true
-        refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2 opacity-50 web:pointer-events-none|true
-         refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2 opacity-50 web:pointer-events-none|true
-          refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2 opacity-50 web:pointer-events-none|
+        refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2 opacity-50 web:pointer-events-none|true
+         refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2 opacity-50 web:pointer-events-none|true
+          refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2 opacity-50 web:pointer-events-none|
              |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
               |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
        refund-confirm-dialog||"
@@ -1046,7 +1046,7 @@ exports[`renders the untouched form as on main 2`] = `
              |text-muted-foreground|
               |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
                 |text-sm font-medium leading-none web:peer-disabled:cursor-not-allowed web:peer-disabled:opacity-70 text-muted-foreground|
-               |flex h-10 flex-row items-center rounded-md border border-input bg-card px-3|
+               |flex h-11 flex-row items-center rounded-md border border-input bg-card px-3|
                  refund-adjustment|text-right|
                   refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
                    refund-adjustment|min-w-0 flex-1 text-sm text-foreground web:outline-none text-right|
@@ -1072,15 +1072,15 @@ exports[`renders the untouched form as on main 2`] = `
       refund-invalid|web:select-text text-base text-muted-foreground|
     |flex-row justify-end gap-2 border-t border-border pt-4|
       refund-cancel||
-        refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
-          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-10 px-4 py-2|
+        refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+         refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
+          refund-cancel|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 border border-input bg-card active:bg-accent h-11 px-4 py-2|
              |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
               |web:select-text web:whitespace-nowrap font-medium text-foreground text-base|
       refund-submit||true
-        refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2 opacity-50 web:pointer-events-none|true
-         refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2 opacity-50 web:pointer-events-none|true
-          refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-10 px-4 py-2 opacity-50 web:pointer-events-none|
+        refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2 opacity-50 web:pointer-events-none|true
+         refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2 opacity-50 web:pointer-events-none|true
+          refund-submit|inline-flex flex-row items-center justify-center gap-2 rounded-md web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2 bg-primary active:opacity-90 h-11 px-4 py-2 opacity-50 web:pointer-events-none|
              |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
               |web:select-text web:whitespace-nowrap font-medium text-primary-foreground text-base|
        refund-confirm-dialog||"
