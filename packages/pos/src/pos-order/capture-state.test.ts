@@ -106,6 +106,15 @@ it.each([{ code: 'payment_capture_uncertain', clientPaymentId: 'other' },
     expect(receiptHold(stage, order)).toBe('not_paid');
   });
 
+it('R5b: with two unconfirmed cards the receipt stays held until both are captured', () => {
+  const order = applied([uncertain, { ...uncertain, clientPaymentId: 'other' }], captured);
+  order.payments = [...sale.payments, { ...sale.payments[0], id: 'other' }];
+  expect(receiptHold(stage, order)).toBe('not_paid');
+  expect(captureNotPaid(order)).toBe(true);
+  order.paymentOutcomes!.push({ ...captured, paymentId: 'other' });
+  expect(receiptHold(stage, order)).toBe('print');
+});
+
 it('R6: capture clears only its own reason for attention', () => {
   const resolved = applied([uncertain], captured), refused = applied([uncertain], ended);
   const mismatch = applied([uncertain, { code: 'total_mismatch', expectedMinor: 800, serverMinor: 799 }], captured);
