@@ -5395,8 +5395,8 @@ interface OrderCreatePayload {
           A payment taken on the copy is the copy's own when that order does not hold it: a server payment is matched by
           its id, any other by its method and `takenAt`. A pre-filled payment has no time on the copy. While the app runs,
           `complete()` remembers which cart payment each payment of the order was made from, and `setTender` remembers the
-          payments it added. A payment added since the app started is the order's only when the order's payment was made
-          from it (#3274): an equal payment of an order the till does not know, from before an app restart or from another
+          payments it added. A payment is the order's when the order's payment has the same id, or was made from it. A
+          payment added since the app started is the order's in no other case (#3274): an equal payment of an order the till does not know, from before an app restart or from another
           till, does not cover it. A payment added before the app last started is matched one for one by
           method and amount, never with a card reader payment. A payment without a time does not keep a draft at start-up
           and is in no register figure until its order is stored. When the till cannot give an own payment back, the
@@ -8872,7 +8872,8 @@ later drawer gives the cash back, so its expected cash falls by that amount.
 - When a stored order of the same sale already holds the payment, nothing is recorded or voided. The till says that this copy can't be
   completed and to refund the order. Until the app restarts it then treats the copy like a reopened sale that another order finished
   (`finishedElsewhere`): completing or resuming the copy clears it, and one with a payment of its own is kept until that is given back.
-  That includes a pre-filled payment of the same method and amount as one of that order, unless that order's payment was made from it.
+  That includes a pre-filled payment of the same method and amount as one of that order, unless that order's payment has
+  the same id or was made from it.
   When `useSale` has no `orders`, `complete()` only refuses. A payment is the same one when its id matches, or for cash when it was taken at the same time: an
   older version saved ids that the order replaced. A close counts such a payment through the order, so its held payments list it only when
   the store rejected the order, or when the order was made after that close. While the orders are still loading, a payment the closure doesn't list stays unproven and is kept.
