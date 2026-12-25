@@ -39,7 +39,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom } from './mounted-sales';
+import { enteredThisRun, finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom } from './mounted-sales';
 import { heldByStoredOrder, ownDraftPayments, paymentsToGiveBack } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -178,13 +178,13 @@ function unmatchedEntry(sale: Order, note: EnteredPayment, successors: readonly 
   const { paymentId: id, method, methodId, amountMinor } = note;
   const leg: Payment = { id, method, methodId, amountMinor, status: 'captured' };
   const matching = successors.filter(row => note.registerId === undefined || row.registerId === undefined || row.registerId === note.registerId);
-  return paymentsToGiveBack([...sale.payments, leg], matching.flatMap(row => row.payments), paymentMadeFrom).includes(leg);
+  return paymentsToGiveBack([...sale.payments, leg], matching.flatMap(row => row.payments), paymentMadeFrom, enteredThisRun).includes(leg);
 }
 /** What the cashier is told while the copy holds a payment its successors do not hold, one in motion that the till can void first; null when it holds none. */
 function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string | null {
   const stored = successors.flatMap((order) => order.payments);
   if (sale.payments.some((leg) => !leg.locked && isInMotion(leg) && tillCanVoidLeg(leg) && !heldByStoredOrder(leg, stored))) return SALE_FINISHED_ELSEWHERE_IN_MOTION;
-  const taken = paymentsToGiveBack(sale.payments, stored, paymentMadeFrom);
+  const taken = paymentsToGiveBack(sale.payments, stored, paymentMadeFrom, enteredThisRun);
   if (!taken.length) return null;
   return taken.every(tillCanVoidLeg) ? SALE_FINISHED_ELSEWHERE_PAID : SALE_FINISHED_ELSEWHERE_READER;
 }
@@ -511,7 +511,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const successors = useSuccessors(opts.orders, canBeFinishedElsewhere(order) ? order.id : null);
   // While this till saves the sale, after a failed save and on the receipt, the stored order may be its own.
   const finishedElsewhere = !successors.length || saving || stage.kind === 'receipt' ? null : giveBackSentence(order, successors) ?? SALE_FINISHED_ELSEWHERE_OPEN;
-  const toGiveBack = finishedElsewhere === null ? [] : paymentsToGiveBack(order.payments, successors.flatMap((row) => row.payments), paymentMadeFrom);
+  const toGiveBack = finishedElsewhere === null ? [] : paymentsToGiveBack(order.payments, successors.flatMap((row) => row.payments), paymentMadeFrom, enteredThisRun);
   const heldElsewhere: readonly string[] = finishedElsewhere === null ? [] : order.payments.filter((leg) => isLiveLeg(leg) && !leg.reopened && !toGiveBack.includes(leg)).map((leg) => leg.id);
   // While a completion is pending (a failed save), its own error comes first: Retry still delivers it.
   // Apart from `storedError`, so no later step of the void clears it. Not while saving: an error there means a failed save.
@@ -1028,7 +1028,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const builder = builderNow.current;
     for (const payment of builder.getSnapshot().payments) if (!heldLeg(payment)) { builder.removePayment(payment.id); droppedReferences.current.delete(payment.id); }
     setError(null);
-    if (tender) addOne(tender, false);
+    if (tender) enteredThisRun.add(addOne(tender, false));
   }
 
   /** addTender, voidTender and removeTender changed the tenders: a stale error goes, a dropped-reference message stays. */
@@ -2581,7 +2581,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return;
       }
       // finalizeOrder keeps the order of the payments.
-      if (canBeFinishedElsewhere(snapshot)) for (const [i, { id }] of posOrder.payments.entries()) paymentMadeFrom.set(id, current.payments[i].id);
+      if (!snapshot.storeOrder) for (const [i, { id }] of posOrder.payments.entries()) paymentMadeFrom.set(id, current.payments[i].id);
       // The tender's pinned session; opts.session only for a complete() with no startTender (setTender from the cart),
       // or when the tender pinned none but a session has rendered since (the backstop, warned: see startTender).
       if (tenderSession.current && !tenderSession.current.session && session) {

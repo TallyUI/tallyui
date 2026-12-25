@@ -12,10 +12,11 @@ import { closeSession, openSession, RegisterMovementStrandedError, RegisterSessi
 import { useRegisterSession, type UseRegisterSessionOptions } from '../register/use-register-session';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
+import { enteredThisRun, paymentMadeFrom } from './mounted-sales';
 import {
   EARLIER_CASH_ALREADY_RETURNED, EARLIER_CASH_NEEDS_RECORD, EARLIER_CASH_NO_SESSION, EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_NOT_SET_UP,
   EARLIER_CASH_CLOSING, EARLIER_CASH_UNPROVEN, EARLIER_CASH_SALE_FINISHED, EARLIER_CASH_SETTLE_ONLY,
-  SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID,
+  enteredNotCompleted, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID,
   EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNKNOWN_SESSION, SALE_SAVING, useSale, VOID_LATER_CASH_FIRST, type EarlierCash,
 } from './use-sale';
 
@@ -52,13 +53,13 @@ beforeEach(async () => {
 });
 afterEach(async () => { cleanup(); await db.remove(); });
 
-type Props = { id?: string; earlierCash?: EarlierCash };
+type Props = { id?: string; earlierCash?: EarlierCash; loseAnswer?: boolean };
 function mount(initialProps: Props, currency = 'EUR', withoutOrders = false) {
   const pricing = { ...settings, currency };
-  const hook = renderHook(({ id, earlierCash }: Props) => useSale(pricing, {
+  const hook = renderHook(({ id, earlierCash, loseAnswer }: Props) => useSale(pricing, {
     registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12, cashRounding: true },
     session: id ? session(id) : undefined, earlierCash, drafts: db.pos_drafts, orders: withoutOrders ? undefined : db.pos_orders, autosave: false,
-    onSaleCompleted: async (order: PosOrder) => { await db.pos_orders.insert(order); },
+    onSaleCompleted: async (order: PosOrder) => { await db.pos_orders.insert(order); if (loseAnswer) throw new Error('answer lost'); },
   }), { initialProps, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
   const sale = () => hook.result.current;
   const line = (priceMinor = 400) => act(() => sale().addCustomLine({ name: 'Item', priceMinor, taxStatus: 'none' }));
@@ -222,6 +223,104 @@ describe('a draft whose cash a finished order holds', () => {
     const restored = mount({ id: b, earlierCash: actions });
     expect(await act(() => restored.sale().resume(saleId))).toBe(SALE_FINISHED_ELSEWHERE);
     expect(await db.pos_orders.find().exec()).toMatchObject([{ id: order.id }]);
+  });
+});
+
+describe('a pre-filled payment on a copy marked by the register', () => {
+  async function copy(method: 'external' | 'cash', scenario: 'same run' | 'finalize' | 'restart' | 'lost answer' | 'older draft' = 'same run') {
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(settings)) });
+    builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: 500, currency: 'EUR' } });
+    const id = builder.addPayment({ ...cash, amountMinor: 100, id: uuidv7(), takenAt: at, sessionId: a });
+    const draft = builder.getSnapshot();
+    await act(() => writeOrderDraft(db.pos_drafts, draft));
+    const first = mount({ id: a, loseAnswer: scenario === 'lost answer' });
+    await first.resume(draft.id);
+    if (scenario === 'finalize') await act(() => first.sale().addTender({ method, amountMinor: 400 }));
+    else act(() => first.sale().setTender({ method, amountMinor: method === 'cash' ? 500 : 400 }));
+    const filled = first.sale().order;
+    if (scenario === 'finalize') {
+      await act(() => db.pos_orders.insert({ ...finalizeOrder(filled, { registerId, capabilities: { orderCreate: 12 } }), sessionId: a }));
+    } else {
+      await act(() => first.sale().complete());
+      if (scenario === 'lost answer') expect(first.sale().error).toContain('answer lost');
+      else expect(first.sale().stage.kind).toBe('receipt');
+    }
+    const order: PosOrder = (await db.pos_orders.findOne().exec()).toJSON();
+    expect(order.payments).toMatchObject([{ id }, { method, amountMinor: 400, ...(method === 'cash' ? { tenderedMinor: 500 } : {}) }]);
+    first.unmount();
+    if (scenario === 'restart' || scenario === 'older draft') { paymentMadeFrom.clear(); enteredThisRun.clear(); }
+    if (scenario === 'older draft') builder.addPayment({ method, id: uuidv7(), amountMinor: 400, status: 'captured' });
+    await act(() => writeOrderDraft(db.pos_drafts, scenario === 'lost answer' ? filled : builder.getSnapshot()));
+    await act(() => close(a, [], 'EUR', [order]));
+    const { sale, resume } = mount({ id: await act(open), earlierCash: actions });
+    await resume(draft.id);
+    const mark = async () => {
+      expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+      expect(sale().error).toBe(EARLIER_CASH_SALE_FINISHED);
+    };
+    return { sale, resume, mark, id, saleId: draft.id, order, filled };
+  }
+
+  it.each([
+    ['R1 card', 'external', 400, 'same run', false],
+    ['R1 card when the order was finalized outside the hook', 'external', 400, 'finalize', false],
+    ['R2 cash equal to the net payment', 'cash', 400, 'same run', false],
+    ['R2 cash equal to the tendered amount', 'cash', 500, 'same run', false],
+    ['R4 card after an app restart', 'external', 400, 'restart', false],
+    ['R5 card entered before marking', 'external', 400, 'same run', true],
+  ] as const)('%s stays on the copy to give back', async (_name, method, amountMinor, scenario, beforeMark) => {
+    const { sale, mark, id, saleId, order } = await copy(method, scenario);
+    if (!beforeMark) await mark();
+    if (method === 'external') act(() => sale().startTender(method));
+    else act(() => sale().setTender({ method, amountMinor }));
+    if (beforeMark) await mark();
+    const payment = sale().order.payments[1];
+    expect(payment).toMatchObject({ method, amountMinor });
+    expect(payment.id).not.toBe(order.payments[1].id);
+    await act(() => sale().complete());
+    expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE_PAID);
+    expect(sale().order).toMatchObject({ id: saleId, payments: [{ id }, payment] });
+    await waitFor(() => expect(sale().heldElsewhere).toEqual([id]));
+    expect(await db.pos_orders.find().exec()).toMatchObject([{ id: order.id }]);
+  });
+
+  it('R3 voiding the extra card lets Complete clear the copy', async () => {
+    const { sale, mark, saleId } = await copy('external');
+    await mark();
+    act(() => sale().startTender('external'));
+    await act(() => sale().complete());
+    expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE_PAID);
+    expect(await act(() => sale().voidTender(sale().order.payments[1].id))).toBe(true);
+    await act(() => sale().complete());
+    expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE);
+    expect(sale().order.id).not.toBe(saleId);
+    expect(await db.pos_orders.count().exec()).toBe(1);
+  });
+
+  it.each([['R6', 'lost answer'], ['R9', 'older draft']] as const)('%s the order holds the untimed payment (%s)', async (_, scenario) => {
+    const { sale, mark, saleId, filled } = await copy('external', scenario);
+    const payment = sale().order.payments[1];
+    expect(payment.takenAt).toBeUndefined();
+    expect(payment.id === filled.payments[1].id).toBe(scenario === 'lost answer');
+    await mark();
+    await act(() => sale().complete());
+    expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE);
+    expect(sale().order.id).not.toBe(saleId);
+    expect(await db.pos_orders.count().exec()).toBe(1);
+  });
+
+  it('R8 resuming the marked copy asks about its new entry even when an earlier order holds an equal card payment', async () => {
+    const { sale, mark, saleId, resume } = await copy('external', 'restart');
+    await mark();
+    act(() => sale().setTender({ method: 'external', amountMinor: 400 }));
+    expect(await act(() => sale().park())).toBeNull();
+    await resume(saleId);
+    const sentence = enteredNotCompleted('€4.00');
+    expect(sale()).toMatchObject({ order: { id: saleId }, error: sentence, enteredPayment: { method: 'external', amountMinor: 400, sentence } });
+    await act(() => sale().complete());
+    expect(sale().error).toBe(sentence);
+    expect(sale().order.id).toBe(saleId);
+    expect(await db.pos_orders.count().exec()).toBe(1);
   });
 });
 
