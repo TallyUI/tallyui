@@ -94,6 +94,16 @@ describe('paymentsToGiveBack: which payments of the copy the finished order answ
     expect(paymentsToGiveBack([first, second], [stored], new Map([[stored.id, first.id]]), new Set([first.id, second.id]))).toEqual([second]);
   });
 
+  it.each<[string, Payment[], Stored, string[], string[]]>([
+    ['T1 same id entered this run', [fill('a')], { ...card, id: 'a' }, ['a'], []],
+    ['T1 same id entered earlier', [fill('a')], { ...card, id: 'a' }, [], []],
+    ['T2 same id after cash change', [fill('a', 500, 'cash')], held('cash', 400, { id: 'a', tenderedMinor: 500 }), ['a'], []],
+    ['T3 an earlier equal payment leaves the stored one for its id', [fill('x'), fill('a')], { ...card, id: 'a' }, [], ['x']],
+    ['T4 different id entered this run', [fill('x')], { ...card, id: 'a' }, ['x'], ['x']],
+  ])('%s', (_name, payments, stored, entered, back) => {
+    expect(paymentsToGiveBack(payments, [stored], new Map(), new Set(entered)).map(leg => leg.id)).toEqual(back);
+  });
+
   it.each<[string, Payment[], Stored[], [string, string][] | undefined, string[]]>([
     ['U1 its card was made from another payment', [reopened, fill('b')], [rest, card], [[card.id, 'a']], ['b']],
     ['U2 its timed cash was made from another payment', [again(1500), fill('b', 1500, 'cash')], [held('cash', 1500), held('cash', 1500, { id: 'new', takenAt: T2 })], [['new', 'a']], ['b']],

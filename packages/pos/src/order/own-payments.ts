@@ -29,8 +29,7 @@ export function ownPayments(payments: readonly Payment[], stored: readonly Store
  * Each stored payment answers for one payment of the copy at most, given out in this order:
  * 1. to the live or reopened payment `heldByStoredOrder` matches. One that was given back claims none: the drawer no longer has its money;
  * 2. to a reopened payment without a time, by method and amount, less what finalize paid back on it;
- * 3. to a pre-filled payment: `complete()` stamps its time on the order only, and finalize nets change off cash. A stored payment that
- *    `madeFrom` (stored id -> id on the cart) knows answers for that id only. Others match by method and amount only for a leg outside `enteredThisRun`.
+ * 3. to a pre-filled payment by id or `madeFrom`, then outside `enteredThisRun` by method and amount if neither `payments` nor `madeFrom` knows the stored id.
  * A stored card reader payment answers in step 1 only: a payment without a time is never stored as one.
  */
 export function paymentsToGiveBack(payments: readonly Payment[], stored: readonly (StoredPayment & Pick<PosOrderPayment, 'amountMinor' | 'tenderedMinor' | 'paidBackMinor' | 'captureMode'>)[],
@@ -48,8 +47,8 @@ export function paymentsToGiveBack(payments: readonly Payment[], stored: readonl
   for (const leg of payments) if (leg.reopened === true && untimed(leg)) claim(leg, (payment) => payment.takenAt === undefined
     && (sameAmount(leg, payment) || payment.amountMinor + (payment.paidBackMinor ?? 0) === leg.amountMinor));
   return payments.filter((leg) => isLiveLeg(leg) && leg.reopened !== true && !heldByStoredOrder(leg, stored)
-    && !(untimed(leg) && legStatus(leg) === 'captured' && (claim(leg, (payment) => madeFrom?.get(payment.id) === leg.id)
-      || (!enteredThisRun?.has(leg.id) && claim(leg, (payment) => !madeFrom?.has(payment.id) && sameAmount(leg, payment))))));
+    && !(untimed(leg) && legStatus(leg) === 'captured' && (claim(leg, (payment) => payment.id === leg.id || madeFrom?.get(payment.id) === leg.id)
+      || (!enteredThisRun?.has(leg.id) && claim(leg, (p) => !madeFrom?.has(p.id) && !payments.some(other => other.id === p.id) && sameAmount(leg, p))))));
 }
 
 /** The payments that no stored order of the sale holds. Reopened ones stay: a copy never counts them. */
