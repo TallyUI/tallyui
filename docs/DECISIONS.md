@@ -8870,6 +8870,8 @@ later drawer gives the cash back, so its expected cash falls by that amount.
 - When a stored order of the same sale already holds the payment, nothing is recorded or voided. The till says that this copy can't be
   completed and to refund the order. Until the app restarts it then treats the copy like a reopened sale that another order finished
   (`finishedElsewhere`): completing or resuming the copy clears it, and one with a payment of its own is kept until that is given back.
+  One exception (#3274): a pre-filled payment (one saved without a time) of the same method and amount as a payment of that order
+  is taken for that order's, so the copy is cleared. The till has said by then to take no payment on the copy.
   When `useSale` has no `orders`, `complete()` only refuses. A payment is the same one when its id matches, or for cash when it was taken at the same time: an
   older version saved ids that the order replaced. A close counts such a payment through the order, so its held payments list it only when
   the store rejected the order, or when the order was made after that close. While the orders are still loading, a payment the closure doesn't list stays unproven and is kept.

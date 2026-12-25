@@ -207,6 +207,7 @@ describe('a draft whose cash a finished order holds', () => {
     expect(await db.pos_orders.find().exec()).toMatchObject([{ id: order.id }]);
     expect(sale().order).toMatchObject({ id: saleId, payments: [{ id, status: 'captured' }] });
     expect(sale().error).toBe(EARLIER_CASH_SALE_FINISHED);
+    expect(sale().saving).toBe(false);
   });
 
   it('H6 a new hook knows the register answered after unmount', async () => {
