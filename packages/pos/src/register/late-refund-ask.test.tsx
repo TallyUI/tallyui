@@ -223,6 +223,20 @@ it('O9 failed insert leaves an orphan answer that can be answered and counted on
   expect(result.current.unlistedRefunds).toEqual([]);
 });
 
+it('O15 a refund answered not_yet for a session that was never made can be answered paid_out', async () => {
+  const result = await view(refund());
+  vi.spyOn(db.register_sessions, 'insert').mockRejectedValueOnce(new Error('disk'));
+  await act(async () => {
+    await expect(result.current.actions.openSession({ ...opening, lateRefunds: [later] })).rejects.toThrow('disk');
+  });
+  const id = await open(result, [paid]);
+  expect((await stored()).lateAnswer).toMatchObject({ sessionId: id, answer: 'paid_out' });
+  const z = await close(result, { cash: 10000 }, []);
+  expect(z.breakdowns).not.toHaveProperty('late_refunds');
+  expect(z.breakdowns.noted_late_refunds).toMatchObject([{ refund_id: 'r', answer: 'paid_out' }]);
+  expect(result.current.unlistedRefunds).toEqual([]);
+});
+
 it('O10 two refunds take their own paths', async () => {
   const result = await view(refund(), refund({ cash: 300 }, 's'));
   await open(result, [paid, { ...later, refundId: 's', cashMinor: 300 }]);
