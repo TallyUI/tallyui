@@ -34,7 +34,7 @@ import { discardedWithPayBack, payBackDescriptor, payBackPlan, newPaymentFirst, 
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
 import { recordRegisterFact, stampSession, type RegisterSessionCollection } from '../register';
-import { isRegisterClosing } from '../register/closing';
+import { isRegisterClosing, REGISTER_CLOSING } from '../register/closing';
 import { readSession, RegisterSessionClosedError, RegisterSessionRequiredError } from '../register/session-store';
 import { cashToReturnMinor } from '../tender/cash-to-return';
 import { readFresh } from '../rxdb';
@@ -73,7 +73,7 @@ function isReopenedHold(leg?: Payment): leg is Payment & { paymentIntentId: stri
   return !!(leg?.reopened && leg.captureMode === 'server' && leg.paymentIntentId);
 }
 /** `complete`, `park` and `resume` refuse with this while a close for the sale's register is in flight (#1275). */
-export const REGISTER_CLOSING = 'The register is closing. Wait for the close to finish, then try again.';
+export { REGISTER_CLOSING };
 export const PAYMENT_IN_MOTION = 'Finish or void the payment in progress before completing the sale';
 /** A pre-6.11 server card leg can't be sent (#1799, desk 4 Dec 2026). */
 export const SERVER_LEG_BEFORE_UPDATE = "This card payment was taken before an update and can't be sent with this sale. Refund it with the card provider, then void it here and take the card again.";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RxCollection } from 'rxdb';
-import { approveCash, classifyCash, inDiscardOrder, PARKED_CASH_CHANGED, type ParkedCashOptions, type ParkedCashQuestion } from './parked-cash';
+import { approveCash, classifyCash, inDiscardOrder, PARKED_CASH_CHANGED, PARKED_SALE_GONE, type ParkedCashOptions, type ParkedCashQuestion } from './parked-cash';
 import { discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, enteredPaymentOf, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, parkedOrderSummaries$, stampDiscarded, type ParkedDiscardApproval, type ParkedOrderSummary } from './order-drafts';
 
 /** The parked sales in `drafts`, newest first, live; and a discard that removes one. */
@@ -39,16 +39,25 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
   };
   const discardWithApproval = (id: string, approval: ParkedDiscardApproval) => inDiscardOrder(id, async () => {
     if (!drafts) throw new Error('useParkedSales: discardWithApproval() needs the drafts collection');
-    const { sessionId, approvedBy, approvedByName, reason } = approval;
+    const { sessionId, approvedBy } = approval;
     if (typeof sessionId !== 'string' || !sessionId || typeof approvedBy !== 'string' || !approvedBy) throw new TypeError('Discard approval needs a sessionId and approvedBy');
+    const options = cash.current;
+    const run = () => discardApproved(drafts, id, approval, options);
+    return options ? options.earlierCash.holdClose(run) : run();
+  });
+  const discardApproved = async (drafts: RxCollection, id: string, approval: ParkedDiscardApproval, options?: ParkedCashOptions) => {
+    const { sessionId, approvedBy, approvedByName, reason } = approval;
     const doc = await drafts.findOne(id).exec();
+    if (!doc && approval.cash !== undefined) throw new Error(PARKED_SALE_GONE);
     if (!doc) return;
     const { data } = doc.toJSON();
     if (discardedRecord(data)) return;
     if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
     if (!draftNeedsDiscardApproval(data)) { await doc.remove(); return; }
-    const result = await approveCash(id, data, cash.current, approval.cash);
-    await doc.incrementalModify((current: { data: string } & Record<string, unknown>) => {
+    const result = await approveCash(id, data, options, approval.cash);
+    let deleted = false;
+    const written = await doc.incrementalModify((current: { data: string } & Record<string, unknown>) => {
+      if (current._deleted) { deleted = true; return current; }
       if (discardedRecord(current.data)) return current;
       if (result && current.data !== data) throw new Error(PARKED_CASH_CHANGED);
       return { ...current, data: stampDiscarded(current.data, {
@@ -58,6 +67,7 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
         ...(result?.cash ? { cash: result.cash } : {}),
       }, result?.voided) };
     });
-  });
+    if (deleted || written.deleted) throw new Error(PARKED_SALE_GONE);
+  };
   return { parked, discard, discardCash, discardWithApproval };
 }

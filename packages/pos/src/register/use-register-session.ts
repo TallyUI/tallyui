@@ -29,7 +29,7 @@ import { countsAsZTransaction, drawerCountedPayments, zCountedPayments } from '.
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { isCashReturnId } from './cash-return-id';
-import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
+import { closingByRegister, holdClose, notifyClosing, subscribeClosing, waitForHolds } from './closing';
 import { closureFigures } from './closure-figures';
 import { closureRefunds, paymentMethodTotals } from './closure-payment-methods';
 import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, heldPaymentsOf, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
@@ -645,6 +645,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     /** `requireOpen()`, returning `{ id, sessions }`: pass it to useSale's `startTender`, which pins it (the rendered `saleSession` can lag). */
     requireSaleSession,
     actions: {
+      holdClose: <T>(run: () => Promise<T>) => holdClose(registerId ?? '', run),
       takeOver: async () => {
         const { target, sessionId } = await freshConflict();
         await takeOverSession({ ...target, sessionId, registerContract: options.capabilities?.register });
@@ -769,6 +770,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         const key = registerId ?? '';
         if (closingByRegister.has(key)) return closingByRegister.get(key)!;
         const run = (async () => {
+        const pending = waitForHolds(key);
+        if (pending) await pending;
         const { sessions, movements, closures, orders, register, refunds, registerId } = live();
         const open = current();
         // The gate reads the stored session and the Z's own inputs past the query cache, not this

@@ -52,7 +52,7 @@ export { orderDraftSchema, writeOrderDraft, restoreOrderDraft, parkedOrderSummar
 export type { RestartLegs } from './order/order-drafts';
 export { useParkedSales, PARKED_PAYMENT_IN_MOTION, PARKED_PAYMENT_ENTERED, type EnteredPayment, ACTIVE_SALE_HAS_PAYMENT, draftHoldsPaymentInMotion } from './order';
 export type { ParkedCashAnswer } from './order';
-export { type ParkedCashOptions, type ParkedCashQuestion, PARKED_CASH_ANSWER_NEEDED, PARKED_CASH_CHANGED, PARKED_CASH_UNKNOWN_SESSION, PARKED_CASH_CLOSING, PARKED_CASH_NOT_RECORDED } from './order';
+export { type ParkedCashOptions, type ParkedCashQuestion, PARKED_CASH_ANSWER_NEEDED, PARKED_CASH_CHANGED, PARKED_CASH_UNKNOWN_SESSION, PARKED_CASH_CLOSING, PARKED_CASH_NOT_RECORDED, PARKED_SALE_GONE, PARKED_CASH_PARTLY } from './order';
 export { PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, discardedRecord, draftNeedsDiscardApproval, stampDiscarded, type ParkedDiscardApproval, type ParkedDiscardRecord } from './order';
 export { parkedFor, openCartCounts } from './order';
 export { salesRangeQuery, useOrderEdit, useStoreOrdersInRange, useStoreRefundsInRange } from './store-orders';

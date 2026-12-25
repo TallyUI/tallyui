@@ -38,7 +38,8 @@ export function ParkedSales({ sale, parked, discardCash, onDiscard, onPark, onRe
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const question = confirming?.question;
-  const prompt = question ? t('parked_sales.cash_question', { amount: formatMoney({ amount: question.amountMinor, currency }) }) : undefined;
+  const needsAnswer = !!question && question.amountMinor > 0;
+  const prompt = needsAnswer ? t('parked_sales.cash_question', { amount: formatMoney({ amount: question.amountMinor, currency }) }) : undefined;
 
   useEffect(() => {
     if (confirming && ((!open && !busy) || !parked.some(row => row.id === confirming.id))) setConfirming(null);
@@ -50,7 +51,7 @@ export function ParkedSales({ sale, parked, discardCash, onDiscard, onPark, onRe
 
   const discard = async (id: string, confirm: boolean) => {
     if (running.current) return;
-    if (confirm && (confirming?.id !== id || (question && !confirming.pick))) return;
+    if (confirm && (confirming?.id !== id || (needsAnswer && !confirming.pick))) return;
     if (!confirm && !discardCash) return setConfirming({ id, question: null });
     running.current = true;
     setBusy(true);
@@ -59,7 +60,7 @@ export function ParkedSales({ sale, parked, discardCash, onDiscard, onPark, onRe
       if (!confirm) {
         setConfirming({ id, question: await discardCash!(id) });
       } else {
-        if (question && confirming?.pick) await onDiscard(id, { answer: confirming.pick, amountMinor: question.amountMinor });
+        if (needsAnswer && confirming?.pick) await onDiscard(id, { answer: confirming.pick, amountMinor: question.amountMinor });
         else await onDiscard(id);
         setConfirming(null);
       }
@@ -113,7 +114,7 @@ export function ParkedSales({ sale, parked, discardCash, onDiscard, onPark, onRe
               {confirming?.id === row.id ? (
                 <>
                   <Text>{t('parked_sales.discard_confirm')}</Text>
-                  {question && (
+                  {needsAnswer && (
                     <>
                       <Text>{prompt}</Text>
                       <RadioGroup testID={`parked-cash-${row.id}`} aria-label={prompt} value={confirming.pick ?? ''} disabled={busy}
@@ -129,14 +130,14 @@ export function ParkedSales({ sale, parked, discardCash, onDiscard, onPark, onRe
                           </View>
                         ))}
                       </RadioGroup>
-                      {question.alreadyGivenBackMinor > 0 && <Text testID={`parked-cash-already-${row.id}`}>
-                        {t('parked_sales.cash_already_given_back', { amount: formatMoney({ amount: question.alreadyGivenBackMinor, currency }) })}
-                      </Text>}
                     </>
                   )}
+                  {question && question.alreadyGivenBackMinor > 0 && <Text testID={`parked-cash-already-${row.id}`}>
+                    {t('parked_sales.cash_already_given_back', { amount: formatMoney({ amount: question.alreadyGivenBackMinor, currency }) })}
+                  </Text>}
                   <View className="flex-row gap-2">
                     <Button testID={`parked-discard-confirm-${row.id}`} variant="destructive"
-                      disabled={busy || (!!question && !confirming.pick)} onPress={() => discard(row.id, true)}>
+                      disabled={busy || (needsAnswer && !confirming.pick)} onPress={() => discard(row.id, true)}>
                       <Text>{t('parked_sales.discard')}</Text>
                     </Button>
                     <Button testID={`parked-discard-cancel-${row.id}`} variant="outline" disabled={busy} onPress={() => !running.current && setConfirming(null)}>
