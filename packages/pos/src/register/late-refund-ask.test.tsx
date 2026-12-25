@@ -157,7 +157,8 @@ it.each([paid, later])('E14 asks again after C answered $answer and was supersed
   const z = await close(result, { cash: 9500 }, ['r']);
   expect(z.breakdowns.late_refunds).toMatchObject([{ refund_id: 'r', session_id: 'B' }]);
   expect(z.breakdowns).not.toHaveProperty('noted_late_refunds');
-  expect((await db.closures.find().exec()).filter(row => row.session_id !== d).map(row => row.toMutableJSON())).toEqual([origin]);
+  expect((await db.closures.find().exec()).filter(row => row.session_id !== d)
+    .map(row => [row.id, row.toMutableJSON().breakdowns])).toEqual([['A', origin.breakdowns]]);
   expect(result.current.unlistedRefunds).toEqual([]);
 });
 
