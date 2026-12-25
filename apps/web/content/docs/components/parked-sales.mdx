@@ -54,7 +54,7 @@ With `discardCash`, Discard asks "This sale holds €4.00 in cash. Was it given 
 
 There is no question for cash that a finished order already holds. The dialog names cash that is already recorded as given back and does not ask about it again. Cash that belongs to no register session, or is in another currency than the register's, is not asked about.
 
-The register can't be closed while such a discard is being saved, and a sale can't be discarded while the register is closing. The close shows both amounts under the discarded sale.
+When the register is closed while such a discard is being saved, the close waits for the discard. While the register is closing, such a discard is refused. The close shows both amounts under the discarded sale.
 
 ## When the payment on a resumed sale ends
 

@@ -7,7 +7,7 @@ Discarding a parked sale asks whether its cash was given back, and the drawer fo
 
 - `useParkedSales(drafts, { cash: { earlierCash: register.actions, orders, currency } })` has a new `discardCash(id)`: the amount to ask about, or null. `discardWithApproval` takes the answer as `cash: { answer: 'given_back' | 'kept', amountMinor }` and refuses without one when there is a question.
 - "Given back" records cash of a closed session as paid out in the open one, with the same movement a cancel makes, so it is never paid out twice. Cash of the open session is taken off its takings. "Kept" records nothing.
-- A register close waits for such a discard, and a discard asked for during a close is refused. A sale that was resumed in the meantime is not discarded, and the till says so.
+- A register close waits for such a discard, and one asked for during a close is refused. A sale that was resumed in the meantime is not discarded, and the till says so when the manager had answered the question.
 - `<ParkedSales>` takes `discardCash`, asks the question with no answer picked, and passes the answer as the second argument of `onDiscard`.
 - The close and its document show how much was given back and how much was kept.
 - Pass both parts together: the `cash` option to `useParkedSales` and its `discardCash` to `<ParkedSales>`. With the option alone the dialog can't ask, and a sale that holds cash can't be discarded.

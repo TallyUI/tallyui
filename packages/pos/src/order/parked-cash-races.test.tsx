@@ -200,7 +200,10 @@ for (const row of ['R3', 'R4']) {
   });
 }
 
-it('R7 close waits for both discards even when the first one finishes', async () => {
+it.each([
+  ['started before the first one ended', false],
+  ['started after the first one ended', true],
+])('R7 a close %s waits for the other discard', async (_name, afterFirst) => {
   const other = uuidv7();
   await park([cash()]);
   await park([cash()], other);
@@ -210,13 +213,18 @@ it('R7 close waits for both discards even when the first one finishes', async ()
     const one = discard(), two = discard(given, other);
     await Promise.all([first.entered, second.entered]);
     const reads = vi.spyOn(db.register_sessions.storageInstance, 'findDocumentsById');
-    const closing = close();
+    let closing = afterFirst ? undefined : close();
     first.release();
     await expect(one).resolves.toBeUndefined();
+    if (afterFirst) {
+      reads.mockClear();
+      closing = close();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     const readsWhileHeld = reads.mock.calls.length;
     second.release();
     await expect(two).resolves.toBeUndefined();
-    const closure = await closing;
+    const closure = await closing!;
     expect(readsWhileHeld).toBe(0);
     return closure;
   });
