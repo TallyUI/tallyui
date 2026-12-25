@@ -8867,10 +8867,12 @@ later drawer gives the cash back, so its expected cash falls by that amount.
 - Undo is refused for such a movement, because the payment it belongs to is voided.
 - The till says before the press that the cash was taken in another session and that, if that session's close counted it, giving it back is
   recorded as paid out in this one.
-- When a stored order of the same sale already holds the payment, nothing is recorded or voided. The till says to park this copy, not to
-  complete it, and to refund the order. A payment is the same one when its id matches, or for cash when it was taken at the same time: an
+- When a stored order of the same sale already holds the payment, nothing is recorded or voided. The till says that this copy can't be
+  completed and to refund the order. Until the app restarts it then treats the copy like a reopened sale that another order finished
+  (`finishedElsewhere`): completing or resuming the copy clears it, and one with a payment of its own is kept until that is given back.
+  When `useSale` has no `orders`, `complete()` only refuses. A payment is the same one when its id matches, or for cash when it was taken at the same time: an
   older version saved ids that the order replaced. A close counts such a payment through the order, so its held payments list it only when
-  the store rejected the order. While the orders are still loading, a payment the closure doesn't list stays unproven and is kept.
+  the store rejected the order, or when the order was made after that close. While the orders are still loading, a payment the closure doesn't list stays unproven and is kept.
 - A store that switched register sessions off cancels and completes as before, with no movement, when the app passes `earlierCash`.
 
 Limits of this amendment:

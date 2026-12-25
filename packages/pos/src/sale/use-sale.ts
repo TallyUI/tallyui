@@ -161,7 +161,7 @@ export const SALE_FINISHED_ELSEWHERE_READER = "This sale was already finished as
 export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.";
 /** `finishedElsewhere` for a copy that holds nothing to give back: said before Complete, which clears such a copy and never returns this. */
 export const SALE_FINISHED_ELSEWHERE_OPEN = 'This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.';
-/** Check reopened sales and copies the register found finished, excluding store orders. */
+/** A refused order reopens under its own id, so a reopened sale can have been finished by another copy. So was one the register found finished. Never a store order. */
 function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && (sale.payments.some((leg) => leg.reopened === true) || finishedCopies.has(sale.id)); }
 /** A payment the till itself started is not captured yet. */
 function paymentInMotion(sale: Order) { return sale.payments.some((leg) => !leg.locked && isInMotion(leg)); }
@@ -382,7 +382,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * per sale and never stops the sale.
    */
   autosave?: boolean;
-  /** The till's pos_orders. A reopened sale that another stored order already finished is not finished again: see SALE_FINISHED_ELSEWHERE.
+  /** The till's pos_orders. A reopened sale, or a copy voidEarlierCash found finished, is not finished again: see SALE_FINISHED_ELSEWHERE.
    * #1895: discardAndPayBack() records the pay-back on the refused original here; without it, it refuses DISCARD_PAY_BACK_FAILED. */
   orders?: RxCollection<PosOrder>;
   /**

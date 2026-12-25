@@ -212,9 +212,10 @@ The closed Z counted the cash in, so giving it back belongs to the session
 that is open now. With `earlierCash`, cancelling such a payment records a
 `paid_out` movement here first, and only then voids the payment. When that
 close didn't count the payment, it is only voided. When a finished order of the
-same sale already holds the payment, it is kept: park that copy and refund the
-order. With `enabled: false` it is
-only voided too. Without `earlierCash`, the till refuses to cancel the payment
+same sale already holds the payment, it is kept, and that copy can't be
+completed any more: refund the order instead. Pass `orders` to `useSale` too, the
+collection the register gets, so that completing or resuming the copy clears it.
+With `enabled: false` it is only voided too. Without `earlierCash`, the till refuses to cancel the payment
 and says to finish the sale and refund it. Don't write a paid-out for it yourself, for example in `beforeVoid`: the
 drawer would be short by it twice. `voidMovement` refuses such a movement with
 `RegisterMovementLinkedError`, because its payment is voided.
