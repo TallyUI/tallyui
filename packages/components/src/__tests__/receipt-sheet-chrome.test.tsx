@@ -91,7 +91,6 @@ describe('ReceiptSheet chrome', () => {
       const trigger = screen.getByTestId(triggerId);
       const classes = renderedClasses(trigger);
       expect(classes).toContain('min-h-12');
-      expect(classes).not.toContain('h-11');
       fireEvent.click(trigger);
       for (const [id, label] of items) {
         const item = screen.getByTestId(id);

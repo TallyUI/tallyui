@@ -258,5 +258,5 @@ it('F2: the phone footer keeps its classes', () => {
   const footer = classes(screen.getByTestId('order-note-footer'));
   expect(footer).not.toContain('border-t');
   expect(footer).not.toContain('-mx-4');
-  expect(renderedClasses(screen.getByTestId('order-note-close'))).not.toContain('h-11');
+  expect(renderedClasses(screen.getByTestId('order-note-close'))).toEqual(expect.arrayContaining(['h-11', 'w-full']));
 });

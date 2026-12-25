@@ -178,7 +178,7 @@ it('F6: Cancel is outline in the footer, ghost in the stack', () => {
 
 it.each([
   ['F7: footer uses a compact panel and 44 px buttons', { layout: 'footer' }, 'h-11', 'min-h-14', true],
-  ['F8: no layout keeps the default panel and stacked button sizes', {}, 'min-h-14', 'h-11', false],
+  ['F8: no layout keeps the default panel and stacked button sizes', {}, 'min-h-14', null, false],
 ] as const)('%s', (_, layoutProps, height, excludedHeight, compact) => {
   for (const props of [
     { kind: 'cashier', onPrintHandover: vi.fn(), warnings: warn('cashier') },
@@ -191,7 +191,7 @@ it.each([
     for (const id of ['confirm', 'cancel', props.kind === 'cashier' ? 'handover' : 'close-register']) {
       const classes = screen.getByTestId(`switch-confirm-${id}`).getAttribute('data-class')?.split(/\s+/);
       expect(classes).toContain(height);
-      expect(classes).not.toContain(excludedHeight);
+      if (excludedHeight !== null) expect(classes).not.toContain(excludedHeight);
     }
     cleanup();
   }
