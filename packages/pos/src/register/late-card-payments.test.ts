@@ -544,3 +544,22 @@ it('H11 defers a decision that arrived between the orders and decidedOrders read
     lines: [{ payment_id: 'card', amount_minor: 800, sale_count: 1 }],
   });
 });
+
+it('H15 lists a captured card while the other card of the sale is carried', async () => {
+  const s = await open(), order = sale(s, [card('a', 300), card('b', 500)]);
+  const first = await close(s, [order]);
+  const t = await open();
+  decide(order, 'captured', 'a');
+  const z = await close(t, [{ ...order, toCheckSessionId: t }]);
+  expect(z.breakdowns.cards_to_check).toMatchObject({ carried: [{ order_id: 'sale', payment_id: 'b' }] });
+  expect(z.breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(first), payment_id: 'a', amount_minor: 300 }],
+    in_minor: 300, out_minor: 0, net_minor: 300, sale_count: 0, tax_rates: [],
+  });
+  const u = await open();
+  decide(order, 'captured', 'b', later);
+  expect((await close(u, [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(first), payment_id: 'b', amount_minor: 500, sale_count: 1, tax_rates: [tax] }],
+    in_minor: 500, out_minor: 0, net_minor: 500, sale_count: 1, tax_rates: [tax],
+  });
+});

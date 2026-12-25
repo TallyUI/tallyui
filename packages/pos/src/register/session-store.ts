@@ -772,9 +772,10 @@ export async function writeClosure({
     }
     return counts;
   });
-  const carriedIds = new Set(carried.map(row => row.order_id));
+  // The lists are read one after the other, so use one copy per Z to avoid listing a payment as both open and decided.
+  const ordersById = new Map(orders.map(order => [order.id, order]));
   const late_card_payments = decidedOrders?.length
-    ? lateCardPayments(decidedOrders.filter(order => !carriedIds.has(order.id)),
+    ? lateCardPayments(decidedOrders.map(order => ordersById.get(order.id) ?? order),
       await readFresh(closures, { selector: {} }), session, currency) : undefined;
   const discounts = transactions.flatMap(({ display }) => display ? [display.discountMinor] : []);
   for (const order of transactions) {

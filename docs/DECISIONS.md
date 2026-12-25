@@ -6230,7 +6230,8 @@ interface OrderCreatePayload {
   - **Learning it.** The till asks the store about each open payment: one that is uncertain, or failed with its hold not released. It
     asks when the outbox opens, when the app says the till is back online, and every 15 minutes for 7 days after the sale. An answer
     is a new line on the order (`paymentOutcomes`), and the last line is the payment's state. "Captured", and "failed" with the hold
-    released, are final and end the asking. The read is the only call: this code never captures a payment or releases a hold. The
+    released, are final and end the asking. A read gets 60 seconds; one that fails or runs out is asked again the next time, and
+    does not stop the reads after it. The read is the only call: this code never captures a payment or releases a hold. The
     contract is `docs/contract/payment-outcomes-v1.md`.
   - **Same session.** An answer that lands before the close is in that session's own figures, as `saleFigures` gives them.
   - **After the close.** The next Z of the same register lists the payment under "Card payments decided after their session closed"
@@ -6239,8 +6240,11 @@ interface OrderCreatePayload {
     twice. The amount is plus for a payment that was left out and is confirmed, minus for one that was counted and failed. One line of
     the sale also carries plus or minus one sale and its tax per rate, once no card on the sale is uncertain. A sale whose cash was
     counted at the close adds only its card. A payment whose state changes again gets a new line for the change on a later Z.
+    The sale's part belongs to the register the sale was finished on. When none of its decided cards has a closed session there (the
+    session was taken over or abandoned, or another register took the card), the part gets a line of amount 0 that names the session
+    the sale was finished in.
   - **Totals.** The list has its own: added, taken off, net, sales, and tax per rate. For the payments and sales of a period, the Zs'
-    own figures plus these lists add up with nothing twice and nothing missing.
+    own figures plus these lists add up with nothing twice and nothing missing, apart from the limits below.
   - **What a close records.** `breakdowns.left_out` names the sales and payments this Z left out. A closure from before this
     version has none, so the till can't tell whether that Z counted the payment. Such a payment is listed once, without a sign and
     outside the totals, with a sentence that says so.
@@ -6254,6 +6258,9 @@ interface OrderCreatePayload {
     - Only the till that took the payment, and only on the same register, can list it. If that register never closes again on that
       till, the payment is on no Z.
     - After 7 days the till asks only when the outbox opens and when it comes back online.
+    - A failed capture the till had already heard of before this version, and whose state does not change again, is not listed: it
+      stays in its Z's figures if that Z counted it, as before this version. It still shows in Needs attention.
+    - The money of a card whose session has no closure on this till is on no Z of this till, before and after this version.
     - The list names no items and no discounts. A report by day has the sale on its own day, while the list is on the later Z.
     - A sale a cashier marked as handled in Needs attention stays handled when an answer arrives later.
     - Refunds are not touched by this amendment.

@@ -1126,9 +1126,9 @@ describe('card payments from earlier sessions', () => {
     expect(block.getByText(heading)).toBeTruthy();
     expect(block.getByTestId('closure-late-card-note').textContent).toBe(note);
     expect(block.getByTestId('closure-late-card-p').textContent)
-      .toBe('Confirmed · session #12, 21 Dec · €8.00Adds this sale to the number of sales and the tax.');
+      .toBe('Confirmed · session #12, 21 Dec · €8.00Counts this sale and its tax in the totals of this list.');
     expect(block.getByTestId('closure-late-card-q').textContent)
-      .toBe('Not taken · session #12, 21 Dec · -€5.00Takes this sale off the number of sales and the tax.');
+      .toBe('Not taken · session #12, 21 Dec · -€5.00Takes this sale and its tax off the totals of this list.');
     expect(block.getByTestId('closure-late-card-totals').textContent).toBe(totals);
   });
 
@@ -1157,8 +1157,8 @@ describe('card payments from earlier sessions', () => {
     const line = sale_count === 1 ? confirmed : failed;
     await show({ late_card_payments: { lines: [{ ...line, amount_minor: 0 }], sale_count, in_minor: 0, out_minor: 0 } });
     expect(screen.getByTestId(`closure-late-card-${line.payment_id}`).textContent).toBe(sale_count === 1
-      ? 'Confirmed · session #12, 21 Dec · €0.00Adds this sale to the number of sales and the tax.'
-      : 'Not taken · session #12, 21 Dec · €0.00Takes this sale off the number of sales and the tax.');
+      ? 'Confirmed · session #12, 21 Dec · €0.00Counts this sale and its tax in the totals of this list.'
+      : 'Not taken · session #12, 21 Dec · €0.00Takes this sale and its tax off the totals of this list.');
     expect(screen.getByTestId('closure-late-card-totals').textContent).toBe(sale_count === 1 ? 'Sales+1' : 'Sales-1');
   });
 
