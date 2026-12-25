@@ -6171,20 +6171,34 @@ interface OrderCreatePayload {
     about its refunds, so a refund of such a session is not in the list.
   - **The question.** For each one with cash, the opening step asks "Was this refund paid out already?", with no answer picked, and the
     register does not open without an answer. A refund without cash gets no question.
-  - **Already paid.** The refund is not in this session's expected cash, late refunds or totals. The cash was missing from the earlier
-    session's count, so that session was short by it. This session's Z lists it apart, in `breakdowns.noted_late_refunds`, with its
-    amount, the closure it belongs to, who answered and when, and a note that it is in no figure of the report.
+  - **Already paid.** The refund is not in this session's expected cash, late refunds or totals. This session's Z lists it apart, in
+    `breakdowns.noted_late_refunds`, with its amount, the closure of the session it was made in, who answered and when. The till can't
+    know when the cash was handed over, so the Z doesn't name the count that was short. Its note says (front desk, 2026-12-25): "These
+    refunds were made in an earlier session and are in no figure of this report. Cash paid out before this session opened shows as a
+    shortage where the drawer was next counted: at an earlier close, or at this opening." The second sentence is there only when a
+    listed refund had cash.
   - **Not yet.** The refund counts on the new session as in amendment 5.
   - **No cash.** Listed like "Already paid", and in no figure.
   - **Stored.** The answer is on the refund record (`lateAnswer`: the session, the answer, who and when), schema version 3. It is
     written before the session, so a failed opening leaves an answer for a session that does not exist; such a refund is asked about
     again.
+  - **A session that is taken over or abandoned** (`superseded`, `abandoned`) never gets a closure, so nothing answered for it is on a
+    report. The refund is asked about again at the next opening, also after "Not yet", because its cash may have been paid out in
+    between. The new answer replaces the old one. It can't count twice: neither status ever changes again, so only the new session
+    can close with the refund. A session in `conflict` can still close, so its refunds wait for it.
   - **Changed while opening.** The list is read again when the register opens. If a refund arrived, left or changed its cash,
     `openSession` throws `RegisterLateRefundsChangedError` and nothing is opened.
   - **Limits.**
     - An app that calls `openSession` without `lateRefunds` opens as before, and the refund stays unlisted until an opening that asks.
       `OpenRegisterCard` leaves `lateRefunds` out when its list is empty, so a refund that lands during that press is asked about at the
       next opening.
+    - The question comes only at an opening of the register the refund was made on. The first opening after the upgrade asks about every
+      older refund in that list at once.
+    - An answer is final once its session is open. The till has no way to change it.
+    - A refund made in a session that itself was taken over or abandoned is not in the list, because that session has no closure.
+    - When the till can't read its refunds at start-up, the list is empty and the register opens without the question. A refund that
+      lands in the instant between the last check and the opening isn't asked about either. Both are asked about at the next opening.
+    - When an administrator rejects the sale after "Already paid" was answered, the refund stays in the Z's list.
     - A refund "already paid" is named in no closure's `refundIds`, so the store takes it off no closed `expected`.
     - The X report does not print these lines. They are on the Z.
     - The schema step is one-way: after an app rollback the older app does not see refund records stored at version 3.

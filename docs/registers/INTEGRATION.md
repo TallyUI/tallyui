@@ -199,8 +199,9 @@ the register to take payment.":
 A refund the store answers while no session is open is on no report. The
 register lists it in `unlistedRefunds`, and `OpenRegisterCard` asks about
 each one with cash. An opening screen of your own must do the same: show
-each row with `cashMinor` above zero, ask "Was this refund paid out
-already?" without a default, and pass every answer:
+each row with `cashMinor` above zero and when it was made (`refundedAt`),
+ask "Was this refund paid out already?" without a default, and pass every
+answer:
 
 ```ts
 await register.actions.openSession({
@@ -216,6 +217,10 @@ await register.actions.openSession({
   cash.
 - When only rows without cash wait, pass `lateRefunds: []`. They are listed
   on the Z without a question.
+
+A refund can come up again. When the session it was answered for is taken
+over or abandoned, that session has no closure, so the next opening asks
+again and the new answer replaces the old one.
 
 Leave `lateRefunds` out and the register opens as before, but the refunds
 stay on no report. The answers are stored on the refund record at schema
