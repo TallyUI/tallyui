@@ -5338,6 +5338,11 @@ interface OrderCreatePayload {
       - `useRegisterSession`'s expected figures, `salesCount` and close-approval check.
 
       `isReopened` only tells that a reopen was started; it has no accounting meaning.
+    - **What one sale counts as (2026-12-25, #1810).** `saleFigures(order)` is the one rule for the Z report's and the open drawer's
+      sales count, and for an app's own reports. A sale the store settled away, an admin rejected or a manager discarded with pay
+      back does not count. Nor does an applied sale with a till payment that failed to capture or is not confirmed; its other payments still count as taken,
+      so a sale can be out of the count and the tax while its cash is in the takings. An app leaves out `replacedOrderIds(orders)`
+      first.
       `requeue` never resends `coupon_invalid` or `total_mismatch`, nor (#1925, 2026-12-10) the payload-final
       `tender_mismatch`, `overpaid`, `underpaid` and `invalid_quantity`.
     - **Retry.** Needs attention offers no Retry for a code `requeue` does not resend (`isRequeueable`, exported from
