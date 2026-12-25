@@ -152,7 +152,7 @@ export function DateRangeMenu({
         <View className="flex-row items-center gap-2 border-t border-border p-2">
           <Text className="flex-1 text-base text-muted-foreground">{t('date_range.hint')}</Text>
           <Pressable testID={`${testID}-apply`} accessibilityRole="button" onPress={done}
-            className="h-10 justify-center rounded-md bg-primary px-4 active:opacity-90">
+            className="h-11 justify-center rounded-md bg-primary px-4 active:opacity-90">
             <Text className="text-base font-medium text-primary-foreground">{t('common.done')}</Text>
           </Pressable>
         </View>
