@@ -20,7 +20,7 @@ import { defaultPaymentMethods } from '@tallyui/core';
 import { createSimulatedDriver, type CollectResult } from '../payment-driver';
 import { createTaxContext, TaxProvider } from '../tax';
 import { COUPONS_UNSUPPORTED } from './discount-codes';
-import { paymentMadeFrom } from './mounted-sales';
+import { enteredThisRun, paymentMadeFrom } from './mounted-sales';
 import { DISCARD_PAY_BACK_DONE, enteredNotCompleted, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, REGISTER_CLOSING, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
 
 // A refused order O is reopened under its own id; the order S that finishes it is stored with O's id as `saleId`.
@@ -346,7 +346,7 @@ describe('a reopened sale that another order already finished', () => {
     expect(await finished(order.id)).toHaveLength(1);
   });
 
-  it('S14 an ordinary sale with an order stored under its id: finishes, the orders are not asked', async () => {
+  it('S14 R10 an ordinary sale with an order stored under its id: finishes, the orders are not asked', async () => {
     const onSaleCompleted = vi.fn(async () => {});
     const till = mount({ onSaleCompleted });
     act(() => { expect(till.result.current.addCustomLine({ name: 'Mug', priceMinor: 300 })).toHaveProperty('id'); });
@@ -359,12 +359,12 @@ describe('a reopened sale that another order already finished', () => {
     expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'receipt' } });
     expect(onSaleCompleted).toHaveBeenCalledTimes(1);
     expect(asked()).toBe(0);
-    expect(paymentMadeFrom.size).toBe(known);
+    expect(paymentMadeFrom.size).toBe(known + 1);
   });
 
   // The product never marks a store order's payment as reopened; the second row is written by hand to hold rule A's storeOrder half.
   it.each([['as the till opens it', {}], ['with a payment marked reopened', { reopened: true as const }]])(
-    'S14 a reopened store order %s, with an order stored under its id: finishes, the orders are not asked', async (_name, mark) => {
+    'S14 R10 a reopened store order %s, with an order stored under its id: finishes, the orders are not asked', async (_name, mark) => {
       const builder = createOrderBuilder({ currency, taxContext,
         storeOrder: { id: '41', revision: 'sha256:e9770195141c0459c5c766e9094d71e66766563f967c134c3a5449243749e298' } });
       builder.addLine({ productId: 'p1', variantId: 'v1', name: 'Shirt', unitPrice: { amount: 1000, currency } });
@@ -374,12 +374,13 @@ describe('a reopened sale that another order already finished', () => {
       await storeSuccessor(id);
       const onSaleCompleted = vi.fn(async () => {});
       const till = mount({ onSaleCompleted, capabilities: { orderCreate: 12, orderUpdate: 12 } as Options['capabilities'] });
-      const asked = ordersAsked();
+      const asked = ordersAsked(), known = paymentMadeFrom.size;
       await resume(till, id);
       await complete(till);
       expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'receipt' } });
       expect(onSaleCompleted).toHaveBeenCalledTimes(1);
       expect(asked()).toBe(0);
+      expect(paymentMadeFrom.size).toBe(known);
     });
 
   it('S15 no orders option: finishes as today', async () => {
@@ -730,7 +731,7 @@ describe('a payment the copy took itself (part 2)', () => {
     act(() => { void first.result.current.complete(); });
     await settle();
     first.unmount();
-    if (appRestarted) paymentMadeFrom.clear();
+    if (appRestarted) { paymentMadeFrom.clear(); enteredThisRun.clear(); }
     expect(sale.payments).toMatchObject([{ method: 'cash', amountMinor: REOPENED }, { method, amountMinor: REST, takenAt: expect.any(String) }]);
     const onSaleCompleted = vi.fn(async () => {}), till = await restart({ onSaleCompleted });
     expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ reopened: true }] });
@@ -741,7 +742,7 @@ describe('a payment the copy took itself (part 2)', () => {
     ['P1 card', 'external', REST, { cash: REOPENED, external: REST }, false],
     ['P2 cash', 'cash', REST, { cash: REOPENED + REST }, false],
     ['P3 cash with 5.00 typed in', 'cash', 500, { cash: REOPENED + REST }, false],
-    ['Q5 card, the app itself restarted,', 'external', REST, { cash: REOPENED, external: REST }, true],
+    ['Q5 R7 card, the app itself restarted,', 'external', REST, { cash: REOPENED, external: REST }, true],
   ] as const)('%s pre-filled, and the finished order that arrives after the restart holds it: the copy cleared, counted once', async (_name, method, handedOver, figures, appRestarted) => {
     const { sale, ...copy } = await preFilledCopy(method, handedOver, appRestarted);
     if (handedOver !== REST) expect(sale.payments[1]).toMatchObject({ tenderedMinor: 500, changeMinor: 356 });

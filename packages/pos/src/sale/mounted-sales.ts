@@ -13,6 +13,9 @@ export const lateTakenKey = (orderId: string, paymentId: string) => JSON.stringi
 
 /**
  * Stored payment id -> the id of the cart payment it was made from, so a copy of the sale can tell its own pre-filled payment from another
- * one of the same amount. `complete()` writes it, only for a sale with a `reopened` payment; it lives as long as the app runs.
+ * one of the same amount. `complete()` writes it for every sale except a store order. It lives as long as the app runs.
  */
 export const paymentMadeFrom = new Map<string, string>();
+
+// Cart payment ids added by setTender in this run of the app.
+export const enteredThisRun = new Set<string>();
