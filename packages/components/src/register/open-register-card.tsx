@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
 import { parseMinor, validAmount } from '@tallyui/pos';
@@ -18,11 +18,13 @@ import { Button } from '../ui/button';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import { Text } from '../ui/text';
 import { amountRefusal, amountRefusalText } from './amount-refusal';
 
 const AMOUNT_LABEL_ID = 'open-register-amount-label';
 const CONFIRM_PRESS_GUARD_MS = 500;
+type RefundAnswer = 'paid_out' | 'not_yet';
 
 export interface OpenRegisterCardProps {
   /** `useRegisterSession`'s return value: opens the session through `register.actions.openSession`. */
@@ -69,8 +71,20 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   const hero = useHeroFieldFit(amount);
   const rowChevronSize = useRowChevronSize();
   const [busy, setBusy] = useState(false);
+  const opening = useRef(false);
+  const refunds = register.unlistedRefunds ?? [];
+  const asked = refunds.filter(row => row.cashMinor > 0);
+  const [answers, setAnswers] = useState(new Map<string, { cashMinor: number; answer: RefundAnswer }>());
+  const current = new Map<string, { cashMinor: number; answer: RefundAnswer }>();
+  for (const { refundId, cashMinor } of asked) {
+    const pick = answers.get(refundId);
+    if (pick?.cashMinor === cashMinor) current.set(refundId, pick);
+  }
+  if (current.size !== answers.size) setAnswers(current);
+  const missing = current.size !== asked.length;
   const [error, setError] = useState<{
     text: string;
+    refundsChanged?: boolean;
     recount?: boolean;
     refusal?: { countedMinor: number; heldCashMinor: number; label: string; at: number };
   } | null>(null);
@@ -96,14 +110,18 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
     setError(null);
   }
   const open = async () => {
-    if (busy || !valid) return;
+    if (opening.current || !valid || missing) return;
     if (refusal && monotonicNow() - refusal.at < CONFIRM_PRESS_GUARD_MS) return;
+    opening.current = true;
     setBusy(true);
     setError(null);
     try {
       await register.actions.openSession({
         expectedFloatMinor, countedFloatMinor: countedMinor, heldCashMinor, ...(refusal && { acceptBelowHeld: true }),
         ...(configuredFloatMinor == null && lastCountedMinor !== null && { lastCountHeldCashMinor }),
+        ...(refunds.length > 0 && { lateRefunds: asked.map(({ refundId, cashMinor }) => ({
+          refundId, cashMinor, answer: current.get(refundId)!.answer,
+        })) }),
       });
       onOpened?.(floatMinor);
     } catch (e) {
@@ -111,6 +129,9 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         setEnteredAmount('');
         setFromChip(false);
         setError({ text: t('register.held_cash_changed'), recount: true });
+      } else if (e instanceof Error && e.name === 'RegisterLateRefundsChangedError') {
+        setAnswers(new Map());
+        setError({ text: t('register.late_refunds_changed'), refundsChanged: true });
       } else if (e instanceof Error && e.name === 'RegisterOpeningCountBelowHeldError') {
         const counted = formatMoney({ amount: countedMinor, currency });
         const short = formatMoney({ amount: heldCashMinor - countedMinor, currency });
@@ -122,6 +143,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         setError({ text: errorText(t, e) });
       }
     } finally {
+      opening.current = false;
       setBusy(false);
     }
   };
@@ -143,6 +165,34 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       {heldCashMinor > 0 && (
         <Text testID="open-register-held-cash">{t('register.held_cash', { amount: heldAmount })}</Text>
       )}
+      {asked.map(({ refundId, closureNumber, cashMinor }) => {
+        const sentence = t('register.late_refund_cash', { amount: formatMoney({ amount: cashMinor, currency }), n: closureNumber });
+        const question = t('register.late_refund_question');
+        const pick = (answer: RefundAnswer) => {
+          if (busy) return;
+          setAnswers(previous => new Map(previous).set(refundId, { cashMinor, answer }));
+          if (error?.refundsChanged) setError(null);
+        };
+        return (
+          <View key={refundId} testID={`open-register-late-refund-${refundId}`} className="gap-2">
+            <Text>{sentence}</Text>
+            <Text>{question}</Text>
+            <RadioGroup testID={`open-register-late-refund-pick-${refundId}`} aria-label={`${sentence} ${question}`}
+              value={current.get(refundId)?.answer ?? ''} disabled={busy} onValueChange={value => pick(value as RefundAnswer)}>
+              {([
+                ['paid_out', 'paid-out', t('register.late_refund_paid_out'), t('register.late_refund_paid_out_help')],
+                ['not_yet', 'not-yet', t('register.late_refund_not_yet'), t('register.late_refund_not_yet_help')],
+              ] as const).map(([answer, key, label, help]) => (
+                <View key={answer} className="min-h-11 flex-row items-center gap-2">
+                  <RadioGroupItem value={answer} testID={`open-register-late-refund-${key}-${refundId}`} aria-label={label} />
+                  <Text className="text-sm font-medium" onPress={() => pick(answer)}>{label}</Text>
+                  <Text className="flex-1 text-xs text-muted-foreground">{help}</Text>
+                </View>
+              ))}
+            </RadioGroup>
+          </View>
+        );
+      })}
       <Label testID="open-register-amount-label" nativeID={AMOUNT_LABEL_ID} className="text-base font-normal text-muted-foreground">
         {amountLabel}
       </Label>
@@ -200,7 +250,10 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       )}
       {digitsRefusal && <Text role="alert" testID="open-register-invalid" className="text-destructive">{amountRefusalText(t, digitsRefusal, digits)}</Text>}
       {!!error?.text && <Text className="text-destructive">{error.text}</Text>}
-      <Button testID="open-register-button" size="lg" disabled={busy || !valid} onPress={open} {...ignoreHeldEnterProps()}>
+      {valid && missing && (
+        <Text testID="open-register-late-refund-needed">{t('register.late_refund_needed')}</Text>
+      )}
+      <Button testID="open-register-button" size="lg" disabled={busy || !valid || missing} onPress={open} {...ignoreHeldEnterProps()}>
         <Text>{busy ? t('register.opening') : refusal?.label ?? t('register.open_register')}</Text>
       </Button>
       {lastClosure && (onLastClosure ? (

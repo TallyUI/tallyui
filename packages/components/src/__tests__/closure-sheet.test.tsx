@@ -1040,3 +1040,47 @@ it('SS6: items sold alone shows the Session heading but no Discounts row', async
   expect(screen.getByTestId('closure-session-items-sold').textContent).toBe('Items sold6');
   expect(screen.queryByTestId('closure-session-discounts')).toBeNull();
 });
+
+describe('noted late refunds', () => {
+  const paid = { refund_id: 'p', amount_minor: 1000, closure_number: 44, answer: 'paid_out', by_method: { cash: 300, card: 700 } };
+  const card = { refund_id: 'c', amount_minor: 700, closure_number: 45, answer: 'no_cash', by_method: { card: 700 } };
+  const note = () => screen.queryByTestId('closure-noted-late-refund-note');
+  const lines = () => screen.queryAllByTestId(/^closure-noted-late-refund-(?!note$)/);
+  async function show(breakdowns: Record<string, unknown>, blind = false) {
+    const closure = await closeWithCount(10000);
+    await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, ...breakdowns } });
+    await renderClosure({ blind });
+  }
+
+  it('S1 shows both closures, whole refund amounts and the note', async () => {
+    await show({ noted_late_refunds: [paid, card] });
+    expect(screen.getByTestId('closure-noted-late-refund-p').textContent).toBe('Refund paid out before this session, closure 44: €10.00');
+    expect(screen.getByTestId('closure-noted-late-refund-c').textContent).toBe('Late refund, no cash, closure 45: €7.00');
+    expect(note()?.textContent).toBe("These refunds were made in an earlier session and are in no figure of this report. Cash paid out before this session opened was missing from the earlier session's count.");
+  });
+
+  it('S2 shows only the note blind', async () => {
+    await show({ noted_late_refunds: [paid, card] }, true);
+    expect(note()).toBeTruthy();
+    expect(lines()).toHaveLength(0);
+  });
+
+  it.each([{}, { noted_late_refunds: [] }, { noted_late_refunds: 'invalid' }])('S3 ignores absent, empty or non-array data %j', async (data) => {
+    await show(data);
+    expect(note()).toBeNull();
+    expect(lines()).toHaveLength(0);
+  });
+
+  it('S4 skips broken rows beside a good one', async () => {
+    await show({ noted_late_refunds: [
+      null, 'bad', { ...paid, refund_id: 1 }, { ...paid, amount_minor: '1000' }, { ...paid, answer: 'unknown' }, card,
+    ] });
+    expect(lines()).toEqual([screen.getByTestId('closure-noted-late-refund-c')]);
+  });
+
+  it('S5 shows both notes alongside each other', async () => {
+    await show({ late_refunds: [{ refund_id: 'l', amount_minor: 300, by_method: { cash: 300 } }], noted_late_refunds: [paid] });
+    expect(screen.getByTestId('closure-late-refund-note')).toBeTruthy();
+    expect(note()).toBeTruthy();
+  });
+});

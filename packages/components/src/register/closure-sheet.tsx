@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, ScrollView, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
-import { closureDrawerLedger, closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
+import { closureDrawerLedger, closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, NOTED_LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
 
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { useIntlLocale, useT } from '../i18n';
@@ -88,6 +88,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const approvedByName = closure.breakdowns.approved_by_name;
   const approvedById = closure.breakdowns.approved_by;
   const note = closure.breakdowns.variance_note;
+  const noted = closure.breakdowns.noted_late_refunds;
   const approvedBy =
     typeof approvedByName === 'string' && approvedByName
       ? approvedByName
@@ -381,6 +382,23 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
           <Text testID="closure-late-refund-note" className="text-muted-foreground">
             {LATE_REFUND_NOTE}
           </Text>
+        )}
+        {Array.isArray(noted) && noted.length > 0 && (
+          <>
+            {!blind && noted.map(row => {
+              if (!row || typeof row !== 'object' || typeof row.refund_id !== 'string' || !Number.isFinite(row.amount_minor)
+                || (row.answer !== 'paid_out' && row.answer !== 'no_cash')) return null;
+              const values = { n: row.closure_number, amount: formatMoney({ amount: row.amount_minor, currency }) };
+              return (
+                <Text key={row.refund_id} testID={`closure-noted-late-refund-${row.refund_id}`}>
+                  {row.answer === 'paid_out' ? t('closure_sheet.late_refund_paid_out', values) : t('closure_sheet.late_refund_no_cash', values)}
+                </Text>
+              );
+            })}
+            <Text testID="closure-noted-late-refund-note" className="text-muted-foreground">
+              {NOTED_LATE_REFUND_NOTE}
+            </Text>
+          </>
         )}
       </>
   );
