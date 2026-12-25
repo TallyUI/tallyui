@@ -496,6 +496,15 @@ take over and supersede are ADR-078.
     | claims both | older | Neither field arrives. Today's rule. |
 
     So a host claims order.create 17 and register 7 together, in one release of its store side.
+  - **Version 8** adds `leftOut` and `latePayments` (#1810): the card
+    payments and sales this closure left out because a capture was failed or
+    unconfirmed, and the ones of earlier closures decided since. The fields and
+    what a store does with them are in
+    [payment outcomes](../contract/payment-outcomes-v1.md). In the closed
+    session rule above, a payment named in `leftOut.paymentIds` adds nothing to
+    expected. A closure queued below version 8 never gets either field. A store
+    can claim register 8 without answering `payment.outcomes`, and the other
+    way round.
 
     Before a close that needs an approval, read `actions.closureApprovalInput(counted)`.
     It returns the variance and, at version 7, the same `refundIds` and

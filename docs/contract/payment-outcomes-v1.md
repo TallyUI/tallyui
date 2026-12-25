@@ -67,19 +67,22 @@ Card payments of earlier, closed sessions whose answer came after those Zs. Each
 | --- | --- |
 | `clientOrderId`, `clientPaymentId` | The payment. |
 | `sessionId` | The closed session the payment belongs to. |
-| `state` | `captured`: that session's Z left the payment out, and the money has arrived. `failed`: an earlier Z counted it, and the money was not taken. |
-| `amountMinor` | Above 0 for `captured`, below 0 for `failed`. |
-| `taxRates` | Only when the sale itself is decided with this payment: `{ ratePpm, code?, netMinor, taxMinor }` per rate, with the sign of the amount. |
+| `state` | The payment's answer when this Z was written: `captured` or `failed`. |
+| `amountMinor` | The change in that payment's takings, with its sign: above 0 when an earlier Z left the payment out and the money arrived, below 0 when an earlier Z counted it and the money was not taken. 0 when only the sale's count and tax change. |
+| `saleCount` | `1` or `-1`, only when the sale itself changes with this payment: `1` adds the sale to the sales count and its tax, `-1` takes it out. |
+| `taxRates` | Present exactly when `saleCount` is: `{ ratePpm, code?, netMinor, taxMinor }` per rate, with the sign of `saleCount`, not of the amount. `[]` when the sale has no tax. |
 
 - Money is in the same units as the closure's other money.
-- A sale with two unconfirmed cards gives its tax with the last one confirmed.
+- A sale with two unconfirmed cards changes with the last one decided. So a captured payment can carry `saleCount: -1`: the sale was counted, its other card failed, and this answer settles that the sale does not count. Never work out one sign from the other, or from `state`.
+- `sessionId` names the payment's own session. A sale finished in a later session than its payment changes on the payment's line too.
 - An answer that changes later (captured, then failed) is a new line with the other sign. A line already sent never changes.
-- An absent field means there are none.
+- `[]` means there are none. An absent field means the till does not say.
+- A payment whose session was closed by a till version before this contract is not sent when that till cannot tell what the Z counted. The till's own Z names it.
 
 ### What the store does with them
 
 - **The session the payment belongs to:** leave the `paymentIds` out of the takings of their method, and the `orderIds` out of the sales count and tax. The figures then stay equal to that session's Z, also after a later capture.
 - **The session that lists it:** show `latePayments` as a list of its own, with its own totals. It is never part of that session's card figure, sales count or tax.
 - **Period totals:** the sessions' own figures plus the late lists count every sale once.
-- A failed payment is never card money taken.
+- **A payment that failed after its Z counted it** stays in that session's figures, as on its Z, and the late list takes it off. A failed payment in `paymentIds` is in no figure at all.
 - **Words.** On the first session's page: "Left out of this report: card payments not confirmed at the close". On the second's: "Card payments decided after their session closed".
