@@ -6064,8 +6064,8 @@ interface OrderCreatePayload {
   settled Z shows that amount over; `deriveSettled` is unchanged. The store's closures response does not carry the
   refund id of a `late_refund` correction (WCPOS `includes/Services/Closure_Store.php` `corrections_for`, read at
   woocommerce-pos 74883f42), so the till cannot tell which correction it already counted on a later session. WCPOS
-  itself never reaches this case, because its refunds are synchronous. The case where no session is open when the
-  answer lands is TallyUI#1550.
+  itself never reaches this case, because its refunds are synchronous. Amendment 9 covers the case where no session
+  is open when the answer lands.
 - **Amendment 6 (front desk ruling, 2026-12-20): a store that can forget a command is read before a resend.**
   - **Why.** Decision 2 lets the till resend the same envelope because the store replays the outcome or applies it
     once. WCPOS Pro 2.0.11 does not keep that promise: it keeps an answer for 24 hours, and the key of a run that
@@ -6147,7 +6147,8 @@ interface OrderCreatePayload {
       is left out, unless its `cash` is true: then its amount comes off `cash`.
     - **Limit:** a refund the store recorded that no closure ever names, and that no closure without the list counted by decision 6, is in
       no closure's `expected`. That happens when the till never got an answer it could use, when the answer landed while no session was
-      open (TallyUI#1550) or the app gave no open session, when a manager released it, and when an admin rejected its sale. No variance points to it: it is seen in the store's own refund list. (If
+      open and the cashier then said it was paid out already (amendment 9) or the app doesn't ask, when the app gave no open session
+      and doesn't ask, when a manager released it, and when an admin rejected its sale. No variance points to it: it is seen in the store's own refund list. (If
       the cash was handed over all the same, the drawer is short by it, and that shows as a variance.)
     - The live figure keeps the rule of decision 6, because no closure exists yet. Until the close it can differ by a late refund,
       by one the till has no answer for, and by one of a sale an admin rejected.
@@ -6162,6 +6163,31 @@ interface OrderCreatePayload {
     Vendure transport converts a version 7 command as it does today and leaves its version at 7.
 - **See ADR-107 (2026-12-24):** register contract 7 also carries the closure's `heldPayments`, the money it counted that is on no order the
   store holds.
+- **Amendment 9 (front desk ruling, 2026-12-25): the opening asks about a refund that is on no session's report (TallyUI#1550).**
+  - **Why.** Amendment 5 counts a late refund on the session that is open when the answer lands. With no session open, the refund was on
+    no report at all. Only a person knows whether its cash already left the drawer.
+  - **Which refunds.** `register.unlistedRefunds`: an applied refund of this register that moved the till's money, whose session has a
+    closure, and which no closure of this register lists. A closure from before the till recorded refund ids (`refund_ids`) says nothing
+    about its refunds, so a refund of such a session is not in the list.
+  - **The question.** For each one with cash, the opening step asks "Was this refund paid out already?", with no answer picked, and the
+    register does not open without an answer. A refund without cash gets no question.
+  - **Already paid.** The refund is not in this session's expected cash, late refunds or totals. The cash was missing from the earlier
+    session's count, so that session was short by it. This session's Z lists it apart, in `breakdowns.noted_late_refunds`, with its
+    amount, the closure it belongs to, who answered and when, and a note that it is in no figure of the report.
+  - **Not yet.** The refund counts on the new session as in amendment 5.
+  - **No cash.** Listed like "Already paid", and in no figure.
+  - **Stored.** The answer is on the refund record (`lateAnswer`: the session, the answer, who and when), schema version 3. It is
+    written before the session, so a failed opening leaves an answer for a session that does not exist; such a refund is asked about
+    again.
+  - **Changed while opening.** The list is read again when the register opens. If a refund arrived, left or changed its cash,
+    `openSession` throws `RegisterLateRefundsChangedError` and nothing is opened.
+  - **Limits.**
+    - An app that calls `openSession` without `lateRefunds` opens as before, and the refund stays unlisted until an opening that asks.
+      `OpenRegisterCard` leaves `lateRefunds` out when its list is empty, so a refund that lands during that press is asked about at the
+      next opening.
+    - A refund "already paid" is named in no closure's `refundIds`, so the store takes it off no closed `expected`.
+    - The X report does not print these lines. They are on the Z.
+    - The schema step is one-way: after an app rollback the older app does not see refund records stored at version 3.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 

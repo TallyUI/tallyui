@@ -28,6 +28,8 @@ An amount with 12 or more digits before the decimal separator, leading zeros inc
 
 When the store's pay page took cash before the session opened, the card shows the held amount, leaves the field empty and hides both chips. Put that cash in the drawer and count everything in it. The card asks for a recount if the count falls below the held amount or the held amount changes during counting. With no configured float it also asks for one if the cash held for sales the last closure left out changes, even when the held total stays the same. Opening variance compares the count less held cash with the expected float. If no float is configured, the expected float is the last count minus any cash still held for sales the last closure left out, with a minimum of zero.
 
+When the store answered a cash refund while no session was open, the card names its cash and the closure it belongs to, and asks "Was this refund paid out already?". Neither answer is picked for the cashier, and Open register stays disabled until every refund has one. "Already paid" leaves this session's expected cash as it is; the session's Z report lists the refund with the closure it belongs to. "Not yet" takes the refund off the cash this session expects. A refund without cash is listed on the Z report without a question. If the refunds change while the register opens, the card clears the answers and asks again. It reads the refunds from `register.unlistedRefunds`; a blind cashier sees their amounts too.
+
 With `keypad`, a keypad sits under the chips and the device keyboard stays down. The first key replaces the suggested amount or the chip's value; after that, keys continue the typed amount. The keys start at 44 px and grow up to the tile height when the card has free height: pass `className="flex-1"` in a column with room. Otherwise they stay at 44 px.
 
 When the register has a closure, a Last closure row at the bottom names its number and counted cash. With `onLastClosure`, the row is a button with a chevron that opens it; without it, the row is plain text. For a blind cashier the row leaves out the counted cash.
@@ -38,7 +40,7 @@ A blind cashier sees no last-count chip and no cash on the closure row.
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `register` | `ReturnType<typeof useRegisterSession>` | required | Register session state and actions; reads the last closure and `blind`, and opens through `register.actions.openSession` |
+| `register` | `ReturnType<typeof useRegisterSession>` | required | Register session state and actions; reads the last closure, `unlistedRefunds` and `blind`, and opens through `register.actions.openSession` |
 | `currency` | `string` | required | ISO 4217 code used to parse and format the entered amount |
 | `configuredFloatMinor` | `number \| null` | --- | Configured opening float in minor units, preferred over the last counted cash |
 | `keypad` | `boolean` | `false` | Shows the keypad under the chips; its first key replaces the suggested amount |
