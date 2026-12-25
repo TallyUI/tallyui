@@ -34,8 +34,29 @@ function imagesSettled(doc: Document, timeoutMs: number): Promise<void> {
   ]).finally(() => clearTimeout(timer));
 }
 
-function standardsHtml(html: string): string {
-  return /^\s*<!doctype/i.test(html) ? html : `<!DOCTYPE html>${html}`;
+function standardsHtml(html: string, doc?: Document): string {
+  if (/^\s*<!doctype/i.test(html)) return html;
+  if (doc && /data-receipt-chars/i.test(html)) {
+    const template = doc.createElement('template');
+    template.innerHTML = html;
+    const root = template.content.firstElementChild;
+    const chars = root?.localName === 'div' && root.getAttribute('data-receipt-chars');
+    if (chars && /^\d+$/.test(chars)) {
+      const columns = Number(chars);
+      const width = columns >= 40 ? 71.5 : 47.5;
+      const size = Number(Math.min(width / (columns * 0.6), 3.44).toFixed(3));
+      // As in WCPOS v2 packages/printer/src/print-html.ts, use size: auto because 80mm alone
+      // means a square page and 80mm auto is invalid CSS. Set the font size in mm because
+      // browsers shrink a page that is too wide by only about 1.5 times before cutting it off.
+      return `<!DOCTYPE html><style>
+@page { size: auto; margin: 0; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body, body * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+body > [data-receipt-chars] { font-size: ${size}mm !important; padding: 4mm 0 !important; margin: 0 auto; }
+</style>${html}`;
+    }
+  }
+  return `<!DOCTYPE html>${html}`;
 }
 
 function printInFrame(doc: Document, html: string, timing: SystemPrintTiming): Promise<void> {
@@ -100,7 +121,7 @@ export function createSystemPrintTransport(options: SystemPrintTransportOptions 
       }
       const doc = options.document ?? globalThis.document;
       if (!doc?.body) throw new PrintError('unavailable', 'No document to print from');
-      await printInFrame(doc, standardsHtml(job.html), timing);
+      await printInFrame(doc, standardsHtml(job.html, doc), timing);
     },
   };
 }

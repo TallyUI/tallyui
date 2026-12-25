@@ -11,7 +11,7 @@ const NARROW_PAPER_THRESHOLD_CHARS = 40;
 export function renderHtml(ast: ReceiptNode): string {
   const widthChars = safeInteger(ast.paperWidth, 48, 16, 120);
   const inner = renderNodes(ast.children, widthChars);
-  return `<div style="width: ${widthChars}ch; font-family: 'Courier New', Courier, monospace; font-size: 13px; ` +
+  return `<div data-receipt-chars="${widthChars}" style="width: ${widthChars}ch; font-family: 'Courier New', Courier, monospace; font-size: 13px; ` +
     'line-height: 1.4; background: #fff; color: #000; padding: 16px 12px; overflow: hidden; ' +
     `white-space: pre-wrap; overflow-wrap: anywhere;">${inner}</div>`;
 }

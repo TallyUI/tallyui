@@ -14,6 +14,7 @@ function stubFramePrint(onPrint: (win: Window) => void) {
     const appended = append(node);
     if (node instanceof HTMLIFrameElement) {
       const win = node.contentWindow!;
+      vi.spyOn(win.document, 'write');
       win.focus = vi.fn();
       win.print = vi.fn(() => onPrint(win));
     }
@@ -28,6 +29,46 @@ afterEach(() => {
 });
 
 describe('createSystemPrintTransport', () => {
+  it.each([
+    [48, 2.483], [32, 2.474], [64, 1.862], [16, 3.44], [40, 2.979],
+  ])('T8: web print sizes a %i-character thermal receipt in millimetres', async (chars, size) => {
+    const html = `<div data-receipt-chars="${chars}" style="width: ${chars}ch">Total €14,817.00</div>`;
+    stubFramePrint((win) => {
+      const doc = win.document;
+      expect(doc.doctype?.name).toBe('html');
+      expect(doc.querySelectorAll('style')).toHaveLength(1);
+      const css = doc.querySelector('style')!.textContent!;
+      expect(css.trim().replace(/\s+/g, ' ')).toBe(
+        '@page { size: auto; margin: 0; } ' +
+        'html, body { margin: 0; padding: 0; background: #fff; } ' +
+        'body, body * { print-color-adjust: exact; -webkit-print-color-adjust: exact; } ' +
+        `body > [data-receipt-chars] { font-size: ${size}mm !important; padding: 4mm 0 !important; margin: 0 auto; }`,
+      );
+      expect(doc.write).toHaveBeenCalledWith(`<!DOCTYPE html><style>${css}</style>${html}`);
+      win.dispatchEvent(new Event('afterprint'));
+    });
+    await createSystemPrintTransport({ timing: fast }).print({ ...receipt, html });
+  });
+
+  const marked = '<div data-receipt-chars="48">Total</div>';
+  it.each([
+    ['an unmarked fragment', '<div>Total</div>', '<!DOCTYPE html><div>Total</div>'],
+    ['a later marked div', `<p>First</p>${marked}`, `<!DOCTYPE html><p>First</p>${marked}`],
+    ['a doctype document', ` \n<!doctype html>${marked}`, ` \n<!doctype html>${marked}`],
+  ])('T9: web print preserves the existing document for %s', async (_, html, expected) => {
+    stubFramePrint((win) => {
+      expect(win.document.write).toHaveBeenCalledWith(expected);
+      win.dispatchEvent(new Event('afterprint'));
+    });
+    await createSystemPrintTransport({ timing: fast }).print({ ...receipt, html });
+  });
+
+  it('T10: native print adds only the doctype to a marked fragment', async () => {
+    const printHtml = vi.fn(async () => {});
+    await createSystemPrintTransport({ printHtml }).print({ ...receipt, html: marked });
+    expect(printHtml).toHaveBeenCalledWith(`<!DOCTYPE html>${marked}`);
+  });
+
   it('on native, hands the HTML to the injected printHtml', async () => {
     const printHtml = vi.fn(async () => {});
     const transport = createSystemPrintTransport({ printHtml });
