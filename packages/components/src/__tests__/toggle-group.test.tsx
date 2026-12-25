@@ -141,19 +141,34 @@ it('(G4) gives an unselected attached item the accent hover, never the selected 
   expect(classes('b')).toContain('border-border');
 });
 
-it('(G5) attached group is at least the 44 px control height', () => {
-  renderGroup(true);
-  expect(classes('group')).toContain('min-h-ctl');
-  for (const id of ['a', 'b', 'c']) {
-    expect(classes(id)).toContain('h-auto');
-    expect(classes(id)).toContain('py-1.5');
-    expect(classes(id)).not.toContain('h-10');
-  }
-  cleanup();
+it('(T5) applies the toggle sizes to non-attached items', () => {
   renderGroup();
   expect(classes('group')).not.toContain('min-h-ctl');
-  expect(classes('a')).toContain('h-10');
+  expect(classes('a')).toContain('h-11');
   expect(classes('a')).not.toContain('h-auto');
+  cleanup();
+  for (const [size, height, padding] of [
+    ['sm', 'h-9', 'px-2.5'],
+    ['default', 'h-11', 'px-3'],
+    ['lg', 'h-14', 'px-6'],
+  ] as const) {
+    render(<ToggleGroup type="single" defaultValue="b" size={size}>{items}</ToggleGroup>);
+    for (const id of ['a', 'b', 'c']) expect(classes(id)).toEqual(expect.arrayContaining([height, padding]));
+    cleanup();
+  }
+});
+
+it('(G5) (T6) attached group is at least 44 px tall without fixed item heights', () => {
+  for (const size of [undefined, 'sm', 'lg'] as const) {
+    render(<ToggleGroup testID="group" type="single" defaultValue="b" attached size={size}>{items}</ToggleGroup>);
+    expect(classes('group')).toContain('min-h-ctl');
+    for (const id of ['a', 'b', 'c']) {
+      expect(classes(id)).toContain('h-auto');
+      expect(classes(id)).toContain('py-1.5');
+      for (const height of ['h-9', 'h-10', 'h-11', 'h-14']) expect(classes(id)).not.toContain(height);
+    }
+    cleanup();
+  }
 });
 
 it('(G6) attached labels are text-base, non-attached stay text-sm', () => {
