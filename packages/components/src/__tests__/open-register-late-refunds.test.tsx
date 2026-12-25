@@ -198,6 +198,17 @@ it('W16 prompts another opening when the last question disappears after refusal'
   expect(onOpened).toHaveBeenCalledWith(10000);
 });
 
+it('W19 does not ask for answers again when only a card refund is left', async () => {
+  const { openSession, update } = mount();
+  openSession.mockRejectedValueOnce(Object.assign(new Error(), { name: 'RegisterLateRefundsChangedError' }));
+  fireEvent.click(already());
+  await open();
+  update([{ ...second, cashMinor: 0, byMethod: { card: 400 } }]);
+  expect(screen.queryByRole('radiogroup')).toBeNull();
+  expect(screen.queryByText('The refunds changed while the register was opening. Answer for them again.')).toBeNull();
+  expect(screen.getByText('The refunds changed while the register was opening. Open the register again.')).toBeTruthy();
+});
+
 it.each([false, true])('A12 short second press at 500 ms sends the current answer (changed = %s)', async (change) => {
   const { openSession } = mount([first], { heldCashMinor: 600 });
   openSession.mockRejectedValueOnce(Object.assign(new Error(), { name: 'RegisterOpeningCountBelowHeldError' }));

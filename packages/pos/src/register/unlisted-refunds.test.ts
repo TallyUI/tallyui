@@ -92,6 +92,10 @@ it.each(['open', 'counting', 'conflict'] as const)('W3 waits for %s B after an a
   expect(find({ sessions: [{ ...session, status }], refunds: [{ ...refund, lateAnswer }] })).toEqual([]);
 });
 
+it('W18 waits for a conflict B that only stamped the refund', () => {
+  expect(find({ refunds: [{ ...refund, appliedSessionId: 'B' }], sessions: [{ ...session, status: 'conflict' }] })).toEqual([]);
+});
+
 it('W4 another register can neither list the refund nor supply its origin', () => {
   expect(find({ closures: [origin, { ...later, register_id: 'other', breakdowns: { refund_ids: ['r'] } }] })).toEqual([row]);
   expect(find({ closures: [{ ...origin, register_id: 'other' }] })).toEqual([]);

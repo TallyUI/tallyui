@@ -6194,7 +6194,8 @@ interface OrderCreatePayload {
       next opening.
     - The question comes only at an opening of the register the refund was made on. The first opening after the upgrade asks about every
       older refund in that list at once.
-    - An answer is final once its session is open. The till has no way to change it.
+    - An answer is final once its session is open, unless that session is taken over or abandoned: then the refund is
+      asked about again. The till has no way to change an answer.
     - A refund made in a session that itself was taken over or abandoned is not in the list, because that session has no closure.
     - When the till can't read its refunds at start-up, the list is empty and the register opens without the question. A refund that
       lands in the instant between the last check and the opening isn't asked about either. Both are asked about at the next opening.
