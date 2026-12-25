@@ -1,4 +1,5 @@
 import type { PosOrderPayment } from '../pos-order/types';
+import { isUuid } from '../pos-order/uuidv7';
 import { legStatus } from '../tender/payment-legs';
 import { isLiveLeg } from './order-builder';
 import type { Payment } from './types';
@@ -29,11 +30,11 @@ export function ownPayments(payments: readonly Payment[], stored: readonly Store
  * Each stored payment answers for one payment of the copy at most, given out in this order:
  * 1. to the live or reopened payment `heldByStoredOrder` matches. One that was given back claims none: the drawer no longer has its money;
  * 2. to a reopened payment without a time, by method and amount, less what finalize paid back on it;
- * 3. to a pre-filled payment by id or `madeFrom`, then outside `enteredThisRun` by method and amount if neither `payments` nor `madeFrom` knows the stored id.
+ * 3. to a pre-filled payment by id or `madeFrom`, then only for a non-UUID id by method and amount if neither `payments` nor `madeFrom` knows the stored id.
  * A stored card reader payment answers in step 1 only: a payment without a time is never stored as one.
  */
 export function paymentsToGiveBack(payments: readonly Payment[], stored: readonly (StoredPayment & Pick<PosOrderPayment, 'amountMinor' | 'tenderedMinor' | 'paidBackMinor' | 'captureMode'>)[],
-  madeFrom?: ReadonlyMap<string, string>, enteredThisRun?: ReadonlySet<string>): Payment[] {
+  madeFrom?: ReadonlyMap<string, string>): Payment[] {
   const free = stored.filter((payment) => !payments.some((leg) => (leg.reopened === true || isLiveLeg(leg)) && heldByStoredOrder(leg, [payment])));
   const untimed = (leg: Payment) => leg.takenAt === undefined && (leg.captureMode ?? 'manual') === 'manual';
   /** Takes the first free payment that fits this one, if there is any. */
@@ -48,7 +49,14 @@ export function paymentsToGiveBack(payments: readonly Payment[], stored: readonl
     && (sameAmount(leg, payment) || payment.amountMinor + (payment.paidBackMinor ?? 0) === leg.amountMinor));
   return payments.filter((leg) => isLiveLeg(leg) && leg.reopened !== true && !heldByStoredOrder(leg, stored)
     && !(untimed(leg) && legStatus(leg) === 'captured' && (claim(leg, (payment) => payment.id === leg.id || madeFrom?.get(payment.id) === leg.id)
-      || (!enteredThisRun?.has(leg.id) && claim(leg, (p) => !madeFrom?.has(p.id) && !payments.some(other => other.id === p.id) && sameAmount(leg, p))))));
+      || (!isUuid(leg.id) && claim(leg, (p) => !madeFrom?.has(p.id) && !payments.some(other => other.id === p.id) && sameAmount(leg, p))))));
+}
+
+/** At start-up, keep even older payments that only match a stored one by method and amount. */
+export function unheldPayments(payments: readonly Payment[], stored: readonly StoredPayment[], madeFrom?: ReadonlyMap<string, string>): Payment[] {
+  return payments.filter(leg => isLiveLeg(leg) && !leg.reopened && !heldByStoredOrder(leg, stored)
+    && !(leg.takenAt === undefined && (leg.captureMode ?? 'manual') === 'manual' && legStatus(leg) === 'captured'
+      && stored.some(payment => payment.method === leg.method && (payment.id === leg.id || madeFrom?.get(payment.id) === leg.id))));
 }
 
 /** The payments that no stored order of the sale holds. Reopened ones stay: a copy never counts them. */

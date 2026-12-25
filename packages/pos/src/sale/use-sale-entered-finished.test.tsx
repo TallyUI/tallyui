@@ -257,11 +257,16 @@ describe('a sale finished by another copy', () => {
     expect(await db.pos_orders.find().exec()).toHaveLength(1);
   });
 
-  it('(E6) removes an ordinary stored sale even with an unmatched entry', async () => {
+  it('(E6) keeps an ordinary stored sale with an unmatched entry, and asks about it', async () => {
     const { id } = await copy({ live: true, reopened: false });
     const { result } = renderSale();
-    await waitFor(async () => expect(await data(id)).toBeNull());
+    await waitFor(() => expect(result.current.order.id).toBe(id));
+    expect(await data(id)).not.toBeNull();
+    expect(result.current.enteredPayment).toMatchObject({ method: 'external', amountMinor: 1000 });
+    act(() => { expect(result.current.settleEnteredPayment(false)).toBeNull(); });
+    await act(() => result.current.complete());
+    expect(result.current.error).toBe(SALE_FINISHED_ELSEWHERE);
     expect(result.current.order.id).not.toBe(id);
-    expect(result.current).toMatchObject({ restored: null, error: null, enteredPayment: null });
+    expect(await db.pos_orders.find().exec()).toHaveLength(1);
   });
 });

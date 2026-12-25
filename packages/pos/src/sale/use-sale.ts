@@ -13,7 +13,7 @@ import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
-import { demoteLiveDraft, discardedRecord, draftKeeps, liveRecord, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, draftKeeps, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -41,8 +41,8 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { enteredThisRun, finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom } from './mounted-sales';
-import { heldByStoredOrder, ownDraftPayments, paymentsToGiveBack } from '../order/own-payments';
+import { finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom, resumedSales, seenFinished } from './mounted-sales';
+import { heldByStoredOrder, paymentsToGiveBack, unheldPayments } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
 import { productCategories } from '../product/categories';
@@ -153,6 +153,8 @@ export function discardLegNotRefundable(methodTitle?: string): string {
   return `${methodTitle?.trim() || 'This payment method'} can't be refunded from the till. Ask a manager.`;
 }
 export const DISCARD_PAY_BACK_DONE = 'This sale was already paid back or completed. Nothing was changed.';
+export const PARKED_SALE_UNCHECKED = "The till couldn't check whether this sale was already finished, so it was not opened. Try again.";
+export const SALE_UNCHECKED = "The till couldn't check whether this sale was already finished, so it was not completed. Try again.";
 /** A copy of a reopened sale that another order already finished: `complete()` and `resume()` clear it with this. */
 export const SALE_FINISHED_ELSEWHERE = 'This sale was already finished as another order, which holds its payment. This copy was cleared.';
 /** As SALE_FINISHED_ELSEWHERE, but a payment was taken on this copy too: `complete()` refuses with this and changes nothing. */
@@ -164,7 +166,8 @@ export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished
 /** `finishedElsewhere` for a copy that holds nothing to give back: said before Complete, which clears such a copy and never returns this. */
 export const SALE_FINISHED_ELSEWHERE_OPEN = 'This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.';
 /** A refused order reopens under its own id, so a reopened sale can have been finished by another copy. So was one the register found finished. Never a store order. */
-function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && (sale.payments.some((leg) => leg.reopened === true) || finishedCopies.has(sale.id)); }
+function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && (sale.payments.some((leg) => leg.reopened === true) || finishedCopies.has(sale.id) || seenFinished.has(sale.id)); }
+function mustAskOrders(sale: Order) { return canBeFinishedElsewhere(sale) || (!sale.storeOrder && resumedSales.has(sale.id)); }
 /** A payment the till itself started is not captured yet. */
 function paymentInMotion(sale: Order) { return sale.payments.some((leg) => !leg.locked && isInMotion(leg)); }
 /** No live payment but the reopened ones, which the successor holds. */
@@ -180,13 +183,13 @@ function unmatchedEntry(sale: Order, note: EnteredPayment, successors: readonly 
   const { paymentId: id, method, methodId, amountMinor } = note;
   const leg: Payment = { id, method, methodId, amountMinor, status: 'captured' };
   const matching = successors.filter(row => note.registerId === undefined || row.registerId === undefined || row.registerId === note.registerId);
-  return paymentsToGiveBack([...sale.payments, leg], matching.flatMap(row => row.payments), paymentMadeFrom, enteredThisRun).includes(leg);
+  return paymentsToGiveBack([...sale.payments, leg], matching.flatMap(row => row.payments), paymentMadeFrom).includes(leg);
 }
 /** What the cashier is told while the copy holds a payment its successors do not hold, one in motion that the till can void first; null when it holds none. */
 function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string | null {
   const stored = successors.flatMap((order) => order.payments);
   if (sale.payments.some((leg) => !leg.locked && isInMotion(leg) && tillCanVoidLeg(leg) && !heldByStoredOrder(leg, stored))) return SALE_FINISHED_ELSEWHERE_IN_MOTION;
-  const taken = paymentsToGiveBack(sale.payments, stored, paymentMadeFrom, enteredThisRun);
+  const taken = paymentsToGiveBack(sale.payments, stored, paymentMadeFrom);
   if (!taken.length) return null;
   return taken.every(tillCanVoidLeg) ? SALE_FINISHED_ELSEWHERE_PAID : SALE_FINISHED_ELSEWHERE_READER;
 }
@@ -368,9 +371,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * per sale and never stops the sale.
    */
   autosave?: boolean;
-  /** The till's pos_orders. A reopened sale, or a copy voidEarlierCash found finished, is not finished again: see SALE_FINISHED_ELSEWHERE.
+  /** The till's pos_orders. Pass null while the collection is not ready. Undefined means the app does not supply orders.
+   * Resumed and reopened sales are checked before completion: see SALE_FINISHED_ELSEWHERE.
    * #1895: discardAndPayBack() records the pay-back on the refused original here; without it, it refuses DISCARD_PAY_BACK_FAILED. */
-  orders?: RxCollection<PosOrder>;
+  orders?: RxCollection<PosOrder> | null;
   /**
    * #1899: the till's catalogue lookup, as reopenRefusedOrder's `variantGone`. While the live sale is a reopened unknown_variant sale,
    * a marked line the lookup answers false for loses its mark; no line is ever marked by it. Answer false only if the loaded catalogue sells it;
@@ -492,12 +496,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const configError = referenceError('cashierRef', opts.cashierRef) ?? referenceError('cashierCheckId', opts.cashierCheckId) ?? referenceError('registerId', opts.registerId);
   // The pending completion: the order complete() built for this tender attempt. The ref is read
   // synchronously by complete() and the lock; `saving` mirrors it (true from complete()'s entry) for rendering.
-  const pending = useRef<{ order: Order; posOrder: PosOrder } | null>(null);
+  const pending = useRef<{ order: Order; posOrder: PosOrder; unchecked: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const successors = useSuccessors(opts.orders, canBeFinishedElsewhere(order) ? order.id : null);
   // While this till saves the sale, after a failed save and on the receipt, the stored order may be its own.
   const finishedElsewhere = !successors.length || saving || stage.kind === 'receipt' ? null : giveBackSentence(order, successors) ?? SALE_FINISHED_ELSEWHERE_OPEN;
-  const toGiveBack = finishedElsewhere === null ? [] : paymentsToGiveBack(order.payments, successors.flatMap((row) => row.payments), paymentMadeFrom, enteredThisRun);
+  const toGiveBack = finishedElsewhere === null ? [] : paymentsToGiveBack(order.payments, successors.flatMap((row) => row.payments), paymentMadeFrom);
   const heldElsewhere: readonly string[] = finishedElsewhere === null ? [] : order.payments.filter((leg) => isLiveLeg(leg) && !leg.reopened && !toGiveBack.includes(leg)).map((leg) => leg.id);
   // While a completion is pending (a failed save), its own error comes first: Retry still delivers it.
   // Apart from `storedError`, so no later step of the void clears it. Not while saving: an error there means a failed save.
@@ -1014,7 +1018,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const builder = builderNow.current;
     for (const payment of builder.getSnapshot().payments) if (!heldLeg(payment)) { builder.removePayment(payment.id); droppedReferences.current.delete(payment.id); }
     setError(null);
-    if (tender) enteredThisRun.add(addOne(tender, false));
+    if (tender) addOne(tender, false);
   }
 
   /** addTender, voidTender and removeTender changed the tenders: a stale error goes, a dropped-reference message stays. */
@@ -1179,9 +1183,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return finishedElsewhereNow.current === null ? null : 'finished_elsewhere';
       };
       const sale = builderNow.current.getSnapshot(), refusal = known();
-      if (refusal || read || !opts.orders || !canBeFinishedElsewhere(sale)) return refusal;
+      if (refusal || read || !opts.orders || !mustAskOrders(sale)) return refusal;
       read = true;
-      return successorsOf(opts.orders, sale.id).then((rows) => known() ?? (rows.length ? 'finished_elsewhere' : null));
+      return successorsOf(opts.orders, sale.id).then((rows) => {
+        if (rows.length && builderNow.current.getSnapshot().id === sale.id) seenFinished.add(sale.id);
+        return known() ?? (rows.length ? 'finished_elsewhere' : null);
+      });
     };
   }
 
@@ -1238,6 +1245,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const sentence = giveBackSentence(builder.getSnapshot(), successors);
     if (sentence) return sentence;
     return await clearFinishedCopy() ? SALE_FINISHED_ELSEWHERE : null;
+  }
+  async function finishElsewhere(builder: OrderBuilder, rows: PosOrder[]) {
+    const sentence = await leaveFinishedCopy(builder, rows);
+    if (builderNow.current === builder) seenFinished.add(builder.getSnapshot().id);
+    setSaving(false);
+    if (sentence) setError(sentence);
   }
   /** This till's register session, only while its stored copy is open. */
   async function openSessionId() {
@@ -2195,7 +2208,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const outcome = amountMinor === 0 ? 'same_session' : await earlierCash.returnEarlierCash({
           saleId: order.id, paymentId, takenIn: leg.sessionId!, takenAt: leg.takenAt, amountMinor, reason: `Cash given back, sale ${order.id}`.slice(0, 500),
         });
-        if (outcome === 'sale_finished') finishedCopies.add(order.id);
+        if (outcome === 'sale_finished') {
+          finishedCopies.add(order.id);
+          const { drafts } = opts;
+          if (drafts) await queueAutosave(order.id, legSessionId(), () => markDraftFinished(drafts, order.id));
+        }
         if (!here()) return false;
         if (outcome === 'recorded' || outcome === 'same_session' || outcome === 'nothing_to_record') return markVoided(paymentId);
         setError(outcome === 'still_open' ? EARLIER_CASH_STILL_OPEN
@@ -2441,24 +2458,42 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * calling `complete()` again reuses the pending completion exactly (the same `id`, `commandId`
      * and `createdAt`, no new stamp and no second late-sale fact) and hands it to `onSaleCompleted`
      * again, so that must accept an order it already stored (as `useOrderOutbox.record` does). The
-     * pending completion is cleared once `onSaleCompleted` resolves, or by `newSale()`. A call while
-     * another is in flight returns that call's promise, and a call on the receipt does nothing. While
+     * pending completion is cleared once `onSaleCompleted` resolves, or by `newSale()`. If orders were unavailable
+     * when it was built, Retry checks them when supplied and drops the completion if only other orders finished the sale.
+     * A call while another is in flight returns that call's promise, and a call on the receipt does nothing. While
      * `cashierRef` or `registerId` is out of bounds (shown as `error`), a call does nothing either,
      * unless it's the Retry of a pending completion, which was built with the options as they were.
      * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
      * Refused with `REGISTER_CLOSING`, changing nothing, while a close for this register is in flight (#1275).
      * A reopened sale with a payment in motion or an entered payment first asks whether another order finished it (`answerInMotion`).
      */
-    complete: () => moving.current > 0 ? (setError(SALE_SAVING), Promise.resolve())
+    complete: () => {
+      const askOrders = mustAskOrders(builderNow.current.getSnapshot());
+      return moving.current > 0 ? (setError(SALE_SAVING), Promise.resolve())
       : configError && !pending.current && !inFlight.current ? Promise.resolve()
       : isRegisterClosing(opts.registerId) ? (setError(REGISTER_CLOSING), Promise.resolve())
+      : !busy() && stageNow.current.kind !== 'receipt' && askOrders && opts.orders === null ? (setError(SALE_UNCHECKED), Promise.resolve())
       : opts.orders && !busy() && (asking.current?.builder === builderNow.current || finishedInMotion()
         || ((enteredNow.current || settleOnlyNow.current) && canBeFinishedElsewhere(builderNow.current.getSnapshot()))) ? answerInMotion(opts.orders)
       : settleOnlyRefusal(finishedElsewhere) ? Promise.resolve()
       : once(async () => {
       attempts.current++;
       confirm(null);
-      if (pending.current) return deliver(pending.current);
+      const retry = pending.current;
+      if (retry) {
+        if (retry.unchecked && opts.orders !== undefined) {
+          if (!opts.orders) return setError(SALE_UNCHECKED);
+          let rows: PosOrder[];
+          try { rows = await successorsOf(opts.orders, retry.order.id); }
+          catch { return setError(SALE_UNCHECKED); }
+          if (rows.length && !rows.some(row => row.id === retry.posOrder.id)) {
+            pending.current = null;
+            return finishElsewhere(builderNow.current, rows);
+          }
+          retry.unchecked = false;
+        }
+        return deliver(retry);
+      }
       setSaving(true);
       const { earlierCash } = autosaveNow.current.opts;
       if (earlierCash) {
@@ -2503,16 +2538,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
       }
       // #3215: before any pay-back refusal, whose way out would cancel or refund the payment the finished order holds.
-      if (opts.orders && canBeFinishedElsewhere(snapshot)) {
+      if (opts.orders && askOrders) {
         const builder = builderNow.current;
         let successors: PosOrder[];
         try { successors = await successorsOf(opts.orders, snapshot.id); }
         catch (error) { setSaving(false); setError(`The sale could not be saved: ${(error as Error).message}`); return; }
-        if (successors.length) {
-          const sentence = await leaveFinishedCopy(builder, successors);
-          setSaving(false); if (sentence) setError(sentence);
-          return;
-        }
+        if (successors.length) return finishElsewhere(builder, successors);
       }
       if (finishedCopies.has(snapshot.id)) { setSaving(false); setError(EARLIER_CASH_SALE_FINISHED); return; }
       // Failed and voided legs stay on the screen's ledger but are never sent: only captured money is the sale's.
@@ -2596,9 +2627,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           }
         }
       }
-      pending.current = { order: current, posOrder };
+      pending.current = { order: current, posOrder, unchecked: askOrders && opts.orders === undefined };
       return deliver(pending.current);
-    }),
+      });
+    },
     /**
      * Starts a new, empty sale. Refused with SALE_SAVING, changing nothing, while a save is still
      * building or stamping (nothing yet to ask `isStored` about), and while a pending completion
@@ -2719,7 +2751,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (discardedRecord(doc.toJSON().data)) return PARKED_SALE_DISCARDED;
         const data = doc.toJSON().data;
         const note = enteredPaymentOf(data);
-        const saved: Order & { restart?: RestartLegs } = JSON.parse(data);
+        const saved: Order & { restart?: RestartLegs; finishedCopy?: unknown } = JSON.parse(data);
         if (saved.currency.toUpperCase() !== settings.currency.toUpperCase()) return 'That parked sale is in another currency';
         // Taxed for the customer the draft restores (a refused one isn't).
         const restoredTax = contextFor(taxInput(saved.customer && !customerRefusal(saved.customer) ? saved.customer : null, saved.addresses));
@@ -2787,7 +2819,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         const copy = builder?.getSnapshot() ?? saved;
         // With a payment on it that the finished order does not hold, the draft opens and the cashier is told: complete() refuses it, and that payment can be given back there.
-        const successors = opts.orders && canBeFinishedElsewhere(copy) ? await successorsOf(opts.orders, copy.id) : [];
+        if (saved.finishedCopy === true) finishedCopies.add(copy.id);
+        let successors: PosOrder[] = [];
+        if (!copy.storeOrder) {
+          if (opts.orders === null) return PARKED_SALE_UNCHECKED;
+          try { if (opts.orders) successors = await successorsOf(opts.orders, copy.id); }
+          catch { return PARKED_SALE_UNCHECKED; }
+        }
         if (unmounted.current) return RESUME_SCREEN_CLOSED;
         if (builderNow.current !== live || live.getSnapshot() !== liveSnapshot) {
           return 'The sale changed while it was being resumed; resume it again';
@@ -2812,6 +2850,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         resetSale(null, builder, restoredTax);
         if (builderNow.current === builder) {
+          resumedSales.add(today.id);
+          if (successors.length) seenFinished.add(today.id);
           markEntered(note);
           restart.current = restartLegsOf(builder.getSnapshot().payments, liveRecord(data) || 'unfinished' in saved ? undefined : saved.restart ?? noRestartLegs, canLookUp, saved.restart);
           lookUp = builder;
@@ -3058,24 +3098,28 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const live = liveRecord(data);
         return live && !mountedSales.has(id) ? [{ id, data, live }] : [];
       });
-      const remaining = [];
+      const remaining = [], finished = [];
       for (const draft of liveDrafts) {
         const stored = await readFresh(orders, { selector: { saleId: draft.id } });
-        // On a sale that another copy can finish, a payment the stored order does not hold was taken on this copy only: the draft is its one record.
-        const note = enteredPaymentOf(draft.data);
-        const kept = stored.length > 0 && (ownDraftPayments(draft.data, stored.flatMap((order) => order.payments)).length > 0
-          || (note && unmatchedEntry(JSON.parse(draft.data), note, stored))) && canBeFinishedElsewhere(JSON.parse(draft.data));
-        if (stored.length && !kept) {
-          const doc = await drafts.findOne(draft.id).exec();
-          await doc?.remove();
-          record(draft.id, 'stored');
-        } else remaining.push(draft);
+        const sale: Order = JSON.parse(draft.data), note = enteredPaymentOf(draft.data);
+        const unmatched = note && unmatchedEntry(sale, note, stored);
+        if (stored.length && !unmatched && !unheldPayments(sale.payments, stored.flatMap(row => row.payments), paymentMadeFrom).length) {
+          finished.push(draft.id);
+        } else {
+          const park = stored.length > 0 && (!!sale.storeOrder || (!unmatched && giveBackSentence(sale, stored) === null));
+          remaining.push({ ...draft, park });
+        }
+      }
+      for (const id of finished) {
+        const doc = await drafts.findOne(id).exec();
+        await doc?.remove();
+        record(id, 'stored');
       }
       let newest: (typeof liveDrafts)[number] | undefined;
       const eligibleLegs = (data: string): boolean => (JSON.parse(data).payments ?? []).every((leg: Payment) =>
         leg.captureMode === undefined || leg.captureMode === 'manual' || (leg.captureMode === 'server' && !leg.partial));
       for (const draft of remaining) {
-        if (draft.live.sessionId === sessionId && draft.live.registerId === registerId &&
+        if (!draft.park && draft.live.sessionId === sessionId && draft.live.registerId === registerId &&
           eligibleLegs(draft.data) &&
           (!newest || draft.live.at > newest.live.at)) newest = draft;
       }
@@ -3087,11 +3131,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (builderNow.current.getSnapshot().payments.length || enteredNow.current) setRestored({ at: new Date().toISOString() });
         record(newest.id, 'restored');
       }
-      for (const { id, data, live } of remaining) {
+      for (const { id, data, live, park } of remaining) {
         if (id === restoredId) continue;
         await demoteLiveDraft(drafts, id, new Date().toISOString());
         record(id, 'unfinished');
-        const reason = live.registerId !== registerId ? 'other-register' : live.sessionId !== sessionId ? 'other-session' :
+        const reason = park ? 'not-restored' : live.registerId !== registerId ? 'other-register' : live.sessionId !== sessionId ? 'other-session' :
           !eligibleLegs(data) ? 'card-payment' : 'not-restored';
         setDemoted((previous) => previous.some((entry) => entry.id === id) ? previous : [...previous, { id, reason }]);
       }

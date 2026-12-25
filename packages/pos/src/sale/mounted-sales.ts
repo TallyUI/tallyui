@@ -17,5 +17,8 @@ export const lateTakenKey = (orderId: string, paymentId: string) => JSON.stringi
  */
 export const paymentMadeFrom = new Map<string, string>();
 
-// Cart payment ids added by setTender in this run of the app.
-export const enteredThisRun = new Set<string>();
+// Sale ids put in the cart by resume() in this run of the app.
+export const resumedSales = new Set<string>();
+
+// Sales a stored order finished while a copy stayed open.
+export const seenFinished = new Set<string>();

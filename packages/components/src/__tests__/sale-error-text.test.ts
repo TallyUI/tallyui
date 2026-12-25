@@ -18,6 +18,10 @@ it('S1 translates the part-quantity coupon refusal with the catalogue key', () =
   expect(catalogue['pos_sale.part_quantity_coupons']).toBe(pos.PART_QUANTITY_COUPONS);
 });
 it('translates the five sentences for a copy that another order finished, with their catalogue English', () => {
+  expect(saleErrorText(t, pos.PARKED_SALE_UNCHECKED)).toBe('T:pos_sale.parked_sale_unchecked');
+  expect(catalogue['pos_sale.parked_sale_unchecked']).toBe("The till couldn't check whether this sale was already finished, so it was not opened. Try again.");
+  expect(saleErrorText(t, pos.SALE_UNCHECKED)).toBe('T:pos_sale.sale_unchecked');
+  expect(catalogue['pos_sale.sale_unchecked']).toBe("The till couldn't check whether this sale was already finished, so it was not completed. Try again.");
   expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE)).toBe('T:pos_sale.finished_elsewhere');
   expect(catalogue['pos_sale.finished_elsewhere']).toBe('This sale was already finished as another order, which holds its payment. This copy was cleared.');
   expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_PAID)).toBe('T:pos_sale.finished_elsewhere_paid');

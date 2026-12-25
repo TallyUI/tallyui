@@ -20,8 +20,8 @@ import { defaultPaymentMethods } from '@tallyui/core';
 import { createSimulatedDriver, type CollectResult } from '../payment-driver';
 import { createTaxContext, TaxProvider } from '../tax';
 import { COUPONS_UNSUPPORTED } from './discount-codes';
-import { enteredThisRun, paymentMadeFrom } from './mounted-sales';
-import { DISCARD_PAY_BACK_DONE, enteredNotCompleted, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, REGISTER_CLOSING, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
+import { paymentMadeFrom } from './mounted-sales';
+import { DISCARD_PAY_BACK_DONE, enteredNotCompleted, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, PARKED_SALE_UNCHECKED, REGISTER_CLOSING, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
 
 // A refused order O is reopened under its own id; the order S that finishes it is stored with O's id as `saleId`.
 // Two copies of one reopened sale must not both finish.
@@ -407,12 +407,12 @@ describe('a reopened sale that another order already finished', () => {
     expect(await finished(order.id)).toHaveLength(1);
   });
 
-  it('S16 a read that fails in resume(): it rejects, the draft and the cart stay', async () => {
+  it('S16 a read that fails in resume(): it refuses, the draft and the cart stay', async () => {
     const order = await refused();
     await reopen(order.id);
     const till = mount(), empty = till.result.current.order.id;
     vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
-    await act(async () => { await expect(till.result.current.resume(order.id)).rejects.toThrow('disk gone'); });
+    await act(async () => { await expect(till.result.current.resume(order.id)).resolves.toBe(PARKED_SALE_UNCHECKED); });
     expect(till.result.current.order.id).toBe(empty);
     expect(await draftIds()).toEqual([order.id]);
     await resume(till, order.id);
@@ -679,7 +679,7 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(await registerFigures()).toEqual({ view: { cash: 0, ...figures }, z: { cash: 0, ...figures }, sales: figures });
   });
 
-  it('P8 an ordinary sale whose draft writes failed after its cash was given back: stored, then a restart removes the draft, one order', async () => {
+  it('P8 an ordinary sale whose draft writes failed after its cash was given back: the till cannot tell, so a restart keeps the draft and asks, one order', async () => {
     const till = await ordinarySale('cash', [{ method: 'cash', amountMinor: 360 }]), { id, payments } = till.result.current.order;
     await settle();
     const failing = vi.spyOn(db.order_drafts, 'upsert').mockRejectedValue(new Error('disk busy'));
@@ -692,9 +692,14 @@ describe('a payment the copy took itself (part 2)', () => {
     failing.mockRestore();
     expect(await savedPayments(id)).toMatchObject([{ method: 'cash', amountMinor: 360, takenAt: expect.any(String) }]);
     const again = await restart();
-    expect(again.result.current).toMatchObject({ demoted: [], restored: null, order: { lineItems: [], payments: [] } });
-    expect(await draftIds()).toEqual([]);
+    expect(again.result.current.order).toMatchObject({ id, payments: [{ id: payments[0].id, method: 'cash', amountMinor: 360 }] });
+    expect(again.result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_PAID);
     await complete(again);
+    expect(again.result.current.error).toBe(SALE_FINISHED_ELSEWHERE_PAID);
+    act(() => { expect(again.result.current.voidTender(payments[0].id)).toBe(true); });
+    await complete(again);
+    expect(again.result.current.error).toBe(FINISHED);
+    expect(await draftIds()).toEqual([]);
     expect(await finished(id)).toMatchObject([{ payments: [{ method: 'external', amountMinor: 360 }] }]);
   });
 
@@ -731,7 +736,7 @@ describe('a payment the copy took itself (part 2)', () => {
     act(() => { void first.result.current.complete(); });
     await settle();
     first.unmount();
-    if (appRestarted) { paymentMadeFrom.clear(); enteredThisRun.clear(); }
+    if (appRestarted) { paymentMadeFrom.clear(); }
     expect(sale.payments).toMatchObject([{ method: 'cash', amountMinor: REOPENED }, { method, amountMinor: REST, takenAt: expect.any(String) }]);
     const onSaleCompleted = vi.fn(async () => {}), till = await restart({ onSaleCompleted });
     expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ reopened: true }] });
@@ -1007,11 +1012,11 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(till.result.current.error).toBe(`Coupon gift was removed: ${COUPONS_UNSUPPORTED}. ${FINISHED_READER}`);
   });
 
-  it('a read that fails while a copy with new cash is resumed: it rejects, the draft stays, and the next resume opens it', async () => {
+  it('a read that fails while a copy with new cash is resumed: it refuses, the draft stays, and the next resume opens it', async () => {
     const { order, till } = await paidCopy([newCash]);
     await park(till);
     vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
-    await act(async () => { await expect(till.result.current.resume(order.id)).rejects.toThrow('disk gone'); });
+    await act(async () => { await expect(till.result.current.resume(order.id)).resolves.toBe(PARKED_SALE_UNCHECKED); });
     expect(await draftIds()).toEqual([order.id]);
     await resume(till, order.id);
     expect(till.result.current.error).toBe(FINISHED_PAID);
@@ -1350,7 +1355,7 @@ describe('a payment the copy took itself (part 2)', () => {
     await expectRefused(copy, VOID_IT, before);
     await park(till);
     vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
-    await act(async () => { await expect(till.result.current.resume(order.id)).rejects.toThrow('disk gone'); });
+    await act(async () => { await expect(till.result.current.resume(order.id)).resolves.toBe(PARKED_SALE_UNCHECKED); });
     expect(await draftIds()).toEqual([order.id]);
     await resume(till, order.id);
     expect(till.result.current.error).toBe(VOID_IT);
