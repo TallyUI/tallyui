@@ -222,8 +222,9 @@ describe('saving a pre-filled tender', () => {
     const { enteredPayment, live, ...order } = await data(id);
     expect(enteredPayment.amountMinor).toBe(expected.totalMinor);
     expect(live.sessionId).toBe(sessionId);
-    // `updatedAt` is the clock of each build.
-    expect({ ...order, updatedAt: null }).toEqual({ ...JSON.parse(JSON.stringify(expected)), updatedAt: null });
+    // `updatedAt` is the clock of each build; an exempt sale's second copy has its own.
+    const still = (o: Record<string, unknown> & { exemptedFrom?: object }) => ({ ...o, updatedAt: null, ...(o.exemptedFrom && { exemptedFrom: { ...o.exemptedFrom, updatedAt: null } }) });
+    expect(still(order)).toEqual(still(JSON.parse(JSON.stringify(expected))));
   });
 
   it('(A15) the live tender still completes and stores the receipt order', async () => {

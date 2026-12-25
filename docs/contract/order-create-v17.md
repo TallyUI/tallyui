@@ -27,7 +27,7 @@ The till sends 17 only when a payment's session differs from the order's, puts t
 - **A payment's own session** is its `sessionId`, else the session of the command that brought it. On an `order.update`, a payment the store already has (it comes with its `paymentId`) keeps the session the store recorded for it, and the till sends no `sessionId` on it.
 - **A payment that names no session.** A command at version 1 or 2 names none, and cash taken on the store's pay page comes with no command. Such a payment counts in the closure whose `orderIds` lists the command's `clientOrderId`, or that of the order the page was opened for. Until that closure arrives, the open session's figure misses it. Other money on the order that no till took, such as a card payment on the pay page or a payment made in the web shop, was never in a till's drawer and counts in no closure.
 - A payment that names a session already closed changes neither that closure nor the open one.
-- A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took it. If the cash is given back in a later session, that is the `paid_out` there (#3253).
+- A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took it. When such a payment is cancelled in a later session, the till records a `paid_out` there (#3253). Discarding the sale records none (#3273).
 
 | Store | Till | Result |
 |---|---|---|

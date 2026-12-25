@@ -1,3 +1,4 @@
+export { cashReturnId, isCashReturnId } from './cash-return-id';
 export { normalizeAmount, isServerDecimal, movementFieldError } from './movement-input';
 export type { MovementType } from './movement-input';
 export { toCheckLedgerRows } from './expected';
@@ -16,6 +17,7 @@ export {
 export type { RegisterHost, RegisterCounters, RegisterBucket, RegisterStore, RegisterDocument } from './register-document';
 export {
   RegisterPageSaleNotBookedError, type UnbookedPageSale,
+  RegisterMovementLinkedError, findCashReturn, recordCashReturn,
   RegisterOpeningCountBelowHeldError, RegisterSessionRequiredError, RegisterSessionClosedError, RegisterNeedsUpgradeError, RegisterSessionConflictError, RegisterTakeOverError, isKnownSessionStatus, RegisterMovementAmountError, RegisterMovementReasonError, RegisterMovementStrandedError, openSessionSelector,
   requireOpenSession, stampSession, openSession, startCounting, backToSelling, closeSession, recordMovement, voidMovement, writeClosure,
 } from './session-store';

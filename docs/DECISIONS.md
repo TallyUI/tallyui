@@ -8792,7 +8792,8 @@ orders count. What changes is that a payment another session took is left out of
   payment on the pay page or a payment made in the web shop, was never in a till's drawer and counts in no closure.
 - A payment that names a session already closed changes neither that closure nor the open one.
 - A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that
-  took it. If the cash is given back in a later session, that is the `paid_out` there (#3253).
+  took it. When such a payment is cancelled in a later session, the till records a `paid_out` there (#3253).
+  Discarding the sale records none (#3273).
 
 | Store | Till | Result |
 |---|---|---|
@@ -8815,7 +8816,6 @@ So a host claims 17 and 7 together, in one release of its store side.
 **Limits.**
 
 - A store that claims only one of the two numbers is right on only one of the two closures.
-- Until #3253 is built, cash given back in a later session is not recorded as a `paid_out` there. That drawer is short by it, as today.
 - An order at a version below 4, with a coupon that has no line shares, or with a custom-line fact the store does not take, can't go at 17.
   Its payments' sessions are not sent. A payment that an earlier closure already named in `heldPayments` then counts again in the closure
   that lists the order, and the store's figure for that later closure is over by it.
@@ -8845,3 +8845,50 @@ So a host claims 17 and 7 together, in one release of its store side.
 - **A sale refused after the close.** At the close it had no answer, so it is in `unsyncedCount` and not in `heldPayments`, and a closure that
   was sent does not change. If the store then refuses it, the store's figure for that closure stays short by it, also after the sale is
   reopened and finished.
+
+**Amended 2026-12-24 (Front desk, #3253): cash of an earlier session that is given back is paid out of this one.** A sale can be parked with
+a cash payment, its session closed, and the payment cancelled in a later session. The closed Z counted the cash in, and that stays right. The
+later drawer gives the cash back, so its expected cash falls by that amount.
+
+- When a captured cash payment is cancelled and the session that took it is closed, the till first records a `paid_out` movement in the
+  session that is open now, and only then voids the payment. It does so only when that session's closure counted the payment: the closure
+  lists it in its held payments. A closure from an older version has no such list; there a payment taken after the close was not counted. A
+  payment that was not counted is only voided, because no drawer figure holds it. The amount is the payment less the change that was given
+  on it. The movement's reason names the sale. No manager is needed.
+- It is an ordinary `register.movement.record`, so no store needs a change. The X, the count and the Z of this session show it as cash paid
+  out, not as a refund.
+- Nothing is voided when no session is open here, when the movement can't be saved, when the session that took the cash is still open (the
+  cash then goes back there), when this till doesn't know that session, or while either session is closing. The till says what to do.
+- The movement's id is made from the payment's id (a UUID of version 8), so `pos_cash_movements` keeps its schema. A second press, or a press
+  after a restart, finds the movement and finishes the void without a second pay-out. When a close raced the movement, the till reads the
+  closure: a movement the closure doesn't list was never counted, so a new one is recorded. When nothing can prove it either way, the till
+  does nothing and says so.
+- When the movement was recorded but the payment is still on the sale, completing the sale takes that payment off first, says so and stops.
+- Undo is refused for such a movement, because the payment it belongs to is voided.
+- The till says before the press that the cash was taken in another session and that, if that session's close counted it, giving it back is
+  recorded as paid out in this one.
+- When a stored order of the same sale already holds the payment, nothing is recorded or voided. The till says that this copy can't be
+  completed and to refund the order. Until the app restarts it then treats the copy like a reopened sale that another order finished
+  (`finishedElsewhere`): completing or resuming the copy clears it, and one with a payment of its own is kept until that is given back.
+  One exception (#3274): a pre-filled payment (one saved without a time) of the same method and amount as a payment of that order
+  is taken for that order's, so the copy is cleared. The till has said by then to take no payment on the copy.
+  When `useSale` has no `orders`, `complete()` only refuses. A payment is the same one when its id matches, or for cash when it was taken at the same time: an
+  older version saved ids that the order replaced. A close counts such a payment through the order, so its held payments list it only when
+  the store rejected the order, or when the order was made after that close. While the orders are still loading, a payment the closure doesn't list stays unproven and is kept.
+- A store that switched register sessions off cancels and completes as before, with no movement, when the app passes `earlierCash`.
+
+Limits of this amendment:
+
+- The app passes the register's `actions` to the sale as `earlierCash`. Without it such a payment can't be cancelled, only kept: the sale is
+  finished and refunded. A sale that can't be completed, because the store's settings changed, is parked.
+- A closure without the list (written before #3266) is judged by the time on the payment. If the device's clock was set back between the sale
+  and that close, a payment the close did count can look later than it: it is then voided with no movement, and the drawer is short.
+- A cash payment taken after its session closed is in no session's figures. That was so before; when its sale is completed, it stays so.
+- If the app stops between the two writes and nobody opens the sale again, the drawer shows a pay-out nobody made. If the store switches
+  sessions off in between, the till no longer looks for the movement, and completing the sale keeps the payment.
+- Only a cancelled payment is recorded. A parked sale that a manager discards records no `paid_out`, so cash given back then still leaves
+  the drawer short (#3273).
+- Cash only. A voided card payment of an earlier session moves no cash, but the closed Z still counts it in that method's takings.
+- A parked cash payment that names no session (saved by an old version) is voided as before, with no movement.
+- A cash payment saved without its tendered amount (an old build, or an app that adds the payment itself) is counted by a close at the full
+  amount handed over, so that session's expected cash is too high by the change, with or without this amendment. The pay-out is less the change.

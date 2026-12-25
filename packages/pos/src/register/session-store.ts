@@ -11,7 +11,7 @@
  * integers, the same convention as the closure row itself; `closure-document.ts` converts them
  * to the decimal strings its envelope carries.
  */
-import type { RxCollection } from 'rxdb';
+import type { RxCollection, RxError } from 'rxdb';
 import { minorUnitDigits } from '@tallyui/core';
 import { DEFAULT_TAX_ROUNDING, taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
@@ -23,6 +23,8 @@ import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
+import { cashReturnId, isCashReturnId } from './cash-return-id';
+import type { RegisterCommandCollection } from './register-commands';
 import { countEachSaleOnce, deriveExpected, heldPaymentsOf, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
 import { closureRefunds, escapeKey, paymentMethodTotals } from './closure-payment-methods';
 import { recordRegisterFact } from './facts';
@@ -110,6 +112,13 @@ export class RegisterMovementReasonError extends Error {
   constructor() {
     super('movement_reason_invalid');
     this.name = 'RegisterMovementReasonError';
+  }
+}
+
+export class RegisterMovementLinkedError extends Error {
+  constructor() {
+    super("This paid-out belongs to a cancelled payment, so it can't be undone.");
+    this.name = 'RegisterMovementLinkedError';
   }
 }
 
@@ -413,7 +422,7 @@ export async function recordMovement(
   sessions: RegisterSessionCollection,
   movements: CashMovementCollection,
   closures: ClosureCollection,
-  input: { sessionId: string; type: 'paid_in' | 'paid_out' | 'no_sale'; amountMinor: number; reason: string; actor: string },
+  input: { id?: string; sessionId: string; type: 'paid_in' | 'paid_out' | 'no_sale'; amountMinor: number; reason: string; actor: string },
 ) {
   if (
     !Number.isSafeInteger(input.amountMinor) ||
@@ -424,7 +433,7 @@ export async function recordMovement(
   if (reasonLength === 0 || reasonLength > MAX_REASON_LENGTH) throw new RegisterMovementReasonError();
   await requireLiveSession(sessions, input.sessionId);
   const row = await movements.insert({
-    id: uuid(),
+    id: input.id ?? uuid(),
     session_id: input.sessionId,
     type: input.type,
     amountMinor: input.amountMinor,
@@ -461,6 +470,70 @@ export async function recordMovement(
   throw new RegisterSessionClosedError();
 }
 
+export async function findCashReturn(
+  movements: CashMovementCollection, sessions: RegisterSessionCollection, closures: ClosureCollection,
+  commands: RegisterCommandCollection | undefined, paymentId: string,
+): Promise<{ state: 'recorded'; row: CashMovement } | { state: 'unproven'; row?: CashMovement } | { state: 'free'; attempt: number }> {
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const id = cashReturnId(paymentId, attempt);
+    const [row] = await movements.storageInstance.findDocumentsById([id], false);
+    if (!row) {
+      // A removed movement's command key cannot be sent again.
+      if (commands && (await commands.storageInstance.findDocumentsById([`movement.record:${id}`], false)).length) continue;
+      return { state: 'free', attempt };
+    }
+    if (row.voided_by) continue;
+    if ((await readSession(sessions, row.session_id))?.status === 'closed') {
+      const closure = await readClosure(closures, row.session_id);
+      if (!closure) return { state: 'unproven', row };
+      if (!closure.movement_ids.includes(id)) continue;
+    }
+    return { state: 'recorded', row };
+  }
+  return { state: 'unproven' };
+}
+
+export async function recordCashReturn(
+  sessions: RegisterSessionCollection, movements: CashMovementCollection, closures: ClosureCollection,
+  commands: RegisterCommandCollection | undefined, orders: RxCollection<PosOrder> | null,
+  input: { saleId: string; paymentId: string; takenIn: string; takenAt?: string; sessionId: string; amountMinor: number; reason: string; actor: string },
+): Promise<{ row: CashMovement; isNew: boolean } | 'same_session' | 'still_open' | 'unknown_session' | 'closing' | 'nothing_to_record' | 'unproven' | 'sale_finished'> {
+  if (input.takenIn === input.sessionId) return 'same_session';
+  const found = await findCashReturn(movements, sessions, closures, commands, input.paymentId);
+  if (found.state === 'recorded') return { row: found.row, isNew: false };
+  if (found.state === 'unproven') return 'unproven';
+  if (orders) {
+    const stored = await readFresh(orders, { selector: { saleId: input.saleId } });
+    if (stored.some(order => order.payments.some(payment =>
+      payment.id === input.paymentId ||
+      (input.takenAt !== undefined && payment.method === 'cash' && payment.takenAt === input.takenAt)
+    ))) return 'sale_finished';
+  }
+
+  const taken = await readSession(sessions, input.takenIn);
+  if (taken?.status === 'open' || taken?.status === 'counting' || taken?.status === 'conflict') return 'still_open';
+  if (taken?.status !== 'closed') return 'unknown_session';
+  const closure = await readClosure(closures, input.takenIn);
+  if (!closure) return 'closing';
+  const held = closure.breakdowns.held_payments;
+  if (Array.isArray(held)) {
+    if (!held.some(entry => entry?.clientPaymentId === input.paymentId)) return orders ? 'nothing_to_record' : 'unproven';
+  } else if (input.takenAt && Date.parse(input.takenAt) > Date.parse(closure.closed_at)) {
+    return orders ? 'nothing_to_record' : 'unproven';
+  }
+
+  try {
+    const row = await recordMovement(sessions, movements, closures, {
+      ...input, type: 'paid_out', id: cashReturnId(input.paymentId, found.attempt),
+    });
+    return { row, isNew: true };
+  } catch (error) {
+    if ((error as RxError)?.code !== 'CONFLICT') throw error;
+    const winner = await findCashReturn(movements, sessions, closures, commands, input.paymentId);
+    return winner.state === 'recorded' ? { row: winner.row, isNew: false } : 'unproven';
+  }
+}
+
 /**
  * Reverses a movement with a `void` row while its session is live; repeated or concurrent calls
  * share one reversal. A close that races the writes ends in `RegisterMovementStrandedError` (kept;
@@ -471,6 +544,7 @@ export async function voidMovement(
   sessions: RegisterSessionCollection, movements: CashMovementCollection, movementId: string, actor: string,
   closures?: ClosureCollection,
 ) {
+  if (isCashReturnId(movementId)) throw new RegisterMovementLinkedError();
   const row = await movements.findOne(movementId).exec();
   if (!row || row.type === 'void') throw new Error('invalid_void_target');
   await requireLiveSession(sessions, row.session_id);

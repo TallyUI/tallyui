@@ -206,6 +206,24 @@ session the sale belongs to (#170, and #172 for a session opened just before). `
 `sale.stage.kind === 'tender'`), so counting or closing can't start under a
 payment in progress.
 
+Pass the register's `actions` to `useSale`'s `earlierCash` option as well. A
+sale can be parked with a cash payment and resumed after that session closed.
+The closed Z counted the cash in, so giving it back belongs to the session
+that is open now. With `earlierCash`, cancelling such a payment records a
+`paid_out` movement here first, and only then voids the payment. When that
+close didn't count the payment, it is only voided. When a finished order of the
+same sale already holds the payment, it is kept, and that copy can't be
+completed until the app restarts: refund the order instead. Pass `orders` to `useSale` too, the
+collection the register gets, so that completing or resuming the copy clears it.
+With `enabled: false` it is only voided too. Without `earlierCash`, the till refuses to cancel the payment
+and says to finish the sale and refund it. Don't write a paid-out for it yourself, for example in `beforeVoid`: the
+drawer would be short by it twice. `voidMovement` refuses such a movement with
+`RegisterMovementLinkedError`, because its payment is voided.
+
+```ts
+const sale = useSale(settings, { ...options, session: register.saleSession, earlierCash: register.actions });
+```
+
 **The tender gate has two points**, per ADR-032.
 
 When tender starts, call `register.requireSaleSession()` (not under
@@ -432,7 +450,7 @@ take over and supersede are ADR-078.
     - **A payment's own session** is its `sessionId`, else the session of the command that brought it. On an `order.update`, a payment the store already has (it comes with its `paymentId`) keeps the session the store recorded for it, and the till sends no `sessionId` on it.
     - **A payment that names no session.** A command at version 1 or 2 names none, and cash taken on the store's pay page comes with no command. Such a payment counts in the closure whose `orderIds` lists the command's `clientOrderId`, or that of the order the page was opened for. Until that closure arrives, the open session's figure misses it. Other money on the order that no till took, such as a card payment on the pay page or a payment made in the web shop, was never in a till's drawer and counts in no closure.
     - A payment that names a session already closed changes neither that closure nor the open one.
-    - A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took it. If the cash is given back in a later session, that is the `paid_out` there (#3253).
+    - A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that took it. When such a payment is cancelled in a later session, the till records a `paid_out` there (#3253). Discarding the sale records none (#3273).
 
     | Store | Till | Result |
     |---|---|---|
@@ -519,7 +537,7 @@ Collected from a real app's first integration:
 - **One hook instance.** Run one `useRegisterSession` per backend connection, high enough (in a provider, say) that the sale screen and the count screen share it. `tenderInProgress` has to be reported up from wherever tender actually starts and ends.
 - **Same `storeKey`.** Use the same `storeKey` for the register as for everything else scoped to that backend connection.
 - **`registerId` means the drawer.** `useRegisterSession`'s `registerId` is the cash drawer. If the app already has a device or till id (for example the value it passes as `PosOrder.registerId`), give the drawer a distinct name in app code, such as `boundRegisterId`.
-- **A store that's still opening.** `requireOpen()` and `requireSaleSession()` resolve `null` when `enabled` is `false`. An app whose store is still opening must refuse payment itself in that window, or a sale can complete with no session.
+- **A store that's still opening.** `requireOpen()` and `requireSaleSession()` resolve `null` when `enabled` is `false`. An app whose store is still opening must refuse payment itself in that window, or a sale can complete with no session. The same goes for cancelling a payment: while `enabled` is `false`, cancelling cash of an earlier session is a plain void with no paid-out, so hold cancelling back until the store's settings are known.
 - **`RegisterColumn` replaces its children wholesale.** If the cart needs to stay visible next to the picker or the open card, compose those two directly above the cart, and use `RegisterColumn` only once a session exists, for its `countSlot`.
 - **The pill must never be a dead label.** Wire `onPressPill` so that with no session it opens whatever the app shows to start one (on a phone, that likely means showing the cart area even while it's empty), and with a session it opens the register panel.
 - **Phone layout:**

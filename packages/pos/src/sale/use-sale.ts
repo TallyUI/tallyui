@@ -33,12 +33,13 @@ import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPick
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
 import { recordRegisterFact, stampSession, type RegisterSessionCollection } from '../register';
 import { isRegisterClosing } from '../register/closing';
-import { readSession } from '../register/session-store';
+import { readSession, RegisterSessionClosedError, RegisterSessionRequiredError } from '../register/session-store';
+import { cashToReturnMinor } from '../tender/cash-to-return';
 import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { lateTaken, lateTakenKey, mountedSales, paymentMadeFrom } from './mounted-sales';
+import { finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom } from './mounted-sales';
 import { heldByStoredOrder, ownDraftPayments, paymentsToGiveBack } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -160,8 +161,8 @@ export const SALE_FINISHED_ELSEWHERE_READER = "This sale was already finished as
 export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.";
 /** `finishedElsewhere` for a copy that holds nothing to give back: said before Complete, which clears such a copy and never returns this. */
 export const SALE_FINISHED_ELSEWHERE_OPEN = 'This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.';
-/** A refused order reopens under its own id, so only a reopened sale (never a store order) can have been finished by another copy. */
-function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && sale.payments.some((leg) => leg.reopened === true); }
+/** A refused order reopens under its own id, so a reopened sale can have been finished by another copy. So was one the register found finished. Never a store order. */
+function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && (sale.payments.some((leg) => leg.reopened === true) || finishedCopies.has(sale.id)); }
 /** A payment the till itself started is not captured yet. */
 function paymentInMotion(sale: Order) { return sale.payments.some((leg) => !leg.locked && isInMotion(leg)); }
 /** No live payment but the reopened ones, which the successor holds. */
@@ -244,8 +245,24 @@ export const CASH_PICK_LIMIT = 'Too many rounded cash payments on this sale: tak
 export const CASH_SETTLE_LIMIT = 'Too many rounded cash payments on this sale: take the rest by another method.';
 /** voidTender's refusal for cashVoidRefusal's 'later_cash_rounding' (ADR-094 item 6); the components translate it as pos_checkout.void_later_cash_first. */
 export const VOID_LATER_CASH_FIRST = 'Void the later cash payment first.';
+export const EARLIER_CASH_NEEDS_RECORD = "This cash was taken in an earlier session. Cancel it from the payment's own Cancel button, so that giving it back is recorded.";
+export const EARLIER_CASH_NOT_SET_UP = "This cash was taken in an earlier session, and this till can't record giving it back. Finish the sale and refund it instead.";
+export const EARLIER_CASH_STILL_OPEN = "This cash was taken in a register session that is still open. Close that session first, or give the cash back there.";
+export const EARLIER_CASH_UNKNOWN_SESSION = "This till doesn't know the session that took this cash. Finish the sale and refund it instead.";
+export const EARLIER_CASH_NO_SESSION = "Giving this cash back is recorded as paid out in the open register session, and no session is open here now. Open the register, or go back from the count, first.";
+export const EARLIER_CASH_CLOSING = "This till doesn't have the close of the session that took this cash yet, so giving it back can't be recorded. Don't hand out the cash. Try again in a moment. If that doesn't help, finish the sale and refund it instead.";
+export const EARLIER_CASH_UNPROVEN = "The till can't tell yet whether cash on this sale was already given back. Don't hand out any cash. Try again in a moment.";
+export const EARLIER_CASH_SALE_FINISHED = "This sale was already finished, and its order holds this payment, so nothing was cancelled, and this copy can't be completed. To give the cash back, refund the order.";
+export const EARLIER_CASH_SETTLE_ONLY = "This cash was taken in an earlier session, and this till can't record giving it back. The store's settings changed since, so the sale can't be completed here either. Park the sale.";
+export const EARLIER_CASH_NOT_RECORDED = "Giving the cash back could not be recorded, so the payment was not cancelled. Don't hand out the cash. Try again.";
+export const EARLIER_CASH_ALREADY_RETURNED = "A cash payment on this sale was already given back and recorded as paid out, so it was taken off the sale. Check what is still due.";
 /** Why voidTender would refuse a payment now (#1495); sale.voidRefusal returns it, and voidTender maps it to its error. */
-export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'saving' | 'not_voidable' | 'later_cash_rounding' | 'partial_unresolved' | 'restart_unchecked' | 'restart_lookup_first';
+export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'saving' | 'not_voidable' | 'later_cash_rounding' | 'partial_unresolved' | 'restart_unchecked' | 'restart_lookup_first' | 'earlier_session';
+export type EarlierCash = {
+  returnEarlierCash(input: { saleId: string; paymentId: string; takenIn: string; takenAt?: string; amountMinor: number; reason: string }): Promise<'recorded' | 'same_session' | 'still_open' | 'unknown_session' | 'closing' | 'nothing_to_record' | 'unproven' | 'sale_finished'>;
+  earlierCashReturned(paymentId: string): Promise<boolean>;
+  sessionsOff(): boolean;
+};
 /** On the receipt the finished sale refuses edits and re-tender with this; `add` starts the next sale instead (v2 #2861). */
 export const SALE_FINISHED = 'This sale is finished. Start a new sale to change it.';
 /** startTender and complete() refuse with this while the order's store-priced coupons are stale or being priced again (TallyUI#710). */
@@ -338,6 +355,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   paymentMethods?: readonly PaymentMethodDescriptor[];
   /** Restored card payments with no intent are looked up with the store through these drivers (#2466). Absent: today's Release. */
   restartLookup?: { drivers: PaymentDriverRegistry; methods: readonly PaymentMethodDescriptor[] };
+  earlierCash?: EarlierCash;
   /** The platform's discount codes (ADR-077 amendment 3), e.g. woocommerceDiscountCodes.createDiscountCodes(source); without them, applyCoupon refuses with COUPONS_UNSUPPORTED. */
   discountCodes?: SaleDiscountCodes<any>;
   /**
@@ -364,7 +382,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * per sale and never stops the sale.
    */
   autosave?: boolean;
-  /** The till's pos_orders. A reopened sale that another stored order already finished is not finished again: see SALE_FINISHED_ELSEWHERE.
+  /** The till's pos_orders. A reopened sale, or a copy voidEarlierCash found finished, is not finished again: see SALE_FINISHED_ELSEWHERE.
    * #1895: discardAndPayBack() records the pay-back on the refused original here; without it, it refuses DISCARD_PAY_BACK_FAILED. */
   orders?: RxCollection<PosOrder>;
   /**
@@ -611,6 +629,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (legs.recheck.includes(paymentId) && !leg.paymentIntentId) return lookupFor(leg) && !notFound.current.has(paymentId) ? 'lookup_first' : 'store_cannot_find';
     if (overCapturedLegOf(paymentId)) return 'server_amount_differs';
   }
+  const returningCash = useRef<{ paymentId: string; answer: Promise<boolean> } | null>(null);
+  function earlierCashLeg(leg: Payment) {
+    const now = autosaveNow.current.opts;
+    return leg.method === 'cash' && countsTowardPaid(leg) && !leg.locked && !leg.reopened
+      && typeof leg.sessionId === 'string' && leg.sessionId.length > 0 && leg.sessionId !== now.session?.id
+      && !now.earlierCash?.sessionsOff() && (!!now.earlierCash || leg.sessionId !== tenderSession.current?.session?.id);
+  }
   function voidRefusalOf(paymentId: string): VoidRefusal | undefined {
     if (moving.current > 0) return 'saving';
     if (stageNow.current.kind === 'receipt') return 'sale_finished';
@@ -624,7 +649,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (release === 'no_charge_found' || release === 'store_cannot_find') return 'restart_unchecked';
     if (payment && hasUnresolvedPartial(payment)) return 'partial_unresolved';
     if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || (!isReopenedHold(payment) && !tillCanVoidLeg(payment) && !legacyServerLeg(payment))) return 'not_voidable';
-    return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts());
+    return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts()) ?? (earlierCashLeg(payment) ? 'earlier_session' : undefined);
   }
   function overCapturedLegOf(paymentId: string) {
     if (!opts.restartLookup) return false;
@@ -637,7 +662,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   function showVoidRefusal(refusal: VoidRefusal) {
     const message = { sale_finished: SALE_FINISHED, after_close: AFTER_CLOSE_PAYMENTS_CHANGED, saving: SALE_SAVING,
-      restart_unchecked: RESTART_LEG_UNCHECKED, restart_lookup_first: RESTART_LOOKUP_FIRST,
+      restart_unchecked: RESTART_LEG_UNCHECKED, restart_lookup_first: RESTART_LOOKUP_FIRST, earlier_session: EARLIER_CASH_NEEDS_RECORD,
       later_cash_rounding: VOID_LATER_CASH_FIRST, partial_unresolved: PARTIAL_UNRESOLVED, leg_locked: null, not_voidable: null }[refusal];
     if (message) setError(message);
   }
@@ -1011,6 +1036,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setError((current) => current?.startsWith(REFERENCE_DROPPED) ? current : null);
   }
 
+  function markVoided(paymentId: string) {
+    builderNow.current.setPaymentStatus(paymentId, 'voided');
+    droppedReferences.current.delete(paymentId);
+    clearStaleError();
+    return true;
+  }
+
   /** Asks `isStored`; Continue is offered only once it confirms, for this attempt, with the completion still pending. */
   function checkStored(completion: { order: Order; posOrder: PosOrder }) {
     const attempt = attempts.current;
@@ -1372,6 +1404,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     capabilities: opts.capabilities,
     /** uvp4c: the payment methods line removal and finalize plan a pay-back with (`opts.paymentMethods`, else the defaults); the tender pane plans from it. */
     paymentMethods: opts.paymentMethods ?? defaultPaymentMethods(),
+    earlierCash: opts.earlierCash,
     /** A completion is pending (see `complete()`): the sale is locked, and the UI offers Retry. */
     saving,
     /** The failed save's order is confirmed stored (see `isStored`): the UI also offers Continue (`continueSale()`). */
@@ -2157,10 +2190,40 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return false;
       }
       if (isReopenedHold(builderNow.current.getSnapshot().payments.find((leg) => leg.id === paymentId))) return false;
-      builderNow.current.setPaymentStatus(paymentId, 'voided');
-      droppedReferences.current.delete(paymentId);
-      clearStaleError();
-      return true;
+      return markVoided(paymentId);
+    },
+    isEarlierCash(paymentId: string): boolean {
+      return builderNow.current.getSnapshot().payments.some(leg => leg.id === paymentId && earlierCashLeg(leg));
+    },
+    voidEarlierCash(paymentId: string): Promise<boolean> {
+      if (returningCash.current?.paymentId === paymentId) return returningCash.current.answer;
+      if (voidRefusalOf(paymentId) !== 'earlier_session') return Promise.resolve(result.voidTender(paymentId));
+      const { earlierCash } = autosaveNow.current.opts;
+      if (!earlierCash) { setError(settleOnlyNow.current ? EARLIER_CASH_SETTLE_ONLY : EARLIER_CASH_NOT_SET_UP); return Promise.resolve(false); }
+      const builder = builderNow.current;
+      const here = () => builder === builderNow.current && !unmounted.current;
+      startMove();
+      const answer = (async () => {
+        const order = builder.getSnapshot(), leg = order.payments.find(p => p.id === paymentId)!;
+        const amountMinor = cashToReturnMinor(order, leg);
+        const outcome = amountMinor === 0 ? 'same_session' : await earlierCash.returnEarlierCash({
+          saleId: order.id, paymentId, takenIn: leg.sessionId!, takenAt: leg.takenAt, amountMinor, reason: `Cash given back, sale ${order.id}`.slice(0, 500),
+        });
+        if (outcome === 'sale_finished') finishedCopies.add(order.id);
+        if (!here()) return false;
+        if (outcome === 'recorded' || outcome === 'same_session' || outcome === 'nothing_to_record') return markVoided(paymentId);
+        setError(outcome === 'still_open' ? EARLIER_CASH_STILL_OPEN
+          : outcome === 'unproven' ? EARLIER_CASH_UNPROVEN
+          : outcome === 'sale_finished' ? EARLIER_CASH_SALE_FINISHED
+          : settleOnlyNow.current ? EARLIER_CASH_SETTLE_ONLY
+          : outcome === 'unknown_session' ? EARLIER_CASH_UNKNOWN_SESSION : EARLIER_CASH_CLOSING);
+        return false;
+      })().catch(error => {
+        if (here()) setError(error instanceof RegisterSessionRequiredError || error instanceof RegisterSessionClosedError ? EARLIER_CASH_NO_SESSION : EARLIER_CASH_NOT_RECORDED);
+        return false;
+      }).finally(() => { returningCash.current = null; endMove(); });
+      returningCash.current = { paymentId, answer };
+      return answer;
     },
     releaseUncheckableLeg(paymentId: string, input: {
       reason: string; approvedBy: string; approvedByName?: string; check: 'not_possible' | 'not_settled';
@@ -2411,6 +2474,21 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       confirm(null);
       if (pending.current) return deliver(pending.current);
       setSaving(true);
+      const { earlierCash } = autosaveNow.current.opts;
+      if (earlierCash) {
+        const legs = builderNow.current.getSnapshot().payments.filter(earlierCashLeg);
+        if (legs.length) {
+          try {
+            const returned = await Promise.all(legs.map(leg => earlierCash.earlierCashReturned(leg.id)));
+            if (returned.some(Boolean)) {
+              legs.filter((_, i) => returned[i]).reverse().forEach(leg => markVoided(leg.id));
+              setSaving(false); setError(EARLIER_CASH_ALREADY_RETURNED); return;
+            }
+          } catch {
+            setSaving(false); setError(EARLIER_CASH_UNPROVEN); return;
+          }
+        }
+      }
       const snapshot = builderNow.current.getSnapshot();
       if (snapshot.payments.some(isInMotion)) { setSaving(false); setError(PAYMENT_IN_MOTION); return; }
       const { recheck } = restartLegsOf(snapshot.payments, restart.current, canLookUp);
@@ -2450,6 +2528,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return;
         }
       }
+      if (finishedCopies.has(snapshot.id)) { setSaving(false); setError(EARLIER_CASH_SALE_FINISHED); return; }
       // Failed and voided legs stay on the screen's ledger but are never sent: only captured money is the sale's.
       // A leg with no takenAt yet (setTender's pre-filled one) was taken now; store, reopened and resumed pre-4.2 legs keep what they have.
       // Only this copy is stamped, never the builder, so a retry (pending.current) keeps this attempt's instant.
