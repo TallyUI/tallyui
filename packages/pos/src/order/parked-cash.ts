@@ -8,7 +8,7 @@ import { parkedCurrency, parkedTakenLegs, savedDraft, type ParkedCashAnswer } fr
 import { heldByStoredOrder } from './own-payments';
 import type { Order, Payment } from './types';
 
-export const PARKED_SALE_GONE = "This parked sale was resumed or removed while it was being discarded, so it was not discarded. If its cash was given back, cancel that payment on the resumed sale.";
+export const PARKED_SALE_GONE = "This parked sale was resumed or removed while it was being discarded, so it was not discarded. If its cash was given back, cancel that payment on the resumed sale, or refund the order if the sale was finished.";
 export const PARKED_CASH_PARTLY = "Part of this sale's cash is now recorded as given back, but the rest could not be recorded, so the parked sale was not discarded. Don't hand out the rest. Answer again for it.";
 export const PARKED_CASH_ANSWER_NEEDED = "Say first whether the cash on this parked sale was given back. It was not discarded.";
 export const PARKED_CASH_CHANGED = "The cash on this parked sale changed since the question was asked, so it was not discarded. Check it and answer again.";

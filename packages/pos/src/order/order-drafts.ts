@@ -4,7 +4,7 @@ import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
-import { lateTaken, lateTakenKey } from '../sale/mounted-sales';
+import { finishedCopies, lateTaken, lateTakenKey } from '../sale/mounted-sales';
 import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { addressPersonName, saleAddresses } from './sale-addresses';
@@ -123,6 +123,17 @@ export async function markDraftTaken(drafts: RxCollection, orderId: string, paym
     try {
       const saved = savedDraft(current.data), marked = withTakenPayments(saved, leg => leg.id === paymentId);
       return marked === saved ? current : { ...current, data: JSON.stringify(marked) };
+    } catch { return current; }
+  });
+}
+
+export async function markDraftFinished(drafts: RxCollection, orderId: string): Promise<void> {
+  const doc = await drafts.findOne(orderId).exec();
+  await doc?.incrementalModify((current: { data: string }) => {
+    try {
+      const saved = savedDraft(current.data);
+      return saved && typeof saved === 'object' && !Array.isArray(saved)
+        ? { ...current, data: JSON.stringify({ ...saved, finishedCopy: true }) } : current;
     } catch { return current; }
   });
 }
@@ -270,6 +281,7 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
   await drafts.upsert({
     id: snapshot.id,
     data: JSON.stringify({ ...withTakenPayments(saved, kept), ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
+      ...(finishedCopies.has(snapshot.id) ? { finishedCopy: true } : {}),
       ...(options?.enteredPayment ? { enteredPayment: options.enteredPayment } : {}),
       ...(options?.restart?.recheck.length || options?.restart?.unknown.length ? { restart: options.restart } : {}) }),
     customerName: snapshot.customer?.name ?? '',

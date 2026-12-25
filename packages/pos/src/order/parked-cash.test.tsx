@@ -530,12 +530,12 @@ it('H5 never restores a draft removed during the return', async () => {
   expect(await movements()).toHaveLength(1);
 });
 
-it('R13 a missing draft refuses a cash answer but resolves without one', async () => {
+it('R13 a missing draft refuses with or without a cash answer', async () => {
   await park();
   const { approve } = await mount();
   await act(async () => { await (await draft()).remove(); });
   await expect(approve(given)).rejects.toThrow(PARKED_SALE_GONE);
-  await expect(approve()).resolves.toBeUndefined();
+  await expect(approve()).rejects.toThrow(PARKED_SALE_GONE);
   expect(await draft()).toBeNull();
   expect(await movements()).toEqual([]);
 });

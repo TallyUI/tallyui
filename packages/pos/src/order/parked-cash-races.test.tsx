@@ -264,6 +264,23 @@ function mountSale() {
   }), { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> }).result;
 }
 
+it('D1 a missing draft refuses an approved discard without a cash answer', async () => {
+  const discard = await mountDiscard(false);
+  await expect(discard()).rejects.toThrow(PARKED_SALE_GONE);
+});
+
+it('D2 a draft deleted during the write refuses an approved discard without a cash answer', async () => {
+  const doc = await park([cash()]), discard = await mountDiscard(false), write = await pauseWrite();
+  await act(async () => {
+    const pending = discard();
+    await write.entered;
+    await doc.remove();
+    write.release();
+    await expect(pending).rejects.toThrow(PARKED_SALE_GONE);
+  });
+  expect(await draft()).toBeNull();
+});
+
 it.each(['R9', 'R10', 'R11'])('%s a resume that removes the draft first wins', async row => {
   const leg = row === 'R10' ? await parkEarlier(400) : cash();
   if (row !== 'R10') await park([leg]);
