@@ -248,3 +248,101 @@ it('L6 discovery finishing just after a render connects with the new handoff', a
   }
   expect(driver.connect).toHaveBeenCalledExactlyOnceWith(wisePad, { token: 'new' });
 });
+
+it('L7 Alt+P stops working as soon as the checkout screen is removed', async () => {
+  const spy = vi.fn();
+  let show!: (value: boolean) => void;
+  function Checkout() {
+    useShortcut('sale.checkout', spy);
+    return <span>Checkout</span>;
+  }
+  function Host() {
+    const [visible, setVisible] = useState(true);
+    show = setVisible;
+    return visible ? <Checkout /> : <span>Removed</span>;
+  }
+  render(<ShortcutProvider><Host /></ShortcutProvider>);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', altKey: true }));
+  expect(spy).toHaveBeenCalledOnce();
+  spy.mockClear();
+  let presses = 0;
+  const observer = new MutationObserver(() => {
+    if (presses || !screen.queryByText('Removed')) return;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', altKey: true }));
+    presses += 1;
+  });
+  environment.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    observer.observe(document.body, mutations);
+    show(false);
+    await vi.waitFor(() => expect(presses).toBe(1));
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = true;
+    observer.disconnect();
+  }
+  expect(spy).not.toHaveBeenCalled();
+});
+
+it('L8 Alt+P stops working as soon as the checkout shortcut is disabled', async () => {
+  const spy = vi.fn();
+  let setEnabled!: (value: boolean) => void;
+  function Checkout() {
+    const [enabled, update] = useState(true);
+    setEnabled = update;
+    useShortcut('sale.checkout', spy, { enabled });
+    return <span>{enabled ? 'Enabled' : 'Disabled'}</span>;
+  }
+  render(<ShortcutProvider><Checkout /></ShortcutProvider>);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', altKey: true }));
+  expect(spy).toHaveBeenCalledOnce();
+  spy.mockClear();
+  let presses = 0;
+  const observer = new MutationObserver(() => {
+    if (presses || !screen.queryByText('Disabled')) return;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', altKey: true }));
+    presses += 1;
+  });
+  environment.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    observer.observe(document.body, mutations);
+    setEnabled(false);
+    await vi.waitFor(() => expect(presses).toBe(1));
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = true;
+    observer.disconnect();
+  }
+  expect(spy).not.toHaveBeenCalled();
+});
+
+it('L9 Alt+P works as soon as the checkout screen appears', async () => {
+  const spy = vi.fn();
+  let show!: (value: boolean) => void;
+  function Checkout() {
+    useShortcut('sale.checkout', spy);
+    return <span>Checkout</span>;
+  }
+  function Host() {
+    const [visible, setVisible] = useState(false);
+    show = setVisible;
+    return visible ? <Checkout /> : null;
+  }
+  render(<ShortcutProvider><Host /></ShortcutProvider>);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', altKey: true }));
+  expect(spy).not.toHaveBeenCalled();
+  let presses = 0;
+  const observer = new MutationObserver(() => {
+    if (presses || !screen.queryByText('Checkout')) return;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', altKey: true }));
+    presses += 1;
+  });
+  environment.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    observer.observe(document.body, mutations);
+    show(true);
+    await vi.waitFor(() => expect(presses).toBe(1));
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = true;
+    observer.disconnect();
+  }
+  expect(spy).toHaveBeenCalledOnce();
+});

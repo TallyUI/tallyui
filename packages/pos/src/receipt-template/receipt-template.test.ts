@@ -215,6 +215,58 @@ describe('receipt templates', () => {
   });
 });
 
+describe('#3285: thermal receipt text and paper width', () => {
+  const template = '<receipt><text>{{name}}</text></receipt>';
+  const forbidden = [
+    ['vertical tab', '\v'], ['NUL', '\0'], ['escape', '\u001b'], ['U+FFFE', '\ufffe'],
+  ];
+
+  it.each(forbidden)('T1: jsdom removes %s from a value', (_, char) => {
+    const html = renderThermalPreview(template, { name: `Esp${char}resso` });
+    expect(html).toContain('<div>Espresso</div>');
+    expect(html).not.toContain(char);
+  });
+
+  it.each(forbidden)('T2: xmldom removes %s from a value', (_, char) => {
+    vi.stubGlobal('window', undefined);
+    vi.stubGlobal('DOMParser', undefined);
+    const html = renderThermalPreview(template, { name: `Esp${char}resso` });
+    expect(html).toContain('<div>Espresso</div>');
+    expect(html).not.toContain(char);
+  });
+
+  it('T4: the default thermal template keeps both sides of a vertical tab in an option name', () => {
+    const line = { ...fixture.lineItems[0], attributes: { 'Si\vze': 'Large' } };
+    const data = receiptTemplateData({ ...fixture, lineItems: [line] }, options);
+    const html = renderThermalPreview(DEFAULT_RECEIPT_TEMPLATES['80mm'], data);
+    expect(html).toContain('Size: Large');
+    expect(html).not.toContain('\v');
+  });
+
+  it('T5: passes XML whitespace, accented text, currency and an emoji unchanged to the parser', () => {
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    try {
+      const name = 'Tea\t\n\rCafé € 🍵';
+      const html = renderThermalPreview(template, { name });
+      expect(parse).toHaveBeenCalledWith(`<receipt><text>${name}</text></receipt>`, 'text/xml');
+      expect(html).toContain('Café € 🍵');
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it.each(['\ud800', '\udfff'])('T6: removes a lone surrogate (%#) and keeps the surrounding text', (char) => {
+    expect(renderThermalPreview(template, { name: `Esp${char}resso` })).toContain('<div>Espresso</div>');
+  });
+
+  it.each(['DOMPurify', 'DOM walk', 'xmldom'])('T7: %s keeps the paper width as the first attribute', (sanitizer) => {
+    if (sanitizer !== 'DOMPurify') vi.stubGlobal('window', undefined);
+    if (sanitizer === 'xmldom') vi.stubGlobal('DOMParser', undefined);
+    expect(renderReceiptHtml(fixture, { ...options, paper: '80mm' })).toMatch(/^<div data-receipt-chars="48" style="/);
+    expect(renderReceiptHtml(fixture, { ...options, paper: '58mm' })).toMatch(/^<div data-receipt-chars="32" style="/);
+  });
+});
+
 describe('#2055: the cashier row on a till session', () => {
   const till: ReceiptData = { ...fixture, header: { ...fixture.header, cashier: 'Front till', cashierKind: 'till' } };
   const htmlRow = (label: string, value: string) =>

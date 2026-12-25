@@ -5,7 +5,8 @@ import type { ColNode, DrawerConnector, ReceiptNode, RowNode, ThermalNode } from
 
 /** Parse a thermal XML template string into an AST using the native DOMParser or xmldom. */
 export function parseXml(xml: string): ReceiptNode {
-  const doc = parseXmlDocument(xml);
+  // Drop characters forbidden by XML 1.0 so a pasted control cannot break the receipt.
+  const doc = parseXmlDocument(xml.replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, ''));
   const errorNode = doc.getElementsByTagName('parsererror')[0];
   if (errorNode) throw new Error(`XML parse error: ${errorNode.textContent}`);
   const root = doc.documentElement;

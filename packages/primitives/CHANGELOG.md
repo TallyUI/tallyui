@@ -1,5 +1,7 @@
 # @tallyui/primitives
 
+## 6.57.0
+
 ## 6.56.0
 
 ### Patch Changes
