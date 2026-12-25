@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { paymentLedgerRows, toCheckLedgerRows } from '../register/expected';
-import { countedTillPayments, countsAsZTransaction, paymentsToCheck, tillPayments } from './till-payments';
+import { countedTillPayments, countsAsZTransaction, paymentsToCheck, saleFigures, tillPayments } from './till-payments';
 import type { PosOrderPayment } from './types';
 
 it("keeps the till's payments and drops the store's locked legs", () => {
@@ -103,4 +103,109 @@ it('a settled-away order has no payment to check', () => {
   const order = { ...applied, warnings: [uncertain], storeSettlement: { kind: 'cancel', state: 'done' } as const };
   expect(countedTillPayments(order)).toEqual([]);
   expect(toCheckLedgerRows([order])).toEqual([]);
+});
+
+const cashLeg: PosOrderPayment = { id: 'cash', method: 'cash', amountMinor: 100 };
+const firstFailed = { ...failed, clientPaymentId: first.id };
+const failedSale = { ...applied, payments: [first], warnings: [firstFailed] };
+const paidBack = { ...first, amountMinor: 0, paidBackMinor: first.amountMinor };
+
+it('F1: counts applied cash', () => {
+  expect(saleFigures({ ...applied, payments: [cashLeg] })).toEqual({
+    counts: true, taken: [cashLeg], toCheckMinor: 0, failedMinor: 0,
+  });
+});
+
+it('F2: a failed card counts only as failed money', () => {
+  expect(saleFigures(failedSale)).toEqual({ counts: false, taken: [], toCheckMinor: 0, failedMinor: 400 });
+});
+
+it('F3: an uncertain card counts only as money to check', () => {
+  const order = { ...applied, payments: [{ ...second, amountMinor: 800 }], warnings: [uncertain] };
+  expect(saleFigures(order)).toEqual({ counts: false, taken: [], toCheckMinor: 800, failedMinor: 0 });
+});
+
+it('F4: keeps cash beside a failed card', () => {
+  const cash = { ...cashLeg, amountMinor: 1600 };
+  const order = { ...applied, payments: [cash, { ...second, amountMinor: 3200 }], warnings: [failed] };
+  expect(saleFigures(order)).toEqual({ counts: false, taken: [cash], toCheckMinor: 0, failedMinor: 3200 });
+});
+
+it('F5: separates a failed card, an uncertain card and cash', () => {
+  const cash = { ...cashLeg, amountMinor: 200 };
+  const payments = [{ ...first, amountMinor: 500 }, { ...second, amountMinor: 300 }, cash];
+  expect(saleFigures({ ...applied, payments, warnings: [firstFailed, uncertain] })).toEqual({
+    counts: false, taken: [cash], toCheckMinor: 300, failedMinor: 500,
+  });
+});
+
+it('F6: ignores the same failure while pending', () => {
+  expect(saleFigures({ ...failedSale, syncStatus: 'pending' })).toEqual({
+    counts: true, taken: [first], toCheckMinor: 0, failedMinor: 0,
+  });
+});
+
+it('F7: excludes admin rejections, completed cancellations and reversals, and paid-back discards', () => {
+  const warnings = [firstFailed, uncertain];
+  for (const order of [
+    adminRejectedOrder,
+    { ...applied, storeSettlement: { kind: 'cancel', state: 'done' } as const },
+    { ...applied, storeSettlement: { kind: 'reverse', state: 'done' } as const },
+    { ...applied, syncStatus: 'rejected', payments: [paidBack, { ...second, amountMinor: 0, paidBackMinor: 600 }] },
+  ]) {
+    expect(saleFigures({ ...order, warnings })).toEqual({ counts: false, taken: [], toCheckMinor: 0, failedMinor: 0 });
+  }
+});
+
+it('F8: counts a refusal by the store for another reason', () => {
+  const order = { ...applied, syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'Refused' } };
+  expect(saleFigures(order)).toEqual({ counts: true, taken: [first, second], toCheckMinor: 0, failedMinor: 0 });
+});
+
+it('F9: takes both a pay-page card and till cash', () => {
+  const page = { ...first, orderPayAttemptId: 'attempt', storePaymentId: '901' };
+  expect(saleFigures({ ...applied, payments: [page, cashLeg] })).toEqual({
+    counts: true, taken: [page, cashLeg], toCheckMinor: 0, failedMinor: 0,
+  });
+});
+
+it('F10: leaves earlier store money out of till takings', () => {
+  const order = { ...applied, payments: [{ ...second, storePaymentId: '901' }, first] };
+  expect(saleFigures(order)).toEqual({ counts: true, taken: [first], toCheckMinor: 0, failedMinor: 0 });
+});
+
+it('F11: leaves out a fully paid-back leg beside cash', () => {
+  expect(saleFigures({ ...applied, payments: [paidBack, cashLeg] })).toEqual({
+    counts: true, taken: [cashLeg], toCheckMinor: 0, failedMinor: 0,
+  });
+});
+
+it('F12: counts a reversal under way but leaves out its completed leg', () => {
+  const legs = [{ paymentId: first.id, commandId: 'reverse', done: true }];
+  const order = { ...applied, storeSettlement: { kind: 'reverse', state: 'sending', legs } as const };
+  expect(saleFigures(order)).toEqual({ counts: true, taken: [second], toCheckMinor: 0, failedMinor: 0 });
+});
+
+it('F13: a card with both warnings counts once as failed', () => {
+  const order = { ...applied, payments: [second], warnings: [failed, uncertain] };
+  expect(saleFigures(order)).toEqual({ counts: false, taken: [], toCheckMinor: 0, failedMinor: 600 });
+});
+
+it('F14: ignores unmatched and malformed warnings', () => {
+  for (const warning of [{ ...failed, clientPaymentId: 'missing' }, { ...failed, holdReleased: 'yes' }]) {
+    expect(saleFigures({ ...applied, warnings: [warning] })).toEqual({
+      counts: true, taken: [first, second], toCheckMinor: 0, failedMinor: 0,
+    });
+  }
+});
+
+it('F15: leaves the order intact and returns its own payment objects', () => {
+  const order = structuredClone({ ...applied, payments: [cashLeg, first, second], warnings: [failed] });
+  const before = structuredClone(order);
+  const [cash, card] = order.payments;
+  const { taken } = saleFigures(order);
+  expect(order).toEqual(before);
+  expect(taken).toHaveLength(2);
+  expect(taken[0]).toBe(cash);
+  expect(taken[1]).toBe(card);
 });

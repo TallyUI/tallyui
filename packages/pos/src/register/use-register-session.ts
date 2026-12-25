@@ -25,7 +25,7 @@ import { bookHeldOrderPay, heldOrderPayCashMinor, isHeldOrderPay } from '../orde
 import type { PosOrder } from '../pos-order/types';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { countsAsZTransaction, drawerCountedPayments, zCountedPayments } from '../pos-order/till-payments';
+import { drawerCountedPayments, saleFigures, zCountedPayments } from '../pos-order/till-payments';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { isCashReturnId } from './cash-return-id';
@@ -619,7 +619,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
      * `createClosureContext` (X report) and `handoverSlip`. Like `expected`, it is not hidden while `blind`.
      */
     paymentMethods,
-    salesCount: sales.filter((order) => !replaced.has(order.id) && countsAsZTransaction(order)).length,
+    salesCount: sales.filter((order) => !replaced.has(order.id) && saleFigures(order).counts).length,
     overdue,
     /** A `closeSession` for this register is in flight, in any hook instance: the session can already be stored `closed` while its closure isn't written yet. */
     closing,

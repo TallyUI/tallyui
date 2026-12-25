@@ -180,7 +180,7 @@ export { uuidv7, AFTER_CLOSE_PAYMENTS_CHANGED, PART_QUANTITY_COUPONS, finalizeOr
 export { REOPENABLE_CODES, ReopenRefusedOrderError, reopenRefusedOrder, type ReopenRefusal } from './pos-order';
 export { noteDelivery, type NoteDelivery } from './pos-order';
 export { taxExemptReasonDelivery, type TaxExemptReasonDelivery } from './pos-order';
-export { settledAwayOnStore, tillPayments } from './pos-order';
+export { saleFigures, type SaleFigures, settledAwayOnStore, tillPayments } from './pos-order';
 export { extrasNotSent, type ExtrasNotSent } from './pos-order';
 export { refundDueOf, terminalRefundOwedMinor } from './pos-order';
 export { lockedRefundDueMinor, tillLegsTheStoreRefuses } from './pos-order/refund-due';
