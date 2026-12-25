@@ -8,7 +8,7 @@ import { formatMoney, type StoreSettings } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import {
-  catalogueEntries, couponPricingBasis, createOrderBuilder, createTaxContext, orderDraftSchema, PARKED_SALE_SETTINGS_CHANGED, TaxProvider, taxProviderProps,
+  catalogueEntries, couponPricingBasis, createOrderBuilder, createTaxContext, orderDraftSchema, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, TaxProvider, taxProviderProps,
   useParkedSales, useSale, writeOrderDraft,
 } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
@@ -285,7 +285,7 @@ it('shows a thrown error by its message alone, without its class name', async ()
 });
 
 // #3202, P13: a sale paid under net prices with a coupon, resumed after the store changed to gross prices.
-it('shows a paid sale that does not add up today in the app language, and keeps the dialog and its row', async () => {
+it('SW11: shows a paid sale that does not add up today in the app language, and keeps the dialog and its row', async () => {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(pricing)) });
   const lineId = builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
   builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
@@ -294,11 +294,11 @@ it('shows a paid sale that does not add up today in the app language, and keeps 
   const paid = builder.getSnapshot();
   await writeOrderDraft(db.pos_drafts, paid);
   const french = 'Cette vente en attente ne correspond plus aux réglages du magasin.';
-  const onOpenChange = renderSheet({}, ({ children }) => <I18nProvider locale="fr" resources={{ fr: { 'pos_sale.parked_sale_settings_changed': french } }}>{children}</I18nProvider>,
+  const onOpenChange = renderSheet({}, ({ children }) => <I18nProvider locale="fr" resources={{ fr: { 'pos_sale.parked_sale_settings_changed_discard': french } }}>{children}</I18nProvider>,
     { ...pricing, pricesIncludeTax: true });
   fireEvent.click(await screen.findByTestId(`parked-resume-${paid.id}`));
   await waitFor(() => expect(screen.getByTestId('parked-sales-error').textContent).toBe(french));
-  expect(screen.queryByText(PARKED_SALE_SETTINGS_CHANGED)).toBeNull();
+  expect(screen.queryByText(PARKED_SALE_SETTINGS_CHANGED_DISCARD)).toBeNull();
   expect(onOpenChange).not.toHaveBeenCalled();
   expect(screen.getByTestId('parked-sales')).toBeTruthy();
   expect(screen.getByTestId(`parked-row-${paid.id}`)).toBeTruthy();

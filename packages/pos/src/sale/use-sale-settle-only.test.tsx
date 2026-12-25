@@ -10,7 +10,7 @@ import { useSaleDisplay } from '../customer-display';
 import type { LogEntry } from '../logging';
 import { couponPricingBasis, createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order, type OrderBuilder, type Payment } from '../order';
 import { DisplayFiguresError } from '../order/order-builder';
-import { draftKeeps, PARKED_PENDING_SETTINGS_CHANGED, restoreOrderDraft } from '../order/order-drafts';
+import { draftKeeps, draftNeedsDiscardApproval, PARKED_PENDING_SETTINGS_CHANGED, restoreOrderDraft } from '../order/order-drafts';
 import { useParkedSales } from '../order/use-parked-sales';
 import type { CollectResult, PaymentDriver } from '../payment-driver';
 import { finalizeOrder, posOrderCollection, type PosOrder } from '../pos-order';
@@ -21,7 +21,7 @@ import { taxProviderProps } from '../store-settings';
 import { createTaxContext, saleTaxContexts, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
-import { PARKED_SALE_SETTINGS_CHANGED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_SETTLE_ONLY, saleLogger, useSale } from './use-sale';
+import { PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK, saleLogger, useSale } from './use-sale';
 
 type Options = Partial<Parameters<typeof useSale>[1]>;
 type Sale = { current: ReturnType<typeof useSale> };
@@ -122,7 +122,8 @@ describe('a parked sale with a payment in progress whose figures moved opens set
   const discard = (id: string) => { const { result } = renderHook(() => useParkedSales(db.pos_drafts)); return result.current.discard(id); };
   const throwsToday = (order: Order, settings: StoreSettings) => expect(() => restoreOrderDraft(order, { currency: 'EUR', taxContext: createTaxContext(taxProviderProps(settings)), ...draftKeeps(order) })).toThrow(DisplayFiguresError);
 
-  it('says the two sentences', () => {
+  it('says the settle-only and pending refusal sentences', () => {
+    expect(SALE_SETTLE_ONLY_PARK).toBe("The store's settings changed since this sale was parked, so it can't be completed here. Park the sale.");
     expect(SALE_SETTLE_ONLY).toBe("The store's settings changed since this sale was parked, so it can't be completed here. Check or cancel the payment in progress, then park the sale.");
     expect(PARKED_PENDING_SETTINGS_CHANGED).toBe("The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked.");
   });
@@ -130,6 +131,22 @@ describe('a parked sale with a payment in progress whose figures moved opens set
   it.each([[1, card], [2, { ...card, status: 'authorized' }]] as const)('STL row %s: a reader payment in progress, at its own figures', async (_row, leg) => {
     const { result } = await settling(sale(OLD, [leg]));
     expect(result.current.order).toMatchObject({ totalMinor: 3570, taxMinor: 570 });
+  });
+
+  it('SW4: cancelling one of two pending payments leaves one in progress', async () => {
+    const { result } = await settling(sale(OLD, [card, manual]));
+    cancel(result);
+    expect(result.current.order.payments.map(leg => leg.status)).toEqual(['voided', 'pending']);
+    act(() => result.current.setNote('n'));
+    expect(result.current.error).toBe(SALE_SETTLE_ONLY);
+  });
+
+  it('SW5: Complete checks orders after cancellation and says to park the resumed sale', async () => {
+    const { result } = await settling(sale(OLD, [card]), NEW, { orders: db.pos_orders });
+    cancel(result);
+    await act(() => result.current.complete());
+    expect(result.current).toMatchObject({ settleOnly: true, error: SALE_SETTLE_ONLY_PARK, stage: { kind: 'cart' } });
+    expect(await db.pos_orders.find().exec()).toEqual([]);
   });
 
   const exempt = (reason?: { text: string }) => (builder: OrderBuilder) => { builder.setTaxExempt(true); if (reason) builder.setTaxExemptReason(reason); };
@@ -208,7 +225,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
   });
 
   it('STL row 10: only taken money is refused as before', async () => {
-    await refused(sale(OLD, [cash]), NEW, PARKED_SALE_SETTINGS_CHANGED);
+    await refused(sale(OLD, [cash]), NEW, PARKED_SALE_SETTINGS_CHANGED_DISCARD);
     expect(PARKED_SALE_SETTINGS_CHANGED).toMatch(/when it was parked, or a manager can discard it\.$/);
   });
 
@@ -225,6 +242,12 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     await db.pos_orders.insert({ ...paid, id: uuidv7(), saleId: order.id, commandId: uuidv7(), payments } as PosOrder);
   }
   const reopened = { ...cash, reopened: true } as const;
+  it('SW7: money from before reopening needs no approval to discard the refused draft', async () => {
+    const order = sale(OLD, [{ ...reopened, sessionId: 's1' }]);
+    await refused(order, NEW, PARKED_SALE_SETTINGS_CHANGED_DISCARD);
+    expect(draftNeedsDiscardApproval((await draft(order.id))!.data)).toBe(false);
+  });
+
   it.each([['moved', undefined], ['do not add up', withCoupon], ['cannot be rebuilt', withCoupon]] as const)('STL row 12: finished elsewhere with every payment is cleared, figures that %s', async (name, change) => {
     const parked = sale(OLD, [reopened, manual], change), order = name === 'cannot be rebuilt' ? { ...parked, taxMinor: parked.taxMinor + 1 } : parked;
     if (change) throwsToday(order, GROSS);
@@ -235,7 +258,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     expect(result.current.settleOnly).toBe(false);
     expect(await draft(order.id)).toBeUndefined();
   });
-  it('STL row 13: finished elsewhere without this payment opens settle only and says so, not the settle-only sentence', async () => {
+  it('SW6 STL row 13: finished elsewhere without this payment opens settle only and says so, not the settle-only sentence', async () => {
     const order = sale(OLD, [reopened, manual]);
     await finishElsewhere(order, [order.payments[0]]);
     const { result } = await settling(order, NEW, {}, SALE_FINISHED_ELSEWHERE_IN_MOTION);
@@ -268,7 +291,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     expect(result.current.order.payments[0].status).toBe(status);
     expectOwn(result, order);
     await act(() => result.current.complete());
-    expect(result.current).toMatchObject({ error: SALE_SETTLE_ONLY, stage: { kind: 'cart' } });
+    expect(result.current).toMatchObject({ error: SALE_SETTLE_ONLY_PARK, stage: { kind: 'cart' } });
   });
 
   it('STL row 15: once the payment is gone, park and resume give the ordinary sale of today, as if it never had one', async () => {
@@ -298,7 +321,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     expect(await draft(order.id)).toBeUndefined();
   });
 
-  it('STL row 17: with taken cash left, the sale is refused again and its discard needs approval', async () => {
+  it('SW8 STL row 17: with taken cash left, the sale is refused again and its discard needs approval', async () => {
     const { result, order } = await settling(sale(OLD, [{ ...cash, sessionId: 's1' }, card]));
     cancel(result);
     expect(await park(result)).toBeNull();
@@ -306,7 +329,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     await expect(discard(order.id)).rejects.toThrow(/needs a manager approval/);
   });
 
-  it('STL row 18: a payment found captured is taken at the time of the check in the open session, and nothing completes', async () => {
+  it('SW3 STL row 18: a payment found captured is taken at the time of the check in the open session, and nothing completes', async () => {
     const options: Options = { session, autosave: false };
     const pending = sale(OLD, [{ ...card, takenAt: undefined, amountMinor: 3570 }]);
     const { result, order } = await settling({ ...pending, payments: [{ ...pending.payments[0], id: uuidv7() }] }, NEW, options);
@@ -317,7 +340,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     expect(taken.takenAt! >= from).toBe(true);
     expectOwn(result, order);
     await act(() => result.current.complete());
-    expect(result.current).toMatchObject({ error: SALE_SETTLE_ONLY, stage: { kind: 'cart' } });
+    expect(result.current).toMatchObject({ error: SALE_SETTLE_ONLY_PARK, stage: { kind: 'cart' } });
     expect(await db.pos_orders.find().exec()).toEqual([]);
     expect(await park(result)).toBeNull();
     expect(await resume(result, order.id)).toBe(PARKED_SALE_SETTINGS_CHANGED);
@@ -385,7 +408,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     expect(result.current.order.lineItems[0].unavailable).toBe(true);
     cancel(result);
     act(() => result.current.remove(order.lineItems[0].id));
-    expect(result.current.error).toBe(SALE_SETTLE_ONLY);
+    expect(result.current.error).toBe(SALE_SETTLE_ONLY_PARK);
     expectOwn(result, parked);
   });
   it('STL row 22: nothing the till reads while it is open moves it', async () => {
@@ -415,27 +438,26 @@ describe('a parked sale with a payment in progress whose figures moved opens set
 
   const entry = catalogueEntries([{ id: 10, name: 'Shirt', price: '10.00' }], traits, { currency: 'EUR' })[0];
   type Call = (sale: Sale['current'], order: Order) => unknown;
-  const SAID = SALE_SETTLE_ONLY;
-  /** Each entry that would change the sale: its call and the refusal in its own shape. */
-  const REFUSED: Record<string, readonly [Call, unknown]> = {
-    add: [(s) => s.add(entry, traits), SAID], setQuantity: [(s, o) => s.setQuantity(o.lineItems[0].id, 3), SAID], splitLine: [(s, o) => s.splitLine(o.lineItems[0].id), SAID],
-    addFee: [(s) => s.addFee({ name: 'f', amountMinor: 1 }), SAID], updateFee: [(s, o) => s.updateFee(o.fees![0].id, { amountMinor: 1 }), SAID], removeFee: [(s, o) => s.removeFee(o.fees![0].id), SAID],
-    addShipping: [(s) => s.addShipping({ name: 's', amountMinor: 1 }), SAID], updateShipping: [(s) => s.updateShipping('x', { amountMinor: 1 }), SAID], removeShipping: [(s) => s.removeShipping('x'), SAID],
-    addCustomLine: [(s) => s.addCustomLine({ name: 'c', priceMinor: 1 }), SAID], setUnitPrice: [(s, o) => s.setUnitPrice(o.lineItems[0].id, 1), SAID], updateLine: [(s, o) => s.updateLine(o.lineItems[0].id, { name: 'c' }), SAID],
-    remove: [(s, o) => s.remove(o.lineItems[0].id), undefined], restore: [(s, o) => s.restore(s.removal('line', o.lineItems[0].id)!), SAID],
-    applyDiscount: [(s) => s.applyDiscount(null, { type: 'percentage', value: 10 }), SAID], removeDiscount: [(s, o) => s.removeDiscount(o.discounts[0].id), undefined],
-    applyCoupon: [(s) => s.applyCoupon('other'), SAID], applyCouponDetailed: [(s) => s.applyCouponDetailed('other'), { refusal: SAID }], removeCoupon: [(s) => s.removeCoupon('save'), SAID], repriceCoupons: [(s) => s.repriceCoupons(), SAID],
-    setNote: [(s) => s.setNote('n'), undefined], setCustomer: [(s) => s.setCustomer({ id: '8', name: 'Bo' }), undefined], setAddresses: [(s) => s.setAddresses({ city: 'Bonn' }, undefined), false], setTaxIds: [(s) => s.setTaxIds([]), false],
-    setTaxExempt: [(s) => s.setTaxExempt(true), false], setTaxExemptReason: [(s) => s.setTaxExemptReason(null), false], setMeta: [(s) => s.setMeta('k', 'v'), false],
-    setTender: [(s) => s.setTender({ method: 'cash', amountMinor: 100 }), undefined], addTender: [(s) => s.addTender({ method: 'cash', amountMinor: 100 }), null],
-    collectTerminalLeg: [(s) => s.collectTerminalLeg({ method, driver: reader, amountMinor: 100, transport: 'network' }), expect.objectContaining({ outcome: 'refused', legId: null })],
-    complete: [(s) => s.complete(), undefined],
-  };
   /** Payments, leaving the sale, and reads: today's rules. */
   const ALLOWED = ['settleEnteredPayment', 'startTender', 'cancelTender', 'settleTerminalLeg', 'voidTender', 'removeTender', 'releaseUncheckedLeg', 'releaseUncheckableLeg', 'cancelReopenedHold', 'releaseReopenedHold', 'markPartialTender', 'tenderPartial', 'resolvePartialTender',
     'resolvePartialLeg', 'setTenderStatus', 'setTenderIntent', 'barTenderCapture', 'noteTenderTaken', 'park', 'resume', 'openStoreOrder', 'newSale', 'closeSale', 'switchSale', 'continueSale', 'discardPayBack', 'discardAndPayBack', 'dismissRestored', 'dismissDemoted',
     'isEarlierCash', 'voidEarlierCash', 'removal', 'cashRoundingParts', 'voidRefusal', 'restartRelease', 'restartAmountChange', 'tenderHeld', 'tenderAmount', 'registerView', 'holdsStoreOrder', 'readerPaymentTaken'];
-  it.each(['pending', 'cancelled'] as const)('STL every way to change the sale is refused, payment %s', async (state) => {
+  it.each([['SW1', 'pending', SALE_SETTLE_ONLY], ['SW2', 'cancelled', SALE_SETTLE_ONLY_PARK]] as const)('%s STL every way to change the sale is refused, payment %s', async (_row, state, SAID) => {
+    /** Each entry that would change the sale: its call and the refusal in its own shape. */
+    const REFUSED: Record<string, readonly [Call, unknown]> = {
+      add: [(s) => s.add(entry, traits), SAID], setQuantity: [(s, o) => s.setQuantity(o.lineItems[0].id, 3), SAID], splitLine: [(s, o) => s.splitLine(o.lineItems[0].id), SAID],
+      addFee: [(s) => s.addFee({ name: 'f', amountMinor: 1 }), SAID], updateFee: [(s, o) => s.updateFee(o.fees![0].id, { amountMinor: 1 }), SAID], removeFee: [(s, o) => s.removeFee(o.fees![0].id), SAID],
+      addShipping: [(s) => s.addShipping({ name: 's', amountMinor: 1 }), SAID], updateShipping: [(s) => s.updateShipping('x', { amountMinor: 1 }), SAID], removeShipping: [(s) => s.removeShipping('x'), SAID],
+      addCustomLine: [(s) => s.addCustomLine({ name: 'c', priceMinor: 1 }), SAID], setUnitPrice: [(s, o) => s.setUnitPrice(o.lineItems[0].id, 1), SAID], updateLine: [(s, o) => s.updateLine(o.lineItems[0].id, { name: 'c' }), SAID],
+      remove: [(s, o) => s.remove(o.lineItems[0].id), undefined], restore: [(s, o) => s.restore(s.removal('line', o.lineItems[0].id)!), SAID],
+      applyDiscount: [(s) => s.applyDiscount(null, { type: 'percentage', value: 10 }), SAID], removeDiscount: [(s, o) => s.removeDiscount(o.discounts[0].id), undefined],
+      applyCoupon: [(s) => s.applyCoupon('other'), SAID], applyCouponDetailed: [(s) => s.applyCouponDetailed('other'), { refusal: SAID }], removeCoupon: [(s) => s.removeCoupon('save'), SAID], repriceCoupons: [(s) => s.repriceCoupons(), SAID],
+      setNote: [(s) => s.setNote('n'), undefined], setCustomer: [(s) => s.setCustomer({ id: '8', name: 'Bo' }), undefined], setAddresses: [(s) => s.setAddresses({ city: 'Bonn' }, undefined), false], setTaxIds: [(s) => s.setTaxIds([]), false],
+      setTaxExempt: [(s) => s.setTaxExempt(true), false], setTaxExemptReason: [(s) => s.setTaxExemptReason(null), false], setMeta: [(s) => s.setMeta('k', 'v'), false],
+      setTender: [(s) => s.setTender({ method: 'cash', amountMinor: 100 }), undefined], addTender: [(s) => s.addTender({ method: 'cash', amountMinor: 100 }), null],
+      collectTerminalLeg: [(s) => s.collectTerminalLeg({ method, driver: reader, amountMinor: 100, transport: 'network' }), expect.objectContaining({ outcome: 'refused', legId: null })],
+      complete: [(s) => s.complete(), undefined],
+    };
     const { result } = await settling(sale(OLD, [card], (builder) => { builder.applyOrderDiscount({ type: 'percentage', value: 5 }); withCoupon(builder); }), NEW, { capabilities: exemptable });
     if (state === 'cancelled') cancel(result);
     const keys = Object.entries(result.current).filter(([, value]) => typeof value === 'function').map(([key]) => key);

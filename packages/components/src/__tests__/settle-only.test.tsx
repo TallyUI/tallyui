@@ -6,7 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor, type ServerCapabilities, type StoreSettings } from '@tallyui/core';
 import {
-  createOrderBuilder, createPaymentDriverRegistry, createTaxContext, finalizeOrder, orderDraftSchema, posOrderCollection, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_SETTLE_ONLY,
+  createOrderBuilder, createPaymentDriverRegistry, createTaxContext, finalizeOrder, orderDraftSchema, posOrderCollection, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK,
   TaxProvider, taxProviderProps, useSale, uuidv7, writeOrderDraft, type Order, type OrderBuilder, type Payment, type PaymentDriver,
 } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
@@ -39,7 +39,7 @@ beforeEach(async () => {
 afterEach(async () => { cleanup(); await db.remove(); });
 
 type Pane = Omit<ComponentProps<typeof Tender>, 'sale'>;
-type Setup = { store?: StoreSettings; capabilities?: ServerCapabilities; change?: (builder: OrderBuilder) => void; pane?: Pane; cart?: Omit<ComponentProps<typeof Cart>, 'sale'>; spied?: boolean };
+type Setup = { store?: StoreSettings; capabilities?: ServerCapabilities; change?: (builder: OrderBuilder) => void; pane?: Pane; cart?: Omit<ComponentProps<typeof Cart>, 'sale'>; spied?: boolean; earlier?: { error: string | null } };
 function build(legs: readonly Omit<Payment, 'id'>[], change?: Setup['change']): Order {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(THEN)) });
   builder.addLine({ productId: 'shirt', name: 'Shirt', quantity: 2, unitPrice: { amount: 1000, currency: 'EUR' } });
@@ -49,13 +49,14 @@ function build(legs: readonly Omit<Payment, 'id'>[], change?: Setup['change']): 
   return builder.getSnapshot();
 }
 /** The cart, and the payment screen while it is open, of a sale parked with `legs` before the store's prices came with tax. */
-async function open(legs: readonly Omit<Payment, 'id'>[], { store = TODAY, capabilities = { orderCreate: 12 }, change, pane, cart, spied }: Setup = {}, before?: (order: Order) => Promise<unknown>) {
+async function open(legs: readonly Omit<Payment, 'id'>[], { store = TODAY, capabilities = { orderCreate: 12 }, change, pane, cart, spied, earlier }: Setup = {}, before?: (order: Order) => Promise<unknown>) {
   const order = build(legs, change);
   await writeOrderDraft(db.pos_drafts, order);
   await before?.(order);
   function Screen(): ReactNode {
     sale = useSale(store, { registerId: 'register-1', cashierRef: 'cashier', capabilities, drafts: db.pos_drafts, orders: db.pos_orders, autosave: false, paymentMethods: methods });
-    return <><Cart sale={sale} {...cart} /><Tender sale={spied ? { ...sale, complete } : sale} methods={methods} drivers={drivers} physicalKeys {...pane} /></>;
+    const shown = earlier?.error && !sale.error ? { ...sale, error: earlier.error } : sale;
+    return <><Cart sale={shown} {...cart} /><Tender sale={spied ? { ...shown, complete } : shown} methods={methods} drivers={drivers} physicalKeys {...pane} /></>;
   }
   render(<><TaxProvider {...taxProviderProps(store)}><Screen /></TaxProvider><PortalHost /></>);
   await act(async () => { expect(await sale.resume(order.id)).toBeNull(); });
@@ -70,6 +71,24 @@ const press = (testId: string) => act(async () => { fireEvent.click(screen.getBy
 /** What enters or completes a payment. The tiles and the percent chips are matched by their prefix. */
 const ENTERING = ['tender-methods', 'tender-unavailable-toggle', 'tender-quick', 'tender-percent-chips', 'tender-split-chip', 'tender-figure', 'tender-entry', 'tender-keypad', 'tender-take', 'tender-complete', 'tender-pinned'];
 const drawn = () => ENTERING.filter((id) => screen.queryByTestId(id)).concat(Array.from(document.querySelectorAll('[data-testid^="tender-method-"],[data-testid^="tender-unavailable-"]'), (node) => node.getAttribute('data-testid')!));
+
+it.each([['SW9', 'cart'], ['SW10', 'tender']] as const)('%s: the %s shows one current alert after cancellation', timing, async (_row, view) => {
+  const earlier: { error: string | null } = { error: null };
+  const order = await open([pending], { earlier });
+  if (view === 'tender') pay();
+  act(() => sale.setNote('n'));
+  earlier.error = sale.error; // Keep the earlier refusal on screen even when voidTender clears the hook's error.
+  expect(earlier.error).toBe(SALE_SETTLE_ONLY);
+  const id = `${view}-settle-only`;
+  expect(screen.getByTestId(id).textContent).toBe(SALE_SETTLE_ONLY);
+  expect(screen.getAllByRole('alert')).toEqual([screen.getByTestId(id)]);
+  act(() => { expect(sale.voidTender(order.payments[0].id)).toBe(true); });
+  expect(screen.getByTestId(id).textContent).toBe(SALE_SETTLE_ONLY_PARK);
+  expect(screen.getAllByRole('alert')).toEqual([screen.getByTestId(id)]);
+  act(() => sale.setNote('again'));
+  expect(sale.error).toBe(SALE_SETTLE_ONLY_PARK);
+  expect(screen.getAllByRole('alert')).toEqual([screen.getByTestId(id)]);
+});
 
 it('STL cart: one alert says it, once, and it stays when the error is cleared', timing, async () => {
   await open([pending]);

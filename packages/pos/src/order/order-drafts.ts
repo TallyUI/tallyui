@@ -79,6 +79,7 @@ export const PARKED_DISCARD_NEEDS_APPROVAL = 'This parked sale holds a payment. 
 export const PARKED_SALE_DISCARDED = 'That parked sale was discarded';
 /** #3202, #3203: a resume's refusal of a draft whose figures do not add up under today's settings, or that holds till money (`isLiveLeg`) and would open at another total or tax; the draft stays parked, unchanged. */
 export const PARKED_SALE_SETTINGS_CHANGED = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked, or a manager can discard it.";
+export const PARKED_SALE_SETTINGS_CHANGED_DISCARD = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked, or it can be discarded.";
 /** The same refusal for a draft that holds a payment in motion, which nobody can discard: its own figures cannot be rebuilt, or the caller has no settle-only sale. */
 export const PARKED_PENDING_SETTINGS_CHANGED = "The figures of this parked sale are not the same under the store's settings today, so it was not opened. It is still parked. It can be resumed once the settings are as they were when it was parked.";
 
