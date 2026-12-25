@@ -11,7 +11,7 @@ import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   goneLineWayOut,
-  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_SETTLE_ONLY, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
+  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK, settleOnlySentence, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
   type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderKey, type TenderPlan, type TenderState, type useSale,
 } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -711,7 +711,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && arm?.tried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
     </Pressable>}
     {/* complete()'s refusal in the headline's own words is not said twice. */}
-    {sale.error && sale.error !== sale.finishedElsewhere && !(settling && sale.error === SALE_SETTLE_ONLY) && saleErrorText(t, sale.error) !== payBackRefusal ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+    {sale.error && sale.error !== sale.finishedElsewhere && !(settling && [SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK].includes(sale.error)) && saleErrorText(t, sale.error) !== payBackRefusal ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
     {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
     {sale.canContinue ? <>
       <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
@@ -724,7 +724,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const finishedElsewhere = sale.finishedElsewhere ? <Text accessibilityRole="alert" testID="tender-finished-elsewhere" className="text-destructive">
     {terminal && sale.finishedElsewhere === SALE_FINISHED_ELSEWHERE_IN_MOTION ? t('tender.finished_elsewhere_cancel') : saleErrorText(t, sale.finishedElsewhere)}
   </Text> : null;
-  const notice = finishedElsewhere ?? (settling ? <Text accessibilityRole="alert" testID="tender-settle-only" className="text-destructive">{saleErrorText(t, SALE_SETTLE_ONLY)}</Text> : null);
+  const notice = finishedElsewhere ?? (settling ? <Text accessibilityRole="alert" testID="tender-settle-only" className="text-destructive">{saleErrorText(t, settleOnlySentence(order))}</Text> : null);
   const content = alternate ?? <>
     <View testID="tender-headline" className="items-center gap-1">
       <View className="flex-row flex-wrap items-center justify-center gap-2">

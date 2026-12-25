@@ -17,7 +17,7 @@ import { createTaxContext, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import { COUPONS_NEED_CONNECTION, COUPONS_UNSUPPORTED } from './discount-codes';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
-import { CUSTOMER_RETAX_REFUSED, PARTIAL_UNRESOLVED, PARKED_SALE_SETTINGS_CHANGED, SALE_SETTLE_ONLY, saleLogger, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
+import { CUSTOMER_RETAX_REFUSED, PARTIAL_UNRESOLVED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, SALE_SETTLE_ONLY, saleLogger, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
 
 // #3203 item 2: a parked sale that holds till money opens at the total and tax it was parked with, or not at all.
 // One that holds only the store's (locked) payments opens at today's, and the cashier is told when the total moved.
@@ -101,7 +101,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
   }
   /** The refusal, whole: an empty cart, the draft as it was, and one error with the id and the four figures and no more. */
   async function expectRefused(result: Sale, order: Order, before: unknown, answer: unknown, [totalMinor, taxMinor]: readonly [number, number]) {
-    expect(answer).toBe(PARKED_SALE_SETTINGS_CHANGED);
+    expect(answer).toBe(PARKED_SALE_SETTINGS_CHANGED_DISCARD);
     expectEmptyCart(result, order.id);
     expect(before).toBeDefined();
     expect(JSON.stringify(await stored(order.id))).toBe(JSON.stringify(before));
