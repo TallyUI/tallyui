@@ -237,6 +237,18 @@ it('O15 a refund answered not_yet for a session that was never made can be answe
   expect(result.current.unlistedRefunds).toEqual([]);
 });
 
+it("O16 an answer given for another session is not noted on this session's report", async () => {
+  const result = await view();
+  const id = await open(result, []);
+  await act(async () => {
+    await db.pos_refunds.insert({ ...refund(), appliedSessionId: id,
+      lateAnswer: { sessionId: 'another', answer: 'paid_out', by: 'cashier', at } });
+  });
+  const z = await close(result, { cash: 9500 }, ['r']);
+  expect(z.breakdowns).not.toHaveProperty('noted_late_refunds');
+  expect(z.breakdowns.late_refunds).toMatchObject([{ refund_id: 'r' }]);
+});
+
 it('O10 two refunds take their own paths', async () => {
   const result = await view(refund(), refund({ cash: 300 }, 's'));
   await open(result, [paid, { ...later, refundId: 's', cashMinor: 300 }]);
