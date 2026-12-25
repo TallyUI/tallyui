@@ -92,6 +92,23 @@ describe('PrinterForm receipt image', () => {
     expect(imageSwitch().getAttribute('aria-checked')).toBe('true');
   });
 
+  it('F10: saving Print Dialog keeps the value for a later connection', () => {
+    const { save } = setup({ printer: { ...printer, receiptAsImage: true } });
+    press('connection-system');
+    expect(save()).toMatchObject({ connectionType: 'system', receiptAsImage: true });
+  });
+
+  it('F11: without the prop the row stays after the host returns the saved false', async () => {
+    const onAutosave = vi.fn(() => null);
+    const { update } = setup({ printer: { ...printer, receiptAsImage: true }, onAutosave });
+    await act(async () => { press('receipt-image'); });
+    expect(onAutosave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ receiptAsImage: false }));
+    update({ printer: { ...printer, receiptAsImage: false } });
+    expect(imageSwitch().getAttribute('aria-checked')).toBe('false');
+    await act(async () => { press('receipt-image'); });
+    expect(onAutosave).toHaveBeenNthCalledWith(2, expect.objectContaining({ receiptAsImage: true }));
+  });
+
   it('F8: turning on autosaves immediately without waiting 300 ms', async () => {
     const onAutosave = vi.fn(() => null);
     setup({ printer, receiptAsImage: true, onAutosave });

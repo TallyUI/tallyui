@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, fillWithDefaultSettings, normalizeMangoQuery, prepareQuery, type RxDatabase, type RxJsonSchema } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -171,6 +171,43 @@ describe('printer profile migration', () => {
     expect(error).toBeInstanceOf(PrinterProfileOpenClosedError);
     expect(error).toMatchObject({ code: 'PRINTER_PROFILE_OPEN_CLOSED' });
     await closing;
+    expect(await rawDocuments(versionZero as RxJsonSchema<PrinterProfile>)).toStrictEqual(profiles);
+  });
+
+  it('S8: a close that begins during the open waits until the open has settled', async () => {
+    await seed();
+    const settled: string[] = [];
+    // Holds the open in the middle, where it clears the last run's checkpoint.
+    const create = db.storage.createStorageInstance.bind(db.storage);
+    const held = vi.fn();
+    vi.spyOn(db.storage, 'createStorageInstance').mockImplementation(async (params) => {
+      if (params.collectionName.startsWith('rx-migration-state-meta')) {
+        held();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      return create(params);
+    });
+    const opening = addPrinterProfileCollection(db).then(() => 'opened', (e: unknown) => {
+      expect(e).toBeInstanceOf(PrinterProfileOpenClosedError);
+      return 'closed';
+    }).then(() => { settled.push('open'); });
+    await vi.waitFor(() => expect(held).toHaveBeenCalled(), { interval: 1 });
+    const closing = db.close().then(() => { settled.push('close'); });
+    await Promise.all([opening, closing]);
+    expect(settled).toEqual(['open', 'close']);
+    db = await open();
+    const rows = await (await addPrinterProfileCollection(db)).find().exec();
+    expect(rows.map((doc) => doc.toJSON())).toStrictEqual(profiles);
+  });
+
+  it('S9: refuses a multiInstance database and leaves the older profiles intact', async () => {
+    await seed();
+    await db.close();
+    const shared = await createRxDatabase({ name, storage: wrappedValidateAjvStorage({ storage }), multiInstance: true });
+    try {
+      await expect(addPrinterProfileCollection(shared)).rejects
+        .toThrow('addPrinterProfileCollection: multiInstance databases are not supported (ADR-061)');
+    } finally { await shared.close(); }
     expect(await rawDocuments(versionZero as RxJsonSchema<PrinterProfile>)).toStrictEqual(profiles);
   });
 
