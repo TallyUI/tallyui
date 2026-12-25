@@ -388,9 +388,18 @@ To count this till's own orders the way the drawer and the Z report do, use `sal
 
 - `counts` says whether the sale is in the number of sales, the items, the discounts and the tax. A sale with a card payment that failed or that the store has not confirmed is not, and neither is one the store settled away, an administrator rejected or a manager discarded with pay back.
 - `taken` holds the payments that count as taken. Cash beside a failed card is still taken, so add up `taken` for every sale, also when `counts` is `false`.
-- `toCheckMinor` is card money the store has not confirmed, and `failedMinor` is card money it says was not captured. Together they are what is unpaid.
+- `toCheckMinor` is card money on this sale that the store has not confirmed, and `failedMinor` is card money it says was not captured. Neither is in `taken`. They are not everything that is unpaid: a sale that waits for its customer on the pay page counts, and has no payment yet.
 
-Leave out the orders in `replacedOrderIds(orders)` first: another order holds those sales. For one register session, use only the payments whose `sessionId`, or the order's when the payment has none, is that session. Refunds are not in these figures. `reportOrderFromPosOrder` and `salesFigures` keep counting every order you give them, so for a "Sales" figure that matches the drawer pass only the orders that count, and read the takings from `taken`.
+Leave out the orders in `replacedOrderIds(orders)` first: another order holds those sales. For one register session, use only the payments whose `sessionId`, or the order's when the payment has none, is that session. Refunds and money the store had taken before the sale came to the till are not in these figures. An order the store has not answered yet counts, and its warnings are read only once the store has applied it.
+
+These figures can still differ from the drawer and the Z report of one session:
+
+- `counts`, `toCheckMinor` and `failedMinor` are for the whole sale, and `counts` belongs to the order's own `sessionId`. A payment of another session on the same sale can't be split out of the last two.
+- A sale that was saved after its session closed has a `lateSessionId` and no `sessionId`. Its payments still name the session, but that session's Z does not hold them, so leave such orders out of a session's figures.
+- The drawer also holds payments already taken on sales that are still open or parked. They are on no stored order.
+- A closed Z does not change. When a card fails after the close, `saleFigures` gives the new answer and the Z keeps the old one.
+
+ `reportOrderFromPosOrder` and `salesFigures` keep counting every order you give them, so for a "Sales" figure that matches the drawer pass only the orders that count, and read the takings from `taken`.
 
 ### Store refunds in a range
 

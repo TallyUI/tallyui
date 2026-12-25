@@ -209,3 +209,17 @@ it('F15: leaves the order intact and returns its own payment objects', () => {
   expect(taken[0]).toBe(cash);
   expect(taken[1]).toBe(card);
 });
+
+it('F16: a pay-page payment named by a failed warning is in none of the figures, and the sale still counts', () => {
+  const page = { ...first, orderPayAttemptId: 'attempt', storePaymentId: '901' };
+  expect(saleFigures({ ...applied, payments: [page], warnings: [firstFailed] })).toEqual({
+    counts: true, taken: [], toCheckMinor: 0, failedMinor: 0,
+  });
+});
+
+it('F17: earlier store money named by a failed warning is in none of the figures, and the sale still counts', () => {
+  const earlier = { ...first, storePaymentId: '901' };
+  expect(saleFigures({ ...applied, payments: [earlier, cashLeg], warnings: [firstFailed] })).toEqual({
+    counts: true, taken: [cashLeg], toCheckMinor: 0, failedMinor: 0,
+  });
+});
