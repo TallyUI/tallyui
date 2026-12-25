@@ -463,6 +463,12 @@ describe('renderEscpos: images', () => {
 });
 
 describe('encodeThermalTemplate', () => {
+  it.each([['vertical tab', '\v'], ['escape', '\u001b']])('T3: removing %s from a value leaves the printed bytes unchanged', (_, char) => {
+    const template = '<receipt><text>{{name}}</text></receipt>';
+    expect(encodeThermalTemplate(template, { name: `Esp${char}resso` }))
+      .toEqual(encodeThermalTemplate(template, { name: 'Espresso' }));
+  });
+
   it('E1 is Mustache, then parseXml, then renderEscpos', () => {
     expect(encodeThermalTemplate('<receipt paper-width="32"><text>{{name}}</text></receipt>', { name: 'Ada' }))
       .toEqual(renderEscpos(parseXml('<receipt paper-width="32"><text>Ada</text></receipt>')));
