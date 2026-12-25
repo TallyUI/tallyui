@@ -1413,6 +1413,18 @@ describe('cash rounding on the Z (ADR-094)', () => {
       expect(closure.period_sales_total_minor).toBe(row === 'K3' ? 1600 : plain.period_sales_total_minor);
     });
 
+    it('A3/A4: lists only positive whole discard cash amounts', async () => {
+      const closure = await closeWith(sessionId => ({ drafts: [
+        { givenBackMinor: 400, keptMinor: 300 }, { givenBackMinor: 1.5, keptMinor: -1 }, { givenBackMinor: 0, keptMinor: 2.5 },
+      ].map((cash, index) => ({ id: String(index), data: stampDiscarded(draftOf([], []).data, { ...approval, sessionId, cash }) })) }));
+      const rows = closure.breakdowns.discarded_parked_sales;
+      expect(rows).toMatchObject([{ cash_given_back_minor: 400, cash_kept_minor: 300 }, { draft_id: '1' }, { draft_id: '2' }]);
+      for (const index of [1, 2]) {
+        expect(rows).not.toHaveProperty(`${index}.cash_given_back_minor`);
+        expect(rows).not.toHaveProperty(`${index}.cash_kept_minor`);
+      }
+    });
+
     it('Z13: the named sale explains its taken cash without changing the figures', async () => {
       await ensureRegister(db.register_sessions, 'web');
       const opened = await openSession(db.register_sessions, input);

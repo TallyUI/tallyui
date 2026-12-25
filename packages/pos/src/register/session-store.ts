@@ -715,6 +715,8 @@ export async function writeClosure({
       draft_id: draft.id, parked_at: draft.parkedAt ?? null, customer: draft.customerName || null,
       total_minor: Number.isInteger(draft.total) ? draft.total : null, by_method: Object.fromEntries(byMethod),
       approved_by: discard.approvedBy, approved_by_name: discard.approvedByName ?? null, discarded_at: discard.at,
+      ...(discard.cash && Number.isInteger(discard.cash.givenBackMinor) && discard.cash.givenBackMinor > 0 ? { cash_given_back_minor: discard.cash.givenBackMinor } : {}),
+      ...(discard.cash && Number.isInteger(discard.cash.keptMinor) && discard.cash.keptMinor > 0 ? { cash_kept_minor: discard.cash.keptMinor } : {}),
       ...(discard.reason ? { reason: discard.reason } : {}), ...(unreadable ? { unreadable: true } : {}),
       ...(draftCurrency && draftCurrency !== currency?.toUpperCase() ? { currency: draftCurrency } : {}),
     }];

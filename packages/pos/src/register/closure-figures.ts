@@ -25,6 +25,7 @@ export type ClosureFigures = {
   heldOutSales: { saleId: string; storeOrderId?: string; amountMinor: number; cashMinor: number; currency?: string;
     confirmedBy?: string; confirmedByName?: string; confirmedAt?: string }[];
   discardedParkedSales: { draftId: string; parkedAt?: string; customer?: string; totalMinor?: number; byMethod: Record<string, number>;
+    cashGivenBackMinor?: number; cashKeptMinor?: number;
     approvedBy?: string; approvedByName?: string; discardedAt?: string; reason?: string; unreadable: boolean; currency?: string }[];
   cashiers: { id: string; name: string }[];
   taxRoundingMixed: boolean;
@@ -115,6 +116,7 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
       }));
       return [{ draftId, byMethod, unreadable: entry.unreadable === true, ...known({
         parkedAt: text(entry.parked_at), customer: text(entry.customer), totalMinor: integer(entry.total_minor),
+        cashGivenBackMinor: integer(entry.cash_given_back_minor), cashKeptMinor: integer(entry.cash_kept_minor),
         approvedBy: text(entry.approved_by), approvedByName: text(entry.approved_by_name), discardedAt: text(entry.discarded_at),
         reason: text(entry.reason), currency: text(entry.currency),
       }) }];

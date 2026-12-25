@@ -68,6 +68,17 @@ it('a missing opening float is unknown, never 0 (#1261)', () => {
   expect([counts.transactionCount, counts.refundCount]).toEqual([undefined, undefined]);
 });
 
+it('A3/A4: reads only whole discard cash amounts', () => {
+  const rows = closureFigures(withBreakdowns({ discarded_parked_sales: [
+    { draft_id: 'one', cash_given_back_minor: 400, cash_kept_minor: 300 },
+    { draft_id: 'two', cash_given_back_minor: 1.5, cash_kept_minor: '300' }, { draft_id: 'three' },
+  ] })).discardedParkedSales;
+  expect(rows).toStrictEqual([
+    { draftId: 'one', byMethod: {}, unreadable: false, cashGivenBackMinor: 400, cashKeptMinor: 300 },
+    { draftId: 'two', byMethod: {}, unreadable: false }, { draftId: 'three', byMethod: {}, unreadable: false },
+  ]);
+});
+
 it('F1: reads discarded sale details, dropping missing ids and non-integer method amounts', () => {
   const entry = { draft_id: 'sale', parked_at: '09:00', customer: 'Alex', total_minor: 800, by_method: { cash: 600, card: 1.5 },
     approved_by: 'mgr', approved_by_name: 'Sam', discarded_at: '10:00', reason: 'Cancelled', unreadable: true, currency: 'USD' };
