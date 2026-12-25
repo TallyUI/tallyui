@@ -149,7 +149,7 @@ export function useShortcut(id: ShortcutId, run: Run, { enabled = true }: UseSho
   const latest = useRef(run);
   // A chord can land after commit and before passive effects run (#3243).
   useLayoutEffect(() => { latest.current = run; }, [run]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (enabled) return register?.(id, latest);
   }, [enabled, id, register]);
 }
