@@ -108,6 +108,29 @@ it('F9 cancelling twice on a parked copy keeps the cash held by its finished ord
   }
 });
 
+it('G9 cancelling a parked copy keeps cash given a new id by finalizeOrder', async () => {
+  const id = '1798156818096-7';
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(settings)) });
+  builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: 400, currency: 'EUR' } });
+  builder.addPayment({ ...cash, id, takenAt: at, sessionId: a });
+  const draft = builder.getSnapshot();
+  await act(() => writeOrderDraft(db.pos_drafts, draft));
+  const order = { ...finalizeOrder(draft, { registerId, capabilities: { orderCreate: 12 } }), sessionId: a };
+  expect(order.payments[0].id).not.toBe(id);
+  expect(order.payments).toMatchObject([{ method: 'cash', takenAt: at, sessionId: a }]);
+  await act(() => db.pos_orders.insert(order));
+  const first = await act(() => close(a, [], 'EUR', [order]));
+  expect(first.breakdowns.held_payments).toEqual([]);
+  const { sale, resume } = mount({ id: await act(open), earlierCash: actions });
+  await resume(draft.id);
+  for (let press = 0; press < 2; press++) {
+    expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+    expect(sale().error).toBe("This sale was already finished, and its order holds this payment, so nothing was cancelled. Don't complete this copy: park it. To give the cash back, refund the order.");
+    expect(sale().order.payments).toMatchObject([{ id, status: 'captured' }]);
+    expect(await movements()).toEqual([]);
+  }
+});
+
 it('M1a a tender pinned to A takes cash after its close and voids in B without a paid-out', async () => {
   const record = vi.fn(actions.returnEarlierCash);
   const { sale, line, pay, rerender } = mount({ id: a });

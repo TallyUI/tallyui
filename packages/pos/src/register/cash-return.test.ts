@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -89,11 +89,16 @@ it('M1c ignores another payment of the same amount', async () => {
 });
 
 const at = '2026-12-17T10:00:00Z';
-const storeOrder = (saleId: string, id: string) => db.pos_orders.insert({
-  id: 'order', saleId, currency: 'EUR', createdAt: at, updatedAt: at, sessionId: takenIn,
-  lines: [], payments: [{ id, method: 'cash', amountMinor: 400, takenAt: at, sessionId: takenIn }],
+const storeOrder = (saleId: string, id: string, {
+  orderId = 'order', sessionId = takenIn, syncStatus = 'pending', method = 'cash', takenAt = at,
+}: { orderId?: string; sessionId?: string; syncStatus?: PosOrder['syncStatus']; method?: 'cash' | 'external'; takenAt?: string | null } = {}) => db.pos_orders.insert({
+  id: orderId, saleId, currency: 'EUR', createdAt: at, updatedAt: at, sessionId,
+  lines: [], payments: [{
+    id, method, ...(method === 'external' ? { methodId: 'card' } : {}), amountMinor: 400,
+    ...(takenAt === null ? {} : { takenAt }), sessionId: takenIn,
+  }],
   customer: null, pricesIncludeTax: true, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false },
-  subtotalMinor: 400, discountMinor: 0, taxMinor: 0, totalMinor: 400, commandId: 'order', syncStatus: 'pending',
+  subtotalMinor: 400, discountMinor: 0, taxMinor: 0, totalMinor: 400, commandId: orderId, syncStatus,
 });
 
 it.each([['F1', false], ['F2', true]] as const)('%s keeps cash held by a pending order (listed %s)', async (_, listed) => {
@@ -133,6 +138,55 @@ it('F8 leaves cash taken after an older closure unproven while orders load', asy
   await db.closures.findOne(takenIn).incrementalPatch({ breakdowns: {}, closed_at: at });
   expect(await record({ takenAt: '2026-12-17T10:00:01Z' }, null)).toBe('unproven');
   expect(await rows()).toEqual([]);
+});
+
+const legacyId = '1798156818096-7';
+const later = '2026-12-17T10:00:01Z';
+
+it.each([
+  ['G1', { held_payments: [] }], ['G2', {}],
+] as const)('%s keeps cash held by time when the closure does not list it', async (_, breakdowns) => {
+  await db.closures.findOne(takenIn).incrementalPatch({ breakdowns, closed_at: later });
+  await storeOrder(saleId, 'other');
+  expect(await record({ paymentId: legacyId, takenAt: at })).toBe('sale_finished');
+  expect(await rows()).toEqual([]);
+});
+
+describe('listed cash from an older draft', () => {
+  beforeEach(async () => {
+    const held = { clientPaymentId: legacyId, method: 'cash', amountMinor: 400 };
+    await db.closures.findOne(takenIn).incrementalPatch({ breakdowns: { held_payments: [held] } });
+  });
+
+  it.each([
+    ['G3', 'cash', later, { takenAt: at }],
+    ['G4', 'external', at, { takenAt: at }],
+    ['G5', 'cash', null, {}],
+  ] as const)('%s records when the stored %s payment does not match', async (_, method, takenAt, input) => {
+    await storeOrder(saleId, 'other', { method, takenAt });
+    const id = cashReturnId(legacyId, 0);
+    expect(await record({ paymentId: legacyId, ...input })).toMatchObject({ isNew: true, row: { id } });
+    expect(await rows()).toMatchObject([{ id, type: 'paid_out' }]);
+  });
+
+  it('G6 keeps cash held by id in an order made in another session', async () => {
+    await storeOrder(saleId, legacyId, { sessionId: b, takenAt: later });
+    expect(await record({ paymentId: legacyId, takenAt: at })).toBe('sale_finished');
+    expect(await rows()).toEqual([]);
+  });
+
+  it('G7 keeps cash held by a rejected order', async () => {
+    await storeOrder(saleId, legacyId, { syncStatus: 'rejected' });
+    expect(await record({ paymentId: legacyId, takenAt: at })).toBe('sale_finished');
+    expect(await rows()).toEqual([]);
+  });
+
+  it('G8 keeps cash held only by the second order of the sale', async () => {
+    await storeOrder(saleId, 'other', { orderId: 'order-1', takenAt: later });
+    await storeOrder(saleId, 'another', { orderId: 'order-2' });
+    expect(await record({ paymentId: legacyId, takenAt: at })).toBe('sale_finished');
+    expect(await rows()).toEqual([]);
+  });
 });
 
 it('T6 an empty list rules out even cash taken before close', async () => {

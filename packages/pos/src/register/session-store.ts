@@ -504,7 +504,10 @@ export async function recordCashReturn(
   if (found.state === 'unproven') return 'unproven';
   if (orders) {
     const stored = await readFresh(orders, { selector: { saleId: input.saleId } });
-    if (stored.some(order => order.payments.some(payment => payment.id === input.paymentId))) return 'sale_finished';
+    if (stored.some(order => order.payments.some(payment =>
+      payment.id === input.paymentId ||
+      (input.takenAt !== undefined && payment.method === 'cash' && payment.takenAt === input.takenAt)
+    ))) return 'sale_finished';
   }
 
   const taken = await readSession(sessions, input.takenIn);
