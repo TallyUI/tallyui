@@ -171,7 +171,13 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       )}
       {asked.map(({ refundId, closureNumber, cashMinor, refundedAt }) => {
         const date = new Date(refundedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' });
-        const sentence = t('register.late_refund_cash', { amount: formatMoney({ amount: cashMinor, currency }), date, n: closureNumber });
+        const amount = formatMoney({ amount: cashMinor, currency });
+        const sentence = closureNumber === undefined
+          ? t('register.late_refund_cash_no_closure', { amount, date })
+          : t('register.late_refund_cash', { amount, date, n: closureNumber });
+        const paidHelp = closureNumber === undefined
+          ? t('register.late_refund_paid_out_help_no_closure')
+          : t('register.late_refund_paid_out_help');
         const question = t('register.late_refund_question');
         const pick = (answer: RefundAnswer) => {
           if (busy) return;
@@ -185,7 +191,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
             <RadioGroup testID={`open-register-late-refund-pick-${refundId}`} aria-label={`${sentence} ${question}`}
               value={current.get(refundId)?.answer ?? ''} disabled={busy} onValueChange={value => pick(value as RefundAnswer)}>
               {([
-                ['paid_out', 'paid-out', t('register.late_refund_paid_out'), t('register.late_refund_paid_out_help')],
+                ['paid_out', 'paid-out', t('register.late_refund_paid_out'), paidHelp],
                 ['not_yet', 'not-yet', t('register.late_refund_not_yet'), t('register.late_refund_not_yet_help')],
               ] as const).map(([answer, key, label, help]) => (
                 <View key={answer} className="min-h-11 flex-row items-center gap-2">

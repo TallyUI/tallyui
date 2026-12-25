@@ -743,6 +743,18 @@ const withNoted = { ...row, breakdowns: { ...row.breakdowns, noted_late_refunds 
 const notedText = 'These refunds were made in an earlier session and are in no figure of this report.';
 const notedCashText = notedText + ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, or at this opening.';
 
+it('E19 mentions a takeover only for cash without a finite closure number', () => {
+  const cash = { by_method: { cash: 500 } };
+  const numbered = { ...cash, closure_number: 44 };
+  const card = { by_method: { card: 500 } };
+  const takeover = notedText + ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, at this opening, or on another till that took the register over.';
+  expect(notedLateRefundNote([cash])).toBe(takeover);
+  expect(notedLateRefundNote([numbered])).toBe(notedCashText);
+  expect(notedLateRefundNote([numbered, cash])).toBe(takeover);
+  expect(notedLateRefundNote([card])).toBe(notedText);
+  expect(notedLateRefundNote([numbered, card])).toBe(notedCashText);
+});
+
 it('W11 adds the shortage sentence only for finite positive cash', () => {
   expect(notedLateRefundNote([noted_late_refunds[0]])).toBe(notedCashText);
   for (const rows of [[noted_late_refunds[1]], [{ by_method: { cash: 0 } }], [{ by_method: { cash: Infinity } }],

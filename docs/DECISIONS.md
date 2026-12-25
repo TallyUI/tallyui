@@ -6189,6 +6189,10 @@ interface OrderCreatePayload {
   - **Which refunds.** `register.unlistedRefunds`: an applied refund of this register that moved the till's money, whose session has a
     closure, and which no closure of this register lists. A closure from before the till recorded refund ids (`refund_ids`) says nothing
     about its refunds, so a refund of such a session is not in the list.
+    **Sessions that ended without a closure (front desk ruling, 2026-12-25, TallyUI#3283):** a refund made in a session of this
+    register that was taken over or abandoned is in the list too, also when the store answered it before that session ended. It has no
+    closure to name, so `closureNumber` and `closedAt` are absent. If it was last counted on a session, or answered for one, whose
+    closure is from before `refund_ids`, it stays out of the list: that closure can't say whether it counted the refund.
   - **The question.** For each one with cash, the opening step asks "Was this refund paid out already?", with no answer picked, and the
     register does not open without an answer. A refund without cash gets no question.
   - **Already paid.** The refund is not in this session's expected cash, late refunds or totals. This session's Z lists it apart, in
@@ -6196,7 +6200,8 @@ interface OrderCreatePayload {
     know when the cash was handed over, so the Z doesn't name the count that was short. Its note says (front desk, 2026-12-25): "These
     refunds were made in an earlier session and are in no figure of this report. Cash paid out before this session opened shows as a
     shortage where the drawer was next counted: at an earlier close, or at this opening." The second sentence is there only when a
-    listed refund had cash.
+    listed refund had cash. When a listed cash refund has no closure, it ends "at an earlier close, at this opening, or on another
+    till that took the register over."
   - **Not yet.** The refund counts on the new session as in amendment 5.
   - **No cash.** Listed like "Already paid", and in no figure.
   - **Stored.** The answer is on the refund record (`lateAnswer`: the session, the answer, who and when), schema version 3. It is
@@ -6216,7 +6221,10 @@ interface OrderCreatePayload {
       older refund in that list at once.
     - An answer is final once its session is open, unless that session is taken over or abandoned: then the refund is
       asked about again. The till has no way to change an answer.
-    - A refund made in a session that itself was taken over or abandoned is not in the list, because that session has no closure.
+    - The sales of a session that was taken over or abandoned are still on no Z of this till. Only its refunds are named.
+    - A refund of an abandoned session is asked about only when that register is opened on this till again.
+    - If the customer was paid from the drawer after another till took the register over, that till shows the shortage, and the
+      answer here is "Already paid". The two tills don't exchange this.
     - When the till can't read its refunds at start-up, the list is empty and the register opens without the question. A refund that
       lands in the instant between the last check and the opening isn't asked about either. Both are asked about at the next opening.
     - When an administrator rejects the sale after "Already paid" was answered, the refund stays in the Z's list.

@@ -197,7 +197,9 @@ the register to take payment.":
 ### Refunds from an earlier session
 
 A refund the store answers while no session is open is on no report. The
-register lists it in `unlistedRefunds`, and `OpenRegisterCard` asks about
+same goes for a refund made in a session that another till took over, or
+that was abandoned: such a session never gets a closure here. The register
+lists each of them in `unlistedRefunds`, and `OpenRegisterCard` asks about
 each one with cash. An opening screen of your own must do the same: show
 each row with `cashMinor` above zero and when it was made (`refundedAt`),
 ask "Was this refund paid out already?" without a default, and pass every
@@ -212,15 +214,24 @@ await register.actions.openSession({
 
 - `paid_out`: the cash left the drawer before this session. No figure of
   this session changes; its Z lists the refund with the closure it belongs
-  to.
+  to, if it has one.
 - `not_yet`: the cash comes out of this drawer, so it lowers the expected
   cash.
 - When only rows without cash wait, pass `lateRefunds: []`. They are listed
   on the Z without a question.
 
+`closureNumber` and `closedAt` are absent when the refund's session has no
+closure on this till, so don't print them unchecked.
+
 A refund can come up again. When the session it was answered for is taken
 over or abandoned, that session has no closure, so the next opening asks
 again and the new answer replaces the old one.
+
+What this does not cover: the sales of a session that was taken over or
+abandoned are still on no Z of this till. A refund of an abandoned session
+comes up only when that register is opened on this till again. And if the
+customer was paid from the drawer after another till took the register
+over, that till shows the shortage; the answer here is "Already paid".
 
 Leave `lateRefunds` out and the register opens as before, but the refunds
 stay on no report. The answers are stored on the refund record at schema
