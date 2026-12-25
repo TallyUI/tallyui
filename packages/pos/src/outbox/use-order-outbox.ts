@@ -1,10 +1,11 @@
-import type { OrderCreateEnvelope, OrderUpdateEnvelope, SettleCancelRequest, SettleOutcome, SettlePayRequest, SettlePayResult, SettleReverseRequest, SettleReverseResult, ServerCapabilities } from '@tallyui/core';
+import type { OrderCreateEnvelope, OrderUpdateEnvelope, PaymentOutcome, PaymentOutcomeQuery, SettleCancelRequest, SettleOutcome, SettlePayRequest, SettlePayResult, SettleReverseRequest, SettleReverseResult, ServerCapabilities } from '@tallyui/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RxCollection, RxError } from 'rxdb';
 import { outboxLogger } from './logger';
 import { markAttentionHandled, OrderContentMismatchError, sameSale, type PosOrder } from '../pos-order';
 import { watchFresh } from '../rxdb';
 import { createOrderOutbox, refreshOutboxState, type OrderOutboxOptions } from './order-outbox';
+import { createPaymentOutcomesAsker } from './payment-outcomes';
 import { cancelOnStore as cancelStoreOrder, payRestOnStore as payStoreRest, reverseOnStore } from './store-settlement';
 import type { CommandTransport, OutboxState } from './types';
 
@@ -23,6 +24,9 @@ export interface UseOrderOutboxOptions {
   transport(storeKey: string): CommandTransport<OrderCreateEnvelope | OrderUpdateEnvelope>;
   /** Read once per open. Reopen to add or remove. */
   orderPay?(storeKey: string): OrderOutboxOptions['orderPay'] | undefined;
+  /** The store's read of docs/contract/payment-outcomes-v1.md, bound to that store. Read on each run.
+   * Undefined while the store does not offer it, and then the till never asks. */
+  paymentOutcomes?(storeKey: string): ((payments: readonly PaymentOutcomeQuery[]) => Promise<PaymentOutcome[]>) | undefined;
   /** The device id sent on every command (see `getDeviceId`). A change reopens. */
   deviceId: string;
   /** Presence is fixed when the store opens; calls use the latest function. Reopen to add or remove. */
@@ -65,6 +69,9 @@ export interface UseOrderOutboxResult {
    * store is ready; a content mismatch is false and logged at error.
    */
   isStored(order: PosOrder): Promise<boolean>;
+  /** Asks at once about every card payment the store has not settled. Call it when the till comes back online.
+   * Does nothing before the current store is ready. */
+  askPaymentOutcomes(): Promise<void>;
   /** Sends pending orders; does nothing before the current store is ready. */
   flush(): Promise<void>;
   /** Moves rejected orders back to pending (see `OrderOutbox.requeue`); resolves to 0 before the current store is ready. */
@@ -104,6 +111,7 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
   const latest = useRef(options);
   latest.current = options;
   const current = useRef<{
+    asker: ReturnType<typeof createPaymentOutcomesAsker>;
     storeKey: string; orders: RxCollection<PosOrder>; outbox: ReturnType<typeof createOrderOutbox>;
   } | null>(null);
   const openingError = useRef<unknown>(null);
@@ -130,16 +138,19 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
         getMaxOrderCreateVersion: latest.current.getMaxOrderCreateVersion ? () => latest.current.getMaxOrderCreateVersion?.() : undefined,
         getCustomLineFacts: latest.current.getCustomLineFacts ? () => latest.current.getCustomLineFacts?.() : undefined,
         refreshCapabilities: latest.current.refreshCapabilities ? async () => { await latest.current.refreshCapabilities?.(); } : undefined });
-      current.current = { storeKey, orders: store.orders, outbox };
+      const asker = createPaymentOutcomesAsker({ collection: store.orders, ask: () => latest.current.paymentOutcomes?.(storeKey) });
+      current.current = { storeKey, orders: store.orders, outbox, asker };
       const status = outbox.state$.subscribe(setState);
       // watchFresh: find().$ can leave this stale forever, hiding a new order (RxDB 16.21.1 bug 4).
       const history = watchFresh(store.orders, { sort: [{ createdAt: 'desc' }], limit: 50 }).subscribe(setRecent);
       dispose = () => {
+        asker.stop();
         outbox.stop(); status.unsubscribe(); history.unsubscribe();
         void store.close();
       };
       setOrders(store.orders);
       outbox.start();
+      asker.start();
     }).catch((error: unknown) => {
       if (active) openingError.current = error;
       latest.current.onOpenError?.(error);
@@ -157,6 +168,10 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
   const stuckKey = ready ? state.stuck?.commandIds.join(',') ?? '' : '';
   const stuckCommandIds = useMemo(() => (stuckKey ? stuckKey.split(',') : noneStuck), [stuckKey]);
   return { orders: ready ? orders : null, state: ready ? state : idle, recent: ready ? recent : [],
+    async askPaymentOutcomes() {
+      const opened = current.current;
+      if (opened && opened.storeKey === storeKey) await opened.asker.askNow();
+    },
     async flush() {
       const opened = current.current;
       if (opened && opened.storeKey === storeKey) await opened.outbox.flush();

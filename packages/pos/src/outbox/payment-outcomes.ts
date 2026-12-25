@@ -1,0 +1,105 @@
+import { PAYMENT_OUTCOMES_MAX, parsePaymentOutcomes, type PaymentOutcome, type PaymentOutcomeQuery } from '@tallyui/core';
+import type { RxCollection } from 'rxdb';
+import type { Subscription } from 'rxjs';
+import { addPaymentOutcome, openCaptures } from '../pos-order/capture-state';
+import type { PosOrder } from '../pos-order/types';
+import { readFresh } from '../rxdb';
+import { outboxLogger } from './logger';
+
+// Poll every 15 minutes for 7 days after the sale. Start and reconnect cover all ages.
+const interval = 15 * 60_000;
+const maxAge = 7 * 24 * 60 * 60_000;
+
+export function createPaymentOutcomesAsker({ collection, ask, now = Date.now }: {
+  collection: RxCollection<PosOrder>;
+  ask: () => ((payments: PaymentOutcomeQuery[]) => Promise<PaymentOutcome[]>) | undefined;
+  now?: () => number;
+}) {
+  const open = new Map<string, number>();
+  let subscription: Subscription | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running: Promise<boolean> | undefined;
+  let owed = false;
+
+  function track(order: PosOrder) {
+    if (openCaptures(order).length) open.set(order.id, Date.parse(order.createdAt));
+    else open.delete(order.id);
+  }
+
+  function schedule() {
+    if (!subscription || ![...open.values()].some(created => now() - created < maxAge)) {
+      clearTimeout(timer);
+      timer = undefined;
+    } else if (!timer && !running) {
+      timer = setTimeout(() => {
+        timer = undefined;
+        void run(owed);
+      }, interval);
+    }
+  }
+
+  async function check(full: boolean, initial: boolean) {
+    try {
+      if (initial) {
+        const orders = await readFresh(collection, { selector: { syncStatus: 'applied', warnings: { $exists: true } } });
+        for (const order of orders) track(order);
+      }
+      if (!subscription) return true;
+      const read = ask();
+      if (!read) {
+        owed ||= full;
+        return true;
+      }
+      const ids = [...open].filter(([, created]) => full || now() - created < maxAge).map(([id]) => id);
+      const orders = await collection.storageInstance.findDocumentsById(ids, false);
+      const payments = orders.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).flatMap(openCaptures);
+      for (let i = 0; i < payments.length && subscription; i += PAYMENT_OUTCOMES_MAX) {
+        const batch = payments.slice(i, i + PAYMENT_OUTCOMES_MAX);
+        const answer = await read(batch);
+        if (!subscription) return true;
+        for (const outcome of parsePaymentOutcomes({ payments: answer }, batch)) {
+          if (outcome.state === 'unknown') continue;
+          const doc = await collection.findOne(outcome.clientOrderId).exec();
+          if (!subscription) return true;
+          await doc?.incrementalModify(data => {
+            if (subscription && !data._deleted) addPaymentOutcome(data, outcome, new Date(now()).toISOString());
+            return data;
+          });
+        }
+      }
+      if (full) owed = false;
+      return true;
+    } catch (cause) {
+      owed ||= full;
+      outboxLogger.warn('Failed to read payment outcomes', { cause });
+      return false;
+    }
+  }
+
+  function run(full: boolean, initial = false) {
+    return running ??= check(full, initial).finally(() => {
+      running = undefined;
+      schedule();
+    });
+  }
+
+  return {
+    start() {
+      subscription = collection.$.subscribe(event => {
+        if (event.operation === 'DELETE') open.delete(event.documentId);
+        else track(event.documentData);
+        schedule();
+      });
+      void run(true, true);
+    },
+    async askNow() {
+      if (running && await running) return;
+      if (subscription) await run(true);
+    },
+    stop() {
+      subscription?.unsubscribe();
+      subscription = undefined;
+      clearTimeout(timer);
+    },
+  };
+}

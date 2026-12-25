@@ -4,6 +4,11 @@ import type { HoldEndReason, PayBackKind } from './pay-back';
 
 export type PosOrderSyncStatus = 'pending' | 'applied' | 'rejected';
 
+export type PosOrderPaymentOutcome = { paymentId: string; at: string } & (
+  | { state: 'captured' }
+  | { state: 'failed'; holdReleased: boolean }
+);
+
 export interface PosOrderReleasedPayment {
   id: string; amountMinor: number; reference?: string; methodId?: string; status: 'pending' | 'authorized';
   reason: string; approvedBy: string; approvedByName?: string; releasedAt: string;
@@ -203,6 +208,10 @@ export interface PosOrder {
   commandId: string;
   serverRefs?: CommandServerRefs;
   warnings?: CommandWarning[];
+  /** Later store answers for warned payments, oldest first. */
+  paymentOutcomes?: PosOrderPaymentOutcome[];
+  /** Last change to a capture outcome or first failure. */
+  captureChangedAt?: string;
   localWarnings?: PosOrderLocalWarning[];
   /** Staff-only release records, never sent, printed or counted as payments. */
   releasedPayments?: PosOrderReleasedPayment[];

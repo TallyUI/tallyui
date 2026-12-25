@@ -67,3 +67,10 @@ it('TC14 does not carry a late sale that has no session', async () => {
 it('TC15 never moves an existing carry', async () => {
   expect((await apply({ openSessionId: () => 'T' }, 'uncertain', undefined, 'S', 'U')).toCheckSessionId).toBe('U');
 });
+
+it('R11: only a first failed capture stamps the answer time', async () => {
+  const failed = await apply({}, 'failed');
+  expect(failed.captureChangedAt).toBe(failed.updatedAt);
+  expect(await apply({}, 'uncertain')).not.toHaveProperty('captureChangedAt');
+  expect(await apply({}, 'none')).not.toHaveProperty('captureChangedAt');
+});
