@@ -408,6 +408,31 @@ it('T25 ignores a payment and sale that no Z held', () => {
   expect(lateCardPayments([order], [previous], closing)).toBeUndefined();
 });
 
+it('T25 a sale its own Z never held adds no sale when its earlier payment fails', () => {
+  const order = sale('S', [{ ...card(), sessionId: 'A' }]);
+  decide(order, 'failed');
+  const held = { ...previous, id: 'A', session_id: 'A', breakdowns: { held_payments: [{ clientPaymentId: 'card' }], left_out: empty } };
+  expect(lateCardPayments([order], [previous, held], closing)).toStrictEqual({
+    lines: [{ ...captured(held), amount_minor: -800, state: 'failed', hold_released: false }],
+    in_minor: 0, out_minor: 800, net_minor: -800, sale_count: 0, tax_rates: [],
+  });
+});
+
+it('T5 never lists a payment of the session being closed, also when its Z is already stored', () => {
+  const order = sale('T');
+  decide(order, 'captured');
+  const own = { ...previous, id: 'T', session_id: 'T', order_ids: ['sale'], breakdowns: { left_out: omitted } };
+  expect(lateCardPayments([order], [own], closing)).toBeUndefined();
+});
+
+it('lists only sales in the currency of the closure', () => {
+  const order = sale('S');
+  decide(order, 'captured');
+  const z = { ...previous, order_ids: ['sale'], breakdowns: { left_out: omitted } };
+  expect(lateCardPayments([order], [z], closing, 'usd')).toBeUndefined();
+  expect(lateCardPayments([order], [z], closing, 'eur')?.lines).toHaveLength(1);
+});
+
 it('T26 treats malformed breakdowns and lines missing payment ids as absent', () => {
   const order = sale('S');
   decide(order, 'captured');
