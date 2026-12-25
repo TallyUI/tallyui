@@ -52,7 +52,9 @@ With `discardCash`, Discard asks "This sale holds €4.00 in cash. Was it given 
 - **Given back**: the till no longer expects the cash in the drawer. Cash from a session that is already closed is recorded as paid out in the open one.
 - **Kept**: the cash stays in the drawer and nothing is recorded as given back.
 
-There is no question for cash that a finished order already holds, or that is already recorded as given back. The close shows both amounts under the discarded sale.
+There is no question for cash that a finished order already holds. The dialog names cash that is already recorded as given back and does not ask about it again. Cash that belongs to no register session, or is in another currency than the register's, is not asked about.
+
+The register can't be closed while such a discard is being saved, and a sale can't be discarded while the register is closing. The close shows both amounts under the discarded sale.
 
 ## When the payment on a resumed sale ends
 
@@ -67,7 +69,7 @@ Products keep the price they were parked with. A fee or shipping takes the tax r
 | `sale` | `ReturnType<typeof useSale>` | required | The sale from [useSale](/docs/pos) |
 | `parked` | `ParkedOrderSummary[]` | required | Parked sale summaries, such as the list returned by `useParkedSales(drafts)` |
 | `onDiscard` | `(id: string, cash?: ParkedCashAnswer) => Promise<void>` | required | Discards a parked sale after confirmation. `cash` is the answer about its cash, when there was a question: pass it on to `discardWithApproval`. It may reject, for example with `PARKED_PAYMENT_IN_MOTION` when the sale has a pending or authorized card leg, and the dialog shows the rejection's message. `PARKED_DISCARD_NEEDS_APPROVAL` and `PARKED_PAYMENT_ENTERED` need a manager: run your approval step, then call `discardWithApproval` |
-| `discardCash` | `(id: string) => Promise<ParkedCashQuestion \| null>` | --- | From `useParkedSales(drafts, { cash })`. Says how much cash to ask about before a discard. Without it the dialog does not ask |
+| `discardCash` | `(id: string) => Promise<ParkedCashQuestion \| null>` | --- | From `useParkedSales(drafts, { cash })`. Says how much cash to ask about before a discard. Without it the dialog does not ask, and with the `cash` option set, `discardWithApproval` then refuses a sale that holds cash |
 | `onPark` | `() => Promise<string \| null>` | --- | Parks the current sale; uses `sale.park` when omitted; return a refusal or `null` |
 | `onResume` | `(id: string) => Promise<string \| null>` | --- | Resumes the selected sale; uses `sale.resume` when omitted; `null` closes the dialog, while a refusal is shown inline |
 | `currency` | `string` | required | Currency used to format parked sale totals |

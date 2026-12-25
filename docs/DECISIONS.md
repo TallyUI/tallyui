@@ -8528,6 +8528,13 @@ interface OrderCreatePayload {
   - The record and the close say how much was given back and how much was kept.
   - The pay-out is written before the discard. If the app stops between the two, the next discard finds the pay-out and does not ask about
     that cash again.
+  - A close of the register and such a discard never run at the same time. A discard that has started is finished before the close counts the
+    drawer, and a discard asked for during a close is refused. Otherwise the Z could count cash that the discard gives back.
+  - A sale that was resumed or removed while it was being discarded is not discarded, and the till says so. A pay-out already recorded for it
+    stays: completing or cancelling the payment on the resumed sale finds it (ADR-107).
+  - When one payment of several is recorded and the next one is refused, the till says that a part is recorded and asks about the rest.
+  - No question for a payment that is locked, names no session or is in another currency than the register's, nor for a pre-filled payment
+    nobody completed. These are discarded as before.
   - An app that does not pass its register to `useParkedSales`, or has register sessions switched off, discards as before, without a question.
 
 ## ADR-104 The refund form's confirm step follows v2's button order on the wide order layout
