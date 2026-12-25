@@ -5386,26 +5386,37 @@ interface OrderCreatePayload {
           Still open for a sale held by an `OrderManager`, for a sale screen hidden with React's `Activity`, and for a
           screen closed while its finished order is still being saved. An app names the cart's sale in `heldSaleIds`.
         - *2026-12-23 (Front desk, the successor check):* closed where the second order is made, for a `useSale` that has
-          `orders`. Before it finalizes a sale with a `reopened` payment that is not a store order, `complete()` asks
-          `pos_orders` for an order with this `saleId` and an id of its own. If there is one, no order is made. When the
+          `orders`. Before it finalizes a resumed sale, or one with a `reopened` payment, that is not a store order,
+          `complete()` asks `pos_orders` for an order with this `saleId` and an id of its own. If there is one, no order is made. When the
           copy holds only reopened payments, which that order holds, the copy and its draft are cleared
           (`SALE_FINISHED_ELSEWHERE`). When a payment was taken on the copy, nothing changes
           (`SALE_FINISHED_ELSEWHERE_PAID`), so the cashier can give it back. `resume` clears a copy of the first kind and
           opens one of the second, with the sentence `complete()` would give. A failed read finalizes nothing.
           A payment taken on the copy is the copy's own when that order does not hold it: a server payment is matched by
           its id, any other by its method and `takenAt`. A pre-filled payment has no time on the copy. While the app runs,
-          `complete()` remembers which cart payment each payment of the order was made from, and `setTender` remembers the
-          payments it added. A payment is the order's when the order's payment has the same id, or was made from it. A
-          payment added since the app started is the order's in no other case (#3274): an equal payment of an order the till does not know, from before an app restart or from another
-          till, does not cover it. A payment added before the app last started is matched one for one by
-          method and amount, never with a card reader payment. A payment without a time does not keep a draft at start-up
-          and is in no register figure until its order is stored. When the till cannot give an own payment back, the
+          `complete()` remembers which cart payment each payment of the order was made from. A payment is the order's when
+          the order's payment has the same id, or was made from it, and in no other case (#3274): an equal payment of an
+          order the till does not know, from before an app restart or from another till, does not cover it. The one
+          exception is a payment whose id is not a UUID, which only a version up to 6.56.0 wrote: it is matched one for
+          one by method and amount, never with a card reader payment. A payment without a time is in no register figure
+          until its order is stored. When the till cannot give an own payment back, the
           sentence is `SALE_FINISHED_ELSEWHERE_READER`: park the sale and ask a manager. The start-up scan keeps a
-          reopened sale's draft with an own payment that has a time or is a server payment, and `countEachSaleOnce` counts
+          draft with an own payment (see the note of 2026-12-25 below), and `countEachSaleOnce` counts
           such a payment while no stored order holds it, so it is in the drawer and on the Z once. `cancelReopenedHold` and `releaseReopenedHold` ask for the finished order before they
           send anything.
           Still open: the other order's insert has not ended when the copy asks; an `OrderManager`, or a `useSale` without
-          `orders`; and a draft from before the `reopened` mark.
+          `orders`.
+        - *2026-12-25 (Front desk, a leftover copy after an app restart, #3274 items 10, 13 and 14):* the stored orders are
+          asked for every resumed sale that is not a store order, at `resume` and at `complete()`, not only for a sale with
+          a `reopened` payment. While the app passes `orders: null` (not loaded yet), or the read fails, the answer is not
+          known: `resume` leaves the sale parked (`PARKED_SALE_UNCHECKED`), `complete()` makes no order
+          (`SALE_UNCHECKED`, or the save error when the read fails), and nothing is removed. The start-up scan waits for the orders. When the register answers that a finished order holds a payment, the
+          draft gets `finishedCopy: true` in its saved data at once, so the answer survives a restart. It is a field in
+          the draft's JSON, with no schema step: an older app ignores it and behaves as before. The start-up scan removes
+          a draft of a stored order only when that order holds every live payment on it, by the rule above; one that only
+          looks like an order's payment, by method and amount, stays and becomes a parked sale. Opening it says what to give back.
+          Known limit: when no write of the draft succeeds after its cash was given back, and the app then restarts
+          before New sale, the old draft still names that cash and the till asks for it again. The till cannot tell.
         - *2026-12-23 (Front desk, a payment in motion on such a copy, #3221 item 14):* when another order finished the
           sale, `complete()`, `resume` and `switchSale` no longer say to finish the payment in progress, because the
           customer would pay twice. While the till can void it, the sentence is `SALE_FINISHED_ELSEWHERE_IN_MOTION`: void
@@ -8530,8 +8541,8 @@ interface OrderCreatePayload {
     that cash again.
   - A close of the register and such a discard never run at the same time. A discard that has started is finished before the close counts the
     drawer, and a discard asked for during a close is refused. Otherwise the Z could count cash that the discard gives back.
-  - A sale that was resumed or removed while it was being discarded is not discarded, and the till says so when
-    the manager had answered the question. A pay-out already recorded for it
+  - A sale that was resumed or removed while it was being discarded is not discarded, and the till says so, also when
+    there was no question about cash. A pay-out already recorded for it
     stays: completing or cancelling the payment on the resumed sale finds it (ADR-107).
   - When one payment of several is recorded and the next one is refused, the till says that a part is recorded and asks about the rest.
   - No question for a payment that is locked, names no session or is in another currency than the register's, nor for a pre-filled payment
