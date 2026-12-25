@@ -496,7 +496,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const configError = referenceError('cashierRef', opts.cashierRef) ?? referenceError('cashierCheckId', opts.cashierCheckId) ?? referenceError('registerId', opts.registerId);
   // The pending completion: the order complete() built for this tender attempt. The ref is read
   // synchronously by complete() and the lock; `saving` mirrors it (true from complete()'s entry) for rendering.
-  const pending = useRef<{ order: Order; posOrder: PosOrder; unchecked: boolean } | null>(null);
+  const pending = useRef<{ order: Order; posOrder: PosOrder; askOrders: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const successors = useSuccessors(opts.orders, canBeFinishedElsewhere(order) ? order.id : null);
   // While this till saves the sale, after a failed save and on the receipt, the stored order may be its own.
@@ -1262,7 +1262,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return takenIn === undefined ? builderNow.current.getSnapshot().reopenedFor !== 'unknown_variant' : takenIn === openId;
   }
   /** The live sale holds a payment in motion, and another order may already have finished it. */
-  function finishedInMotion() { const sale = builderNow.current.getSnapshot(); return canBeFinishedElsewhere(sale) && paymentInMotion(sale); }
+  function finishedInMotion() { const sale = builderNow.current.getSnapshot(); return mustAskOrders(sale) && paymentInMotion(sale); }
   /** `cancelReopenedHold` and `releaseReopenedHold`: the same way out, before the reader or the refused order is touched. Undefined with no successor. */
   async function finishedHoldCopy(orders: RxCollection<PosOrder>, builder: OrderBuilder) {
     const sale = builder.getSnapshot(), successors = canBeFinishedElsewhere(sale) ? await successorsOf(orders, sale.id) : [];
@@ -1283,6 +1283,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       catch (error) { failed = `The sale could not be saved: ${(error as Error).message}`; }
       if (builderNow.current !== builder || unmounted.current || locked()) return;
       const sale = builder.getSnapshot();
+      if (successors.length) seenFinished.add(sale.id);
       const sentence = failed ?? (successors.length
         ? enteredNow.current && unmatchedEntry(sale, enteredNow.current, successors) ? enteredSentence() : giveBackSentence(sale, successors)
         : settleOnlyNow.current ? SALE_SETTLE_ONLY : enteredSentence() ?? (paymentInMotion(sale) ? PAYMENT_IN_MOTION : null));
@@ -2458,14 +2459,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * calling `complete()` again reuses the pending completion exactly (the same `id`, `commandId`
      * and `createdAt`, no new stamp and no second late-sale fact) and hands it to `onSaleCompleted`
      * again, so that must accept an order it already stored (as `useOrderOutbox.record` does). The
-     * pending completion is cleared once `onSaleCompleted` resolves, or by `newSale()`. If orders were unavailable
-     * when it was built, Retry checks them when supplied and drops the completion if only other orders finished the sale.
+     * pending completion is cleared once `onSaleCompleted` resolves, or by `newSale()`. Every Retry checks orders
+     * when supplied for the same sales as Complete and drops the completion if only other orders finished the sale.
      * A call while another is in flight returns that call's promise, and a call on the receipt does nothing. While
      * `cashierRef` or `registerId` is out of bounds (shown as `error`), a call does nothing either,
      * unless it's the Retry of a pending completion, which was built with the options as they were.
      * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
      * Refused with `REGISTER_CLOSING`, changing nothing, while a close for this register is in flight (#1275).
-     * A reopened sale with a payment in motion or an entered payment first asks whether another order finished it (`answerInMotion`).
+     * Except for store orders, Complete checks resumed sales, sales with reopened payments and known finished copies
+     * before asking about a payment in motion, an entered payment or a settle-only sale (`answerInMotion`).
      */
     complete: () => {
       const askOrders = mustAskOrders(builderNow.current.getSnapshot());
@@ -2474,14 +2476,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       : isRegisterClosing(opts.registerId) ? (setError(REGISTER_CLOSING), Promise.resolve())
       : !busy() && stageNow.current.kind !== 'receipt' && askOrders && opts.orders === null ? (setError(SALE_UNCHECKED), Promise.resolve())
       : opts.orders && !busy() && (asking.current?.builder === builderNow.current || finishedInMotion()
-        || ((enteredNow.current || settleOnlyNow.current) && canBeFinishedElsewhere(builderNow.current.getSnapshot()))) ? answerInMotion(opts.orders)
+        || ((enteredNow.current || settleOnlyNow.current) && askOrders)) ? answerInMotion(opts.orders)
       : settleOnlyRefusal(finishedElsewhere) ? Promise.resolve()
       : once(async () => {
       attempts.current++;
       confirm(null);
       const retry = pending.current;
       if (retry) {
-        if (retry.unchecked && opts.orders !== undefined) {
+        if (retry.askOrders && opts.orders !== undefined) {
           if (!opts.orders) return setError(SALE_UNCHECKED);
           let rows: PosOrder[];
           try { rows = await successorsOf(opts.orders, retry.order.id); }
@@ -2490,7 +2492,6 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
             pending.current = null;
             return finishElsewhere(builderNow.current, rows);
           }
-          retry.unchecked = false;
         }
         return deliver(retry);
       }
@@ -2627,7 +2628,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           }
         }
       }
-      pending.current = { order: current, posOrder, unchecked: askOrders && opts.orders === undefined };
+      pending.current = { order: current, posOrder, askOrders };
       return deliver(pending.current);
       });
     },

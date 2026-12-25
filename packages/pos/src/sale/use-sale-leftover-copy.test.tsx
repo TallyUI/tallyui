@@ -16,7 +16,7 @@ import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import { finishedCopies, lateTaken, paymentMadeFrom, resumedSales, seenFinished } from './mounted-sales';
 import {
-  enteredNotCompleted, PARKED_SALE_UNCHECKED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION,
+  enteredNotCompleted, PARKED_SALE_UNCHECKED, PAYMENT_IN_MOTION, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION,
   SALE_FINISHED_ELSEWHERE_PAID, SALE_UNCHECKED, useSale,
 } from './use-sale';
 
@@ -167,6 +167,44 @@ describe('start-up', () => {
     restored(held, 'stored');
     expect(await data(held)).toBeUndefined();
     expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE_PAID);
+  });
+
+  it('S1 removes a legacy payment known only through paymentMadeFrom after reopening the page', async () => {
+    const leg: Payment = { id: 'legacy', method: 'cash', amountMinor: 400, status: 'captured' };
+    const id = await draft(undefined, { enteredPayment: { paymentId: leg.id, method: 'cash', amountMinor: 400, at } });
+    const first = mount();
+    expect(await first.resume(id)).toBeNull();
+    act(() => { expect(first.sale().settleEnteredPayment(true)).toBeNull(); });
+    await first.complete();
+    expect(first.sale().stage.kind).toBe('receipt');
+    const [stored] = first.completed.mock.calls[0][0].payments;
+    expect(stored.id).not.toBe(leg.id);
+    expect(stored.takenAt).toBeDefined();
+    expect(paymentMadeFrom.get(stored.id)).toBe(leg.id);
+    first.unmount();
+    await writeOrderDraft(db.pos_drafts, cart(leg, false, id), undefined, { live });
+    mount({ autosave: true });
+    await waitFor(() => restored(id, 'stored'));
+    expect(await data(id)).toBeUndefined();
+  });
+
+  it('S2 removes a draft when only the second order holds its payment', async () => {
+    const leg = cash(), id = await draft(leg, { live });
+    await store(id);
+    await store(id, leg);
+    mount({ autosave: true });
+    await waitFor(() => restored(id, 'stored'));
+    expect(await data(id)).toBeUndefined();
+  });
+
+  it('S3 parks a legacy look-alike from another session as not-restored', async () => {
+    const leg: Payment = { id: 'legacy', method: 'cash', amountMinor: 400, status: 'captured' };
+    const id = await draft(leg, { live: { ...live, sessionId: 's2' } });
+    await store(id);
+    const { sale } = mount({ autosave: true });
+    await waitFor(() => expect(sale().demoted).toEqual([{ id, reason: 'not-restored' }]));
+    expect(await firstValueFrom(parkedOrderSummaries$(db.pos_drafts))).toMatchObject([{ id }]);
+    expect(JSON.parse(await data(id)).payments).toEqual([leg]);
   });
 });
 
@@ -350,11 +388,108 @@ describe('completion', () => {
     expect(sale()).toMatchObject({ saving: false, error: SALE_FINISHED_ELSEWHERE, order: { lineItems: [] } });
   });
 
-  it('C6 a checked completion retries without reading again', async () => {
+  it.each(['V1', 'V2', 'V3'])('%s checks a resumed payment in motion before asking for a void', async row => {
+    const leg: Payment = { ...cash(), method: 'external', status: 'pending' }, id = await draft(leg);
+    if (row === 'V1') await store(id);
+    const { sale, resume, complete, completed, rerender } = mount(row === 'V2' ? {} : { orders: undefined });
+    expect(await resume(id)).toBeNull();
+    if (row === 'V2') await store(id);
+    rerender({});
+    expect(sale().finishedElsewhere).toBeNull();
+    await complete();
+    expect(completed).not.toHaveBeenCalled();
+    if (row === 'V3') {
+      expect(sale()).toMatchObject({ error: PAYMENT_IN_MOTION, finishedElsewhere: null, order: { id } });
+      return;
+    }
+    expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE_IN_MOTION);
+    await waitFor(() => expect(sale().finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_IN_MOTION));
+    expect(await act(() => sale().voidTender(leg.id))).toBe(true);
+    expect(await act(() => sale().park())).toBeNull();
+  });
+
+  it.each(['V4', 'V5'])('%s checks for the entered payment id before asking about it', async row => {
+    const leg = cash(), id = await draft(undefined, { enteredPayment: { paymentId: leg.id, method: 'cash', amountMinor: 400, at } });
+    const { sale, resume, complete, completed } = mount();
+    expect(await resume(id)).toBeNull();
+    expect(sale().enteredPayment?.sentence).toBe(enteredNotCompleted('€4.00'));
+    if (row === 'V4') await store(id, leg);
+    await complete();
+    expect(completed).not.toHaveBeenCalled();
+    if (row === 'V4') {
+      expect(sale()).toMatchObject({ error: SALE_FINISHED_ELSEWHERE, order: { lineItems: [] } });
+      expect(sale().enteredPayment).toBeNull();
+    } else {
+      expect(sale()).toMatchObject({ error: enteredNotCompleted('€4.00'), order: { id } });
+      expect(sale().enteredPayment?.sentence).toBe(enteredNotCompleted('€4.00'));
+    }
+  });
+
+  it.each([1, 2])('V6 Retry drops the pending order after %i failed saves if another order finished the sale', async failures => {
+    const { sale, complete, completed, id, leg } = await failedSave({});
+    if (failures === 2) {
+      completed.mockRejectedValueOnce(new Error('retry failed'));
+      await complete();
+      expect(sale().error).toContain('retry failed');
+    }
+    await store(id);
+    await complete();
+    expect(completed).toHaveBeenCalledTimes(failures);
+    expect(sale()).toMatchObject({ saving: false, error: SALE_FINISHED_ELSEWHERE_PAID, order: { id } });
+    expect(await act(() => sale().voidTender(leg.id))).toBe(true);
+  });
+
+  it('V7 Retry delivers the same pending order if it was stored', async () => {
+    const { sale, complete, completed, pending } = await failedSave({});
+    await db.pos_orders.insert(pending);
+    completed.mockResolvedValueOnce(undefined);
+    await complete();
+    expect(completed).toHaveBeenCalledTimes(2);
+    expect(completed.mock.calls[1][0]).toBe(pending);
+    expect(sale().stage.kind).toBe('receipt');
+  });
+
+  it('V8 C6 a checked completion retries after one read when no order is stored', async () => {
     const { sale, complete, completed } = await failedSave({});
     const reads = vi.spyOn(db.pos_orders.storageInstance, 'query');
     await complete();
     expect(completed).toHaveBeenCalledTimes(2);
+    expect(sale().stage.kind).toBe('receipt');
+    expect(reads).toHaveBeenCalledOnce();
+  });
+
+  it('V9 Retry stays pending on null and a failed read, then reads again and delivers', async () => {
+    const { sale, complete, completed, pending, rerender } = await failedSave({});
+    rerender({ orders: null });
+    await complete();
+    expect(sale()).toMatchObject({ saving: true, error: SALE_UNCHECKED });
+    expect(completed).toHaveBeenCalledOnce();
+    rerender({});
+    const reads = failRead();
+    await complete();
+    expect(reads).toHaveBeenCalledOnce();
+    expect(sale()).toMatchObject({ saving: true, error: SALE_UNCHECKED });
+    expect(completed).toHaveBeenCalledOnce();
+    await complete();
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(completed).toHaveBeenCalledTimes(2);
+    expect(completed.mock.calls[1][0]).toBe(pending);
+    expect(sale().stage.kind).toBe('receipt');
+  });
+
+  it('V10 Retry delivers a new sale without reading orders', async () => {
+    const { sale, complete, completed } = mount();
+    act(() => {
+      sale().addCustomLine({ name: 'Item', priceMinor: 400, taxStatus: 'none' });
+      sale().setTender({ method: 'cash', amountMinor: 400 });
+    });
+    completed.mockRejectedValueOnce(new Error('save failed'));
+    await complete();
+    expect(sale().error).toContain('save failed');
+    const reads = vi.spyOn(db.pos_orders.storageInstance, 'query');
+    await complete();
+    expect(completed).toHaveBeenCalledTimes(2);
+    expect(completed.mock.calls[1][0]).toBe(completed.mock.calls[0][0]);
     expect(sale().stage.kind).toBe('receipt');
     expect(reads).not.toHaveBeenCalled();
   });
