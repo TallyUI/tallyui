@@ -230,7 +230,7 @@ export { deriveSettled, closureFigures, closureDrawerLedger, exportCsv, labelKey
 export { RECOUNT_REASON_LIMIT, settledOf, recountTenders, recountCounted, recountReason, recountApproval, useClosureRecount, useStoreClosure } from './register';
 export type { ClosureRecount, RecountResult, StoreClosureState, StoreClosureTarget } from './register';
 export type { Correction, RecordedFigures, ClosureScope, ClosureFigures, ClosureDrawerLedger, ClosureListRow, ClosureRows, ClosureRowsOptions, ClosureRowsStatus } from './register';
-export { formatClosureDate, buildClosureDocument, buildXReportDocument, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, NOTED_LATE_REFUND_NOTE, registerFactsLogger, recordRegisterFact, type ClosureContext, type Actor, type RegisterFact, createClosureContext, formatDecimalMoney, type CreateClosureContextOptions } from './register';
+export { formatClosureDate, buildClosureDocument, buildXReportDocument, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, notedLateRefundNote, registerFactsLogger, recordRegisterFact, type ClosureContext, type Actor, type RegisterFact, createClosureContext, formatDecimalMoney, type CreateClosureContextOptions } from './register';
 import { minorToDecimal as registerMinorToDecimal } from './register';
 /** @deprecated Use `minorToMajor(minor, digits)` from `@tallyui/core`, which also rejects an amount that is not a safe integer. */
 export const minorToDecimal: (minor: number, exponent: number) => string = registerMinorToDecimal;

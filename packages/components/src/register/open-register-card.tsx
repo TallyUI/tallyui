@@ -5,7 +5,7 @@ import { parseMinor, validAmount } from '@tallyui/pos';
 
 import { useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
-import { useT } from '../i18n';
+import { useIntlLocale, useT } from '../i18n';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { monotonicNow } from '../lib/clock';
@@ -53,6 +53,7 @@ export interface OpenRegisterCardProps {
  */
 export function OpenRegisterCard({ register, currency, configuredFloatMinor, keypad, onLastClosure, onOpened, className }: OpenRegisterCardProps) {
   const t = useT();
+  const locale = useIntlLocale();
   const formatMoney = useFormatMoney();
   const currencySymbol = useCurrencySymbol();
   const format = useMoneyFormat();
@@ -83,7 +84,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   if (current.size !== answers.size) setAnswers(current);
   const missing = current.size !== asked.length;
   const [error, setError] = useState<{
-    text: string;
+    text?: string;
     refundsChanged?: boolean;
     recount?: boolean;
     refusal?: { countedMinor: number; heldCashMinor: number; label: string; at: number };
@@ -131,7 +132,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         setError({ text: t('register.held_cash_changed'), recount: true });
       } else if (e instanceof Error && e.name === 'RegisterLateRefundsChangedError') {
         setAnswers(new Map());
-        setError({ text: t('register.late_refunds_changed'), refundsChanged: true });
+        setError({ refundsChanged: true });
       } else if (e instanceof Error && e.name === 'RegisterOpeningCountBelowHeldError') {
         const counted = formatMoney({ amount: countedMinor, currency });
         const short = formatMoney({ amount: heldCashMinor - countedMinor, currency });
@@ -147,6 +148,9 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       setBusy(false);
     }
   };
+  const message = error?.refundsChanged
+    ? (asked.length ? t('register.late_refunds_changed') : t('register.late_refunds_changed_none'))
+    : error?.text;
   const amountLabel = t('register.cash_in_drawer', { symbol: currencySymbol(currency) });
   const closureTexts = lastClosure && (
     <>
@@ -165,8 +169,9 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       {heldCashMinor > 0 && (
         <Text testID="open-register-held-cash">{t('register.held_cash', { amount: heldAmount })}</Text>
       )}
-      {asked.map(({ refundId, closureNumber, cashMinor }) => {
-        const sentence = t('register.late_refund_cash', { amount: formatMoney({ amount: cashMinor, currency }), n: closureNumber });
+      {asked.map(({ refundId, closureNumber, cashMinor, refundedAt }) => {
+        const date = new Date(refundedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' });
+        const sentence = t('register.late_refund_cash', { amount: formatMoney({ amount: cashMinor, currency }), date, n: closureNumber });
         const question = t('register.late_refund_question');
         const pick = (answer: RefundAnswer) => {
           if (busy) return;
@@ -249,7 +254,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         </Text>
       )}
       {digitsRefusal && <Text role="alert" testID="open-register-invalid" className="text-destructive">{amountRefusalText(t, digitsRefusal, digits)}</Text>}
-      {!!error?.text && <Text className="text-destructive">{error.text}</Text>}
+      {!!message && <Text className="text-destructive">{message}</Text>}
       {valid && missing && (
         <Text testID="open-register-late-refund-needed">{t('register.late_refund_needed')}</Text>
       )}

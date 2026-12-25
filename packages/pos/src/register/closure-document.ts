@@ -36,7 +36,11 @@ export const REFUND_TAX_NOTE = 'Refund tax is shown by rate for returned items a
  * The Z report's line when late refunds were paid out from this drawer (#1537).
  */
 export const LATE_REFUND_NOTE = "Late refunds were made in an earlier session and paid out from this drawer. Their tax and rounding are listed with them, not in this report's tax and rounding totals.";
-export const NOTED_LATE_REFUND_NOTE = "These refunds were made in an earlier session and are in no figure of this report. Cash paid out before this session opened was missing from the earlier session's count.";
+export function notedLateRefundNote(rows: unknown): string {
+  const note = 'These refunds were made in an earlier session and are in no figure of this report.';
+  const hasCash = Array.isArray(rows) && rows.some(row => Number.isFinite(row?.by_method?.cash) && row.by_method.cash > 0);
+  return hasCash ? note + ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, or at this opening.' : note;
+}
 /** `writeClosure`'s own `breakdowns.movements` shape (session-store.ts): every entry carries at
  * least a string `id` and `reason`, so callers can read them without a cast. */
 type BreakdownMovement = Values & { id: string; reason: string };
@@ -218,7 +222,7 @@ export function formatClosureDate(
 // Generic over the row so its own literal fields (e.g. `Closure`'s `unsynced_count: number`)
 // survive the `money(row, [...])` spread below into the return type, instead of widening to
 // `Values`'s `unknown` — the same reason `BreakdownMovement` types the movements mapping.
-function envelope<R extends Values>(row: R, context: ClosureContext, xreport = false) {
+function envelope<R extends Values>(row: R, context: ClosureContext, xreport = false, storedNoted?: unknown) {
   const money = <T extends Values, K extends string>(values: T, fields: K[]) =>
     Object.assign(
       {},
@@ -324,7 +328,7 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
             ? money({ ...entry, name }, ['amount', 'tax', 'cash_rounding'])
             : money({ ...entry, name, cash }, ['amount', 'cash', 'tax', 'cash_rounding']);
         }),
-        noted_late_refund_note: NOTED_LATE_REFUND_NOTE,
+        noted_late_refund_note: notedLateRefundNote(storedNoted),
       } : {}),
       ...(discardedParkedSales.length ? {
         has_discarded_parked_sales: true,
@@ -418,6 +422,8 @@ export function buildClosureDocument(row: Closure, context: ClosureContext) {
       unsynced_total: dec(unsynced_total_minor),
     },
     context,
+    false,
+    row.breakdowns.noted_late_refunds,
   );
 }
 

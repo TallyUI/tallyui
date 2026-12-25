@@ -49,7 +49,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'REFUND_TAX_NOTE',
   // the Z report's late refund line (#1537, ADR-080 amendment 5): one pure string constant ClosureSheet shares with buildClosureDocument, never a hook or the store.
   'LATE_REFUND_NOTE',
-  'NOTED_LATE_REFUND_NOTE',
+  'notedLateRefundNote',
   // the Z report's card payments to check (#1741 ruling 2): the pure reader of a closure's stored breakdowns ClosureSheet shares with buildClosureDocument, never a hook or the store.
   'closureFigures',
   // the closure side sheet's Drawer ledger (item 31, v2 eod-3): the pure reader of a closure's cash terms ClosureSheet draws, never a hook or the store.

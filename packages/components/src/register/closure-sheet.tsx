@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, ScrollView, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
-import { closureDrawerLedger, closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, NOTED_LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
+import { closureDrawerLedger, closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, notedLateRefundNote, varianceText } from '@tallyui/pos';
 
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { useIntlLocale, useT } from '../i18n';
@@ -396,7 +396,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
               );
             })}
             <Text testID="closure-noted-late-refund-note" className="text-muted-foreground">
-              {NOTED_LATE_REFUND_NOTE}
+              {notedLateRefundNote(noted)}
             </Text>
           </>
         )}

@@ -1045,6 +1045,8 @@ describe('noted late refunds', () => {
   const paid = { refund_id: 'p', amount_minor: 1000, closure_number: 44, answer: 'paid_out', by_method: { cash: 300, card: 700 } };
   const card = { refund_id: 'c', amount_minor: 700, closure_number: 45, answer: 'no_cash', by_method: { card: 700 } };
   const note = () => screen.queryByTestId('closure-noted-late-refund-note');
+  const first = 'These refunds were made in an earlier session and are in no figure of this report.';
+  const both = first + ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, or at this opening.';
   const lines = () => screen.queryAllByTestId(/^closure-noted-late-refund-(?!note$)/);
   async function show(breakdowns: Record<string, unknown>, blind = false) {
     const closure = await closeWithCount(10000);
@@ -1056,7 +1058,15 @@ describe('noted late refunds', () => {
     await show({ noted_late_refunds: [paid, card] });
     expect(screen.getByTestId('closure-noted-late-refund-p').textContent).toBe('Refund paid out before this session, closure 44: €10.00');
     expect(screen.getByTestId('closure-noted-late-refund-c').textContent).toBe('Late refund, no cash, closure 45: €7.00');
-    expect(note()?.textContent).toBe("These refunds were made in an earlier session and are in no figure of this report. Cash paid out before this session opened was missing from the earlier session's count.");
+    expect(note()?.textContent).toBe(both);
+  });
+
+  it.each([
+    { row: paid, blind: false, text: both }, { row: card, blind: false, text: first },
+    { row: paid, blind: true, text: both }, { row: card, blind: true, text: first },
+  ])('W17 shows the note for $row.answer with blind = $blind', async ({ row, blind, text }) => {
+    await show({ noted_late_refunds: [row] }, blind);
+    expect(note()?.textContent).toBe(text);
   });
 
   it('S2 shows only the note blind', async () => {

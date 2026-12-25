@@ -17,11 +17,12 @@ afterEach(() => {
 
 const first: UnlistedRefund = {
   refundId: 'r', orderId: 'sale', sessionId: 'old', closureNumber: 44, closedAt: '2026-12-20T08:00:00Z',
-  amountMinor: 400, cashMinor: 400, byMethod: { cash: 400 }, appliedAt: '2026-12-20T11:00:00Z',
+  amountMinor: 400, cashMinor: 400, byMethod: { cash: 400 }, refundedAt: '2026-12-20T07:58:10Z', appliedAt: '2026-12-20T11:00:00Z',
 };
 const second = { ...first, refundId: 's', closureNumber: 45 };
 const paid = { refundId: 'r', cashMinor: 400, answer: 'paid_out' };
-const sentence = '€4.00 in cash was refunded for a sale of closure 44, after that closure.';
+const date = new Date(first.refundedAt).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'medium' });
+const sentence = `A cash refund of €4.00 was made on ${date}, in the session of closure 44, and is on no closure yet.`;
 const question = 'Was this refund paid out already?';
 const button = () => screen.getByTestId('open-register-button') as HTMLButtonElement;
 const needed = () => screen.queryByTestId('open-register-late-refund-needed');
@@ -77,6 +78,22 @@ it('A2 shows the cash, origin and question with no default and requires an answe
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+it('W14 gives the refund date including the year in the cash sentence', () => {
+  mount();
+  expect(screen.getByText(sentence).textContent).toBe(sentence);
+  expect(screen.getByText(sentence).textContent).toContain('2026');
+});
+
+it('W15 separates equal refunds on one closure by seconds in both sentences and accessible names', () => {
+  const other = { ...first, refundId: 's', refundedAt: '2026-12-20T07:58:30Z' };
+  mount([first, other]);
+  const otherDate = new Date(other.refundedAt).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'medium' });
+  const otherSentence = sentence.replace(date, otherDate);
+  expect(screen.getByText(sentence).textContent).not.toBe(screen.getByText(otherSentence).textContent);
+  expect(screen.getByRole('radiogroup', { name: `${sentence} ${question}` })).toBe(screen.getByTestId('open-register-late-refund-pick-r'));
+  expect(screen.getByRole('radiogroup', { name: `${otherSentence} ${question}` })).toBe(screen.getByTestId('open-register-late-refund-pick-s'));
+});
+
 it.each(['radio', 'label'])('A3 Already paid by %s', async (target) => {
   const { openSession } = mount();
   fireEvent.click(target === 'radio' ? already() : screen.getByText('Already paid'));
@@ -112,7 +129,7 @@ it('A6 notes card-only refunds without asking', async () => {
 
 it('A7 shows and sends only the cash part of a mixed refund', async () => {
   const { openSession } = mount([{ ...first, amountMinor: 1000, cashMinor: 300, byMethod: { cash: 300, card: 700 } }]);
-  expect(block()?.textContent).toContain('€3.00 in cash');
+  expect(block()?.textContent).toContain('A cash refund of €3.00');
   fireEvent.click(already());
   await open();
   expect(openSession.mock.calls[0]?.[0].lateRefunds).toEqual([{ ...paid, cashMinor: 300 }]);
@@ -165,6 +182,22 @@ it('A11 clears all answers after a changed list and clears the error on a pick',
   expect(screen.queryByText(changed)).toBeNull();
 });
 
+it('W16 prompts another opening when the last question disappears after refusal', async () => {
+  const { openSession, onOpened, update } = mount();
+  openSession.mockRejectedValueOnce(Object.assign(new Error(), { name: 'RegisterLateRefundsChangedError' }));
+  fireEvent.click(already());
+  await open();
+  const changed = 'The refunds changed while the register was opening. Answer for them again.';
+  expect(screen.getByText(changed)).toBeTruthy();
+  update([]);
+  expect(screen.queryByText(changed)).toBeNull();
+  expect(screen.getByText('The refunds changed while the register was opening. Open the register again.')).toBeTruthy();
+  expect(button().disabled).toBe(false);
+  await open();
+  expect(openSession).toHaveBeenCalledTimes(2);
+  expect(onOpened).toHaveBeenCalledWith(10000);
+});
+
 it.each([false, true])('A12 short second press at 500 ms sends the current answer (changed = %s)', async (change) => {
   const { openSession } = mount([first], { heldCashMinor: 600 });
   openSession.mockRejectedValueOnce(Object.assign(new Error(), { name: 'RegisterOpeningCountBelowHeldError' }));
@@ -207,7 +240,7 @@ it.each([
   { currency: 'EUR', comma: true, amount: '€4,00' },
 ])('A16 formats $amount in the card currency and host format', ({ currency, comma, amount }) => {
   mount([first], { currency, comma });
-  expect(block()?.textContent).toContain(`${amount} in cash`);
+  expect(block()?.textContent).toContain(`A cash refund of ${amount}`);
 });
 
 it.each([

@@ -2003,6 +2003,18 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
       expect(closure.breakdowns.refund_ids).toStrictEqual([]);
     }
 
+    it('W10 notes both the cash and payment page parts of a paid refund', async () => {
+      const session = await open();
+      const made = refund(sale('earlier', 0), 'earlier', 2);
+      made.result = { byMethod: { cash: 100, stripe: 150 }, totalMinor: 250, refunds: [],
+        pageMethods: { stripe: { methodId: 'stripe', name: 'Stripe', cash: false } } };
+      made.lateAnswer = { sessionId: session.id, answer: 'paid_out', by: '7', at: made.updatedAt };
+      const z = await close(session.id, [], [made]);
+      expect(z.breakdowns.noted_late_refunds).toMatchObject([{
+        refund_id: made.id, amount_minor: 250, by_method: { cash: 100, 'external:stripe': 150 },
+      }]);
+    });
+
     it('O2 freezes the noted row even without a known origin number and preserves it on a repeat close', async () => {
       const session = await open();
       const made = refund(sale('earlier', 2), 'earlier', 2);

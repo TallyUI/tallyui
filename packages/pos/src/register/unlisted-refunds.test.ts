@@ -26,7 +26,7 @@ const later = { ...origin, id: 'B', session_id: 'B', number: 45, breakdowns: { r
 const session: RegisterSession = { id: 'B', register_id: registerId, status: 'open', opened_at_gmt: appliedAt, counted_float_minor: 0 };
 const lateAnswer = { sessionId: 'B', answer: 'paid_out', by: '7', at: appliedAt } as const;
 const row = { refundId: 'r', orderId: 'sale', sessionId: 'A', closureNumber: 44, closedAt,
-  amountMinor: 500, cashMinor: 500, byMethod: { cash: 500 }, appliedAt };
+  amountMinor: 500, cashMinor: 500, byMethod: { cash: 500 }, refundedAt: closedAt, appliedAt };
 const find = (input: Partial<Parameters<typeof unlistedRefunds>[0]> = {}) =>
   unlistedRefunds({ registerId, refunds: [refund], orders: [], sessions: [], closures: [origin], ...input });
 
@@ -75,6 +75,31 @@ it('U10 finds answers for a session that was never inserted', () => {
 
 it('U11 waits for the answering session to close', () => {
   expect(find({ refunds: [{ ...refund, lateAnswer }], sessions: [session] })).toEqual([]);
+});
+
+it.each(['superseded', 'abandoned'] as const)('W1 lists both answers for %s B against closure 44 of A', (status) => {
+  const sessions = [{ ...session, status }];
+  const stamped = { ...refund, appliedSessionId: 'B', lateAnswer: { ...lateAnswer, answer: 'not_yet' } } as const;
+  expect(find({ sessions, refunds: [{ ...refund, lateAnswer }] })).toEqual([row]);
+  expect(find({ sessions, refunds: [stamped] })).toEqual([row]);
+});
+
+it.each(['superseded', 'abandoned'] as const)('W2 lists an unanswered refund stamped for %s B', (status) => {
+  expect(find({ sessions: [{ ...session, status }], refunds: [{ ...refund, appliedSessionId: 'B' }] })).toEqual([row]);
+});
+
+it.each(['open', 'counting', 'conflict'] as const)('W3 waits for %s B after an answer', (status) => {
+  expect(find({ sessions: [{ ...session, status }], refunds: [{ ...refund, lateAnswer }] })).toEqual([]);
+});
+
+it('W4 another register can neither list the refund nor supply its origin', () => {
+  expect(find({ closures: [origin, { ...later, register_id: 'other', breakdowns: { refund_ids: ['r'] } }] })).toEqual([row]);
+  expect(find({ closures: [{ ...origin, register_id: 'other' }] })).toEqual([]);
+});
+
+it('W5 separates the refund time from the application time', () => {
+  const createdAt = '2026-12-21T10:58:00.000Z';
+  expect(find({ refunds: [{ ...refund, createdAt }] })).toMatchObject([{ refundedAt: createdAt, appliedAt: refund.updatedAt }]);
 });
 
 it('U12 excludes outstanding, rejected, unsent, foreign, admin-refused and own-payment-only refunds', () => {

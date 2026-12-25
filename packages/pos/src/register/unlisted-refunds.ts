@@ -8,7 +8,7 @@ import type { Closure, RegisterSession } from './schemas';
 
 export interface UnlistedRefund {
   refundId: string; orderId: string; sessionId: string; closureNumber: number; closedAt: string;
-  amountMinor: number; cashMinor: number; byMethod: Record<string, number>; appliedAt: string;
+  amountMinor: number; cashMinor: number; byMethod: Record<string, number>; refundedAt: string; appliedAt: string;
 }
 
 export function unlistedRefunds({ refunds, orders, refundedOrders = [], sessions, closures, registerId }: {
@@ -26,7 +26,8 @@ export function unlistedRefunds({ refunds, orders, refundedOrders = [], sessions
       if (Array.isArray(rows)) for (const row of rows) listed.add(row?.refund_id);
     }
   }
-  const existing = new Set(sessions.map((row) => row.id));
+  // Superseded and abandoned sessions never get a closure.
+  const existing = new Set(sessions.filter(({ status }) => status !== 'superseded' && status !== 'abandoned').map((row) => row.id));
   const stillToClose = (id: string) => !closed.has(id) && existing.has(id);
   const candidates = refunds.filter((refund) => refund.registerId === registerId && refund.status === 'applied'
     && !listed.has(refund.id) && !stillToClose(refundCountingSession(refund))
@@ -42,7 +43,7 @@ export function unlistedRefunds({ refunds, orders, refundedOrders = [], sessions
     rows.push({
       refundId: refund.id, orderId: refund.orderId, sessionId: refund.sessionId, closureNumber: origin.number,
       closedAt: origin.closed_at, amountMinor: row.amount_minor, cashMinor: row.by_method.cash ?? 0,
-      byMethod: row.by_method, appliedAt: refund.updatedAt,
+      byMethod: row.by_method, refundedAt: refund.createdAt, appliedAt: refund.updatedAt,
     });
   }
   return rows.sort((a, b) => a.appliedAt.localeCompare(b.appliedAt) || a.refundId.localeCompare(b.refundId));

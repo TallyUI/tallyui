@@ -1,17 +1,19 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { applyOrderPayRecord } from '../order-pay/apply-record';
 import { addPosOrderCollection } from '../pos-order/open';
 import type { PosOrder } from '../pos-order/types';
 import { addPosRefundCollection } from '../refund/open';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
+import { buildClosureDocument, createClosureContext } from './closure-document';
 import { closureDrawerLedger } from './closure-drawer-ledger';
 import { closureCommand } from './register-commands';
 import { ensureRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type Closure } from './schemas';
-import type { CashMovementCollection, ClosureCollection, RegisterSessionCollection } from './session-store';
+import { RegisterOpeningCountBelowHeldError, type CashMovementCollection, type ClosureCollection, type RegisterSessionCollection } from './session-store';
 import { RegisterLateRefundsChangedError, RegisterSessionAlreadyOpenError, useRegisterSession } from './use-register-session';
 
 let db: RxDatabase<{
@@ -44,7 +46,7 @@ function refund(byMethod: Record<string, number> = { cash: 500 }, id = 'r'): Pos
   };
 }
 
-beforeEach(async () => {
+async function setup() {
   const created: RxDatabase = await createRxDatabase({
     name: `lateask${Math.random().toString(36).slice(2)}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false,
@@ -57,7 +59,8 @@ beforeEach(async () => {
   db = created as unknown as typeof db;
   await ensureRegister(db.register_sessions, 'web');
   await db.closures.insert(origin);
-});
+}
+beforeEach(setup);
 afterEach(async () => {
   cleanup();
   vi.restoreAllMocks();
@@ -112,6 +115,91 @@ async function close(result: View, counted: Record<string, number>, ids: string[
 }
 const stored = async (id = 'r') => (await db.pos_refunds.findOne(id).exec(true)).toMutableJSON();
 const noSession = async () => expect(await db.register_sessions.find().exec()).toHaveLength(0);
+
+for (const [test, next] of [['W6', later], ['W7', paid]] as const) {
+  it.each([
+    { status: 'superseded', first: paid }, { status: 'superseded', first: later },
+    { status: 'abandoned', first: paid }, { status: 'abandoned', first: later },
+  ] as const)(`${test} $status B answered $first.answer lets C answer ${next.answer} once`, async ({ status, first }) => {
+    const result = await view(refund());
+    const id = await open(result, [first]);
+    await act(async () => {
+      await (await db.register_sessions.findOne(id).exec(true)).incrementalPatch({ status });
+    });
+    await waitFor(() => {
+      expect(result.current.session).toBeNull();
+      expect(result.current.unlistedRefunds).toMatchObject([{ refundId: 'r', sessionId: 'A', closureNumber: 44 }]);
+    });
+    await open(result, [next]);
+    if (next.answer === 'not_yet') {
+      const z = await close(result, { cash: 9500 }, ['r']);
+      expect(z.breakdowns.late_refunds).toMatchObject([{ refund_id: 'r', amount_minor: 500, by_method: { cash: 500 } }]);
+      expect(z.breakdowns).not.toHaveProperty('noted_late_refunds');
+    } else {
+      const z = await close(result, { cash: 10000 }, []);
+      expect(z.breakdowns.noted_late_refunds).toMatchObject([{ refund_id: 'r', answer: 'paid_out', amount_minor: 500 }]);
+      expect(z.breakdowns).not.toHaveProperty('late_refunds');
+    }
+    expect(result.current.unlistedRefunds).toEqual([]);
+  });
+}
+
+it('W8 cash paid between a correct close and a short opening changes only the noted rows', async () => {
+  const figures = [];
+  for (const withRefund of [true, false]) {
+    if (!withRefund) {
+      cleanup();
+      await db.remove();
+      await setup();
+    }
+    await (await db.closures.findOne('A').exec(true)).incrementalPatch({
+      till_expected: { cash: 10000 }, expected: { cash: 10000 }, counted: { cash: 10000 }, variance: { cash: 0 },
+      breakdowns: { refund_ids: [], pending_refund_ids: withRefund ? ['r'] : [] },
+    });
+    const result = withRefund ? await view({ ...refund(), updatedAt: '2026-12-20T11:05:00.000Z' }) : await view();
+    await act(async () => {
+      await result.current.actions.openSession({ ...opening, countedFloatMinor: 9500, lateRefunds: withRefund ? [paid] : [] });
+    });
+    await waitFor(() => expect(result.current.session?.status).toBe('open'));
+    const id = result.current.session!.id;
+    await act(async () => { await result.current.actions.closeSession({ counted: { cash: 9500 } }); });
+    const z = (await db.closures.findOne(id).exec(true)).toMutableJSON();
+    expect(z.breakdowns.opening_float).toMatchObject({ expected_minor: 10000, counted_minor: 9500, variance_minor: -500 });
+    if (withRefund) {
+      const doc = buildClosureDocument(z, createClosureContext({ currency: 'EUR', store: {} }));
+      expect(doc.closure.noted_late_refund_note).toBe('These refunds were made in an earlier session and are in no figure of this report. Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, or at this opening.');
+    } else {
+      expect(z.breakdowns).not.toHaveProperty('noted_late_refunds');
+    }
+    const { id: _id, session_id: _session, number: _number, opened_at: _opened, closed_at: _closed,
+      breakdowns: { noted_late_refunds: _noted, ...breakdowns }, ...rest } = z;
+    figures.push({ ...rest, breakdowns });
+  }
+  expect(figures[0]).toStrictEqual(figures[1]);
+});
+
+it('W9 refuses a count below held page cash before writing any refund answer', async () => {
+  const applied = applyOrderPayRecord({
+    id: 'local', saleId: 'sale', currency: 'EUR', createdAt: at, updatedAt: at,
+    lines: [], payments: [], customer: null, pricesIncludeTax: true, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false },
+    subtotalMinor: 600, discountMinor: 0, taxMinor: 0, totalMinor: 600,
+    commandId: 'command', syncStatus: 'pending', serverRefs: { orderId: '42', totalMinor: 600 },
+  }, {
+    attemptId: 'attempt', saleId: 'sale', storeOrderId: '42', currency: 'EUR', paidAt: at,
+    readTotalMinor: 600, storeTotalMinor: 600, paidMinor: 600, drawerMinor: 600,
+    payments: [{ id: 'p1', method: 'cod', amountMinor: 600, drawer: true }],
+  }, { registerId });
+  assert(applied.kind === 'applied');
+  await db.pos_orders.insert(applied.order);
+  const result = await view(refund());
+  expect(result.current.heldCashMinor).toBe(600);
+  await act(async () => {
+    await expect(result.current.actions.openSession({ ...opening, countedFloatMinor: 500, heldCashMinor: 600, lateRefunds: [paid] }))
+      .rejects.toBeInstanceOf(RegisterOpeningCountBelowHeldError);
+  });
+  await noSession();
+  expect(await stored()).not.toHaveProperty('lateAnswer');
+});
 
 it('O1 not_yet stores the cashier and time and counts cash in the drawer, late list and command', async () => {
   const result = await view(refund());
