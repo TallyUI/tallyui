@@ -1075,6 +1075,10 @@ describe('card payment decisions in order notices', () => {
   it('O7 an answer for another payment leaves this warning alone', () => {
     const payments = ['p', 'other'].map(id => ({ id, method: 'external' as const, amountMinor: 800 }));
     expect(show([{ ...captured, paymentId: 'other' }], { payments }).textContent).toBe(original);
+    cleanup();
+    const failedText = show(undefined, { payments, warnings: [failed] }).textContent;
+    cleanup();
+    expect(show([{ ...captured, paymentId: 'other' }], { payments, warnings: [failed] }).textContent).toBe(failedText);
   });
 
   it.each([
