@@ -8514,6 +8514,19 @@ interface OrderCreatePayload {
   - A host that discarded paid drafts with `discard` now gets a refusal and must call `discardWithApproval` with its own approval. This is the bug fix: the money stays on the Z.
   - Tombstones accumulate in `order_drafts` until B3 prunes them.
   - The outbox discard of a rejected order is not covered here (#2467: a repro first).
+- **Amendment, 25 Dec 2026 (#3273): the discard asks about the cash.**
+  - A parked sale that holds cash asks the manager whether that cash was given back. There is no default answer.
+  - "Given back": cash of a session already closed is recorded as paid out in the open session, as a cancel does (ADR-107), with the
+    movement id made from the payment's id. So a cancel and a discard never both pay out the same cash. The payment is voided in the same
+    write as the discard. Cash of the open session gets no movement: voiding its payment takes it out of what the drawer should hold.
+  - "Kept": nothing is recorded as paid out and the payment stays as it is. The drawer keeps counting it, as before this amendment.
+  - No question for cash that a stored order of the sale holds, or that is already recorded as given back. The second kind is voided with
+    the discard.
+  - The question names an amount and the answer repeats it. When the cash changed in between, the discard is refused and asked again.
+  - The record and the close say how much was given back and how much was kept.
+  - The pay-out is written before the discard. If the app stops between the two, the next discard finds the pay-out and does not ask about
+    that cash again.
+  - An app that does not pass its register to `useParkedSales`, or has register sessions switched off, discards as before, without a question.
 
 ## ADR-104 The refund form's confirm step follows v2's button order on the wide order layout
 
@@ -8793,7 +8806,7 @@ orders count. What changes is that a payment another session took is left out of
 - A payment that names a session already closed changes neither that closure nor the open one.
 - A held payment that no order ever names (discarded, given back later, or on a refused sale nobody reopens) stays in the closure that
   took it. When such a payment is cancelled in a later session, the till records a `paid_out` there (#3253).
-  Discarding the sale records none (#3273).
+  Discarding the sale records one too when the manager says that the cash was given back (#3273, ADR-103).
 
 | Store | Till | Result |
 |---|---|---|
@@ -8886,8 +8899,8 @@ Limits of this amendment:
 - A cash payment taken after its session closed is in no session's figures. That was so before; when its sale is completed, it stays so.
 - If the app stops between the two writes and nobody opens the sale again, the drawer shows a pay-out nobody made. If the store switches
   sessions off in between, the till no longer looks for the movement, and completing the sale keeps the payment.
-- Only a cancelled payment is recorded. A parked sale that a manager discards records no `paid_out`, so cash given back then still leaves
-  the drawer short (#3273).
+- A parked sale that a manager discards asks whether its cash was given back (#3273, ADR-103). In an app that does not pass its register to
+  `useParkedSales` it records no `paid_out`, so cash given back then still leaves the drawer short.
 - Cash only. A voided card payment of an earlier session moves no cash, but the closed Z still counts it in that method's takings.
 - A parked cash payment that names no session (saved by an old version) is voided as before, with no movement.
 - A cash payment saved without its tendered amount (an old build, or an app that adds the payment itself) is counted by a close at the full

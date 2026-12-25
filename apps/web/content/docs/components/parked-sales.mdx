@@ -21,6 +21,7 @@ const sale = useSale(settings, { registerId, cashierRef });
   sale={sale}
   parked={parked}
   onDiscard={discardParkedSale}
+  discardCash={discardCash}
   onPark={parkSale}
   onResume={resumeParkedSale}
   currency={settings.currency}
@@ -38,11 +39,20 @@ A parked sale that holds a payment taken at the till opens with the total and ta
 The cashier can do one of two things:
 
 - Put the store's settings back as they were when the sale was parked, then resume it.
-- Discard the sale and pay the money back by hand. The discard needs a manager approval, except when it was reopened after the store refused it and no payment was taken since, or when its payments were taken without a register session.
+- Discard the sale and pay the money back by hand. When the app passes `discardCash`, the dialog asks whether the cash was given back. The discard needs a manager approval, except when it was reopened after the store refused it and no payment was taken since, or when its payments were taken without a register session.
 
 A sale with a payment still in progress is different, because nobody can discard it. It opens at the total and tax it was parked with, only to settle that payment. The cart and the payment screen say that the store's settings changed. The cashier checks the payment, cancels it or voids it, then parks the sale. Nothing else on the sale can be changed, no new payment can be taken, and it cannot be completed. Once the payment is cancelled and no other payment is left on it, the parked sale can be resumed at the figures of today, or discarded. If the payment turns out to be taken, the sale is a paid one, and the two choices above apply when it is resumed again.
 
 A reopened store order is different when the store took every payment on it. It opens at the figures of today. When its total is not the one it was parked with, the sale's message says both amounts: "The total of this sale was €23.80 when it was parked. It is now €21.90." The cashier then finishes it with a refund due or takes the rest. The message is hidden while the sale has another total, and goes when an item is added or a payment is started. One till payment on such an order, taken or in progress, puts it under the first rule.
+
+## When a discarded sale holds cash
+
+With `discardCash`, Discard asks "This sale holds €4.00 in cash. Was it given back to the customer?" Nothing is picked at first, and the sale can't be discarded until the manager picks one:
+
+- **Given back**: the till no longer expects the cash in the drawer. Cash from a session that is already closed is recorded as paid out in the open one.
+- **Kept**: the cash stays in the drawer and nothing is recorded as given back.
+
+There is no question for cash that a finished order already holds, or that is already recorded as given back. The close shows both amounts under the discarded sale.
 
 ## When the payment on a resumed sale ends
 
@@ -56,7 +66,8 @@ Products keep the price they were parked with. A fee or shipping takes the tax r
 |------|------|---------|-------------|
 | `sale` | `ReturnType<typeof useSale>` | required | The sale from [useSale](/docs/pos) |
 | `parked` | `ParkedOrderSummary[]` | required | Parked sale summaries, such as the list returned by `useParkedSales(drafts)` |
-| `onDiscard` | `(id: string) => Promise<void>` | required | Discards a parked sale after confirmation; may reject, for example with `PARKED_PAYMENT_IN_MOTION` when the sale has a pending or authorized card leg, and the dialog shows the rejection's message. `PARKED_DISCARD_NEEDS_APPROVAL` and `PARKED_PAYMENT_ENTERED` need a manager: run your approval step, then call `discardWithApproval` |
+| `onDiscard` | `(id: string, cash?: ParkedCashAnswer) => Promise<void>` | required | Discards a parked sale after confirmation. `cash` is the answer about its cash, when there was a question: pass it on to `discardWithApproval`. It may reject, for example with `PARKED_PAYMENT_IN_MOTION` when the sale has a pending or authorized card leg, and the dialog shows the rejection's message. `PARKED_DISCARD_NEEDS_APPROVAL` and `PARKED_PAYMENT_ENTERED` need a manager: run your approval step, then call `discardWithApproval` |
+| `discardCash` | `(id: string) => Promise<ParkedCashQuestion \| null>` | --- | From `useParkedSales(drafts, { cash })`. Says how much cash to ask about before a discard. Without it the dialog does not ask |
 | `onPark` | `() => Promise<string \| null>` | --- | Parks the current sale; uses `sale.park` when omitted; return a refusal or `null` |
 | `onResume` | `(id: string) => Promise<string \| null>` | --- | Resumes the selected sale; uses `sale.resume` when omitted; `null` closes the dialog, while a refusal is shown inline |
 | `currency` | `string` | required | Currency used to format parked sale totals |
