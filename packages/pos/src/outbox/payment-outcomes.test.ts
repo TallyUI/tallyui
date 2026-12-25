@@ -357,6 +357,21 @@ it('H13 asks and stores the second batch after the first fails, then retries the
   expect(read).toHaveBeenNthCalledWith(3, first);
 });
 
+it('H16 a failed batch stays owed after a later batch succeeds', async () => {
+  const old = Array.from({ length: 50 }, (_, i) => sale(String(i), 30 * day - i * 1000));
+  const { read, start, askNow } = await setup(...old, sale('young'));
+  clock();
+  await start();
+  read.mockClear().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
+  await askNow();
+  const first = old.map(order => query(order.id));
+  expect(read.mock.calls).toEqual([[first], [[query('young')]]]);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read.mock.calls.slice(2)).toEqual([[first], [[query('young')]]]);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read.mock.calls.slice(4)).toEqual([[[query('young')]]]);
+});
+
 it('H14 clears the 60 second timer when a read settles in time', async () => {
   const { start } = await setup(sale('a'));
   clock();
