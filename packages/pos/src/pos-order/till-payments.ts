@@ -44,7 +44,7 @@ export function countedTillPayments<P extends { id?: string; storePaymentId?: st
   return countedPayments(order, tillPayments(order.payments));
 }
 
-function excludedSale(order: Parameters<typeof countedTillPayments>[0]): boolean {
+export function excludedSale(order: Parameters<typeof countedTillPayments>[0]): boolean {
   // #1895: a fully paid-back discard leaves the drawer and Z; owed refunds still read the original legs.
   return settledAwayOnStore(order) || adminRejected(order) || discardedWithPayBack(order);
 }

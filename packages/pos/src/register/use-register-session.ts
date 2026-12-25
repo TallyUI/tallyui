@@ -878,6 +878,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           counted: cash, otherTenders, timezone, softwareVersion: options.softwareVersion,
           movements: await readFresh(movements, { selector: { session_id: closed.id } }),
           orders: await readFresh(orders, { selector: { $or: [{ sessionId: closed.id }, { toCheckSessionId: closed.id }] } }),
+          decidedOrders: await readFresh(orders, { selector: { captureChangedAt: { $gt: '' } }, index: 'captureChangedAt' }),
           drafts: await parkedFresh(), ...liveTaken(),
           refunds: refundRows,
           refundedOrders: refundRows?.length ? await readFresh(orders, { selector: refundedOrderSelector(refundRows) }) : [],

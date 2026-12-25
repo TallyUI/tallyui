@@ -1,0 +1,421 @@
+// @vitest-environment node
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createRxDatabase, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { addPaymentOutcome } from '../pos-order/capture-state';
+import type { PosOrder, PosOrderPayment } from '../pos-order/types';
+import { lateCardPayments } from './late-card-payments';
+import { ensureRegister } from './register-document';
+import { closureSchema, registerSessionCreator, type Closure, type RegisterSession } from './schemas';
+import { closeSession, openSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from './session-store';
+
+let db: RxDatabase<{ register_sessions: RegisterSessionCollection; closures: ClosureCollection }>;
+beforeEach(async () => {
+  db = await createRxDatabase({
+    name: `latecards${Math.random().toString(36).slice(2)}`, multiInstance: false,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }),
+  });
+  await db.addCollections({ register_sessions: registerSessionCreator(), closures: { schema: closureSchema } });
+  await ensureRegister(db.register_sessions, 'web');
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await db.remove();
+});
+
+const at = '2026-12-25T10:00:00.000Z', later = '2026-12-25T11:00:00.000Z';
+const card = (id = 'card', amountMinor = 800): PosOrderPayment => ({ id, method: 'external', methodId: 'reader', amountMinor });
+const uncertain = (clientPaymentId = 'card') => ({ code: 'payment_capture_uncertain', clientPaymentId, paymentIntentId: 'pi' } as const);
+const failed = (clientPaymentId = 'card') => ({ ...uncertain(clientPaymentId), code: 'payment_capture_failed', holdReleased: false } as const);
+const tax = { rate_ppm: 250000, code: 'VAT', net_minor: 640, tax_minor: 160 };
+const negative = { ...tax, net_minor: -640, tax_minor: -160 };
+const empty = { order_ids: [], payment_ids: [] };
+const omitted = { order_ids: ['sale'], payment_ids: ['card'] };
+
+function sale(sessionId: string, payments = [card()], id = 'sale', ratePpm = 250000): PosOrder {
+  const totalMinor = payments.reduce((sum, p) => sum + p.amountMinor, 0);
+  const netMinor = Math.round(totalMinor * 1e6 / (1e6 + ratePpm)), taxMinor = totalMinor - netMinor;
+  return {
+    id, saleId: id, commandId: id, sessionId, createdAt: at, updatedAt: at, currency: 'EUR', customer: null,
+    syncStatus: 'applied', serverRefs: { orderId: id, totalMinor }, pricesIncludeTax: false,
+    taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' },
+    lines: [{ id, productId: id, sku: id, name: id, quantity: 1, unitPriceMinor: netMinor, discountMinor: 0, netMinor,
+      taxLines: ratePpm ? [{ code: 'VAT', ratePpm, taxMicros: String(taxMinor * 1e6) }] : [] }],
+    payments, subtotalMinor: netMinor, discountMinor: 0, taxMinor, totalMinor,
+    warnings: payments.filter(p => p.method === 'external').map(p => uncertain(p.id)),
+  };
+}
+
+function decide(order: PosOrder, state: 'captured' | 'failed', clientPaymentId = 'card', when = at) {
+  const ids = { clientOrderId: order.id, clientPaymentId };
+  expect(addPaymentOutcome(order, state === 'captured' ? { ...ids, state } : { ...ids, state, holdReleased: false }, when)).toBe(true);
+}
+
+async function open(registerId = 'register') {
+  return (await openSession(db.register_sessions, { registerId, storeKey: 'store', expectedFloatMinor: 0,
+    countedFloatMinor: 0, openedBy: '7', businessDay: { year: 2026, month: 12, day: 25 } })).id;
+}
+async function write(session: RegisterSession, orders: PosOrder[], liveLegs: PosOrderPayment[] = []) {
+  return (await writeClosure({
+    closures: db.closures, register: db.register_sessions, storeKey: 'store', session, orders, liveLegs,
+    decidedOrders: orders.filter(o => o.captureChangedAt), currency: 'eur', counted: 0, otherTenders: {}, movements: [], softwareVersion: '1',
+  })).toMutableJSON();
+}
+async function close(id: string, orders: PosOrder[], liveLegs?: PosOrderPayment[]) {
+  return write(await closeSession(db.register_sessions, id, { counted: { cash: 0 } }), orders, liveLegs);
+}
+const stored = async (id: string) => (await db.closures.findOne(id).exec(true)).toMutableJSON();
+const origin = (z: Closure) => ({ session_id: z.id, closure_number: z.number, closed_at: z.closed_at });
+const captured = (z: Closure) => ({ ...origin(z), order_id: 'sale', payment_id: 'card', method: 'external',
+  method_id: 'reader', state: 'captured', amount_minor: 800 });
+
+it('T3 confirms an omitted payment and sale once without changing the original Z', async () => {
+  const s = await open(), order = sale(s);
+  const first = await close(s, [order]);
+  expect(first.breakdowns.left_out).toStrictEqual(omitted);
+  const t = await open();
+  decide(order, 'captured');
+  const next = await close(t, [order]);
+  expect(next.breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(first), sale_count: 1, tax_rates: [tax] }],
+    in_minor: 800, out_minor: 0, net_minor: 800, sale_count: 1, tax_rates: [tax],
+  });
+  expect(next.breakdowns).toMatchObject({ transaction_count: 0, items_sold: 0, payment_methods: {}, tax_rates: {} });
+  expect(next).toMatchObject({ period_sales_total_minor: 0, perpetual_sales_total_minor: 0, till_expected: { cash: 0 } });
+  expect(await stored(s)).toStrictEqual(first);
+});
+
+it('T4 leaves a later failure out when neither part was counted', async () => {
+  const s = await open(), order = sale(s);
+  await close(s, [order]);
+  decide(order, 'failed');
+  expect((await close(await open(), [order])).breakdowns).not.toHaveProperty('late_card_payments');
+});
+
+it('T5 counts a confirmation before close in the original Z', async () => {
+  const s = await open(), order = sale(s);
+  decide(order, 'captured');
+  const first = await close(s, [order]);
+  expect(first.breakdowns).toMatchObject({ transaction_count: 1, left_out: empty, payment_methods: { external: { sales_minor: 800 } } });
+  expect(first.breakdowns).not.toHaveProperty('late_card_payments');
+  expect((await close(await open(), [order])).breakdowns).not.toHaveProperty('late_card_payments');
+});
+
+it('T6 reverses an initially counted payment and sale after a failed first answer', async () => {
+  const s = await open(), order = sale(s);
+  const first = await close(s, [{ ...order, syncStatus: 'pending', warnings: [] }]);
+  expect(first.period_sales_total_minor).toBe(800);
+  expect(first.breakdowns.left_out).toStrictEqual(empty);
+  order.warnings = [failed()];
+  order.captureChangedAt = at;
+  const next = await close(await open(), [order]);
+  expect(next.breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(first), state: 'failed', hold_released: false, amount_minor: -800, sale_count: -1, tax_rates: [negative] }],
+    in_minor: 0, out_minor: 800, net_minor: -800, sale_count: -1, tax_rates: [negative],
+  });
+  expect(next.period_sales_total_minor).toBe(0);
+  expect(next.perpetual_sales_total_minor).toBe(800);
+});
+
+it('T8 reconciles every payment, transaction and tax rate across the register', async () => {
+  const orders: PosOrder[] = [], zs: Closure[] = [];
+  // One payment per tender per session makes each Z's method totals attributable to individual legs.
+  const cases = [
+    ['before', 'captured', 250000], ['before', 'failed', 100000], ['omitted', 'captured', 100000],
+    ['omitted', 'failed', 250000], ['counted', 'captured', 0], ['counted', 'failed', 100000],
+    ['between', 'captured', 250000], ['split', 'captured', 100000],
+  ] as const;
+  let session = await open();
+  for (const [timing, state, rate] of cases) {
+    const id = String(orders.length), payment = card('card' + id, 800 + orders.length * 100);
+    const payments = [payment];
+    if (timing === 'split') payments.push({ id: 'cash', method: 'cash', amountMinor: 500 });
+    const order = sale(session, payments, id, rate);
+    orders.push(order);
+    if (timing === 'before') decide(order, state, payment.id);
+    if (timing === 'counted') {
+      order.syncStatus = 'pending';
+      order.warnings = [];
+    }
+    const z = await close(session, orders);
+    zs.push(z);
+    if (timing === 'before' && state === 'failed') expect(z.breakdowns.left_out).toStrictEqual({ order_ids: [id], payment_ids: [payment.id] });
+    if (timing === 'between') decide(order, state, payment.id);
+    session = await open();
+    if (timing === 'counted') {
+      order.syncStatus = 'applied';
+      order.warnings = [uncertain(payment.id)];
+    }
+    if (timing !== 'before' && timing !== 'between') decide(order, state, payment.id);
+  }
+  zs.push(await close(session, orders));
+  const actual = new Map<string, number>(), expected = new Map<string, number>();
+  const rates = new Map<number, number[]>(), expectedRates = new Map<number, number[]>();
+  function addRate(table: Map<number, number[]>, ppm: number, net: number, vat: number) {
+    const [base, taxMinor] = table.get(ppm) ?? [0, 0];
+    table.set(ppm, [base + net, taxMinor + vat]);
+  }
+  let sales = 0, expectedSales = 0;
+  for (const order of orders) {
+    for (const p of order.payments) {
+      const paid = p.method === 'cash' || order.paymentOutcomes?.some(row => row.paymentId === p.id && row.state === 'captured');
+      expected.set(p.id, paid ? p.amountMinor : 0);
+    }
+    if (order.paymentOutcomes?.some(row => row.state === 'failed')) continue;
+    expectedSales++;
+    for (const line of order.lines) for (const rate of line.taxLines) {
+      addRate(expectedRates, rate.ratePpm, line.netMinor, Number(rate.taxMicros) / 1e6);
+    }
+  }
+  for (const z of zs) {
+    const methods = z.breakdowns.payment_methods as Record<string, { sales_minor: number }>;
+    const order = orders.find(o => o.sessionId === z.id);
+    for (const p of order?.payments ?? []) actual.set(p.id, methods[p.method]?.sales_minor ?? 0);
+    const late = z.breakdowns.late_card_payments as ReturnType<typeof lateCardPayments>;
+    for (const line of late?.lines ?? []) actual.set(line.payment_id, (actual.get(line.payment_id) ?? 0) + line.amount_minor);
+    sales += Number(z.breakdowns.transaction_count) + (late?.sale_count ?? 0);
+    const own = z.breakdowns.tax_rates as Record<string, typeof tax>;
+    for (const rate of [...Object.values(own), ...late?.tax_rates ?? []]) addRate(rates, rate.rate_ppm, rate.net_minor, rate.tax_minor);
+  }
+  expect(actual).toEqual(expected);
+  expect(sales).toBe(expectedSales);
+  expect(rates).toEqual(expectedRates);
+});
+
+it('T9 waits for the second card before adding the sale and its tax', async () => {
+  const s = await open(), order = sale(s, [card('a', 300), card('b', 500)]);
+  const first = await close(s, [order]);
+  const t = await open();
+  decide(order, 'captured', 'b');
+  expect((await close(t, [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(first), payment_id: 'b', amount_minor: 500 }],
+    in_minor: 500, out_minor: 0, net_minor: 500, sale_count: 0, tax_rates: [],
+  });
+  const u = await open();
+  decide(order, 'captured', 'a', later);
+  expect((await close(u, [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(first), payment_id: 'a', amount_minor: 300, sale_count: 1, tax_rates: [tax] }],
+    in_minor: 300, out_minor: 0, net_minor: 300, sale_count: 1, tax_rates: [tax],
+  });
+});
+
+it('T9 keeps a previously counted sale while a second card is still uncertain', async () => {
+  const s = await open(), order = sale(s, [card('a', 300), card('b', 500)]);
+  await close(s, [{ ...order, syncStatus: 'pending', warnings: [] }]);
+  const t = await open();
+  decide(order, 'captured', 'a');
+  expect((await close(t, [order])).breakdowns).not.toHaveProperty('late_card_payments');
+  const u = await open();
+  decide(order, 'captured', 'b', later);
+  expect((await close(u, [order])).breakdowns).not.toHaveProperty('late_card_payments');
+});
+
+it('T9 tied decisions put the sale on the later payment, even when it sorts first', async () => {
+  const s = await open(), order = sale(s, [card('z', 300), card('a', 500)]);
+  const first = await close(s, [order]);
+  decide(order, 'captured', 'a');
+  decide(order, 'captured', 'z');
+  expect((await close(await open(), [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [
+      { ...captured(first), payment_id: 'a', amount_minor: 500, sale_count: 1, tax_rates: [tax] },
+      { ...captured(first), payment_id: 'z', amount_minor: 300 },
+    ],
+    in_minor: 800, out_minor: 0, net_minor: 800, sale_count: 1, tax_rates: [tax],
+  });
+});
+
+it('T9b reverses tax on a zero-amount captured line after the other card failed', async () => {
+  const s = await open(), order = sale(s, [card('a', 300), card('b', 500)]);
+  const first = await close(s, [{ ...order, syncStatus: 'pending', warnings: [] }]);
+  order.warnings = [failed('a'), uncertain('b')];
+  order.captureChangedAt = at;
+  expect((await close(await open(), [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(first), payment_id: 'a', amount_minor: -300, state: 'failed', hold_released: false }],
+    in_minor: 0, out_minor: 300, net_minor: -300, sale_count: 0, tax_rates: [],
+  });
+  decide(order, 'captured', 'b', later);
+  expect((await close(await open(), [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(first), payment_id: 'b', amount_minor: 0, sale_count: -1, tax_rates: [negative] }],
+    in_minor: 0, out_minor: 0, net_minor: 0, sale_count: -1, tax_rates: [negative],
+  });
+});
+
+it.each(['failed', 'captured'] as const)('T10 records a flip after %s without rewriting the earlier line', async state => {
+  const s = await open(), order = sale(s);
+  await close(s, [state === 'failed' ? { ...order, syncStatus: 'pending', warnings: [] } : order]);
+  const t = await open();
+  decide(order, state);
+  const first = await close(t, [order]);
+  const sign = state === 'failed' ? -1 : 1;
+  expect(first.breakdowns.late_card_payments).toMatchObject({ lines: [{ amount_minor: sign * 800, sale_count: sign }] });
+  const frozen = JSON.stringify(await stored(t));
+  if (state === 'failed') decide(order, 'captured', 'card', later);
+  else {
+    // openCaptures no longer polls a captured card. Exercise a later stored failure directly.
+    order.paymentOutcomes!.push({ paymentId: 'card', state: 'failed', holdReleased: true, at: later });
+    order.captureChangedAt = later;
+  }
+  const next = await close(await open(), [order]);
+  expect(next.breakdowns.late_card_payments).toMatchObject({ lines: [{ amount_minor: -sign * 800, sale_count: -sign }] });
+  expect(JSON.stringify(await stored(t))).toBe(frozen);
+  expect((await close(await open(), [order])).breakdowns).not.toHaveProperty('late_card_payments');
+});
+
+it('T10 only the last answer before close counts', async () => {
+  const s = await open(), a = sale(s), b = sale(s, [card('b')], 'other');
+  await close(s, [a, { ...b, syncStatus: 'pending', warnings: [] }]);
+  const t = await open();
+  for (const order of [a, b]) {
+    decide(order, 'failed', order.payments[0].id);
+    decide(order, 'captured', order.payments[0].id, later);
+  }
+  expect((await close(t, [a, b])).breakdowns.late_card_payments).toMatchObject({
+    lines: [{ payment_id: 'card', amount_minor: 800, sale_count: 1 }],
+  });
+});
+
+it('T11 retry and repeat preserve the reserved list, leaving subsequent outcomes for the next Z', async () => {
+  const s = await open(), a = sale(s), b = sale(s, [card('b')], 'other');
+  await close(s, [a, b]);
+  const t = await open();
+  decide(a, 'captured');
+  const insert = vi.spyOn(db.closures, 'insert').mockRejectedValueOnce(new Error('disk write'));
+  await expect(close(t, [a, b])).rejects.toThrow('disk write');
+  insert.mockRestore();
+  decide(b, 'captured', 'b', later);
+  const retry = await close(t, [a, b]);
+  expect(retry.breakdowns.late_card_payments).toMatchObject({ lines: [{ payment_id: 'card', amount_minor: 800 }] });
+  expect(await close(t, [a, b])).toStrictEqual(retry);
+  expect((await close(await open(), [a, b])).breakdowns.late_card_payments).toMatchObject({
+    lines: [{ payment_id: 'b', amount_minor: 800 }],
+  });
+});
+
+async function legacy(z: Closure) {
+  const { left_out: _omitted, ...breakdowns } = z.breakdowns;
+  await db.closures.findOne(z.id).incrementalPatch({ breakdowns });
+}
+
+it('T15 lists a legacy payment once with no signed amounts or tax', async () => {
+  const s = await open(), order = sale(s);
+  const first = await close(s, [order]);
+  await legacy(first);
+  decide(order, 'failed');
+  expect((await close(await open(), [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [], unknown: [{ ...captured(first), state: 'failed', hold_released: false }],
+    in_minor: 0, out_minor: 0, net_minor: 0, sale_count: 0, tax_rates: [],
+  });
+  expect((await close(await open(), [order])).breakdowns).not.toHaveProperty('late_card_payments');
+});
+
+async function heldSale() {
+  const o = await open(), payment = { ...card(), sessionId: o };
+  const held = await close(o, [], [payment]);
+  expect(held.breakdowns.held_payments).toStrictEqual([{ clientPaymentId: 'card', method: 'external', amountMinor: 800 }]);
+  expect(held.period_sales_total_minor).toBe(800);
+  const s = await open(), order = sale(s, [payment]);
+  const finished = await close(s, [order]);
+  expect(finished.breakdowns.left_out).toStrictEqual({ order_ids: ['sale'], payment_ids: [] });
+  return { order, held, finished };
+}
+
+it('T16 a held card already counted adds only the sale and its tax', async () => {
+  const { order, held } = await heldSale();
+  decide(order, 'captured');
+  expect((await close(await open(), [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(held), amount_minor: 0, sale_count: 1, tax_rates: [tax] }],
+    in_minor: 0, out_minor: 0, net_minor: 0, sale_count: 1, tax_rates: [tax],
+  });
+});
+
+it('T17 subtracts a failed held payment even on an earlier Z without left_out', async () => {
+  const { order, held } = await heldSale();
+  await legacy(held);
+  decide(order, 'failed');
+  expect((await close(await open(), [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(held), amount_minor: -800, state: 'failed', hold_released: false }],
+    in_minor: 0, out_minor: 800, net_minor: -800, sale_count: 0, tax_rates: [],
+  });
+});
+
+it('T15 T17 names the legacy sale closure separately from the known held payment', async () => {
+  const { order, held, finished } = await heldSale();
+  await legacy(finished);
+  decide(order, 'failed');
+  const row = { ...captured(held), state: 'failed', hold_released: false };
+  expect((await close(await open(), [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...row, amount_minor: -800 }], unknown: [{ ...row, ...origin(finished) }],
+    in_minor: 0, out_minor: 800, net_minor: -800, sale_count: 0, tax_rates: [],
+  });
+});
+
+it('T18 excludes settled-away, rejected, discarded and replaced orders', async () => {
+  const s = await open();
+  const settled = sale(s), admin = sale(s, [card('admin')], 'admin'), discard = sale(s, [card('discard')], 'discard');
+  const refused = sale(s, [card('refused')], 'refused');
+  const successor = { ...sale(s, [card('refused')], 'new'), saleId: refused.id, warnings: [] };
+  settled.storeSettlement = { kind: 'cancel', state: 'done', attemptId: 'cancel', at };
+  for (const order of [admin, discard, refused]) {
+    decide(order, 'captured', order.payments[0].id);
+    order.syncStatus = 'rejected';
+  }
+  admin.error = { code: 'platform_error', message: 'rejected', data: { platformCode: 'TALLY_ADMIN_REJECTED' } };
+  discard.payments = [{ ...card('discard', 0), paidBackMinor: 800, paidBackKind: 'terminal_refund_owed' }];
+  const orders = [settled, admin, discard, refused, successor];
+  const first = await close(s, orders);
+  expect(first.order_ids).toEqual(['sale', 'admin', 'discard', 'new']);
+  expect(first.breakdowns.left_out).toMatchObject({ order_ids: [] });
+  decide(settled, 'captured');
+  expect((await close(await open(), orders)).breakdowns).not.toHaveProperty('late_card_payments');
+});
+
+it('T21 keeps split cash in the drawer and adds the whole sale tax with the card', async () => {
+  const s = await open(), order = sale(s, [{ id: 'cash', method: 'cash', amountMinor: 500 }, card()]);
+  const first = await close(s, [order]);
+  expect(first.till_expected).toEqual({ cash: 500 });
+  expect(first.period_sales_total_minor).toBe(500);
+  expect(first.breakdowns.payment_methods).toStrictEqual({ cash: { sales_minor: 500, refunds_minor: 0 } });
+  expect(first.breakdowns.left_out).toStrictEqual(omitted);
+  decide(order, 'captured');
+  const full = { ...tax, net_minor: 1040, tax_minor: 260 };
+  expect((await close(await open(), [order])).breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(first), sale_count: 1, tax_rates: [full] }],
+    in_minor: 800, out_minor: 0, net_minor: 800, sale_count: 1, tax_rates: [full],
+  });
+});
+
+it('T24 waits for the register of the payment, then lists it only once', async () => {
+  const s = await open(), order = sale(s);
+  await close(s, [order]);
+  decide(order, 'captured');
+  expect((await close(await open('other'), [order])).breakdowns).not.toHaveProperty('late_card_payments');
+  expect((await close(await open(), [order])).breakdowns.late_card_payments).toMatchObject({ lines: [{ amount_minor: 800 }] });
+  expect((await close(await open(), [order])).breakdowns).not.toHaveProperty('late_card_payments');
+});
+
+const previous: Closure = {
+  id: 'S', session_id: 'S', register_id: 'register', number: 1, opened_at: at, closed_at: later,
+  till_expected: {}, expected: {}, counted: {}, variance: {}, period_sales_total_minor: 0, period_refunds_total_minor: 0,
+  perpetual_sales_total_minor: 0, perpetual_refunds_total_minor: 0, unsynced_count: 0, unsynced_total_minor: 0,
+  software_version: '1', order_ids: [], movement_ids: [], print_count: 0, breakdowns: { left_out: empty },
+};
+const closing = { id: 'T', register_id: 'register' };
+
+it('T25 ignores a payment and sale that no Z held', () => {
+  const order = sale('S');
+  decide(order, 'captured');
+  expect(lateCardPayments([order], [previous], closing)).toBeUndefined();
+});
+
+it('T26 treats malformed breakdowns and lines missing payment ids as absent', () => {
+  const order = sale('S');
+  decide(order, 'captured');
+  const z = { ...previous, order_ids: ['sale'], breakdowns: { left_out: null, late_card_payments: 'x' } };
+  expect(lateCardPayments([order], [z], closing)).toStrictEqual({
+    lines: [], unknown: [captured(z)], in_minor: 0, out_minor: 0, net_minor: 0, sale_count: 0, tax_rates: [],
+  });
+  const broken = { lines: [null, { order_id: 'sale', amount_minor: 800, sale_count: 1 }], unknown: 'x' };
+  const counted = { ...z, breakdowns: { left_out: omitted, late_card_payments: broken, held_payments: [null] } };
+  expect(lateCardPayments([order], [counted], closing)?.lines).toStrictEqual([{ ...captured(z), sale_count: 1, tax_rates: [tax] }]);
+});
