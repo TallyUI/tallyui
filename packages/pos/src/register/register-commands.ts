@@ -40,7 +40,7 @@ export const registerCommandSchema: RxJsonSchema<RegisterCommand> = {
 };
 export const registerCommandCollection = () => ({ schema: registerCommandSchema });
 
-type BuiltCommand = Pick<RegisterCommand, 'key' | 'type' | 'payload'> & { version: 1 | 2 | 3 | 4 | 5 | 7 };
+type BuiltCommand = Pick<RegisterCommand, 'key' | 'type' | 'payload'> & { version: 1 | 2 | 3 | 4 | 5 | 7 | 8 };
 
 /** ADR-078: 1 to 64 characters after trim. */
 export function deviceNameOf(name: string | null | undefined): string | undefined {
@@ -107,25 +107,69 @@ export function sendableHeldPayments(rows: unknown): RegisterClosureSubmitPayloa
   return rows;
 }
 
-/** ADR-082 d1: version 3 with the store's opaque approval at register contract 3; version 4 adds the opening float at contract 4 (desk ruling, 2026-12-04); version 5 adds the count note at contract 5 (#1218); version 7 adds refundIds and heldPayments at contract 7; below 3 or unknown, version 1 and the 6.9.0 bytes. */
+function sendableLeftOut(value: unknown): RegisterClosureSubmitPayload['leftOut'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const orderIds = sendableRefundIds('order_ids' in value ? value.order_ids : undefined);
+  const paymentIds = sendableRefundIds('payment_ids' in value ? value.payment_ids : undefined);
+  if (!orderIds || !paymentIds || new Set(orderIds).size !== orderIds.length || new Set(paymentIds).size !== paymentIds.length) return undefined;
+  return { orderIds, paymentIds };
+}
+
+function sendableLatePayments(leftOut: unknown, late: unknown): RegisterClosureSubmitPayload['latePayments'] {
+  if (!leftOut || typeof leftOut !== 'object' || Array.isArray(leftOut)) return undefined;
+  if (late === undefined) return [];
+  if (!late || typeof late !== 'object' || !('lines' in late) || !Array.isArray(late.lines)) return undefined;
+  const ids = new Set<string>();
+  const result: NonNullable<RegisterClosureSubmitPayload['latePayments']> = [];
+  for (const line of late.lines) {
+    if (!line || (Object.getPrototypeOf(line) !== Object.prototype && Object.getPrototypeOf(line) !== null)) return undefined;
+    const { order_id: clientOrderId, payment_id: clientPaymentId, session_id: sessionId, state, amount_minor: amountMinor,
+      sale_count: saleCount, tax_rates } = line;
+    if (!sendableRefundIds([clientOrderId, clientPaymentId, sessionId]) || ids.has(clientPaymentId)
+      || (state !== 'captured' && state !== 'failed') || !Number.isSafeInteger(amountMinor)) return undefined;
+    ids.add(clientPaymentId);
+    const row = { clientOrderId, clientPaymentId, sessionId, state, amountMinor };
+    if (saleCount === undefined && tax_rates === undefined) {
+      if (amountMinor === 0) return undefined;
+      result.push(row);
+      continue;
+    }
+    if ((saleCount !== 1 && saleCount !== -1) || !Array.isArray(tax_rates)) return undefined;
+    const taxRates = [];
+    for (const tax of tax_rates) {
+      if (!tax || (Object.getPrototypeOf(tax) !== Object.prototype && Object.getPrototypeOf(tax) !== null)) return undefined;
+      const { rate_ppm: ratePpm, code, net_minor: netMinor, tax_minor: taxMinor } = tax;
+      if (!Number.isSafeInteger(ratePpm) || ratePpm < 0 || !Number.isSafeInteger(netMinor) || !Number.isSafeInteger(taxMinor)
+        || (code !== undefined && (typeof code !== 'string' || !code || code.includes('\0')))) return undefined;
+      taxRates.push({ ratePpm, ...(code === undefined ? {} : { code }), netMinor, taxMinor });
+    }
+    result.push({ ...row, saleCount, taxRates });
+  }
+  return result;
+}
+
+/** ADR-082 d1: version 3 with the store's opaque approval at register contract 3; version 4 adds the opening float at contract 4 (desk ruling, 2026-12-04); version 5 adds the count note at contract 5 (#1218); version 7 adds refundIds and heldPayments at contract 7; version 8 adds leftOut and latePayments at contract 8; below 3 or unknown, version 1 and the 6.9.0 bytes. */
 export function closureCommand(c: Closure, v3: { registerContract?: number; approval?: string | null } = {}): BuiltCommand {
   const contract = v3.registerContract ?? 0;
   const at3 = contract >= 3;
   const at4 = contract >= 4;
   const at5 = contract >= 5;
   const at7 = contract >= 7;
+  const at8 = contract >= 8;
   const { refund_ids } = c.breakdowns;
   const late_refunds = 'late_refunds' in c.breakdowns ? c.breakdowns.late_refunds : [];
   const refundIds = at7 && Array.isArray(refund_ids) && Array.isArray(late_refunds)
     ? sendableRefundIds([...refund_ids, ...late_refunds.map(row => row?.refund_id)]) : undefined;
   const heldPayments = at7 ? sendableHeldPayments(c.breakdowns.held_payments) : undefined;
+  const leftOut = at8 ? sendableLeftOut(c.breakdowns.left_out) : undefined;
+  const latePayments = at8 ? sendableLatePayments(c.breakdowns.left_out, c.breakdowns.late_card_payments) : undefined;
   const countNote = at5 ? countNoteOf(c.breakdowns.variance_note) : undefined;
   const { countedMinor, expectedMinor, varianceMinor } = closureFigures(c).openingFloat;
   // The float is informational: omit figures the store would refuse rather than block the closure.
   const sendable = countedMinor !== undefined && Number.isSafeInteger(countedMinor) && countedMinor >= 0
     && (expectedMinor === undefined || (Number.isSafeInteger(expectedMinor) && expectedMinor >= 0))
     && (varianceMinor === undefined || Number.isSafeInteger(varianceMinor));
-  return { key: `closure.submit:${c.id}`, type: 'register.closure.submit', version: at7 ? 7 : at5 ? 5 : at4 ? 4 : at3 ? 3 : 1, payload: {
+  return { key: `closure.submit:${c.id}`, type: 'register.closure.submit', version: at8 ? 8 : at7 ? 7 : at5 ? 5 : at4 ? 4 : at3 ? 3 : 1, payload: {
     closureId: c.id, sessionId: c.session_id, registerId: c.register_id, number: c.number,
     openedAt: c.opened_at, closedAt: c.closed_at,
     ...(c.business_day == null ? {} : { businessDay: c.business_day }),
@@ -144,6 +188,8 @@ export function closureCommand(c: Closure, v3: { registerContract?: number; appr
     ...(countNote === undefined ? {} : { countNote }),
     ...(refundIds === undefined ? {} : { refundIds }),
     ...(heldPayments === undefined ? {} : { heldPayments }),
+    ...(leftOut === undefined ? {} : { leftOut }),
+    ...(latePayments === undefined ? {} : { latePayments }),
     ...(at3 && v3.approval ? { approval: v3.approval } : {}),
   } satisfies RegisterClosureSubmitPayload };
 }

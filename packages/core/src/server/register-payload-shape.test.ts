@@ -218,3 +218,33 @@ it('E4 rejects malformed refundIds including 65 characters', () => {
     expect(registerPayloadErrors(submit, { ...closure, refundIds }, 7).join(' '), JSON.stringify(refundIds)).toContain('refundIds')
   }
 })
+
+it('C9 checks omitted ids and late payment lines at register version 8', () => {
+  const errors = (fields: object, version = 8) => registerPayloadErrors('register.closure.submit', { ...closure, ...fields }, version)
+  const leftOut = { orderIds: ['o'], paymentIds: ['p'] }
+  const line = { clientOrderId: 'o', clientPaymentId: 'p', sessionId: 'previous', state: 'captured', amountMinor: 10 }
+  const rate = { ratePpm: 200000, code: 'tax', netMinor: -10, taxMinor: -2 }
+  const counted = { ...line, amountMinor: 0, saleCount: -1, taxRates: [rate] }
+  expect(errors({})).toEqual([])
+  expect(errors({ leftOut, latePayments: [counted] })).toEqual([])
+  expect(errors({ latePayments: [{ ...counted, taxRates: [] }] })).toEqual([])
+  expect(errors({ leftOut }, 7)).toEqual(['leftOut: expected register version 8 or later'])
+  expect(errors({ latePayments: [line] }, 7)).toEqual(['latePayments: expected register version 8 or later'])
+  for (const bad of [null, [], { orderIds: [] }, { paymentIds: [] }]) expect(errors({ leftOut: bad })).not.toEqual([])
+  for (const key of ['orderIds', 'paymentIds']) {
+    for (const list of [1, [1], ['a', 'a'], ['a'.repeat(65)], [''], ['a\0']]) {
+      expect(errors({ leftOut: { ...leftOut, [key]: list } })).toContainEqual(expect.stringContaining('leftOut.' + key))
+    }
+  }
+  for (const bad of [{ state: 'other' }, { amountMinor: 1.5 }, { saleCount: 1 }, { taxRates: [] }, { ...counted, saleCount: 2 },
+    { amountMinor: 0 }, { clientOrderId: '' }, { clientPaymentId: 'p\0' }, { sessionId: 's'.repeat(65) }]) {
+    expect(errors({ latePayments: [{ ...line, ...bad }] })).toContainEqual(expect.stringContaining('latePayments[0].'))
+  }
+  for (const bad of [{ netMinor: '10' }, { taxMinor: 1.5 }, { code: '' }, { code: 'a\0' }, { ratePpm: -1 }]) {
+    expect(errors({ latePayments: [{ ...counted, taxRates: [{ ...rate, ...bad }] }] }))
+      .toContainEqual(expect.stringContaining('latePayments[0].taxRates[0].'))
+  }
+  for (const bad of [{}, [null], [[]], [line, counted], [{ ...counted, taxRates: [null] }]]) {
+    expect(errors({ latePayments: bad })).toContainEqual(expect.stringContaining('latePayments'))
+  }
+})

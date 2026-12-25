@@ -112,6 +112,56 @@ export function registerPayloadErrors(type: string, payload: unknown, version?: 
           check(Number.isSafeInteger(amountMinor) && (amountMinor as number) > 0, field + '.amountMinor', 'a positive safe integer')
         })
       }
+      if (payload.leftOut !== undefined) {
+        check(version === undefined || version >= 8, 'leftOut', 'register version 8 or later')
+        if (!isPlainObject(payload.leftOut)) check(false, 'leftOut', 'an object')
+        else for (const key of ['orderIds', 'paymentIds']) {
+          const field = 'leftOut.' + key, list = payload.leftOut[key]
+          check(Array.isArray(list), field, 'an array of ids')
+          const ids = new Set<string>()
+          if (Array.isArray(list)) for (const [index, id] of list.entries()) {
+            check(typeof id === 'string' && id.length > 0 && id.length <= 64 && !ids.has(id),
+              `${field}[${index}]`, 'a unique non-empty string of at most 64 characters')
+            noNul(id, `${field}[${index}]`)
+            ids.add(id)
+          }
+        }
+      }
+      if (payload.latePayments !== undefined) {
+        check(version === undefined || version >= 8, 'latePayments', 'register version 8 or later')
+        check(Array.isArray(payload.latePayments), 'latePayments', 'an array')
+        const ids = new Set<string>()
+        if (Array.isArray(payload.latePayments)) for (const [index, row] of payload.latePayments.entries()) {
+          const field = `latePayments[${index}]`
+          if (!isPlainObject(row)) { check(false, field, 'an object'); continue }
+          for (const key of ['clientOrderId', 'clientPaymentId', 'sessionId']) {
+            const id = row[key]
+            check(typeof id === 'string' && id.length > 0 && id.length <= 64, field + '.' + key, 'a non-empty string of at most 64 characters')
+            noNul(id, field + '.' + key)
+            if (key === 'clientPaymentId' && typeof id === 'string') {
+              check(!ids.has(id), field + '.' + key, 'a unique id')
+              ids.add(id)
+            }
+          }
+          const { state, amountMinor, saleCount, taxRates } = row
+          check(state === 'captured' || state === 'failed', field + '.state', 'captured or failed')
+          check(Number.isSafeInteger(amountMinor) && (amountMinor !== 0 || saleCount !== undefined),
+            field + '.amountMinor', 'a safe integer, non-zero without saleCount')
+          if (saleCount === undefined && taxRates === undefined) continue
+          check(saleCount === 1 || saleCount === -1, field + '.saleCount', '1 or -1')
+          check(Array.isArray(taxRates), field + '.taxRates', 'an array')
+          if (Array.isArray(taxRates)) for (const [i, tax] of taxRates.entries()) {
+            const rate = `${field}.taxRates[${i}]`
+            if (!isPlainObject(tax)) { check(false, rate, 'an object'); continue }
+            check(Number.isSafeInteger(tax.ratePpm) && (tax.ratePpm as number) >= 0, rate + '.ratePpm', 'a non-negative safe integer')
+            if (tax.code !== undefined) {
+              check(typeof tax.code === 'string' && tax.code.length > 0, rate + '.code', 'a non-empty string')
+              noNul(tax.code, rate + '.code')
+            }
+            for (const key of ['netMinor', 'taxMinor']) check(Number.isSafeInteger(tax[key]), rate + '.' + key, 'a safe integer')
+          }
+        }
+      }
       for (const field of ['orderIds', 'movementIds', 'refundIds']) {
         const value = payload[field]
         if (field === 'refundIds') {

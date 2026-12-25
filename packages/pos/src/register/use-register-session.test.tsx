@@ -837,7 +837,9 @@ it.each([
   await waitFor(() => expect(result.current.session?.status).toBe('counting'));
   await act(async () => {
     const closure = await result.current.actions.closeSession({ counted: { cash: 10000 } });
-    expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: amountMinor });
+    expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: amountMinor, ...(origin === 'open' ? {} : {
+      carried: [{ order_id: 'warned', payment_id: 'warned-payment-0', session_id: origin, amount_minor: amountMinor }],
+    }) });
     expect(closure.period_sales_total_minor).toBe(0);
   });
 });
@@ -2359,4 +2361,76 @@ describe('the orphan-stamp sweep', () => {
     render(); // the app start: a full sweep, ignoring the set
     await waitFor(async () => expect((await stored('hung'))?.lateSessionId).toBe(session.id));
   });
+});
+
+it.each([
+  ['P9', 'carries an answer received between sessions exactly once'],
+  ['P10', 'recovers a failed opening stamp at close'],
+  ['P11', 'counts a current card without a carried list'],
+  ['P12', 'counts both cards and lists only the earlier one'],
+  ['P13', 'does not count the original taking again after confirmation'],
+])('%s %s', async tc => {
+  const { result } = render();
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  const open = async () => {
+    let id = '';
+    await act(async () => { id = (await result.current.actions.openSession(openInput)).id; });
+    await waitFor(() => expect(result.current.session?.id).toBe(id));
+    return id;
+  };
+  const stored = async (id: string) => (await db.closures.storageInstance.findDocumentsById([id], false))[0];
+  const close = async (id: string) => {
+    await act(() => result.current.actions.startCounting());
+    await waitFor(() => expect(result.current.session?.status).toBe('counting'));
+    await act(async () => { await result.current.actions.closeSession({ counted: { cash: 10000 } }); });
+    await waitFor(() => expect(result.current.session).toBeNull());
+    return stored(id);
+  };
+  const uncertain = (id: string): Partial<PosOrder> => ({ syncStatus: 'applied', warnings: [
+    { code: 'payment_capture_uncertain', clientPaymentId: id + '-payment-0', paymentIntentId: 'pi_' + id },
+  ] });
+  const own = async (id: string) => {
+    await act(async () => {
+      await sale('own', id, [{ method: 'external', amountMinor: 200 }], { ...uncertain('own'), toCheckSessionId: id });
+    });
+  };
+  if (tc === 'P11') {
+    const t = await open();
+    await own(t);
+    expect((await close(t)).breakdowns.cards_to_check).toStrictEqual({ count: 1, amount_minor: 200 });
+    return;
+  }
+  const s = await open();
+  await act(async () => { await sale('earlier', s, [{ method: 'external', amountMinor: 600 }]); });
+  const original = await close(s);
+  expect(original.till_expected).toMatchObject({ external: 600 });
+  expect(original.breakdowns.left_out).toEqual({ order_ids: [], payment_ids: [] });
+  const order = () => db.pos_orders.findOne('earlier').exec(true);
+  await act(async () => { await (await order()).incrementalPatch(uncertain('earlier')); });
+  expect((await order()).toCheckSessionId).toBeUndefined();
+  if (tc === 'P10') vi.spyOn(await order(), 'incrementalModify').mockRejectedValueOnce(new Error('stamp failed'));
+  const t = await open();
+  expect((await order()).toCheckSessionId).toBe(tc === 'P10' ? undefined : t);
+  if (tc === 'P12') await own(t);
+  const receiving = await close(t);
+  expect((await order()).toCheckSessionId).toBe(t);
+  expect(receiving.breakdowns.cards_to_check).toStrictEqual({
+    count: tc === 'P12' ? 2 : 1, amount_minor: tc === 'P12' ? 800 : 600,
+    carried: [{ order_id: 'earlier', payment_id: 'earlier-payment-0', session_id: s,
+      closure_number: original.number, closed_at: original.closed_at, amount_minor: 600 }],
+  });
+  expect(await stored(s)).toStrictEqual(original);
+  if (tc !== 'P9' && tc !== 'P13') return;
+  const u = await open();
+  if (tc === 'P13') {
+    const at = new Date().toISOString();
+    await act(async () => {
+      await (await order()).incrementalPatch({ paymentOutcomes: [{ paymentId: 'earlier-payment-0', state: 'captured', at }], captureChangedAt: at });
+    });
+  }
+  const next = await close(u);
+  expect(next.breakdowns).not.toHaveProperty('cards_to_check');
+  expect(next.breakdowns).not.toHaveProperty('late_card_payments');
+  expect(next.till_expected).toEqual({ cash: 10000 });
+  expect(next.period_sales_total_minor).toBe(0);
 });

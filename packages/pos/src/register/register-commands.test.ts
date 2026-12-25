@@ -4,7 +4,7 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { checkSchema } from 'rxdb/plugins/dev-mode';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { SUPPORTED_REGISTER_VERSIONS } from '@tallyui/core/server';
+import { registerPayloadErrors, SUPPORTED_REGISTER_VERSIONS } from '@tallyui/core/server';
 import { readFresh } from '../rxdb';
 import { ensureRegister, readRegister, type RegisterDocument } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type CashMovement, type Closure, type RegisterSession } from './schemas';
@@ -245,12 +245,13 @@ describe('closureCommand countNote', () => {
 });
 
 describe('register versions', () => {
-  it('every register command the till builds uses a version core lists', () => {
+  it('C10 every register command the till builds uses a version core lists', () => {
     const built = [
       sessionOpenCommand(session), sessionOpenCommand(session, { registerContract: 2 }), sessionOpenCommand(session, { registerContract: 3 }),
       closureCommand(closure, {}), closureCommand(closure, { registerContract: 3 }),
       closureCommand(closure, { registerContract: 4 }),
       closureCommand(closure, { registerContract: 5 }), closureCommand(closure, { registerContract: 7 }),
+      closureCommand(closure, { registerContract: 8 }),
     ];
     expect([...new Set(built.map((command) => command.version))].sort((a, b) => a - b)).toEqual([...SUPPORTED_REGISTER_VERSIONS]);
   });
@@ -776,7 +777,7 @@ describe('closureCommand held payments', () => {
   it.each([7, 8])('B4 contract %i sends rows between the note and proof', registerContract => {
     const command = closureCommand({ ...closure, breakdowns: { held_payments: [payment], variance_note: 'note', opening_float: { counted_minor: 10 } } },
       { registerContract, approval: 'proof' });
-    expect(command.version).toBe(7);
+    expect(command.version).toBe(registerContract);
     expect(command.payload).toMatchObject({ openingFloat: { countedMinor: 10 }, countNote: 'note', heldPayments: [payment], approval: 'proof' });
     expect(Object.keys(command.payload).slice(-3)).toEqual(['countNote', 'heldPayments', 'approval']);
   });
@@ -816,7 +817,7 @@ describe('closureCommand refund ids', () => {
     expect(JSON.stringify(command.payload)).toBe(JSON.stringify(build({}, 5).payload));
   });
   it.each([7, 8])('B4 contract %i sends own ids', contract => {
-    expect(build({ refund_ids: own }, contract)).toMatchObject({ version: 7, payload: { refundIds: own } });
+    expect(build({ refund_ids: own }, contract)).toMatchObject({ version: contract, payload: { refundIds: own } });
   });
   it('B5 appends late ids in stored order', () => {
     expect(build(both, 7)).toMatchObject({ version: 7, payload: { refundIds: [...own, 'late-b', 'late-a'] } });
@@ -861,4 +862,79 @@ describe('closureCommand refund ids', () => {
     expect(command.payload).toMatchObject({ openingFloat: { countedMinor: 10 }, countNote: 'note', refundIds: own, heldPayments: [payment], approval: 'proof' });
     expect(Object.keys(command.payload).slice(-4)).toEqual(['countNote', 'refundIds', 'heldPayments', 'approval']);
   });
+});
+
+describe('closureCommand at contract 8', () => {
+  const left_out = { order_ids: ['o'], payment_ids: ['p'] };
+  const tax = { rate_ppm: 200000, code: 'VAT', net_minor: -100, tax_minor: -20 };
+  const first = { order_id: 'a', payment_id: 'x', session_id: 's', state: 'captured', amount_minor: 120, sale_count: -1,
+    tax_rates: [tax, { rate_ppm: 0, code: undefined, net_minor: -50, tax_minor: 0 }] };
+  const second = { order_id: 'b', payment_id: 'y', session_id: 't', state: 'failed', amount_minor: -40, sale_count: undefined, tax_rates: undefined };
+  const late_card_payments = { lines: [first, second] };
+  const leftOut = { orderIds: ['o'], paymentIds: ['p'] };
+  const latePayments = [
+    { clientOrderId: 'a', clientPaymentId: 'x', sessionId: 's', state: 'captured', amountMinor: 120, saleCount: -1,
+      taxRates: [{ ratePpm: 200000, code: 'VAT', netMinor: -100, taxMinor: -20 }, { ratePpm: 0, netMinor: -50, taxMinor: 0 }] },
+    { clientOrderId: 'b', clientPaymentId: 'y', sessionId: 't', state: 'failed', amountMinor: -40 },
+  ];
+  const base = { refund_ids: ['r'], held_payments: [{ clientPaymentId: 'h', method: 'cash', amountMinor: 10 }] };
+  const both = { left_out, late_card_payments };
+  const build = (fields: object, registerContract?: number) => closureCommand({ ...closure, breakdowns: { ...base, ...fields } },
+    { registerContract, approval: 'proof' });
+  const badLists = [{ order_ids: [] }, { payment_ids: [] }, { ...left_out, payment_ids: [1] },
+    { ...left_out, order_ids: ['a', 'a'] }, { ...left_out, payment_ids: ['a'.repeat(65)] }, { ...left_out, order_ids: ['a\0'] }];
+  const badLines = [{ state: 'other' }, { amount_minor: 0.1 }, { sale_count: 1 }, { sale_count: 2, tax_rates: [] },
+    { amount_minor: 0 }, { sale_count: 1, tax_rates: [{ ...tax, tax_minor: '10' }] }, { payment_id: 'x' },
+    { tax_rates: [] }, { session_id: '' }, { sale_count: -1, tax_rates: [{ ...tax, code: 'a\0' }] }];
+  const malformed = badLines.map(bad => ({ left_out, late_card_payments: { lines: [first, { ...second, ...bad }] } }));
+
+  it('C1 sends both lists in order and keeps the sign of the sale count', () => {
+    const command = build(both, 8);
+    expect(command).toStrictEqual({ key: 'closure.submit:closure', type: 'register.closure.submit', version: 8, payload: {
+      closureId: 'closure', sessionId: 'session', registerId: 'register', number: 2, openedAt, closedAt: closure.closed_at,
+      tillExpected: { cash: 9300 }, counted: { cash: 9400 }, periodSalesTotalMinor: 100, periodRefundsTotalMinor: 0,
+      perpetualSalesTotalMinor: 500, perpetualRefundsTotalMinor: 0, unsyncedCount: 1, unsyncedTotalMinor: 100,
+      softwareVersion: '1.0.0', orderIds: ['order'], movementIds: ['movement'], refundIds: ['r'],
+      heldPayments: base.held_payments, leftOut, latePayments, approval: 'proof',
+    } });
+    expect(Object.keys(command.payload).slice(-5)).toEqual(['refundIds', 'heldPayments', 'leftOut', 'latePayments', 'approval']);
+  });
+  it.each([7, 5, 3, undefined])('C2 preserves the command bytes at contract %s', contract => {
+    const before = build({}, contract), after = build(both, contract);
+    expect(after.version).toBe(contract ?? 1);
+    expect(after).toEqual(before);
+    expect(JSON.stringify(after)).toBe(JSON.stringify(before));
+  });
+  it('C3 sends an empty list when no late payments were recorded', () => {
+    expect(build({ left_out }, 8).payload).toMatchObject({ leftOut, latePayments: [] });
+  });
+  it('C4 sends no rows for unknown payments', () => {
+    expect(build({ left_out, late_card_payments: { lines: [], unknown: [second] } }, 8).payload.latePayments).toStrictEqual([]);
+  });
+  it('C5 omits both fields on older closures', () => {
+    const command = build({ late_card_payments }, 8);
+    expect(command.version).toBe(8);
+    expect(command.payload).not.toHaveProperty('leftOut');
+    expect(command.payload).not.toHaveProperty('latePayments');
+  });
+  it.each(badLists)('C6 omits only malformed leftOut %#', bad => {
+    const { payload } = build({ left_out: bad, late_card_payments }, 8);
+    expect(payload).not.toHaveProperty('leftOut');
+    expect(payload.latePayments).toStrictEqual(latePayments);
+  });
+  it.each([{ bad: null }, { bad: [] }])('C6b omits both fields for a non-object left_out %#', ({ bad }) => {
+    const { payload } = build({ left_out: bad, late_card_payments }, 8);
+    expect(payload).not.toHaveProperty('leftOut');
+    expect(payload).not.toHaveProperty('latePayments');
+  });
+  it.each(malformed)('C7 drops the entire list for a malformed late payment %#', fields => {
+    const { payload } = build(fields, 8);
+    expect(payload).not.toHaveProperty('latePayments');
+    expect(payload.leftOut).toStrictEqual(leftOut);
+  });
+  it.each([both, { left_out }, { late_card_payments }, ...badLists.map(bad => ({ ...both, left_out: bad })), ...malformed])(
+    'C8 core accepts the version 8 payload %#', fields => {
+      const command = build(fields, 8);
+      expect(registerPayloadErrors(command.type, command.payload, 8)).toEqual([]);
+    });
 });

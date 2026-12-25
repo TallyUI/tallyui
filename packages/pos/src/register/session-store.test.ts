@@ -1036,8 +1036,12 @@ describe('store settlements on the Z', () => {
     const first = await openSession(db.register_sessions, input);
     const baseline = await close(first.id, 11200, [sale(first.id, 100_000)]);
     const { id } = await openSession(db.register_sessions, input);
-    const closure = await close(id, 11200, [sale(id, 100_000), carriedSale(first.id, id)]);
-    expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600 });
+    const carried = carriedSale(first.id, id);
+    const closure = await close(id, 11200, [sale(id, 100_000), carried]);
+    expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600, carried: [{
+      order_id: carried.id, payment_id: carried.payments[1].id, session_id: first.id,
+      closure_number: baseline.number, closed_at: baseline.closed_at, amount_minor: 600,
+    }] });
     expect(closure.till_expected).toEqual(baseline.till_expected);
     expect(closure.period_sales_total_minor).toBe(baseline.period_sales_total_minor);
     expect(closure.breakdowns.tax_rates).toEqual(baseline.breakdowns.tax_rates);

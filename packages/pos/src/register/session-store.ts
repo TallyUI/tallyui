@@ -18,7 +18,7 @@ import { captureStates } from '../pos-order/capture-state';
 import type { PosOrder } from '../pos-order/types';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { countedTillPayments, drawerCountedPayments, excludedSale, saleFigures, salePayments, tillPayments } from '../pos-order/till-payments';
+import { countedTillPayments, drawerCountedPayments, excludedSale, paymentsToCheck, saleFigures, salePayments, tillPayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
@@ -166,7 +166,7 @@ export async function readSession(sessions: RegisterSessionCollection, id: strin
 }
 
 /** The closure as stored, by primary key, not a cached `findOne(id)` (as `readSession`); `undefined` without `closures`. */
-async function readClosure(closures: ClosureCollection | undefined, id: string) {
+export async function readClosure(closures: ClosureCollection | undefined, id: string) {
   const [stored] = (await closures?.storageInstance.findDocumentsById([id], false)) ?? [];
   return stored;
 }
@@ -685,6 +685,17 @@ export async function writeClosure({
   const bound = orders.filter((order) => order.sessionId === session.id && !replaced.has(order.id));
   const toCheck = toCheckLedgerRows(orders.filter((order) => !replaced.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id)))
     .filter((row) => row.session_id === session.id);
+  const carried = [];
+  for (const order of orders) {
+    if (order.toCheckSessionId !== session.id || replaced.has(order.id)) continue;
+    for (const payment of paymentsToCheck(order)) {
+      const own = payment.sessionId ?? order.sessionId;
+      if (!own || own === session.id) continue;
+      const origin = await readClosure(closures, own);
+      carried.push({ order_id: order.id, payment_id: payment.id, session_id: own,
+        ...(origin ? { closure_number: origin.number, closed_at: origin.closed_at } : {}), amount_minor: payment.amountMinor });
+    }
+  }
   const owed = terminalRefundsOwedRows(orders.filter((order) => !replaced.has(order.id) && order.sessionId === session.id))
     .concat(refundOwedRows(standing))
     .filter((row) => row.session_id === session.id);
@@ -904,6 +915,7 @@ export async function writeClosure({
       // #1741 ruling 2, state table row 1: freeze the card legs still to check at close.
       ...(toCheck.length > 0 ? { cards_to_check: {
         count: toCheck.length, amount_minor: toCheck.reduce((sum, row) => sum + row.amountMinor, 0),
+        ...(carried.length ? { carried } : {}),
       } } : {}),
       // Freeze terminal refunds and parts still owed by the store at close, apart from cards to check.
       ...(owed.length > 0 ? { terminal_refunds_owed: { count: owed.length, amount_minor: owed.reduce((sum, row) => sum + row.amountMinor, 0) } } : {}),
