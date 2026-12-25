@@ -2408,8 +2408,17 @@ it.each([
   const order = () => db.pos_orders.findOne('earlier').exec(true);
   await act(async () => { await (await order()).incrementalPatch(uncertain('earlier')); });
   expect((await order()).toCheckSessionId).toBeUndefined();
-  if (tc === 'P10') vi.spyOn(await order(), 'incrementalModify').mockRejectedValueOnce(new Error('stamp failed'));
+  let refused = 0;
+  if (tc === 'P10') {
+    const doc = await order();
+    const modify = doc.incrementalModify.bind(doc);
+    vi.spyOn(doc, 'incrementalModify').mockImplementation(async (change) => {
+      if (refused === 0) { refused += 1; throw new Error('stamp failed'); }
+      return modify(change);
+    });
+  }
   const t = await open();
+  expect(refused).toBe(tc === 'P10' ? 1 : 0);
   expect((await order()).toCheckSessionId).toBe(tc === 'P10' ? undefined : t);
   if (tc === 'P12') await own(t);
   const receiving = await close(t);
