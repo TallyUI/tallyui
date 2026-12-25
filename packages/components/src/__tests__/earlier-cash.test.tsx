@@ -7,8 +7,8 @@ import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import {
   addPosOrderCollection, addRegisterSessionCollection, cashMovementSchema, cashReturnId, closeSession, closureSchema, createOrderBuilder, createTaxContext,
-  EARLIER_CASH_CLOSING, EARLIER_CASH_NOT_SET_UP, ensureRegister, openSession, orderDraftSchema, TaxProvider, taxProviderProps, useRegisterSession,
-  useSale, uuidv7, writeClosure, writeOrderDraft, type EarlierCash, type Payment,
+  EARLIER_CASH_CLOSING, EARLIER_CASH_NOT_SET_UP, EARLIER_CASH_SALE_FINISHED, ensureRegister, finalizeOrder, openSession, orderDraftSchema, TaxProvider, taxProviderProps, useRegisterSession,
+  useSale, uuidv7, writeClosure, writeOrderDraft, type EarlierCash, type Payment, type PosOrder,
 } from '@tallyui/pos';
 import { CancelPaymentView } from '../sale/cancel-payment-view';
 import { Tender } from '../sale/tender';
@@ -41,6 +41,7 @@ beforeEach(async () => {
 afterEach(async () => { cleanup(); await db.remove(); });
 
 type Options = {
+  orders?: boolean; finished?: boolean; offline?: boolean;
   net?: boolean; counted?: boolean;
   amounts?: number[]; current?: number; unconfigured?: boolean; refused?: boolean; both?: boolean; confirmVoid?: boolean;
   beforeVoid?: (leg: Payment) => boolean | Promise<boolean>; afterVoid?: (leg: Payment, voided: boolean) => void; wait?: Promise<void>;
@@ -55,12 +56,14 @@ async function start(options: Options = {}) {
     id: uuidv7(), method: 'cash', amountMinor, status: 'captured', takenAt: '2026-12-17T10:00:00.000Z', sessionId: options.current === index ? b : a,
   }));
   const order = builder.getSnapshot();
+  const stored = options.finished ? { ...finalizeOrder(order, { registerId, capabilities: { orderCreate: 12 } }), sessionId: a } : undefined;
+  if (stored) await db.pos_orders.insert(stored);
   const session = await db.register_sessions.findOne(a).exec();
   await writeOrderDraft(db.pos_drafts, options.counted ? { ...order, afterClose: {
     sessionId: a, createdAt: session.closed_at_gmt, payments: order.payments, taxMinor: 0, fees: [], shipping: [],
   } } : order);
   await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey, session, counted: 10000, otherTenders: {},
-    movements: [], orders: [], drafts: await db.pos_drafts.find().exec(), softwareVersion: '1.0.0' });
+    movements: [], orders: stored ? [stored] : [], drafts: await db.pos_drafts.find().exec(), softwareVersion: '1.0.0' });
   const register = renderHook(() => useRegisterSession({
     sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders,
     register: db.register_sessions, storeKey, registerId, enabled: true, actor: { id: '7', name: 'Pat' },
@@ -74,18 +77,49 @@ async function start(options: Options = {}) {
   function Checkout() {
     sale = useSale(pricing, { registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12 }, drafts: db.pos_drafts,
       autosave: false, session: { id: b, sessions: db.register_sessions },
+      ...(options.orders && { orders: db.pos_orders, onSaleCompleted: async (completed: PosOrder) => { await db.pos_orders.insert(completed); } }),
       earlierCash: options.unconfigured ? undefined : { ...register.result.current.actions, returnEarlierCash: record } });
     return <>
       {/* Offline, Back opens cancellation even on a fully paid sale. */}
-      <Tender sale={sale} offline confirmVoid={options.confirmVoid} {...callbacks} />
+      <Tender sale={sale} offline={options.offline ?? true} confirmVoid={options.confirmVoid} {...callbacks} />
       {options.both && sale.stage.kind === 'tender' ? <CancelPaymentView sale={sale} onClose={vi.fn()} onRefused={onRefused} {...callbacks} /> : null}
     </>;
   }
   render(<TaxProvider {...taxProviderProps(pricing)}><Checkout /><PortalHost /></TaxProvider>);
   expect(await act(() => sale.resume(order.id))).toBeNull();
   act(() => sale.startTender('cash'));
-  return { ids, record, onRefused, button: `tender-leg-${ids[0]}-void` };
+  return { ids, record, onRefused, stored, button: `tender-leg-${ids[0]}-void` };
 }
+
+it('H8 online Back clears the finished copy after Cancel is refused', async () => {
+  const { button, stored } = await start({ orders: true, finished: true, offline: false });
+  await act(async () => { press(button); });
+  expect(screen.getByText(EARLIER_CASH_SALE_FINISHED)).toBeTruthy();
+  await act(async () => { click('Back'); });
+  expect(await db.pos_orders.find().exec()).toMatchObject([{ id: stored!.id }]);
+  expect(sale.stage.kind).toBe('cart');
+  expect(sale.order).toMatchObject({ lineItems: [], payments: [] });
+});
+
+it('H9 offline Back keeps the payment and allows parking after Cancel is refused', async () => {
+  const { button, stored, ids: [id] } = await start({ orders: true, finished: true, offline: true });
+  await act(async () => { press(button); });
+  expect(screen.getByText(EARLIER_CASH_SALE_FINISHED)).toBeTruthy();
+  click('Back');
+  expect(sale.stage.kind).toBe('cart');
+  expect(sale.order.payments).toMatchObject([{ id, status: 'captured' }]);
+  expect(screen.queryByTestId('tender-cancel-view')).toBeNull();
+  expect(await act(() => sale.park())).toBeNull();
+  expect(await db.pos_orders.find().exec()).toMatchObject([{ id: stored!.id }]);
+});
+
+it('H10 online Back completes an ordinary sale paid in full with earlier cash', async () => {
+  const { ids: [id] } = await start({ orders: true, offline: false });
+  const saleId = sale.order.id;
+  await act(async () => { click('Back'); });
+  expect(sale.stage.kind).toBe('receipt');
+  expect(await db.pos_orders.find().exec()).toMatchObject([{ saleId, payments: [{ id }] }]);
+});
 
 it('C2 both questions name 400 for gross cash of 500 and the ledger pays out 400', async () => {
   const { ids, button } = await start({ amounts: [500], both: true, confirmVoid: true });

@@ -1333,7 +1333,7 @@
 	"pos_sale.earlier_cash_no_session": "Giving this cash back is recorded as paid out in the open register session, and no session is open here now. Open the register, or go back from the count, first.",
 	"pos_sale.earlier_cash_closing": "This till doesn't have the close of the session that took this cash yet, so giving it back can't be recorded. Don't hand out the cash. Try again in a moment. If that doesn't help, finish the sale and refund it instead.",
 	"pos_sale.earlier_cash_unproven": "The till can't tell yet whether cash on this sale was already given back. Don't hand out any cash. Try again in a moment.",
-	"pos_sale.earlier_cash_sale_finished": "This sale was already finished, and its order holds this payment, so nothing was cancelled. Don't complete this copy: park it. To give the cash back, refund the order.",
+	"pos_sale.earlier_cash_sale_finished": "This sale was already finished, and its order holds this payment, so nothing was cancelled, and this copy can't be completed. To give the cash back, refund the order.",
 	"pos_sale.earlier_cash_settle_only": "This cash was taken in an earlier session, and this till can't record giving it back. The store's settings changed since, so the sale can't be completed here either. Park the sale.",
 	"pos_sale.earlier_cash_not_recorded": "Giving the cash back could not be recorded, so the payment was not cancelled. Don't hand out the cash. Try again.",
 	"pos_sale.earlier_cash_already_returned": "A cash payment on this sale was already given back and recorded as paid out, so it was taken off the sale. Check what is still due.",

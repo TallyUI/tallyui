@@ -39,7 +39,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { lateTaken, lateTakenKey, mountedSales, paymentMadeFrom } from './mounted-sales';
+import { finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom } from './mounted-sales';
 import { heldByStoredOrder, ownDraftPayments, paymentsToGiveBack } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -161,8 +161,8 @@ export const SALE_FINISHED_ELSEWHERE_READER = "This sale was already finished as
 export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.";
 /** `finishedElsewhere` for a copy that holds nothing to give back: said before Complete, which clears such a copy and never returns this. */
 export const SALE_FINISHED_ELSEWHERE_OPEN = 'This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.';
-/** A refused order reopens under its own id, so only a reopened sale (never a store order) can have been finished by another copy. */
-function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && sale.payments.some((leg) => leg.reopened === true); }
+/** Check reopened sales and copies the register found finished, excluding store orders. */
+function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && (sale.payments.some((leg) => leg.reopened === true) || finishedCopies.has(sale.id)); }
 /** A payment the till itself started is not captured yet. */
 function paymentInMotion(sale: Order) { return sale.payments.some((leg) => !leg.locked && isInMotion(leg)); }
 /** No live payment but the reopened ones, which the successor holds. */
@@ -252,7 +252,7 @@ export const EARLIER_CASH_UNKNOWN_SESSION = "This till doesn't know the session 
 export const EARLIER_CASH_NO_SESSION = "Giving this cash back is recorded as paid out in the open register session, and no session is open here now. Open the register, or go back from the count, first.";
 export const EARLIER_CASH_CLOSING = "This till doesn't have the close of the session that took this cash yet, so giving it back can't be recorded. Don't hand out the cash. Try again in a moment. If that doesn't help, finish the sale and refund it instead.";
 export const EARLIER_CASH_UNPROVEN = "The till can't tell yet whether cash on this sale was already given back. Don't hand out any cash. Try again in a moment.";
-export const EARLIER_CASH_SALE_FINISHED = "This sale was already finished, and its order holds this payment, so nothing was cancelled. Don't complete this copy: park it. To give the cash back, refund the order.";
+export const EARLIER_CASH_SALE_FINISHED = "This sale was already finished, and its order holds this payment, so nothing was cancelled, and this copy can't be completed. To give the cash back, refund the order.";
 export const EARLIER_CASH_SETTLE_ONLY = "This cash was taken in an earlier session, and this till can't record giving it back. The store's settings changed since, so the sale can't be completed here either. Park the sale.";
 export const EARLIER_CASH_NOT_RECORDED = "Giving the cash back could not be recorded, so the payment was not cancelled. Don't hand out the cash. Try again.";
 export const EARLIER_CASH_ALREADY_RETURNED = "A cash payment on this sale was already given back and recorded as paid out, so it was taken off the sale. Check what is still due.";
@@ -2209,6 +2209,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const outcome = amountMinor === 0 ? 'same_session' : await earlierCash.returnEarlierCash({
           saleId: order.id, paymentId, takenIn: leg.sessionId!, takenAt: leg.takenAt, amountMinor, reason: `Cash given back, sale ${order.id}`.slice(0, 500),
         });
+        if (outcome === 'sale_finished') finishedCopies.add(order.id);
         if (!here()) return false;
         if (outcome === 'recorded' || outcome === 'same_session' || outcome === 'nothing_to_record') return markVoided(paymentId);
         setError(outcome === 'still_open' ? EARLIER_CASH_STILL_OPEN
@@ -2527,6 +2528,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return;
         }
       }
+      if (finishedCopies.has(snapshot.id)) { setSaving(false); setError(EARLIER_CASH_SALE_FINISHED); return; }
       // Failed and voided legs stay on the screen's ledger but are never sent: only captured money is the sale's.
       // A leg with no takenAt yet (setTender's pre-filled one) was taken now; store, reopened and resumed pre-4.2 legs keep what they have.
       // Only this copy is stamped, never the builder, so a retry (pending.current) keeps this attempt's instant.

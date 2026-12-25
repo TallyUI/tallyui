@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, renderHook, type RenderHookResult } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, renderHook, waitFor, type RenderHookResult } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -15,6 +15,7 @@ import { createTaxContext, TaxProvider } from '../tax';
 import {
   EARLIER_CASH_ALREADY_RETURNED, EARLIER_CASH_NEEDS_RECORD, EARLIER_CASH_NO_SESSION, EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_NOT_SET_UP,
   EARLIER_CASH_CLOSING, EARLIER_CASH_UNPROVEN, EARLIER_CASH_SALE_FINISHED, EARLIER_CASH_SETTLE_ONLY,
+  SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID,
   EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNKNOWN_SESSION, SALE_SAVING, useSale, VOID_LATER_CASH_FIRST, type EarlierCash,
 } from './use-sale';
 
@@ -52,11 +53,11 @@ beforeEach(async () => {
 afterEach(async () => { cleanup(); await db.remove(); });
 
 type Props = { id?: string; earlierCash?: EarlierCash };
-function mount(initialProps: Props, currency = 'EUR') {
+function mount(initialProps: Props, currency = 'EUR', withoutOrders = false) {
   const pricing = { ...settings, currency };
   const hook = renderHook(({ id, earlierCash }: Props) => useSale(pricing, {
     registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12, cashRounding: true },
-    session: id ? session(id) : undefined, earlierCash, drafts: db.pos_drafts, orders: db.pos_orders, autosave: false,
+    session: id ? session(id) : undefined, earlierCash, drafts: db.pos_drafts, orders: withoutOrders ? undefined : db.pos_orders, autosave: false,
     onSaleCompleted: async (order: PosOrder) => { await db.pos_orders.insert(order); },
   }), { initialProps, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
   const sale = () => hook.result.current;
@@ -125,10 +126,114 @@ it('G9 cancelling a parked copy keeps cash given a new id by finalizeOrder', asy
   await resume(draft.id);
   for (let press = 0; press < 2; press++) {
     expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
-    expect(sale().error).toBe("This sale was already finished, and its order holds this payment, so nothing was cancelled. Don't complete this copy: park it. To give the cash back, refund the order.");
+    expect(sale().error).toBe("This sale was already finished, and its order holds this payment, so nothing was cancelled, and this copy can't be completed. To give the cash back, refund the order.");
     expect(sale().order.payments).toMatchObject([{ id, status: 'captured' }]);
     expect(await movements()).toEqual([]);
   }
+});
+
+describe('a draft whose cash a finished order holds', () => {
+  let builder: ReturnType<typeof createOrderBuilder>, id: string, saleId: string, order: PosOrder, b: string;
+  beforeEach(async () => {
+    builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(settings)) });
+    builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: 400, currency: 'EUR' } });
+    id = builder.addPayment({ ...cash, id: uuidv7(), takenAt: at, sessionId: a });
+    const draft = builder.getSnapshot();
+    saleId = draft.id;
+    order = { ...finalizeOrder(draft, { registerId, capabilities: { orderCreate: 12 } }), sessionId: a };
+    await act(() => db.pos_orders.insert(order));
+    await act(() => writeOrderDraft(db.pos_drafts, draft));
+    await act(() => close(a, [], 'EUR', [order]));
+    b = await act(open);
+  });
+
+  it('H1 complete clears the copy and its draft without a second order or a movement', async () => {
+    const { sale, resume } = mount({ id: b, earlierCash: actions });
+    await resume(saleId);
+    await act(() => writeOrderDraft(db.pos_drafts, sale().order));
+    expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+    await act(() => sale().complete());
+    expect(await db.pos_orders.find().exec()).toMatchObject([{ id: order.id }]);
+    expect(sale().order.id).not.toBe(saleId);
+    expect(sale().order).toMatchObject({ lineItems: [], payments: [] });
+    expect(sale().stage.kind).toBe('cart');
+    expect(await db.pos_drafts.findOne(saleId).exec()).toBeNull();
+    expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE);
+    expect(await movements()).toEqual([]);
+  });
+
+  it('H2 the refusal alone shows which payment the finished order holds', async () => {
+    const { sale, resume } = mount({ id: b, earlierCash: actions });
+    await resume(saleId);
+    expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+    await waitFor(() => expect(sale().finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN));
+    expect(sale().heldElsewhere).toEqual([id]);
+  });
+
+  it('H3 parking and resuming clears the copy after the refusal', async () => {
+    const { sale, resume } = mount({ id: b, earlierCash: actions });
+    await resume(saleId);
+    act(() => sale().startTender('cash'));
+    expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+    act(() => sale().cancelTender());
+    expect(await act(() => sale().park())).toBeNull();
+    expect(await act(() => sale().resume(saleId))).toBe(SALE_FINISHED_ELSEWHERE);
+    expect(await db.pos_drafts.findOne(saleId).exec()).toBeNull();
+    expect(await db.pos_orders.find().exec()).toMatchObject([{ id: order.id }]);
+  });
+
+  it('H4 complete keeps both payments when only the earlier cash belongs to the order', async () => {
+    builder.addLine({ custom: true, productId: 'custom:extra', name: 'Extra', taxStatus: 'none', unitPrice: { amount: 100, currency: 'EUR' } });
+    const extra = builder.addPayment({ ...cash, id: uuidv7(), amountMinor: 100, sessionId: b, takenAt: '2026-12-17T11:00:00.000Z' });
+    await act(() => writeOrderDraft(db.pos_drafts, builder.getSnapshot()));
+    const { sale, resume } = mount({ id: b, earlierCash: actions });
+    await resume(saleId);
+    expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+    await act(() => sale().complete());
+    expect(await db.pos_orders.find().exec()).toMatchObject([{ id: order.id }]);
+    expect(sale().order).toMatchObject({ id: saleId, totalMinor: 500, payments: [{ id, status: 'captured' }, { id: extra, status: 'captured' }] });
+    expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE_PAID);
+    await waitFor(() => expect(sale().heldElsewhere).toEqual([id]));
+  });
+
+  it('H5 complete without orders refuses and leaves the copy open', async () => {
+    const { sale, resume } = mount({ id: b, earlierCash: actions }, 'EUR', true);
+    await resume(saleId);
+    expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+    await act(() => sale().complete());
+    expect(await db.pos_orders.find().exec()).toMatchObject([{ id: order.id }]);
+    expect(sale().order).toMatchObject({ id: saleId, payments: [{ id, status: 'captured' }] });
+    expect(sale().error).toBe(EARLIER_CASH_SALE_FINISHED);
+  });
+
+  it('H6 a new hook knows the register answered after unmount', async () => {
+    const { earlierCash, release } = delayed();
+    const { sale, resume, unmount } = mount({ id: b, earlierCash });
+    await resume(saleId);
+    await act(() => writeOrderDraft(db.pos_drafts, sale().order));
+    let answer!: Promise<boolean>;
+    act(() => { answer = sale().voidEarlierCash(id); });
+    unmount();
+    await act(async () => { release(); expect(await answer).toBe(false); });
+    const restored = mount({ id: b, earlierCash: actions });
+    expect(await act(() => restored.sale().resume(saleId))).toBe(SALE_FINISHED_ELSEWHERE);
+    expect(await db.pos_orders.find().exec()).toMatchObject([{ id: order.id }]);
+  });
+});
+
+it('H7 a closing session refuses the cancel but the ordinary sale still completes', async () => {
+  const { sale, line, pay, rerender, resume } = mount({ id: a, earlierCash: actions });
+  await line();
+  const id = (await pay())!, saleId = sale().order.id;
+  expect(await act(() => sale().park())).toBeNull();
+  await act(() => closeSession(db.register_sessions, a, { counted: { cash: 10000 } }));
+  rerender({ id: await act(open), earlierCash: actions });
+  await resume(saleId);
+  expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+  expect(sale().error).toBe(EARLIER_CASH_CLOSING);
+  await act(() => sale().complete());
+  expect(sale().stage.kind).toBe('receipt');
+  expect(await db.pos_orders.find().exec()).toMatchObject([{ saleId, payments: [{ id }] }]);
 });
 
 it('M1a a tender pinned to A takes cash after its close and voids in B without a paid-out', async () => {

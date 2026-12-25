@@ -4,6 +4,9 @@
  */
 export const mountedSales = new Map<string, number>();
 
+// Sale ids the register said a stored order already finished, for this run of the app.
+export const finishedCopies = new Set<string>();
+
 // Keep late answers for this run: a restore may already have read the draft, even in another hook.
 export const lateTaken = new Set<string>();
 export const lateTakenKey = (orderId: string, paymentId: string) => JSON.stringify([orderId, paymentId]);
