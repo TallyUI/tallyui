@@ -200,6 +200,9 @@ describe('a draft whose cash a finished order holds', () => {
     const { sale, resume } = mount({ id: b, earlierCash: actions }, 'EUR', true);
     await resume(saleId);
     expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+    // Another message first, so the last line sees the one complete() sets.
+    expect(await act(() => sale().voidTender(id))).toBe(false);
+    expect(sale().error).not.toBe(EARLIER_CASH_SALE_FINISHED);
     await act(() => sale().complete());
     expect(await db.pos_orders.find().exec()).toMatchObject([{ id: order.id }]);
     expect(sale().order).toMatchObject({ id: saleId, payments: [{ id, status: 'captured' }] });
