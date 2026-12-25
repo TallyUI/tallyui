@@ -39,10 +39,11 @@ export { clampClosureScope, selectClosureRows, mergeClosureRows, storeClosureOf 
 export type { ClosureScope, ClosureListRow } from './closure-rows';
 export { useClosureRows, type ClosureRows, type ClosureRowsOptions, type ClosureRowsStatus } from './use-closure-rows';
 export { minorToDecimal, formatDecimalMoney } from './money';
-export { formatClosureDate, buildClosureDocument, buildXReportDocument, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, createClosureContext } from './closure-document';
+export { formatClosureDate, buildClosureDocument, buildXReportDocument, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, notedLateRefundNote, createClosureContext } from './closure-document';
 export type { ClosureContext, CreateClosureContextOptions } from './closure-document';
 export { registerFactsLogger, recordRegisterFact, type Actor, type RegisterFact } from './facts';
-export { useRegisterSession, RegisterTenderInProgressError, RegisterSaleSavingError, RegisterSessionAlreadyOpenError, RegisterCloseIncompleteError, RegisterHeldCashChangedError, RegisterApprovalRequiredError } from './use-register-session';
+export type { UnlistedRefund } from './unlisted-refunds';
+export { useRegisterSession, RegisterTenderInProgressError, RegisterSaleSavingError, RegisterSessionAlreadyOpenError, RegisterCloseIncompleteError, RegisterHeldCashChangedError, RegisterLateRefundsChangedError, RegisterApprovalRequiredError } from './use-register-session';
 export type { ApprovalNeeded, UseRegisterSessionOptions } from './use-register-session';
 export { registerCommandSchema, registerCommandCollection, registerCommandsLogger, sessionOpenCommand, sessionTransitionCommand, movementCommand, closureCommand, reconcileRegisterCommands } from './register-commands';
 export {

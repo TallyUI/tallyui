@@ -167,7 +167,7 @@ reports no session rather than throwing.
 
 The fields this guide's screens need: `session`, `expected`, `salesCount`,
 `overdue`, `lastClosure`, `saleSession` (pass this straight to `useSale`,
-below) and `actions` (`openSession`, `startCounting`, `backToSelling`,
+below), `unlistedRefunds` (late refunds on no session's report) and `actions` (`openSession`, `startCounting`, `backToSelling`,
 `closeSession`, `recordMovement`, `voidMovement`). There's also a top-level
 `requireOpen()` and `requireSaleSession()` — not among the `actions` — described under
 [wiring the sale](#wiring-the-sale).
@@ -191,6 +191,41 @@ the register to take payment.":
   a live session, or another open is already running.
 - `RegisterCloseIncompleteError` — opening while an earlier close on this
   register didn't finish; finish it first.
+- `RegisterLateRefundsChangedError`: opening with `lateRefunds` that no
+  longer match `unlistedRefunds`; ask again and retry.
+
+### Refunds from an earlier session
+
+A refund the store answers while no session is open is on no report. The
+register lists it in `unlistedRefunds`, and `OpenRegisterCard` asks about
+each one with cash. An opening screen of your own must do the same: show
+each row with `cashMinor` above zero and when it was made (`refundedAt`),
+ask "Was this refund paid out already?" without a default, and pass every
+answer:
+
+```ts
+await register.actions.openSession({
+  expectedFloatMinor, countedFloatMinor, heldCashMinor: register.heldCashMinor,
+  lateRefunds: [{ refundId, cashMinor, answer: 'paid_out' }], // or 'not_yet'
+});
+```
+
+- `paid_out`: the cash left the drawer before this session. No figure of
+  this session changes; its Z lists the refund with the closure it belongs
+  to.
+- `not_yet`: the cash comes out of this drawer, so it lowers the expected
+  cash.
+- When only rows without cash wait, pass `lateRefunds: []`. They are listed
+  on the Z without a question.
+
+A refund can come up again. When the session it was answered for is taken
+over or abandoned, that session has no closure, so the next opening asks
+again and the new answer replaces the old one.
+
+Leave `lateRefunds` out and the register opens as before, but the refunds
+stay on no report. The answers are stored on the refund record at schema
+version 3, so an app rolled back to an older version doesn't see those
+records.
 
 ## Wiring the sale
 

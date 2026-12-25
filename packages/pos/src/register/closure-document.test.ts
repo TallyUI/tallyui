@@ -13,7 +13,7 @@
 // key-for-key at every template section" is plain data comparison needing no renderer, so it's
 // ported below instead of deferred — 3 of 7 kept, 4 deferred.
 import { expect, expectTypeOf, it } from 'vitest';
-import { buildClosureDocument, buildXReportDocument, createClosureContext, LATE_REFUND_NOTE, type ClosureContext } from './closure-document';
+import { buildClosureDocument, buildXReportDocument, createClosureContext, LATE_REFUND_NOTE, notedLateRefundNote, type ClosureContext } from './closure-document';
 import closureFixture from './__fixtures__/closure.json';
 import closureLocalRow from './__fixtures__/closure-local-row.json';
 import type { Closure, RegisterSession } from './schemas';
@@ -730,4 +730,62 @@ it('shows drawer count and held cash as decimals only on X and Z reports that ha
     expect(doc.closure.breakdowns.opening_float).not.toHaveProperty('drawer_count');
     expect(doc.closure.breakdowns.opening_float).not.toHaveProperty('held');
   }
+});
+
+const noted_late_refunds = [
+  { refund_id: 'paid', session_id: 'A', order_id: 'one', answer: 'paid_out', closure_number: 14,
+    amount_minor: 1234, by_method: { cash: 1000, card: 234 }, tax_minor: 91, cash_rounding_minor: -2,
+    tax_rates: [{ rate_ppm: 100000, net_minor: 910, tax_minor: 91 }] },
+  { refund_id: 'card', session_id: 'B', order_id: 'two', answer: 'no_cash', closure_number: 15,
+    amount_minor: 400, by_method: { card: 400 }, tax_unassigned_minor: 12 },
+];
+const withNoted = { ...row, breakdowns: { ...row.breakdowns, noted_late_refunds } };
+const notedText = 'These refunds were made in an earlier session and are in no figure of this report.';
+const notedCashText = notedText + ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, or at this opening.';
+
+it('W11 adds the shortage sentence only for finite positive cash', () => {
+  expect(notedLateRefundNote([noted_late_refunds[0]])).toBe(notedCashText);
+  for (const rows of [[noted_late_refunds[1]], [{ by_method: { cash: 0 } }], [{ by_method: { cash: Infinity } }],
+    undefined, null, 'x', [null, 'x', {}]]) {
+    expect(notedLateRefundNote(rows)).toBe(notedText);
+  }
+});
+
+it('W12 prints the shortage sentence for a mixed list but omits it for a card alone', () => {
+  expect(buildClosureDocument(withNoted, context).closure.noted_late_refund_note).toBe(notedCashText);
+  const cardOnly = { ...row, breakdowns: { ...row.breakdowns, noted_late_refunds: [noted_late_refunds[1]] } };
+  expect(buildClosureDocument(cardOnly, context).closure.noted_late_refund_note).toBe(notedText);
+});
+
+it('W13 omits all three noted fields from an X report even with noted rows in the breakdowns', () => {
+  const session: RegisterSession = { id: 's', register_id: 'r', status: 'open', opened_at_gmt: row.opened_at, counted_float_minor: 10000 };
+  const { closure } = buildXReportDocument(session, { ...context, breakdowns: { noted_late_refunds } });
+  for (const key of ['has_noted_late_refunds', 'noted_late_refunds', 'noted_late_refund_note']) expect(closure).not.toHaveProperty(key);
+});
+
+it('P1 prints the two kinds of noted late refund with original closure numbers and decimals', () => {
+  const { closure } = buildClosureDocument(withNoted, createClosureContext({ currency: 'USD', store: {}, locale: 'en-US' }));
+  expect(closure.has_noted_late_refunds).toBe(true);
+  expect(closure.noted_late_refund_note).toBe(notedLateRefundNote(noted_late_refunds));
+  expect(closure.noted_late_refund_note).toBe(notedCashText);
+  expect(closure.noted_late_refunds).toMatchObject([
+    { name: 'Late refund, paid out before this session', closure_number: 14, amount: '12.34', cash: '10.00',
+      cash_display: '$10.00', by_method: { cash: '10.00', card: '2.34' }, tax: '0.91', cash_rounding: '-0.02',
+      tax_rates: [{ net: '9.10', tax: '0.91' }] },
+    { name: 'Late refund, no cash', closure_number: 15, amount: '4.00', by_method: { card: '4.00' }, tax_unassigned: '0.12' },
+  ]);
+  expect(closure.noted_late_refunds?.[1]).not.toHaveProperty('cash');
+  expect(closure.breakdowns.noted_late_refunds).toMatchObject([{ amount: '12.34' }, { amount: '4.00' }]);
+  expect(closure).not.toHaveProperty('late_refunds');
+});
+
+it('P2 omits every noted late refund field on a Z without them', () => {
+  const { closure } = buildClosureDocument(row, context);
+  for (const key of ['has_noted_late_refunds', 'noted_late_refunds', 'noted_late_refund_note']) expect(closure).not.toHaveProperty(key);
+  expect(closure.breakdowns).not.toHaveProperty('noted_late_refunds');
+});
+
+it.each([['JPY', '1234', '1000'], ['KWD', '1.234', '1.000']])('P3 uses the %s exponent', (currency, amount, cash) => {
+  const { closure } = buildClosureDocument(withNoted, createClosureContext({ currency, store: {} }));
+  expect(closure.noted_late_refunds?.[0]).toMatchObject({ amount, cash, by_method: { cash } });
 });

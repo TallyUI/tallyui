@@ -24,6 +24,8 @@ Renders a confirmation dialog for the last closure, showing its local number and
 
 For each non-cash tender, the Sales and Refunds rows sit above Expected and use the closure's own totals for that tender so the figures match the printed Z report. Sales appears whenever the closure recorded totals for the tender, even if sales were zero. Refunds appears only when the refund total is nonzero. A positive refund total displays with a minus sign and a negative total with a plus sign. Expected stays frozen at the amount recorded at close. Late refunds paid out of this drawer for sales from an earlier session count only in Expected and are excluded from Refunds. See the late refund note below the figures. Cash keeps its own hero figure and, on the side sheet, the Drawer ledger, with no Sales or Refunds row. Like the other figures, both rows are hidden while blind.
 
+A refund the store answered while no session was open, and that was paid out before this session or had no cash, gets a line of its own with its amount and the closure it belongs to. A note below says it is in no figure of this report. While blind, only the note shows.
+
 A count note given at close shows as a muted `Note · …` line, blind or not.
 
 ## Props

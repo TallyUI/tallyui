@@ -230,11 +230,11 @@ export { deriveSettled, closureFigures, closureDrawerLedger, exportCsv, labelKey
 export { RECOUNT_REASON_LIMIT, settledOf, recountTenders, recountCounted, recountReason, recountApproval, useClosureRecount, useStoreClosure } from './register';
 export type { ClosureRecount, RecountResult, StoreClosureState, StoreClosureTarget } from './register';
 export type { Correction, RecordedFigures, ClosureScope, ClosureFigures, ClosureDrawerLedger, ClosureListRow, ClosureRows, ClosureRowsOptions, ClosureRowsStatus } from './register';
-export { formatClosureDate, buildClosureDocument, buildXReportDocument, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, registerFactsLogger, recordRegisterFact, type ClosureContext, type Actor, type RegisterFact, createClosureContext, formatDecimalMoney, type CreateClosureContextOptions } from './register';
+export { formatClosureDate, buildClosureDocument, buildXReportDocument, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, notedLateRefundNote, registerFactsLogger, recordRegisterFact, type ClosureContext, type Actor, type RegisterFact, createClosureContext, formatDecimalMoney, type CreateClosureContextOptions } from './register';
 import { minorToDecimal as registerMinorToDecimal } from './register';
 /** @deprecated Use `minorToMajor(minor, digits)` from `@tallyui/core`, which also rejects an amount that is not a safe integer. */
 export const minorToDecimal: (minor: number, exponent: number) => string = registerMinorToDecimal;
-export { useRegisterSession, RegisterTenderInProgressError, RegisterSaleSavingError, RegisterSessionAlreadyOpenError, RegisterCloseIncompleteError, RegisterOpeningCountBelowHeldError, RegisterHeldCashChangedError, RegisterPageSaleNotBookedError, type UnbookedPageSale, RegisterApprovalRequiredError, type ApprovalNeeded, type UseRegisterSessionOptions } from './register';
+export { useRegisterSession, RegisterTenderInProgressError, RegisterSaleSavingError, RegisterSessionAlreadyOpenError, RegisterCloseIncompleteError, RegisterOpeningCountBelowHeldError, RegisterHeldCashChangedError, RegisterLateRefundsChangedError, RegisterPageSaleNotBookedError, type UnbookedPageSale, RegisterApprovalRequiredError, type ApprovalNeeded, type UseRegisterSessionOptions, type UnlistedRefund } from './register';
 export { cashToReturnMinor } from './tender';
 export { cashVoidRefusal, type CashVoidRefusal, nearestPayableCash, roundedPickTarget, remainderEntriesMinor, writeOffLeg, roundedDue, tenderRounding } from './tender';
 export type { TenderRounding } from './tender';
