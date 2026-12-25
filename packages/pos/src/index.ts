@@ -169,6 +169,7 @@ export type {
   WebBluetoothDevice, WebBluetoothSinkOptions, ResolvePrinterOptions, RenderEscposOptions,
   RgbaPixels, ThermalBitmap, PrepareThermalImagesOptions,
 } from './print';
+export { createBrowserReceiptDrawer } from './print/browser-receipt-drawer';
 export { encodeReceiptImage } from './print/escpos';
 export type { DrawReceipt, EncodeReceiptImageOptions } from './print/escpos';
 
