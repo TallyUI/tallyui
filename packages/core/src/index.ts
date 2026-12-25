@@ -110,6 +110,7 @@ export { currencySymbol, formatMoney, type MoneyFormat, minorUnitDigits, moneyFr
 export { minorToMajor } from './server/money';
 export { findVariantByCode } from './variants';
 export { knownWarnings } from './known-warnings';
+export { PAYMENT_OUTCOMES_MAX, parsePaymentOutcomes, type PaymentOutcome, type PaymentOutcomeQuery } from './payment-outcomes';
 export { compareIds } from './utils/compare-ids';
 export { fnv1a32 } from './fnv1a32';
 export { STOCK_LEVELS_LAST_PASS, withStockOverlay, getProductStock } from './stock-overlay';

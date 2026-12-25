@@ -14,6 +14,7 @@ import type { ClosureReads } from './closures';
 import type { ProductEdit } from './product-edit';
 import type { OrderEdit } from './order-edit';
 import type { OrderPay } from './order-pay';
+import type { PaymentOutcome, PaymentOutcomeQuery } from '../payment-outcomes';
 import type { Cashier } from './cashier';
 import type { PaymentMethodKind } from './commands';
 import type { FailureClass } from '../connectivity';
@@ -61,6 +62,8 @@ export interface ServerCapabilities {
   orderReopen?: number;
   /** The highest `order.update` version; a store that lists `order.reopen` lists it (ADR-090). */
   orderUpdate?: number;
+  /** The highest `payment.outcomes` version. When absent, the till cannot ask the store about payments. */
+  paymentOutcomes?: number;
   /** How the store rounds tax (#287). Absent: an older server, per_order + half_away_from_zero. */
   taxRounding?: TaxRounding;
   /** Whether one order may carry several payments. Absent means it may: order.create's `payments` has always been a
@@ -210,6 +213,7 @@ const maxVersion = (list: unknown): number | undefined => {
  * `orderRefund` is the max of `contracts["order.refund"]` when valid, otherwise absent (ADR-080).
  * `orderReopen` is the max of `contracts["order.reopen"]` when valid, otherwise absent (ADR-090).
  * `orderUpdate` is the max of `contracts["order.update"]` when valid, otherwise absent (ADR-090).
+ * `paymentOutcomes` is the max of `contracts["payment.outcomes"]` when valid, otherwise absent.
  * `customerDisplay` is present only when `parseDisplayAdvertisement` accepts it; a malformed one warns (ADR-085).
  * `receiptEmail` is `v` of `receiptEmail: { v }` when `v` is a safe integer above 0; a malformed one is left out and warns.
  * `moneyUnits` is kept when it is `'store'`; a malformed value is left out and warns.
@@ -228,6 +232,7 @@ export function parseInfoCapabilities(body: unknown, warn?: (reason: string) => 
   const orderRefund = maxVersion(contracts?.['order.refund']);
   const orderReopen = maxVersion(contracts?.['order.reopen']);
   const orderUpdate = maxVersion(contracts?.['order.update']);
+  const paymentOutcomes = maxVersion(contracts?.['payment.outcomes']);
   const rounding = parseTaxRounding(taxRounding);
   if (taxRounding !== undefined && rounding === undefined) {
     warn?.(`malformed taxRounding: rounding is unknown, so settings wait: ${JSON.stringify(taxRounding)}`);
@@ -246,6 +251,7 @@ export function parseInfoCapabilities(body: unknown, warn?: (reason: string) => 
     ...(orderRefund !== undefined ? { orderRefund } : {}),
     ...(orderReopen !== undefined ? { orderReopen } : {}),
     ...(orderUpdate !== undefined ? { orderUpdate } : {}),
+    ...(paymentOutcomes !== undefined ? { paymentOutcomes } : {}),
     ...(register !== undefined ? { register } : {}), ...(rounding ? { taxRounding: rounding } : {}),
     ...(parsedLineTax ? { lineTax: parsedLineTax } : {}),
     ...(parsed ? { registerApproval: parsed } : {}), ...(coupons === true ? { coupons: true } : {}),
@@ -582,6 +588,11 @@ export interface TallyConnector {
    * (WOO-ORDER-PAY). Online only, read-only. `undefined`: the store has no such page.
    */
   orderPay?: OrderPay;
+  /**
+   * Reads outcomes for at most 50 payments, online only. Never starts a capture or releases a hold.
+   * Rejects with `ConnectorUnauthorizedError` for refused credentials. `undefined` when the connector cannot ask.
+   */
+  paymentOutcomes?: (context: SyncContext, payments: readonly PaymentOutcomeQuery[]) => Promise<PaymentOutcome[]>;
   /**
    * The signed-in cashier and their neutral POS permissions (v2 parity A12), mapped from the platform's own roles or
    * capabilities. Read-only. `null` when the connector has no cashier to describe; `undefined` (no method) when the

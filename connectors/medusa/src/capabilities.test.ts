@@ -7,6 +7,11 @@ function fetchReturning(body: unknown, status = 200) {
 }
 
 describe('readCapabilities', () => {
+  it('M9 reads the payment.outcomes contract', async () => {
+    const fetch = fetchReturning({ contracts: { 'payment.outcomes': [1] } });
+    await expect(readCapabilities('https://medusa.test', {}, { fetch })).resolves.toStrictEqual({ orderCreate: 1, paymentOutcomes: 1 });
+  });
+
   it('reads contracts.register into capabilities.register', async () => {
     const fetch = fetchReturning({ contracts: { 'order.create': [1], register: [1] } });
     await expect(readCapabilities('https://medusa.test', {}, { fetch })).resolves.toStrictEqual({ orderCreate: 1, register: 1 });

@@ -15,6 +15,7 @@ import { medusaStoreSettings } from './store-settings';
 import { createTaxOverrideIndex, registerTaxOverrideIndex } from './tax-overrides';
 import { medusaProductEdit } from './product-edit';
 import { medusaOrderEdit } from './order-edit';
+import { medusaPaymentOutcomes } from './payment-outcomes';
 import { createMedusaOrders, MEDUSA_ORDER_FILTERS } from './orders';
 import { medusaDisplaySignalling } from './display-signalling';
 
@@ -184,6 +185,7 @@ export const createMedusaAdminUserConnector = (options: { stockLocationId?: stri
   ...createMedusaConnector(options), auth: medusaAdminUserAuth, capabilities: medusaCapabilities,
   productEdit: medusaProductEdit,
   orderEdit: medusaOrderEdit,
+  paymentOutcomes: medusaPaymentOutcomes,
   searchCustomers: medusaSearchCustomers, searchCustomersPage: medusaSearchCustomersPage, createCustomer: medusaCreateCustomer, getCustomer: medusaGetCustomer, updateCustomer: medusaUpdateCustomer,
   ...createMedusaOrders(), orderFilters: MEDUSA_ORDER_FILTERS, displaySignalling: medusaDisplaySignalling,
 });
