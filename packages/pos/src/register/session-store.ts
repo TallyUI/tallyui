@@ -26,7 +26,7 @@ import type { CashRounding, Payment } from '../order/types';
 import { cashReturnId, isCashReturnId } from './cash-return-id';
 import type { RegisterCommandCollection } from './register-commands';
 import { countEachSaleOnce, deriveExpected, heldPaymentsOf, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
-import { closureRefunds, escapeKey, paymentMethodTotals } from './closure-payment-methods';
+import { closureRefunds, escapeKey, lateRefundRow, paymentMethodTotals } from './closure-payment-methods';
 import { recordRegisterFact } from './facts';
 import { splitPageRefunds } from './page-refunds';
 import { refundOwnPaymentMinor, tillShareOfRefundTax } from './refund-till-share';
@@ -298,6 +298,7 @@ export class RegisterOpeningCountBelowHeldError extends Error {
 export function openSession(
   sessions: RegisterSessionCollection,
   input: {
+    id?: string;
     registerId: string;
     expectedFloatMinor: number | null;
     countedFloatMinor: number;
@@ -336,7 +337,7 @@ export function openSession(
   const float = Math.max(0, countedFloatMinor - heldCashMinor);
   const { year, month, day } = input.businessDay;
   return sessions.insert({
-    id: uuid(),
+    id: input.id ?? uuid(),
     register_id: input.registerId,
     store_key: input.storeKey ?? null,
     status: 'open',
@@ -804,35 +805,18 @@ export async function writeClosure({
   ].flatMap(({ legs, entries }) => entries
     .filter((entry) => legs.some((leg) => leg.id === entry.paymentId && leg.sessionId === session.id))
     .map((entry) => entry.minor))) - refundedCashRoundingMinor;
-  const late_refunds = lateRefunds.map((refund) => {
-    const byMethod = refundAmounts(refund);
-    for (const row of pageRefundRows) {
-      if (row.refund_id === refund.id) byMethod.push([escapeKey(row.method_id), row.amountMinor]);
-    }
-    const totals = new Map<string, number>();
-    for (const [method, amount] of byMethod) {
-      totals.set(method, (totals.get(method) ?? 0) + amount);
-    }
-    const { envelope } = refund;
-    // As for an own refund: a v2 envelope's handed-back rounding, sign flipped (ADR-080 amendment 4).
-    const rounding = envelope.version >= 2 ? envelope.payload.cashRoundingMinor ?? 0 : 0;
-    const tillMinor = sum(byMethod.map(([, amount]) => amount));
-    const { tax, exact } = tillShareOfRefundTax(refund.tax, { tillMinor, roundingMinor: rounding, ownMinor: refundOwnPaymentMinor(refund) });
-    const rates = tax?.rates ?? [];
-    const unassigned = tax ? tax.taxMinor - sum(rates.map((rate) => rate.taxMinor)) : 0;
-    return {
-      refund_id: refund.id, order_id: refund.orderId, session_id: refund.sessionId,
-      by_method: Object.fromEntries(totals),
-      amount_minor: tillMinor,
-      ...(tax ? { tax_minor: tax.taxMinor } : {}),
-      ...(rates.length > 0 ? { tax_rates: rates.map(({ ratePpm, code, netMinor, taxMinor }) => ({
-        rate_ppm: ratePpm, ...(code ? { code } : {}), net_minor: netMinor, tax_minor: taxMinor,
-      })) } : {}),
-      ...(unassigned !== 0 ? { tax_unassigned_minor: unassigned } : {}),
-      ...(rounding !== 0 ? { cash_rounding_minor: -rounding } : {}),
-      ...(!exact || !tax || envelope.payload.adjustmentMinor !== 0 || unassigned !== 0 ? { tax_partial: true } : {}),
-    };
-  });
+  const late_refunds = lateRefunds.map((refund) => lateRefundRow(refund, pageRefundRows));
+  const noted_late_refunds = [];
+  const noted = splitPageRefunds((refunds ?? []).filter(({ lateAnswer }) => lateAnswer?.sessionId === session.id
+    && (lateAnswer.answer === 'paid_out' || lateAnswer.answer === 'no_cash')), knownOrders);
+  for (const refund of noted.refunds) {
+    const answer = refund.lateAnswer!;
+    const origin = await readClosure(closures, refund.sessionId);
+    noted_late_refunds.push({
+      ...lateRefundRow(refund, noted.pageRefundRows), answer: answer.answer, answered_by: answer.by, answered_at: answer.at,
+      ...(origin ? { closure_number: origin.number } : {}),
+    });
+  }
   // A retry may have booked the sale between confirmation and the close.
   const held_out_sales = (session.closed_without ?? [])
     .filter(({ sale_id }) => !orders.some((order) => order.id === sale_id && order.sessionId === session.id))
@@ -907,6 +891,7 @@ export async function writeClosure({
       ...(refundTaxPartial ? { refunds_tax_partial: true } : {}),
       // #1537: late refunds paid out from this drawer, each with its own tax by rate and rounding.
       ...(late_refunds.length > 0 ? { late_refunds } : {}),
+      ...(noted_late_refunds.length ? { noted_late_refunds } : {}),
       // #1741 ruling 2, state table row 1: freeze the card legs still to check at close.
       ...(toCheck.length > 0 ? { cards_to_check: {
         count: toCheck.length, amount_minor: toCheck.reduce((sum, row) => sum + row.amountMinor, 0),

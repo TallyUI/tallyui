@@ -139,7 +139,7 @@ describe('submitOrderRefund', () => {
     expect((await refunds.findOne(separate.payload.clientRefundId).exec())!.toJSON()).not.toHaveProperty('tax');
   });
 
-  it('stores a pending needs_admin marker and round-trips it through the version 2 schema', async () => {
+  it('stores a pending needs_admin marker and round-trips it through the version 3 schema', async () => {
     send.mockResolvedValue(needsAdmin);
     const { outcome, record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
     expect(outcome).toStrictEqual({ kind: 'needs_admin', reason: 'session_closed', message: 'Ask a manager.' });
@@ -147,7 +147,7 @@ describe('submitOrderRefund', () => {
     expect(record.updatedAt).toBe(secondAt);
     expect(record.error).toStrictEqual({ code: 'needs_admin', message: 'Ask a manager.',
       data: { reason: 'session_closed', at: record.updatedAt } });
-    expect(posRefundSchema.version).toBe(2);
+    expect(posRefundSchema.version).toBe(3);
     expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(record);
   });
 

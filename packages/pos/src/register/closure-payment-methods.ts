@@ -5,7 +5,7 @@
 import type { PosRefund } from '../refund/pos-refund';
 import { refundAmounts, refundCountingSession, type LedgerRow } from './expected';
 import type { PageRefundRow } from './page-refunds';
-import { isOwnPaymentOnly } from './refund-till-share';
+import { isOwnPaymentOnly, refundOwnPaymentMinor, tillShareOfRefundTax } from './refund-till-share';
 
 /** Minor units by method: `cash`, a till tender's id, or an escaped page key (`external:stripe`) with its stored title. */
 export type PaymentMethodTotals = Record<string, { sales_minor: number; refunds_minor: number; name?: string }>;
@@ -66,4 +66,34 @@ export function paymentMethodTotals({ sessionId, rows, pageRows, refunds, pageRe
     totals.set(method, { ...of(method), refunds_minor: of(method).refunds_minor + row.amountMinor, name: of(method).name ?? row.name });
   }
   return Object.fromEntries(totals);
+}
+
+export function lateRefundRow(refund: PosRefund, pageRefundRows: readonly PageRefundRow[]) {
+  const byMethod = refundAmounts(refund);
+  for (const row of pageRefundRows) {
+    if (row.refund_id === refund.id) byMethod.push([escapeKey(row.method_id), row.amountMinor]);
+  }
+  const totals = new Map<string, number>();
+  for (const [method, amount] of byMethod) {
+    totals.set(method, (totals.get(method) ?? 0) + amount);
+  }
+  const { envelope } = refund;
+  // As for an own refund: a v2 envelope's handed-back rounding, sign flipped (ADR-080 amendment 4).
+  const rounding = envelope.version >= 2 ? envelope.payload.cashRoundingMinor ?? 0 : 0;
+  const tillMinor = byMethod.reduce((sum, [, amount]) => sum + amount, 0);
+  const { tax, exact } = tillShareOfRefundTax(refund.tax, { tillMinor, roundingMinor: rounding, ownMinor: refundOwnPaymentMinor(refund) });
+  const rates = tax?.rates ?? [];
+  const unassigned = tax ? tax.taxMinor - rates.reduce((sum, rate) => sum + rate.taxMinor, 0) : 0;
+  return {
+    refund_id: refund.id, order_id: refund.orderId, session_id: refund.sessionId,
+    by_method: Object.fromEntries(totals),
+    amount_minor: tillMinor,
+    ...(tax ? { tax_minor: tax.taxMinor } : {}),
+    ...(rates.length > 0 ? { tax_rates: rates.map(({ ratePpm, code, netMinor, taxMinor }) => ({
+      rate_ppm: ratePpm, ...(code ? { code } : {}), net_minor: netMinor, tax_minor: taxMinor,
+    })) } : {}),
+    ...(unassigned !== 0 ? { tax_unassigned_minor: unassigned } : {}),
+    ...(rounding !== 0 ? { cash_rounding_minor: -rounding } : {}),
+    ...(!exact || !tax || envelope.payload.adjustmentMinor !== 0 || unassigned !== 0 ? { tax_partial: true } : {}),
+  };
 }

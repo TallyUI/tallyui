@@ -48,6 +48,8 @@ export const labelKeys = {
   // `discarded_parked_sale`/`discarded_unreadable` U6, `discarded_cash_given_back` and `discarded_cash_kept` #3273). The WCPOS server template has none.
   cash_rounding: 'reports.document.cash_rounding',
   late_refund: 'reports.document.late_refund',
+  late_refund_paid_before: 'reports.document.late_refund_paid_before',
+  late_refund_no_cash: 'reports.document.late_refund_no_cash',
   refund_tax_unassigned: 'reports.document.refund_tax_unassigned',
   cards_to_check: 'reports.document.cards_to_check',
   terminal_refunds_owed: 'reports.document.terminal_refunds_owed',
@@ -84,6 +86,8 @@ export const ENGLISH_CLOSURE_LABELS: Record<keyof typeof labelKeys, string> = {
   no_sale: 'No sale', void: 'Void',
   copy: 'Copy', cash_rounding: 'Rounding',
   late_refund: 'Late refund',
+  late_refund_paid_before: 'Late refund, paid out before this session',
+  late_refund_no_cash: 'Late refund, no cash',
   refund_tax_unassigned: 'Refund tax, no recorded rate',
   cards_to_check: 'Card payments to check',
   terminal_refunds_owed: 'Refunds owed',

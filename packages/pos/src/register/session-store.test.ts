@@ -2003,6 +2003,17 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
       expect(closure.breakdowns.refund_ids).toStrictEqual([]);
     }
 
+    it('O2 freezes the noted row even without a known origin number and preserves it on a repeat close', async () => {
+      const session = await open();
+      const made = refund(sale('earlier', 2), 'earlier', 2);
+      made.lateAnswer = { sessionId: session.id, answer: 'paid_out', by: '7', at: made.updatedAt };
+      const z = await close(session.id, [], [made]);
+      const rows = z.breakdowns.noted_late_refunds as Record<string, unknown>[];
+      expect(rows).toMatchObject([{ refund_id: made.id, session_id: 'earlier', answer: 'paid_out' }]);
+      expect(rows[0]).not.toHaveProperty('closure_number');
+      expect((await close(session.id, [], [])).breakdowns.noted_late_refunds).toEqual(rows);
+    });
+
     describe('own-payment refunds on the Z (#1916)', () => {
       const webTax = { taxMinor: 100, rates: [{ ratePpm: 100_000, netMinor: 1000, taxMinor: 100 }] };
 

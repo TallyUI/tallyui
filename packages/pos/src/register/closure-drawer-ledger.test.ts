@@ -30,6 +30,10 @@ const l3Cash = { expected: 11300, counted: 11300 };
 const l3Ledger = { ...ledger, cashSalesMinor: 2000, paidOutMinor: 700, expectedMinor: 11300, countedMinor: 11300 };
 
 describe('closureDrawerLedger', () => {
+  it('O2 leaves cash paid before opening out of this drawer', () => {
+    const noted_late_refunds = [{ by_method: { cash: 500 }, answer: 'paid_out' }];
+    expect(closureDrawerLedger(closure({ ...base, noted_late_refunds }, { expected: 10000, counted: 10000 }))).toEqual(ledger);
+  });
   it('L1: only the opening float contributes', () => {
     expect(closureDrawerLedger(closure(base, { expected: 10000, counted: 10000 }))).toEqual(ledger);
   });
