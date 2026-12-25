@@ -18,7 +18,7 @@ import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import type { PosOrder } from '../pos-order/types';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { countedTillPayments, countsAsZTransaction, drawerCountedPayments, salePayments } from '../pos-order/till-payments';
+import { countedTillPayments, drawerCountedPayments, saleFigures, salePayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
@@ -746,7 +746,7 @@ export async function writeClosure({
   const taxRateKey = (code: string | undefined, ratePpm: number) => `${ratePpm}:${escapeKey(code ?? '')}`;
   const taxRates = new Map<string, { ratePpm: number; code?: string; net_minor: number; tax_minor: number }>();
   const roundings = new Set<string>();
-  const transactions = bound.filter((order) => countsAsZTransaction(order));
+  const transactions = bound.filter((order) => saleFigures(order).counts);
   const discounts = transactions.flatMap(({ display }) => display ? [display.discountMinor] : []);
   for (const order of transactions) {
     // Grouped by the rule applied: a `custom` sale used the default figures, so it joins the default's group.

@@ -1,6 +1,6 @@
 import { type CommandError, knownWarnings } from '@tallyui/core';
 import { adminRejected } from './admin-rejected';
-import { discardedWithPayBack } from './pay-back';
+import { discardedWithPayBack, sentPayments } from './pay-back';
 import type { PosOrderStoreSettlement } from './types';
 
 /** The payments this till took directly, excluding both earlier store money and the pay page. */
@@ -30,15 +30,21 @@ export function captureWarnedPayments(order: { syncStatus?: string; warnings?: u
 /** This till's captured payments, excluding confirmed voids and sales settled away, admin-rejected or discarded with pay-back. */
 export function countedTillPayments<P extends { id?: string; storePaymentId?: string; amountMinor?: number; paidBackMinor?: number }>(order: {
   syncStatus?: string; error?: CommandError; warnings?: unknown;
-  payments: readonly P[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state' | 'legs'>;
+  payments: readonly P[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state'> & {
+    legs?: readonly Readonly<NonNullable<PosOrderStoreSettlement['legs']>[number]>[];
+  };
 }): P[] {
   return countedPayments(order, tillPayments(order.payments));
 }
 
+function excludedSale(order: Parameters<typeof countedTillPayments>[0]): boolean {
+  // #1895: a fully paid-back discard leaves the drawer and Z; owed refunds still read the original legs.
+  return settledAwayOnStore(order) || adminRejected(order) || discardedWithPayBack(order);
+}
+
 function countedPayments<P extends { id?: string }>(order: Parameters<typeof countedTillPayments>[0], legs: P[]): P[] {
   const settlement = order.storeSettlement;
-  // #1895: a fully paid-back discard leaves the drawer and Z; owed refunds still read the original legs.
-  if (settledAwayOnStore(order) || adminRejected(order) || discardedWithPayBack(order)) return [];
+  if (excludedSale(order)) return [];
   const { failed, uncertain } = captureWarnedPayments(order);
   const payments = legs.filter(({ id }) => id === undefined || (!failed.has(id) && !uncertain.has(id)));
   return settlement?.kind === 'reverse' ? payments.filter((payment) => !settlement.legs?.some((leg) => leg.done && leg.paymentId === payment.id)) : payments;
@@ -60,7 +66,7 @@ export function drawerCountedPayments<P extends CountedLeg>(order: Parameters<ty
 
 /** #1741 ruling 2: this till's legs whose capture still needs checking. */
 export function paymentsToCheck<P extends { id?: string; storePaymentId?: string; amountMinor?: number; paidBackMinor?: number }>(order: Parameters<typeof countedTillPayments<P>>[0]): P[] {
-  if (settledAwayOnStore(order) || adminRejected(order) || discardedWithPayBack(order)) return [];
+  if (excludedSale(order)) return [];
   const { uncertain } = captureWarnedPayments(order);
   return tillPayments(order.payments).filter(({ id }) => id !== undefined && uncertain.has(id));
 }
@@ -68,7 +74,38 @@ export function paymentsToCheck<P extends { id?: string; storePaymentId?: string
 /** #1741 ruling 2: a sale counts on the Z (its tax by rate, transaction_count) and in the live salesCount unless it is
  * settled away on the store, an admin rejected it, or one of this till's legs failed or may not have been captured. */
 export function countsAsZTransaction(order: Parameters<typeof countedTillPayments>[0]): boolean {
-  if (settledAwayOnStore(order) || adminRejected(order) || discardedWithPayBack(order)) return false;
+  if (excludedSale(order)) return false;
   const { failed, uncertain } = captureWarnedPayments(order);
   return !tillPayments(order.payments).some(({ id }) => id !== undefined && (failed.has(id) || uncertain.has(id)));
+}
+
+/** What one stored sale counts as, by the register's own rule. */
+export interface SaleFigures<P> {
+  /** The sale counts in the number of sales, items, discounts and tax. */
+  counts: boolean;
+  /** The payments that count as taken, page payments included; earlier store money is not. */
+  taken: P[];
+  /** Card money the store has not confirmed. */
+  toCheckMinor: number;
+  /** Card money the store says was not captured. */
+  failedMinor: number;
+}
+
+/**
+ * Figures for the whole sale, excluding refunds. For one session's takings, use only payments
+ * whose `payment.sessionId ?? order.sessionId` matches that session. First leave out orders in
+ * `replacedOrderIds(orders)` because their successors hold the sales. A pending order counts
+ * and its warnings are ignored until the store has applied it.
+ */
+export function saleFigures<P extends CountedLeg & { id: string; amountMinor: number }>(
+  order: Parameters<typeof countedTillPayments<P>>[0],
+): SaleFigures<P> {
+  const { failed } = captureWarnedPayments(order);
+  return {
+    counts: countsAsZTransaction(order),
+    taken: sentPayments(zCountedPayments(order)),
+    toCheckMinor: paymentsToCheck(order).reduce((sum, leg) => failed.has(leg.id) ? sum : sum + leg.amountMinor, 0),
+    failedMinor: excludedSale(order) ? 0 : tillPayments(order.payments)
+      .reduce((sum, leg) => failed.has(leg.id) ? sum + leg.amountMinor : sum, 0),
+  };
 }
