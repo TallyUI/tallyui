@@ -5414,7 +5414,10 @@ interface OrderCreatePayload {
           draft gets `finishedCopy: true` in its saved data at once, so the answer survives a restart. It is a field in
           the draft's JSON, with no schema step: an older app ignores it and behaves as before. The start-up scan removes
           a draft of a stored order only when that order holds every live payment on it, by the rule above; one that only
-          looks like an order's payment, by method and amount, stays and becomes a parked sale. Opening it says what to give back.
+          looks like an order's payment, by method and amount, keeps the draft. Opening it says to give the payment back.
+          A look-alike saved by 6.56.0 or older, whose id is not a UUID, cannot be told from the order's own payment: its
+          draft becomes a parked sale, and opening it clears it as finished, as before. A payment in progress, an entered
+          payment and every Retry of a failed save ask for the finished order for the same sales.
           Known limit: when no write of the draft succeeds after its cash was given back, and the app then restarts
           before New sale, the old draft still names that cash and the till asks for it again. The till cannot tell.
         - *2026-12-23 (Front desk, a payment in motion on such a copy, #3221 item 14):* when another order finished the
