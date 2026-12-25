@@ -12,7 +12,7 @@ import { closeSession, openSession, RegisterMovementStrandedError, RegisterSessi
 import { useRegisterSession, type UseRegisterSessionOptions } from '../register/use-register-session';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { enteredThisRun, paymentMadeFrom } from './mounted-sales';
+import { finishedCopies, lateTaken, paymentMadeFrom, resumedSales, seenFinished } from './mounted-sales';
 import {
   EARLIER_CASH_ALREADY_RETURNED, EARLIER_CASH_NEEDS_RECORD, EARLIER_CASH_NO_SESSION, EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_NOT_SET_UP,
   EARLIER_CASH_CLOSING, EARLIER_CASH_UNPROVEN, EARLIER_CASH_SALE_FINISHED, EARLIER_CASH_SETTLE_ONLY,
@@ -53,18 +53,21 @@ beforeEach(async () => {
 });
 afterEach(async () => { cleanup(); await db.remove(); });
 
-type Props = { id?: string; earlierCash?: EarlierCash; loseAnswer?: boolean };
+type Props = { id?: string; earlierCash?: EarlierCash; loseAnswer?: boolean; deferOrders?: boolean };
 function mount(initialProps: Props, currency = 'EUR', withoutOrders = false) {
   const pricing = { ...settings, currency };
-  const hook = renderHook(({ id, earlierCash, loseAnswer }: Props) => useSale(pricing, {
+  const hook = renderHook(({ id, earlierCash, loseAnswer, deferOrders }: Props) => useSale(pricing, {
     registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12, cashRounding: true },
-    session: id ? session(id) : undefined, earlierCash, drafts: db.pos_drafts, orders: withoutOrders ? undefined : db.pos_orders, autosave: false,
+    session: id ? session(id) : undefined, earlierCash, drafts: db.pos_drafts, orders: withoutOrders || deferOrders ? undefined : db.pos_orders, autosave: false,
     onSaleCompleted: async (order: PosOrder) => { await db.pos_orders.insert(order); if (loseAnswer) throw new Error('answer lost'); },
   }), { initialProps, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
   const sale = () => hook.result.current;
   const line = (priceMinor = 400) => act(() => sale().addCustomLine({ name: 'Item', priceMinor, taxStatus: 'none' }));
   const pay = (amountMinor = 400) => act(() => sale().addTender({ ...cash, amountMinor }));
-  const resume = async (id: string) => expect(await act(() => sale().resume(id))).toBeNull();
+  const resume = async (id: string) => {
+    expect(await act(() => sale().resume(id))).toBeNull();
+    if (initialProps.deferOrders) hook.rerender({ ...initialProps, deferOrders: false });
+  };
   return { ...hook, sale, line, pay, resume };
 }
 
@@ -100,8 +103,10 @@ it('F9 cancelling twice on a parked copy keeps the cash held by its finished ord
   expect(await act(() => sale().park())).toBeNull();
   const first = await act(() => close(a, [], 'EUR', [order]));
   expect(first.breakdowns.held_payments).toEqual([]);
-  rerender({ id: await act(open), earlierCash: actions });
+  const next = { id: await act(open), earlierCash: actions };
+  rerender({ ...next, deferOrders: true });
   await resume(order.saleId!);
+  rerender(next);
   for (let press = 0; press < 2; press++) {
     expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
     expect(sale().error).toBe(EARLIER_CASH_SALE_FINISHED);
@@ -123,7 +128,7 @@ it('G9 cancelling a parked copy keeps cash given a new id by finalizeOrder', asy
   await act(() => db.pos_orders.insert(order));
   const first = await act(() => close(a, [], 'EUR', [order]));
   expect(first.breakdowns.held_payments).toEqual([]);
-  const { sale, resume } = mount({ id: await act(open), earlierCash: actions });
+  const { sale, resume } = mount({ id: await act(open), earlierCash: actions, deferOrders: true });
   await resume(draft.id);
   for (let press = 0; press < 2; press++) {
     expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
@@ -148,8 +153,65 @@ describe('a draft whose cash a finished order holds', () => {
     b = await act(open);
   });
 
+  const saved = async () => JSON.parse((await db.pos_drafts.findOne(saleId).exec()).data);
+  function restart() {
+    finishedCopies.clear();
+    lateTaken.clear();
+    paymentMadeFrom.clear();
+    resumedSales.clear();
+    seenFinished.clear();
+    return mount({ id: b, earlierCash: actions }, 'EUR', true);
+  }
+
+  it.each(['M1', 'M3'])('%s the register mark survives restart without orders, including after parking', async row => {
+    const first = mount({ id: b, earlierCash: actions }, 'EUR', true);
+    await first.resume(saleId);
+    if (row === 'M1') await act(() => writeOrderDraft(db.pos_drafts, first.sale().order));
+    expect(await act(() => first.sale().voidEarlierCash(id))).toBe(false);
+    expect(first.sale().error).toBe(EARLIER_CASH_SALE_FINISHED);
+    if (row === 'M3') expect(await act(() => first.sale().park())).toBeNull();
+    first.unmount();
+    expect(await saved()).toMatchObject({ finishedCopy: true, id: saleId, payments: [{ id }] });
+    const next = restart();
+    await next.resume(saleId);
+    expect(next.sale().error).toBeNull();
+    await act(() => next.sale().complete());
+    expect(next.sale().error).toBe(EARLIER_CASH_SALE_FINISHED);
+    expect(next.sale().order.id).toBe(saleId);
+    expect(await db.pos_orders.count().exec()).toBe(1);
+  });
+
+  it('M2 a register answer after unmount marks the saved draft before the move ends', async () => {
+    const { earlierCash, release } = delayed();
+    const first = mount({ id: b, earlierCash }, 'EUR', true);
+    await first.resume(saleId);
+    await act(() => writeOrderDraft(db.pos_drafts, first.sale().order));
+    const before = await saved();
+    let answer!: Promise<boolean>;
+    act(() => { answer = first.sale().voidEarlierCash(id); });
+    first.unmount();
+    await act(async () => { release(); expect(await answer).toBe(false); });
+    expect(await saved()).toEqual({ ...before, finishedCopy: true });
+    const next = restart();
+    await next.resume(saleId);
+    await act(() => next.sale().complete());
+    expect(next.sale().error).toBe(EARLIER_CASH_SALE_FINISHED);
+  });
+
+  it('M5 a failed mark write keeps the register answer and sentence', async () => {
+    const { sale, resume } = mount({ id: b, earlierCash: actions }, 'EUR', true);
+    await resume(saleId);
+    await act(() => writeOrderDraft(db.pos_drafts, sale().order));
+    const doc = await db.pos_drafts.findOne(saleId).exec();
+    const write = vi.spyOn(doc, 'incrementalModify').mockRejectedValueOnce(new Error('disk'));
+    expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
+    expect(write).toHaveBeenCalledOnce();
+    expect(sale().error).toBe(EARLIER_CASH_SALE_FINISHED);
+    expect(await saved()).not.toHaveProperty('finishedCopy');
+  });
+
   it('H1 complete clears the copy and its draft without a second order or a movement', async () => {
-    const { sale, resume } = mount({ id: b, earlierCash: actions });
+    const { sale, resume } = mount({ id: b, earlierCash: actions, deferOrders: true });
     await resume(saleId);
     await act(() => writeOrderDraft(db.pos_drafts, sale().order));
     expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
@@ -164,7 +226,7 @@ describe('a draft whose cash a finished order holds', () => {
   });
 
   it('H2 the refusal alone shows which payment the finished order holds', async () => {
-    const { sale, resume } = mount({ id: b, earlierCash: actions });
+    const { sale, resume } = mount({ id: b, earlierCash: actions, deferOrders: true });
     await resume(saleId);
     expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
     await waitFor(() => expect(sale().finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN));
@@ -172,7 +234,7 @@ describe('a draft whose cash a finished order holds', () => {
   });
 
   it('H3 parking and resuming clears the copy after the refusal', async () => {
-    const { sale, resume } = mount({ id: b, earlierCash: actions });
+    const { sale, resume } = mount({ id: b, earlierCash: actions, deferOrders: true });
     await resume(saleId);
     act(() => sale().startTender('cash'));
     expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
@@ -213,7 +275,7 @@ describe('a draft whose cash a finished order holds', () => {
 
   it('H6 a new hook knows the register answered after unmount', async () => {
     const { earlierCash, release } = delayed();
-    const { sale, resume, unmount } = mount({ id: b, earlierCash });
+    const { sale, resume, unmount } = mount({ id: b, earlierCash, deferOrders: true });
     await resume(saleId);
     await act(() => writeOrderDraft(db.pos_drafts, sale().order));
     let answer!: Promise<boolean>;
@@ -248,11 +310,11 @@ describe('a pre-filled payment on a copy marked by the register', () => {
     const order: PosOrder = (await db.pos_orders.findOne().exec()).toJSON();
     expect(order.payments).toMatchObject([{ id }, { method, amountMinor: 400, ...(method === 'cash' ? { tenderedMinor: 500 } : {}) }]);
     first.unmount();
-    if (scenario === 'restart' || scenario === 'older draft') { paymentMadeFrom.clear(); enteredThisRun.clear(); }
-    if (scenario === 'older draft') builder.addPayment({ method, id: uuidv7(), amountMinor: 400, status: 'captured' });
+    if (scenario === 'restart' || scenario === 'older draft') { paymentMadeFrom.clear(); }
+    if (scenario === 'older draft') builder.addPayment({ method, amountMinor: 400, status: 'captured' });
     await act(() => writeOrderDraft(db.pos_drafts, scenario === 'lost answer' ? filled : builder.getSnapshot()));
     await act(() => close(a, [], 'EUR', [order]));
-    const { sale, resume } = mount({ id: await act(open), earlierCash: actions });
+    const { sale, resume } = mount({ id: await act(open), earlierCash: actions, deferOrders: true });
     await resume(draft.id);
     const mark = async () => {
       expect(await act(() => sale().voidEarlierCash(id))).toBe(false);

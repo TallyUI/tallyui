@@ -254,6 +254,14 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     expect(await db.pos_orders.find().exec()).toHaveLength(1);
   });
 
+  it('STL row 13b: an ordinary sale that another order finishes after it was opened is cleared at Complete, once its own payment is voided', async () => {
+    const { result, order } = await settling(sale(OLD, [card]));
+    cancel(result);
+    await finishElsewhere(order, [{ ...cash, id: uuidv7(), amountMinor: 3570 }]);
+    await act(() => result.current.complete());
+    expect(result.current).toMatchObject({ settleOnly: false, error: SALE_FINISHED_ELSEWHERE, order: { lineItems: [], payments: [] } });
+    expect(await db.pos_orders.find().exec()).toHaveLength(1);
+  });
   it.each([['declined', 'failed'], ['cancelled', 'voided'], ['voided at the till', 'voided']] as const)('STL row 14: the payment %s: the figures stay to the cent, still settle only', async (how, status) => {
     const { result, order } = await settling(sale(OLD, [card], withCoupon));
     if (how === 'voided at the till') cancel(result); else await check(result, how);

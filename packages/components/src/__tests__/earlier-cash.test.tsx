@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
@@ -74,10 +75,14 @@ async function start(options: Options = {}) {
     return register.result.current.actions.returnEarlierCash(input);
   });
   const onRefused = vi.fn(), callbacks = { beforeVoid: options.beforeVoid, afterVoid: options.afterVoid };
+  // A finished sale is asked about at resume, so its copy only opens when the stored orders load after that.
+  let ordersLoaded = () => {};
   function Checkout() {
+    const [loaded, setLoaded] = useState(!options.finished);
+    ordersLoaded = () => setLoaded(true);
     sale = useSale(pricing, { registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12 }, drafts: db.pos_drafts,
       autosave: false, session: { id: b, sessions: db.register_sessions },
-      ...(options.orders && { orders: db.pos_orders, onSaleCompleted: async (completed: PosOrder) => { await db.pos_orders.insert(completed); } }),
+      ...(options.orders && { orders: loaded ? db.pos_orders : undefined, onSaleCompleted: async (completed: PosOrder) => { await db.pos_orders.insert(completed); } }),
       earlierCash: options.unconfigured ? undefined : { ...register.result.current.actions, returnEarlierCash: record } });
     return <>
       {/* Offline, Back opens cancellation even on a fully paid sale. */}
@@ -87,6 +92,7 @@ async function start(options: Options = {}) {
   }
   render(<TaxProvider {...taxProviderProps(pricing)}><Checkout /><PortalHost /></TaxProvider>);
   expect(await act(() => sale.resume(order.id))).toBeNull();
+  act(() => ordersLoaded());
   act(() => sale.startTender('cash'));
   return { ids, record, onRefused, stored, button: `tender-leg-${ids[0]}-void` };
 }

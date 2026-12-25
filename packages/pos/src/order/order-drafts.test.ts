@@ -6,7 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { createOrderBuilder } from './order-builder';
 import { firstValueFrom } from 'rxjs';
-import { demoteLiveDraft, discardedRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, paidDraftMoved, orderDraftSchema, parkedCashRoundings, parkedOrderSummaries$, parkedTakenLegs, restoreOrderDraft, stampDiscarded, writeOrderDraft } from './order-drafts';
+import { demoteLiveDraft, discardedRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, paidDraftMoved, orderDraftSchema, parkedCashRoundings, parkedOrderSummaries$, parkedTakenLegs, restoreOrderDraft, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { TaxContext } from '../tax';
 import { hasUnresolvedPartial, type Order } from './types';
 
@@ -28,6 +28,17 @@ function sale(quantity = 1): Order {
   builder.addPayment({ method: 'cash', amountMinor: 600 });
   return builder.getSnapshot();
 }
+
+it('markDraftFinished leaves missing and unreadable drafts alone', async () => {
+  const order = sale();
+  await markDraftFinished(db.order_drafts, order.id);
+  expect(await db.order_drafts.findOne(order.id).exec()).toBeNull();
+  await writeOrderDraft(db.order_drafts, order);
+  const doc = (await db.order_drafts.findOne(order.id).exec())!;
+  await doc.incrementalPatch({ data: '{' });
+  await markDraftFinished(db.order_drafts, order.id);
+  expect((await db.order_drafts.findOne(order.id).exec())!.data).toBe('{');
+});
 
 async function parkAndResume(order: Order): Promise<Order> {
   const id = await writeOrderDraft(db.order_drafts, order);

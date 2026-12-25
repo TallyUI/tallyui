@@ -15,7 +15,7 @@ import * as orders from '../order';
 import { couponPricingBasis, parkedOrderSummaries$, type OrderBuilder, type Payment } from '../order';
 import type { PaymentDriver } from '../payment-driver';
 import { COUPONS_UNSUPPORTED } from './discount-codes';
-import { enteredThisRun, paymentMadeFrom } from './mounted-sales';
+import { paymentMadeFrom } from './mounted-sales';
 import { enteredNotCompleted, PARKED_SALE_SETTINGS_CHANGED, parkedTotalChanged, useSale } from './index';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
@@ -259,7 +259,7 @@ describe('opening a draft with an entry', () => {
     const { id } = result.current.order;
     await waitFor(async () => expect((await data(id)).enteredPayment).toBeDefined());
     unmount();
-    paymentMadeFrom.clear(); enteredThisRun.clear();
+    paymentMadeFrom.clear();
     const next = renderSale().result;
     await waitFor(() => expect(next.current.restored).not.toBeNull());
     expect(sentence).toBe('A payment of €10.00 was entered on this sale but never completed. Check whether it was taken before you take payment again.');
@@ -275,7 +275,7 @@ describe('opening a draft with an entry', () => {
     const { id } = result.current.order;
     await waitFor(async () => expect(await data(id)).toMatchObject({ enteredPayment: { registerId: '', method: 'external', amountMinor: 1000 } }));
     unmount();
-    paymentMadeFrom.clear(); enteredThisRun.clear();
+    paymentMadeFrom.clear();
     const next = renderSale(options).result;
     await waitFor(async () => expect(await summaries()).toMatchObject([{ id }]));
     expect(await act(() => next.current.resume(id))).toBeNull();
@@ -295,7 +295,7 @@ describe('opening a draft with an entry', () => {
     expect(await act(() => first.result.current.resume(order.id))).toBeNull();
     await waitFor(async () => expect(await data(order.id)).toMatchObject({ live: { sessionId }, enteredPayment: note }));
     first.unmount();
-    paymentMadeFrom.clear(); enteredThisRun.clear();
+    paymentMadeFrom.clear();
     const { result } = renderSale(options);
     if (withOrders) await waitFor(() => expect(result.current.restored).not.toBeNull());
     else expect(await act(() => result.current.resume(order.id))).toBeNull();

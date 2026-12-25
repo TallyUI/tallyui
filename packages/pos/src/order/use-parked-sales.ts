@@ -48,8 +48,7 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
   const discardApproved = async (drafts: RxCollection, id: string, approval: ParkedDiscardApproval, options?: ParkedCashOptions) => {
     const { sessionId, approvedBy, approvedByName, reason } = approval;
     const doc = await drafts.findOne(id).exec();
-    if (!doc && approval.cash !== undefined) throw new Error(PARKED_SALE_GONE);
-    if (!doc) return;
+    if (!doc) throw new Error(PARKED_SALE_GONE);
     const { data } = doc.toJSON();
     if (discardedRecord(data)) return;
     if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);

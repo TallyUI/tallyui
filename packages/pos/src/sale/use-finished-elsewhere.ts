@@ -9,7 +9,7 @@ const NONE: readonly PosOrder[] = [];
  * The stored orders that finished sale `saleId` under a new id of their own, live. Empty until the first read, after a failed one,
  * and while `orders` or `saleId` is missing: then nothing is queried. Rows read for another sale never count.
  */
-export function useSuccessors(orders: RxCollection<PosOrder> | undefined, saleId: string | null): readonly PosOrder[] {
+export function useSuccessors(orders: RxCollection<PosOrder> | null | undefined, saleId: string | null): readonly PosOrder[] {
   const [read, setRead] = useState<{ saleId: string; rows: readonly PosOrder[] } | null>(null);
   useEffect(() => {
     if (!orders || !saleId) return;
