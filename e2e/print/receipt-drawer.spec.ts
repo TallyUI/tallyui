@@ -72,11 +72,13 @@ for (const { script, store, name, other } of [
 test('E4 hostile page CSS cannot change the picture', async ({ page }) => {
   expect(await page.evaluate(async () => {
     const { draw, same, logo } = window.receiptTest;
-    const before = await draw({ logo });
+    // Nearly a full line: leaked letter spacing would wrap it and make the picture higher.
+    const sample = { logo, name: 'A product name that almost fills one line' };
+    const before = await draw(sample);
     const style = document.createElement('style');
     style.textContent = '* { box-sizing: border-box; font-size: 40px !important; color: red !important; letter-spacing: 5px } img { display: none !important }';
     document.head.append(style);
-    return same(before, await draw({ logo }));
+    return same(before, await draw(sample));
   })).toBe(true);
 });
 
