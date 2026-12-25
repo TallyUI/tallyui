@@ -890,9 +890,9 @@ describe('store settlements on the Z', () => {
     expect(storedTerms(id, orders).terminalRefundsOwed).toEqual({ count: 0, amountMinor: 0 });
     const { breakdowns } = await close(id, 11000, orders);
     expect(breakdowns).not.toHaveProperty('terminal_refunds_owed');
-    expect(Object.keys(breakdowns).sort()).toEqual(['approved_by', 'cashiers', 'held_payments', 'items_sold', 'movements', 'opened_by', 'opening_float',
+    expect(Object.keys(breakdowns).sort()).toEqual(['approved_by', 'cashiers', 'held_payments', 'items_sold', 'left_out', 'movements', 'opened_by', 'opening_float',
       'payment_methods', 'refund_count', 'tax_rates', 'transaction_count']);
-    expect(breakdowns).toEqual({ approved_by: null, cashiers: [], held_payments: [], items_sold: 0, movements: [], opened_by: '7',
+    expect(breakdowns).toEqual({ approved_by: null, cashiers: [], held_payments: [], items_sold: 0, left_out: { order_ids: [], payment_ids: [] }, movements: [], opened_by: '7',
       opening_float: { expected_minor: 10000, counted_minor: 10000, variance_minor: 0 }, payment_methods: { cash: { sales_minor: 1000, refunds_minor: 0 } },
       refund_count: 0, tax_rates: {}, transaction_count: 1 });
   });
@@ -1036,8 +1036,12 @@ describe('store settlements on the Z', () => {
     const first = await openSession(db.register_sessions, input);
     const baseline = await close(first.id, 11200, [sale(first.id, 100_000)]);
     const { id } = await openSession(db.register_sessions, input);
-    const closure = await close(id, 11200, [sale(id, 100_000), carriedSale(first.id, id)]);
-    expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600 });
+    const carried = carriedSale(first.id, id);
+    const closure = await close(id, 11200, [sale(id, 100_000), carried]);
+    expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600, carried: [{
+      order_id: carried.id, payment_id: carried.payments[1].id, session_id: first.id,
+      closure_number: baseline.number, closed_at: baseline.closed_at, amount_minor: 600,
+    }] });
     expect(closure.till_expected).toEqual(baseline.till_expected);
     expect(closure.period_sales_total_minor).toBe(baseline.period_sales_total_minor);
     expect(closure.breakdowns.tax_rates).toEqual(baseline.breakdowns.tax_rates);

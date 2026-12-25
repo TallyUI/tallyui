@@ -119,3 +119,11 @@ it('E2 a closure may list the payments the store does not hold', () => {
 it('E2 a closure may name the refunds it counted', () => {
   expectTypeOf<RegisterClosureSubmitPayload['refundIds']>().toEqualTypeOf<string[] | undefined>();
 });
+
+it('C1 a closure may name omitted sales and payments and list earlier card payments', () => {
+  expectTypeOf<RegisterClosureSubmitPayload['leftOut']>().toEqualTypeOf<{ orderIds: string[]; paymentIds: string[] } | undefined>();
+  expectTypeOf<RegisterClosureSubmitPayload['latePayments']>().toEqualTypeOf<{
+    clientOrderId: string; clientPaymentId: string; sessionId: string; state: 'captured' | 'failed'; amountMinor: number;
+    saleCount?: 1 | -1; taxRates?: { ratePpm: number; code?: string; netMinor: number; taxMinor: number }[];
+  }[] | undefined>();
+});

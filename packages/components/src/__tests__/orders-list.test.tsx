@@ -11,7 +11,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider, formatMoney, MoneyFormatProvider, paymentMethodOf, type TallyConnector } from '@tallyui/core';
 import { UPDATE_UNSENDABLE_MESSAGE, type PosOrder, type PosRefund } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
-import { OrdersList, type OrderHistoryRow } from '../sale/orders-list';
+import { ownClassName } from './fiber';
+import { OrdersList, OrderSyncNotices, type OrderHistoryRow } from '../sale/orders-list';
 import { orderReference } from '../sale/order-reference';
 
 afterEach(() => cleanup());
@@ -1025,5 +1026,70 @@ describe('OrdersList Retry place', () => {
     for (const [before, after] of [[sentence, note], [note, retry], [retry, warning]]) {
       expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+  });
+});
+
+describe('card payment decisions in order notices', () => {
+  const uncertain = { code: 'payment_capture_uncertain', clientPaymentId: 'p', paymentIntentId: 'pi' } as const;
+  const failed = { ...uncertain, code: 'payment_capture_failed', holdReleased: false } as const;
+  const hold = { state: 'failed', paymentId: 'p', holdReleased: false, at: '2026-12-21T11:00:00Z' } as const;
+  const released = { ...hold, holdReleased: true };
+  const captured = { state: 'captured', paymentId: 'p', at: '2026-12-21T12:00:00Z' } as const;
+  const confirmed = 'Card payment of €8.00 confirmed by the store';
+  const original = 'The €8.00 card payment may or may not have gone through. Check it with the card payment provider before taking payment again; the store has not recorded this sale as paid.';
+  function show(paymentOutcomes: PosOrder['paymentOutcomes'], overrides: Partial<PosOrder> = {}) {
+    const sale = order('sale', { syncStatus: 'applied', payments: [{ id: 'p', method: 'external', amountMinor: 800 }],
+      warnings: [uncertain], paymentOutcomes, ...overrides });
+    return render(<OrderSyncNotices order={sale} />).container;
+  }
+
+  it('O1 replaces the uncertain warning with a neutral confirmation', () => {
+    expect(show([captured]).textContent).toBe(confirmed);
+    const border = ownClassName(screen.getByText(confirmed).parentElement!);
+    expect(border).toContain('border-border');
+    expect(border).not.toContain('border-warning');
+  });
+
+  it('O2 replaces the uncertain warning when the hold was released', () => {
+    expect(show([released]).textContent).toBe('Card payment of €8.00 was not taken');
+  });
+
+  it('O3 says the hold is still open', () => {
+    expect(show([hold]).textContent).toBe('Card payment of €8.00 was not taken, hold still open');
+  });
+
+  it('O4 shows the latest answer when a failed capture is later confirmed', () => {
+    expect(show([hold, captured]).textContent).toBe(confirmed);
+  });
+
+  it('O5 shows one notice per decided payment even with two warnings', () => {
+    expect(show([captured], { warnings: [uncertain, failed] }).textContent).toBe(confirmed);
+    expect(screen.getAllByText(confirmed)).toHaveLength(1);
+  });
+
+  it('O6 keeps both original warnings without an answer', () => {
+    expect(show(undefined, { warnings: [uncertain, failed] }).textContent).toBe(original +
+      'The €8.00 card payment did not go through. The customer was not charged, but a hold may show on their card for a few days. This sale is not paid.');
+  });
+
+  it('O7 an answer for another payment leaves this warning alone', () => {
+    const payments = ['p', 'other'].map(id => ({ id, method: 'external' as const, amountMinor: 800 }));
+    expect(show([{ ...captured, paymentId: 'other' }], { payments }).textContent).toBe(original);
+    cleanup();
+    const failedText = show(undefined, { payments, warnings: [failed] }).textContent;
+    cleanup();
+    expect(show([{ ...captured, paymentId: 'other' }], { payments, warnings: [failed] }).textContent).toBe(failedText);
+  });
+
+  it.each([
+    [captured, 'A card payment was confirmed by the store'],
+    [released, 'A card payment was not taken'],
+    [hold, 'A card payment was not taken, hold still open'],
+  ] as const)('O8 omits the amount for a missing payment (%j)', (answer, expected) => {
+    expect(show([answer], { payments: [], warnings: [failed] }).textContent).toBe(expected);
+  });
+
+  it('O9 keeps the original warning on a pending order', () => {
+    expect(show([captured], { syncStatus: 'pending' }).textContent).toBe(original);
   });
 });

@@ -36,7 +36,8 @@ const payloadPaths: Record<RegisterCommandType, string[]> = {
   'register.movement.record': ['amountMinor'],
   'register.movement.void': [],
   'register.closure.submit': ['tillExpected.*', 'counted.*', 'periodSalesTotalMinor', 'periodRefundsTotalMinor', 'perpetualSalesTotalMinor',
-    'perpetualRefundsTotalMinor', 'unsyncedTotalMinor', 'openingFloat.countedMinor', 'openingFloat.expectedMinor', 'openingFloat.varianceMinor', 'heldPayments.*.amountMinor'],
+    'perpetualRefundsTotalMinor', 'unsyncedTotalMinor', 'openingFloat.countedMinor', 'openingFloat.expectedMinor', 'openingFloat.varianceMinor', 'heldPayments.*.amountMinor',
+    'latePayments.*.amountMinor', 'latePayments.*.taxRates.*.netMinor', 'latePayments.*.taxRates.*.taxMinor'],
 };
 const counters = ['counters.perpetualSalesTotalMinor', 'counters.perpetualRefundsTotalMinor'];
 const registerPaths = ['session.expected.*', 'session.openingFloatMinor', ...counters, 'closure.expected.*', 'closure.variance.*'];

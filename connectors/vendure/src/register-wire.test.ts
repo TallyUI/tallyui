@@ -139,3 +139,13 @@ it.each([['E6', 2, seven], ['E7', 3, { register: 7 }]] as const)('%s passes refu
   await wire.send(input);
   expect(send.mock.calls[0][0]).toBe(input);
 });
+
+it('C13 scales signed late amounts and taxes but keeps sale counts, rates and version 8', async () => {
+  const { wire, send } = setup('EUR', 3, results(), () => ({ ...active, register: 8 }));
+  const closure = (unit: number) => envelope('closure.submit', { latePayments: [1, -1].map(sign => ({
+    clientOrderId: 'o' + sign, clientPaymentId: 'p' + sign, sessionId: 's', state: 'captured', amountMinor: sign * 12 * unit,
+    saleCount: -sign, taxRates: [{ ratePpm: 200000, code: 'VAT', netMinor: -sign * 10 * unit, taxMinor: -sign * 2 * unit }],
+  })) }, 8);
+  await wire.send([closure(1)]);
+  expect(send.mock.calls[0][0]).toStrictEqual([closure(10)]);
+});

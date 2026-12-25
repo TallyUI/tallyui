@@ -549,6 +549,24 @@ describe('adoptRegisterResults', () => {
     });
 
     const held = [{ clientPaymentId: 'one', method: 'cash', amountMinor: 10 }];
+    it.each([8, 7])('C11 renumbering requeues the outcome lists only at v8 (v%i)', async version => {
+      const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      await reconcile();
+      const row = await submit(id);
+      const leftOut = { orderIds: ['o'], paymentIds: ['p'] };
+      const latePayments = [{ clientOrderId: 'a', clientPaymentId: 'b', sessionId: 's', state: 'failed', amountMinor: -10 }];
+      await row.incrementalPatch({ version, payload: { ...row.toJSON().payload, leftOut, latePayments } });
+      await refuse(id, counters(41, 500000, 2000));
+      await renumber();
+      const after = (await submit(id)).toJSON();
+      expect(after).toMatchObject({ version, syncStatus: 'pending', payload: { number: 42 } });
+      if (version === 8) expect(after.payload).toMatchObject({ leftOut, latePayments });
+      else {
+        expect(after.payload).not.toHaveProperty('leftOut');
+        expect(after.payload).not.toHaveProperty('latePayments');
+      }
+    });
+
     it.each([['C1', 7, held], ['C1', 7, []], ['C2', 5, held]] as const)('%s renumber v%i with %j', async (_, version, heldPayments) => {
       const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
       await reconcile();
@@ -1298,6 +1316,18 @@ describe('ADR-082 unit 4: live at the store, approval status and reapproval', ()
     }
 
     const held = [{ clientPaymentId: 'one', method: 'cash', amountMinor: 10 }];
+    it.each([8, 7])('C12 reapproves a v8 closure at contract %i', async registerContract => {
+      const lists = { leftOut: { orderIds: ['o'], paymentIds: ['p'] }, latePayments: [
+        { clientOrderId: 'a', clientPaymentId: 'b', sessionId: 's', state: 'captured', amountMinor: 10 },
+      ] };
+      await seed({ version: 8, payload: { ...payload, heldPayments: held, ...lists } });
+      await reapprove({ registerContract });
+      const after = await current();
+      expect(after.version).toBe(registerContract);
+      expect(after.payload).toStrictEqual({ ...payload, heldPayments: held, ...(registerContract === 8 ? lists : {}),
+        approval: 'new-proof', approvedBy: '9' });
+    });
+
     it.each([
       ['C3', 7, 7, 7, held], ['C3', 7, 7, 7, []], ['C4', 7, 6, 5, held], ['C4', 7, 5, 5, held],
       ['C5', 7, 4, 4, held], ['C5', 7, 3, 3, held], ['C6', 5, 7, 5, held],

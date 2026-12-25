@@ -789,3 +789,100 @@ it.each([['JPY', '1234', '1000'], ['KWD', '1.234', '1.000']])('P3 uses the %s ex
   const { closure } = buildClosureDocument(withNoted, createClosureContext({ currency, store: {} }));
   expect(closure.noted_late_refunds?.[0]).toMatchObject({ amount, cash, by_method: { cash } });
 });
+
+const cardContext = createClosureContext({ currency: 'USD', store: {}, locale: 'en-US', timezone: 'UTC' });
+const confirmed = { order_id: 'o', payment_id: 'p', state: 'captured', session_id: 's', method: 'card',
+  closure_number: 12, closed_at: '2026-12-21T12:00:00Z', amount_minor: 800, sale_count: 1 };
+const failed = { ...confirmed, order_id: 'f', payment_id: 'q', state: 'failed', amount_minor: -500, sale_count: -1 };
+const lateCards = { lines: [confirmed, failed], in_minor: 800, out_minor: 500, net_minor: 300, sale_count: 0,
+  tax_rates: [{ rate_ppm: 200000, code: 'VAT', net_minor: 667, tax_minor: 133 }, { rate_ppm: 0, net_minor: -500, tax_minor: 0 }] };
+const withCards = (late_card_payments: unknown) =>
+  buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, late_card_payments } }, cardContext).closure;
+
+it('D1 the Z lists both changes by name and sign with separate stored totals and tax', () => {
+  const z = withCards(lateCards);
+  expect(z.has_late_card_payments).toBe(true);
+  expect(z.late_card_payments).toMatchObject({
+    name: 'Card payments decided after their session closed',
+    note: "These payments belong to earlier sessions. They are not in this report's sales, takings or tax.",
+    lines: [
+      { order_id: 'o', payment_id: 'p', name: 'Confirmed', state: 'captured', closure_number: 12, closed_at: { date: 'Dec 21, 2026' },
+        amount: '8.00', amount_display: '$8.00', sale_count: 1 },
+      { order_id: 'f', payment_id: 'q', name: 'Not taken', state: 'failed', closure_number: 12, closed_at: { date: 'Dec 21, 2026' },
+        amount: '-5.00', amount_display: '-$5.00', sale_count: -1 },
+    ], unknown: [], in: '8.00', in_display: '$8.00', out: '5.00', out_display: '$5.00', net: '3.00', net_display: '$3.00', sale_count: 0,
+    tax_rates: [
+      { rate: '20', code: 'VAT', net: '6.67', net_display: '$6.67', tax: '1.33', tax_display: '$1.33' },
+      { rate: '0', net: '-5.00', net_display: '-$5.00', tax: '0.00', tax_display: '$0.00' },
+    ],
+  });
+  expect(z.breakdowns.late_card_payments).toStrictEqual(lateCards);
+});
+
+it('D2 distinguishes an open hold from released and unspecified holds', () => {
+  const lines = [{ ...failed, hold_released: false }, { ...failed, hold_released: true }, failed];
+  expect(withCards({ lines }).late_card_payments?.lines.map(line => line.name))
+    .toEqual(['Not taken, hold still open', 'Not taken', 'Not taken']);
+});
+
+it('D3 an unknown payment alone has its own note and unsigned amount outside the totals', () => {
+  const z = withCards({ lines: [], unknown: [{ ...failed, amount_minor: 500 }], in_minor: 0, out_minor: 0, net_minor: 0, sale_count: 0 });
+  expect(z.has_late_card_payments).toBe(true);
+  expect(z.late_card_payments).toMatchObject({
+    lines: [], in: '0.00', out: '0.00', net: '0.00', sale_count: 0,
+    unknown: [{ name: 'Not taken', state: 'failed', amount: '5.00', amount_display: '$5.00',
+      note: "Session #12 was closed by an earlier version, so this till can't tell whether its report counted this payment." }],
+  });
+  expect(z.late_card_payments?.unknown[0]).not.toHaveProperty('sale_count');
+});
+
+it.each([{}, { late_card_payments: null }, { late_card_payments: [] }, { late_card_payments: { lines: [] } }])('D4 no late cards for %j', breakdowns => {
+  const z = buildClosureDocument({ ...row, breakdowns }, cardContext).closure;
+  expect(z).not.toHaveProperty('has_late_card_payments');
+  expect(z).not.toHaveProperty('late_card_payments');
+});
+
+it('D5 omits a bad line and an invalid total without losing a valid line or recomputing totals', () => {
+  const z = withCards({ ...lateCards, lines: [{ ...confirmed, amount_minor: '5' }, failed], in_minor: '5' });
+  expect(z.late_card_payments?.lines).toMatchObject([{ payment_id: 'q', amount: '-5.00' }]);
+  expect(z.late_card_payments).not.toHaveProperty('in');
+  expect(z.late_card_payments).not.toHaveProperty('in_display');
+  expect(z.late_card_payments?.net).toBe('3.00');
+  expect(JSON.stringify(z)).not.toContain('NaN');
+});
+
+it('D6 prints zero when only the sale count changes', () => {
+  expect(withCards({ lines: [{ ...confirmed, amount_minor: 0 }] }).late_card_payments?.lines)
+    .toMatchObject([{ amount: '0.00', amount_display: '$0.00', sale_count: 1 }]);
+});
+
+const carried = { count: 2, amount_minor: 1200, carried: [confirmed, { order_id: 'a', payment_id: 'b', session_id: 'old', amount_minor: 400 }] };
+
+it('D7 the X report never adds late or carried card fields', () => {
+  const session: RegisterSession = { id: 's', register_id: 'r', status: 'open', opened_at_gmt: row.opened_at, counted_float_minor: 10000 };
+  const { closure } = buildXReportDocument(session, { ...cardContext, breakdowns: { late_card_payments: lateCards, cards_to_check: carried } });
+  expect(closure).not.toHaveProperty('has_late_card_payments');
+  expect(closure).not.toHaveProperty('late_card_payments');
+  expect(closure.cards_to_check).not.toHaveProperty('carried');
+});
+
+it('D8 late card figures leave this session’s amounts, payment methods and tax rates alone', () => {
+  const plain = buildClosureDocument(row, cardContext).closure;
+  const z = withCards(lateCards);
+  expect(z.expected).toEqual(plain.expected);
+  expect(z.counted).toEqual(plain.counted);
+  expect(z.variance).toEqual(plain.variance);
+  expect(z.period_sales_total).toEqual(plain.period_sales_total);
+  expect(z.breakdowns.payment_methods).toEqual(plain.breakdowns.payment_methods);
+  expect(z.breakdowns.tax_rates).toEqual(plain.breakdowns.tax_rates);
+});
+
+it('D9 adds carried origins only when present and retains the original summary', () => {
+  const summary = (cards_to_check: unknown) => buildClosureDocument({ ...row, breakdowns: { cards_to_check } }, cardContext).closure.cards_to_check;
+  const original = { name: 'Card payments to check', count: 2, amount: '12.00', amount_display: '$12.00' };
+  expect(summary({ count: 2, amount_minor: 1200 })).toStrictEqual(original);
+  expect(summary(carried)).toMatchObject({ ...original, carried: [
+    { order_id: 'o', payment_id: 'p', closure_number: 12, closed_at: { date: 'Dec 21, 2026' }, amount: '8.00', amount_display: '$8.00' },
+    { order_id: 'a', payment_id: 'b', closure_number: null, closed_at: { date: '' }, amount: '4.00', amount_display: '$4.00' },
+  ] });
+});

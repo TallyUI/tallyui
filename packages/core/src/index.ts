@@ -95,7 +95,7 @@ export type {
   RegisterSessionTransitionPayload,
   RegisterMovementRecordPayload, RegisterMovementVoidPayload, RegisterClosureSubmitPayload,
 } from './types';
-export type { OrderAddress, OrderCreateCouponLine, RegisterHeldPayment } from './types/commands';
+export type { OrderAddress, OrderCreateCouponLine, RegisterHeldPayment, RegisterLatePayment } from './types/commands';
 
 export {
   COMMANDS_PATH, PROTOCOL_HEADER, PROTOCOL_VERSION, MAX_COMMANDS_PER_BATCH, ORDER_NOTE_MAX, NEEDS_ADMIN_MESSAGE_MAX,
@@ -110,6 +110,7 @@ export { currencySymbol, formatMoney, type MoneyFormat, minorUnitDigits, moneyFr
 export { minorToMajor } from './server/money';
 export { findVariantByCode } from './variants';
 export { knownWarnings } from './known-warnings';
+export { PAYMENT_OUTCOMES_MAX, parsePaymentOutcomes, type PaymentOutcome, type PaymentOutcomeQuery } from './payment-outcomes';
 export { compareIds } from './utils/compare-ids';
 export { fnv1a32 } from './fnv1a32';
 export { STOCK_LEVELS_LAST_PASS, withStockOverlay, getProductStock } from './stock-overlay';

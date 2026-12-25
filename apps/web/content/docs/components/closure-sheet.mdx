@@ -26,6 +26,10 @@ For each non-cash tender, the Sales and Refunds rows sit above Expected and use 
 
 A refund the store answered while no session was open, and that was paid out before this session or had no cash, gets a line of its own with its amount and the closure it belongs to. A note below says it is in no figure of this report. While blind, only the note shows.
 
+A card payment the store decided after its session closed gets a line under "Card payments decided after their session closed", with the session it belongs to and what changes: money that was left out and is now confirmed, or, with a minus, money that was counted and was not taken. When the sale itself starts or stops counting, a sentence on the line says so; the amount is then 0 if no money of this register changes. The totals below the lines are for this list only, and a note says these payments are in none of this report's figures. A payment that was not taken but still has an open hold on the customer's card reads "Not taken, hold still open". When the earlier session was closed by an older version, the payment is outside the totals, with a sentence that says why. While blind, only the heading and the note show.
+
+Under "Card payments to check", a payment that came from an earlier session names that session.
+
 A count note given at close shows as a muted `Note · …` line, blind or not.
 
 ## Props

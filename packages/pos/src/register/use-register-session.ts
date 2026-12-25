@@ -28,6 +28,7 @@ import { replacedOrderIds } from '../pos-order/reopened';
 import { drawerCountedPayments, saleFigures, zCountedPayments } from '../pos-order/till-payments';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
+import { carryUncheckedCards } from './carry-to-check';
 import { isCashReturnId } from './cash-return-id';
 import { closingByRegister, holdClose, notifyClosing, subscribeClosing, waitForHolds } from './closing';
 import { closureFigures } from './closure-figures';
@@ -768,6 +769,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           await bookPageSales(orders, sessions, registerId, row.id, options.currency).catch((error: unknown) => {
             registerFactsLogger.error('Register page sale read failed', { context: { registerId, error: safeErrorString(error) } });
           });
+          await carryUncheckedCards({ orders, closures, registerId, sessionId: row.id }).catch((error: unknown) => {
+            registerFactsLogger.error('Register card carry failed', { context: { registerId, error: safeErrorString(error) } });
+          });
           recordRegisterFact({
             kind: 'session-opened', actor, sessionId: row.id, registerId: row.register_id,
             amount: row.counted_float_minor, variance: row.opening_variance_minor,
@@ -872,12 +876,16 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         const { cash = 0, ...otherTenders } = closed.counted ?? input.counted;
         // Read past the query cache: the Z's figures are derived from these rows.
         const refundRows = refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: closed.id }, { appliedSessionId: closed.id }, { 'lateAnswer.sessionId': closed.id }] } }) : undefined;
+        await carryUncheckedCards({ orders, closures, registerId, sessionId: closed.id }).catch((error: unknown) => {
+          registerFactsLogger.error('Register card carry failed', { context: { registerId, error: safeErrorString(error) } });
+        });
         const closure = await store.writeClosure({
           currency: options.currency,
           closures, register, storeKey, session: closed,
           counted: cash, otherTenders, timezone, softwareVersion: options.softwareVersion,
           movements: await readFresh(movements, { selector: { session_id: closed.id } }),
           orders: await readFresh(orders, { selector: { $or: [{ sessionId: closed.id }, { toCheckSessionId: closed.id }] } }),
+          decidedOrders: await readFresh(orders, { selector: { captureChangedAt: { $gt: '' } }, index: 'captureChangedAt' }),
           drafts: await parkedFresh(), ...liveTaken(),
           refunds: refundRows,
           refundedOrders: refundRows?.length ? await readFresh(orders, { selector: refundedOrderSelector(refundRows) }) : [],

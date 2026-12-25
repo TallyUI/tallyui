@@ -9,6 +9,11 @@
  */
 import type { Closure } from './schemas';
 
+type LateCardRow = {
+  orderId: string; paymentId: string; state: 'captured' | 'failed'; holdOpen: boolean;
+  closureNumber: number; closedAt?: string; amountMinor: number;
+};
+
 export type ClosureFigures = {
   openingFloat: { expectedMinor?: number; countedMinor?: number; drawerCountMinor?: number; heldMinor?: number; varianceMinor?: number };
   paymentMethods: { id: string; name?: string; salesMinor: number; refundsMinor: number }[];
@@ -19,7 +24,14 @@ export type ClosureFigures = {
   discountMinor?: number;
   discountCount?: number;
   refundCount?: number;
-  cardsToCheck?: { count: number; amountMinor: number };
+  cardsToCheck?: { count: number; amountMinor: number; carried: {
+    orderId: string; paymentId: string; sessionId: string; closureNumber?: number; closedAt?: string; amountMinor: number;
+  }[] };
+  lateCardPayments?: {
+    lines: (LateCardRow & { saleCount?: number })[]; unknown: LateCardRow[];
+    inMinor?: number; outMinor?: number; netMinor?: number; saleCount?: number;
+    taxRates: { ratePpm: number; code?: string; netMinor: number; taxMinor: number }[];
+  };
   terminalRefundsOwed?: { count: number; amountMinor: number };
   heldCashNotInSales?: { amountMinor: number; orderIds: string[] };
   heldOutSales: { saleId: string; storeOrderId?: string; amountMinor: number; cashMinor: number; currency?: string;
@@ -57,6 +69,27 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
   const cards = record(b.cards_to_check);
   const count = integer(cards?.count);
   const amountMinor = integer(cards?.amount_minor);
+  const carried = list(cards?.carried).flatMap(value => {
+    const row = record(value);
+    const [orderId, paymentId, sessionId] = [text(row?.order_id), text(row?.payment_id), text(row?.session_id)];
+    const amountMinor = integer(row?.amount_minor);
+    if (!row || orderId === undefined || paymentId === undefined || sessionId === undefined || amountMinor === undefined) return [];
+    return [{ orderId, paymentId, sessionId, amountMinor, ...known({ closureNumber: integer(row.closure_number), closedAt: text(row.closed_at) }) }];
+  });
+  const late = record(b.late_card_payments);
+  const cardRows = (rows: unknown, line: boolean) => list(rows).flatMap(value => {
+    const row = record(value);
+    const [orderId, paymentId] = [text(row?.order_id), text(row?.payment_id)];
+    const [closureNumber, amountMinor] = [integer(row?.closure_number), integer(row?.amount_minor)];
+    const state = row?.state;
+    if (!row || !orderId || !paymentId || (state !== 'captured' && state !== 'failed')
+      || closureNumber === undefined || amountMinor === undefined) return [];
+    const card: LateCardRow = { orderId, paymentId, state, closureNumber, amountMinor,
+      holdOpen: state === 'failed' && row.hold_released === false, ...known({ closedAt: text(row.closed_at) }) };
+    return [{ ...card, ...(line && (row.sale_count === 1 || row.sale_count === -1) && { saleCount: row.sale_count }) }];
+  });
+  const lines = cardRows(late?.lines, true);
+  const unknown = cardRows(late?.unknown, false);
   const owed = record(b.terminal_refunds_owed);
   const [owedCount, owedMinor] = [integer(owed?.count), integer(owed?.amount_minor)];
   const held = record(b.held_cash_not_in_sales);
@@ -121,7 +154,17 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
         reason: text(entry.reason), currency: text(entry.currency),
       }) }];
     }),
-    ...(count !== undefined && count > 0 && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor } } : {}),
+    ...(count !== undefined && count > 0 && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor, carried } } : {}),
+    ...(late && (lines.length || unknown.length) ? { lateCardPayments: {
+      lines, unknown, ...known({ inMinor: integer(late.in_minor), outMinor: integer(late.out_minor),
+        netMinor: integer(late.net_minor), saleCount: integer(late.sale_count) }),
+      taxRates: list(late.tax_rates).flatMap(value => {
+        const rate = record(value);
+        const [ratePpm, netMinor, taxMinor] = [integer(rate?.rate_ppm), integer(rate?.net_minor), integer(rate?.tax_minor)];
+        if (ratePpm === undefined || netMinor === undefined || taxMinor === undefined) return [];
+        return [{ ratePpm, netMinor, taxMinor, ...known({ code: text(rate?.code) }) }];
+      }),
+    } } : {}),
     ...(owedCount !== undefined && owedCount > 0 && owedMinor !== undefined ? { terminalRefundsOwed: { count: owedCount, amountMinor: owedMinor } } : {}),
     ...(heldMinor !== undefined && heldMinor > 0 ? { heldCashNotInSales: {
       amountMinor: heldMinor, orderIds: list(held?.order_ids).filter((id) => typeof id === 'string'),

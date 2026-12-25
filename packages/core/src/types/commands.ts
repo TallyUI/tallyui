@@ -329,6 +329,12 @@ export interface RegisterMovementVoidPayload {
   movementId: string; sessionId: string; voids: string; createdAt: string; createdBy?: string;
 }
 export type RegisterHeldPayment = { clientPaymentId: string; method: string; amountMinor: number };
+export type RegisterLatePayment = {
+  clientOrderId: string; clientPaymentId: string; sessionId: string;
+  state: 'captured' | 'failed'; amountMinor: number;
+  saleCount?: 1 | -1;
+  taxRates?: { ratePpm: number; code?: string; netMinor: number; taxMinor: number }[];
+};
 export interface RegisterClosureSubmitPayload {
   closureId: string; sessionId: string; registerId: string; number: number; businessDay?: string;
   openedAt: string; closedAt: string; closedBy?: string; approvedBy?: string;
@@ -345,6 +351,10 @@ export interface RegisterClosureSubmitPayload {
   refundIds?: string[];
   /** Register version 7 only. Payments this closure's tillExpected counts that are on no order the store holds. Absent means the till does not say. An empty array means none. */
   heldPayments?: RegisterHeldPayment[];
+  /** Register version 8 only. Sales and payments this closure left out. Absent means the till does not say. */
+  leftOut?: { orderIds: string[]; paymentIds: string[] };
+  /** Register version 8 only. Card payments from earlier sessions listed by this closure. Absent means the till does not say. */
+  latePayments?: RegisterLatePayment[];
   orderIds: string[]; movementIds: string[];
 }
 

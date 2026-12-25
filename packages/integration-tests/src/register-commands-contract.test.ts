@@ -68,3 +68,15 @@ it.each([['B4', ['r2', 'r1']], ['B6', []]] as const)('%s the core check accepts 
   expect(command.payload.refundIds).toStrictEqual(refundIds)
   expect(registerPayloadErrors(command.type, command.payload, command.version)).toEqual([])
 })
+
+it('C14 core accepts the omitted ids and late payments the till sends at register contract 8', () => {
+  const command = closureCommand({ ...closureRow, breakdowns: { ...closureRow.breakdowns,
+    left_out: { order_ids: ['o'], payment_ids: ['p'] },
+    late_card_payments: { lines: [{ order_id: 'a', payment_id: 'b', session_id: 's', state: 'captured', amount_minor: 120,
+      sale_count: 1, tax_rates: [{ rate_ppm: 200000, net_minor: 100, tax_minor: 20 }] }] },
+  } }, { registerContract: 8 })
+  expect(command.version).toBe(8)
+  expect(command.payload.leftOut).toEqual({ orderIds: ['o'], paymentIds: ['p'] })
+  expect(command.payload.latePayments).toHaveLength(1)
+  expect(registerPayloadErrors(command.type, command.payload, command.version)).toEqual([])
+})

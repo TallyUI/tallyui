@@ -399,9 +399,20 @@ For a closed session, read the figures from its Z report (the closure), not from
 - The drawer and the Z also hold payments already taken on sales that are still open or parked. They are on no stored order yet.
 - A sale that was saved after its session closed has a `lateSessionId` and no `sessionId`, and is not in that session's number of sales. The Z holds the payments taken on it before the close and not the ones taken after. `saleFigures` can't tell them apart.
 - A refused sale that was finished again after its session closed is another case: the Z counted the first order, and the new one has no `sessionId`.
-- A closed Z does not change. When a card fails after the close, `saleFigures` gives the new answer and the Z keeps the old one.
+- A closed Z does not change. When a card fails after the close, `saleFigures` gives the new answer and the Z keeps the old one. The next Z of the register lists the difference (see [Card payments the store decides later](#card-payments-the-store-decides-later)).
 
 `reportOrderFromPosOrder` and `salesFigures` keep counting every order you give them, so for a "Sales" figure that matches the drawer pass only the orders that count, and read the takings from `taken`.
+
+### Card payments the store decides later
+
+A store can accept an order while a card payment on it is not confirmed, or failed with its hold still on the customer's card. Pass `paymentOutcomes` to `useOrderOutbox` and the till asks the store what became of it. The option takes the store key and returns the connector's `paymentOutcomes`, bound to the signed-in store, or `undefined` while the store does not advertise it. With no option, or `undefined`, the till never asks.
+
+The till asks when the outbox opens, and every 15 minutes about sales from the last 7 days. It can't tell when the connection returns, so call `askPaymentOutcomes()` from the outbox when it does. Asking stops once every payment is confirmed or not taken with the hold released. The till only reads: it never captures a payment or releases a hold.
+
+- An answer that arrives while the sale's session is open changes that session's figures.
+- An answer that arrives after the close is on the next Z of the same register, in a list with its own totals. It changes neither the closed Z nor the new session's own sales, takings and tax.
+
+`ClosureSheet` and `OrdersList` show the answers. A printed Z gets them only when your template prints `late_card_payments` (`name`, `note`, `lines`, `unknown`, `in`, `out`, `net`, `sale_count` and `tax_rates`; test it with `has_late_card_payments`) and the `carried` rows of `cards_to_check`. Each row of `unknown` has its own `note`: print it, because its amount is in no total.
 
 ### Store refunds in a range
 

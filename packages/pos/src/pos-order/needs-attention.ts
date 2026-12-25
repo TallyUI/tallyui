@@ -1,5 +1,6 @@
 import { knownWarnings } from '@tallyui/core';
 import { adminRejected } from './admin-rejected';
+import { captureStates } from './capture-state';
 import { netDiscountMinor } from './command';
 import { replacedOrderIds } from './reopened';
 import { storeOrderLeft } from './store-order-left';
@@ -50,6 +51,8 @@ export function needsAttention(orders: PosOrder[], options: { stuckCommandIds?: 
       || (order.localWarnings?.length ?? 0) > 0
       || (order.syncStatus === 'applied' && knownWarnings(order.warnings, order.sentVersion).some((warning) => warning.code !== 'register_session_unknown'
         && warning.code !== 'cashier_check_refused'
+        && !((warning.code === 'payment_capture_failed' || warning.code === 'payment_capture_uncertain')
+          && captureStates(order).get(warning.clientPaymentId)?.state === 'captured')
         && !(warning.code === 'total_mismatch' && warning.bridgeMinor !== undefined && Math.abs(warning.bridgeMinor) <= roundingBridgeTolerance(order, options.discountsAreTaxedRows === true))))
       || order.lateSessionId !== undefined
       || (order.syncStatus === 'pending' && options.stuckCommandIds?.includes(order.commandId) === true);

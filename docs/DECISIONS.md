@@ -5345,6 +5345,7 @@ interface OrderCreatePayload {
       back does not count. Nor does an applied sale with a till payment that failed to capture or is not confirmed; its other payments still count as taken,
       so a sale can be out of the count and the tax while its cash is in the takings. An app leaves out `replacedOrderIds(orders)`
       first.
+      A later answer from the store changes both (ADR-080 amendment 10).
     - **Retry.** Needs attention offers no Retry for a code `requeue` does not resend (`isRequeueable`, exported from
       `@tallyui/pos`).
     - **`reopenRefusedOrder(orderId, deps)`.** It refuses with `ReopenRefusedOrderError`, whose `reason` is one of:
@@ -6222,6 +6223,51 @@ interface OrderCreatePayload {
     - A refund "already paid" is named in no closure's `refundIds`, so the store takes it off no closed `expected`.
     - The X report does not print these lines. They are on the Z.
     - The schema step is one-way: after an app rollback the older app does not see refund records stored at version 3.
+
+- **Amendment 10 (front desk ruling, 2026-12-25): a card payment decided after its session closed (TallyUI#1810).**
+  - **Why.** A store can accept a sale while a card capture failed or is not confirmed. The Z leaves such a payment out of the takings
+    and its sale out of the sales count and tax. The till never learned what happened next, so the money could arrive and be on no Z.
+  - **Learning it.** The till asks the store about each open payment: one that is uncertain, or failed with its hold not released. It
+    asks when the outbox opens, when the app says the till is back online, and every 15 minutes for 7 days after the sale. An answer
+    is a new line on the order (`paymentOutcomes`), and the last line is the payment's state. "Captured", and "failed" with the hold
+    released, are final and end the asking. A read gets 60 seconds; one that fails or runs out is asked again the next time, and
+    does not stop the reads after it. The read is the only call: this code never captures a payment or releases a hold. The
+    contract is `docs/contract/payment-outcomes-v1.md`.
+  - **Same session.** An answer that lands before the close is in that session's own figures, as `saleFigures` gives them.
+  - **After the close.** The next Z of the same register lists the payment under "Card payments decided after their session closed"
+    (`breakdowns.late_card_payments`), and never in its own sales, takings, tax or expected. A closed Z does not change.
+  - **What a line holds.** The difference between what is true now and what the Zs of this till already say, so nothing is listed
+    twice. The amount is plus for a payment that was left out and is confirmed, minus for one that was counted and failed. One line of
+    the sale also carries plus or minus one sale and its tax per rate, once no card on the sale is uncertain. A sale whose cash was
+    counted at the close adds only its card. A payment whose state changes again gets a new line for the change on a later Z.
+    The sale's part belongs to the register the sale was finished on. When none of its decided cards has a closed session there (the
+    session was taken over or abandoned, or another register took the card), the part gets a line of amount 0 that names the session
+    the sale was finished in.
+  - **Totals.** The list has its own: added, taken off, net, sales, and tax per rate. For the payments and sales of a period, the Zs'
+    own figures plus these lists add up with nothing twice and nothing missing, apart from the limits below.
+  - **What a close records.** `breakdowns.left_out` names the sales and payments this Z left out. A closure from before this
+    version has none, so the till can't tell whether that Z counted the payment. Such a payment is listed once, without a sign and
+    outside the totals, with a sentence that says so.
+  - **Not confirmed, and first heard of after the close.** The Z counted it, because the till knew of no doubt. The next session, or the
+    one that is open, names it among its "Card payments to check", with the session it came from.
+  - **On the wire.** Register contract 8 sends `leftOut` and `latePayments`. A closure queued below 8 never gets them.
+  - **Stored.** Orders, schema version 35: `paymentOutcomes` and `captureChangedAt`.
+  - **Limits.**
+    - No store answers the read yet, and the app has to pass `paymentOutcomes` to `useOrderOutbox`. Without either, the till works as
+      before.
+    - Only the till that took the payment, and only on the same register, can list it. If that register never closes again on that
+      till, the payment is on no Z.
+    - After 7 days the till asks only when the outbox opens and when it comes back online.
+    - A failed capture the till had already heard of before this version, and whose state does not change again, is not listed: it
+      stays in its Z's figures if that Z counted it, as before this version. It still shows in Needs attention.
+    - The money of a card whose session has no closure on this till is on no Z of this till, before and after this version.
+    - The list names no items and no discounts. A report by day has the sale on its own day, while the list is on the later Z.
+    - A sale a cashier marked as handled in Needs attention stays handled when an answer arrives later.
+    - Refunds are not touched by this amendment.
+    - The X report does not print the list. It is on the Z.
+    - A store may ignore a left-out id that it can't match to a card payment its own reader took. It then counts the payment, and the
+      difference shows as variance.
+    - The schema step is one-way: after an app rollback the older app does not see orders stored at version 35.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 

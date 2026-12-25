@@ -13,12 +13,12 @@
  */
 import type { RxCollection, RxError } from 'rxdb';
 import { minorUnitDigits } from '@tallyui/core';
-import { DEFAULT_TAX_ROUNDING, taxLinesByRate } from '../tax/exact';
-import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
+import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
+import { captureStates } from '../pos-order/capture-state';
 import type { PosOrder } from '../pos-order/types';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { countedTillPayments, drawerCountedPayments, saleFigures, salePayments } from '../pos-order/till-payments';
+import { countedTillPayments, drawerCountedPayments, excludedSale, paymentsToCheck, saleFigures, salePayments, tillPayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
@@ -26,7 +26,8 @@ import type { CashRounding, Payment } from '../order/types';
 import { cashReturnId, isCashReturnId } from './cash-return-id';
 import type { RegisterCommandCollection } from './register-commands';
 import { countEachSaleOnce, deriveExpected, heldPaymentsOf, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
-import { closureRefunds, escapeKey, lateRefundRow, paymentMethodTotals } from './closure-payment-methods';
+import { closureRefunds, lateRefundRow, paymentMethodTotals } from './closure-payment-methods';
+import { addSaleTax, lateCardPayments, taxRateKey } from './late-card-payments';
 import { recordRegisterFact } from './facts';
 import { splitPageRefunds } from './page-refunds';
 import { refundOwnPaymentMinor, tillShareOfRefundTax } from './refund-till-share';
@@ -165,7 +166,7 @@ export async function readSession(sessions: RegisterSessionCollection, id: strin
 }
 
 /** The closure as stored, by primary key, not a cached `findOne(id)` (as `readSession`); `undefined` without `closures`. */
-async function readClosure(closures: ClosureCollection | undefined, id: string) {
+export async function readClosure(closures: ClosureCollection | undefined, id: string) {
   const [stored] = (await closures?.storageInstance.findDocumentsById([id], false)) ?? [];
   return stored;
 }
@@ -608,6 +609,7 @@ export async function writeClosure({
   otherTenders,
   movements,
   orders,
+  decidedOrders,
   drafts,
   currency,
   liveSaleId,
@@ -633,6 +635,8 @@ export async function writeClosure({
   movements: readonly CashMovement[];
   /** Any `pos_orders`; those whose `sessionId` is this session's are counted; those whose `toCheckSessionId` is this session's count in its cards to check only. */
   orders: readonly PosOrder[];
+  /** Orders of any session whose card payments got an answer after the sale (`captureChangedAt`): the late card payments of earlier Zs are found in these. */
+  decidedOrders?: readonly PosOrder[];
   /**
    * `order_drafts` documents: a parked sale's legs taken in this session count here (S3); the document's `customerName`, `total` and `parkedAt` name a discarded one on the Z. Optional here only because
    * `useRegisterSession`, the real caller, always passes it and `liveLegs`; any other caller must pass both, or cash taken
@@ -681,6 +685,17 @@ export async function writeClosure({
   const bound = orders.filter((order) => order.sessionId === session.id && !replaced.has(order.id));
   const toCheck = toCheckLedgerRows(orders.filter((order) => !replaced.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id)))
     .filter((row) => row.session_id === session.id);
+  const carried = [];
+  for (const order of orders) {
+    if (order.toCheckSessionId !== session.id || replaced.has(order.id)) continue;
+    for (const payment of paymentsToCheck(order)) {
+      const own = payment.sessionId ?? order.sessionId;
+      if (!own || own === session.id) continue;
+      const origin = await readClosure(closures, own);
+      carried.push({ order_id: order.id, payment_id: payment.id, session_id: own,
+        ...(origin ? { closure_number: origin.number, closed_at: origin.closed_at } : {}), amount_minor: payment.amountMinor });
+    }
+  }
   const owed = terminalRefundsOwedRows(orders.filter((order) => !replaced.has(order.id) && order.sessionId === session.id))
     .concat(refundOwedRows(standing))
     .filter((row) => row.session_id === session.id);
@@ -742,27 +757,33 @@ export async function writeClosure({
   // rate ids that share a code and a rate, split on the receipt, are one row here. Each line is in the mode
   // its receipt rounded it in (`taxedLinesFor`). Each order is split by the
   // tax rounding it recorded (#287); absent is the default, today's split.
-  // RxDB reads stored fields by dot path, so the key carries no '[', ']', '\\' or '.'; never integer-like, so row order is insertion order.
-  // One pass escapes '%' with the rest, so the key stays injective; it never throws (a lone surrogate is kept as is).
-  const taxRateKey = (code: string | undefined, ratePpm: number) => `${ratePpm}:${escapeKey(code ?? '')}`;
   const taxRates = new Map<string, { ratePpm: number; code?: string; net_minor: number; tax_minor: number }>();
   const roundings = new Set<string>();
-  const transactions = bound.filter((order) => saleFigures(order).counts);
+  const left_out = { order_ids: [] as string[], payment_ids: [] as string[] };
+  const transactions = bound.filter((order) => {
+    const counts = saleFigures(order).counts;
+    if (!counts && !excludedSale(order)) left_out.order_ids.push(order.id);
+    const states = captureStates(order);
+    for (const payment of tillPayments(order.payments)) {
+      const state = states.get(payment.id)?.state;
+      if ((payment.sessionId ?? order.sessionId) === session.id && (state === 'uncertain' || state === 'failed')) {
+        left_out.payment_ids.push(payment.id);
+      }
+    }
+    return counts;
+  });
+  // The lists are read one after the other, so use one copy per Z to avoid listing a payment as both open and decided.
+  const ordersById = new Map(orders.map(order => [order.id, order]));
+  const late_card_payments = decidedOrders?.length
+    ? lateCardPayments(decidedOrders.map(order => ordersById.get(order.id) ?? order),
+      await readFresh(closures, { selector: {} }), session, currency) : undefined;
   const discounts = transactions.flatMap(({ display }) => display ? [display.discountMinor] : []);
   for (const order of transactions) {
     // Grouped by the rule applied: a `custom` sale used the default figures, so it joins the default's group.
     const recorded = order.taxRounding ?? DEFAULT_TAX_ROUNDING;
     const rounding = recorded.granularity === 'custom' ? DEFAULT_TAX_ROUNDING : recorded;
     roundings.add(rounding.granularity === 'woocommerce' ? `woocommerce ${rounding.roundAtSubtotal}` : `${rounding.granularity} ${rounding.mode}`);
-    const taxedLines = taxedLinesFor(order.lines, storedCharges([...(order.fees ?? []), ...(order.shipping ?? [])]), order.pricesIncludeTax, order.taxRounding);
-    for (const { ratePpm, code, netMinor, amountMinor } of taxLinesByRate(taxedLines, order.taxMinor, undefined, order.taxRounding)) {
-      const existing = taxRates.get(taxRateKey(code, ratePpm));
-      taxRates.set(taxRateKey(code, ratePpm), {
-        ratePpm, code,
-        net_minor: (existing?.net_minor ?? 0) + netMinor,
-        tax_minor: (existing?.tax_minor ?? 0) + amountMinor,
-      });
-    }
+    addSaleTax(taxRates, order);
   }
   let refundTaxMinor = 0, refundTaxUnassignedMinor = 0, refundTaxPartial = false;
   // #1916: an own-only refund is off the Z; a mixed one counts only the till's share of its tax (largest remainders).
@@ -869,6 +890,8 @@ export async function writeClosure({
       ...(session.count_note?.trim() ? { variance_note: session.count_note } : {}),
       payment_methods,
       held_payments: heldPaymentsOf(session.id, countedSale, bound),
+      left_out,
+      ...(late_card_payments ? { late_card_payments } : {}),
       ...(held_out_sales.length ? { held_out_sales } : {}),
       ...(heldNotInSales > 0 ? { held_cash_not_in_sales: { amount_minor: heldNotInSales, order_ids: missingCashIds } } : {}),
       ...(other_currency_parked.length ? { other_currency_parked } : {}),
@@ -895,6 +918,7 @@ export async function writeClosure({
       // #1741 ruling 2, state table row 1: freeze the card legs still to check at close.
       ...(toCheck.length > 0 ? { cards_to_check: {
         count: toCheck.length, amount_minor: toCheck.reduce((sum, row) => sum + row.amountMinor, 0),
+        ...(carried.length ? { carried } : {}),
       } } : {}),
       // Freeze terminal refunds and parts still owed by the store at close, apart from cards to check.
       ...(owed.length > 0 ? { terminal_refunds_owed: { count: owed.length, amount_minor: owed.reduce((sum, row) => sum + row.amountMinor, 0) } } : {}),

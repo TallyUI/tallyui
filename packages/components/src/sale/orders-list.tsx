@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { type PosRefund, payBackDescriptor, refundPartsOf, terminalRefundOwedMinor } from '@tallyui/pos';
+import { type PosRefund, captureStates, payBackDescriptor, refundPartsOf, terminalRefundOwedMinor } from '@tallyui/pos';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type PaymentMethodDescriptor, type SettleOutcome } from '@tallyui/core';
 import { adminRejected, canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
 import { orderReference } from './order-reference';
@@ -158,6 +158,8 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
   if ((kind === 'cancel' || kind === 'reverse') && order.storeSettlement?.code === TILL_SESSION_CLOSED) { settledText = undefined; addedText = t('orders.closed_session_notice'); }
   // A pay gone with money recorded on the store is not settled (`settledOnStore`): it stays a destructive line.
   const settled = !!settlement && settledOnStore(order);
+  const states = captureStates(order);
+  const shown = new Set<string>();
   return <>
     {stuckEntry ? <Text className="text-destructive">
       {/* A parked sale needs a manager; other retries keep the hour as the status line has it (numeric, #245), with no reason code. */}
@@ -209,7 +211,14 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
       {t('orders.downloadable_not_sent', { names: order.lines.filter((line) => extras.downloadableLineIds.includes(line.id)).map((line) => line.name).join(', ') })}
     </Text> : null}
     {children}
-    {knownWarnings(order.warnings, order.sentVersion).filter((warning) => warning.code !== 'register_session_unknown' && warning.code !== 'cashier_check_refused').map((warning, index) => <View key={index} className="border-l-4 border-warning pl-2"><Text className="text-foreground">
+    {knownWarnings(order.warnings, order.sentVersion).filter((warning) => warning.code !== 'register_session_unknown' && warning.code !== 'cashier_check_refused').map((warning, index) => {
+      const id = warning.code === 'payment_capture_failed' || warning.code === 'payment_capture_uncertain' ? warning.clientPaymentId : undefined;
+      const decided = id !== undefined && order.paymentOutcomes?.some(row => row.paymentId === id) ? states.get(id) : undefined;
+      if (id !== undefined && decided) {
+        if (shown.has(id)) return null;
+        shown.add(id);
+      }
+      return <View key={index} className={decided?.state === 'captured' ? 'border-l-4 border-border pl-2' : 'border-l-4 border-warning pl-2'}><Text className="text-foreground">
       {warning.code === 'insufficient_stock'
         ? t('orders.warning_sold_without_stock', { quantity: warning.quantity, name: order.lines.find((line) => line.variantId === warning.variantId)?.name })
         : warning.code === 'tax_rate_mismatch'
@@ -229,6 +238,10 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
         ? (() => {
           const leg = order.payments.find((payment) => payment.id === warning.clientPaymentId);
           const amount = leg ? formatMoney({ amount: leg.amountMinor, currency: order.currency }) : undefined;
+          if (decided?.state === 'captured') return leg ? t('orders.capture_decided_confirmed_amount', { amount }) : t('orders.capture_decided_confirmed');
+          if (decided?.state === 'failed') return decided.holdReleased
+            ? leg ? t('orders.capture_decided_released_amount', { amount }) : t('orders.capture_decided_released')
+            : leg ? t('orders.capture_decided_hold_amount', { amount }) : t('orders.capture_decided_hold');
           if (warning.code === 'payment_capture_uncertain') return leg ? t('orders.capture_uncertain_amount', { amount }) : t('orders.capture_uncertain');
           return warning.holdReleased
             ? leg ? t('orders.capture_failed_released_amount', { amount }) : t('orders.capture_failed_released')
@@ -238,7 +251,8 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
         ? t('orders.warning_rounding_bridge', { store: formatMoney({ amount: warning.serverMinor, currency: order.currency }),
           bridge: (warning.bridgeMinor > 0 ? '+' : '') + formatMoney({ amount: warning.bridgeMinor, currency: order.currency }), pos: formatMoney({ amount: warning.expectedMinor, currency: order.currency }) })
         : t('orders.warning_total_mismatch', { store: formatMoney({ amount: warning.serverMinor, currency: order.currency }), pos: formatMoney({ amount: warning.expectedMinor, currency: order.currency }) })}
-    </Text></View>)}
+      </Text></View>;
+    })}
   </>;
 }
 

@@ -64,13 +64,15 @@ async function renumberRefused(commands: RegisterCommandCollection, closures: Cl
     await (await commands.findOne(submit.key).exec())?.incrementalModify((doc) => {
       if (doc.commandId !== submit.commandId || doc.syncStatus !== submit.syncStatus) return doc;
       const { error: _refusal, ...rest } = doc;
-      // openingFloat is v4 only (desk ruling, 2026-12-04): a row 6.10.0 queued below v4 with it is requeued without it. The same applies to countNote below v5 and both refundIds and heldPayments below v7.
-      const { openingFloat, countNote, refundIds, heldPayments, ...others } = doc.payload;
+      // openingFloat is v4 only (desk ruling, 2026-12-04): a row 6.10.0 queued below v4 with it is requeued without it. The same applies to countNote below v5, refundIds and heldPayments below v7, and leftOut and latePayments below v8.
+      const { openingFloat, countNote, refundIds, heldPayments, leftOut, latePayments, ...others } = doc.payload;
       return { ...rest, commandId: uuidv7(), syncStatus: 'pending', updatedAt: new Date().toISOString(), payload: { ...others,
         ...(doc.version >= 4 && openingFloat !== undefined ? { openingFloat } : {}),
         ...(doc.version >= 5 && countNote !== undefined ? { countNote } : {}),
         ...(doc.version >= 7 && refundIds !== undefined ? { refundIds } : {}),
         ...(doc.version >= 7 && heldPayments !== undefined ? { heldPayments } : {}),
+        ...(doc.version >= 8 && leftOut !== undefined ? { leftOut } : {}),
+        ...(doc.version >= 8 && latePayments !== undefined ? { latePayments } : {}),
         number, perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunds } };
     });
   }
@@ -358,8 +360,8 @@ export class RegisterReapproveError extends Error {
 
 /**
  * ADR-082 d7: requeues a closure the store refused with either approval code, in its ledger place (the same key and
- * `seq`), with a new command id (the store replays a stored refusal for the old one), version 7, 5 or 4 when both the row and contract support it (otherwise 3), the new proof and
- * approver, keeping refundIds and heldPayments only at version 7. The local closure, its Z and the session are not rewritten.
+ * `seq`), with a new command id (the store replays a stored refusal for the old one), version 8, 7, 5 or 4 when both the row and contract support it (otherwise 3), the new proof and
+ * approver, keeping refundIds and heldPayments from version 7 and leftOut and latePayments from version 8. The local closure, its Z and the session are not rewritten.
  */
 export async function reapproveClosure({ commands, closureId, approval, approvedBy, registerContract, now }: {
   commands: RegisterCommandCollection; closureId: string; approval: string; approvedBy: string; registerContract?: number; now?: string;
@@ -375,13 +377,15 @@ export async function reapproveClosure({ commands, closureId, approval, approved
       if (doc.syncStatus !== 'rejected' || !CLOSURE_HOLDING_REJECTIONS.has(doc.error?.code ?? '')) throw new RegisterReapproveError('REGISTER_REAPPROVE_NOT_REFUSED');
       const { error: _refusal, ...rest } = doc;
       const supported = Math.min(registerContract ?? 0, doc.version);
-      const version = supported >= 7 ? 7 : supported >= 5 ? 5 : supported >= 4 ? 4 : 3;
-      const { openingFloat, countNote, refundIds, heldPayments, approval: _old, ...others } = doc.payload;
+      const version = supported >= 8 ? 8 : supported >= 7 ? 7 : supported >= 5 ? 5 : supported >= 4 ? 4 : 3;
+      const { openingFloat, countNote, refundIds, heldPayments, leftOut, latePayments, approval: _old, ...others } = doc.payload;
       return { ...rest, commandId: uuidv7(), version, syncStatus: 'pending',
         payload: { ...others, ...(version >= 4 && openingFloat !== undefined ? { openingFloat } : {}),
           ...(version >= 5 && countNote !== undefined ? { countNote } : {}),
           ...(version >= 7 && refundIds !== undefined ? { refundIds } : {}),
-          ...(version >= 7 && heldPayments !== undefined ? { heldPayments } : {}), approval, approvedBy }, updatedAt: now ?? new Date().toISOString() };
+          ...(version >= 7 && heldPayments !== undefined ? { heldPayments } : {}),
+          ...(version >= 8 && leftOut !== undefined ? { leftOut } : {}),
+          ...(version >= 8 && latePayments !== undefined ? { latePayments } : {}), approval, approvedBy }, updatedAt: now ?? new Date().toISOString() };
     });
   });
   chains.set(commands, run.then(() => undefined, () => undefined));

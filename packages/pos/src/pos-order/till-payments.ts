@@ -1,7 +1,8 @@
 import { type CommandError, knownWarnings } from '@tallyui/core';
 import { adminRejected } from './admin-rejected';
+import { captureStates } from './capture-state';
 import { discardedWithPayBack, sentPayments } from './pay-back';
-import type { PosOrderStoreSettlement } from './types';
+import type { PosOrderPaymentOutcome, PosOrderStoreSettlement } from './types';
 
 /** The payments this till took directly, excluding both earlier store money and the pay page. */
 export function tillPayments<P extends { storePaymentId?: string }>(payments: readonly P[]): P[] {
@@ -19,17 +20,23 @@ export function settledAwayOnStore(order: { storeSettlement?: Pick<PosOrderStore
 }
 
 /** #1741 ruling 2: the legs an applied store answer says failed or may not have been captured. */
-export function captureWarnedPayments(order: { syncStatus?: string; warnings?: unknown }) {
-  const warnings = order.syncStatus === 'applied' ? knownWarnings(order.warnings) : [];
-  return {
-    failed: new Set(warnings.filter((warning) => warning.code === 'payment_capture_failed').map((warning) => warning.clientPaymentId)),
-    uncertain: new Set(warnings.filter((warning) => warning.code === 'payment_capture_uncertain').map((warning) => warning.clientPaymentId)),
-  };
+export function captureWarnedPayments(order: Parameters<typeof captureStates>[0]) {
+  const failed = new Set<string>(), uncertain = new Set<string>();
+  for (const [id, current] of captureStates(order)) {
+    if (current.state === 'failed') failed.add(id);
+    if (current.state === 'uncertain') uncertain.add(id);
+  }
+  // With both original warnings the leg stays in both sets until its first outcome.
+  if (failed.size) for (const warning of knownWarnings(order.warnings)) {
+    if (warning.code === 'payment_capture_uncertain' && failed.has(warning.clientPaymentId)
+      && !order.paymentOutcomes?.some(row => row.paymentId === warning.clientPaymentId)) uncertain.add(warning.clientPaymentId);
+  }
+  return { failed, uncertain };
 }
 
 /** This till's captured payments, excluding confirmed voids and sales settled away, admin-rejected or discarded with pay-back. */
 export function countedTillPayments<P extends { id?: string; storePaymentId?: string; amountMinor?: number; paidBackMinor?: number }>(order: {
-  syncStatus?: string; error?: CommandError; warnings?: unknown;
+  syncStatus?: string; error?: CommandError; warnings?: unknown; paymentOutcomes?: readonly PosOrderPaymentOutcome[];
   payments: readonly P[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state'> & {
     legs?: readonly Readonly<NonNullable<PosOrderStoreSettlement['legs']>[number]>[];
   };
@@ -37,7 +44,7 @@ export function countedTillPayments<P extends { id?: string; storePaymentId?: st
   return countedPayments(order, tillPayments(order.payments));
 }
 
-function excludedSale(order: Parameters<typeof countedTillPayments>[0]): boolean {
+export function excludedSale(order: Parameters<typeof countedTillPayments>[0]): boolean {
   // #1895: a fully paid-back discard leaves the drawer and Z; owed refunds still read the original legs.
   return settledAwayOnStore(order) || adminRejected(order) || discardedWithPayBack(order);
 }

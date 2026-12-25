@@ -22,11 +22,11 @@ describe('SUPPORTED_ORDER_CREATE_VERSIONS', () => {
 })
 
 describe('SUPPORTED_REGISTER_VERSIONS', () => {
-  it("E9 the till supports register versions 1 to 5 and 7 (register-commands.ts)", () => {
-    expect(SUPPORTED_REGISTER_VERSIONS).toEqual([1, 2, 3, 4, 5, 7])
+  it("E9 the till supports register versions 1 to 5, 7 and 8 (register-commands.ts)", () => {
+    expect(SUPPORTED_REGISTER_VERSIONS).toEqual([1, 2, 3, 4, 5, 7, 8])
   })
 })
 
 it('E8 reserves register version 6 for transport', () => {
-  expect(SUPPORTED_REGISTER_VERSIONS).toEqual([1, 2, 3, 4, 5, 7])
+  expect(SUPPORTED_REGISTER_VERSIONS).toEqual([1, 2, 3, 4, 5, 7, 8])
 })

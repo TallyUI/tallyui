@@ -19,6 +19,7 @@ export { markAttentionHandled } from './attention-handled';
 export { moneyDivergence, type MoneyDivergence } from './money-divergence';
 export { REOPENABLE_CODES, ReopenRefusedOrderError, reopenRefusedOrder, type ReopenRefusal } from './reopen';
 export { isReopened, replacedOrderIds } from './reopened';
+export { captureStates } from './capture-state';
 export { noteDelivery, type NoteDelivery } from './note-delivery';
 export { taxExemptReasonDelivery, type TaxExemptReasonDelivery } from './tax-exempt-reason-delivery';
 export { extrasNotSent, type ExtrasNotSent } from './extras-delivery';

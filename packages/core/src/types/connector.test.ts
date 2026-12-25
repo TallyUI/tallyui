@@ -130,6 +130,18 @@ describe('parseInfoCapabilities (ADR-062, #287)', () => {
       .toStrictEqual({ orderCreate: 1 });
   });
 
+  it('C1 reads the highest payment.outcomes version', () => {
+    expect(parseInfoCapabilities({ contracts: { 'payment.outcomes': [1] } }))
+      .toStrictEqual({ orderCreate: 1, paymentOutcomes: 1 });
+    expect(parseInfoCapabilities({ contracts: { 'payment.outcomes': [1, 3, 2] } }))
+      .toStrictEqual({ orderCreate: 1, paymentOutcomes: 3 });
+  });
+
+  it.each([undefined, null, [], [0, -1, 1.5, '1'], 1, {}])('C2 omits missing or malformed payment.outcomes %j', (versions) => {
+    const contracts = versions === undefined ? {} : { 'payment.outcomes': versions };
+    expect(parseInfoCapabilities({ contracts })).toStrictEqual({ orderCreate: 1 });
+  });
+
   it('reads the order.refund capability (ADR-080)', () => {
     expect(parseInfoCapabilities({ contracts: { 'order.create': [1], 'order.refund': [1] } }))
       .toStrictEqual({ orderCreate: 1, orderRefund: 1 });

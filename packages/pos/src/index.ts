@@ -178,6 +178,7 @@ export type { SaleStage, SaleWarning, SalePaidBack, OpenSale, CatalogueEntry, Co
 
 export { uuidv7, AFTER_CLOSE_PAYMENTS_CHANGED, PART_QUANTITY_COUPONS, finalizeOrder, planPayBack, payBackDescriptor, payBackCuts, payBackPlan, newPaymentFirst, payBackOwedMinor, markPayBackCuts, toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionError, posOrderSchema, posOrderCollection, addPosOrderCollection, PosOrderOpenClosedError, posOrdersLogger, getDeviceId, needsAttention, storeOrderLeft, captureNotPaid, receiptHold, canCancelOnStore, canPayRestOnStore, canReverseOnStore, adminRejected, recordedLegs, settledOnStore, TILL_SESSION_CLOSED, unrecordedLegs, markAttentionHandled, moneyDivergence, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, isReopened, replacedOrderIds, sameSale, OrderContentMismatchError, planDiscardPayBack, discardedWithPayBack, readHoldEndReason } from './pos-order';
 export { REOPENABLE_CODES, ReopenRefusedOrderError, reopenRefusedOrder, type ReopenRefusal } from './pos-order';
+export { captureStates } from './pos-order';
 export { noteDelivery, type NoteDelivery } from './pos-order';
 export { taxExemptReasonDelivery, type TaxExemptReasonDelivery } from './pos-order';
 export { saleFigures, type SaleFigures, settledAwayOnStore, tillPayments } from './pos-order';
@@ -230,6 +231,7 @@ export { deriveSettled, closureFigures, closureDrawerLedger, exportCsv, labelKey
 export { RECOUNT_REASON_LIMIT, settledOf, recountTenders, recountCounted, recountReason, recountApproval, useClosureRecount, useStoreClosure } from './register';
 export type { ClosureRecount, RecountResult, StoreClosureState, StoreClosureTarget } from './register';
 export type { Correction, RecordedFigures, ClosureScope, ClosureFigures, ClosureDrawerLedger, ClosureListRow, ClosureRows, ClosureRowsOptions, ClosureRowsStatus } from './register';
+export { LATE_CARD_PAYMENTS_NOTE, lateCardUnknownNote } from './register';
 export { formatClosureDate, buildClosureDocument, buildXReportDocument, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, notedLateRefundNote, registerFactsLogger, recordRegisterFact, type ClosureContext, type Actor, type RegisterFact, createClosureContext, formatDecimalMoney, type CreateClosureContextOptions } from './register';
 import { minorToDecimal as registerMinorToDecimal } from './register';
 /** @deprecated Use `minorToMajor(minor, digits)` from `@tallyui/core`, which also rejects an amount that is not a safe integer. */

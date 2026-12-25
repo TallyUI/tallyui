@@ -44,7 +44,7 @@ A store can accept an order while a card payment on it is not confirmed (`paymen
 
 - It ignores a row that is malformed or for a payment it did not ask about, and every row of a payment that has two rows that differ. A failed request changes nothing.
 - It asks about payments that are unconfirmed, and about failed ones whose hold is still open.
-- It asks at start-up, when it comes back online, and every 15 minutes for 7 days after the sale. After that it asks only at start-up and when it comes back online.
+- It asks at start-up, when it comes back online, and every 15 minutes for 7 days after the sale. After that it asks only at start-up and when it comes back online. When one of those reads fails, the next 15-minute read asks about the older ones too.
 - It never starts a capture and never releases a hold.
 
 ## The closure, register contract 8
@@ -66,7 +66,7 @@ A store may ignore an id in `leftOut` that it can't match to a card payment its 
 
 ### `latePayments`
 
-Card payments of earlier, closed sessions whose answer came after those Zs. Each is listed once, on the Z of the session that was open when the answer came, or on the next one.
+Card payments of earlier, closed sessions whose answer came after those Zs. Each change is listed once, on the Z of the session that was open when the answer came, or on the next one. An answer that changes nothing has no line: a payment the Z left out that then failed, for example.
 
 ```ts
 type LatePayment = {
@@ -83,7 +83,7 @@ type LatePayment = {
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `clientOrderId`, `clientPaymentId` | yes | The payment: the ids the till sent on `order.create`, 1 to 64 characters. A `clientPaymentId` is in the list once. |
-| `sessionId` | yes | The closed session the payment belongs to, 1 to 64 characters. |
+| `sessionId` | yes | The closed session this line belongs to, 1 to 64 characters. It is the payment's own session, with one exception, below. |
 | `state` | yes | The payment's answer when this Z was written: `captured` or `failed`. |
 | `amountMinor` | yes | The change in that payment's takings, a whole number with its sign: above 0 when an earlier Z left the payment out and the money arrived, below 0 when an earlier Z counted it and the money was not taken. 0 when only the sale's count and tax change, so 0 comes only with `saleCount`. |
 | `saleCount` | no | `1` or `-1`, only when the sale itself changes with this payment: `1` adds the sale to the sales count and its tax, `-1` takes it out. |
@@ -92,7 +92,10 @@ type LatePayment = {
 - Money is in the same units as the closure's other money.
 - A sale with two unconfirmed cards changes with the last one decided. So a captured payment can carry `saleCount: -1`: the sale was counted, its other card failed, and this answer settles that the sale does not count. Never work out one sign from the other, or from `state`.
 - `sessionId` names the payment's own session. A sale finished in a later session than its payment changes on the payment's line too.
-- An answer that changes later (captured, then failed) is a new line with the other sign. A line already sent never changes.
+- **The exception:** the sale changes, but none of its decided card payments has a closed session on this till's register. The line then has `amountMinor` 0, names the payment decided last, and `sessionId` is the session the sale was finished in. The line changes the sales count and tax of the late list, and no takings. The figures of the session it names stay as they are.
+- `saleCount` and `taxRates` come only from the register the sale was finished on. When two registers each took a card of one sale, each lists its own card, and only the one that finished the sale lists the sale.
+- An answer that changes after its line was sent (failed with the hold still open, then captured) is a new line with the other sign. A line already sent never changes.
+- The till drops the whole list, and sends the closure without it, when a line breaks one of these rules: an id with a NUL character, a negative `ratePpm`, an empty `code`, or anything the table does not allow. A store may refuse a closure on the same rules.
 - The till sets no limit on the length of the list, or of the `leftOut` lists. A store that refuses a list for its length refuses the whole closure.
 - `[]` means there are none. An absent field means the till does not say.
 - A payment whose session was closed by a till version before this contract is not sent when that till cannot tell what the Z counted. The till's own Z names it.

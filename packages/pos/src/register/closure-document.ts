@@ -36,6 +36,10 @@ export const REFUND_TAX_NOTE = 'Refund tax is shown by rate for returned items a
  * The Z report's line when late refunds were paid out from this drawer (#1537).
  */
 export const LATE_REFUND_NOTE = "Late refunds were made in an earlier session and paid out from this drawer. Their tax and rounding are listed with them, not in this report's tax and rounding totals.";
+export const LATE_CARD_PAYMENTS_NOTE = "These payments belong to earlier sessions. They are not in this report's sales, takings or tax.";
+export function lateCardUnknownNote(closureNumber: number): string {
+  return `Session #${closureNumber} was closed by an earlier version, so this till can't tell whether its report counted this payment.`;
+}
 export function notedLateRefundNote(rows: unknown): string {
   const note = 'These refunds were made in an earlier session and are in no figure of this report.';
   const hasCash = Array.isArray(rows) && rows.some(row => Number.isFinite(row?.by_method?.cash) && row.by_method.cash > 0);
@@ -230,7 +234,15 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       Object.fromEntries(fields.map((key) => [`${key}_display`, context.formatMoney(String(values[key] ?? ''))])),
     ) as T & Record<`${K}_display`, string>;
   const breakdowns = (row.breakdowns ?? {}) as Values;
-  const { cardsToCheck, terminalRefundsOwed, heldCashNotInSales, heldOutSales, varianceNote, cashiers, discardedParkedSales } = closureFigures({ breakdowns });
+  const { cardsToCheck, lateCardPayments: late, terminalRefundsOwed, heldCashNotInSales, heldOutSales, varianceNote, cashiers, discardedParkedSales } = closureFigures({ breakdowns });
+  const dec = (minor: number) => minorToDecimal(minor, context.exponent);
+  const cardRow = (card: NonNullable<typeof late>['lines'][number]) => money({
+    order_id: card.orderId, payment_id: card.paymentId, state: card.state,
+    name: card.state === 'captured' ? context.i18n.late_card_confirmed
+      : card.holdOpen ? context.i18n.late_card_hold_open : context.i18n.late_card_not_taken,
+    closure_number: card.closureNumber, closed_at: formatClosureDate(card.closedAt, context), amount: dec(card.amountMinor),
+    ...(card.saleCount !== undefined && { sale_count: card.saleCount }),
+  }, ['amount']);
   const held_out_sales = heldOutSales.map((sale) => money({
     name: context.i18n.held_out_sale, sale_id: sale.saleId, store_order_id: sale.storeOrderId ?? '',
     amount: minorToDecimal(sale.amountMinor, context.exponent), cash: minorToDecimal(sale.cashMinor, context.exponent),
@@ -297,8 +309,25 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       ...(cardsToCheck ? {
         has_cards_to_check: true,
         cards_to_check: money({ name: context.i18n.cards_to_check, count: cardsToCheck.count,
+          ...(!xreport && cardsToCheck.carried.length > 0 && { carried: cardsToCheck.carried.map(card => money({
+            order_id: card.orderId, payment_id: card.paymentId, closure_number: card.closureNumber ?? null,
+            closed_at: formatClosureDate(card.closedAt, context), amount: dec(card.amountMinor),
+          }, ['amount'])) }),
           amount: minorToDecimal(cardsToCheck.amountMinor, context.exponent) }, ['amount']),
       } : {}),
+      ...(!xreport && late ? { has_late_card_payments: true, late_card_payments: {
+        name: context.i18n.late_card_payments, note: LATE_CARD_PAYMENTS_NOTE,
+        lines: late.lines.map(cardRow),
+        unknown: late.unknown.map(card => ({ ...cardRow(card), note: lateCardUnknownNote(card.closureNumber) })),
+        ...(late.inMinor !== undefined && money({ in: dec(late.inMinor) }, ['in'])),
+        ...(late.outMinor !== undefined && money({ out: dec(late.outMinor) }, ['out'])),
+        ...(late.netMinor !== undefined && money({ net: dec(late.netMinor) }, ['net'])),
+        ...(late.saleCount !== undefined && { sale_count: late.saleCount }),
+        tax_rates: late.taxRates.map(rate => money({
+          rate: String(rate.ratePpm / 10000), ...(rate.code !== undefined && { code: rate.code }),
+          net: dec(rate.netMinor), tax: dec(rate.taxMinor),
+        }, ['net', 'tax'])),
+      } } : {}),
       ...(terminalRefundsOwed ? { has_terminal_refunds_owed: true,
         terminal_refunds_owed: money({ name: context.i18n.terminal_refunds_owed, count: terminalRefundsOwed.count,
           amount: minorToDecimal(terminalRefundsOwed.amountMinor, context.exponent) }, ['amount']),

@@ -506,6 +506,16 @@ take over and supersede are ADR-078.
     since; the order of the ids does not matter. A list the host does not
     return is not checked. `approvalNeeded` carries both lists for a refused
     closure.
+  - **Version 8** adds `leftOut` and `latePayments` (#1810): the card
+    payments and sales this closure left out because a capture was failed or
+    unconfirmed, and the ones of earlier closures decided since. The fields and
+    what a store does with them are in
+    [payment outcomes](../contract/payment-outcomes-v1.md). In the closed
+    session rule above, a payment named in `leftOut.paymentIds` adds nothing to
+    expected. A closure queued below version 8 never gets either field. A store
+    can claim register 8 without answering `payment.outcomes`, and the other
+    way round. The approval route does not need them: the
+    approval is about the cash variance, and both fields name card payments.
 - **A local command ledger.** `reconcileRegisterCommands` appends each fact to
   `register_commands` with a fixed key, a per-register `seq` and fixed bytes,
   so a retry sends the same command. The ledger is never pruned.

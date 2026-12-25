@@ -1,6 +1,6 @@
 // Offline defaults use the same label keys as the shipped server closure template. Port
 // provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c` `document-labels.ts`, unchanged
-// except `cash_rounding`, `late_refund`, `refund_tax_unassigned`, `cards_to_check` (#1741), `terminal_refunds_owed` (uvp),
+// except the `late_card_*` labels (#1810), `cash_rounding`, `late_refund`, `refund_tax_unassigned`, `cards_to_check` (#1741), `terminal_refunds_owed` (uvp),
 // `discarded_parked_sale`/`discarded_unreadable` (U6), `discarded_cash_given_back` and `discarded_cash_kept` (#3273) — no money, no imports.
 export const labelKeys = {
   x_report: 'register.x_report',
@@ -44,13 +44,20 @@ export const labelKeys = {
   no_sale: 'register.no_sale',
   void: 'register.void',
   copy: 'reports.document.copy',
-  // TallyUI's own keys (ADR-094, #1537, ADR-097, `cards_to_check` #1741, `terminal_refunds_owed` uvp,
+  // TallyUI's own keys (`late_card_*` #1810, ADR-094, #1537, ADR-097, `cards_to_check` #1741, `terminal_refunds_owed` uvp,
   // `discarded_parked_sale`/`discarded_unreadable` U6, `discarded_cash_given_back` and `discarded_cash_kept` #3273). The WCPOS server template has none.
   cash_rounding: 'reports.document.cash_rounding',
   late_refund: 'reports.document.late_refund',
   late_refund_paid_before: 'reports.document.late_refund_paid_before',
   late_refund_no_cash: 'reports.document.late_refund_no_cash',
   refund_tax_unassigned: 'reports.document.refund_tax_unassigned',
+  late_card_payments: 'reports.document.late_card_payments',
+  late_card_confirmed: 'reports.document.late_card_confirmed',
+  late_card_not_taken: 'reports.document.late_card_not_taken',
+  late_card_hold_open: 'reports.document.late_card_hold_open',
+  late_card_in: 'reports.document.late_card_in',
+  late_card_out: 'reports.document.late_card_out',
+  late_card_net: 'reports.document.late_card_net',
   cards_to_check: 'reports.document.cards_to_check',
   terminal_refunds_owed: 'reports.document.terminal_refunds_owed',
   held_cash_not_in_sales: 'reports.document.held_cash_not_in_sales',
@@ -89,6 +96,13 @@ export const ENGLISH_CLOSURE_LABELS: Record<keyof typeof labelKeys, string> = {
   late_refund_paid_before: 'Late refund, paid out before this session',
   late_refund_no_cash: 'Late refund, no cash',
   refund_tax_unassigned: 'Refund tax, no recorded rate',
+  late_card_payments: 'Card payments decided after their session closed',
+  late_card_confirmed: 'Confirmed',
+  late_card_not_taken: 'Not taken',
+  late_card_hold_open: 'Not taken, hold still open',
+  late_card_in: 'Added',
+  late_card_out: 'Taken off',
+  late_card_net: 'Net change',
   cards_to_check: 'Card payments to check',
   terminal_refunds_owed: 'Refunds owed',
   held_cash_not_in_sales: 'Held at opening, not in these sales',

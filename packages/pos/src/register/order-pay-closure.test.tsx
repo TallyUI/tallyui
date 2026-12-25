@@ -177,7 +177,7 @@ it('11 excludes a split sale from another session', async () => {
 it('12 preserves a terminal-only closure', async () => {
   const z = await close([terminal()], 10000, { external: 500 });
   expect(z.breakdowns).toStrictEqual({
-    approved_by: null, cashiers: [], held_payments: [], items_sold: 0, movements: [], opened_by: '7',
+    approved_by: null, cashiers: [], held_payments: [], items_sold: 0, left_out: { order_ids: [], payment_ids: [] }, movements: [], opened_by: '7',
     opening_float: { expected_minor: 10000, counted_minor: 10000, variance_minor: 0 },
     payment_methods: { external: five }, refund_count: 0, tax_rates: {}, transaction_count: 1,
   });

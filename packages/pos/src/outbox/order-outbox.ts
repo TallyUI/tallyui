@@ -7,7 +7,7 @@ import { toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionEr
 import { adminRejected } from '../pos-order/admin-rejected';
 import { freezeSentForm } from '../pos-order/finalize';
 import { attentionHandled } from '../pos-order/needs-attention';
-import { paymentsToCheck } from '../pos-order/till-payments';
+import { captureWarnedPayments, paymentsToCheck } from '../pos-order/till-payments';
 import { countFresh, readFresh } from '../rxdb';
 import { createBackendNotFound, type BackendNotFound } from './backend-not-found';
 import { DEFAULT_INITIAL_BACKOFF_MS, DEFAULT_MAX_BACKOFF_MS, retryDelay } from './retry-delay';
@@ -674,11 +674,13 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           ? await Promise.resolve().then(options.openSessionId).catch(() => undefined) : undefined;
         // Progress removes the stored serverFailures in the write that marks the order applied or rejected.
         await current.incrementalModify((data) => {
+          const before = captureWarnedPayments(data).failed;
           delete data.serverFailures;
           Object.assign(data, result.status === 'rejected'
             ? { syncStatus: 'rejected' as const, error, updatedAt }
             : { syncStatus: 'applied' as const, serverRefs: result.serverRefs,
               ...(result.warnings ? { warnings: result.warnings } : {}), updatedAt });
+          if ([...captureWarnedPayments(data).failed].some(id => !before.has(id))) data.captureChangedAt = updatedAt;
           if (typeof open === 'string' && open && data.toCheckSessionId === undefined && paymentsToCheck(data).some((leg) => {
             const session = leg.sessionId ?? data.sessionId;
             return typeof session === 'string' && session !== open;

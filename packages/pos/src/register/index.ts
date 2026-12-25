@@ -39,6 +39,7 @@ export { clampClosureScope, selectClosureRows, mergeClosureRows, storeClosureOf 
 export type { ClosureScope, ClosureListRow } from './closure-rows';
 export { useClosureRows, type ClosureRows, type ClosureRowsOptions, type ClosureRowsStatus } from './use-closure-rows';
 export { minorToDecimal, formatDecimalMoney } from './money';
+export { LATE_CARD_PAYMENTS_NOTE, lateCardUnknownNote } from './closure-document';
 export { formatClosureDate, buildClosureDocument, buildXReportDocument, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, notedLateRefundNote, createClosureContext } from './closure-document';
 export type { ClosureContext, CreateClosureContextOptions } from './closure-document';
 export { registerFactsLogger, recordRegisterFact, type Actor, type RegisterFact } from './facts';

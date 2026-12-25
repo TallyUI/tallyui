@@ -15,6 +15,26 @@ const fr = { fr: {
   'register_count.tender_card': 'Carte',
   'register_count.variance_short': 'en moins',
   'register_count.variance_over': 'en trop',
+  'closure_sheet.cards_to_check_carried': 'Dont un paiement d’une session précédente',
+  'closure_sheet.cards_to_check_carried_number': 'Dont un paiement de la session n° {n}',
+  'closure_sheet.cards_to_check_carried_date': 'Dont un paiement de la session n° {n} du {date}',
+  'closure_sheet.late_card_payments': 'Paiements par carte dont le résultat est connu après la clôture de la session',
+  'closure_sheet.late_card_note': 'Ces paiements concernent des sessions précédentes. Ils sont exclus des ventes, des encaissements et des taxes de ce rapport.',
+  'closure_sheet.late_card_confirmed': 'Confirmé · session n° {n} · {amount}',
+  'closure_sheet.late_card_confirmed_date': 'Confirmé · session n° {n} du {date} · {amount}',
+  'closure_sheet.late_card_not_taken': 'Non encaissé · session n° {n} · {amount}',
+  'closure_sheet.late_card_not_taken_date': 'Non encaissé · session n° {n} du {date} · {amount}',
+  'closure_sheet.late_card_hold_open': 'Non encaissé, montant toujours bloqué · session n° {n} · {amount}',
+  'closure_sheet.late_card_hold_open_date': 'Non encaissé, montant toujours bloqué · session n° {n} du {date} · {amount}',
+  'closure_sheet.late_card_add_sale': 'Ajoute cette vente au nombre de ventes et aux taxes.',
+  'closure_sheet.late_card_remove_sale': 'Retire cette vente du nombre de ventes et des taxes.',
+  'closure_sheet.late_card_in': 'Ajouté',
+  'closure_sheet.late_card_out': 'Retiré',
+  'closure_sheet.late_card_net': 'Variation nette',
+  'closure_sheet.late_card_sales': 'Ventes',
+  'closure_sheet.late_card_tax': 'Taxe de {rate} % sur {net}',
+  'closure_sheet.late_card_tax_code': 'Taxe de {rate} % ({code}) sur {net}',
+  'closure_sheet.late_card_unknown': 'La session n° {n} a été clôturée avec une version antérieure. Cette caisse ne peut pas savoir si ce paiement figurait dans le rapport.',
   'closure_sheet.title': 'Caisse fermée',
   'closure_sheet.approval_unverified': 'Approbation pas encore vérifiée par le magasin',
   'closure_sheet.note': 'Remarque · {note}',
@@ -145,6 +165,33 @@ describe('ClosureSheet in French', () => {
     cleanup();
     vi.restoreAllMocks();
     await db.remove();
+  });
+
+  it('translates carried and decided payments and formats fractional rates in French', async () => {
+    const session = await seedSession(db, 10000);
+    const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: 10000 } });
+    const saved = await writeClosure({
+      closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted: 10000,
+      otherTenders: {}, movements: [], orders: [], softwareVersion: '1.0.0',
+    });
+    const card = { order_id: 'o', payment_id: 'p', session_id: 's', closure_number: 12, amount_minor: 800, state: 'captured' };
+    await saved.incrementalPatch({ breakdowns: { ...saved.breakdowns,
+      cards_to_check: { count: 1, amount_minor: 800, carried: [{ ...card, payment_id: 'c' }] },
+      late_card_payments: { lines: [card], unknown: [{ ...card, payment_id: 'u', state: 'failed', hold_released: false }],
+        in_minor: 800, net_minor: 800, sale_count: 1, tax_rates: [{ rate_ppm: 81234, net_minor: 740, tax_minor: 60 }] },
+    } });
+    render(<I18nProvider locale="fr" resources={fr}>
+      <RegisterHarness db={db}>
+        {register => <ClosureSheet register={register} currency="EUR" onDone={vi.fn()} />}
+      </RegisterHarness>
+    </I18nProvider>);
+    expect(await screen.findByText(fr.fr['closure_sheet.late_card_payments'])).toBeTruthy();
+    expect(screen.getByTestId('closure-late-card-note').textContent).toBe(fr.fr['closure_sheet.late_card_note']);
+    expect(screen.getByTestId('closure-cards-to-check-carried-c').textContent).toBe('Dont un paiement de la session n° 12€8.00');
+    expect(screen.getByTestId('closure-late-card-p').textContent).toBe('Confirmé · session n° 12 · €8.00');
+    expect(screen.getByTestId('closure-late-card-totals').textContent).toBe('Ajouté€8.00Variation nette€8.00Ventes+1Taxe de 8,1234 % sur €7.40€0.60');
+    expect(screen.getByTestId('closure-late-card-unknown-u').textContent).toBe('Non encaissé, montant toujours bloqué · session n° 12 · €8.00' +
+      fr.fr['closure_sheet.late_card_unknown'].replace('{n}', '12'));
   });
 
   it('labels the figures, approval, note and print states', async () => {
