@@ -2,7 +2,10 @@
 // What jsdom cannot prove: that a real browser opens its print dialog from the hidden frame, fires `afterprint`
 // when it closes, lays the receipt out on the roll, or waits for real images. Those need a browser run.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createSystemPrintTransport, type PrintJob } from '../index';
+import {
+  buildReceiptData, createOrderBuilder, createSystemPrintTransport, DEFAULT_RECEIPT_HTML_TEMPLATE, DEFAULT_RECEIPT_TEMPLATES,
+  type PrintJob, renderReceiptHtml, renderStoreReceiptTemplate,
+} from '../index';
 
 const receipt: PrintJob = { id: 'r1', kind: 'receipt', html: '<!doctype html><html><body><p>Total 9.50</p></body></html>' };
 const fast = { renderDelayMs: 0, imageTimeoutMs: 0, afterPrintTimeoutMs: 1_000, removeDelayMs: 0 };
@@ -67,6 +70,73 @@ describe('createSystemPrintTransport', () => {
     const printHtml = vi.fn(async () => {});
     await createSystemPrintTransport({ printHtml }).print({ ...receipt, html: marked });
     expect(printHtml).toHaveBeenCalledWith(`<!DOCTYPE html>${marked}`);
+  });
+
+  const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+  builder.addLine({ productId: 'p1', name: 'Mug', sku: 'MUG', unitPrice: { amount: 950, currency: 'USD' }, quantity: 1 });
+  const order = builder.getSnapshot();
+  const config = { storeName: 'Shop', awaitingStore: true };
+  const sale = { kind: 'sent', order } as const;
+  const template = { id: 't1', kind: 'receipt', title: 'Receipt', dataModel: 'tallyui' } as const;
+
+  describe.each([['80mm', 2.483], ['58mm', 2.474]] as const)('web print on %s', (paper, size) => {
+    it.each([
+      ['T11: renderReceiptHtml', () => renderReceiptHtml(buildReceiptData(order, config), { paper })],
+      ['T12: renderStoreReceiptTemplate', () => renderStoreReceiptTemplate(
+        { ...template, engine: 'thermal', paper, body: DEFAULT_RECEIPT_TEMPLATES[paper] },
+        sale, { config, pricesIncludeTax: false },
+      )],
+    ] as const)('%s sizes the awaiting line and receipt together', async (_, render) => {
+      const html = render();
+      stubFramePrint((win) => {
+        const styles = win.document.querySelectorAll('style');
+        expect(styles).toHaveLength(1);
+        expect(styles[0]!.textContent!.trim().replace(/\s+/g, ' ')).toContain(
+          `body > [data-receipt-chars] { font-size: ${size}mm !important; padding: 4mm 0 !important; margin: 0 auto; } ` +
+          `body > [data-receipt-awaiting-store] { font: ${size}mm 'Courier New', Courier, monospace; padding-top: 4mm; text-align: center; }`,
+        );
+        win.dispatchEvent(new Event('afterprint'));
+      });
+      await createSystemPrintTransport({ timing: fast }).print({ ...receipt, html });
+    });
+  });
+
+  it('T13: web print adds only the doctype to an A4 HTML receipt awaiting the store', async () => {
+    const html = renderStoreReceiptTemplate(
+      { ...template, engine: 'html', body: DEFAULT_RECEIPT_HTML_TEMPLATE }, sale, { config, pricesIncludeTax: false },
+    );
+    stubFramePrint((win) => {
+      expect(win.document.write).toHaveBeenCalledWith(`<!DOCTYPE html>${html}`);
+      win.dispatchEvent(new Event('afterprint'));
+    });
+    await createSystemPrintTransport({ timing: fast }).print({ ...receipt, html });
+  });
+
+  it.each([
+    '<div>First</div>',
+    '<p data-receipt-awaiting-store="">Awaiting store</p>',
+    '<div data-receipt-awaiting-store="">Awaiting store</div><p>Second</p>',
+  ])('T14: web print adds only the doctype to a marked div after %s', async (prefix) => {
+    const html = prefix + marked;
+    stubFramePrint((win) => {
+      expect(win.document.write).toHaveBeenCalledWith(`<!DOCTYPE html>${html}`);
+      win.dispatchEvent(new Event('afterprint'));
+    });
+    await createSystemPrintTransport({ timing: fast }).print({ ...receipt, html });
+  });
+
+  it('T15: web print keeps exactly four rules without the awaiting line', async () => {
+    const html = renderReceiptHtml(buildReceiptData(order, { storeName: 'Shop' }), { paper: '80mm' });
+    stubFramePrint((win) => {
+      expect(win.document.write).toHaveBeenCalledWith(`<!DOCTYPE html><style>
+@page { size: auto; margin: 0; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body, body * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+body > [data-receipt-chars] { font-size: 2.483mm !important; padding: 4mm 0 !important; margin: 0 auto; }
+</style>${html}`);
+      win.dispatchEvent(new Event('afterprint'));
+    });
+    await createSystemPrintTransport({ timing: fast }).print({ ...receipt, html });
   });
 
   it('on native, hands the HTML to the injected printHtml', async () => {
