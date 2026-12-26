@@ -16,10 +16,13 @@ export interface OrderEditRowProps<T> {
   reason?: string;
 }
 
+/** What the host's picker hands the customer row: the customer, and the addresses the order takes with it (absent: left as they are). */
+type CustomerPick = OrderEditCustomer & { billingAddress?: OrderEditAddress; shippingAddress?: OrderEditAddress };
+
 /** Spread into <OrderEditForm>. The customer row has no picker: the host adds `renderPicker`. */
 export interface OrderEditFormRows {
   note?: OrderEditRowProps<string>;
-  customer?: OrderEditRowProps<OrderEditCustomer>;
+  customer?: Omit<OrderEditRowProps<CustomerPick>, 'value'> & { value: OrderEditCustomer };
   billingAddress?: OrderEditRowProps<OrderEditAddress> & { showEmail: boolean };
   shippingAddress?: OrderEditRowProps<OrderEditAddress>;
   status?: OrderEditRowProps<string> & { label: string; options: readonly OrderEditStatusOption[]; unavailable?: readonly OrderEditStatusUnavailable[] };
@@ -91,6 +94,26 @@ function freshOf(snapshot: OrderEditSnapshot, field: OrderEditField, from: unkno
   const value = snapshot[field] ?? snapshot.readOnly?.[field]?.value;
   if (value === undefined) return from;
   return field === 'status' ? (value as OrderEditStatus).value : value;
+}
+
+/**
+ * A customer save: the customer alone in `from` and `to`, plus each address the pick carries that the connector lists and
+ * `snapshot` has writable, from the snapshot's own address. An address that is not sent has no key; `{}` clears it.
+ */
+function customerChange(from: CustomerPick, to: CustomerPick, snapshot: OrderEditSnapshot, fields: readonly OrderEditField[]): OrderEditChange {
+  const change: Extract<OrderEditChange, { field: 'customer' }> = {
+    field: 'customer', from: { id: from.id, label: from.label }, to: { id: to.id, label: to.label },
+  };
+  for (const key of ['billingAddress', 'shippingAddress'] as const) {
+    const picked = to[key];
+    const current = snapshot[key];
+    if (!picked || !current || !fields.includes(key)) continue;
+    const address = { ...picked };
+    // A customer record often has an email on both addresses, but an order's shipping has none: Woo refuses the whole change.
+    if (key === 'shippingAddress') delete address.email;
+    change[key] = { from: current, to: address };
+  }
+  return change;
 }
 
 /**
@@ -189,9 +212,12 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
   function saver<T>(field: OrderEditField) {
     return async ({ from, to }: { from: T; to: T }): Promise<OrderEditSaveOutcome<T>> => {
       const view = VIEW_FIELDS.includes(field);
+      const change = field === 'customer'
+        ? customerChange(from as CustomerPick, to as CustomerPick, snapshot, run.orderEdit.fields)
+        : { field, from, to } as OrderEditChange;
       let answer;
       try {
-        answer = await withinWait(() => run.orderEdit.update(run.context, run.orderId, { field, from, to } as OrderEditChange));
+        answer = await withinWait(() => run.orderEdit.update(run.context, run.orderId, change));
       } catch (error) {
         // A rejection does not prove nothing was written (ADR-100): read again before the cashier retries.
         void readSnapshot(run, false);
@@ -205,7 +231,7 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
       if (live.current === run) ++snapSeq.current;
       if (live.current === run) setState({ run, snapshot: { kind: 'open', snapshot: answer.snapshot } });
       if (view) await readOrder(run);
-      if (answer.status === 'conflict') return { kind: 'conflict', fresh: freshOf(answer.snapshot, field, from) as T };
+      if (answer.status === 'conflict') return { kind: 'conflict', fresh: freshOf(answer.snapshot, field, change.from) as T };
       return { kind: answer.status };
     };
   }
