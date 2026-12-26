@@ -79,8 +79,9 @@ a repeat call after a lost answer uses new ids and gives `invalid` (email exists
 It sends the billing and shipping address and the tax ids too, only the ones that are filled in. WooCommerce has no email on a
 shipping address, so a create or edit with one is refused as `invalid` before any request.
 A customer read from the store carries `username`, `role`, `createdAt`, `modifiedAt` and `taxIds` when the store sends them. Every tax id
-with a type and a value is read, however many there are, because an editor saves the whole list. A sale takes at most ten, each value at
-most 64 characters: a customer with more is refused on the sale until the list is corrected.
+with a type and a value is read, however many there are, because an editor saves the whole list. A sale takes at most ten, with a
+type of at most 32, a value of at most 64 and a label of at most 255 characters, and no id twice: any other list is refused on the sale until
+it is corrected. The order gets each id's type, value and country, not its label or `verified`. Saving a list removes the stored `verified`.
 `emailReceipt` uses `POST wcpos/v2/orders/<id>/email`, optionally saving the email to billing.
 It is not idempotent: each call sends a mail, so don't auto-retry. The cashier needs `access_woocommerce_pos`.
 
