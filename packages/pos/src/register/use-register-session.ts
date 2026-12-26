@@ -426,7 +426,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // A latest-value ref: an `actions` object from an earlier render still sees the current flag.
   const tender = useRef(tenderInProgress);
   tender.current = tenderInProgress;
-  const closing = useSyncExternalStore(subscribeClosing, () => isRegisterClosing(registerId ?? '', orders?.database));
+  // Whose guards this hook meets: `orders` can be null while it opens, and `sessions` lives in the same database (#3326).
+  const database = orders?.database ?? sessions?.database;
+  const closing = useSyncExternalStore(subscribeClosing, () => isRegisterClosing(registerId ?? '', database));
   const [observed, setObserved] = useState<{ source: typeof source; snapshot: Snapshot } | null>(null);
   const [failedSource, setFailedSource] = useState<typeof source>(null);
   useEffect(() => {
@@ -669,7 +671,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     /** `requireOpen()`, returning `{ id, sessions }`: pass it to useSale's `startTender`, which pins it (the rendered `saleSession` can lag). */
     requireSaleSession,
     actions: {
-      holdClose: <T>(run: () => Promise<T>) => holdClose(registerId ?? '', orders?.database, run),
+      holdClose: <T>(run: () => Promise<T>) => holdClose(registerId ?? '', database, run),
       takeOver: async () => {
         const { target, sessionId } = await freshConflict();
         await takeOverSession({ ...target, sessionId, registerContract: options.capabilities?.register,
@@ -703,7 +705,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       }) => {
         // A double tap in one database: the second call sees the first's promise, set before its first await.
         const key = registerId ?? '';
-        if (entryOf(openingByRegister, key, orders?.database)) throw new RegisterSessionAlreadyOpenError();
+        if (entryOf(openingByRegister, key, database)) throw new RegisterSessionAlreadyOpenError();
         const run = (async () => {
           const { sessions, closures, orders, registerId, register } = live();
           await sweep(true);
@@ -785,7 +787,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           });
           return row;
         })();
-        const remove = setEntry(openingByRegister, key, orders?.database, run);
+        const remove = setEntry(openingByRegister, key, database, run);
         try {
           return await run;
         } finally {
@@ -838,7 +840,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        */
       closeSession: async (input: { counted: Record<string, number>; approvedBy?: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number>; approvedRefundIds?: string[]; approvedHeldPayments?: RegisterHeldPayment[]; storeUnreachable?: unknown; note?: string; leaveOut?: LeaveOut }) => {
         refuseDuringTender();
-        const key = registerId ?? '', database = orders?.database;
+        const key = registerId ?? '';
         const inFlight = entryOf(closingByRegister, key, database);
         if (inFlight) return inFlight;
         const run = (async () => {

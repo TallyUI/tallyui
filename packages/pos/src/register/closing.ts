@@ -4,7 +4,7 @@ import type * as store from './session-store';
 // RxDB object that holds the orders, not its name: a reopened database must not join a close that hangs in the old one.
 export type ByRegister<T> = Map<string, Map<object, T>>;
 type Database = object | null | undefined;
-const NO_DATABASE = {}; // The key of a hook without `orders`; its call fails later, where it needs them.
+const NO_DATABASE = {}; // The key of a hook with neither `orders` nor `sessions`; its open or close fails later, where it needs them.
 export const entryOf = <T>(map: ByRegister<T>, registerId: string, database: Database) => map.get(registerId)?.get(database ?? NO_DATABASE);
 /** Returns the removal: of this entry only, and of the register once it has no entry left. */
 export function setEntry<T>(map: ByRegister<T>, registerId: string, database: Database, entry: T) {

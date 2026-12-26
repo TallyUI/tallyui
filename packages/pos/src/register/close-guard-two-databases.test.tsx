@@ -10,8 +10,8 @@ import type { PosOrder } from '../pos-order/types';
 import { REGISTER_CLOSING } from './closing';
 import { ensureRegister, readRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from './schemas';
-import type { CashMovementCollection, ClosureCollection, RegisterSessionCollection } from './session-store';
-import { RegisterSessionAlreadyOpenError, useRegisterSession } from './use-register-session';
+import { RegisterSessionRequiredError, type CashMovementCollection, type ClosureCollection, type RegisterSessionCollection } from './session-store';
+import { RegisterSessionAlreadyOpenError, useRegisterSession, type UseRegisterSessionOptions } from './use-register-session';
 
 type Db = RxDatabase<{
   register_sessions: RegisterSessionCollection; cash_movements: CashMovementCollection; closures: ClosureCollection; pos_orders: RxCollection<PosOrder>;
@@ -32,10 +32,10 @@ async function database(): Promise<Db> {
 beforeEach(async () => { registerId += 'x'; a = await database(); b = await database(); });
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await a.remove(); await b.remove(); });
 
-const mount = (db: Db, actor: string) => renderHook(() => useRegisterSession({
+const mount = (db: Db, actor: string, missing: Partial<Pick<UseRegisterSessionOptions, 'orders' | 'sessions'>> = {}) => renderHook(() => useRegisterSession({
   sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders, register: db.register_sessions,
   storeKey: 'store', registerId, enabled: true, actor: { id: actor, name: actor }, timezone: 'UTC', softwareVersion: '1.0.0',
-  tenderInProgress: false, drafts: null, liveSale: null,
+  tenderInProgress: false, drafts: null, liveSale: null, ...missing,
 }));
 type Till = ReturnType<typeof mount>;
 const open = (till: Till, float: number) => till.result.current.actions.openSession({ expectedFloatMinor: null, countedFloatMinor: float });
@@ -189,4 +189,73 @@ it('D8: a new hook on the same database joins the close of an unmounted one', as
   expect(first.spy).toHaveBeenCalledTimes(1);
   expect(facts(closure)).toEqual({ session: one.sessionId, cash: 10100 });
   expect(again.result.current.closing).toBe(false);
+});
+
+/** Cash work held by the till until `end()`. */
+function heldWork(till: Till) {
+  let end!: () => void;
+  const work = till.result.current.actions.holdClose(() => new Promise<void>((resolve) => { end = resolve; }));
+  return { work, end: () => end() };
+}
+
+it('D11: a close waits for cash work held on its database by a hook without `orders`', async () => {
+  const { till, sessionId } = await openTill(a, 'ann', 10000);
+  const { work, end } = heldWork(mount(a, 'ann', { orders: null }));
+  const closing = close(till, 10100);
+  expect(await act(() => settles(closing))).toBe(false);
+  expect(await a.closures.find().exec()).toHaveLength(0);
+  expect(await stored(a, sessionId)).toMatchObject({ status: 'open' });
+  end();
+  await work;
+  expect(facts(await act(() => closing))).toEqual({ session: sessionId, cash: 10100 });
+  expect(await a.closures.find().exec()).toHaveLength(1);
+});
+
+it('D12: a close does not wait for cash work held on the other database by a hook without `orders`', async () => {
+  const { till, sessionId } = await openTill(a, 'ann', 10000);
+  const { work, end } = heldWork(mount(b, 'bob', { orders: null }));
+  const closing = close(till, 10100);
+  expect(await act(() => settles(closing))).toBe(true);
+  expect(facts(await closing)).toEqual({ session: sessionId, cash: 10100 });
+  expect(await settles(work)).toBe(false);
+  end();
+  await work;
+});
+
+it('D13: an opening held in one database refuses one by a hook without `orders` there', async () => {
+  const one = mount(a, 'ann'), without = mount(a, 'ann', { orders: null });
+  // Not the other way round: without `orders` a hook cannot open at all.
+  await act(() => expect(open(without, 10000)).rejects.toBeInstanceOf(RegisterSessionRequiredError));
+  const hold = holdInserts(a.register_sessions);
+  const first = open(one, 10000);
+  await waitFor(() => expect(hold.spy).toHaveBeenCalledTimes(1));
+  await expect(open(without, 10000)).rejects.toBeInstanceOf(RegisterSessionAlreadyOpenError);
+  hold.release();
+  await act(() => first);
+  expect(hold.spy).toHaveBeenCalledTimes(1);
+});
+
+it('D14: without `orders`, `closing` is that of the database of `sessions`', async () => {
+  const { till } = await openTill(a, 'ann', 10000);
+  const same = mount(a, 'ann', { orders: null }), other = mount(b, 'bob', { orders: null });
+  const first = await heldClose(a, till, 10100);
+  await waitFor(() => expect(same.result.current.closing).toBe(true));
+  other.rerender();
+  expect(other.result.current.closing).toBe(false);
+  first.release();
+  await act(() => first.closing);
+  expect(same.result.current.closing).toBe(false);
+});
+
+it('D15: without `orders` and `sessions`, `closing` is true while any database closes the register', async () => {
+  const one = await openTill(a, 'ann', 10000), two = await openTill(b, 'bob', 20000);
+  const neither = mount(a, 'ann', { orders: null, sessions: null });
+  expect(neither.result.current.closing).toBe(false);
+  for (const [db, till, cash] of [[a, one.till, 10100], [b, two.till, 20500]] as const) {
+    const held = await heldClose(db, till, cash);
+    await waitFor(() => expect(neither.result.current.closing).toBe(true));
+    held.release();
+    await act(() => held.closing);
+    expect(neither.result.current.closing).toBe(false);
+  }
 });
