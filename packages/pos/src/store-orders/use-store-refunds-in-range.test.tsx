@@ -563,9 +563,9 @@ describe('useStoreRefundsInRange rows that cannot be counted', () => {
     expect(ids(read.refunds)).toEqual(['r1']);
   });
 
-  it('W5 counts every unreadable row of a last page with no row at all', async () => {
-    const { read } = await report([page([refund('r1')], { hasMore: true }), page([], { unreadable: 3 })]);
-    expect(read).toMatchObject({ unreadable: 3, complete: true, error: null });
+  it.each([[0, 3], [2, 5]])('W5 counts every unreadable row of a last page with no row at all, after page 1 reports %i: %i', async (onPage1, unreadable) => {
+    const { read } = await report([page([refund('r1')], { unreadable: onPage1, hasMore: true }), page([], { unreadable: 3 })]);
+    expect(read).toMatchObject({ unreadable, complete: true, error: null });
   });
 
   it('W6 keeps a good amount whose date cannot be read in refunds', async () => {
