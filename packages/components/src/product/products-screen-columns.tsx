@@ -108,7 +108,8 @@ export function productsScreenColumns(
   ];
   if (options?.barcode) {
     const readOnly = options.barcode.readOnly === true;
-    columns.splice(2, 0, { id: 'barcode', header: t('common.barcode'), flex: 2,
+    // 13 digits at 16 px need about 150 px, and at 1280 px the column gives 154 px.
+    columns.splice(2, 0, { id: 'barcode', header: t('common.barcode'), flex: 2.4,
       render: (doc) => <EditableBarcodeCell doc={doc} edit={readOnly ? undefined : edit} traits={traits} /> });
   }
   if (edit) {
