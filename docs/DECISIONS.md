@@ -6231,7 +6231,8 @@ interface OrderCreatePayload {
     asks when the outbox opens, when the app says the till is back online, and every 15 minutes for 7 days after the sale. An answer
     is a new line on the order (`paymentOutcomes`), and the last line is the payment's state. "Captured", and "failed" with the hold
     released, are final and end the asking. A read gets 60 seconds; one that fails or runs out is asked again the next time, and
-    does not stop the reads after it. The read is the only call: this code never captures a payment or releases a hold. The
+    does not stop the reads after it. When a read at opening or after a reconnect fails, the next 15-minute read asks about sales
+    older than 7 days too. The read is the only call: this code never captures a payment or releases a hold. The
     contract is `docs/contract/payment-outcomes-v1.md`.
   - **Same session.** An answer that lands before the close is in that session's own figures, as `saleFigures` gives them.
   - **After the close.** The next Z of the same register lists the payment under "Card payments decided after their session closed"
