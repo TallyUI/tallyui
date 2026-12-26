@@ -1,6 +1,6 @@
 # payment.outcomes version 1, and register contract 8: card payments decided later
 
-Status: the contract for #1810. The till side is not released yet, and no store answers it yet. A till asks only a store that advertises it. The names and types below are final.
+Status: the contract for #1810. The Medusa and Vendure connectors ask it. A till asks only a store that advertises it. The names and types below are final.
 
 ## Why
 
