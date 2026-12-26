@@ -90,6 +90,7 @@ export function withSentForm(order: Order, posOrder: PosOrder): SentOrder {
   if (customer && posOrder.customer?.id === undefined) delete customer.id;
   if (customer && posOrder.customer?.taxIds) customer.taxIds = posOrder.customer.taxIds.map((taxId) => ({ ...taxId }));
   else if (customer) delete customer.taxIds;
+  if (customer && posOrder.customer?.taxIdSource === undefined) delete customer.taxIdSource;
   const { exemptedFrom: _exemptedFrom, taxExemptReason: _taxExemptReason, ...sent } = order;
   const twin = order.taxExempt === true ? _exemptedFrom : undefined;
   return { ...sent, customer, note: posOrder.note ?? order.note,
@@ -496,6 +497,8 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   // #1064: the backstop for a list no setter checked; the stored list is always a clean copy.
   const taxIds = order.customer?.taxIds && cleanTaxIds(order.customer.taxIds);
   if (taxIds === null) throw new Error(TAX_IDS_INVALID);
+  // Only a store that copies the customer's ids to a new order: any other gets the list as an unmarked sale sends it.
+  const taxIdSource = options.capabilities?.customerTaxIdsCopied === true && !order.storeOrder ? order.customer?.taxIdSource : undefined;
   const now = (options.now ?? new Date()).toISOString();
   const posOrder = freezeSentForm({
     id, saleId: order.id, createdAt: afterClose?.createdAt ?? now, updatedAt: now, commandId: newId(), syncStatus: 'pending',
@@ -528,7 +531,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
       ...(order.customer?.email !== undefined ? { email: order.customer.email } : {}),
       ...(addresses.billing ? { billing: addresses.billing } : {}),
       ...(addresses.shipping ? { shipping: addresses.shipping } : {}),
-      ...(taxIds?.length ? { taxIds } : {}) } : null,
+      ...(taxIds?.length ? { taxIds } : {}), ...(taxIdSource ? { taxIdSource } : {}) } : null,
     ...(order.note ? { note: order.note } : {}),
     ...(order.meta?.length ? { meta: order.meta.map((m) => ({ ...m })) } : {}),
     ...(taxAddress ? { taxAddress } : {}),

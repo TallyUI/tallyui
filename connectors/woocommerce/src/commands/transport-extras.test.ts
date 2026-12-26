@@ -26,6 +26,12 @@ describe('toWooOrderPayload order.create 12 extras', () => {
     expect(tax_ids).toStrictEqual([{ type: 'eu_vat', value: 'DE123456789', country: 'DE' }, { type: 'us_ein', value: '12-3456789' }]);
   });
 
+  it('W1: sends no tax_ids without a list, an empty list as [], and a list as it is (#3317)', () => {
+    expect(payload(order({ customer: { customerId: '3' } }))).not.toHaveProperty('tax_ids');
+    expect(payload(order({ customer: { customerId: '3', taxIds: [] } })).tax_ids).toStrictEqual([]);
+    expect(payload(order({ customer: { customerId: '3', taxIds: [{ type: 'eu_vat', value: 'DE1' }] } })).tax_ids).toStrictEqual([{ type: 'eu_vat', value: 'DE1' }]);
+  });
+
   it('x2: sends a type stock 2.0.7 does not know as other, labelled with that type, keeping its country', () => {
     const { tax_ids } = payload(order({ customer: { taxIds: [{ type: 'xx_new', value: 'X1', country: 'FR' }] } }));
     expect(tax_ids).toStrictEqual([{ type: 'other', value: 'X1', country: 'FR', label: 'xx_new' }]);

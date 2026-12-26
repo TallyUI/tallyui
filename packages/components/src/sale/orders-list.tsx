@@ -198,6 +198,7 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
     {noteDelivery(order) === 'not_sent' ? <Text testID={`order-note-not-sent-${order.id}`} className="text-foreground">{t('common.note_not_sent')}</Text> : null}
     {/* A sale's tax ids or custom fields that went below order.create 12 (ADR-092 condition 1). */}
     {extras.taxIds ? <Text testID={`order-tax-ids-not-sent-${order.id}`} className="text-foreground">{t('orders.tax_ids_not_sent')}</Text> : null}
+    {extras.taxIdsRemoval ? <Text testID={`order-tax-ids-removal-not-sent-${order.id}`} className="text-foreground">{t('orders.tax_ids_removal_not_sent')}</Text> : null}
     {extras.meta ? <Text testID={`order-meta-not-sent-${order.id}`} className="text-foreground">{t('orders.meta_not_sent')}</Text> : null}
     {extras.skuLineIds.length ? <Text testID={`order-sku-not-sent-${order.id}`} className="text-foreground">
       {((ids) => t(ids.length === 1 ? 'orders.sku_not_sent_single' : 'orders.sku_not_sent_several', {

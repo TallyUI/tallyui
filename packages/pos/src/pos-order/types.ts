@@ -157,7 +157,9 @@ export interface PosOrder {
   /** `billing` and `shipping` (#722) are frozen copies of the customer's addresses, stored only with `taxAddress`. */
   customer: { id?: string; name?: string; email?: string; billing?: OrderAddress; shipping?: OrderAddress;
     /** The sale's tax ids (pos_orders v18, ADR-092), sent at order.create 12; `label` is kept on the till and is not sent. */
-    taxIds?: Array<{ type: string; value: string; country?: string; label?: string }> } | null;
+    taxIds?: Array<{ type: string; value: string; country?: string; label?: string }>;
+    /** Whose list `taxIds` is (pos_orders v36), stored only for a store with `customerTaxIdsCopied`: `'customer'` is not sent, `'sale'` is sent also when empty. */
+    taxIdSource?: 'customer' | 'sale' } | null;
   /** The customer address the sale was taxed on (#722), sent as order.create 8's `taxAddress`; absent: the store's base. */
   taxAddress?: 'billing' | 'shipping';
   /** The sale's note; sent as order.create version 7's `note` (ADR-083), cut to ORDER_NOTE_MAX when frozen. */

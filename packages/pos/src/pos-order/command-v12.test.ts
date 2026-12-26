@@ -216,3 +216,54 @@ describe('order.create v12: tax ids, a catalogue line\'s edited SKU and order me
     expect(sent.payload.lines[0].sku).toBe(`d${'c'.repeat(98)}…`);
   });
 });
+
+describe('a store that copies its customer\'s tax ids (customerTaxIdsCopied, #3317)', () => {
+  type Customer = NonNullable<PosOrder['customer']>;
+  const json = (order: PosOrder, cap: number) => JSON.stringify(envelope(order, cap));
+  /** The plain sale with a `taxIdSource`, the ids given, and any other customer fields. */
+  const marked = (taxIdSource: Customer['taxIdSource'], ids?: Customer['taxIds'], extra: Partial<Customer> = {}): PosOrder => {
+    const order = sale({ extras: false });
+    return { ...order, customer: { ...order.customer!, ...extra, ...(ids ? { taxIds: ids } : {}), ...(taxIdSource ? { taxIdSource } : {}) } };
+  };
+  const redeemed = (order: PosOrder): PosOrder => ({ ...order, coupons: [{ couponId: '1', code: 'SAVE', discountMinor: 0, discountTaxMinor: 0 }] });
+
+  it.each([3, 6, 11, 12, 14, 16])("C1 at cap %i the customer's own ids send the same bytes as a sale without ids", (cap) => {
+    expect(json(marked('customer', taxIds), cap)).toBe(json(marked(undefined), cap));
+    expect(json(marked('customer'), cap)).toBe(json(marked(undefined), cap));
+  });
+
+  it("C2 the customer's own ids beside sale meta at 12: the meta goes, no taxIds key", () => {
+    const sent = envelope({ ...marked('customer', taxIds), meta }, 12);
+    expect(sent.version).toBe(12);
+    expect(sent.payload.meta).toStrictEqual(meta);
+    expect(sent.payload.customer).not.toHaveProperty('taxIds');
+  });
+
+  it('C3 ids removed on the sale send taxIds: [] at version 12, and no key at cap 11 or with coupons without lines', () => {
+    const order = marked('sale'), sent = envelope(order, 12);
+    expect(sent.version).toBe(12);
+    expect(sent.payload.customer!.taxIds).toStrictEqual([]);
+    expect(precheckCommand(sent, supported)).toBeUndefined();
+    expect(json(order, 11)).toBe(json(marked(undefined), 11));
+    expect(json(redeemed(order), 12)).toBe(json(redeemed(marked(undefined)), 12));
+    expect(json(redeemed(order), 12)).not.toContain('taxIds');
+  });
+
+  it.each([11, 12, 14])("C4 at cap %i the sale's own list goes as an unmarked sale's", (cap) => {
+    expect(json(marked('sale', taxIds), cap)).toBe(json(marked(undefined, taxIds), cap));
+    expect(json(marked('sale', taxIds), cap).includes('DE123456789')).toBe(cap >= 12);
+  });
+
+  it.each([['of 65 characters', '4'.repeat(65)], ['missing', undefined]])('C5 with a customer id %s no mark counts', (_name, id) => {
+    for (const cap of [11, 12]) {
+      expect(json(marked('customer', taxIds, { id }), cap)).toBe(json(marked(undefined, taxIds, { id }), cap));
+      expect(json(marked('sale', undefined, { id }), cap)).toBe(json(marked(undefined, undefined, { id }), cap));
+    }
+    expect(json(marked('customer', taxIds, { id }), 12)).toContain('DE123456789');
+  });
+
+  it('C6 an unmarked stored order sends the bytes of the version-12 golden file', () => {
+    expect(sale().customer).not.toHaveProperty('taxIdSource');
+    expect(JSON.stringify(envelope(sale(), 12), null, 2) + '\n').toBe(readFileSync(fixturePath, 'utf8'));
+  });
+});

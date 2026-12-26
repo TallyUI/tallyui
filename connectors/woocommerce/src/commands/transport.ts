@@ -278,7 +278,8 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     const trimmed = key.trim();
     if (trimmed.toLowerCase() !== 'is_vat_exempt' && !trimmed.startsWith('_')) meta_data.push({ key, value });
   }
-  const tax_ids = (p.customer?.taxIds ?? []).map(wooTaxId);
+  // An empty list goes as `[]`: with no `tax_ids`, WCPOS copies the customer's own ids to the new order.
+  const tax_ids = p.customer?.taxIds?.map(wooTaxId);
   const billing = { ...(p.customer?.email ? { email: p.customer.email } : {}), ...wooAddress(p.customer?.billing) };
   const shipping = p.customer?.shipping ? wooAddress(p.customer.shipping) : undefined;
   // WCPOS 2.0 pushes only open statuses and strips money keys (v2.0.4 Writers/Pushable_Document.php:36,68-70; Services/
@@ -302,7 +303,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     ...(p.customer?.customerId && /^\d+$/.test(p.customer.customerId) ? { customer_id: Number(p.customer.customerId) } : {}),
     ...(Object.keys(billing).length ? { billing } : {}),
     ...(shipping ? { shipping } : {}),
-    ...(tax_ids.length ? { tax_ids } : {}),
+    ...(tax_ids ? { tax_ids } : {}),
     // Version 7 (ADR-083): the till froze and cut the note already, and wc/v3 sanitises it; no note, no key.
     ...(typeof p.note === 'string' && p.note.length > 0 ? { customer_note: p.note } : {}),
   } };

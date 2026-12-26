@@ -22,6 +22,7 @@ const TABLE = {
   'orders.payment_reference_not_kept': "The terminal's payment reference couldn't be kept; the payment is recorded without it.",
   'common.note_not_sent': "The customer note couldn't be sent to the store.",
   'orders.tax_ids_not_sent': "The customer's tax IDs couldn't be sent to the store.",
+  'orders.tax_ids_removal_not_sent': "The tax IDs removed from this sale couldn't be removed at the store.",
   'orders.meta_not_sent': "The order's custom fields couldn't be sent to the store.",
   'orders.sku_not_sent_single': "The edited SKU of {names} couldn't be sent to the store.",
   'orders.sku_not_sent_several': "The edited SKUs of {names} couldn't be sent to the store.",
@@ -29,7 +30,7 @@ const TABLE = {
   'orders.downloadable_not_sent': "{names} couldn't be sent to the store as downloadable.",
 };
 const LITERALS = ['was left pending on the online store', 'was left part paid', 'Taken after the register closed',
-  'Recorded after the register closed', "couldn't be sent to the store", "payment reference couldn't be kept", 'as virtual.', 'as downloadable.'];
+  'Recorded after the register closed', "couldn't be sent to the store", "payment reference couldn't be kept", 'as virtual.', 'as downloadable.', "couldn't be removed at the store"];
 function literalsIn(source: string) {
   const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
   return LITERALS.filter((literal) => code.includes(literal));
@@ -53,6 +54,7 @@ const fr = { fr: {
   'orders.payment_reference_not_kept': 'La référence du terminal n’a pas pu être conservée ; le paiement est enregistré sans elle.',
   'common.note_not_sent': 'La note du client n’a pas pu être envoyée à la boutique.',
   'orders.tax_ids_not_sent': 'Les identifiants fiscaux du client n’ont pas pu être envoyés à la boutique.',
+  'orders.tax_ids_removal_not_sent': 'Les identifiants fiscaux retirés de cette vente n’ont pas pu être supprimés dans la boutique.',
   'orders.meta_not_sent': 'Les champs personnalisés de la commande n’ont pas pu être envoyés à la boutique.',
   'orders.sku_not_sent_single': 'Le SKU modifié de {names} n’a pas pu être envoyé à la boutique.',
   'orders.sku_not_sent_several': 'Les SKU modifiés de {names} n’ont pas pu être envoyés à la boutique.',
@@ -111,6 +113,7 @@ describe.each(LOCALES)('$name', ({ wrap, copy }) => {
     ['dropped reference', { localWarnings: [{ code: 'payment_reference_dropped', paymentId: 'card' }] }, phrase('orders.payment_reference_not_kept')],
     ['note', { note: 'Deliver after 5', sentVersion: 6 }, phrase('common.note_not_sent')],
     ['tax IDs', { customer: { taxIds: [{ type: 'eu_vat', value: 'DE123456789' }] }, sentVersion: 11 }, phrase('orders.tax_ids_not_sent')],
+    ['removed tax IDs', { customer: { id: '9', taxIdSource: 'sale' }, sentVersion: 11 }, phrase('orders.tax_ids_removal_not_sent')],
     ['meta', { meta: [{ key: 'gift', value: 'yes' }], sentVersion: 11 }, phrase('orders.meta_not_sent')],
     ['one SKU', { lines: [edited('l1', 'Blue shirt')], sentVersion: 11 }, phrase('orders.sku_not_sent_single', { names: 'Blue shirt' })],
     ['two SKUs', { lines: [edited('l1', 'Blue shirt'), edited('l2', 'Red hat')], sentVersion: 11 }, phrase('orders.sku_not_sent_several', { names: 'Blue shirt, Red hat' })],
