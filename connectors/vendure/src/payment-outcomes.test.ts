@@ -74,18 +74,19 @@ describe('Vendure payment outcomes', () => {
     expect(error).toMatchObject({ message: expect.stringContaining('/tally/v1/payment-outcomes') });
   });
 
-  it('P6 rejects a 403 as an ordinary error when the session check fails', async () => {
+  it.each([403, 401])('P6 rejects HTTP %i as an ordinary error when the session check fails', async status => {
     const { context, send } = setup();
-    send.mockResolvedValueOnce(new Response('', { status: 403 })).mockResolvedValueOnce(new Response('', { status: 500 }));
+    send.mockResolvedValueOnce(new Response('', { status })).mockResolvedValueOnce(new Response('', { status: 500 }));
     const error = await refusal(vendurePaymentOutcomes(context, payments));
     expect(error).not.toBeInstanceOf(ConnectorUnauthorizedError);
-    expect(error).toMatchObject({ name: 'Error', message: 'Vendure API error: 403' });
+    expect(error).toMatchObject({ name: 'Error', message: `Vendure API error: ${status}` });
     expect(send).toHaveBeenCalledTimes(2);
   });
 
   it.each([
     [404, '', ''],
     [500, JSON.stringify({ message: 'Broken' }), ': Broken'],
+    [500, JSON.stringify({ message: { text: 'Broken' } }), ''],
     [503, 'Unavailable', ''],
   ])('P7 rejects HTTP %i as an ordinary error without a session check', async (status, body, suffix) => {
     const { context, send } = setup();
@@ -127,6 +128,16 @@ describe('Vendure payment outcomes', () => {
     controller.abort();
     expect(await result).toMatchObject({ name: 'AbortError' });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('P14 rejects as cancelled when aborted during the session check', async () => {
+    const { context, controller, send } = setup();
+    send.mockResolvedValueOnce(new Response('', { status: 403 })).mockImplementationOnce(async () => {
+      controller.abort();
+      throw controller.signal.reason;
+    });
+    expect(await refusal(vendurePaymentOutcomes(context, payments))).toMatchObject({ name: 'AbortError' });
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it('P12 uses globalThis.fetch without context.fetch', async () => {

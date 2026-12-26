@@ -113,7 +113,7 @@ export const createVendureConnector = (options: {
     orderEdit: vendureOrderEdit,
     // Through the Vendure POS plugin's /tally/v1/products/:id/edit; a till role without UpdateCatalog or UpdateProduct reads null and is refused forbidden.
     productEdit: createVendureProductEdit(moneyPrecision),
-    // Needs the Vendure POS plugin's /tally/v1/payment-outcomes, and TallyPosSell or CreateOrder.
+    // Needs the Vendure POS plugin's /tally/v1/payment-outcomes; expected to take TallyPosSell or CreateOrder.
     paymentOutcomes: vendurePaymentOutcomes,
 
     // Order history (ADR-081): needs the administrator's ReadOrder permission.

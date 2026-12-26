@@ -7,7 +7,7 @@ import { routeRefusal } from './session-probe';
 
 const PAYMENT_OUTCOMES_PATH = '/tally/v1/payment-outcomes';
 
-// The permissions a till sells with, as for /tally/v1/info; a signed-in 403 lacks both.
+// The permissions a till sells with, as for /tally/v1/info. No released plugin has the route yet, so its own list may still differ.
 const PAYMENT_OUTCOMES_ACCEPTS = ['TallyPosSell', 'CreateOrder'] as const;
 
 /** Asks the store how uncertain card payments ended (docs/contract/payment-outcomes-v1.md). Any failure rejects, so it is never read as an outcome. */
