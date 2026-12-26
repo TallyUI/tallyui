@@ -4,9 +4,11 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { RegisterCommandEnvelope } from '@tallyui/core';
-import { uuidv7 } from '../pos-order';
+import { createOrderBuilder } from '../order/order-builder';
+import { finalizeOrder, posOrderCollection, uuidv7 } from '../pos-order';
 import { registerCommandCollection, type RegisterCommand, type RegisterCommandCollection } from '../register/register-commands';
 import { registerSessionCreator } from '../register/schemas';
+import { createBackendNotFound } from './backend-not-found';
 import type { CommandTransport } from './types';
 import { useRegisterOutbox, type UseRegisterOutboxOptions } from './use-register-outbox';
 
@@ -146,6 +148,68 @@ describe('useRegisterOutbox', () => {
       { id: pending.commandId, status: 'applied' });
     expect(first).not.toHaveBeenCalled();
     expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  /** Till orders with one pending sale of session-1, and a closing report of it. */
+  async function pendingSale() {
+    const commands = await collection();
+    const { pos_orders: orders } = await commands.database.addCollections({ pos_orders: posOrderCollection() });
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+    builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1200, currency: 'EUR' } });
+    builder.addPayment({ method: 'cash', amountMinor: 1200 });
+    const order = { ...finalizeOrder(builder.getSnapshot(), { recordId: uuidv7(), now: new Date() }), sessionId: 'session-1' };
+    await orders.insert(order);
+    const closure: RegisterCommand = { ...command(1), key: 'closure.submit:register-1', type: 'register.closure.submit' };
+    await commands.insert(closure);
+    send.mockImplementation(async (batch) => ({ kind: 'results', results: batch.map(({ id }) => ({ id, status: 'applied' })) }));
+    const answer = () => act(async () => { await (await orders.findOne(order.id).exec())!.incrementalPatch({ syncStatus: 'applied' }); });
+    return { commands, orders, closure, answer };
+  }
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+
+  it('H1 sends nothing while the orders open, then starts and waits for the sale', async () => {
+    const { commands, orders, closure, answer } = await pendingSale();
+    const backendNotFound = createBackendNotFound();
+    const opening: UseRegisterOutboxOptions = { ...options(commands), closureWaitsForSales: { orders: null, backendNotFound } };
+    const view = renderHook((props: UseRegisterOutboxOptions) => useRegisterOutbox(props), { initialProps: opening });
+    await settle();
+    await act(() => view.result.current.flush());
+    expect(view.result.current.state).toEqual({ pending: 0, sending: false });
+    expect(transport).not.toHaveBeenCalled();
+    view.rerender({ ...options(commands), closureWaitsForSales: { orders, backendNotFound } });
+    await waitFor(() => expect(view.result.current.state).toMatchObject({ pending: 1, sending: false, closureWaitsForSales: 1 }));
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+    await answer();
+    await waitFor(() => expect(view.result.current.state.pending).toBe(0));
+    expect(send.mock.calls.map(([batch]) => batch.map(({ id }) => id))).toEqual([[closure.commandId]]);
+  });
+
+  it('H2 a new option object with the same orders does not restart the outbox; other orders do', async () => {
+    const [first, second] = [await pendingSale(), await pendingSale()];
+    const backendNotFound = createBackendNotFound();
+    const props = (orders: typeof first.orders) => ({ ...options(first.commands), closureWaitsForSales: { orders, backendNotFound } });
+    const view = renderHook((next: UseRegisterOutboxOptions) => useRegisterOutbox(next), { initialProps: props(first.orders) });
+    await waitFor(() => expect(view.result.current.state.closureWaitsForSales).toBe(1));
+    view.rerender(props(first.orders));
+    await settle();
+    expect(transport).toHaveBeenCalledTimes(1);
+    view.rerender(props(second.orders));
+    await waitFor(() => expect(view.result.current.state.closureWaitsForSales).toBe(1));
+    expect(transport).toHaveBeenCalledTimes(2);
+    await first.answer();
+    await settle();
+    expect(send).not.toHaveBeenCalled();
+    await second.answer();
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  });
+
+  it('H3 without the option a closing report is sent with its sale still pending', async () => {
+    const { commands, closure } = await pendingSale();
+    const view = renderHook(() => useRegisterOutbox(options(commands)));
+    await waitFor(() => expect(view.result.current.state.pending).toBe(0));
+    expect(send.mock.calls.map(([batch]) => batch.map(({ id }) => id))).toEqual([[closure.commandId]]);
+    expect(view.result.current.state).not.toHaveProperty('closureWaitsForSales');
   });
 
   it('flushes without a collection as a no-op', async () => {

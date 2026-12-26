@@ -8,16 +8,21 @@ const NOT_FOUND_BEFORE_NOTICE = 3;
 export interface BackendNotFound {
   /** A 404 counts; any other answer from the store clears; offline (`network`) changes nothing. */
   record(outcome: TransportOutcome, at: number): void;
+  /** When the last recorded outcome came, if it was `network`; undefined after any other outcome and before the first. */
+  networkFailedAt(): number | undefined;
   backendMissing$: Observable<OutboxState['backendMissing']>;
 }
 
 export function createBackendNotFound(): BackendNotFound {
   let count = 0;
   let since = 0; // when the first of the consecutive 404s arrived
+  let networkFailedAt: number | undefined;
   const backendMissing$ = new BehaviorSubject<OutboxState['backendMissing']>(undefined);
   return {
     backendMissing$,
+    networkFailedAt: () => networkFailedAt,
     record(outcome, at) {
+      networkFailedAt = outcome.kind === 'retry' && outcome.reason === 'network' ? at : undefined;
       if (outcome.kind === 'retry' && outcome.reason === 'network') return;
       if (outcome.kind === 'retry' && outcome.reason === 'status_404') { if (count++ === 0) since = at; } else count = 0;
       const missing = count >= NOT_FOUND_BEFORE_NOTICE;

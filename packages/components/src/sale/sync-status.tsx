@@ -100,7 +100,9 @@ export function SyncStatus({ state, registerState, pluginName, pullNotice }:
     // #1280: parked sales keep retrying while a manager finishes them in the store admin.
     : outbox === state && needsAdmin > 0 ? t('sync_status.needs_admin', { count: needsAdmin })
     : outbox === state && pushed > 0 && !salesStuck && !backendMissing ? t('sync_status.pushed', { count: pushed })
-    : backendMissing || (state.pending === 0 && updates > 0 ? tillStuck : stuck) ? backendMissingText : '';
+    : backendMissing || (state.pending === 0 && updates > 0 ? tillStuck : stuck) ? backendMissingText
+    // Last: a closing report held back for its sales is ordinary waiting, and every sentence above says why sales do not go.
+    : registerState?.closureWaitsForSales ? t('sync_status.closure_waits', { count: registerState.closureWaitsForSales }) : '';
   // The live region holds only the substance (counts and the sentence), so it is announced when that changes and never as sending
   // or retrying flips or the countdown ticks: those are a short line of their own below it, outside any live region.
   // Refused sales are never up to date, and their line outranks the sentences and sending or retrying. It keeps what else waits:
